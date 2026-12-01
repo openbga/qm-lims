@@ -18,8 +18,12 @@ this table and `THIRD_PARTY_NOTICES.md`.
 | datatables.net-bs5 | 3.1.5 | `js/dataTables.bootstrap5.min.js`, `css/dataTables.bootstrap5.min.css` → `static/vendor/datatables/` | MIT | `static/vendor/datatables/License.txt` (identical text) | `eGSe7DVcqqI0RKtrjgzFVqqCZoltJSahAKLCJ0nH0WzSfVclhD8maoGbbz/JJQXky1H9c+vzAnbmAevYRBjxOw==` |
 | datatables.net-colreorder | 3.1.2 | `js/dataTables.colReorder.min.js` → `static/vendor/datatables/` | MIT | `static/vendor/datatables/License.txt` (identical text) | `+PckBw8ayHeOXk1qEWMZLzEAHXu4nSVGb5ef7PTFqwYQrPLsZ0xa6A9boUu1se+4xQj/4vPtZ+0Hj3HiIunA3A==` |
 | datatables.net-colreorder-bs5 | 3.1.2 | `css/colReorder.bootstrap5.min.css` → `static/vendor/datatables/` | MIT | `static/vendor/datatables/License.txt` (identical text) | `4uBj32P0wHDsCW8+9Goy8fD7HPDUQNANeJqU+2nTkVESDrgU7I4R7PBHi+W9TG84cBixpUptPg8wtzL4t3I0EQ==` |
-| bootstrap-icons (subset) | 1.13.2 | 63 icons as SVG `<symbol>` elements in `static/img/icons.svg` (paths unmodified, wrapped as a sprite) | MIT | `static/img/icons.LICENSE` | `fAU1Ly3dH7hwRg+CB8EZ0Vl0fF80zgXHeUVJyfUOKzoURr+TbwISbCW5tKUoQLERaWYG2emTCybcPbD96hdD1A==` |
+| tom-select | 2.7.0 | `dist/js/tom-select.complete.js`, `dist/js/tom-select.complete.min.js`, `dist/css/tom-select.bootstrap5.css` (+ `.map` files) → `static/vendor/tom-select/`; the page loads the minified script | Apache-2.0 | `static/vendor/tom-select/LICENSE` | `i/iuTfrzYfGPAILfgPdU9/CCSm8XcnomjO2bHjAcFQPV7od0ghVngjaMfB5x5Agkrpe+49/tK6soegrwWyi6Lg==` |
+| vanilla-calendar-pro | 3.4.0 | `index.js` (browser-global build, `window.VanillaCalendarPro`), `styles/layout.css` kept as `layout.css` (layout only; `static/css/controls.css` colours it) → `static/vendor/vanilla-calendar-pro-3.4.0/` | MIT | `static/vendor/vanilla-calendar-pro-3.4.0/LICENSE` | `HLWjzHOWvMIrjI77tXK5bYzp0s5TeBSrZC247STjcTAdWI7kqEwWT6Xvu20vqdwzF498H1Da8l4WpdgVIGtc1Q==` |
+| Archivo (Latin subset, wght 400–900, wdth 100–125) | 2.001 | google/fonts `ofl/archivo/Archivo[wdth,wght].ttf`, subset to `static/vendor/archivo-2.001/archivo-latin-wdth-wght.woff2` | OFL-1.1 | `static/vendor/archivo-2.001/Archivo-OFL.txt` | sha256 `820af33b0f9babc4089c013fc824374db5180a1b7731c45455be591ab2926e41` (subset file; not an npm tarball) |
+| bootstrap-icons (subset) | 1.13.2 | 96 icons as SVG `<symbol>` elements in `static/img/icons.svg` (paths unmodified, wrapped as a sprite) | MIT | `static/img/icons.LICENSE` | `fAU1Ly3dH7hwRg+CB8EZ0Vl0fF80zgXHeUVJyfUOKzoURr+TbwISbCW5tKUoQLERaWYG2emTCybcPbD96hdD1A==` |
 
 The Popper version is the one Bootstrap 5.3.8 declares (`@popperjs/core` `^2.11.8`; 2.11.8 is the
 latest 2.x release). The presentation website (`website/`) copies the Bootstrap CSS (with its licence header) and
-`static/css/app.css` at build time and adds no other third-party files.
+`static/css/app.css` with the Archivo font it loads at build time; `website/icons.svg` holds
+Bootstrap Icons symbols, published with `static/img/icons.LICENSE`.

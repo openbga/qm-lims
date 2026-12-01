@@ -17,8 +17,11 @@ from django.utils import timezone
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
+from . import suitability
 from .eligibility import (
+    AUTHORITY_MISSING,
     affected_uses,
+    authority_eligibility,
     check_use,
     equipment_queryset,
     equipment_status,
@@ -27,12 +30,30 @@ from .eligibility import (
     reagent_eligibility,
     reagent_lineage,
     reagent_status,
+    reviewer_eligibility,
     unassessed_failures,
 )
-from .models import Calibration, Equipment, Qualification, ReagentLot, ResourceUse
+from .models import (
+    Calibration,
+    DeviceConnection,
+    Equipment,
+    Qualification,
+    ReagentLot,
+    ResourceUse,
+    TrainingRecord,
+)
 
 RECORDERS = ("analyst", "quality")
 ANY_SCIENTIFIC = ("analyst", "reviewer", "quality")
+# Release decisions and certificates are signed by the quality role; a qualification for them is
+# recorded only for a person who holds it.
+AUTHORIZING_ROLE = "quality"
+AUTHORITY_ROLE_NEEDED = {
+    Qualification.Work.RELEASE: "Release decisions are signed with the quality role: choose a "
+    "person who holds it.",
+    Qualification.Work.CERTIFY: "Certificates are issued with the quality role: choose a person "
+    "who holds it.",
+}
 
 
 class UseBlocked(ValidationError):
@@ -200,6 +221,94 @@ def return_to_service(
     )
 
 
+# --- Data connections ------------------------------------------------------------------------
+
+CONNECTION_CHANGED = (
+    "The data connection of this equipment changed while you were editing. Reload the page and "
+    "check the current connection."
+)
+
+
+def _current_connection(equipment):
+    return (
+        DeviceConnection.objects.select_for_update()
+        .filter(equipment=equipment, ended_at__isnull=True)
+        .first()
+    )
+
+
+def _connection_record(connection):
+    return {"connection": connection.pk, **snapshot(connection)}
+
+
+def _end(connection, actor):
+    before = _connection_record(connection)
+    _bump(connection, ended_at=timezone.now(), ended_by=actor)
+    return before
+
+
+@transaction.atomic
+def set_connection(*, actor, equipment, reason, replacing, **values):
+    """Record how readings are taken from ``equipment``; ends its current connection.
+
+    ``replacing`` is the id of the connection the person saw as current (None when there was
+    none): a connection set or ended meanwhile refuses the change.
+    """
+    require_role(actor, "quality")
+    if not reason.strip():
+        raise ValidationError("State why the data connection is set.")
+    lock_account(actor)
+    equipment = _lock(Equipment, equipment)
+    current = _current_connection(equipment)
+    if (current.pk if current else None) != replacing:
+        raise ValidationError(CONNECTION_CHANGED)
+    before = _end(current, actor) if current else None
+    connection = DeviceConnection(equipment=equipment, recorded_by=actor, **values)
+    connection.full_clean()
+    connection.save()
+    record_event(
+        actor=actor,
+        action="equipment.connection_set",
+        obj=equipment,
+        before=before,
+        after=_connection_record(connection),
+        reason=reason,
+    )
+    return connection
+
+
+@transaction.atomic
+def end_connection(*, actor, equipment, reason, connection_id):
+    """End the current data connection: no further reading is taken or recorded through it."""
+    require_role(actor, "quality")
+    if not reason.strip():
+        raise ValidationError("State why the data connection ends.")
+    lock_account(actor)
+    equipment = _lock(Equipment, equipment)
+    current = _current_connection(equipment)
+    if current is None or current.pk != connection_id:
+        raise ValidationError(CONNECTION_CHANGED)
+    before = _end(current, actor)
+    record_event(
+        actor=actor,
+        action="equipment.connection_ended",
+        obj=equipment,
+        before=before,
+        after=_connection_record(current),
+        reason=reason,
+    )
+    return current
+
+
+def current_connections(equipment_ids=None):
+    """{equipment id: current DeviceConnection}, for the given equipment or all of it. Reads
+    without locking; recording a reading rechecks under the equipment locks."""
+    query = DeviceConnection.objects.filter(ended_at__isnull=True).select_related("equipment")
+    if equipment_ids is not None:
+        query = query.filter(equipment_id__in=list(equipment_ids))
+    return {c.equipment_id: c for c in query}
+
+
 # --- Calibration -----------------------------------------------------------------------------
 
 
@@ -253,18 +362,125 @@ def accept_calibration(*, actor, pin, calibration, expected_revision, reason):
     )
 
 
+# --- Training --------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def record_training(*, actor, reason, trainee, **values):
+    """Record a person's training. It is evidence only: nobody is qualified by it, and the
+    trainee acknowledges it with a signature before a qualification can rely on it."""
+    require_role(actor, *ANY_SCIENTIFIC)
+    if trainee.pk == actor.pk:
+        raise PermissionDenied("You cannot record your own training.")
+    if not trainee.is_active:
+        raise ValidationError("The trainee's account is inactive.")
+    if not trainee.groups.filter(name__in=ANY_SCIENTIFIC).exists():
+        # Only an analyst, a reviewer or a quality person can sign the acknowledgement.
+        raise ValidationError(
+            "The trainee needs the analyst, reviewer or quality role to acknowledge training."
+        )
+    if values.get("completed_on") and values["completed_on"] > timezone.localdate():
+        raise ValidationError({"completed_on": "Training cannot be completed in the future."})
+    lock_account(actor)
+    training = TrainingRecord(trainee=trainee, recorded_by=actor, **values)
+    training.full_clean()
+    training.save()
+    record_event(
+        actor=actor,
+        action="training.recorded",
+        obj=training,
+        after=snapshot(training),
+        reason=reason,
+    )
+    return training
+
+
+def acknowledge_training(*, actor, pin, training, expected_revision, reason):
+    """The trainee confirms, with their signature, that the record of their training is
+    right. Only the trainee can; whoever recorded it is someone else."""
+
+    def apply(locked):
+        if locked.trainee_id != actor.pk:
+            raise PermissionDenied("Only the trainee can acknowledge this training record.")
+        if locked.state != TrainingRecord.State.RECORDED:
+            raise ValidationError("This training record is already acknowledged.")
+        locked.state = TrainingRecord.State.ACKNOWLEDGED
+        locked.acknowledged_at = timezone.now()
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=training,
+        expected_revision=expected_revision,
+        meaning="acknowledged",
+        reason=reason,
+        permission=ANY_SCIENTIFIC,
+        apply=apply,
+    )
+
+
+TRAINING_RECORDER_APPROVES = (
+    "You recorded training this qualification relies on; another quality person approves it."
+)
+
+
+def training_refusal(training, user, activity):
+    """Why ``training`` cannot support a qualification of ``user`` for ``activity``, or None."""
+    if training.trainee_id != getattr(user, "pk", None):
+        return f"{training.identifier} is the training of another person."
+    if training.activity.strip().casefold() != (activity or "").strip().casefold():
+        return f"{training.identifier} is training in “{training.activity}”, not this activity."
+    if training.state != TrainingRecord.State.ACKNOWLEDGED:
+        return f"{training.identifier} is not acknowledged by the trainee yet."
+    if training.outcome == TrainingRecord.Outcome.NOT_YET_COMPETENT:
+        return f"{training.identifier} found the trainee not yet competent."
+    return None
+
+
+def _training_of(qualification):
+    """The training records a qualification relies on, locked, in id order."""
+    ids = qualification.training or []
+    found = list(TrainingRecord.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+    if len(found) != len(set(ids)):
+        raise ValidationError("A training record this evidence relies on does not exist.")
+    return found
+
+
 # --- Qualification ---------------------------------------------------------------------------
 
 
 @transaction.atomic
-def record_qualification(*, actor, reason, user=None, equipment=None, **values):
+def record_qualification(*, actor, reason, user=None, equipment=None, training=(), **values):
     require_role(actor, *ANY_SCIENTIFIC)
     if user is not None and user.pk == actor.pk:
         raise PermissionDenied("You cannot record qualification evidence for yourself.")
     if user is not None and not user.is_active:
         raise ValidationError("The qualified person's account is inactive.")
+    if equipment is not None and (training or values.get("work", "perform") != "perform"):
+        raise ValidationError(
+            "An instrument is qualified for its use; it has no training and reviews nothing."
+        )
+    if (
+        user is not None
+        and values.get("work") in AUTHORITY_MISSING
+        and not user.groups.filter(name=AUTHORIZING_ROLE).exists()
+    ):
+        raise ValidationError({"user": AUTHORITY_ROLE_NEEDED[values["work"]]})
     lock_account(actor)
-    qualification = Qualification(user=user, equipment=equipment, recorded_by=actor, **values)
+    ids = sorted({item.pk for item in training})
+    records = list(TrainingRecord.objects.filter(pk__in=ids).order_by("pk"))
+    if len(records) != len(ids):
+        raise ValidationError({"training": "A selected training record does not exist."})
+    refusals = [
+        refusal
+        for item in records
+        if (refusal := training_refusal(item, user, values.get("activity")))
+    ]
+    if refusals:
+        raise ValidationError({"training": refusals})
+    qualification = Qualification(
+        user=user, equipment=equipment, recorded_by=actor, training=ids, **values
+    )
     qualification.full_clean()
     qualification.save()
     record_event(
@@ -287,6 +503,16 @@ def approve_qualification(*, actor, pin, qualification, expected_revision, reaso
             )
         if locked.valid_until < timezone.localdate():
             raise ValidationError("The qualification has already expired.")
+        training = _training_of(locked)
+        if any(item.recorded_by_id == actor.pk for item in training):
+            raise PermissionDenied(TRAINING_RECORDER_APPROVES)
+        refusals = [
+            refusal
+            for item in training
+            if (refusal := training_refusal(item, locked.user, locked.activity))
+        ]
+        if refusals:
+            raise ValidationError(refusals)
         locked.state = Qualification.State.APPROVED
         locked.approved_at = timezone.now()
 
@@ -321,6 +547,41 @@ def revoke_qualification(*, actor, pin, qualification, expected_revision, reason
         permission="quality",
         apply=apply,
     )
+
+
+def review_finding(*, actor, activity, lock=False):
+    """Whether ``actor`` holds an approved, current qualification to review results of
+    ``activity`` (a method code). With ``lock``, inside the review's transaction (which has
+    locked the reviewer's account), those qualifications are locked before they are read, so a
+    revocation signed meanwhile waits for the review to commit, or the review sees it."""
+    if lock:
+        if not connection.in_atomic_block:
+            raise RuntimeError("The reviewer check must run in the review's transaction.")
+        list(
+            Qualification.objects.select_for_update()
+            .filter(user=actor, work=Qualification.Work.REVIEW, activity__iexact=activity.strip())
+            .order_by("pk")
+        )
+    return reviewer_eligibility(actor, activity)
+
+
+def authority_finding(*, actor, activity, work, lock=False):
+    """Whether ``actor`` holds an approved, current qualification of kind ``work`` (release or
+    certify) for ``activity``, the activity a rule set names for the decisions it reserves. With
+    ``lock``, inside the decision's transaction (which has locked the signer's account and the
+    record signed), those qualifications are locked before they are read, so a revocation signed
+    meanwhile waits for the decision to commit, or the decision sees it."""
+    if work not in AUTHORITY_MISSING:
+        raise ValueError(f"Not a qualification for authorizing a decision: {work}")
+    if lock:
+        if not connection.in_atomic_block:
+            raise RuntimeError("The authorization check must run in the decision's transaction.")
+        list(
+            Qualification.objects.select_for_update()
+            .filter(user=actor, work=work, activity__iexact=activity.strip())
+            .order_by("pk")
+        )
+    return authority_eligibility(actor, activity, work)
 
 
 # --- Reagents and standards ------------------------------------------------------------------
@@ -419,8 +680,12 @@ def reject_reagent(*, actor, reagent, reason):
 # --- Use authorization -----------------------------------------------------------------------
 
 
-def _lock_and_check(*, actor, activity, equipment_ids, reagent_ids):
+def _lock_and_check(*, actor, activity, equipment_ids, reagent_ids, suitable=None):
     """Lock, then check. Returns (locked equipment, locked reagents, findings).
+
+    ``suitable`` are the lines of the method version's suitable resources (``suitability``);
+    findings then also refuse what the version does not list, and end with a finding of the
+    method when a required line is not answered.
 
     Lock order is fixed so concurrent state changes cannot interleave with the check: account,
     equipment, reagent lineage, qualifications. Approval and revocation lock the qualification row
@@ -446,13 +711,21 @@ def _lock_and_check(*, actor, activity, equipment_ids, reagent_ids):
     list(
         Qualification.objects.select_for_update()
         .filter(
-            Q(user=actor, activity__iexact=activity.strip()) | Q(equipment__in=locked_equipment)
+            Q(user=actor, work=Qualification.Work.PERFORM, activity__iexact=activity.strip())
+            | Q(equipment__in=locked_equipment)
         )
         .order_by("pk")
     )
     prefetch_related_objects(locked_equipment, "calibrations", "qualifications")
     findings = check_use(
         analyst=actor, activity=activity, equipment=locked_equipment, reagents=locked_reagents
+    )
+    findings = suitability.apply(
+        findings,
+        suitable,
+        activity=activity,
+        equipment=locked_equipment,
+        reagents=locked_reagents,
     )
     return locked_equipment, locked_reagents, findings
 
@@ -473,7 +746,8 @@ def _record_uses(
     """Write one ResourceUse per resource with its evidence, and the audit event (if any)."""
     analyst_evidence = findings[0].evidence
     uses = []
-    for item, finding in zip([*equipment, *reagents], findings[1:], strict=True):
+    items = [*equipment, *reagents]
+    for item, finding in zip(items, findings[1 : 1 + len(items)], strict=True):
         uses.append(
             ResourceUse.objects.create(
                 equipment=item if isinstance(item, Equipment) else None,
@@ -601,9 +875,13 @@ def use_in_work(
     equipment_ids=(),
     reagent_ids=(),
     reason,
+    suitable=None,
 ):
     """Check the analyst and the selected resources for work being recorded by the caller, and
     record their use, inside the caller's transaction.
+
+    ``suitable`` are the lines of the suitable resources of the method version the work is
+    recorded under (see ``suitability``); without them any fit resource may be used.
 
     The caller owns authorization of the actor's role and the lock on its own records. Nothing is
     written when a check fails (UseBlocked); the caller rolls back and then calls
@@ -614,7 +892,11 @@ def use_in_work(
     equipment_ids = _ids(equipment_ids, "equipment item")
     reagent_ids = _ids(reagent_ids, "reagent lot")
     locked_equipment, locked_reagents, findings = _lock_and_check(
-        actor=actor, activity=activity, equipment_ids=equipment_ids, reagent_ids=reagent_ids
+        actor=actor,
+        activity=activity,
+        equipment_ids=equipment_ids,
+        reagent_ids=reagent_ids,
+        suitable=suitable,
     )
     if not all(f.ok for f in findings):
         raise UseBlocked(findings)
@@ -631,6 +913,8 @@ def use_in_work(
         reason=reason,
     )
     by_resource = {(u.equipment_id, u.reagent_lot_id): u for u in uses}
+    # Findings: the analyst, each instrument, each lot (all passed, so nothing follows them).
+    split = 1 + len(locked_equipment)
     return {
         "user": actor.pk,
         "activity": activity.strip(),
@@ -642,7 +926,7 @@ def use_in_work(
                 "asset_id": item.asset_id,
                 "use": by_resource[(item.pk, None)].pk,
             }
-            for item, finding in zip(locked_equipment, findings[1:], strict=False)
+            for item, finding in zip(locked_equipment, findings[1:split], strict=True)
         ],
         "reagents": [
             {
@@ -651,9 +935,7 @@ def use_in_work(
                 "identifier": item.identifier,
                 "use": by_resource[(None, item.pk)].pk,
             }
-            for item, finding in zip(
-                locked_reagents, findings[1 + len(locked_equipment) :], strict=True
-            )
+            for item, finding in zip(locked_reagents, findings[split:], strict=True)
         ],
     }
 
@@ -661,10 +943,12 @@ def use_in_work(
 # --- Choices for work entry -------------------------------------------------------------------
 
 
-def bench_choices():
-    """Equipment and reagent lots offered when recording work: (pk, label) pairs, two queries.
+def bench_choices(suitable=None, activity=""):
+    """Equipment and reagent lots offered when recording work: (pk, label) pairs.
 
-    Labels name the item and its current status in words. Rejected lots are not offered."""
+    Labels name the item and its current status in words. Rejected lots are not offered. With
+    the lines of a method version's suitable resources (``suitable``) only what it lists is
+    offered (``suitability.narrow``)."""
     today = timezone.localdate()
     equipment = [
         (item.pk, f"{item.asset_id} · {item.description} · {equipment_status(item, today)[0]}")
@@ -680,4 +964,5 @@ def bench_choices():
             "identifier", "pk"
         )
     ]
-    return {"equipment": equipment, "reagents": reagents}
+    choices = {"equipment": equipment, "reagents": reagents}
+    return suitability.narrow(choices, suitable, activity=activity)

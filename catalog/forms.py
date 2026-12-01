@@ -1,14 +1,24 @@
 from django import forms
 from django.conf import settings
 
-from core import formulas
-from core.forms import SignatureIdentityForm
+from core import file_imports, formulas
+from core.forms import LocalDateTimeInput, SignatureIdentityForm
+from core.lookups import RemoteSelect, user_label
+from laboratory.forms import SigningForm
 
+from . import proficiency
 from .models import (
     ExpectedResult,
     Material,
     MaterialKind,
     Method,
+    MethodEvidence,
+    MethodEvidenceCharacteristic,
+    MethodResource,
+    MethodRevision,
+    ProficiencyOutcome,
+    ProficiencyParticipation,
+    ProficiencyResult,
     ResultType,
     Specification,
     Stage,
@@ -17,13 +27,6 @@ from .models import (
 from .units import INPUT_UNITS, RESULT_UNITS
 
 TZ = settings.TIME_ZONE
-
-
-class LocalDateTimeInput(forms.DateTimeInput):
-    input_type = "datetime-local"
-
-    def __init__(self, attrs=None):
-        super().__init__(attrs, format="%Y-%m-%dT%H:%M")
 
 
 def effective_fields():
@@ -104,6 +107,12 @@ class MethodRevisionForm(GroupedForm):
         help_text="If set, every result and batch QC entry must record at least one reagent "
         "or standard lot.",
     )
+    requires_review_qualification = forms.BooleanField(
+        label="Reviewers qualified for the method",
+        required=False,
+        help_text="If set, whoever reviews or returns a result of this version needs an "
+        "approved, current qualification to review this method, beyond the reviewer role.",
+    )
     reason = reason_field()
 
     def __init__(self, *args, **kwargs):
@@ -113,6 +122,7 @@ class MethodRevisionForm(GroupedForm):
     groups = [
         ("Procedure", ["technique", "document_ref", "summary", "requires_batch"]),
         ("Resources recorded with results", ["requires_equipment", "requires_reagent"]),
+        ("Review", ["requires_review_qualification"]),
         ("Suitability", ["suitability_kind", "suitability_ref"]),
         ("Effective period", ["effective_from", "effective_until"]),
         ("Change control", ["reason"]),
@@ -153,7 +163,9 @@ class SpecificationRevisionForm(GroupedForm):
 class SpecificationForm(SpecificationRevisionForm):
     code = forms.SlugField(max_length=60)
     title = forms.CharField(max_length=200)
-    material = forms.ModelChoiceField(queryset=Material.objects.all())
+    material = forms.ModelChoiceField(
+        queryset=Material.objects.all(), widget=RemoteSelect("materials")
+    )
     stage = forms.ChoiceField(choices=Stage.choices)
     scope = forms.SlugField(
         max_length=60,
@@ -193,7 +205,7 @@ class SpecificationForm(SpecificationRevisionForm):
 class TestLineForm(GroupedForm):
     code = forms.SlugField(max_length=80, help_text="Stable test code, e.g. assay or identity.")
     name = forms.CharField(max_length=160)
-    method = forms.ModelChoiceField(queryset=Method.objects.all())
+    method = forms.ModelChoiceField(queryset=Method.objects.all(), widget=RemoteSelect("methods"))
     position = forms.IntegerField(min_value=1, max_value=999, initial=1)
     result_type = forms.ChoiceField(
         choices=ResultType.choices,
@@ -312,6 +324,57 @@ class QCCheckForm(GroupedForm):
     ]
 
 
+class MethodResourceForm(GroupedForm):
+    """A suitable instrument category, reagent, reference standard or prepared solution, chosen
+    from the names the laboratory register records for each kind. ``cleaned_data`` holds the
+    service's ``kind`` and ``name``."""
+
+    resource = forms.ChoiceField(
+        label="Name in the register",
+        help_text="An instrument is listed by its equipment category; a reagent, standard or "
+        "solution by the name its lots carry.",
+    )
+    required = forms.BooleanField(
+        label="Recorded with every result",
+        required=False,
+        initial=True,
+        help_text="Every result and batch QC entry must record one. Otherwise it may be used.",
+    )
+    method_qualified = forms.BooleanField(
+        label="Qualified for the method",
+        required=False,
+        help_text="Instruments only: the instrument also needs an approved, current "
+        "qualification whose activity is this method's code.",
+    )
+    reason = reason_field()
+    groups = [
+        ("Suitable resource", ["resource", "required", "method_qualified"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, names, **kwargs):
+        """``names``: ``{kind: [name, ...]}`` from the laboratory register."""
+        super().__init__(*args, **kwargs)
+        labels = dict(MethodResource.Kind.choices)
+        self.fields["resource"].choices = [("", "Choose from the register")] + [
+            (labels[kind], [(f"{kind}|{name}", name) for name in names.get(kind, [])])
+            for kind in MethodResource.Kind.values
+            if names.get(kind)
+        ]
+
+    def clean(self):
+        data = super().clean()
+        kind, _, name = (data.pop("resource", None) or "").partition("|")
+        if kind:
+            data["kind"], data["name"] = kind, name
+            if data.get("method_qualified") and kind != MethodResource.Kind.INSTRUMENT:
+                self.add_error(
+                    "method_qualified",
+                    "Only an instrument can be asked to be qualified for the method.",
+                )
+        return data
+
+
 class CalculationInputForm(GroupedForm):
     code = forms.CharField(
         max_length=40,
@@ -358,9 +421,306 @@ class CalculationForm(GroupedForm):
     ]
 
 
+class FileImportForm(GroupedForm):
+    """How the instrument's export file is read. One column field per calculation input (blank:
+    the analyst enters that input), or one for the result when there is no calculation."""
+
+    source = forms.CharField(
+        label="Export",
+        max_length=file_imports.MAX_SOURCE,
+        help_text="What produces the file, for example the spectrometer's result table "
+        "export. Analysts see it when they import.",
+    )
+    delimiter = forms.ChoiceField(label="Column separator", choices=file_imports.DELIMITER_CHOICES)
+    decimal = forms.ChoiceField(label="Decimal mark", choices=file_imports.DECIMAL_CHOICES)
+    encoding = forms.ChoiceField(label="Text encoding", choices=file_imports.ENCODING_CHOICES)
+    header_row = forms.IntegerField(
+        label="Row of the column names",
+        min_value=1,
+        max_value=file_imports.MAX_HEADER_ROW,
+        initial=1,
+        help_text="1 when the first row names the columns. Rows above it are not read.",
+    )
+    id_column = forms.CharField(
+        label="Column naming the test",
+        max_length=file_imports.MAX_COLUMN,
+        help_text="The column that holds the test number (for example T-12) on each row, as "
+        "the analyst enters it as the sample name on the instrument.",
+    )
+    filter_column = forms.CharField(
+        label="Column selecting rows",
+        max_length=file_imports.MAX_COLUMN,
+        required=False,
+        help_text="Optional: for a file with several rows per sample, such as one per peak or "
+        "wavelength.",
+    )
+    filter_value = forms.CharField(
+        label="Value selecting rows",
+        max_length=file_imports.MAX_COLUMN,
+        required=False,
+        help_text="Only rows with this value in the column above are read.",
+    )
+    reason = reason_field()
+
+    def __init__(self, *args, revision, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.mapped = []
+        if revision.has_calculation:
+            for item in revision.calculation_inputs.all():
+                name = f"column_{item.code}"
+                self.fields[name] = forms.CharField(
+                    label=f"Column for {item.name} ({item.code}, {item.unit})",
+                    max_length=file_imports.MAX_COLUMN,
+                    required=False,
+                    help_text="Leave blank when the analyst enters this input for each row.",
+                )
+                self.mapped.append((item.code, name))
+        else:
+            self.fields["column_value"] = forms.CharField(
+                label="Column holding the result",
+                max_length=file_imports.MAX_COLUMN,
+                help_text="One row of the file is one replicate.",
+            )
+            self.mapped.append((file_imports.VALUE, "column_value"))
+        self.groups = [
+            ("Export", ["source", "delimiter", "decimal", "encoding", "header_row"]),
+            ("Rows of the test", ["id_column", "filter_column", "filter_value"]),
+            ("Columns", [name for _, name in self.mapped]),
+            ("Change control", ["reason"]),
+        ]
+        current = revision.file_import
+        if current and not self.is_bound:
+            columns = {c["field"]: c["column"] for c in current.get("columns", [])}
+            for key in (
+                "source",
+                "delimiter",
+                "decimal",
+                "encoding",
+                "header_row",
+                "id_column",
+                "filter_column",
+                "filter_value",
+            ):
+                self.initial.setdefault(key, current.get(key))
+            for field, name in self.mapped:
+                self.initial.setdefault(name, columns.get(field, ""))
+
+    def clean(self):
+        data = super().clean()
+        if self.mapped and not any((data.get(name) or "").strip() for _, name in self.mapped):
+            self.add_error(None, "Name the column of at least one input.")
+        if bool((data.get("filter_column") or "").strip()) != bool(
+            (data.get("filter_value") or "").strip()
+        ):
+            self.add_error("filter_value", "Give both the column and the value, or neither.")
+        return data
+
+    def import_data(self):
+        """The service's keyword arguments."""
+        data = self.cleaned_data
+        return {
+            "source": data["source"],
+            "delimiter": data["delimiter"],
+            "decimal": data["decimal"],
+            "encoding": data["encoding"],
+            "header_row": data["header_row"],
+            "id_column": data["id_column"],
+            "filter_column": data["filter_column"],
+            "filter_value": data["filter_value"],
+            "columns": {field: data.get(name) or "" for field, name in self.mapped},
+            "reason": data["reason"],
+        }
+
+
 class ReasonForm(forms.Form):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     reason = reason_field("Reason")
+
+
+# Method evidence ---------------------------------------------------------------------------
+
+
+def _text(label=None, rows=3, required=True, help_text=""):
+    return forms.CharField(
+        label=label,
+        required=required,
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": rows}),
+        help_text=help_text,
+    )
+
+
+def _model_help(name):
+    return MethodEvidence._meta.get_field(name).help_text
+
+
+class EvidenceChangeForm(GroupedForm):
+    """The fields of a method evidence record, as a draft is changed."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    kind = forms.ChoiceField(label="Kind of evidence", choices=SuitabilityKind.choices)
+    title = forms.CharField(max_length=160, help_text=_model_help("title"))
+    procedure_ref = forms.CharField(
+        label="Procedure studied", max_length=200, help_text=_model_help("procedure_ref")
+    )
+    intended_use = _text("Intended use", help_text=_model_help("intended_use"))
+    source = forms.CharField(
+        label="Source of the procedure",
+        max_length=200,
+        required=False,
+        help_text=_model_help("source"),
+    )
+    transfer_approach = forms.ChoiceField(
+        label="Transfer approach",
+        required=False,
+        choices=[("", "Not a transfer"), *MethodEvidence.TransferApproach.choices],
+        help_text=_model_help("transfer_approach"),
+    )
+    protocol_ref = forms.CharField(
+        label="Protocol", max_length=200, required=False, help_text=_model_help("protocol_ref")
+    )
+    report_ref = forms.CharField(
+        label="Report", max_length=200, help_text=_model_help("report_ref")
+    )
+    report_url = forms.URLField(
+        label="Report link",
+        max_length=500,
+        required=False,
+        help_text="Optional http or https link to the report in the document system.",
+    )
+    completed_on = forms.DateField(
+        label="Report completed on",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Not in the future.",
+    )
+    conclusion = forms.ChoiceField(choices=MethodEvidence.Conclusion.choices)
+    statement = _text("Statement of suitability", help_text=_model_help("statement"))
+    deviations = _text("Deviations", required=False, help_text=_model_help("deviations"))
+    reason = reason_field()
+
+    groups = [
+        ("Evidence", ["kind", "title"]),
+        (
+            "What was studied",
+            ["procedure_ref", "intended_use", "source", "transfer_approach", "protocol_ref"],
+        ),
+        ("Report", ["report_ref", "report_url", "completed_on"]),
+        ("Conclusion", ["conclusion", "statement", "deviations"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def clean(self):
+        data = super().clean()
+        kind = data.get("kind")
+        if kind == SuitabilityKind.TRANSFER and not data.get("transfer_approach"):
+            self.add_error("transfer_approach", "Choose how the transfer was performed.")
+        if kind and kind != SuitabilityKind.TRANSFER and data.get("transfer_approach"):
+            self.add_error("transfer_approach", "Only a transfer has a transfer approach.")
+        return data
+
+    def values(self):
+        return {
+            name: value
+            for name, value in self.cleaned_data.items()
+            if name not in ("expected_revision", "reason", "method")
+        }
+
+
+class EvidenceForm(EvidenceChangeForm):
+    """A new record: also the method it is for."""
+
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.all(),
+        widget=RemoteSelect("methods"),
+        help_text="The method whose suitability the record shows.",
+    )
+    groups = [
+        ("Evidence", ["method", "kind", "title"]),
+        *EvidenceChangeForm.groups[1:],
+    ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["expected_revision"]
+        self.fields["reason"].label = "Reason"
+
+
+class CharacteristicForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    characteristic = forms.ChoiceField(choices=MethodEvidenceCharacteristic.Characteristic.choices)
+    detail = forms.CharField(
+        max_length=160,
+        required=False,
+        help_text=MethodEvidenceCharacteristic._meta.get_field("detail").help_text,
+    )
+    criterion = _text("Acceptance criterion", rows=2)
+    result = _text("Result obtained", rows=2)
+    outcome = forms.ChoiceField(
+        label="Criterion", choices=MethodEvidenceCharacteristic.Outcome.choices
+    )
+    reason = reason_field("Reason")
+
+    groups = [
+        ("Characteristic", ["characteristic", "detail"]),
+        ("Criterion and result", ["criterion", "result", "outcome"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def clean(self):
+        data = super().clean()
+        if data.get("characteristic") == "other" and not (data.get("detail") or "").strip():
+            self.add_error("detail", "Say what was evaluated.")
+        return data
+
+
+class SuitabilityForm(GroupedForm):
+    """What a draft method version relies on: an approved record of its method, or an external
+    reference only."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    evidence = forms.ModelChoiceField(
+        label="Evidence record",
+        queryset=MethodEvidence.objects.none(),
+        required=False,
+        empty_label="None: an external reference only",
+        help_text="An approved record of this method that concludes it is suitable. Its kind "
+        "and report are used.",
+    )
+    suitability_kind = forms.ChoiceField(
+        label="Suitability basis",
+        required=False,
+        choices=[("", "Choose"), *SuitabilityKind.choices],
+        help_text="Only without an evidence record.",
+    )
+    suitability_ref = forms.CharField(
+        label="Suitability evidence",
+        max_length=200,
+        required=False,
+        help_text="Only without an evidence record: the report and where it is kept.",
+    )
+    reason = reason_field()
+
+    groups = [
+        ("Evidence kept here", ["evidence"]),
+        ("Or an external reference", ["suitability_kind", "suitability_ref"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, choices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["evidence"].queryset = choices
+        self.fields["evidence"].label_from_instance = lambda item: (
+            f"{item.identifier} · {item.title} ({item.get_kind_display()}, {item.report_ref})"
+        )
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("evidence"):
+            if not data.get("suitability_kind"):
+                self.add_error("suitability_kind", "Choose the kind of evidence.")
+            if not (data.get("suitability_ref") or "").strip():
+                self.add_error("suitability_ref", "Name the report and where it is kept.")
+        return data
 
 
 class ApprovalForm(SignatureIdentityForm):
@@ -386,3 +746,263 @@ class ApprovalForm(SignatureIdentityForm):
             "expected_revision": self.cleaned_data["expected_revision"],
             "reason": self.cleaned_data["reason"],
         }
+
+
+# Proficiency testing and interlaboratory comparisons --------------------------------------
+
+
+def _date(label, help_text="", required=True):
+    return forms.DateField(
+        label=label,
+        required=required,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text=help_text,
+    )
+
+
+def _participation_help(name):
+    return ProficiencyParticipation._meta.get_field(name).help_text
+
+
+def _result_help(name):
+    return ProficiencyResult._meta.get_field(name).help_text
+
+
+class AnalystChoice(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return user_label(obj)
+
+
+class AssessmentChoice(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.label} · {obj.title}"
+
+
+class ParticipationPlanForm(GroupedForm):
+    """The plan of a participation, as quality changes it while it is open."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    kind = forms.ChoiceField(choices=ProficiencyParticipation.Kind.choices)
+    provider = forms.CharField(
+        label="Provider or organizer", max_length=160, help_text=_participation_help("provider")
+    )
+    provider_accreditation = forms.CharField(
+        label="Provider's accreditation",
+        max_length=200,
+        required=False,
+        help_text=_participation_help("provider_accreditation"),
+    )
+    scheme = forms.CharField(
+        max_length=160, required=False, help_text=_participation_help("scheme")
+    )
+    round_ref = forms.CharField(
+        label="Round", max_length=80, help_text=_participation_help("round_ref")
+    )
+    test_item = forms.CharField(
+        label="Test item", max_length=200, help_text=_participation_help("test_item")
+    )
+    results_due = _date("Results due", _participation_help("results_due"))
+    reason = reason_field()
+
+    groups = [
+        ("Comparison", ["kind", "provider", "provider_accreditation", "scheme", "round_ref"]),
+        ("Plan", ["test_item", "results_due"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def values(self):
+        return {name: self.cleaned_data[name] for name in proficiency.PLAN_FIELDS}
+
+
+class ParticipationForm(ParticipationPlanForm):
+    """A new participation: also the method it is for."""
+
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.all(),
+        widget=RemoteSelect("methods"),
+        help_text="The method whose results are compared.",
+    )
+    groups = [
+        ("Comparison", ["method", "kind", "provider", "provider_accreditation", "scheme"]),
+        ("Plan", ["round_ref", "test_item", "results_due"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["expected_revision"]
+        self.fields["reason"].label = "Reason"
+
+
+class ParticipationReportForm(GroupedForm):
+    """The laboratory's report of an open participation."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    method_version = forms.ModelChoiceField(
+        label="Method version used",
+        queryset=MethodRevision.objects.none(),
+        required=False,
+        empty_label="Not stated",
+        help_text="An approved version of the method.",
+    )
+    received_on = _date("Item received", required=False)
+    reported_on = _date(
+        "Results reported", _participation_help("reported_on") + " Not in the future.", False
+    )
+    data_ref = forms.CharField(
+        label="Laboratory records",
+        max_length=200,
+        required=False,
+        help_text=_participation_help("data_ref"),
+    )
+    report_ref = forms.CharField(
+        label="Provider's report",
+        max_length=200,
+        required=False,
+        help_text=_participation_help("report_ref"),
+    )
+    report_on = _date("Report dated", "Not in the future.", False)
+    report_url = forms.URLField(
+        label="Report link",
+        max_length=500,
+        required=False,
+        help_text="Optional http or https link to the report.",
+    )
+    reason = reason_field()
+
+    groups = [
+        ("Laboratory", ["method_version", "received_on", "reported_on", "data_ref"]),
+        ("Provider's evaluation", ["report_ref", "report_on", "report_url"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, method, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["method_version"].queryset = proficiency.version_choices(method)
+
+    def values(self):
+        return {name: self.cleaned_data[name] for name in proficiency.REPORT_FIELDS}
+
+
+class ProficiencyResultForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    measurand = forms.CharField(max_length=120, help_text=_result_help("measurand"))
+    unit = forms.CharField(max_length=40, required=False)
+    reported_value = forms.CharField(
+        label="Laboratory's result", max_length=60, help_text=_result_help("reported_value")
+    )
+    assigned_value = forms.CharField(
+        label="Assigned value",
+        max_length=60,
+        required=False,
+        help_text=_result_help("assigned_value"),
+    )
+    score_kind = forms.ChoiceField(
+        label="Score",
+        choices=ProficiencyResult.ScoreKind.choices,
+        help_text="The kind of score the provider's report gives.",
+    )
+    score = forms.DecimalField(
+        label="Score value",
+        max_digits=12,
+        decimal_places=4,
+        required=False,
+        help_text="As the report states it. The outcome follows from it: a z, z′ or ζ score is "
+        "satisfactory up to 2 in absolute value, questionable below 3, unsatisfactory from 3; "
+        "an En number is satisfactory up to 1.",
+    )
+    outcome = forms.ChoiceField(
+        label="Provider's evaluation",
+        choices=[("", "—"), *ProficiencyOutcome.choices],
+        required=False,
+        help_text="Only for a result without a score: the provider's evaluation as stated.",
+    )
+    performed_by = AnalystChoice(
+        label="Analyst",
+        queryset=proficiency.performers(),
+        widget=RemoteSelect("analysts"),
+        help_text="Who performed the analysis: an active analyst.",
+    )
+    note = _text("Note", rows=2, required=False, help_text=_result_help("note"))
+    reason = reason_field("Reason")
+
+    groups = [
+        ("Result", ["measurand", "unit", "reported_value", "assigned_value", "performed_by"]),
+        ("Provider's score", ["score_kind", "score", "outcome", "note"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def clean(self):
+        data = super().clean()
+        kind, score = data.get("score_kind"), data.get("score")
+        if kind == ProficiencyResult.ScoreKind.NONE:
+            if score is not None:
+                self.add_error("score", "A result without a score has no score value.")
+            if not data.get("outcome"):
+                self.add_error("outcome", "Choose the provider's evaluation.")
+        elif kind:
+            if score is None:
+                self.add_error("score", "Enter the score the provider gave.")
+            if data.get("outcome"):
+                self.add_error("outcome", "The outcome follows from the score: leave this empty.")
+        return data
+
+
+class ReviewForm(SigningForm):
+    """The review of a participation's outcome, signed."""
+
+    conclusion = _text(
+        "Review of the outcome",
+        rows=4,
+        help_text="How the laboratory performed, compared with its earlier rounds, and whether "
+        "anything calls for action.",
+    )
+    follow_up = forms.BooleanField(
+        label="Corrective follow-up",
+        required=False,
+        help_text="Required when a result is unsatisfactory. The participation then stays open "
+        "until another quality person closes the follow-up.",
+    )
+
+
+class FollowUpForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    cause = _text("Cause", help_text=_participation_help("cause"), required=False)
+    actions = _text("Corrective actions", help_text=_participation_help("actions"), required=False)
+    reported_results = _text(
+        "Results already reported",
+        help_text=_participation_help("reported_results"),
+        required=False,
+    )
+    impact_assessment = AssessmentChoice(
+        label="Impact assessment",
+        queryset=None,
+        required=False,
+        widget=RemoteSelect("impact-assessments"),
+        help_text="Optional: the impact assessment of the results already reported. It must be "
+        "concluded before the follow-up is closed.",
+    )
+    quality_reference = forms.CharField(
+        label="Quality-system reference",
+        max_length=200,
+        required=False,
+        help_text=_participation_help("quality_reference"),
+    )
+    effectiveness = _text(
+        "Effectiveness check", help_text=_participation_help("effectiveness"), required=False
+    )
+    reason = reason_field()
+
+    groups = [
+        ("Investigation", ["cause", "actions"]),
+        ("Results already reported", ["reported_results", "impact_assessment"]),
+        ("Effectiveness", ["effectiveness", "quality_reference"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["impact_assessment"].queryset = proficiency.assessment_choices()
+
+    def values(self):
+        return {name: self.cleaned_data[name] for name in proficiency.FOLLOW_UP_FIELDS}

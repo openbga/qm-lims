@@ -59,9 +59,13 @@ MUTATION_PAGES = {
     "authorize",
     "conclude",
     "raw_file_new",
+    "import_new",
+    "import_file",
 }
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
+# POST-only endpoints that answer JSON (a reading from a connected instrument).
+POST_ONLY = {"instrument_read"}
 
 
 def _user(django_user_model, name, *roles, superuser=False):
@@ -188,6 +192,14 @@ def world(people, assigned, batch, make_lot, django_user_model):
             reverse("analytical:raw_file_new", args=[tests2["assay"].pk]),
             {"file": SimpleUploadedFile("again.csv", b"other"), "description": "Export"},
         ),
+        "import_new": (
+            reverse("analytical:import_new", args=[tests2["assay"].pk]),
+            {"file": SimpleUploadedFile("run.csv", b"Sample ID,Area")},
+        ),
+        "import_file": (
+            reverse("analytical:import_file", args=[tests2["assay"].pk, raw.pk]),
+            {"raw_reference": "CDS-9", "expected_revision": tests2["assay"].revision},
+        ),
         "batch_new": (
             reverse("analytical:batch_new"),
             {"number": "SYN-B9", "method_code": "SYN-HPLC", "reason": "Run"},
@@ -258,8 +270,9 @@ def _state():
 
 def test_route_lists_cover_every_analytical_url():
     names = {p.name for p in urls.urlpatterns}
-    assert names == READ | MUTATION_PAGES
+    assert names == READ | MUTATION_PAGES | POST_ONLY
     assert not READ & MUTATION_PAGES and POST_ON_READ <= READ
+    assert not POST_ONLY & (READ | MUTATION_PAGES)
 
 
 def test_admin_reads_every_page_and_sees_no_scientific_actions(client, world):
@@ -292,12 +305,18 @@ def test_admin_reads_every_page_and_sees_no_scientific_actions(client, world):
         url = world["read"].get(page) or extra[page]
         body = client.get(url).content.decode()
         for marker in markers:
-            assert marker in body, (page, marker)
+            # A signed step the server would refuse now is not offered: its reason is shown
+            # in the header instead (data-refused), which also proves the role sees it.
+            refused = REFUSAL_NOTES.get(marker)
+            assert marker in body or (refused and refused in body), (page, marker)
+
+
+REFUSAL_NOTES = {}
 
 
 def _action_markers(w):
     inv = w["investigation"].pk
-    return {
+    markers = {
         "lot_testing": ['name="sample"', "Assign required tests"],
         "batch_list": [reverse("analytical:batch_new")],
         "test_detail": [
@@ -327,6 +346,13 @@ def _action_markers(w):
             reverse("analytical:conclude", args=[inv]),
         ],
     }
+    REFUSAL_NOTES.update(
+        {
+            reverse("analytical:authorize", args=[inv]): 'data-refused="authorize"',
+            reverse("analytical:conclude", args=[inv]): 'data-refused="conclude"',
+        }
+    )
+    return markers
 
 
 def test_admin_cannot_open_or_post_any_scientific_mutation(client, world, django_user_model):
@@ -344,6 +370,9 @@ def test_admin_cannot_open_or_post_any_scientific_mutation(client, world, django
             assert client.post(url, data).status_code == 403, (actor, name)
         for name, (url, data) in world["read_posts"].items():
             assert client.post(url, data).status_code == 403, (actor, name)
+        read_url = world["mutations"]["import_new"][0].replace("/import/", "/readings/")
+        assert client.get(read_url).status_code == 405, actor
+        assert client.post(read_url, {"target": "value", "connection": "1"}).status_code == 403
         assert _state() == before, actor
     assert not AnalyticalTest.objects.filter(sample=world["spare"]).exists()
 

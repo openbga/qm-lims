@@ -1,5 +1,6 @@
 """HTTP behaviour for stability pages: queues, filters, role boundaries and signing."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -42,6 +43,85 @@ def test_pull_queue_filters_match_window_boundaries(client, people):
     assert study.pulls.count() == 3
     assert client.get(url, {"status": "bogus"}).status_code == 200
     assert client.get(url, {"sort": "-due"}).status_code == 200
+
+
+def test_a_terminated_studys_unpulled_pulls_are_not_due(client, people):
+    """Closing a study ends its schedule (its pulls take no more work): its scheduled pulls are
+    not Overdue, Due now or Upcoming in the pull list, the overview, the study page or the
+    dashboard, and no Mark missed is offered for them."""
+    from quality.dashboard import gates
+
+    study = started_study(people)  # pulls at day 30 (overdue), 100 (due now), 180 (upcoming)
+    study.refresh_from_db()
+    services.close_study(
+        actor=people["quality2"],
+        pin=PIN,
+        study=study,
+        expected_revision=study.revision,
+        outcome="terminated",
+        reason="Synthetic early termination",
+    )
+    client.force_login(people["analyst"])
+    url = reverse("stability:pull_list")
+    for key in ("overdue", "due", "upcoming", "pulled"):
+        page = client.get(url, {"status": key})
+        assert page.context["page_obj"].paginator.count == 0, key
+    # Row statuses only (the Status filter's options name every status).
+    every = re.sub(r"<select.*?</select>", "", client.get(url).content.decode(), flags=re.S)
+    assert "Overdue" not in every and "Due now" not in every and "Terminated" in every
+    overview = client.get(reverse("stability:overview")).content.decode()
+    assert "Pulls overdue" in overview
+    counts = {queue.label: queue.count for queue in gates()}
+    assert counts["Pulls overdue"] == counts["Pulls due now"] == 0
+    detail = client.get(reverse("stability:study_detail", args=[study.pk])).content.decode()
+    assert "Overdue" not in detail and "Mark missed" not in detail
+
+
+def test_every_overview_count_equals_the_rows_it_opens(client, people):
+    from tests.overview_counts import assert_counts_open_their_rows
+
+    started_study(people)  # pulls overdue, due now and upcoming
+    closed = started_study(people, identifier="STB-002", lot=make_lot(people, "SYN-STB-LOT-2"))
+    closed.refresh_from_db()
+    services.close_study(
+        actor=people["quality2"],
+        pin=PIN,
+        study=closed,
+        expected_revision=closed.revision,
+        outcome="terminated",
+        reason="Synthetic early termination",
+    )
+    lot = make_lot(people, "SYN-STB-RES-1")
+    reserve = services.record_reserve(
+        actor=people["quality"],
+        lot=lot,
+        reason="Reserve",
+        identifier="RES-OVERVIEW",
+        container_description="Package",
+        storage_location="Cabinet",
+        quantity="5",
+        test_quantity="10",
+        quantity_unit="g",
+        minimum_multiple=2,
+        retained_on=timezone.localdate(),
+    )
+    for anchor_date in (None, None, timezone.localdate()):  # two unknown anchors, one reserve
+        services.add_obligation(
+            actor=people["quality"],
+            lot=lot,
+            reserve=reserve,
+            reason="Retention",
+            anchor_kind="last_distribution",
+            anchor_date=anchor_date,
+            offset_months=12,
+            basis="Synthetic basis",
+        )
+    for role in ("analyst", "quality", "auditor"):
+        client.force_login(people[role])
+        counts = assert_counts_open_their_rows(client, reverse("stability:overview"))
+        assert counts["Pulls overdue"] == counts["Pulls due now"] == 1  # the active study only
+        assert counts["Retention anchors not yet known"] == 1  # one reserve
+        assert counts["Reserves below minimum quantity"] == 1
 
 
 def test_overview_counts_and_role_boundaries(client, people):
@@ -485,3 +565,96 @@ def test_oversized_protocol_preselection_is_ignored(client, people):
     client.force_login(people["analyst"])
     response = client.get(reverse("stability:study_new"), {"protocol": "9" * 5000})
     assert response.status_code == 200
+
+
+def test_study_record_shows_the_pull_schedule_by_condition_and_time_point(client, people):
+    study = started_study(people)  # pulls due at day 30 (overdue), 100 (due now), 180 (upcoming)
+    client.force_login(people["auditor"])
+    body = client.get(reverse("stability:study_detail", args=[study.pk])).content.decode()
+    assert "Pull schedule" in body
+    for pull in study.pulls.all():
+        assert reverse("stability:pull_detail", args=[pull.pk]) in body
+        assert pull.timepoint.label in body and pull.due_date.isoformat() in body
+    # Every cell is the same status label in its tone; no cell is filled.
+    assert "vr-due-now" not in body
+    assert 'data-tone="warning"' in body and "</svg>Due now</span>" in body
+    assert "</svg>Overdue</span>" in body and "</svg>Upcoming</span>" in body
+
+
+def test_pull_labels_match_the_filter_and_the_study_shows_its_next_pull(client, people):
+    study = started_study(people)  # pulls due at day 30 (overdue), 100 (due now), 180 (upcoming)
+    client.force_login(people["auditor"])
+    listed = client.get(reverse("stability:pull_list")).content.decode()
+    assert "</svg>Due now</span>" in listed and "</svg>Due</span>" not in listed
+    record = client.get(reverse("stability:study_detail", args=[study.pk])).content.decode()
+    first = min(study.pulls.all(), key=lambda pull: pull.due_date)
+    assert "Next pull" in record
+    due = first.due_date.isoformat()
+    # Overdue: the critical fact, the filled pill with the pull and its due date under it.
+    assert f'due <time datetime="{due}">{due}</time></small>' in record
+    assert "</svg>Overdue</span>" in record
+    pull = study.pulls.get(timepoint__interval_days=100)
+    detail = client.get(reverse("stability:pull_detail", args=[pull.pk])).content.decode()
+    assert detail.index(">Due<") < detail.index(">Study<")  # Due and Window come first
+
+
+def test_reserve_list_shows_retain_through_and_active_holds(client, people):
+    lot = make_lot(people)
+    reserve = services.record_reserve(
+        actor=people["quality"],
+        lot=lot,
+        reason="Reserve",
+        identifier="RES-RT",
+        container_description="Package",
+        storage_location="Cabinet",
+        quantity="25",
+        test_quantity="10",
+        quantity_unit="g",
+        minimum_multiple=2,
+        retained_on=timezone.localdate(),
+    )
+    for months in (12, 24):
+        services.add_obligation(
+            actor=people["quality"],
+            lot=lot,
+            reserve=reserve,
+            reason="Retention",
+            anchor_kind="last_distribution",
+            anchor_date=timezone.localdate(),
+            offset_months=months,
+            basis="Synthetic basis",
+        )
+    client.force_login(people["auditor"])
+    url = reverse("stability:reserve_list")
+    latest = max(o.retain_until for o in reserve.obligations.all())
+    page = client.get(url).content.decode()
+    assert latest.isoformat() in page and 'data-tone="hold"' not in page
+    services.place_hold(
+        actor=people["quality"], lot=lot, kind="quality", reason="Synthetic hold", reserve=reserve
+    )
+    page = client.get(url).content.decode()
+    assert 'data-tone="hold"' in page and ">Active<" in page
+
+
+def test_an_analyst_who_is_also_a_reviewer_is_offered_acceptance_once_the_tests_are_done(
+    client, people, django_user_model
+):
+    from django.contrib.auth.models import Group
+
+    from .helpers import assign, pulled, reviewed, specified_study
+
+    study, _ = specified_study(people)
+    pull = pulled(people, study)
+    tests = assign(people, pull)
+    both = django_user_model.objects.create_user("analyst_reviewer", password="synthetic-pass-2026")
+    both.groups.add(*Group.objects.filter(name__in=["analyst", "reviewer"]))
+    client.force_login(both)  # analyst and reviewer who authored nothing on this pull
+    url = reverse("stability:pull_detail", args=[pull.pk])
+    accept_url = reverse("stability:pull_accept", args=[pull.pk])
+    assert accept_url not in client.get(url).content.decode()  # tests still open
+    for test in tests:
+        reviewed(people, test)
+    page = client.get(url).content.decode()
+    assert f'class="btn btn-primary" href="{accept_url}"' in page
+    header = page[page.index('class="vr-page-actions"') :].split("</div>", 1)[0]
+    assert header.count("btn-primary") == 1

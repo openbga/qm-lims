@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from core.device_formats import visible
+
 from .contracts import (
     LESS_THAN,
     OUTCOMES,
@@ -124,9 +126,10 @@ class AnalyticalTest(models.Model):
         EQUIPMENT = "equipment", "Equipment, reagent or standard failure"
         OTHER = "other", "Another cause, stated in the reason"
 
-    # A test belongs to the testing of a lot (``lot`` and ``sample``) or to a stability pull
-    # (``pull``), never both. A stability test names no lot: nothing that reads a lot's tests
-    # can count it, so the record of a released lot is not changed by its stability studies.
+    # A test belongs to the testing of a lot (``lot`` and ``sample``), to a stability pull
+    # (``pull``) or to a reassessment (below), never to two. A stability test names no lot:
+    # nothing that reads a lot's tests can count it, so the record of a released lot is not
+    # changed by its stability studies.
     lot = models.ForeignKey(
         "quality.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -135,6 +138,15 @@ class AnalyticalTest(models.Model):
     )
     pull = models.ForeignKey(
         "stability.Pull", null=True, blank=True, on_delete=models.PROTECT, related_name="tests"
+    )
+    # Or to the reassessment of a released lot (``reassessment``): like a pull's test it names
+    # no lot, so the record of the lot it examines again is not changed.
+    reassessment = models.ForeignKey(
+        "quality.Reassessment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="tests",
     )
     test_code = models.CharField(max_length=80)
     requirement = models.JSONField()
@@ -169,6 +181,12 @@ class AnalyticalTest(models.Model):
         help_text="What the signed record that the test cannot be completed froze; empty "
         "for every other test",
     )
+    review_evidence = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="The reviewer's qualification relied on at review, where the method version "
+        "asks for qualified reviewers; empty otherwise",
+    )
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     revision = models.PositiveIntegerField(default=1)
@@ -192,14 +210,35 @@ class AnalyticalTest(models.Model):
                 name="analytical_retest_has_investigation",
             ),
             models.CheckConstraint(
-                condition=Q(lot__isnull=False, sample__isnull=False, pull__isnull=True)
-                | Q(lot__isnull=True, sample__isnull=True, pull__isnull=False),
-                name="analytical_test_subject",
+                condition=Q(
+                    lot__isnull=False,
+                    sample__isnull=False,
+                    pull__isnull=True,
+                    reassessment__isnull=True,
+                )
+                | Q(
+                    lot__isnull=True,
+                    sample__isnull=True,
+                    pull__isnull=False,
+                    reassessment__isnull=True,
+                )
+                | Q(
+                    lot__isnull=True,
+                    sample__isnull=True,
+                    pull__isnull=True,
+                    reassessment__isnull=False,
+                ),
+                name="analytical_test_subject_of_three",
             ),
             models.UniqueConstraint(
                 fields=["pull", "test_code"],
                 condition=Q(kind="original"),
                 name="analytical_one_original_pull_test",
+            ),
+            models.UniqueConstraint(
+                fields=["reassessment", "test_code"],
+                condition=Q(kind="original"),
+                name="analytical_one_original_reassessment_test",
             ),
             # A pull is retested on the material that was pulled: it has no other sample, and
             # its requirements are not replaced.
@@ -208,11 +247,22 @@ class AnalyticalTest(models.Model):
                 | Q(kind__in=["original", "retest", "rerun", "repeat"]),
                 name="analytical_pull_test_kind",
             ),
+            # So is a reassessment, on the sample taken for it.
+            models.CheckConstraint(
+                condition=Q(reassessment__isnull=True)
+                | Q(kind__in=["original", "retest", "rerun", "repeat"]),
+                name="analytical_reassessment_test_kind",
+            ),
             # The record exists exactly when the test was recorded as not completed.
             models.CheckConstraint(
                 condition=(Q(state="not_completed") & ~Q(not_completed_record={}))
                 | (~Q(state="not_completed") & Q(not_completed_record={})),
                 name="analytical_test_not_completed_record",
+            ),
+            # The reviewer's qualification is recorded only by the review, and kept after it.
+            models.CheckConstraint(
+                condition=Q(review_evidence={}) | Q(state__in=["reviewed", "invalidated"]),
+                name="analytical_test_review_evidence",
             ),
         ]
 
@@ -228,23 +278,92 @@ class AnalyticalTest(models.Model):
         return self.pull_id is not None
 
     @property
+    def is_reassessment(self):
+        return self.reassessment_id is not None
+
+    @property
+    def detached(self):
+        """A test of a stability pull or of a reassessment: it names no lot."""
+        return self.lot_id is None
+
+    @property
     def source_lot(self):
         """The lot the tested material comes from, for display: the lot under test or, for a
-        stability test, the lot of the pull's study. A stability test is not part of that
-        lot's record."""
-        return self.pull.study.lot if self.pull_id is not None else self.lot
+        stability test or a reassessment, the lot of the pull's study or the lot reassessed.
+        Neither is part of that lot's record."""
+        if self.pull_id is not None:
+            return self.pull.study.lot
+        if self.reassessment_id is not None:
+            return self.reassessment.lot
+        return self.lot
 
     @property
     def sample_text(self):
-        """What was tested: the sample's reference, or the stability pull."""
-        return self.pull.label if self.pull_id is not None else self.sample.reference
+        """What was tested: the sample's reference, the stability pull or the reassessment."""
+        if self.pull_id is not None:
+            return self.pull.label
+        if self.reassessment_id is not None:
+            return self.reassessment.label
+        return self.sample.reference
+
+    @property
+    def material_text(self):
+        """What was tested, named: "sample S-1", "stability pull ..." or "reassessment RA-1"."""
+        if self.pull_id is not None:
+            return f"stability pull {self.pull.label}"
+        if self.reassessment_id is not None:
+            return f"reassessment {self.reassessment.label}"
+        return f"sample {self.sample.reference}"
+
+    @property
+    def subject_heading(self):
+        """The label of ``subject_text``."""
+        if self.pull_id is not None:
+            return "Lot and stability pull"
+        if self.reassessment_id is not None:
+            return "Lot and reassessment"
+        return "Lot and sample"
 
     @property
     def subject_text(self):
-        """Lot and sample, or lot and stability pull, on one line."""
-        if self.pull_id is not None:
-            return f"{self.source_lot.number} / stability pull {self.pull.label}"
+        """Lot and sample, lot and stability pull, or lot and reassessment, on one line."""
+        if self.lot_id is None:
+            return f"{self.source_lot.number} / {self.material_text}"
         return f"{self.lot.number} / {self.sample.reference}"
+
+    @property
+    def material_taken(self):
+        """The material a test of a stability pull or a reassessment is retested or repeated
+        on, in words."""
+        if self.reassessment_id is not None:
+            return "the sample taken for the reassessment"
+        return "the material that was pulled"
+
+    @property
+    def holder_word(self):
+        """What an open investigation of this test holds: "lot", "pull" or "reassessment"."""
+        if self.pull_id is not None:
+            return "pull"
+        if self.reassessment_id is not None:
+            return "reassessment"
+        return "lot"
+
+    @property
+    def subject_url(self):
+        from django.urls import reverse
+
+        _, name, args = self.subject_page
+        return reverse(name, args=args)
+
+    @property
+    def subject_page(self):
+        """(label, URL name, args) of the page the test is reached from: its lot's testing
+        page, its stability pull or its reassessment."""
+        if self.pull_id is not None:
+            return self.pull.label, "stability:pull_detail", [self.pull_id]
+        if self.reassessment_id is not None:
+            return self.reassessment.label, "quality:reassessment_detail", [self.reassessment_id]
+        return self.lot.number, "analytical:lot_testing", [self.lot_id]
 
     @cached_property
     def spec(self):
@@ -337,12 +456,34 @@ class Observation(models.Model):
         help_text="Calculation applied (method, revision, formula, unit, decimals); empty for an "
         "entered result",
     )
+    # An imported replicate: the raw-data file of the test it was read from, with the row and
+    # the cells as read (``imports.import_observations``). Empty for a replicate entered by hand.
+    source_file = models.ForeignKey(
+        "RawDataFile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="imported_observations",
+    )
+    source = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Row of the instrument export and the cells read from it; empty when entered "
+        "by hand",
+    )
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["replicate", "recorded_at", "pk"]
         constraints = [
+            # An imported replicate names its file and the row it was read from; one entered by
+            # hand names neither. A correction is always entered by hand.
+            models.CheckConstraint(
+                condition=(Q(source_file__isnull=True) & Q(source={}))
+                | (Q(source_file__isnull=False) & ~Q(source={}) & Q(supersedes__isnull=True)),
+                name="analytical_observation_source",
+            ),
             # A calculated value always keeps its inputs and the calculation applied, and is a
             # number as calculated (never reported as less than a value).
             models.CheckConstraint(
@@ -377,6 +518,10 @@ class Observation(models.Model):
     @property
     def is_calculated(self):
         return bool(self.calculation)
+
+    @property
+    def is_imported(self):
+        return self.source_file_id is not None
 
     @property
     def contract(self):
@@ -443,7 +588,7 @@ class Investigation(models.Model):
 
     @property
     def is_stability(self):
-        return self.lot_id is None
+        return self.test.pull_id is not None
 
 
 class InvestigationEntry(models.Model):
@@ -493,3 +638,66 @@ class RawDataFile(models.Model):
 
     def __str__(self):
         return self.filename
+
+
+class InstrumentReading(models.Model):
+    """One reading taken for a test from a balance or meter connected to the analyst's computer,
+    kept exactly as the device sent it.
+
+    Every reading is kept, whether or not a replicate records it. ``connection`` is the data
+    connection the reading was taken through, as it stood (laboratory ``DeviceConnection``
+    evidence). ``target`` is what the reading was taken for: ``value`` for a result entered
+    directly, otherwise the code of a calculation input. Rows are append-only; only
+    ``observation`` is set, once, by the replicate that records the reading (migration 0012).
+    """
+
+    test = models.ForeignKey(
+        AnalyticalTest, on_delete=models.PROTECT, related_name="instrument_readings"
+    )
+    target = models.CharField(max_length=40)
+    label = models.CharField(max_length=160, help_text="What was read, as the form named it")
+    connection = models.JSONField(help_text="Data connection relied on, as it stood")
+    request = models.CharField(max_length=200, help_text="What the browser sent to the device")
+    response = models.TextField(help_text="What the device sent, exactly as received")
+    value = models.DecimalField(**DECIMAL)
+    value_text = models.CharField(max_length=40, help_text="The number as the device wrote it")
+    unit = models.CharField(max_length=40)
+    serial_number = models.CharField(
+        max_length=40, blank=True, help_text="Serial number the device reported, if its format does"
+    )
+    read_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    read_at = models.DateTimeField(auto_now_add=True)
+    observation = models.ForeignKey(
+        Observation,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="instrument_readings",
+    )
+
+    class Meta:
+        ordering = ["read_at", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(response="") & ~Q(request="") & ~Q(unit="") & ~Q(target=""),
+                name="analytical_reading_stated",
+            ),
+            # A replicate records a reading once, for one of its values.
+            models.UniqueConstraint(
+                fields=["observation", "target"],
+                condition=Q(observation__isnull=False),
+                name="analytical_reading_once_per_value",
+            ),
+        ]
+
+    @property
+    def asset_id(self):
+        return self.connection.get("asset_id", "")
+
+    @property
+    def response_text(self):
+        """What the device sent, with its line endings shown."""
+        return visible(self.response)
+
+    def __str__(self):
+        return f"{self.label} {self.value_text} {self.unit} from {self.asset_id}"

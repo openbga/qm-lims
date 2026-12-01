@@ -88,6 +88,10 @@ def verify_pin(actor, pin):
     return credential.encoded
 
 
+def _roles(permission):
+    return permission if isinstance(permission, tuple) else (permission,)
+
+
 @sensitive_variables()
 def lock_signer(actor, permission, encoded):
     """Lock the signer, then the credential (the order PIN changes and role changes use), and
@@ -95,7 +99,7 @@ def lock_signer(actor, permission, encoded):
     the stored hash, so all of them, and those of the queries below, stay out of error reports."""
     actor = get_user_model().objects.select_for_update().get(pk=actor.pk)
     credential = PINCredential.objects.select_for_update().filter(user=actor).first()
-    require_role(actor, permission)
+    require_role(actor, *_roles(permission))
     if (
         credential is None  # Re-enrollment was required after verification.
         or credential.encoded != encoded
@@ -115,8 +119,11 @@ def sign_transition(
     ``prepare`` runs inside the transaction after the signer is locked and before the record
     is: a transition that also writes rows which its module locks ahead of this record takes
     those locks there, so that it never locks out of order.
+
+    ``permission`` is the role the signer needs, or a tuple of roles any one of which will do
+    (the trainee acknowledging their own training holds whichever laboratory role they have).
     """
-    require_role(actor, permission)
+    require_role(actor, *_roles(permission))
     if not reason.strip() or not meaning.strip():
         raise ValidationError("Meaning and reason are required.")
     from .session_control import signing_context
@@ -268,7 +275,27 @@ OWN_TESTS = "own_tests"
 # A dimension it leaves out matches every lot. The site is the deployment.
 APPLIES_TO = "applies_to"
 APPLIES_TO_KEYS = ("materials", "stages", "scopes")
-OPTIONAL_POLICY_KEYS = frozenset({SUPPLIER_RESULTS, APPLIES_TO})
+# Optional. Which of a lot's dates the rule set requires before it is released: its expiry date,
+# its retest date, at least one of them, or both. A rule set without it requires neither; a lot
+# may still carry dates, and the release and the certificate respect them either way.
+MATERIAL_DATES = "material_dates"
+MATERIAL_DATES_RULES = {
+    "expiry": "an expiry date",
+    "retest": "a retest date",
+    "expiry_or_retest": "an expiry date or a retest date",
+    "expiry_and_retest": "an expiry date and a retest date",
+}
+# Optional. Which of a lot's decisions the rule set reserves for people holding an approved,
+# current qualification for an activity it names: the release of a lot (and the conclusion that
+# reassessed material stays in use), and the certificates issued for it. A rule set without it
+# leaves both to the quality role.
+AUTHORIZATION = "authorization"
+AUTHORIZED_DECISIONS = {
+    "release": "release decisions",
+    "certificate": "issuing certificates",
+}
+ACTIVITY_LENGTH = 120
+OPTIONAL_POLICY_KEYS = frozenset({SUPPLIER_RESULTS, APPLIES_TO, MATERIAL_DATES, AUTHORIZATION})
 SCOPE_NAME = re.compile(r"[-a-zA-Z0-9_]+")
 
 
@@ -314,6 +341,32 @@ def validate_policy(policy):
         if unknown:
             raise ValidationError(
                 "own_tests must be among required_tests; not required: " + ", ".join(unknown) + "."
+            )
+    if MATERIAL_DATES in policy and (
+        not isinstance(policy[MATERIAL_DATES], str)
+        or policy[MATERIAL_DATES] not in MATERIAL_DATES_RULES
+    ):
+        raise ValidationError(
+            "material_dates must be one of " + ", ".join(MATERIAL_DATES_RULES) + "."
+        )
+    if AUTHORIZATION in policy:
+        reserved = policy[AUTHORIZATION]
+        if (
+            not isinstance(reserved, dict)
+            or not reserved
+            or not set(reserved) <= set(AUTHORIZED_DECISIONS)
+            or not all(
+                isinstance(activity, str)
+                and activity.strip()
+                and activity == activity.strip()
+                and len(activity) <= ACTIVITY_LENGTH
+                for activity in reserved.values()
+            )
+        ):
+            raise ValidationError(
+                "authorization must name, for release, certificate or both, the activity a "
+                f"signer must be qualified for: a code of at most {ACTIVITY_LENGTH} characters "
+                "without surrounding spaces."
             )
     if APPLIES_TO in policy:
         where = policy[APPLIES_TO]

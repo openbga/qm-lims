@@ -1,0 +1,93 @@
+---
+title: Excursion investigation record
+urls: monitoring:investigation_detail
+views: monitoring.views.investigation_detail
+templates: ops/record.html
+models: monitoring.Investigation, monitoring.Covered, monitoring.Reading, impact.Assessment, core.ElectronicSignature, core.AuditEvent
+reviewed: 2026-12-01
+summary: One excursion investigation: the excursions it covers, the findings, the impact assessment, the conclusion and outcome, signature and history. Quality records findings, adds excursions and concludes it.
+---
+
+## Common tasks
+
+### Record what was found
+
+1. Select [[Record findings]]. It shows to quality while the investigation is open.
+2. Fill in the laboratory check, the cause, the products and lots affected and the actions; save as often as needed.
+
+### Conclude the investigation
+
+1. Read [[Investigation open]] for what is still missing.
+2. Select [[Conclude investigation]]. It shows to a quality person who recorded none of the findings or the covered samples' data, once nothing is missing.
+3. Choose the outcome and sign with your PIN on that page.
+
+### Cover more excursions
+
+1. Select [[Add excursions]] to add further excursions while the investigation is open.
+
+### Assess the impact on lots
+
+1. Open the [[More]] menu and select [[Assess impact]] to start an impact assessment; then name it in the findings.
+
+## Good to know
+
+- Whoever recorded findings, or data of a covered sample, cannot conclude it. The page shows the reason in place of the conclude button.
+- Every covered sample must be reviewed, and a named impact assessment concluded, before the investigation is.
+- Concluding freezes the excursions, the findings and the conclusion. A concluded investigation never changes.
+- Excursion confirmed needs actions recorded. Not confirmed does not. Nothing here holds or releases a lot.
+
+## Purpose
+
+Shows one investigation with everything that defines it and leads to recording findings, adding excursions and concluding.
+
+## Who can use it
+
+- Sign-in required. Viewing: analyst, reviewer, quality, admin or auditor; others receive 403.
+- **Record findings**, **Add excursions**, **Assess impact** and **Conclude investigation** show to the quality role only, while the investigation is open. Concluding also needs independence (see rules).
+
+## Layout
+
+- **Header**: "Excursion investigation EI-n", the state (Open, Excursion confirmed, Not confirmed), the identifier, "Revision N" and the action buttons.
+- **Notice**, open investigations only: "Investigation open" with what is still missing, or "The findings are recorded. A quality person who recorded none of them, and none of the samples' data, concludes the investigation."
+- **Details**: when concluded Outcome and Conclusion; then Laboratory and sampling check, Microorganisms identified, Cause, Products and lots affected, Actions, Quality-system reference, Impact assessment (link, with its state), Opened by, Opened, and Concluded when it is.
+- **Excursions covered**: Sample, Point, Parameter, Reading, Limits, Taken, Excursion. Empty: "No excursion."
+- **Signatures** and **History**: the conclusion signature and the audit events.
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Record findings** | Open | Quality | Opens the Record findings form |
+| **Add excursions** | Open | Quality | Opens the Add excursions form |
+| **Assess impact** (under More) | Open | Quality | Opens the New impact assessment page |
+| **Conclude investigation** | Open, you recorded no findings and no data of a covered sample, nothing missing | Quality | Opens the signed conclusion page; primary button |
+| The reason "You recorded findings of this investigation, or data of a sample it covers; another quality person concludes it." | Open, quality, you are an author | Quality | Shown in place of the conclude button |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Outcome | `Investigation.outcome` | Excursion confirmed, Not confirmed | — | Shown when concluded |
+| Conclusion | `conclusion` | Text | — | Shown when concluded |
+| Laboratory and sampling check | `laboratory_check` | Text | — | Whether sampling, handling, incubation, media or the count explains the result |
+| Microorganisms identified | `identification` | Text | — | The isolates and their identification |
+| Cause | `cause` | Text | — | The root cause found, or that none was found |
+| Products and lots affected | `effect` | Text | — | Which products and lots were made or exposed, and what was decided about them |
+| Actions | `actions` | Text | — | Corrective and preventive actions |
+| Quality-system reference | `quality_reference` | Text | — | The deviation, investigation or CAPA record |
+| Impact assessment | `impact_assessment` | Link with state | — | The assessment of the lots affected |
+| Opened by, Opened, Concluded | `opened_by`, `opened_at`, `concluded_at` | Person, date and time | — | Who and when |
+| Revision | `revision` | Integer | — | Rises with each change |
+
+## Rules and hidden logic
+
+- **What is missing** (the notice, and the page that signs): the laboratory check, the cause and the products and lots affected are recorded; every covered sample is reviewed ("Review the samples first: MS-n."); a named impact assessment is concluded, not open or withdrawn. Actions are checked for Excursion confirmed when you sign.
+- **Who cannot conclude**: whoever recorded findings (read from the audit trail), or took, logged, recorded readings of or corrected a reading of a covered sample. Opening the investigation or adding excursions is not authorship.
+- **Immutability**: once concluded, the findings, the conclusion and the covered excursions never change; the database refuses changing or deleting them.
+
+## Related pages
+
+- [Excursion investigations](/monitoring/investigations/)
+- Record findings, Add excursions, Conclude investigation
+- Monitoring sample record (each covered excursion)
+- Impact assessment (named in the findings)

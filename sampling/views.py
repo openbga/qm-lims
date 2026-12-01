@@ -1,15 +1,15 @@
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from catalog import services as catalog_services
-from catalog.models import Material, RevisionStatus
+from catalog.models import Material
 from catalog.services import AUTHOR_ROLE
 from catalog.web import (
+    approval_offer,
     approve_page,
     can,
     form_status,
@@ -21,6 +21,7 @@ from catalog.web import (
     sorted_by,
     withdraw_page,
 )
+from core.grids import Column
 from core.models import ElectronicSignature
 from core.services import require_role
 from quality.models import Lot
@@ -47,11 +48,36 @@ from .models import (
 )
 
 SECTION = "Sampling"
-STATUS_FILTERS = [
-    ("ready", "Requirements assigned"),
-    ("hold", "Applicability hold"),
-    ("none", "Not assigned"),
-]
+
+
+class LotFilterForm(forms.Form):
+    """The sampling lot list's requirements filter; the search box is the toolbar's own (q)."""
+
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[
+            ("", "All statuses"),
+            ("ready", "Requirements assigned"),
+            ("hold", "Applicability hold"),
+            ("none", "Not assigned"),
+            ("deviation", "Awaiting quality assessment"),
+        ],
+        required=False,
+    )
+
+
+def deviation_to_assess():
+    """Lots in Quarantine with a current sampling record (not corrected since) whose deviation
+    still awaits the independent quality assessment: the condition sampling.services.lot_blockers
+    reports. The list's "Awaiting quality assessment" filter and the dashboard queue are this
+    queryset."""
+    awaiting = (
+        SamplingRecord.objects.filter(lot=OuterRef("pk"))
+        .exclude(deviation="")
+        .exclude(Exists(SamplingRecord.objects.filter(corrects=OuterRef("pk"))))
+        .filter(Q(deviation_review__isnull=True) | Q(deviation_review__status="pending"))
+    )
+    return Lot.objects.filter(state="quarantine").filter(Exists(awaiting))
 
 
 def tabs(current):
@@ -83,24 +109,68 @@ def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="
 # Lots ------------------------------------------------------------------------------------------
 
 
+def with_choices(conflicts, form_id=""):
+    """Give each conflict ``options``: its statements paired with the radio inputs of the field
+    ``choice-<test code>``, rendered through the shared radio widget and checked for the scope
+    already chosen. ``forms.chosen_scopes`` reads the submitted choices back; ``form_id`` names
+    the form the inputs belong to when they sit outside it."""
+    form = forms.Form(auto_id="%s")
+    attrs = {"form": form_id} if form_id else {}
+    for conflict in conflicts:
+        name = f"choice-{conflict['code']}"
+        chosen = conflict.get("chosen")
+        form.fields[name] = forms.ChoiceField(
+            choices=[(item["scope"], item["scope"]) for item in conflict["candidates"]],
+            widget=forms.RadioSelect(attrs=attrs),
+            required=False,
+            initial=next(
+                (i["scope"] for i in conflict["candidates"] if chosen and chosen in i["scopes"]),
+                None,
+            ),
+        )
+        conflict["options"] = list(zip(form[name], conflict["candidates"], strict=True))
+    return conflicts
+
+
+LOT_COLUMNS = (
+    Column("lot", "Lot", asc="number", desc="-number", locked=True),
+    Column("material", "Material as received"),
+    Column("lot_status", "Lot status"),
+    Column("requirements", "Requirements"),
+    Column("samples", "Samples", css="text-end", priority="low"),
+)
+
+
 @login_required
 def lot_list(request):
     read_access(request)
     latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
+    # A current sampling record (not corrected since) with a deviation still awaiting the
+    # independent quality assessment: the same condition sampling.services.lot_blockers reports.
+    awaiting = (
+        SamplingRecord.objects.filter(lot=OuterRef("pk"))
+        .exclude(deviation="")
+        .exclude(Exists(SamplingRecord.objects.filter(corrects=OuterRef("pk"))))
+        .filter(Q(deviation_review__isnull=True) | Q(deviation_review__status="pending"))
+    )
     lots = Lot.objects.annotate(
         requirement_status=Subquery(latest.values("status")[:1]),
         sampled=Count("sampling_records", filter=Q(sampling_records__corrects__isnull=True)),
+        deviation_pending=Exists(awaiting),
     )
     query = request.GET.get("q", "").strip()
-    status = request.GET.get("status", "")
+    filters = LotFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown status lists every lot
+        filters = LotFilterForm()
+    status = filters.cleaned_data["status"] if filters.is_bound else ""
     if query:
         lots = lots.filter(Q(number__icontains=query) | Q(material__icontains=query))
     if status == "none":
         lots = lots.filter(requirement_status__isnull=True)
-    elif status in AssignmentStatus.values:
+    elif status == "deviation":
+        lots = lots.filter(pk__in=deviation_to_assess().values("pk"))
+    elif status:
         lots = lots.filter(requirement_status=status)
-    else:
-        status = ""
     lots, sort = sorted_by(
         request,
         lots,
@@ -113,10 +183,10 @@ def lot_list(request):
         {
             "page_title": SECTION,
             "tabs": tabs("Lots"),
+            "columns": LOT_COLUMNS,
             "page_obj": page(request, lots),
             "query": query,
-            "status": status,
-            "statuses": STATUS_FILTERS,
+            "filters": filters,
             "sort": sort,
             "filtered": bool(query or status),
         },
@@ -189,6 +259,11 @@ def lot_detail(request, pk):
     # Once testing has started, say when the versions in force are no longer the frozen ones:
     # the lot keeps its own until quality replaces them.
     newer = services.newer_versions(lot)
+    # A replacement is offered only when signing it would be accepted: the versions in force
+    # apply to the lot (newer.reasons is shown in the notice otherwise) and this person made
+    # none of the lot's records (services.replacement_denial; shown in the header instead).
+    replace_denied = services.replacement_denial(request.user, lot) if is_quality else ""
+    replaceable = newer is not None and not newer.get("reasons")
     return render(
         request,
         "sampling/lot_detail.html",
@@ -198,7 +273,8 @@ def lot_detail(request, pk):
             "current": current,
             "assignments": assignments,
             "newer": newer,
-            "can_replace": is_quality and newer is not None,
+            "can_replace": is_quality and replaceable and not replace_denied,
+            "replace_note": replace_denied if replaceable else "",
             "decision": decision,
             # Offered to quality people who recorded none of the lot's data; the others read
             # the conflict and who decides it.
@@ -209,6 +285,7 @@ def lot_detail(request, pk):
             # In testing, a chosen requirement is changed only by a signed replacement, also
             # when no version has changed since.
             "can_revisit": is_quality
+            and not replace_denied
             and newer is None
             and testing
             and lot.state == "quarantine"
@@ -351,6 +428,7 @@ def decide(request, pk):
         _reissue(form, lot, preview.basis)
     for conflict in preview.conflicts:
         conflict["chosen"] = choices.get(conflict["code"], "")
+    with_choices(preview.conflicts, form_id="decision-form")
     return render(
         request,
         "sampling/decide.html",
@@ -451,6 +529,7 @@ def replace(request, pk):
         }
         for item in decided
     ] + [{**conflict, "chosen": ""} for conflict in preview.conflicts]
+    with_choices(differing)
     listed = {conflict["code"] for conflict in differing}
     carried = sorted((c, scope) for c, scope in preview.choices.items() if c not in listed)
     # A signature submitted while a test still waits for a choice signs nothing.
@@ -628,6 +707,15 @@ def deviation_assess(request, pk):
 # Plans -----------------------------------------------------------------------------------------
 
 
+PLAN_COLUMNS = (
+    Column("plan", "Plan", asc="code", desc="-code", locked=True),
+    Column("material", "Material"),
+    Column("stage", "Stage"),
+    Column("versions", "Versions", css="text-end", priority="low"),
+    Column("status", "Status"),
+)
+
+
 @login_required
 def plan_list(request):
     read_access(request)
@@ -650,6 +738,7 @@ def plan_list(request):
         {
             "page_title": SECTION,
             "tabs": tabs("Sampling plans"),
+            "columns": PLAN_COLUMNS,
             "page_obj": page(request, plans),
             "query": query,
             "sort": sort,
@@ -692,13 +781,9 @@ def plan_detail(request, pk):
     can_edit = can(request.user, AUTHOR_ROLE)
     for revision in revisions:
         revision.signature_list = [s for s in sigs if s.object_id == str(revision.pk)]
-        revision.can_approve = False
-        if can_edit and revision.status == RevisionStatus.DRAFT:
-            try:
-                catalog_services.ensure_independent(request.user, revision)
-                revision.can_approve = True
-            except PermissionDenied:
-                pass
+        revision.can_approve, revision.approve_note = (
+            approval_offer(request.user, revision) if can_edit else (False, "")
+        )
     return render(
         request,
         "sampling/plan_detail.html",

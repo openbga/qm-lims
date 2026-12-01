@@ -341,6 +341,121 @@ def test_batch_page_preflight(client, people, assigned, make_lot):
     )
 
 
+def test_test_record_offers_add_to_batch_only_when_a_batch_accepts_it(client, people, assigned):
+    """The header never offers an add the server refuses: with no open batch it says why and
+    offers New QC batch for the test's method revision; with one it offers Add to QC batch."""
+    _, _, tests = assigned
+    login(client, people["analyst"])
+    record_url = reverse("analytical:test_detail", args=[tests["assay"].pk])
+    add_url = reverse("analytical:test_batch", args=[tests["assay"].pk])
+    page = client.get(record_url).content.decode()
+    assert f'href="{add_url}"' not in page
+    assert (
+        '<span class="vr-action-note" data-batch-note>No open QC batch accepting tests uses '
+        "SYN-HPLC revision 1.</span>"
+    ) in page
+    new_batch = reverse("analytical:batch_new") + "?method=SYN-HPLC&amp;revision=1"
+    assert f'<a class="btn btn-primary" href="{new_batch}">' in page
+    # The New QC batch form opens on that method revision.
+    form = client.get(reverse("analytical:batch_new"), {"method": "SYN-HPLC", "revision": "1"})
+    assert form.context["form"]["method_code"].value() == "SYN-HPLC"
+    services.create_batch(
+        actor=people["analyst2"], number="SYN-B7", method_code="SYN-HPLC", reason="Run"
+    )
+    page = client.get(record_url).content.decode()
+    assert f'<a class="btn btn-primary" href="{add_url}">Add to QC batch</a>' in page
+    assert "data-batch-note" not in page
+
+
+def test_investigation_header_offers_only_what_signing_accepts(client, people, assigned):
+    """Authorize retest and Conclude are offered only when their pages would accept them (the
+    same service refusals); otherwise the header says why, before any PIN."""
+    _, _, tests = assigned
+    test = record(people, tests["identity"], "1.30")
+    _, investigation = submit(people, test)
+    page_url = reverse("analytical:investigation_detail", args=[investigation.pk])
+    authorize_url = reverse("analytical:authorize", args=[investigation.pk])
+    conclude_url = reverse("analytical:conclude", args=[investigation.pk])
+
+    def header():
+        body = client.get(page_url).content.decode()
+        start = body.index('class="vr-page-actions"')
+        return body[start : body.index("<section", start)]
+
+    login(client, people["quality"])
+    shown = header()
+    assert f'href="{authorize_url}"' not in shown and f'href="{conclude_url}"' not in shown
+    assert (
+        '<span class="vr-action-note" data-refused="authorize">'
+        "Record the laboratory assessment first.</span>"
+    ) in shown
+    assert 'data-refused="conclude">Record the laboratory assessment first.' in shown
+    services.add_entry(
+        actor=people["quality2"],
+        investigation=investigation,
+        kind="assessment",
+        text="Dilution checked",
+    )
+    shown = header()
+    assert f'href="{authorize_url}">Authorize retest</a>' in shown
+    assert 'data-refused="conclude">The original result needs independent data review first.' in (
+        shown
+    )
+    review(people, test)
+    shown = header()
+    assert f'<a class="btn btn-primary" href="{conclude_url}">Conclude</a>' in shown
+    login(client, people["quality2"])  # authored the assessment entry: may not conclude
+    assert "You cannot conclude an investigation of your own work." in header()
+
+
+def test_test_record_offers_review_return_and_not_completed_only_when_accepted(
+    client, people, assigned
+):
+    """Sign review, Return test and Record not completed are offered only when their pages
+    would accept them: a reviewer or quality person who recorded the data sees why instead."""
+    _, _, tests = assigned
+    test = tests["identity"]
+    url = reverse("analytical:test_detail", args=[test.pk])
+    not_completed = reverse("analytical:test_not_completed", args=[test.pk])
+    record(people, test, "1.30", who="multi")  # multi holds analyst, reviewer and quality
+    login(client, people["multi"])
+    body = client.get(url).content.decode()
+    assert not_completed not in body  # an author of its data may not record it
+    login(client, people["quality"])
+    assert not_completed in client.get(url).content.decode()
+    submit(people, test, who="multi")
+    review_url = reverse("analytical:test_review", args=[test.pk])
+    login(client, people["multi"])
+    body = client.get(url).content.decode()
+    assert review_url not in body
+    assert (
+        '<span class="vr-action-note" data-refused="review">You cannot review your own test.'
+        in (body)
+    )
+    login(client, people["reviewer"])
+    body = client.get(url).content.decode()
+    assert f'<a class="btn btn-primary" href="{review_url}">' in body
+    assert "data-refused" not in body
+
+
+def test_contract_result_is_offered_only_with_an_approved_laboratory(
+    client, people, assigned, monkeypatch
+):
+    from analytical import views
+
+    _, _, tests = assigned
+    url = reverse("analytical:test_detail", args=[tests["identity"].pk])
+    contract = reverse("analytical:contract_result", args=[tests["identity"].pk])
+    login(client, people["analyst"])
+    assert contract in client.get(url).content.decode()
+    # The same list the contract result page offers: empty, so that page would refuse.
+    monkeypatch.setattr(views, "contract_choices", lambda method_code: ([], None))
+    assert contract not in client.get(url).content.decode()
+    assert "No contract laboratory is approved" in (
+        client.get(contract, follow=True).content.decode()
+    )
+
+
 def test_authorize_and_conclude_preflight(client, people, assigned):
     _, _, tests = assigned
     test = record(people, tests["identity"], "1.30")
@@ -405,3 +520,36 @@ def test_authorize_and_conclude_preflight(client, people, assigned):
     _refused(client, authorize_url, "This investigation is closed.")
     assert not ElectronicSignature.objects.filter(signer=people["quality2"]).exists()
     _no_credential_effects()
+
+
+def test_new_batch_without_a_batch_method_says_batches_are_held(client, people, monkeypatch):
+    """No approved batch method: the page opens with a blocking notice, not a server error."""
+    monkeypatch.setattr("analytical.views.batch_methods", dict)
+    monkeypatch.setattr("analytical.views.services.earlier_batch_methods", list)
+    login(client, people["analyst"])
+    response = client.get(reverse("analytical:batch_new"))
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert "No approved batch method is available; batches are held." in body
+    assert 'role="alert"' in body
+
+
+def test_batch_list_filters_by_qc_failed_and_incomplete(client, people, batch):
+    login(client, people["auditor"])
+    url = reverse("analytical:batch_list")
+    assert "SYN-B1" in client.get(url, {"state": "incomplete"}).content.decode()
+    assert "SYN-B1" not in client.get(url, {"state": "failed"}).content.decode()
+    pass_qc(people, batch, control="200.0")  # the control is out of its limits
+    assert "SYN-B1" in client.get(url, {"state": "failed"}).content.decode()
+    assert "SYN-B1" not in client.get(url, {"state": "incomplete"}).content.decode()
+
+
+def test_test_record_header_shows_the_open_investigation(client, people, assigned):
+    _, _, tests = assigned
+    test = record(people, tests["identity"], "1.30")
+    _, investigation = submit(people, test)
+    login(client, people["auditor"])
+    page = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
+    meta = page[page.index('class="vr-page-meta"') :].split("</ul>", 1)[0]
+    assert reverse("analytical:investigation_detail", args=[investigation.pk]) in meta
+    assert "Phase I open" in meta

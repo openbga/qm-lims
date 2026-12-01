@@ -43,7 +43,12 @@ INSTALLED_APPS = [
     "analytical",
     "laboratory",
     "stability",
+    "impact",
+    "planning",
+    "trending",
+    "monitoring",
     "validation",
+    "whatsnew",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -51,12 +56,17 @@ MIDDLEWARE = [
     "config.security.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # Outside the session, sign-in and CSRF layers, so it sees their redirects too: a redirect
+    # answering the form dialog becomes an HTMX instruction (core/form_dialog.py).
+    "core.form_dialog.FormDialogMiddleware",
     # Ahead of the CSRF check, which is the first code to read a submitted form.
     "core.uploads.UploadSizeMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "core.session_control.ControlledSessionMiddleware",
+    # Re-applies each user's saved page size and sort to list views (presentation only).
+    "core.preferences.GridPreferenceMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
@@ -73,6 +83,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.account_navigation",
                 "core.context_processors.product",
+                "core.form_surfaces.form_presentation",
             ]
         },
     }
@@ -245,6 +256,14 @@ SOURCE_CODE_URL = os.environ.get("SOURCE_CODE_URL", "https://github.com/openbga/
 REPORT_SYNTHETIC_DATA_NOTICE = (
     os.environ.get("REPORT_SYNTHETIC_DATA_NOTICE", "true").lower() == "true"
 )
+# The certificate check without an account (reporting.checks, /check/): a recipient submits a
+# certificate file, or its SHA-256, and learns whether the laboratory issued it and whether it
+# is current. Off unless the laboratory offers it; the signed-in check is always available.
+CERTIFICATE_CHECK = os.environ.get("CERTIFICATE_CHECK", "false").lower() == "true"
+# Checks without an account accepted per minute, all recipients together.
+CERTIFICATE_CHECK_RATE = int(os.environ.get("CERTIFICATE_CHECK_RATE", "20"))
+if not 1 <= CERTIFICATE_CHECK_RATE <= 600:
+    raise RuntimeError("CERTIFICATE_CHECK_RATE must be from 1 to 600 checks a minute.")
 
 # Product defaults; deployers validate these against their controlled-access procedures.
 SESSION_IDLE_SECONDS = int(os.environ.get("SESSION_IDLE_SECONDS", "900"))
@@ -269,6 +288,14 @@ ANALYTICAL_SUPPLIER_RESULTS = "config.integrations.AcceptedSupplierResults"
 # still takes testing, and for the lock every evidence change takes. Without this setting no
 # pull is tested in the system.
 ANALYTICAL_STABILITY_PULLS = "config.integrations.StabilityPulls"
+# Or to the reassessment of a released lot: the testing module asks the lot record for the
+# requirements in force, whether the reassessment still takes testing, and for its lock. Without
+# this setting no reassessment is tested in the system.
+ANALYTICAL_REASSESSMENTS = "config.integrations.Reassessments"
+# Reviewing or returning a test asks the laboratory module whether the reviewer holds a current
+# qualification to review the method, where the test's approved method version asks for one.
+# The system check analytical.E001 refuses to start without it.
+ANALYTICAL_REVIEWERS = "config.integrations.LaboratoryReviewers"
 # Replacing a lot's requirements during testing asks the testing module which of the lot's tests
 # carry over and which are superseded. Without this setting requirements cannot be replaced
 # once testing has started.

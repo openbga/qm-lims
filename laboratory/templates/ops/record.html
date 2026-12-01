@@ -1,45 +1,42 @@
 {% extends "base.html" %}
-{% comment %}Generic record page. Context from laboratory.ui.record_page.{% endcomment %}
-{% block breadcrumbs %}{% include "includes/breadcrumbs.html" with crumbs=crumbs %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta"><span class="vr-id">{{ identifier }}</span> {% include "ops/_cell.html" with cell=state %}</p>{% endblock %}
-{% block page_actions %}{% for action in actions %}<a class="btn {% if action.primary %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{{ action.href }}">{{ action.label }}</a>{% endfor %}{% endblock %}
+{% load ui %}
+{% comment %}Generic record page. Context from laboratory.ui.record_page: page_title, identifier, crumbs, state, meta (the muted line), facts, primary_action, actions (an action, or laboratory.ui.refused: its reason shown instead), more_actions, schedule, sections, signatures, history, notice. A page's own template extends this one to fill record_lead, after the details.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% if state.tone %}{% status label=state.text tone=state.tone size="lg" %}{% else %}{% include "ops/_cell.html" with cell=state only %}{% endif %}</li><li>{% code value=identifier %}</li>{% fill line %}{% for label, value in meta %}{{ label }} <strong>{{ value }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}{% endfill %}{% endpage_meta %}{% endblock %}
+{% block page_actions %}{% for action in actions %}{% if action.note %}<span class="vr-action-note" data-refused>{{ action.note }}</span>{% else %}<a class="btn {% if action.danger %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" href="{{ action.href }}">{{ action.label }}</a>{% endif %}{% endfor %}{% more_actions %}{% for action in more_actions %}<li><a class="dropdown-item{% if action.danger %} vr-menu-danger{% endif %}" href="{{ action.href }}">{{ action.label }}</a></li>{% endfor %}{% endmore_actions %}{% if primary_action %}<a class="btn btn-primary" href="{{ primary_action.href }}">{{ primary_action.label }}</a>{% endif %}{% endblock %}
 {% block content %}
-{% if notice %}<div class="alert alert-{{ notice.tone }}" role="{% if notice.tone == 'danger' or notice.tone == 'warning' %}alert{% else %}status{% endif %}">{% include "includes/status.html" with label=notice.label tone=notice.tone plain=True %}<div>{{ notice.text }}</div></div>{% endif %}
-<section class="card mb-3" aria-labelledby="facts-heading">
-  <div class="card-header"><h2 class="card-title h5 mb-0" id="facts-heading">Details</h2></div>
-  <div class="card-body"><dl class="vr-facts">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{% include "ops/_cell.html" with cell=value %}</dd></div>{% endfor %}</dl></div>
-</section>
-{% for section in sections %}
-<section class="card vr-table-card mb-3" aria-labelledby="section-{{ forloop.counter }}">
-  <div class="card-header"><h2 class="card-title h5 mb-0" id="section-{{ forloop.counter }}">{{ section.title }}</h2></div>
-  <div class="card-body">
-    {% if section.note %}<p class="text-body-secondary mb-2">{{ section.note }}</p>{% endif %}
-    {% if section.rows %}
-    <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="section-{{ forloop.counter }}">
-      <thead><tr>{% for column in section.columns %}<th scope="col"{% if column.1 %} class="text-end"{% endif %}>{{ column.0 }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for row in section.rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" %}</th>{% else %}<td{% if cell.numeric %} class="text-end"{% endif %}>{% include "ops/_cell.html" %}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
-    </table></div>
-    {% else %}<p class="text-body-secondary mb-0">{{ section.empty }}</p>{% endif %}
-  </div>
-</section>
-{% endfor %}
-<section class="card vr-table-card mb-3" aria-labelledby="signatures-heading">
-  <div class="card-header"><h2 class="card-title h5 mb-0" id="signatures-heading">Signatures</h2></div>
-  <div class="card-body">
-    {% if signatures %}
-    <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="signatures-heading">
-      <thead><tr><th scope="col">Signer</th><th scope="col">Meaning</th><th scope="col">Signed (server time)</th><th scope="col">Record</th><th scope="col" class="text-end">Bound revision</th><th scope="col">Content hash</th></tr></thead>
-      <tbody>{% for s in signatures %}<tr><th scope="row">{{ s.signer_name }}</th><td>{{ s.meaning|capfirst }}</td><td><time datetime="{{ s.signed_at|date:'c' }}">{{ s.signed_at|date:"Y-m-d H:i:s T" }}</time></td><td>{{ s.object_type }} {{ s.object_id }}</td><td class="text-end">{{ s.revision }}</td><td><code>{{ s.content_hash|slice:":12" }}</code></td></tr>{% endfor %}</tbody>
-    </table></div>
-    {% else %}<p class="text-body-secondary mb-0">No signatures yet.</p>{% endif %}
-  </div>
-</section>
-<section class="card mb-3" aria-labelledby="history-heading">
-  <div class="card-header"><h2 class="card-title h5 mb-0" id="history-heading">History</h2></div>
-  <div class="card-body">
-    {% if history %}<ol class="vr-timeline">{% for event in history %}{% include "includes/history_item.html" with title=event.action at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes %}{% endfor %}</ol>
-    {% else %}<p class="text-body-secondary mb-0">No history recorded.</p>{% endif %}
-  </div>
-</section>
+{% if notice %}{% if notice.tone == "danger" or notice.tone == "warning" %}{% notice tone=notice.tone label=notice.label blocking=True %}{{ notice.text }}{% endnotice %}{% else %}{% notice tone=notice.tone label=notice.label %}{{ notice.text }}{% endnotice %}{% endif %}{% endif %}
+{% panel title="Details" heading_id="facts-heading" class="mb-3" %}
+  <dl class="vr-facts">{% for label, value in facts %}{% if value.critical %}{% fact label=label critical=value.tone %}{% status label=value.text tone=value.tone %}{% if value.sub %}<small>{{ value.sub }}</small>{% endif %}{% endfact %}{% else %}{% fact label=label %}{% include "ops/_cell.html" with cell=value only %}{% endfact %}{% endif %}{% endfor %}</dl>
+{% endpanel %}
+{% block record_lead %}{% endblock %}
+{% if schedule %}
+{% panel title="Pull schedule" heading_id="schedule-heading" table=True class="mb-3" %}
+  <div class="vr-table-wrap"><table class="table vr-table vr-schedule" aria-labelledby="schedule-heading">
+    <thead><tr><th scope="col">Storage condition</th>{% for column in schedule.columns %}<th scope="col">{{ column.label }}<div class="vr-muted small"><time datetime="{{ column.date }}">{{ column.date }}</time></div></th>{% endfor %}</tr></thead>
+    <tbody>{% for row in schedule.rows %}<tr><th scope="row">{{ row.condition.label }}<div class="vr-muted small">{{ row.condition.setpoint }}</div></th>{% for cell in row.cells %}<td>{% if cell %}<a href="{{ cell.href }}">{% status label=cell.label tone=cell.tone %}</a>{% else %}<span class="vr-muted" aria-label="none">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% endif %}
+{% for section in sections %}{% with heading_id=section.title|slugify|add:"-heading" %}
+{% panel title=section.title heading_id=heading_id table=True class="mb-3" %}
+  {% if section.note %}<p class="vr-muted mb-2">{{ section.note }}</p>{% endif %}
+  {% list_results items=section.rows empty_title=section.empty %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="{{ heading_id }}">
+    <thead><tr>{% for column in section.columns %}<th scope="col"{% if column.1 %} class="text-end"{% endif %}{% if column.2 %} data-vr-col-priority="{{ column.2 }}"{% endif %}>{{ column.0 }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in section.rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row"{% if cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</th>{% else %}<td{% if cell.numeric %} class="text-end"{% elif cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% endwith %}{% endfor %}
+{% panel title="Signatures" heading_id="signatures-heading" table=True class="mb-3" %}
+  {% if signatures %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="signatures-heading">
+    <thead><tr><th scope="col">Signer</th><th scope="col">Meaning</th><th scope="col">Signed (server time)</th><th scope="col">Record</th><th scope="col" class="text-end">Bound revision</th><th scope="col">Content hash</th></tr></thead>
+    <tbody>{% for s in signatures %}<tr data-signature-meaning="{{ s.meaning }}" data-signature-revision="{{ s.revision }}"><th scope="row">{{ s.signer_name }}</th><td>{{ s.meaning|meaning|capfirst }}</td><td>{{ s.signed_at|when:"seconds" }}</td><td>{{ s.record }}</td><td class="text-end vr-data">{{ s.revision }}</td><td>{% code value=s.content_hash hash=True %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vr-muted mb-0">No signatures yet.</p>{% endif %}
+{% endpanel %}
+{% history_panel events=history empty_title="No history recorded" %}{% for event in history %}{% history_item title=event.action|action_label action=event.action at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes %}{% endfor %}{% endhistory_panel %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=identifier %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=identifier %}{% endblock %}

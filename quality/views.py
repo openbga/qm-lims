@@ -1,7 +1,7 @@
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -9,10 +9,11 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.services import ROLES
 from catalog.web import form_status, run
+from core.grids import Column, paginate
 from core.models import ElectronicSignature
-from core.services import AUDIT_READ_ROLES, require_role
+from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
 
-from . import certificates, reliance, services
+from . import authority, certificates, dashboard, dates, reassessment, reliance, route, services
 from .forms import LotForm, ReceiptCorrectionForm, ReceiptForm, ResultForm, SampleForm, SigningForm
 from .models import Lot, LotReceipt, LotState, ReceiptSource, Result, Sample
 from .rejection import RejectionGrounds
@@ -40,6 +41,45 @@ def access(user):
     require_role(user, "analyst", "reviewer", "quality", "admin", "auditor")
 
 
+# The material lot list's columns (core.grids.Column; keys are saved in users' layouts).
+LOT_COLUMNS = (
+    Column("lot", "Lot", locked=True),
+    Column("status", "Status"),
+    Column("material", "Material"),
+    Column("supplier", "Supplier", priority="medium"),
+    Column("received", "Received", priority="medium"),
+    Column("route", "Where it is"),
+    Column("retest", "Retest date", priority="low"),
+    Column("expiry", "Expiry date", priority="low"),
+    Column("rules", "Rule set", priority="low"),
+)
+
+# The Dates filter of the material lot list: lots in quarantine or released, by their dates in
+# force on the local date (quality.dates.status), and the reassessment of released lots.
+DATE_FILTERS = [
+    ("", "Any dates"),
+    (dates.RETEST_DUE, "Retest due"),
+    (dates.EXPIRED, "Expired"),
+    (dates.SOON, f"Retest or expiry within {dates.SOON_DAYS} days"),
+    (dates.REASSESSING, "Reassessment open"),
+    (dates.USE_ENDED, "Use ended"),
+]
+
+
+class LotFilterForm(forms.Form):
+    """The material lot list's status filter; the search box is the toolbar's own (q)."""
+
+    state = forms.ChoiceField(
+        label="Status", choices=[("", "All lots"), *LotState.choices], required=False
+    )
+    queue = forms.ChoiceField(
+        label="Queue",
+        choices=[("", "Any queue"), *dashboard.LOT_QUEUES.items()],
+        required=False,
+    )
+    dates = forms.ChoiceField(label="Dates", choices=DATE_FILTERS, required=False)
+
+
 @login_required
 def lot_list(request):
     if (
@@ -49,14 +89,28 @@ def lot_list(request):
         return redirect("accounts:access")
     access(request.user)
     current = LotReceipt.objects.filter(corrected_by__isnull=True)
-    lots = Lot.objects.select_related("rules").prefetch_related(
-        Prefetch("receipts", queryset=current.select_related("supplier"), to_attr="current")
+    lots = dates.annotate_in_force(
+        Lot.objects.select_related("rules").prefetch_related(
+            Prefetch("receipts", queryset=current.select_related("supplier"), to_attr="current")
+        )
     )
-    state = request.GET.get("state", "")
-    if state not in LotState.values:
-        state = ""
+    filters = LotFilterForm(request.GET)
+    valid = filters.is_valid()
+    # cleaned_data keeps the fields that are valid: an unknown value is ignored, the rest apply.
+    chosen = {"state": "", "queue": "", "dates": ""} | filters.cleaned_data
+    if not valid:
+        filters = LotFilterForm(initial=chosen)
+    state = chosen["state"]
     if state:
         lots = lots.filter(state=state)
+    # The dashboard counts the same queryset, so its count equals the rows listed here.
+    queue = chosen["queue"]
+    if queue:
+        lots = lots.filter(pk__in=dashboard.lot_queues()[queue].values("pk"))
+    on = dates.today()
+    wanted_dates = chosen["dates"]
+    if wanted_dates:
+        lots = dates.filter_in_force(lots, wanted_dates, on)
     query = request.GET.get("q", "").strip()
     if query:
         lots = lots.filter(
@@ -67,19 +121,49 @@ def lot_list(request):
                 )
             )
         )
+    page_obj = paginate(request, route.annotate_route(lots))
+    for lot in page_obj:
+        lot.route = route.list_route(lot)
+        lot.route_summary = route.summary(lot.route)
+        lot.hold_labels = route.hold_labels(lot)
+        if label := dates.status_label(
+            lot.state, lot.date_expiry, lot.date_retest, on, use_ended=lot.date_use_ended
+        ):
+            lot.hold_labels.append(label)
     return render(
         request,
         "quality/lot_list.html",
         {
             "page_title": "Material lots",
-            "page_obj": Paginator(lots, 30).get_page(request.GET.get("page")),
+            "page_obj": page_obj,
+            "columns": LOT_COLUMNS,
             "query": query,
-            "state": state,
-            "states": LotState.choices,
-            "filtered": bool(query or state),
+            "filters": filters,
+            "filtered": bool(query or state or queue or wanted_dates),
             "can_receive": request.user.groups.filter(name="analyst").exists(),
         },
     )
+
+
+def closure_offers(user, lot):
+    """Reject lot and Cancel lot received in error, for quality on a lot in quarantine, offered
+    only when signing them would be accepted (quality.rejection's own refusals and denials);
+    otherwise the reason to show in the header instead."""
+    from .rejection import (
+        cancellation_denial,
+        cancellation_refusals,
+        rejection_denial,
+        rejection_refusals,
+    )
+
+    if lot.state != "quarantine" or not user.groups.filter(name="quality").exists():
+        return {"reject_note": "", "can_reject": False, "can_cancel": False}
+    reject_note = rejection_denial(user, lot) or next(iter(rejection_refusals(lot)), "")
+    return {
+        "reject_note": reject_note,
+        "can_reject": not reject_note,
+        "can_cancel": not (cancellation_denial(user, lot) or cancellation_refusals(lot)),
+    }
 
 
 @login_required
@@ -93,6 +177,77 @@ def lot_detail(request, pk):
     corrected = {receipt.corrects_id for receipt in receipts}
     receipt = next((r for r in receipts if r.pk not in corrected), None)
     can_record = request.user.groups.filter(name="analyst").exists()
+    from analytical import gates
+
+    _, _, tests, investigations = gates.lot_status(lot)
+    from stability.gates import active_holds
+
+    quarantine = lot.state == "quarantine"
+    from sampling.services import applied_rules
+
+    # What the lot's rule sets reserve for qualified people, and what a release relied on.
+    rules = applied_rules(lot, assignment)
+    reserved = {
+        decision: [authority.requirement_text(entry, decision) for entry in entries]
+        for decision in (authority.RELEASE, authority.CERTIFICATE)
+        if (entries := authority.reserved(lot, decision, rules))
+    }
+    holds = list(active_holds(lot)) if quarantine else []
+    # Exactly what signing the disposition checks (services.dispose_lot).
+    blockers = services.disposition_blockers(lot) if quarantine else []
+    tests_by_pk = {test.pk: test for test in tests}
+    open_investigations = []
+    for investigation in sorted(investigations.values(), key=lambda i: i.pk):
+        if investigation.is_open:
+            investigation.held_test = tests_by_pk.get(investigation.test_id)
+            open_investigations.append(investigation)
+    reports = list(lot.reports.all())
+    samples = list(lot.samples.prefetch_related("results__analyst"))
+    # Native evidence: each sample's analytical tests, from the tests lot_status already loaded
+    # (no query per sample); an open test answered by an accepted supplier result says so.
+    from analytical.contracts import supplier_results
+
+    standing = supplier_results(lot)["standing"] if tests else {}
+    native_by_sample = {}
+    for test in tests:
+        test.supplier_result = standing.get(test.test_code) if test.state == "open" else None
+        native_by_sample.setdefault(test.sample_id, []).append(test)
+    for sample in samples:
+        sample.native_tests = native_by_sample.get(sample.pk, [])
+    acceptances = reliance.lot_acceptances(lot)
+    from stability.models import RetentionObligation
+
+    # The lot's retention obligations, with or without a reserve sample: a lot-level obligation
+    # has no other page. Set anchor is offered as stability.services.set_anchor allows it.
+    retention = list(
+        RetentionObligation.objects.filter(lot=lot)
+        .select_related("reserve")
+        .order_by("anchor_date", "pk")
+    )
+    in_force = dates.current_dates(lot)
+    standing = dates.in_force(lot)
+    reassessments = list(lot.reassessments.select_related("started_by").order_by("pk"))
+    for item in reassessments:
+        item.status_label, item.status_tone = reassessment.status_of(item)
+    reassess_refusal = reassessment.start_refusal(lot) if lot.state == "released" else None
+    from impact import services as impact
+
+    assessments = []
+    for found, item in impact.for_lot(lot):
+        label, tone = impact.status_of(found)
+        decision = item.get_decision_display() if item and item.decision else ""
+        assessments.append(
+            {
+                "assessment": found,
+                "status_label": label,
+                "status_tone": tone,
+                "decision": decision or ("No decision" if item else "Named through its records"),
+                "decision_tone": {"affected": "danger", "not_affected": "success"}.get(
+                    item.decision if item else "", "warning" if item else "neutral"
+                ),
+                "hold": item.hold if item else None,
+            }
+        )
     lot_signatures = list(
         ElectronicSignature.objects.filter(object_type="quality.lot", object_id=str(lot.pk))
         .select_related("audit_event")
@@ -102,22 +257,88 @@ def lot_detail(request, pk):
         request,
         "quality/lot_detail.html",
         {
+            "page_title": lot.number,
             "lot": lot,
             "receipt": receipt,
             "receipt_history": receipt_history(receipts),
             "certificates": certificates.lot_summary(lot),
             "supplied": receipt is not None and receipt.source == ReceiptSource.SUPPLIER,
             "certificate_blocker": certificates.recording_requirements(lot)[1],
-            "acceptances": reliance.lot_acceptances(lot),
+            "acceptances": acceptances,
+            "retention": retention,
+            "can_set_anchor": request.user.groups.filter(name__in=("analyst", "quality")).exists(),
+            "dates": in_force if in_force and in_force.stated else None,
+            "dates_record": in_force,
+            "dates_history": dates.history(lot),
+            "dates_status": dates.status_label(
+                lot.state,
+                standing.expiry_on,
+                standing.retest_on,
+                use_ended=standing.use_ended is not None,
+            ),
+            "retest_on": standing.retest_on,
+            "reassessed": standing.reassessment,
+            "reassessments": reassessments,
+            "impact_assessments": assessments,
+            "can_reassess": not reassess_refusal
+            and lot.state == "released"
+            and request.user.groups.filter(name__in=reassessment.START_ROLES).exists(),
+            # Why a released lot cannot be reassessed, unless the table already says it: one is
+            # open, or one ended the lot's use.
+            "reassess_refusal": ""
+            if standing.use_ended or any(item.state == "open" for item in reassessments)
+            else reassess_refusal or "",
+            "dates_required": [
+                (rule, MATERIAL_DATES_RULES[key]) for rule, key in dates.required_dates(lot)
+            ],
+            "can_record_dates": quarantine
+            and request.user.groups.filter(name__in=dates.RECORD_ROLES).exists(),
+            "supplier_accepted": any(item.state == "accepted" for item in acceptances),
             "can_record": can_record,
             "can_review": request.user.groups.filter(name="reviewer").exists(),
             "can_dispose": request.user.groups.filter(name="quality").exists(),
+            # A disposition author is refused on the signing page; not offered as the next step.
+            "disposition_denied": services.disposition_denial(request.user, lot)
+            if lot.state == "quarantine"
+            else "",
+            # An author of the lot's records is refused rejection too, which the note says.
+            "disposition_self": lot.state == "quarantine"
+            and request.user.pk in services.disposition_authors(lot),
+            **closure_offers(request.user, lot),
             "can_issue_coa": request.user.groups.filter(name="quality").exists(),
             # The exported record includes the audit trail, so it needs a role that reads it.
             "can_export": request.user.groups.filter(name__in=AUDIT_READ_ROLES).exists(),
-            "reports": lot.reports.all(),
+            "reports": reports,
+            "issued": any(report.state == "issued" for report in reports),
+            "blockers": blockers,
+            "release_reserved": reserved.get(authority.RELEASE, []) if quarantine else [],
+            "certificate_reserved": reserved.get(authority.CERTIFICATE, [])
+            if lot.state == "released"
+            else [],
+            "release_relied_on": authority.describe(
+                (lot.disposition_evidence or {}).get(authority.AUTHORIZATION), authority.RELEASE
+            )
+            if lot.state == "released"
+            else [],
+            "holds": holds,
+            "awaiting_review": sum(
+                1
+                for sample in samples
+                for result in sample.results.all()
+                if result.state == "recorded" and result.analyst_id != request.user.pk
+            )
+            if request.user.groups.filter(name="reviewer").exists()
+            else 0,
+            "open_investigations": open_investigations,
+            "route": route.route(
+                lot,
+                assignment=assignment,
+                tests=tests,
+                investigations=investigations.values(),
+                reports=reports,
+            ),
             "assignment": assignment,
-            "samples": lot.samples.prefetch_related("results__analyst"),
+            "samples": samples,
             "signatures": lot_signatures,
             # A lot is also signed when its requirements are replaced during testing.
             "disposition_signed": any(s.meaning in DECISION_MEANINGS for s in lot_signatures),
@@ -147,6 +368,7 @@ def decision_display(lot, signatures):
     return {
         "evidence": evidence,
         "signature": signature,
+        "signatures": [signature] if signature else [],
         "reason": signature.audit_event.reason if signature else "",
         "grounds": RejectionGrounds(grounds).label if grounds in RejectionGrounds.values else "",
         "tests": len(evidence.get("tests", [])),
@@ -182,6 +404,7 @@ def receipt_history(receipts):
         {
             "receipt": receipt,
             "title": "Receipt details corrected" if receipt.corrects_id else "Receipt recorded",
+            "icon": "pencil-square" if receipt.corrects_id else "",
             "changes": [
                 (label, shown[receipt.corrects_id][key], shown[receipt.pk][key])
                 for key, label in RECEIPT_LABELS
@@ -194,11 +417,18 @@ def receipt_history(receipts):
     ]
 
 
-def form_page(request, form, title, submit):
+def form_page(request, form, title, submit, lot):
+    """An action page on a lot record (add a sample, record a result)."""
     return render(
         request,
         "quality/form.html",
-        {"form": form, "title": title, "submit": submit},
+        {
+            "page_title": title,
+            "form": form,
+            "submit": submit,
+            "lot": lot,
+            "cancel_url": reverse("quality:lot_detail", args=[lot.pk]),
+        },
         status=422 if request.method == "POST" else 200,
     )
 
@@ -376,7 +606,7 @@ def sample_new(request, pk):
         )
         if sample:
             return redirect("quality:lot_detail", pk=lot.pk)
-    return form_page(request, form, f"Add sample · {lot.number}", "Add sample")
+    return form_page(request, form, f"Add sample · {lot.number}", "Add sample", lot)
 
 
 @login_required
@@ -391,7 +621,9 @@ def result_new(request, pk):
         )
         if result:
             return redirect("quality:lot_detail", pk=sample.lot_id)
-    return form_page(request, form, f"Record result · {sample.reference}", "Record result")
+    return form_page(
+        request, form, f"Record result · {sample.reference}", "Record result", sample.lot
+    )
 
 
 @login_required
@@ -419,13 +651,19 @@ def sign(request, pk, action):
         request,
         "signatures/sign.html",
         {
+            "page_title": "Sign result review" if is_review else "Sign lot disposition",
             "form": form,
             "lot": lot,
             "record": obj,
             "is_review": is_review,
             "meaning": "reviewed" if is_review else "approved",
             "denial": denial,
-            "notices": [] if is_review or denial else services.disposition_notices(obj),
+            "notices": []
+            if is_review or denial
+            else [
+                *services.disposition_notices(obj),
+                *authority.notices(request.user, obj, authority.RELEASE),
+            ],
         },
         status=403 if denial else 422 if request.method == "POST" else 200,
     )

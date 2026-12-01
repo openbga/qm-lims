@@ -2,17 +2,52 @@ from django.urls import path
 
 from reporting import views as reporting_views
 
-from . import acceptance_views, certificate_views, rejection_views, views
+from . import (
+    acceptance_views,
+    certificate_views,
+    dashboard,
+    dates_views,
+    reassessment_views,
+    rejection_views,
+    views,
+)
 
 app_name = "quality"
 urlpatterns = [
-    path("", views.lot_list, name="lot_list"),
+    path("", dashboard.dashboard, name="dashboard"),
+    path("lots/", views.lot_list, name="lot_list"),
     path("lots/new/", views.lot_new, name="lot_new"),
     path("lots/<int:pk>/", views.lot_detail, name="lot_detail"),
     # The export reads every app's records, so it lives in reporting; it is part of the lot.
     path("lots/<int:pk>/record/", reporting_views.lot_record_export, name="lot_record"),
     path("lots/<int:pk>/receipt/new/", views.receipt_new, name="receipt_new"),
     path("lots/<int:pk>/receipt/correct/", views.receipt_correct, name="receipt_correct"),
+    path("lots/<int:pk>/dates/", dates_views.lot_dates, name="lot_dates"),
+    path(
+        "lots/<int:pk>/reassessments/new/",
+        reassessment_views.reassessment_new,
+        name="reassessment_new",
+    ),
+    path(
+        "reassessments/<int:pk>/",
+        reassessment_views.reassessment_detail,
+        name="reassessment_detail",
+    ),
+    path(
+        "reassessments/<int:pk>/tests/",
+        reassessment_views.reassessment_tests,
+        name="reassessment_tests",
+    ),
+    path(
+        "reassessments/<int:pk>/conclude/",
+        reassessment_views.reassessment_conclude,
+        name="reassessment_conclude",
+    ),
+    path(
+        "reassessments/<int:pk>/withdraw/",
+        reassessment_views.reassessment_withdraw,
+        name="reassessment_withdraw",
+    ),
     path(
         "lots/<int:pk>/supplier-certificates/new/",
         certificate_views.certificate_new,

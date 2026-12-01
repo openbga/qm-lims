@@ -1,11 +1,16 @@
-<section class="card" aria-labelledby="sign-title"{% if not denial %} data-signature-dialog{% endif %}>
-<div class="card-body">
-<h1 id="sign-title">{{ signing_title }}</h1>
-<p>Your signature records <strong>{{ meaning }}</strong> for lot <strong>{{ lot.number }}</strong>, record revision <strong>{{ record.revision }}</strong>.</p>
-{% if is_review %}<p>{{ record.test_code }}: {{ record.value }} {{ record.unit }} (limits {{ record.lower_limit }}–{{ record.upper_limit }} {{ record.unit }}).</p>{% endif %}
-<p>Signer: {{ request.user.get_full_name|default:request.user.username }}. The server records the execution time and binds your signature to the resulting transition revision {{ record.revision|add:"1" }}.</p>
-<p><a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>
-{% for notice in notices %}<div class="alert alert-warning" role="status">{{ notice }}</div>{% endfor %}
-{% if denial %}<div class="alert alert-danger" role="alert">{{ denial }}</div><a class="btn btn-outline-secondary" href="{% url 'quality:lot_detail' lot.pk %}">Return to the lot</a>{% else %}<form method="post" autocomplete="off">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary" type="submit">Sign {{ meaning }}</button> <a class="btn btn-outline-secondary" data-signature-cancel href="{% url 'quality:lot_detail' lot.pk %}">Cancel</a></form>{% endif %}
-</div>
-</section>
+{% load ui %}{% comment %}
+The signing panel of signatures/sign.html: what the signature records, the signer, and the form
+(username, signature PIN and reason re-entered for every signature). Marked data-signature-dialog
+unless signing is denied: static/js/signature-dialog.js moves it into a modal <dialog> labelled by
+#sign-title; Cancel (data-signature-cancel) and Escape return to the lot without a change.
+Context: signing_title, meaning, lot, record, is_review, form, notices, denial, request.
+{% endcomment %}{% if not denial %}{% firstof "signature-dialog" as dialog_hook %}{% endif %}{% url 'quality:lot_detail' lot.pk as lot_url %}
+{% signature_card title=signing_title hook=dialog_hook %}
+  {% fill summary %}<p>Your signature records <strong>{{ meaning|meaning }}</strong> for lot <strong class="vr-id">{{ lot.number }}</strong>, record revision <strong class="vr-id">{{ record.revision }}</strong>.</p>
+  {% if is_review %}<p>{{ record.test_code }}: {{ record.value }} {{ record.unit }} (limits {{ record.lower_limit }}–{{ record.upper_limit }} {{ record.unit }}).</p>{% endif %}
+  <p>Signer: {{ request.user|person }}. The server records the execution time and binds your signature to the resulting transition revision <strong class="vr-id">{{ record.revision|add:"1" }}</strong>.</p>
+  <p class="mb-0"><a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>{% endfill %}
+  {% for item in notices %}{% notice tone="warning" %}{{ item }}{% endnotice %}{% endfor %}
+  {% if denial %}{% notice tone="danger" label="Not permitted" blocking=True %}{{ denial }}{% endnotice %}<a class="btn btn-outline-secondary" href="{{ lot_url }}">Return to the lot</a>
+  {% else %}{% firstof "Sign "|add:meaning as sign_label %}{% form_page form=form cancel_url=lot_url cancel_hook="signature-cancel" submit_label=sign_label submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}{% endif %}
+{% endsignature_card %}

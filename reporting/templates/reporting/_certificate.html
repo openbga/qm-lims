@@ -1,41 +1,97 @@
-{% load reporting_tags %}
-{# Renders a frozen snapshot (or live evidence for a preview). Never reads live records. #}
+{% load reporting_tags ui %}
+{# Renders a frozen snapshot (or live evidence for a preview). Never reads live records. The cert-* classes are hooks for the PDF stylesheet (reporting/pdf/certificate.html) only. A certificate for one scope of the lot (scope, or the snapshot's report.scope) reports that scope's specification only (reporting.conformity.scope_view) and names no other scope. pdf (the issued PDF) starts its headings at h1, as a tagged document must. #}
+{% firstof scope snapshot.report.scope as cert_scope %}{% certificate_scope snapshot cert_scope as view %}{% certificate_headings pdf as h %}
 <article class="card mb-3" aria-labelledby="cert-title">
-  <div class="card-header"><h2 class="card-title" id="cert-title">Certificate of analysis{% if snapshot.report %} · {{ snapshot.report.number }} version {{ snapshot.report.version }}{% else %} · preview{% endif %}</h2></div>
+  <div class="card-header"><h{{ h.title }} class="card-title" id="cert-title">Certificate of analysis{% if snapshot.report %} · <span class="cert-id vr-data">{{ snapshot.report.number }} version {{ snapshot.report.version }}</span>{% else %} · preview{% endif %}</h{{ h.title }}></div>
   <div class="card-body">
     {% if snapshot.report.kind == "amendment" %}
+    <div class="cert-amendment">
     <p class="mb-1"><strong>Amended certificate.</strong> Replaces version {{ snapshot.report.amends_version }}; the earlier version remains on record.</p>
     <p>Reason for amendment: {{ snapshot.report.reason }}</p>
+    </div>
     {% endif %}
-    <h3 class="h6 fw-bold mt-4">Material and lot</h3>
-    <dl class="vr-facts">
+    <h{{ h.section }} class="h6 fw-bold mt-4">Material and lot</h{{ h.section }}>
+    <dl class="vr-facts cert-key">
       <div><dt>Lot number</dt><dd>{{ snapshot.lot.number }}</dd></div>
       <div><dt>Material</dt><dd>{{ snapshot.lot.material }}</dd></div>
       {% if snapshot.report %}<div><dt>Issued to</dt><dd>{{ snapshot.report.recipient|default:"General certificate (no named recipient)" }}</dd></div>{% endif %}
-      <div><dt>Lot received</dt><dd>{{ snapshot.lot.received_at|stamp }} by {{ snapshot.lot.received_by }}</dd></div>
+      {% if view %}<div><dt>Certificate for</dt><dd>Scope {{ view.scope }}</dd></div>{% endif %}
+      <div><dt>Lot received</dt><dd><time datetime="{{ snapshot.lot.received_at }}">{{ snapshot.lot.received_at|stamp }}</time> by {{ snapshot.lot.received_by }}</dd></div>
+      {% if snapshot.dates.expiry_on %}<div><dt>Expiry date</dt><dd><time datetime="{{ snapshot.dates.expiry_on }}">{{ snapshot.dates.expiry_on }}</time></dd></div>{% endif %}
+      {% if snapshot.dates.retest_on %}<div><dt>Retest date</dt><dd><time datetime="{{ snapshot.dates.retest_on }}">{{ snapshot.dates.retest_on }}</time></dd></div>{% endif %}
+      {% if snapshot.dates.reassessment %}<div><dt>Reassessed</dt><dd>{{ snapshot.dates.reassessment.label }}, <time datetime="{{ snapshot.dates.reassessment.concluded_on }}">{{ snapshot.dates.reassessment.concluded_on }}</time></dd></div>{% endif %}
     </dl>
-    <h3 class="h6 fw-bold mt-4">Decision</h3>
+    <h{{ h.section }} class="h6 fw-bold mt-4">Decision</h{{ h.section }}>
     {% if snapshot.disposition %}
-    <p>Laboratory QC disposition: <strong>approved</strong> (lot state {{ snapshot.lot.state }}), signed by {{ snapshot.disposition.signer_name }} on {{ snapshot.disposition.signed_at|stamp }}, binding lot record revision {{ snapshot.disposition.revision }}.</p>
+    <p class="cert-decision">Laboratory QC disposition: <strong>approved</strong> (lot state {{ snapshot.lot.state }}), signed by {{ snapshot.disposition.signer_name }} on {{ snapshot.disposition.signed_at|stamp }}, binding lot record revision {{ snapshot.disposition.revision }}.</p>
     {% else %}
-    <p>No signed QC disposition is recorded.</p>
+    <p class="cert-decision">No signed QC disposition is recorded.</p>
     {% endif %}
     <p class="vr-muted small">This certificate reports the laboratory QC disposition and test results only. It is not the manufacturer's batch release or qualified-person certification.</p>
-    <h3 class="h6 fw-bold mt-4">Applied rules, specification and methods</h3>
+    <h{{ h.section }} class="h6 fw-bold mt-4">Applied rules, specification and methods</h{{ h.section }}>
     <dl class="vr-facts">
       <div><dt>Rule set</dt><dd>{{ snapshot.rules.code }} version {{ snapshot.rules.version }} (record revision {{ snapshot.rules.revision }}), segment {{ snapshot.rules.segment }}</dd></div>
-      <div><dt>Effective</dt><dd>{{ snapshot.rules.effective_from|stamp }} to {% if snapshot.rules.effective_until %}{{ snapshot.rules.effective_until|stamp }}{% else %}open{% endif %}</dd></div>
-      <div><dt>Required tests</dt><dd>{{ snapshot.rules.required_tests|join:", " }}</dd></div>
-      {% for extra in snapshot.native.additional_rules %}<div><dt>Additional rule set</dt><dd>{{ extra.code }} version {{ extra.version }}, segment {{ extra.segment }} · requires {{ extra.required_tests|join:", " }}</dd></div>{% endfor %}
-      <div><dt>{% if snapshot.native.specifications %}Specifications{% else %}Specification{% endif %}</dt><dd>{% if snapshot.native.specifications %}{% for spec in snapshot.native.specifications %}<span class="d-block">{{ spec.code }} version {{ spec.version }} (scope {{ spec.scope }})</span>{% endfor %}{% elif snapshot.specification.code %}{{ snapshot.specification.code }} version {{ snapshot.specification.version }}{% elif snapshot.specification %}{% for label, text in snapshot.specification|section_items %}{% if label %}{{ label }}: {% endif %}{{ text }}{% if not forloop.last %}; {% endif %}{% endfor %}{% else %}No approved snapshot was supplied; limits are those recorded with each result.{% endif %}</dd></div>
-      <div><dt>Methods</dt><dd>{% if snapshot.methods %}{% for m in snapshot.methods %}{% if m.code %}<span class="d-block">{{ m.code }} version {{ m.version }}{% if m.document_ref %} · controlled document {{ m.document_ref }}{% endif %}{% if m.suitability_ref %} · suitability ({{ m.suitability_kind }}) {{ m.suitability_ref }}{% endif %}{% if m.requires_batch %} · batch QC required ({{ m.qc_checks|length }} check{{ m.qc_checks|length|pluralize }}){% endif %}</span>{% else %}<span class="d-block">{{ m }}</span>{% endif %}{% endfor %}{% else %}No approved snapshot was supplied.{% endif %}</dd></div>
+      <div><dt>Effective</dt><dd><time datetime="{{ snapshot.rules.effective_from }}">{{ snapshot.rules.effective_from|stamp }}</time> to {% if snapshot.rules.effective_until %}<time datetime="{{ snapshot.rules.effective_until }}">{{ snapshot.rules.effective_until|stamp }}</time>{% else %}open{% endif %}</dd></div>
+      {% if not view %}<div><dt>Required tests</dt><dd>{{ snapshot.rules.required_tests|join:", " }}</dd></div>{% endif %}
+      {% if not view %}{% for extra in snapshot.native.additional_rules %}<div><dt>Additional rule set</dt><dd>{{ extra.code }} version {{ extra.version }}, segment {{ extra.segment }} · requires {{ extra.required_tests|join:", " }}</dd></div>{% endfor %}{% endif %}
+      <div class="vr-fact-wide"><dt>{% if snapshot.native.specifications and not view %}Specifications{% else %}Specification{% endif %}</dt><dd>{% if view %}{% for spec in view.specifications %}<span class="d-block">{{ spec.code }} version {{ spec.version }} (scope {{ spec.scope }})</span>{% endfor %}{% elif snapshot.native.specifications %}{% for spec in snapshot.native.specifications %}<span class="d-block">{{ spec.code }} version {{ spec.version }} (scope {{ spec.scope }})</span>{% endfor %}{% elif snapshot.specification.code %}{{ snapshot.specification.code }} version {{ snapshot.specification.version }}{% elif snapshot.specification %}{% for label, text in snapshot.specification|section_items %}{% if label %}{{ label }}: {% endif %}{{ text }}{% if not forloop.last %}; {% endif %}{% endfor %}{% else %}No approved snapshot was supplied; limits are those recorded with each result.{% endif %}</dd></div>
+      <div class="vr-fact-wide"><dt>Methods</dt><dd>{% if view %}{% for m in view.methods %}{% include "reporting/_method.html" with m=m only %}{% empty %}No test of this laboratory is reported.{% endfor %}{% elif snapshot.methods %}{% for m in snapshot.methods|distinct_methods %}{% include "reporting/_method.html" with m=m only %}{% endfor %}{% else %}No approved snapshot was supplied.{% endif %}</dd></div>
     </dl>
-    {% if snapshot.native.decisions %}
-    <p class="small">The specifications that apply to this lot state {{ snapshot.native.decisions|length|pluralize:"a test,tests" }} differently. The laboratory's quality unit decided with a signature which requirement applies, and the lot was tested against it:</p>
+    {% if view %}
+    <p class="small mt-3">This certificate is issued for scope {{ view.scope }}. It reports the tests that {% for spec in view.specifications %}{{ spec.code }} version {{ spec.version }}{% if not forloop.last %} and {% endif %}{% endfor %} states, with its limits, and states for each result whether it meets them. The lot's QC disposition covers all of the lot's requirements.</p>
+    {% elif snapshot.native.decisions %}
+    <p class="small mt-3">The specifications that apply to this lot state {{ snapshot.native.decisions|length|pluralize:"a test,tests" }} differently. The laboratory's quality unit decided with a signature which requirement applies, and the lot was tested against it:</p>
     <ul class="small">{% for item in snapshot.native.decisions %}<li>{{ item.code }}{% if item.differs %} (stated differently in {{ item.differs|join:", " }}){% endif %}: {{ item.applies.specification }} ({{ item.applies.scopes|join:", " }}) applies, {{ item.applies.requirement }}. Not applied: {% for alt in item.not_applied %}{{ alt.specification }} ({{ alt.scopes|join:", " }}), {{ alt.requirement }}{% if not forloop.last %}; {% endif %}{% endfor %}.{% if item.decided %} Decided by {{ item.decided.by }} on {{ item.decided.at|stamp }}{% if item.decided.with == "replacement" %}, with the replacement of the lot's requirements{% endif %}: {{ item.decided.reason }}{% if item.decided.carried %} Carried unchanged by the replacement of the lot's requirements signed by {{ item.decided.carried.by }} on {{ item.decided.carried.at|stamp }}.{% endif %}{% endif %}</li>{% endfor %}</ul>
     {% endif %}
-    <h3 class="h6 fw-bold mt-4">Results</h3>
-    {% if snapshot.native %}
+    <h{{ h.section }} class="h6 fw-bold mt-4">Results</h{{ h.section }}>
+{% if view %}
+    {% if not view.results and view.supplier_results %}
+    <p>No test of this certificate was performed by this laboratory.</p>
+    {% elif view.results %}
+    <div class="vr-table-wrap mb-3" tabindex="0" role="region" aria-label="Reportable results against the specification of scope {{ view.scope }}">
+      <table class="table vr-table">
+        <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Method</th><th scope="col">Replicates</th><th scope="col" class="text-end">Reportable result</th><th scope="col">Limits</th><th scope="col">Conformity</th><th scope="col">Independent review</th></tr></thead>
+        <tbody>
+        {% for row in view.results %}{% with r=row.result st=row.statement %}
+          <tr>
+            <th scope="row">{{ r.test_code }}{% if r.name and r.name != r.test_code %}<br><span class="vr-muted">{{ r.name }}</span>{% endif %}</th>
+            <td>{{ r.sample }}</td>
+            <td{% if r.contract_laboratory %} class="vr-wrap"{% endif %}>{{ r.method.code }} r{{ r.method.revision }}{% if r.contract_laboratory %}<span class="d-block vr-muted">Tested by contract laboratory {{ r.contract_laboratory.name }}, {{ r.contract_laboratory.location }}. Report {{ r.contract_laboratory.report_number }} dated {{ r.contract_laboratory.report_date }}.</span>{% endif %}</td>
+            <td>{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+            <td class="text-end">{{ st.result }}</td>
+            <td class="vr-wrap">{{ st.requirement }}</td>
+            <td>{% status label=st.outcome|outcome_label tone=st.outcome|outcome_tone plain=True print=True %}{% if st.reason %}<span class="d-block vr-muted">{{ st.reason|capfirst }}.</span>{% endif %}</td>
+            <td>{% if r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
+          </tr>
+        {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if view.supplier_results %}
+    <p class="mb-1"><strong>Results accepted from the supplier's certificate of analysis.</strong> This laboratory did not perform these tests. Each result is stated on the supplier's certificate and was accepted in place of a test under a signed qualification of the supplier.</p>
+    <div class="vr-table-wrap mb-3" tabindex="0" role="region" aria-label="Results accepted from the supplier's certificate, against the specification of scope {{ view.scope }}">
+      <table class="table vr-table">
+        <thead><tr><th scope="col">Test</th><th scope="col" class="text-end">Supplier's result</th><th scope="col">Method and limits stated</th><th scope="col">Specification</th><th scope="col">Conformity</th><th scope="col">Supplier's certificate</th><th scope="col">Accepted</th></tr></thead>
+        <tbody>
+        {% for row in view.supplier_results %}{% with s=row.result st=row.statement %}
+          <tr>
+            <th scope="row">{{ s.test_code }}{% if s.name and s.name != s.test_code %}<br><span class="vr-muted">{{ s.name }}</span>{% endif %}</th>
+            <td class="text-end">{{ s.stated.result }}{% if s.unit %} {{ s.unit }}{% endif %}{% if s.stated.wording %}<span class="d-block vr-muted">Stated as: {{ s.stated.wording }}</span>{% endif %}</td>
+            <td class="vr-wrap">{{ s.stated.method }}<span class="d-block vr-muted">Limits stated: {{ s.stated.limits }}</span></td>
+            <td class="vr-wrap">{{ st.requirement }}</td>
+            <td>{% status label=st.outcome|outcome_label tone=st.outcome|outcome_tone plain=True print=True %}{% if st.reason %}<span class="d-block vr-muted">{{ st.reason|capfirst }}.</span>{% endif %}</td>
+            <td class="vr-wrap">{{ s.certificate.number }} dated {{ s.certificate.issued_on }}, issued by {{ s.certificate.issued_by }}<span class="d-block vr-muted">Supplier {{ s.supplier.name }}, {{ s.supplier.location }}. Qualification {{ s.qualification.label }}: {{ s.qualification.evidence_ref }}.</span></td>
+            <td>{% if s.signature %}{{ s.signature.signer }}<br><time class="vr-muted">{{ s.signature.signed_at|stamp }}</time>{% else %}{% status label="Not accepted" tone="warning" plain=True print=True %}{% endif %}</td>
+          </tr>
+        {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if view.untested %}<p>Not tested: {% for row in view.untested %}{{ row.test_code }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+    <p class="small"><strong>How conformity is judged.</strong> {% decision_rule %}</p>
+    {% elif snapshot.native %}
     {% if not snapshot.native.analytical.results and snapshot.native.analytical.supplier_results %}
     <p>No requirement of this lot was tested by this laboratory.</p>
     {% else %}
@@ -47,11 +103,11 @@
           <tr>
             <th scope="row">{{ r.test_code }}{% if r.name and r.name != r.test_code %}<br><span class="vr-muted">{{ r.name }}</span>{% endif %}</th>
             <td>{{ r.sample }}</td>
-            <td>{{ r.method.code }} r{{ r.method.revision }}{% if r.contract_laboratory %}<span class="d-block vr-muted">Tested by contract laboratory {{ r.contract_laboratory.name }}, {{ r.contract_laboratory.location }}. Report {{ r.contract_laboratory.report_number }} dated {{ r.contract_laboratory.report_date }}.</span>{% endif %}</td>
+            <td{% if r.contract_laboratory %} class="vr-wrap"{% endif %}>{{ r.method.code }} r{{ r.method.revision }}{% if r.contract_laboratory %}<span class="d-block vr-muted">Tested by contract laboratory {{ r.contract_laboratory.name }}, {{ r.contract_laboratory.location }}. Report {{ r.contract_laboratory.report_number }} dated {{ r.contract_laboratory.report_date }}.</span>{% endif %}</td>
             <td>{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
             <td class="text-end">{{ r.reportable }}{% if r.unit %} {{ r.unit }}{% endif %}</td>
-            <td>{% if r.acceptance %}{{ r.acceptance }}{% else %}{% if r.lower_limit %}{{ r.lower_limit }}{% else %}no lower limit{% endif %} to {% if r.upper_limit %}{{ r.upper_limit }}{% else %}no upper limit{% endif %} {{ r.unit }}{% endif %}</td>
-            <td>{% if r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% include "includes/status.html" with label="Not reviewed" tone="warning" plain=True %}{% endif %}</td>
+            <td{% if r.acceptance %} class="vr-wrap"{% endif %}>{% if r.acceptance %}{{ r.acceptance }}{% else %}{% if r.lower_limit %}{{ r.lower_limit }}{% else %}no lower limit{% endif %} to {% if r.upper_limit %}{{ r.upper_limit }}{% else %}no upper limit{% endif %} {{ r.unit }}{% endif %}</td>
+            <td>{% if r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -71,9 +127,30 @@
             <td class="vr-wrap">{{ s.stated.method }}<span class="d-block vr-muted">Limits stated: {{ s.stated.limits }}</span></td>
             <td class="vr-wrap">{{ s.criterion }}</td>
             <td class="vr-wrap">{{ s.certificate.number }} dated {{ s.certificate.issued_on }}, issued by {{ s.certificate.issued_by }}<span class="d-block vr-muted">Supplier {{ s.supplier.name }}, {{ s.supplier.location }}. Qualification {{ s.qualification.label }}: {{ s.qualification.evidence_ref }}.</span></td>
-            <td>{% if s.signature %}{{ s.signature.signer }}<br><time class="vr-muted">{{ s.signature.signed_at|stamp }}</time>{% else %}{% include "includes/status.html" with label="Not accepted" tone="warning" plain=True %}{% endif %}</td>
+            <td>{% if s.signature %}{{ s.signature.signer }}<br><time class="vr-muted">{{ s.signature.signed_at|stamp }}</time>{% else %}{% status label="Not accepted" tone="warning" plain=True print=True %}{% endif %}</td>
           </tr>
         {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if snapshot.native.conformity %}
+    <h{{ h.section }} class="h6 fw-bold mt-4">Conformity with each specification</h{{ h.section }}>
+    <p class="small">The lot is under more than one specification. Each result is stated against every one of them that states its test, including a statement that does not apply to the lot. {% decision_rule %}</p>
+    <div class="vr-table-wrap mb-3" tabindex="0" role="region" aria-label="Conformity with each specification">
+      <table class="table vr-table">
+        <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Specification</th><th scope="col">Requirement</th><th scope="col" class="text-end">Result</th><th scope="col">Conformity</th></tr></thead>
+        <tbody>
+        {% for row in snapshot.native.conformity %}{% for st in row.statements %}
+          <tr>
+            <th scope="row">{{ row.test_code }}</th>
+            <td>{% if row.origin == "supplier" %}Supplier's result{% elif row.sample %}{{ row.sample }}{% else %}—{% endif %}</td>
+            <td class="vr-wrap">{{ st.specification }} ({{ st.scope }}){% if st.applied %}<span class="d-block vr-muted">Applied to the lot</span>{% endif %}</td>
+            <td class="vr-wrap">{{ st.requirement|default:"—" }}</td>
+            <td class="text-end">{{ st.result|default:"—" }}</td>
+            <td>{% status label=st.outcome|outcome_label tone=st.outcome|outcome_tone plain=True print=True %}{% if st.reason %}<span class="d-block vr-muted">{{ st.reason|capfirst }}.</span>{% endif %}</td>
+          </tr>
+        {% endfor %}{% endfor %}
         </tbody>
       </table>
     </div>
@@ -91,9 +168,9 @@
             <td class="text-end">{{ r.value }}</td>
             <td>{{ r.unit }}</td>
             <td>{{ r.lower_limit }} to {{ r.upper_limit }} {{ r.unit }}</td>
-            <td>{% if r.conforms %}{% include "includes/status.html" with label="Conforms" tone="success" plain=True %}{% else %}{% include "includes/status.html" with label="Out of limits" tone="danger" plain=True %}{% endif %}</td>
+            <td>{% if r.conforms %}{% status label="Conforms" tone="success" plain=True print=True %}{% else %}{% status label="Out of limits" tone="danger" plain=True print=True %}{% endif %}</td>
             <td>{{ r.analyst }}</td>
-            <td>{% if r.review %}{{ r.review.signer_name }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% include "includes/status.html" with label="Not reviewed" tone="warning" plain=True %}{% endif %}</td>
+            <td>{% if r.review %}{{ r.review.signer_name }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -103,16 +180,17 @@
     <p>No samples are recorded for this lot.</p>
     {% endfor %}
     {% endif %}
-    <h3 class="h6 fw-bold mt-4">Holds and corrections</h3>
+    <h{{ h.section }} class="h6 fw-bold mt-4">Holds and corrections</h{{ h.section }}>
     {% if "holds" in snapshot.sections_supplied %}
       {% if snapshot.holds %}<ul>{% for hold in snapshot.holds %}<li>{{ hold.description|default:hold.id }} · {{ hold.status }}</li>{% endfor %}</ul>{% else %}<p>No holds in the hold snapshot.</p>{% endif %}
     {% else %}
       <p class="vr-muted">A hold snapshot was not available to this system; hold status is not asserted by this certificate.</p>
     {% endif %}
-    {% if snapshot.native.analytical.investigations %}<p class="mb-1">Investigations linked to this lot:</p><ul>{% for inv in snapshot.native.analytical.investigations %}<li>{{ inv.investigation }} · {{ inv.trigger }} · {{ inv.outcome|default:"outcome not recorded" }}{% if inv.conclusion %} · concluded by {{ inv.conclusion.signer }} {{ inv.conclusion.signed_at|stamp }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if view %}{% if view.investigations %}<p class="mb-1">Investigations of the tests on this certificate:</p><ul>{% for inv in view.investigations %}<li>{{ inv.investigation }} · {{ inv.trigger }} · {{ inv.outcome|default:"outcome not recorded" }}{% if inv.conclusion %} · concluded by {{ inv.conclusion.signer }} {{ inv.conclusion.signed_at|stamp }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% elif snapshot.native.analytical.investigations %}<p class="mb-1">Investigations linked to this lot:</p><ul>{% for inv in snapshot.native.analytical.investigations %}<li>{{ inv.investigation }} · {{ inv.trigger }} · {{ inv.outcome|default:"outcome not recorded" }}{% if inv.conclusion %} · concluded by {{ inv.conclusion.signer }} {{ inv.conclusion.signed_at|stamp }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if snapshot.corrections %}<ul>{% for item in snapshot.corrections %}<li>Correction: {{ item.description }}</li>{% endfor %}</ul>{% endif %}
-    {% if snapshot.report.remarks %}<h3 class="h6 fw-bold mt-4">Remarks</h3><p>{{ snapshot.report.remarks|linebreaksbr }}</p>{% endif %}
-    <h3 class="h6 fw-bold mt-4">Electronic signatures</h3>
+    {% if snapshot.report.remarks %}<h{{ h.section }} class="h6 fw-bold mt-4">Remarks</h{{ h.section }}><p>{{ snapshot.report.remarks|linebreaksbr }}</p>{% endif %}
+    <h{{ h.section }} class="h6 fw-bold mt-4">Electronic signatures</h{{ h.section }}>
     <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Signature manifestations">
       <table class="table vr-table">
         <thead><tr><th scope="col">Meaning</th><th scope="col">Signer</th><th scope="col">Date and time</th><th scope="col">Bound to</th></tr></thead>
@@ -120,12 +198,12 @@
         {% for sample in snapshot.samples %}{% for r in sample.results %}{% if r.review %}
           <tr><td>Result {{ sample.reference }} {{ r.test_code }} reviewed</td><td>{{ r.review.signer_name }}</td><td>{{ r.review.signed_at|stamp }}</td><td>Result revision {{ r.review.revision }}</td></tr>
         {% endif %}{% endfor %}{% endfor %}
-        {% for r in snapshot.native.analytical.results %}{% if r.review %}
+        {% for r in snapshot.native.analytical.results %}{% if r.review %}{% if not view or r.test in view.reviewed_tests %}
           <tr><td>Test {{ r.sample }} {{ r.test_code }} reviewed</td><td>{{ r.review.signer }}</td><td>{{ r.review.signed_at|stamp }}</td><td>Test record revision {{ r.review.revision }}</td></tr>
-        {% endif %}{% endfor %}
-        {% for s in snapshot.native.analytical.supplier_results %}{% if s.signature %}
+        {% endif %}{% endif %}{% endfor %}
+        {% for s in snapshot.native.analytical.supplier_results %}{% if s.signature %}{% if not view or s.acceptance in view.accepted %}
           <tr><td>Supplier result {{ s.test_code }} accepted in place of a test</td><td>{{ s.signature.signer }}</td><td>{{ s.signature.signed_at|stamp }}</td><td>Acceptance {{ s.label }} revision {{ s.signature.revision }}</td></tr>
-        {% endif %}{% endfor %}
+        {% endif %}{% endif %}{% endfor %}
         {% if snapshot.disposition %}<tr><td>QC disposition approved</td><td>{{ snapshot.disposition.signer_name }}</td><td>{{ snapshot.disposition.signed_at|stamp }}</td><td>Lot revision {{ snapshot.disposition.revision }}</td></tr>{% endif %}
         {% if snapshot.report %}<tr><td>Certificate {% if snapshot.report.kind == "amendment" %}amended{% else %}issued{% endif %}</td><td>{{ snapshot.report.issued_by }}</td><td>{{ snapshot.report.issued_at|stamp }}</td><td>Certificate version {{ snapshot.report.version }}</td></tr>{% endif %}
         </tbody>
@@ -135,11 +213,11 @@
     <details class="mt-3 small" open>
       <summary>Technical identifiers</summary>
       <dl class="vr-facts mt-2">
-        {% if snapshot.native.specifications %}{% for spec in snapshot.native.specifications %}<div><dt>Specification {{ spec.code }} v{{ spec.version }} hash</dt><dd><span class="vr-id text-wrap text-break">{{ spec.approved_hash }}</span></dd></div>{% endfor %}{% elif snapshot.specification.approved_hash %}<div><dt>Specification hash</dt><dd><span class="vr-id text-wrap text-break">{{ snapshot.specification.approved_hash }}</span></dd></div>{% endif %}
-        {% for m in snapshot.methods %}{% if m.approved_hash %}<div><dt>Method {{ m.code }} v{{ m.version }} hash</dt><dd><span class="vr-id text-wrap text-break">{{ m.approved_hash }}</span></dd></div>{% endif %}{% endfor %}
+        {% if view %}{% for spec in view.specifications %}<div><dt>Specification <span class="vr-data">{{ spec.code }} v{{ spec.version }}</span> hash</dt><dd><span class="vr-id text-wrap text-break">{{ spec.approved_hash }}</span></dd></div>{% endfor %}{% elif snapshot.native.specifications %}{% for spec in snapshot.native.specifications %}<div><dt>Specification <span class="vr-data">{{ spec.code }} v{{ spec.version }}</span> hash</dt><dd><span class="vr-id text-wrap text-break">{{ spec.approved_hash }}</span></dd></div>{% endfor %}{% elif snapshot.specification.approved_hash %}<div><dt>Specification hash</dt><dd><span class="vr-id text-wrap text-break">{{ snapshot.specification.approved_hash }}</span></dd></div>{% endif %}
+        {% if view %}{% for m in view.methods %}{% if m.approved_hash %}<div><dt>Method <span class="vr-data">{{ m.code }} v{{ m.version }}</span> hash</dt><dd><span class="vr-id text-wrap text-break">{{ m.approved_hash }}</span></dd></div>{% endif %}{% endfor %}{% else %}{% for m in snapshot.methods|distinct_methods %}{% if m.approved_hash %}<div><dt>Method <span class="vr-data">{{ m.code }} v{{ m.version }}</span> hash</dt><dd><span class="vr-id text-wrap text-break">{{ m.approved_hash }}</span></dd></div>{% endif %}{% endfor %}{% endif %}
         {% if snapshot.native.assignment_hash %}<div><dt>Assignment hash</dt><dd><span class="vr-id text-wrap text-break">{{ snapshot.native.assignment_hash }}</span></dd></div>{% endif %}
-        {% for r in snapshot.native.analytical.results %}{% ifchanged r.requirement_source %}<div><dt>Requirement source</dt><dd><span class="vr-id text-wrap text-break">{{ r.requirement_source }}</span></dd></div>{% endifchanged %}{% endfor %}
-        {% if not snapshot.native.analytical.results %}{% for s in snapshot.native.analytical.supplier_results %}{% ifchanged s.requirement_source %}<div><dt>Requirement source</dt><dd><span class="vr-id text-wrap text-break">{{ s.requirement_source }}</span></dd></div>{% endifchanged %}{% endfor %}{% endif %}
+        {% if not view %}{% for r in snapshot.native.analytical.results %}{% ifchanged r.requirement_source %}<div><dt>Requirement source</dt><dd><span class="vr-id text-wrap text-break">{{ r.requirement_source }}</span></dd></div>{% endifchanged %}{% endfor %}
+        {% if not snapshot.native.analytical.results %}{% for s in snapshot.native.analytical.supplier_results %}{% ifchanged s.requirement_source %}<div><dt>Requirement source</dt><dd><span class="vr-id text-wrap text-break">{{ s.requirement_source }}</span></dd></div>{% endifchanged %}{% endfor %}{% endif %}{% endif %}
         <div><dt>Evidence SHA-256</dt><dd><span class="vr-id text-wrap text-break">{{ snapshot.evidence_hash }}</span></dd></div>
       </dl>
     </details>

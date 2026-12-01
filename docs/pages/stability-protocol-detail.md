@@ -4,8 +4,27 @@ urls: stability:protocol_detail
 views: stability.views.protocol_detail
 templates: ops/record.html
 models: stability.Protocol, catalog.Specification, stability.ProtocolCondition, stability.ProtocolTimepoint, core.ElectronicSignature
-reviewed: 2026-11-15
+reviewed: 2026-11-17
+summary: One protocol version: its header, storage conditions, timepoints and the acceptance criteria in force, with the actions that approve it, withdraw it or start a study on it.
 ---
+
+## Common tasks
+### Build a draft protocol
+1. Select [[Add condition]] for each approved storage condition. It shows only to the draft's author.
+2. Select [[Add timepoint]] for each pull time point and its tests. It shows once the draft has a condition.
+### Approve the protocol
+1. Select [[Approve]]. It shows to a quality user who is not the author, once the draft has a timepoint.
+2. Sign with your PIN on that page. Earlier approved versions of the code become Superseded.
+### Start a study
+1. On an approved protocol, select [[Start study]]. The study form opens with this protocol chosen.
+### Withdraw a draft that will not be approved
+1. Select [[Withdraw draft]]. It shows to the draft's author and to quality users.
+2. Give the reason on that page. The next version of the code can then be drafted.
+## Good to know
+- [[Criteria incomplete]] means the specification cannot state a test. A draft cannot be approved, and an approved protocol's pulls cannot get tests, until it is fixed.
+- The criteria shown are read from the specification now. Each pull's tests freeze the version in force when assigned, so a later version applies only to later pulls.
+- An approved protocol is frozen. To change it, draft a new version of the code.
+- Only the author can add conditions or timepoints to a draft. Other analysts and quality users cannot.
 
 ## Purpose
 
@@ -19,20 +38,20 @@ One protocol version (code and version number) with its header facts, storage co
 
 ## Layout
 
-- **Header**: breadcrumbs, title, identifier and status label, action buttons.
+- **Header**: breadcrumbs, title, identifier and status label, action buttons. The status is the filled label; the identifier is a code; a muted line under it gives "Record revision". One primary button, the next step for you; further buttons are secondary or under **More**.
 - **Details**: Product, Protocol document (a link when a URL is set, otherwise the reference text), Test profile revision, Acceptance criteria (the specification, as "<code> · <title> (<material>, <stage>, scope <scope>)" and a link to it, or "Not in the system: pulls link a sample or external evidence"), Basis, Author, Approved (time), Content digest, Revision.
 - **Storage conditions**: condition, setpoint, temperature (°C), humidity (%).
 - **Timepoints**: condition, timepoint, day, window (± days), tests (codes comma separated). Ordered by condition then day. Empty states: "No conditions yet. Add the approved storage conditions." and "No timepoints yet."
 - **Acceptance criteria in force** (only when the protocol names a specification): Test, Name, Acceptance criterion, Method (code and revision) for each test code of its timepoints, as the specification's approved version in force states them now; a test it cannot state shows a warning in place of the criterion. Empty: "Add timepoints to see the acceptance criterion of each test." A note names the specification version and says each pull's tests freeze the version in force when they are assigned, so a later version applies to later pulls.
 - **Notice** "Criteria incomplete" (warning), when the specification cannot state a test, for a Draft or Approved protocol: it lists the reasons and adds "The protocol cannot be approved until this is resolved in the specification." (Draft) or "Tests cannot be assigned to its pulls until this is resolved in the specification." (Approved). Not shown for a Superseded protocol.
-- **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
+- **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Approve** | Draft with at least one timepoint, you have the Quality role and you are not the author | Quality | Opens the signing page, where the full approval preconditions are checked |
+| **Approve** | Draft with at least one timepoint, you have the Quality role, you are not the author, and the specification states every test of its time points (otherwise the Criteria incomplete notice says why) | Quality | Opens the signing page |
 | **Add condition** / **Add timepoint** | Draft; you are the author and an Analyst or Quality user (timepoint also needs at least one condition) | Analyst, Quality (author only) | Opens the add form |
 | **Withdraw draft** | Draft; you are its author (Analyst or Quality) or a Quality user | Analyst, Quality | Opens the withdrawal form |
 | **Start study** | State Approved (not Draft, Superseded or Withdrawn) | Analyst, Quality | Opens the new study form with this protocol preselected |

@@ -1,19 +1,24 @@
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from core.grids import Column
 from core.services import require_role
 
-from . import services
+from . import proficiency, services
+from .evidence import RECORDERS
 from .forms import (
     CalculationForm,
     CalculationInputForm,
+    FileImportForm,
     MaterialForm,
     MethodForm,
+    MethodResourceForm,
     MethodRevisionForm,
     QCCheckForm,
     ReasonForm,
@@ -26,7 +31,10 @@ from .models import (
     Method,
     MethodCalculationInput,
     MethodQCCheck,
+    MethodResource,
     MethodRevision,
+    ProficiencyOutcome,
+    ProficiencyParticipation,
     RevisionStatus,
     Specification,
     SpecificationRevision,
@@ -34,6 +42,8 @@ from .models import (
     Stage,
 )
 from .web import (
+    INDEPENDENT_APPROVER,
+    approval_offer,
     approve_page,
     can,
     form_status,
@@ -53,16 +63,40 @@ def tabs(request, current):
     items = [
         ("Specifications", reverse("catalog:specifications")),
         ("Methods", reverse("catalog:methods")),
+        ("Method evidence", reverse("catalog:evidence_list")),
+        ("Proficiency testing", reverse("catalog:proficiency_list")),
         ("Materials", reverse("catalog:materials")),
     ]
     return [{"label": label, "url": url, "current": label == current} for label, url in items]
+
+
+class SpecificationFilterForm(forms.Form):
+    """The specification list's stage filter; the search box is the toolbar's own (q)."""
+
+    stage = forms.ChoiceField(
+        label="Stage", choices=[("", "All stages"), *Stage.choices], required=False
+    )
 
 
 def crumbs_for(*trail):
     return [(SECTION, reverse("catalog:specifications")), *trail]
 
 
-def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="", facts=None):
+def form_page(
+    request,
+    form,
+    *,
+    title,
+    crumbs,
+    cancel_url,
+    submit_label,
+    intro="",
+    facts=None,
+    audit_note="",
+    submit_tone="",
+):
+    """``audit_note`` replaces the note on the reason for an entry without one; ``submit_tone``
+    "danger" marks a submit that cannot be undone."""
     return render(
         request,
         "catalog/form.html",
@@ -74,12 +108,24 @@ def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="
             "submit_label": submit_label,
             "intro": intro,
             "facts": facts or [],
+            "audit_note": audit_note,
+            "submit_tone": submit_tone,
         },
         status=form_status(request, form),
     )
 
 
 # Specifications --------------------------------------------------------------------------------
+
+
+SPECIFICATION_COLUMNS = (
+    Column("specification", "Specification", asc="code", desc="-code", locked=True),
+    Column("material", "Material", asc="material", desc="-material"),
+    Column("stage", "Stage"),
+    Column("scope", "Scope", priority="low"),
+    Column("versions", "Versions", css="text-end", priority="low"),
+    Column("status", "Status"),
+)
 
 
 @login_required
@@ -92,17 +138,18 @@ def specification_list(request):
         latest=Max("revisions__version"),
     )
     query = request.GET.get("q", "").strip()
-    stage = request.GET.get("stage", "")
+    filters = SpecificationFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown stage lists every specification
+        filters = SpecificationFilterForm()
+    stage = filters.cleaned_data["stage"] if filters.is_bound else ""
     if query:
         specs = specs.filter(
             Q(code__icontains=query)
             | Q(title__icontains=query)
             | Q(material__code__icontains=query)
         )
-    if stage in Stage.values:
+    if stage:
         specs = specs.filter(stage=stage)
-    else:
-        stage = ""
     specs, sort = sorted_by(
         request,
         specs,
@@ -120,10 +167,10 @@ def specification_list(request):
         {
             "page_title": SECTION,
             "tabs": tabs(request, "Specifications"),
+            "columns": SPECIFICATION_COLUMNS,
             "page_obj": page(request, specs),
             "query": query,
-            "stage": stage,
-            "stages": Stage.choices,
+            "filters": filters,
             "sort": sort,
             "filtered": bool(query or stage),
             "can_edit": can(request.user, services.AUTHOR_ROLE),
@@ -171,6 +218,7 @@ def specification_detail(request, pk):
             "page_title": spec.code,
             "spec": spec,
             "revisions": revisions,
+            "in_force": services.effective_revision(SpecificationRevision, spec, timezone.now()),
             "history": history(spec, *revisions),
             "crumbs": crumbs_for((spec.code, None)),
             "can_edit": can(request.user, services.AUTHOR_ROLE),
@@ -217,12 +265,8 @@ def specification_revision(request, pk):
     spec = revision.specification
     is_draft = revision.status == RevisionStatus.DRAFT
     can_edit = can(request.user, services.AUTHOR_ROLE)
-    independent = True
-    if is_draft and can_edit:
-        try:
-            services.ensure_independent(request.user, revision)
-        except PermissionDenied:
-            independent = False
+    offered, approve_note = approval_offer(request.user, revision) if can_edit else (False, "")
+    independent = approve_note != INDEPENDENT_APPROVER
     return render(
         request,
         "catalog/specification_revision.html",
@@ -235,7 +279,9 @@ def specification_revision(request, pk):
             "history": history(revision),
             "is_draft": is_draft,
             "can_edit": can_edit and is_draft,
-            "can_approve": can_edit and is_draft and independent,
+            "can_approve": offered,
+            # Independence has its own notice on the page; any other refusal is said here.
+            "approve_note": approve_note if independent else "",
             "crumbs": crumbs_for(
                 (spec.code, reverse("catalog:specification", args=[spec.pk])),
                 (f"Version {revision.version}", None),
@@ -379,25 +425,51 @@ def specification_withdraw(request, pk):
 # Methods ---------------------------------------------------------------------------------------
 
 
+PARTICIPATIONS_SHOWN = 10
+
+METHOD_COLUMNS = (
+    Column("method", "Method", asc="code", desc="-code", locked=True),
+    Column("versions", "Versions", css="text-end", priority="low"),
+    Column("status", "Status"),
+    Column("proficiency", "Proficiency testing"),
+)
+
+
 @login_required
 def method_list(request):
     read_access(request)
+    participations = ProficiencyParticipation.objects.filter(method=OuterRef("pk"))
+    reviewed = participations.filter(reviewed_at__isnull=False).order_by("-reviewed_at", "-pk")
+    planned = participations.filter(state="open", reported_on__isnull=True)
     methods = Method.objects.annotate(
         versions=Count("revisions"),
         approved=Count("revisions", filter=Q(revisions__status="approved")),
         drafts=Count("revisions", filter=Q(revisions__status="draft")),
+        pt_outcome=Subquery(reviewed.values("outcome")[:1]),
+        pt_reviewed=Subquery(reviewed.values("reviewed_at")[:1]),
+        pt_next_due=Subquery(planned.order_by("results_due").values("results_due")[:1]),
+        pt_follow_up=Exists(participations.filter(state="follow_up")),
     )
     query = request.GET.get("q", "").strip()
     if query:
         methods = methods.filter(Q(code__icontains=query) | Q(title__icontains=query))
     methods, sort = sorted_by(request, methods, {"code": ["code"], "-code": ["-code"]}, "code")
+    page_obj = page(request, methods)
+    today = timezone.localdate()
+    for method in page_obj:
+        method.pt_tone = proficiency.OUTCOME_TONES.get(method.pt_outcome, "neutral")
+        method.pt_outcome_label = (
+            ProficiencyOutcome(method.pt_outcome).label if method.pt_outcome else ""
+        )
+        method.pt_overdue = bool(method.pt_next_due and method.pt_next_due < today)
     return render(
         request,
         "catalog/method_list.html",
         {
             "page_title": SECTION,
             "tabs": tabs(request, "Methods"),
-            "page_obj": page(request, methods),
+            "columns": METHOD_COLUMNS,
+            "page_obj": page_obj,
             "query": query,
             "sort": sort,
             "filtered": bool(query),
@@ -433,21 +505,25 @@ def method_detail(request, pk):
     read_access(request)
     method = get_object_or_404(Method, pk=pk)
     revisions = list(
-        method.revisions.select_related("author", "superseded_by").prefetch_related(
-            "qc_checks", "calculation_inputs"
+        method.revisions.select_related("author", "superseded_by", "evidence").prefetch_related(
+            "qc_checks", "calculation_inputs", "resources"
         )
     )
     sigs = list(signatures(*revisions))
     can_edit = can(request.user, services.AUTHOR_ROLE)
+    now = timezone.now()
     for revision in revisions:
         revision.signature_list = [s for s in sigs if s.object_id == str(revision.pk)]
-        revision.can_approve = False
-        if can_edit and revision.status == RevisionStatus.DRAFT:
-            try:
-                services.ensure_independent(request.user, revision)
-                revision.can_approve = True
-            except PermissionDenied:
-                pass
+        revision.can_approve, revision.approve_note = (
+            approval_offer(request.user, revision) if can_edit else (False, "")
+        )
+    _resource_rows(method, revisions, now)
+    shown = method.participations.order_by("-results_due", "-pk")
+    participations = list(shown[:PARTICIPATIONS_SHOWN])
+    for item in participations:
+        item.shown_state = proficiency.display_state(item)
+        item.outcome_tone = proficiency.OUTCOME_TONES.get(item.outcome, "neutral")
+    participation_total = shown.count()
     return render(
         request,
         "catalog/method_detail.html",
@@ -455,11 +531,48 @@ def method_detail(request, pk):
             "page_title": method.code,
             "method": method,
             "revisions": revisions,
+            "in_force": services.effective_revision(MethodRevision, method, timezone.now()),
             "history": history(method, *revisions),
             "crumbs": crumbs_for(("Methods", reverse("catalog:methods")), (method.code, None)),
             "can_edit": can_edit,
+            "evidence": list(method.evidence.order_by("-completed_on", "-pk")),
+            "can_record": can(request.user, *RECORDERS),
+            "participations": participations,
+            "participation_total": participation_total,
+            "can_plan": can(request.user, proficiency.PLANNER),
         },
     )
+
+
+def _resource_rows(method, revisions, now):
+    """Set ``show_register`` on each revision and ``register_now`` on each of its suitable
+    resources: what the laboratory register holds for the line now (instruments with their
+    calibration status, lots neither rejected nor expired with their release and expiry status).
+    Shown on a draft and on an approved version that applies now or later."""
+    from laboratory.suitability import name_key, register
+
+    lines = {}
+    for revision in revisions:
+        revision.show_register = revision.status == RevisionStatus.DRAFT or (
+            revision.status == RevisionStatus.APPROVED and revision.applies_until > now
+        )
+        if revision.show_register:
+            for item in revision.resources.all():
+                lines.setdefault(_line_key(item.content(), name_key), item.content())
+    if not lines:
+        return
+    found = {
+        _line_key(row["line"], name_key): row
+        for row in register(list(lines.values()), activity=method.code)
+    }
+    for revision in revisions:
+        if revision.show_register:
+            for item in revision.resources.all():
+                item.register_now = found[_line_key(item.content(), name_key)]
+
+
+def _line_key(line, name_key):
+    return (line["kind"], name_key(line["name"]), bool(line.get("method_qualified")))
 
 
 @login_required
@@ -472,6 +585,7 @@ def method_version_new(request, pk):
         {
             "requires_equipment": latest.requires_equipment,
             "requires_reagent": latest.requires_reagent,
+            "requires_review_qualification": latest.requires_review_qualification,
         }
         if latest
         else {}
@@ -498,7 +612,9 @@ def method_version_new(request, pk):
         cancel_url=detail,
         submit_label="Create draft version",
         intro="The new draft copies the QC checks (when it runs in a QC batch), the calculation "
-        "and its inputs of the latest version. The resource options start as in that version.",
+        "and its inputs, the file import and the suitable instruments, reagents and standards of "
+        "the latest version. The resource options and the reviewer qualification start as in "
+        "that version.",
     )
 
 
@@ -602,6 +718,84 @@ def qc_check_remove(request, pk, check_pk):
         submit_label="Remove QC check",
         intro="Removal from a draft is recorded in its history with your reason.",
         facts=[("QC check", str(check)), ("Unit", check.unit)],
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def method_resource_new(request, pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    revision, detail, crumbs, refused = _draft_method(
+        request, pk, "Add suitable resource", only="Suitable resources"
+    )
+    if refused:
+        return refused
+    from laboratory.suitability import register_names
+
+    form = MethodResourceForm(request.POST or None, names=register_names())
+    if request.method == "POST" and form.is_valid():
+        item = run(
+            form,
+            lambda: services.add_method_resource(
+                actor=request.user, revision=revision, **form.cleaned_data
+            ),
+        )
+        if item:
+            messages.success(request, f"{item} listed as suitable for {revision}.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Add suitable resource · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Add suitable resource",
+        intro="Once the version lists an instrument category, results recorded under it accept "
+        "only instruments of a listed category; once it lists a reagent, standard or solution, "
+        "only lots of a listed one or prepared from one. Fitness checks still apply.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def method_resource_remove(request, pk, resource_pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    item = get_object_or_404(
+        MethodResource.objects.select_related("method_revision__method"),
+        pk=resource_pk,
+        method_revision_id=pk,
+    )
+    revision = item.method_revision
+    detail, crumbs = _method_crumbs(revision, f"Remove {item.name}")
+    if revision.status != RevisionStatus.DRAFT:
+        messages.error(request, "Suitable resources can only be removed from a draft version.")
+        return redirect(detail)
+    form = ReasonForm(request.POST or None, initial={"expected_revision": revision.revision})
+    if request.method == "POST" and form.is_valid():
+        if run(
+            form,
+            lambda: services.remove_method_resource(
+                actor=request.user,
+                item=item,
+                reason=form.cleaned_data["reason"],
+                expected_revision=form.cleaned_data["expected_revision"],
+            ),
+        ):
+            messages.success(request, f"{item} removed from draft {revision}.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Remove {item.name} · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Remove",
+        intro="Removal from a draft is recorded in its history with your reason.",
+        facts=[
+            ("Kind", item.get_kind_display()),
+            ("Name", item.name),
+            ("Recorded with every result", "Yes" if item.required else "No, may be used"),
+        ],
     )
 
 
@@ -766,7 +960,82 @@ def calculation_input_remove(request, pk, input_pk):
     )
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
+def file_import_set(request, pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    revision, detail, crumbs, refused = _draft_method(
+        request, pk, "File import", only="The file import"
+    )
+    if refused:
+        return refused
+    form = FileImportForm(request.POST or None, revision=revision)
+    if request.method == "POST" and form.is_valid():
+        if run(
+            form,
+            lambda: services.set_file_import(
+                actor=request.user, revision=revision, **form.import_data()
+            ),
+        ):
+            messages.success(request, f"File import set on {revision}.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"File import · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Save file import",
+        intro="Analysts can then import results from the instrument's export instead of typing "
+        "them. Each row that names the test is one replicate. Approval checks that the columns "
+        "match the calculation.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def file_import_clear(request, pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    revision, detail, crumbs, refused = _draft_method(
+        request, pk, "Clear file import", only="The file import"
+    )
+    if refused:
+        return refused
+    form = ReasonForm(request.POST or None, initial={"expected_revision": revision.revision})
+    if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["expected_revision"] != revision.revision:
+            form.add_error(None, "Record changed. Reload before clearing the file import.")
+        elif run(
+            form,
+            lambda: services.clear_file_import(
+                actor=request.user, revision=revision, reason=form.cleaned_data["reason"]
+            ),
+        ):
+            messages.success(request, f"File import cleared from draft {revision}.")
+            return redirect(detail)
+    current = revision.file_import or {}
+    return form_page(
+        request,
+        form,
+        title=f"Clear file import · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Clear file import",
+        intro="Analysts then record the results of this version by hand. Clearing is recorded "
+        "in the history with your reason.",
+        facts=[("Export", current.get("source") or "None")],
+    )
+
+
 # Materials -------------------------------------------------------------------------------------
+
+
+MATERIAL_COLUMNS = (
+    Column("material", "Material", asc="name", desc="-name", locked=True),
+    Column("kind", "Kind"),
+    Column("specifications", "Specifications", css="text-end"),
+    Column("created", "Created", priority="low"),
+)
 
 
 @login_required
@@ -788,6 +1057,7 @@ def material_list(request):
         {
             "page_title": SECTION,
             "tabs": tabs(request, "Materials"),
+            "columns": MATERIAL_COLUMNS,
             "page_obj": page(request, materials),
             "query": query,
             "sort": sort,

@@ -47,22 +47,57 @@ class CatalogRequirementProvider:
         return result
 
 
+def method_resources(method_code, method_revision):
+    """The suitable resources the approved method version lists (catalog), as plain lines for
+    the laboratory checks; ``[]`` when it lists none or no version is named. The approved content
+    never changes, so the answer is the same for the whole life of a test frozen to it. A
+    version the catalog does not hold approved, of a method it knows, holds the entry rather
+    than accept any resource; a method from another requirement source lists nothing here."""
+    from catalog.models import Method, MethodRevision
+
+    if method_revision is None:
+        return []
+    content = (
+        MethodRevision.objects.filter(
+            method__code=method_code,
+            version=method_revision,
+            approved_content__isnull=False,
+        )
+        .values_list("approved_content", flat=True)
+        .first()
+    )
+    if content is None:
+        if not Method.objects.filter(code=method_code).exists():
+            return []
+        raise ValidationError(
+            f"Method {method_code} version {method_revision} is not approved here; results "
+            "are held."
+        )
+    return list(content.get("resources") or [])
+
+
 class LaboratoryBench:
     """Bench checks for result entry, evaluated by the laboratory module.
 
     Testing calls this inside the transaction that records an observation or a batch QC result:
     the analyst needs a current approved qualification for the method, and every instrument and
-    reagent or standard lot selected must be fit for use. Success records the resource uses and
-    returns the evidence relied on; a refusal is audited after the entry has rolled back.
+    reagent or standard lot selected must be fit for use. Where the method version the work is
+    recorded under lists the instruments, reagents and standards suitable for it, each one
+    selected must be one it lists and every required line must be answered. Success records the
+    resource uses and returns the evidence relied on; a refusal is audited after the entry has
+    rolled back.
 
     A result reported by a contract laboratory takes the other door: the laboratory needs a signed
     approval for the method that covers the date of its report.
     """
 
-    def choices(self):
+    def choices(self, method_code=None, method_revision=None):
+        """What the analyst can select; only what the method version lists, when it lists any."""
         from laboratory.services import bench_choices
 
-        return bench_choices()
+        return bench_choices(
+            method_resources(method_code, method_revision), activity=method_code or ""
+        )
 
     def lock_actor(self, actor):
         from django.db import connection
@@ -86,6 +121,7 @@ class LaboratoryBench:
         equipment_ids,
         reagent_ids,
         reason,
+        method_revision=None,
     ):
         from analytical.contracts import WorkRefused
         from laboratory.services import UseBlocked, use_in_work
@@ -100,6 +136,7 @@ class LaboratoryBench:
                 equipment_ids=equipment_ids,
                 reagent_ids=reagent_ids,
                 reason=reason,
+                suitable=method_resources(method_code, method_revision),
             )
         except UseBlocked as exc:
             raise WorkRefused(
@@ -109,6 +146,34 @@ class LaboratoryBench:
                     if not finding.ok
                 ]
             ) from exc
+
+    # Readings from balances and meters are taken through the equipment's data connection.
+
+    def connections(self):
+        """What the analyst's browser needs to read each connected instrument, by equipment."""
+        from laboratory.services import current_connections
+
+        return {pk: c.browser() for pk, c in current_connections().items()}
+
+    def connection(self, connection_id):
+        """The evidence of the data connection ``connection_id`` while it is current, else None.
+        Locks it, so ending it waits for the reading being taken."""
+        from laboratory.models import DeviceConnection
+
+        connection = (
+            DeviceConnection.objects.select_for_update(of=("self",))
+            .select_related("equipment")
+            .filter(pk=connection_id, ended_at__isnull=True)
+            .first()
+        )
+        return connection.evidence() if connection else None
+
+    def current_connections(self, equipment_ids):
+        """{equipment id: id of its current data connection}. Called once the result entry
+        holds the equipment locks, so no connection changes before the entry commits."""
+        from laboratory.services import current_connections
+
+        return {pk: c.pk for pk, c in current_connections(equipment_ids).items()}
 
     def record_refusal(
         self, *, actor, method_code, test_code, context_type, context_id, refusals, reason
@@ -285,6 +350,82 @@ class StabilityPulls:
         from stability import testing
 
         return testing.lock(pull_ids, refuse=refuse)
+
+
+class Reassessments:
+    """Reassessments of released lots as the testing module sees them
+    (settings.ANALYTICAL_REASSESSMENTS). For a reassessment's test the reassessment stands where
+    the lot stands, as a pull does: ``requirements`` are the required tests of the
+    specifications in force for the lot, ``refusal`` says why it takes no more testing, and
+    ``lock`` locks the reassessments a transition changes (with ``refuse`` false, marking each
+    ``closed`` instead of refusing it)."""
+
+    def requirements(self, reassessment):
+        from quality import reassessment as module
+
+        return module.requirements(reassessment)
+
+    def refusal(self, reassessment):
+        from quality import reassessment as module
+
+        return module.refusal(reassessment)
+
+    def lock(self, reassessment_ids, refuse=True):
+        from quality import reassessment as module
+
+        return module.lock(reassessment_ids, refuse=refuse)
+
+
+class LaboratoryReviewers:
+    """Who may review a test's results beyond the reviewer role (settings.ANALYTICAL_REVIEWERS).
+
+    A method version approved with ``requires_review_qualification`` (catalog) asks that whoever
+    reviews or returns a result of it holds an approved, current qualification to review that
+    method (laboratory). The version is the one the test froze; its approved content never
+    changes, so the answer is the same for the test's whole life. ``check`` returns the evidence
+    to freeze on the test, ``{}`` where the version asks for nothing, or the reason for refusal.
+    """
+
+    def asks(self, *, method_code, method_revision):
+        """Whether the approved method version asks for qualified reviewers."""
+        from catalog.models import MethodRevision
+
+        content = (
+            MethodRevision.objects.filter(
+                method__code=method_code,
+                version=method_revision,
+                approved_content__isnull=False,
+            )
+            .values_list("approved_content", flat=True)
+            .first()
+        )
+        return bool((content or {}).get("requires_review_qualification"))
+
+    def check(self, *, actor, method_code, method_revision, lock=False):
+        from laboratory.services import review_finding
+
+        if not self.asks(method_code=method_code, method_revision=method_revision):
+            return {}, None
+        finding = review_finding(actor=actor, activity=method_code, lock=lock)
+        if not finding.ok:
+            return None, " ".join(finding.reasons)
+        return {
+            "activity": method_code,
+            "method_revision": method_revision,
+            "qualification": finding.evidence["qualification"],
+        }, None
+
+    def describe(self, evidence):
+        """The qualification frozen on a reviewed test, as a label and its page, or None."""
+        from django.urls import reverse
+
+        pk = (evidence or {}).get("qualification")
+        if not isinstance(pk, int):
+            return None
+        return {
+            "label": f"QUAL-{pk}",
+            "href": reverse("laboratory:qualification_detail", args=[pk]),
+        }
 
 
 def report_holds(lot):

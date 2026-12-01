@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import formulas
+from core import file_imports, formulas
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -31,12 +31,15 @@ from core.services import (
     validate_rules,
 )
 
+from . import evidence
 from .models import (
+    MAX_METHOD_RESOURCES,
     ExpectedResult,
     Material,
     Method,
     MethodCalculationInput,
     MethodQCCheck,
+    MethodResource,
     MethodRevision,
     RevisionStatus,
     Specification,
@@ -154,10 +157,13 @@ def new_method_revision(
     requires_batch=False,
     requires_equipment=None,
     requires_reagent=None,
+    requires_review_qualification=None,
 ):
-    """New draft version; QC checks and the calculation are copied from the latest prior version.
+    """New draft version; QC checks, the calculation, the file import and the suitable resources
+    are copied from the latest prior version.
 
-    The two resource flags are taken from the prior version when not given.
+    The two resource flags and the reviewer qualification are taken from the prior version when
+    not given.
     """
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
@@ -168,6 +174,10 @@ def new_method_revision(
         requires_equipment = previous.requires_equipment if previous else False
     if requires_reagent is None:
         requires_reagent = previous.requires_reagent if previous else False
+    if requires_review_qualification is None:
+        requires_review_qualification = (
+            previous.requires_review_qualification if previous else False
+        )
     revision = MethodRevision(
         method=method,
         version=_next_version(MethodRevision, "method", method),
@@ -179,9 +189,11 @@ def new_method_revision(
         requires_batch=requires_batch,
         requires_equipment=requires_equipment,
         requires_reagent=requires_reagent,
+        requires_review_qualification=requires_review_qualification,
         calculation_formula=previous.calculation_formula if previous else "",
         calculation_unit=previous.calculation_unit if previous else "",
         calculation_decimals=previous.calculation_decimals if previous else None,
+        file_import=copy.deepcopy(previous.file_import) if previous else None,
         effective_from=effective_from,
         effective_until=effective_until,
         change_reason=reason,
@@ -197,6 +209,11 @@ def new_method_revision(
             check.save()
     if previous:
         for item in previous.calculation_inputs.all():
+            item.pk = None
+            item.method_revision = revision
+            item.created_by = actor
+            item.save()
+        for item in previous.resources.all():
             item.pk = None
             item.method_revision = revision
             item.created_by = actor
@@ -260,6 +277,85 @@ def remove_qc_check(*, actor, check, reason):
     record_event(
         actor=actor,
         action="method_revision.qc_check_removed",
+        obj=locked,
+        before=before,
+        reason=reason,
+    )
+    return locked
+
+
+# Suitable resources ------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def add_method_resource(
+    *, actor, revision, reason, kind, name, required=True, method_qualified=False
+):
+    """List an instrument category, or a reagent, reference standard or prepared solution, as
+    suitable for a draft method version. The name must be one the laboratory register records
+    (any case), and is kept as the register first recorded it."""
+    from laboratory.suitability import name_key, register_names
+
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    if kind not in MethodResource.Kind.values:
+        raise ValidationError({"kind": "Choose a kind from the list."})
+    key = name_key(name)
+    if not key:
+        raise ValidationError({"name": "Name the instrument category or the material."})
+    known = {name_key(item): item for item in register_names().get(kind, [])}
+    if key not in known:
+        noun = "equipment category" if kind == MethodResource.Kind.INSTRUMENT else "lot name"
+        raise ValidationError(
+            {"name": f"No {noun} of this kind in the laboratory register is named like this."}
+        )
+    if method_qualified and kind != MethodResource.Kind.INSTRUMENT:
+        raise ValidationError(
+            {"method_qualified": "Only an instrument can be asked to be qualified for the method."}
+        )
+    current = list(locked.resources.all())
+    if any(item.kind == kind and name_key(item.name) == key for item in current):
+        raise ValidationError({"name": "This version already lists it."})
+    if len(current) >= MAX_METHOD_RESOURCES:
+        raise ValidationError(
+            f"A method version lists at most {MAX_METHOD_RESOURCES} suitable resources."
+        )
+    item = MethodResource(
+        method_revision=locked,
+        kind=kind,
+        name=known[key],
+        required=bool(required),
+        method_qualified=bool(method_qualified),
+        created_by=actor,
+    )
+    item.full_clean()
+    item.save()
+    _bump(locked)
+    record_event(
+        actor=actor,
+        action="method_revision.resource_added",
+        obj=locked,
+        after=item.content(),
+        reason=reason,
+    )
+    return item
+
+
+@transaction.atomic
+def remove_method_resource(*, actor, item, reason, expected_revision=None):
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(item.method_revision)
+    if expected_revision is not None and locked.revision != expected_revision:
+        raise ValidationError("The version changed. Reload before removing this line.")
+    item = MethodResource.objects.select_for_update().get(pk=item.pk, method_revision=locked)
+    before = item.content()
+    item.delete()
+    _bump(locked)
+    record_event(
+        actor=actor,
+        action="method_revision.resource_removed",
         obj=locked,
         before=before,
         reason=reason,
@@ -411,6 +507,96 @@ def clear_calculation(*, actor, revision, reason):
         reason=reason,
     )
     return locked
+
+
+@transaction.atomic
+def set_file_import(
+    *,
+    actor,
+    revision,
+    reason,
+    source,
+    delimiter,
+    decimal,
+    encoding,
+    header_row,
+    id_column,
+    columns,
+    filter_column="",
+    filter_value="",
+):
+    """Set or replace how the instrument's export file is read, on a draft.
+
+    ``columns`` maps each field (a calculation input code, or ``value`` for a result entered
+    directly) to the name of its column; a blank column leaves that input to the analyst. The
+    mapping's own shape is checked here; that its fields match the calculation is checked when
+    the version is approved, so the calculation can still change.
+    """
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    data = {
+        "schema": file_imports.SCHEMA,
+        "source": (source or "").strip(),
+        "delimiter": delimiter,
+        "decimal": decimal,
+        "encoding": encoding,
+        "header_row": header_row,
+        "id_column": (id_column or "").strip(),
+        "filter_column": (filter_column or "").strip(),
+        "filter_value": (filter_value or "").strip(),
+        "columns": [
+            {"field": field, "column": column.strip()}
+            for field, column in columns.items()
+            if (column or "").strip()
+        ],
+    }
+    try:
+        file_imports.parse(data)
+    except file_imports.FileImportError as exc:
+        raise ValidationError(str(exc)) from exc
+    before = locked.file_import
+    locked.file_import = data
+    locked.revision += 1
+    locked.save(update_fields=["file_import", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.file_import_set",
+        obj=locked,
+        before=before or {},
+        after=data,
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def clear_file_import(*, actor, revision, reason):
+    """Remove the file import from a draft: its results are then entered by hand."""
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    before = locked.file_import
+    if before is None:
+        raise ValidationError("This version has no file import.")
+    locked.file_import = None
+    locked.revision += 1
+    locked.save(update_fields=["file_import", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.file_import_cleared",
+        obj=locked,
+        before=before,
+        reason=reason,
+    )
+    return locked
+
+
+def file_import_problems(revision):
+    """What to fix before a version's file import can be approved; empty when absent or valid."""
+    if revision.file_import is None:
+        return []
+    return file_imports.problems(revision.file_import, revision.import_fields)
 
 
 # Specifications --------------------------------------------------------------------------------
@@ -625,10 +811,13 @@ def calculation_problems(revision):
 def _check_method_revision(revision):
     if not revision.document_ref.strip() or not revision.suitability_ref.strip():
         raise ValidationError("Link the controlled procedure and suitability evidence.")
+    evidence.check_relied_on(revision)
     if revision.requires_batch and not revision.qc_checks.exists():
         raise ValidationError("A method that runs in a QC batch needs at least one QC check.")
     if problems := calculation_problems(revision):
         raise ValidationError(["Calculation: " + problem for problem in problems])
+    if problems := file_import_problems(revision):
+        raise ValidationError(["File import: " + problem for problem in problems])
 
 
 def _check_specification_revision(revision):
@@ -780,7 +969,7 @@ def effective_revision(model, parent, at):
 
 
 def _method_payload(revision):
-    return {
+    payload = {
         "revision_id": revision.pk,
         "code": revision.method.code,
         "version": revision.version,
@@ -794,6 +983,11 @@ def _method_payload(revision):
         "calculation": revision.approved_content.get("calculation"),
         "approved_hash": revision.approved_hash,
     }
+    # Only a version with a file import carries the key, so the payloads (and the hashes of
+    # the lot assignments that freeze them) of every other version stay as they were.
+    if file_import := revision.approved_content.get("file_import"):
+        payload["file_import"] = file_import
+    return payload
 
 
 def effective_batch_methods(at=None):
@@ -1271,6 +1465,7 @@ def resolve_requirements(
 TEST_REQUIREMENT_SCHEMA = "oq.test-requirement/1"
 TEST_REQUIREMENT_SCHEMA_V2 = "oq.test-requirement/2"
 TEST_REQUIREMENT_SCHEMA_V3 = "oq.test-requirement/3"
+TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
 
 
 def method_requirement(method):
@@ -1278,7 +1473,8 @@ def method_requirement(method):
 
     A method without a calculation and without resource flags keeps exactly the four keys that
     tests in progress froze. Any other method adds ``requires_equipment``, ``requires_reagent``
-    and ``calculation``; payloads frozen earlier lack those keys and read as absent.
+    and ``calculation``; payloads frozen earlier lack those keys and read as absent. A method
+    with a file import adds ``file_import`` to those seven keys.
     """
     shape = {
         "code": method["code"],
@@ -1289,13 +1485,16 @@ def method_requirement(method):
     equipment = bool(method.get("requires_equipment", False))
     reagent = bool(method.get("requires_reagent", False))
     calculation = method.get("calculation")
-    if calculation is None and not equipment and not reagent:
+    file_import = method.get("file_import")
+    if calculation is None and not equipment and not reagent and file_import is None:
         return shape
     shape.update(
         requires_equipment=equipment,
         requires_reagent=reagent,
         calculation=copy.deepcopy(calculation),
     )
+    if file_import is not None:
+        shape["file_import"] = copy.deepcopy(file_import)
     return shape
 
 
@@ -1305,9 +1504,10 @@ def test_requirement(test, source):
     A numeric line with both bounds inclusive is emitted as ``oq.test-requirement/1``, byte for
     byte as before, because tests in progress froze that payload and its hash. Every other shape
     is ``oq.test-requirement/2``, or ``/3`` (the same keys) when the method adds the resource flags
-    or a calculation. Values pass through as frozen, so shapes the analytical parser
-    cannot execute (for example a qualitative line approved without an expected outcome, which
-    yields ``expected_result: None``) are held there, never repaired here.
+    or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file.
+    Values pass through as frozen, so shapes the analytical parser cannot execute (for example
+    a qualitative line approved without an expected outcome, which yields
+    ``expected_result: None``) are held there, never repaired here.
     ``reporting_decimals: None`` passes through as exact comparison without rounding.
     """
     method = method_requirement(test["method"])
@@ -1335,7 +1535,13 @@ def test_requirement(test, source):
             "method": method,
         }
     return {
-        "schema": TEST_REQUIREMENT_SCHEMA_V3 if extended else TEST_REQUIREMENT_SCHEMA_V2,
+        "schema": (
+            TEST_REQUIREMENT_SCHEMA_V4
+            if "file_import" in method
+            else TEST_REQUIREMENT_SCHEMA_V3
+            if extended
+            else TEST_REQUIREMENT_SCHEMA_V2
+        ),
         "source": source,
         "test_code": test["code"],
         "name": test["name"],

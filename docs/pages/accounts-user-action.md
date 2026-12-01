@@ -4,8 +4,30 @@ urls: accounts:user_action
 views: accounts.views.user_action
 templates: accounts/form.html
 models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-16
+reviewed: 2026-11-17
+summary: Authorize one change to an existing account: identity, roles, activation, password, PIN, two-factor sign-in or organization link. Admin role, a reason and your signature PIN are required.
 ---
+
+## Common tasks
+### Update a name or email
+1. Change [[First name]], [[Last name]] or [[Email]], then enter a [[Reason]].
+2. Enter your [[Signing username]] and [[Signature PIN]], then select [[Sign and update identity]].
+### Change roles
+1. Under [[Roles]], check every role the account should hold. Leave all unchecked to revoke all roles.
+2. Enter a [[Reason]] and your signing username and PIN, then select [[Sign and assign roles]].
+### Force a password reset
+1. Optionally enter a [[Temporary password]] and [[Confirm temporary password]]. Leave both blank to keep the current password for the next sign-in.
+2. Enter a [[Reason]] and your signing username and PIN, then select [[Sign and force password reset]].
+### Deactivate or reactivate the account
+1. Enter a [[Reason]] and your signing username and PIN, then select [[Sign and deactivate account]] or [[Sign and reactivate account]].
+### Leave without a change
+1. Select [[Cancel]], or [[Return without changes]] when the action cannot apply. You return to the account record.
+## Good to know
+- You cannot grant yourself additional roles, and no one can remove the admin role from, or deactivate, the last active admin.
+- You sign with your own PIN, never the account's. Without your own enrolled PIN, the form is hidden.
+- Every change signs out the account's sessions. If you change your own account, you are signed out too.
+- If the account changed after you opened this page, signing is refused. Reload and review before signing again.
+- Clear PIN lockout keeps the PIN. Require PIN re-enrollment removes it, but earlier signatures stay.
 
 ## Purpose
 
@@ -19,7 +41,7 @@ You may make permitted changes to your own account, but cannot add any role you 
 
 ## Layout
 
-The action title is followed by your signing identity, **account_authorized** meaning, target account/name/roles/active state and current/resulting management revision. The form contains the action-specific fields, hidden expected revision, reason and your signing credentials. **Cancel** and the action's **Sign and …** button follow when the action is available. For a known blocker, the form is hidden and an explanation plus **Return without changes** appears instead. The target facts and your PIN-enrollment link remain visible.
+The page is a signing card: the band with the action title, then the meaning **account authorized**, your signing identity, target account/name/roles/active state and current/resulting management revision. The form contains the action-specific fields, hidden expected revision, reason and your signing credentials. **Cancel** and the action's **Sign and …** button follow when the action is available. For a known blocker, the form is hidden and an explanation plus **Return without changes** appears instead. The target facts and your PIN-enrollment link remain visible.
 
 ## Actions
 
@@ -55,7 +77,7 @@ Submit buttons and editable fields below appear only when the form is available.
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Rationale for the selected action |
 | Signing username | — | Text, max 150 | Yes | Must match your authenticated account |
 | Signature PIN | `PINCredential` (verified) | Masked text | Yes | Your current signing PIN, never the target's PIN |
-| Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Names who authorizes the change; meaning is account_authorized |
+| Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Names who authorizes the change; the meaning shows as "account authorized" (stored as `account_authorized`) |
 
 ## Rules and hidden logic
 
@@ -90,5 +112,5 @@ The account mutation, safe before/after audit event and immutable **account_auth
 - Account record, reached by Cancel or successful change to another account.
 - [Users and roles](/accounts/users/)
 - [Signature PIN](/signature-pin/)
-- [Change password](/accounts/password/)
+- [Password](/accounts/password/)
 - [Organization sign-in](/accounts/single-sign-on/), where an owner links or unlinks their own account.

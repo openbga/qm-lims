@@ -1,16 +1,29 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Report(models.Model):
     """Identity and mutable head of one certificate of analysis (CoA) series.
 
     The head only advances through signed transitions (`revision` is the signed record revision).
-    All issued content lives in immutable `ReportVersion` rows.
+    All issued content lives in immutable `ReportVersion` rows. A signed withdrawal ends the
+    series for good: its versions and their PDF bytes stay as issued, and a later certificate
+    for the same lot and recipient is a new series with its own number.
     """
 
     lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="reports")
     recipient = models.CharField(max_length=160, blank=True)
+    # The scope (a customer or a market) whose specification the certificate reports, or ""
+    # for all of the lot's requirements. Set when the series is opened and never changed (the
+    # head guard keeps every identity column).
+    scope = models.CharField(
+        "certificate for",
+        max_length=60,
+        blank=True,
+        help_text="The scope of the lot whose specification the certificate reports; blank for "
+        "all of the lot's requirements.",
+    )
     sequence = models.PositiveIntegerField()
     number = models.CharField(max_length=100, unique=True)
     state = models.CharField(max_length=16, default="draft")
@@ -21,12 +34,41 @@ class Report(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     revision = models.PositiveIntegerField(default=1)
+    # Set once, by the signed withdrawal (database-guarded, migrations/0003).
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawal_reason = models.TextField("reason for withdrawal", blank=True)
+    withdrawal_reference = models.CharField(
+        "withdrawal reference",
+        max_length=200,
+        blank=True,
+        help_text="The impact assessment, deviation or other quality-system record behind the "
+        'withdrawal, e.g. "IA-3".',
+    )
 
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
-            models.UniqueConstraint(fields=["lot", "recipient"], name="report_lot_recipient"),
+            # One current series per lot and recipient; a withdrawn one leaves room for a new one.
+            models.UniqueConstraint(
+                fields=["lot", "recipient"],
+                condition=~Q(state="withdrawn"),
+                name="report_lot_recipient_current",
+            ),
             models.UniqueConstraint(fields=["lot", "sequence"], name="report_lot_sequence"),
+            models.CheckConstraint(
+                condition=Q(state__in=["draft", "issued", "withdrawn"]), name="report_state"
+            ),
+            # The withdrawal details exist exactly when the certificate is withdrawn.
+            models.CheckConstraint(
+                condition=(
+                    Q(state="withdrawn", withdrawn_at__isnull=False) & ~Q(withdrawal_reason="")
+                )
+                | (
+                    ~Q(state="withdrawn")
+                    & Q(withdrawn_at__isnull=True, withdrawal_reason="", withdrawal_reference="")
+                ),
+                name="report_withdrawal_details",
+            ),
         ]
 
     def __str__(self):
@@ -34,13 +76,26 @@ class Report(models.Model):
 
     @property
     def tone(self):
+        if self.state == "withdrawn":
+            return "danger"
         return "success" if self.state == "issued" else "neutral"
 
     @property
     def status_label(self):
+        if self.state == "withdrawn":
+            return "Withdrawn"
         if self.state != "issued":
             return "Not issued"
         return "Issued" if self.version_count == 1 else "Amended"
+
+    @property
+    def awaiting_notification(self):
+        """Withdrawn, and no recipient notification is recorded yet. A list that annotates
+        ``notified`` (an Exists over the notifications) is answered without a query per row."""
+        if self.state != "withdrawn":
+            return False
+        notified = getattr(self, "notified", None)
+        return not (self.notifications.exists() if notified is None else notified)
 
 
 class ReportVersion(models.Model):
@@ -65,13 +120,32 @@ class ReportVersion(models.Model):
     pdf = models.BinaryField()
     pdf_sha256 = models.CharField(max_length=64)
     pdf_size = models.PositiveIntegerField()
+    # What the PDF declares itself to be ("PDF/A-3a, PDF/UA-1"); blank for a version issued
+    # before certificates were written as archival PDF.
+    pdf_format = models.CharField(max_length=40, blank=True)
+    # The certificate data (reporting/certificate_data.py): the exact bytes embedded in the PDF
+    # and offered beside it. Null for a version issued before certificate data was produced.
+    data = models.BinaryField(null=True, blank=True)
+    data_sha256 = models.CharField(max_length=64, blank=True)
 
     class Meta:
         ordering = ["report_id", "number"]
+        # A certificate check finds the version by either checksum (reporting/checks.py).
+        indexes = [
+            models.Index(fields=["pdf_sha256"], name="reportversion_pdf_sha256"),
+            models.Index(fields=["data_sha256"], name="reportversion_data_sha256"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["report", "number"], name="reportversion_number"),
             models.UniqueConstraint(
                 fields=["report", "report_revision"], name="reportversion_revision"
+            ),
+            # Certificate data, its checksum and the archival format exist together: a version
+            # issued before has none of them, and one issued since has all three.
+            models.CheckConstraint(
+                condition=Q(data__isnull=True, data_sha256="", pdf_format="")
+                | (Q(data__isnull=False) & ~Q(data_sha256="") & ~Q(pdf_format="")),
+                name="reportversion_data",
             ),
         ]
 
@@ -81,3 +155,112 @@ class ReportVersion(models.Model):
     @property
     def is_current(self):
         return self.number == self.report.version_count
+
+    @property
+    def has_data(self):
+        return bool(self.data_sha256)
+
+
+class RecipientNotification(models.Model):
+    """Evidence that a recipient was told that a certificate is withdrawn: who, when, how, and
+    where the notice and any acknowledgement are kept. Append-only (database-guarded,
+    migrations/0003); it never changes the certificate's head or its signed revision."""
+
+    class Means(models.TextChoices):
+        EMAIL = "email", "Email"
+        LETTER = "letter", "Letter"
+        TELEPHONE = "telephone", "Telephone"
+        IN_PERSON = "in_person", "In person"
+        OTHER = "other", "Other"
+
+    report = models.ForeignKey(Report, on_delete=models.PROTECT, related_name="notifications")
+    recipient = models.CharField("recipient notified", max_length=160)
+    notified_on = models.DateField("date notified")
+    means = models.CharField(max_length=16, choices=Means.choices)
+    evidence_ref = models.CharField(
+        "evidence reference",
+        max_length=200,
+        help_text="Where the notice and any acknowledgement are kept.",
+    )
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["notified_on", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(means__in=["email", "letter", "telephone", "in_person", "other"]),
+                name="recipientnotification_means",
+            ),
+            models.CheckConstraint(
+                condition=~Q(means="other") | ~Q(note=""), name="recipientnotification_other_note"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Notification of {self.recipient} on {self.notified_on.isoformat()}"
+
+
+class CertificateCheck(models.Model):
+    """A check that found an issued version (reporting/checks.py): when, how it was made, which
+    file matched and what the check answered. ``checked_by`` is the signed-in person, or null for
+    a recipient without an account, of whom nothing is kept. Append-only (database-guarded,
+    migrations/0006). A check that found nothing names no certificate and is not kept, and checks
+    without an account are kept once a day for each version and answer (reporting/checks.py)."""
+
+    class Matched(models.TextChoices):
+        PDF = "pdf", "Certificate PDF"
+        DATA = "data", "Certificate data"
+
+    class Answer(models.TextChoices):
+        CURRENT = "current", "Current"
+        SUPERSEDED = "superseded", "Superseded"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    version = models.ForeignKey(ReportVersion, on_delete=models.PROTECT, related_name="checks")
+    checked_at = models.DateTimeField()
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    matched = models.CharField(max_length=8, choices=Matched.choices)
+    answer = models.CharField(max_length=16, choices=Answer.choices)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(matched__in=["pdf", "data"]), name="certificatecheck_matched"
+            ),
+            models.CheckConstraint(
+                condition=Q(answer__in=["current", "superseded", "withdrawn"]),
+                name="certificatecheck_answer",
+            ),
+        ]
+
+    def __str__(self):
+        # Its own fields only: the lot record names every record, and a version is large.
+        return f"Check of certificate version {self.version_id} at {self.checked_at.isoformat()}"
+
+    @property
+    def without_account(self):
+        return self.checked_by_id is None
+
+
+class CheckWindow(models.Model):
+    """The one-minute window that bounds the checks made without an account
+    (``CERTIFICATE_CHECK_RATE``). A single row, id 1, created on first use and reset when its
+    minute has passed; it holds a count and a time, nothing about who checked."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    started_at = models.DateTimeField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="checkwindow_single")]

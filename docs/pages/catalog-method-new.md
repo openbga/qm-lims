@@ -4,8 +4,26 @@ urls: catalog:method_new
 views: catalog.views.method_new
 templates: catalog/form.html
 models: catalog.Method, catalog.MethodRevision
-reviewed: 2026-11-15
+reviewed: 2026-11-19
+summary: Create a method with its draft version 1, linking the controlled procedure and the evidence that it suits its intended use. Only the quality role can create methods.
 ---
+
+## Common tasks
+### Create a method
+1. Enter the [[Code]] and [[Title]], then the [[Technique]] and the [[Controlled procedure]].
+2. Choose the [[Suitability basis]] and enter the [[Suitability evidence]].
+3. Set the [[Effective period]] and the [[Reason for change]], then select [[Create draft]]. The method record opens.
+4. Add batch QC checks or a calculation there if needed. Another quality user then approves the version.
+### Make a method that runs in a QC batch
+1. Tick [[Runs in a QC batch]]. Add at least one batch QC check on the method record before approval.
+### Require an instrument or reagent with every result
+1. Tick [[Records an instrument]] or [[Records a reagent or standard]]. Every result and batch QC entry must then record one.
+## Good to know
+- The code and title cannot be changed after creation, and the draft's content is fixed except its suitability. To change other content, create a new version.
+- You become the author of version 1, so another quality user must approve it.
+- Tests cannot rely on the method until a version is approved.
+- The effective end is exclusive. Approving a later overlapping version ends this one earlier.
+- An existing method code is refused.
 
 ## Purpose
 
@@ -21,7 +39,7 @@ Creates a method and its draft version 1, linking the controlled procedure and s
 
 - **Breadcrumbs**: Specifications and methods, Methods, New method.
 - **Intro**: "Link the controlled procedure and the evidence that the method is suitable for its intended use. Another quality approver signs the version before tests can rely on it."
-- **Form sections**: Method, Procedure, "Resources recorded with results", Suitability, Effective period, Change control.
+- **Form sections**: Method, Procedure, "Resources recorded with results", Review, Suitability, Effective period, Change control.
 - **Buttons**: **Cancel** (to the Methods list) and **Create draft**.
 
 ## Actions
@@ -43,6 +61,7 @@ Creates a method and its draft version 1, linking the controlled procedure and s
 | Runs in a QC batch | `MethodRevision.requires_batch` | Checkbox | No | Help: "If set, add the batch QC checks to the draft before approval." |
 | Records an instrument | `MethodRevision.requires_equipment` | Checkbox | No | Help: "If set, every result and batch QC entry must record at least one instrument." Fixed at creation. |
 | Records a reagent or standard | `MethodRevision.requires_reagent` | Checkbox | No | Help: "If set, every result and batch QC entry must record at least one reagent or standard lot." Fixed at creation. |
+| Reviewers qualified for the method | `MethodRevision.requires_review_qualification` | Checkbox | No | Help: "If set, whoever reviews or returns a result of this version needs an approved, current qualification to review this method, beyond the reviewer role." Fixed at creation. |
 | Suitability basis | `MethodRevision.suitability_kind` | Method validation, Compendial method verification, Method transfer, Documented fitness for intended use | Yes | Kind of evidence of suitability for intended use. |
 | Suitability evidence | `MethodRevision.suitability_ref` | Text, max 200 | Yes | Help: "Stable ID or location of the approved validation or verification report." |
 | Effective from (time zone) | `MethodRevision.effective_from` | Date and time | Yes | Start of the effective period, inclusive. |
@@ -55,9 +74,10 @@ Creates a method and its draft version 1, linking the controlled procedure and s
 - **Code**: "This method code already exists." If another request saves the same code at the same moment (for example a double submission), the page shows "Another request saved a conflicting record at the same time. Reload and try again." and nothing is created.
 - **Interval**: "The effective end must be after the start." (form) and "The effective end must be after the effective start." (server).
 - **QC checks**: creating a batch method does not add checks. Add at least one on the method record before approval ("A method that runs in a QC batch needs at least one QC check.").
+- **Review**: when ticked, the version is approved asking for qualified reviewers. Reviewing or returning a test of it then needs a qualification to review the method (see Qualifications); the reviewer role alone is not enough. The test freezes this with its method version.
 - **Resources and calculation**: the two resource options are frozen with the version and published to the testing module, which refuses a result or batch QC entry that records none of that kind. A calculation is added on the method record after creation (formula, inputs, result unit, decimals); a method with a calculation must be reported as a numeric test in the same unit.
 - **Audit**: `method.created` and `method_revision.created` with your reason. No signature yet.
-- **Draft content** is fixed at creation; change it by creating a new version.
+- **Draft content** is fixed at creation; change it by creating a new version. The exception is the suitability: on the draft, **Suitability evidence** on the method record can replace the basis and reference given here with an approved evidence record of the method or another external reference.
 - Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 

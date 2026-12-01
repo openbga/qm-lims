@@ -3,9 +3,24 @@ title: Sign review
 urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
-models: analytical.AnalyticalTest, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-15
+models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
+reviewed: 2026-11-19
+summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
+
+## Common tasks
+### Sign the review
+1. Check the replicates and the reportable result in the summary against the raw data.
+2. Enter your [[Signing username]], [[Signature PIN]] and a [[Reason]].
+3. Select [[Sign and review]].
+### Set or change your signature PIN
+1. Select [[Enroll or change your signature PIN]] if you have no PIN yet.
+## Good to know
+- You cannot review a test whose data you recorded, corrected, submitted or attached, or whose batch QC you recorded, even with the reviewer role.
+- If the method version asks for qualified reviewers, you also need a current qualification to review it. One to perform it does not count.
+- If the test changes after you open this page, the signature is refused and you must review again. Five wrong PINs in a row lock your PIN for 15 minutes.
+- A result reported by a contract laboratory is checked against its report. The summary names the laboratory and the report.
+- A signed review does not release the lot. QC disposition is a separate signed decision.
 
 ## Purpose
 
@@ -20,7 +35,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 ## Layout
 
-- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification with its acceptance, Record revision, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Reported by contract laboratory ("code · name · report NUMBER dated DATE") when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"), signer, a link to enrol or change the PIN, the form, **Cancel** and **Sign and review**.
+- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification as code and version with its hash, Acceptance, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Reported by contract laboratory ("code · name · report NUMBER dated DATE") when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"; Imported, when replicates were imported from an instrument export: "replicate N from FILE row R" for each, then " · read again from the stored file: agrees" or " · DOES NOT AGREE WITH THE STORED FILE:" with the reasons; Instrument readings, when a reading was taken for the test: "replicate N NAME VALUE UNIT from ASSET" for each reading the current replicates record (or "none recorded in the current replicates"), then "N readings not recorded:" with each, then " · read again: agrees" or " · DOES NOT AGREE WITH WHAT THE DEVICE SENT:" with the reasons), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and **Sign and review**.
 
 ## Actions
 
@@ -41,7 +56,9 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 ## Rules and hidden logic
 
 - **Checked before the PIN form opens** (on opening and on submitting, with the same rules the signature uses): an impossible review never shows a PIN field, so no PIN is checked and no failed attempt is counted. Redirects to the test record with the first applicable warning: "Lot LOT-TEST-001 is no longer in quarantine." (for a stability test the pull's reason: it must be pulled and not yet accepted and its study active); "This test is not awaiting review."; "You cannot review your own test." (you recorded, corrected or submitted its data, including a contract laboratory result, or recorded its batch QC, even if you also hold the reviewer role); "Batch QC no longer passes; this test cannot be reviewed.". Signing rechecks everything under lock, including the revision.
-- **Preconditions**: test Submitted ("This test is not awaiting review."); not your own ("You cannot review your own test."); the lot's rule set version approved (not checked for a stability test: a pull is under no rule set, its criteria are the protocol's frozen on the test; "An approved rule revision is required."; it need not be in force still, so a result is reviewed and an investigation proceeds after a later version retired it); lot in quarantine (or, for a stability test, the pull open for testing); batch still Open with QC passed ("Batch QC no longer passes; this test cannot be reviewed."); calculation unchanged: the reportable value, the reportable text frozen at submission (for example "<10" or "Absent") and conformance are recalculated from the current replicates and must match ("Calculated result changed; return the test for resubmission.").
+- **Qualified reviewer**: when the test's frozen method version was approved with Reviewers qualified for the method, you need an approved qualification to review that method (activity = the method code, case ignored, Qualified for "Reviewing results"), in effect now. Otherwise the review is refused with "No approved, current qualification to review “<code>”." The check repeats when you sign, with those qualifications locked. The qualification relied on is recorded on the test with the review and shown on the test record as Reviewer's qualification. A method version that does not ask for it checks nothing beyond the reviewer role.
+- **Preconditions**: test Submitted ("This test is not awaiting review."); not your own ("You cannot review your own test."); the lot's rule set version approved (not checked for a stability test: a pull is under no rule set, its criteria are the protocol's frozen on the test; "An approved rule revision is required."; it need not be in force still, so a result is reviewed and an investigation proceeds after a later version retired it); lot in quarantine (or, for a stability test, the pull open for testing); batch still Open with QC passed ("Batch QC no longer passes; this test cannot be reviewed."); calculation unchanged: the reportable value, the reportable text frozen at submission (for example "<10" or "Absent") and conformance are recalculated from the current replicates and must match ("Calculated result changed; return the test for resubmission."); every imported replicate still agrees with its stored file, read again with the frozen file import ("An imported replicate no longer agrees with the file it was read from; return the test for correction."). Every instrument reading a current replicate records still agrees with it, read again with the format of the connection it was taken through ("An instrument reading no longer agrees with what the device sent; return the test for correction.").
+- **Instrument readings**: the summary lists the values read from connected balances and meters and the readings no replicate records (taken again, for example). They are kept as evidence; review them against the replicates. They do not block the review.
 - **Result reported by a contract laboratory**: the summary names the laboratory and its report; check the replicates against that report, which also holds the laboratory's batch QC, instruments and calculation inputs. The test has no QC batch of this laboratory, so the batch check does not apply. The reported values have no stored inputs and are not recalculated from inputs; the reportable result and conformance are still worked out again from the replicates and must match.
 - **Approval revoked**: when the approval the result relied on was revoked since, the summary shows "The approval this result relied on (CLA-n) was revoked on DATE TIME. The result stands as recorded. The approval's record lists every result that relied on it, for quality to assess under the laboratory's procedure." It is information only.
 - **Not enforced by this page**: a revoked contract laboratory approval does not block the review.

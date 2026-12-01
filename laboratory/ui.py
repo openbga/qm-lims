@@ -8,18 +8,20 @@ import re
 
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.paginator import Paginator
+from django.core.exceptions import FieldDoesNotExist, PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 
+from core import grids
 from core.models import AuditEvent, ElectronicSignature
+from core.people import person  # noqa: F401 (re-exported: one person display app-wide)
 from core.services import require_role
+from core.templatetags.ui import when as shown_when
 
 READERS = ("analyst", "reviewer", "quality", "admin", "auditor")
-PAGE_SIZES = (25, 50, 100)
 
 # Sibling lists under one sidebar item, shown as tabs on the overview and every list.
 SECTION_TABS = {
@@ -28,6 +30,7 @@ SECTION_TABS = {
         ("Equipment", "equipment_list"),
         ("Calibrations", "calibration_list"),
         ("Qualifications", "qualification_list"),
+        ("Training", "training_list"),
         ("Reagents and standards", "reagent_list"),
         ("Contract laboratories", "contract_laboratory_list"),
         ("Resource use", "use_list"),
@@ -39,6 +42,26 @@ SECTION_TABS = {
         ("Pulls", "pull_list"),
         ("Reserves", "reserve_list"),
         ("Holds", "hold_list"),
+        ("Shelf life", "shelf_life_list"),
+    ],
+    "trending": [
+        ("Charts", "chart_list"),
+        ("Evaluations", "evaluation_list"),
+        ("Product review", "product_review"),
+    ],
+    "monitoring": [
+        ("Points", "point_list"),
+        ("Samples", "sample_list"),
+        ("Excursions", "excursion_list"),
+        ("Investigations", "investigation_list"),
+    ],
+    "planning": [
+        ("Work list", "work_list"),
+        ("Workload", "workload"),
+        ("Reminders", "reminders"),
+        ("Figures", "figures"),
+        ("Reviewed tests", "reviewed"),
+        ("Turnaround targets", "targets"),
     ],
     "validation": [
         ("Intended use", "use_list"),
@@ -68,22 +91,27 @@ def roles_of(user):
 
 
 class FilterForm(forms.Form):
-    """Search plus an optional status choice; GET-bound so the URL is the whole state."""
+    """Search plus an optional status choice and further choices (`extra`: {name: (label,
+    choices)}); GET-bound so the URL is the whole state."""
 
     q = forms.CharField(required=False, label="Search", max_length=100)
 
-    def __init__(self, *args, choices=None, **kwargs):
+    def __init__(self, *args, choices=None, extra=None, **kwargs):
         super().__init__(*args, **kwargs)
         if choices:
             self.fields["status"] = forms.ChoiceField(
                 required=False, label="Status", choices=[("", "All"), *choices]
             )
+        for name, (label, options) in (extra or {}).items():
+            self.fields[name] = forms.ChoiceField(
+                required=False, label=label, choices=[("", "All"), *options]
+            )
 
 
-def make_filter(request, choices=None):
-    keys = {"q", "status"}
+def make_filter(request, choices=None, extra=None):
+    keys = {"q", "status", *(extra or {})}
     bound = any(key in request.GET for key in keys)
-    form = FilterForm(request.GET if bound else None, choices=choices)
+    form = FilterForm(request.GET if bound else None, choices=choices, extra=extra)
     cleaned = form.cleaned_data if bound and form.is_valid() else {}
     return form, cleaned
 
@@ -91,9 +119,38 @@ def make_filter(request, choices=None):
 # --- Cells -----------------------------------------------------------------------------------
 
 
-def cell(text="", href=None, tone=None, numeric=False, link_rel=None):
-    """One table/fact value. `tone` renders `text` as a status label (text plus glyph)."""
-    return {"text": text, "href": href, "tone": tone, "numeric": numeric, "rel": link_rel}
+def cell(
+    text="",
+    href=None,
+    tone=None,
+    numeric=False,
+    link_rel=None,
+    pill=None,
+    sub="",
+    code=False,
+    critical=False,
+    muted=False,
+    wrap=False,
+):
+    """One table/fact value. `tone` renders `text` as a status label (text plus glyph; filled for
+    the states that must not hide: danger, hold, warning); `pill` (label, tone) adds a status
+    label after plain `text` (a clock fact: date, then its state); `code` renders `text` as a code
+    chip; `sub` is a muted second line (an attribute of the value, e.g. a name under a code).
+    `critical` (a record fact only): the fact that must not hide in its region, shown as a filled
+    status label in its tone with `sub` as the detail line; at most one per region."""
+    return {
+        "text": text,
+        "href": href,
+        "tone": tone,
+        "numeric": numeric,
+        "rel": link_rel,
+        "pill": pill,
+        "sub": sub,
+        "code": code,
+        "critical": critical,
+        "muted": muted,
+        "wrap": wrap,
+    }
 
 
 def wrap(value):
@@ -139,13 +196,19 @@ def work_labels(pairs):
     batch_ids = canonical("analytical.qcbatch")
     if test_ids and apps.is_installed("analytical"):
         tests = apps.get_model("analytical", "AnalyticalTest").objects.filter(pk__in=test_ids)
-        related = ("sample", "lot", "pull__study__lot", "pull__timepoint__condition")
+        related = (
+            "sample",
+            "lot",
+            "pull__study__lot",
+            "pull__timepoint__condition",
+            "reassessment__lot",
+        )
         for test in tests.select_related(*related):
             key = ("analytical.analyticaltest", str(test.pk))
-            # A test of a stability pull names the pull where a lot's test names its sample.
+            # A test of a stability pull or a reassessment names it where a lot's test names
+            # its sample.
             lot = test.source_lot.number
-            sampled = "stability pull" if test.pull_id is not None else "sample"
-            labels[key] = f"{test.label} · lot {lot} · {sampled} {test.sample_text}"
+            labels[key] = f"{test.label} · lot {lot} · {test.material_text}"
             links[key] = reverse("analytical:test_detail", args=[test.pk])
             details[key] = {
                 "kind": "test",
@@ -189,6 +252,11 @@ def status(label, tone="neutral"):
     return cell(label, tone=tone)
 
 
+def critical(label, tone, detail=""):
+    """A critical fact's value: the filled status label, with the identifier or detail under it."""
+    return cell(label, tone=tone, sub=detail, critical=True)
+
+
 def external_link(url, label=None):
     """Untrusted external link: validated http(s) at input; never trusted for navigation."""
     if not url:
@@ -216,14 +284,26 @@ def paginate(request, queryset, sorts, default):
         if descending
         else expressions
     )
-    queryset = queryset.order_by(*ordering, "pk")
-    try:
-        per_page = int(request.GET.get("per_page", PAGE_SIZES[0]))
-    except ValueError:
-        per_page = PAGE_SIZES[0]
-    per_page = per_page if per_page in PAGE_SIZES else PAGE_SIZES[0]
-    page = Paginator(queryset, per_page).get_page(request.GET.get("page"))
+    page = grids.paginate(request, queryset.order_by(*ordering, "pk"))
     return page, base, descending
+
+
+def grid_columns(columns):
+    """core.grids.Column for each (label, sort key or None, numeric[, priority]): keys are the
+    labels as slugs (saved in users' column layouts, so a label change bumps the grid version);
+    the first column is the row identifier and stays shown."""
+    return [
+        grids.Column(
+            slugify(label),
+            label,
+            asc=key or "",
+            desc=f"-{key}" if key else "",
+            locked=index == 0,
+            css="text-end" if numeric else "",
+            priority=rest[0] if rest else "",
+        )
+        for index, (label, key, numeric, *rest) in enumerate(columns)
+    ]
 
 
 def list_page(
@@ -249,18 +329,18 @@ def list_page(
         "page_title": title,
         "intro": intro,
         "noun": noun,
-        "columns": [
-            {"label": label, "sort": key, "numeric": numeric} for label, key, numeric in columns
-        ],
+        "columns": grid_columns(columns),
+        "grid": f"{request.resolver_match.namespace}.{request.resolver_match.url_name}",
         "rows": [[wrap(c) for c in row] for row in rows],
         "page_obj": page,
-        "sort": sort,
-        "descending": descending,
+        "sort": f"-{sort}" if descending else sort,
         "filter_form": filter_form,
+        # The toolbar's search box is the q field; the other fields sit beside it.
+        "query": (filter_form["q"].value() or "") if "q" in filter_form.fields else "",
+        "filter_fields": [field for field in filter_form if field.name != "q"],
         "filtered": filtered,
         "new": new,
         "empty_body": empty_body,
-        "page_sizes": PAGE_SIZES,
         "tabs": section_tabs(request),
         **(extra or {}),
     }
@@ -272,23 +352,58 @@ def list_page(
 
 def history_for(*objs):
     query = Q()
+    models = {}
     for obj in objs:
         query |= Q(object_type=obj._meta.label_lower, object_id=str(obj.pk))
+        models[obj._meta.label_lower] = type(obj)
     events = list(
         AuditEvent.objects.filter(query).select_related("actor").order_by("occurred_at", "id")
     )
     for event in events:
-        # Show old/new only for changes to an existing record, never whole creation payloads.
+        # Show old/new only for changes to an existing record, never whole creation payloads,
+        # in the page's words: the field's label, a choice's label and the app's date format.
+        # The record revision is the counter shown with the signatures, not a change.
+        model = models.get(event.object_type)
         event.changes = (
             [
-                (key, _brief(event.before.get(key)), _brief(event.after.get(key)))
+                (
+                    _field_label(model, key),
+                    _shown(model, key, event.before.get(key)),
+                    _shown(model, key, event.after.get(key)),
+                )
                 for key in sorted(set(event.before) | set(event.after))
-                if event.before.get(key) != event.after.get(key)
+                if key != "revision" and event.before.get(key) != event.after.get(key)
             ]
             if event.before
             else []
         )
     return events
+
+
+def _field(model, key):
+    try:
+        return model._meta.get_field(key) if model else None
+    except FieldDoesNotExist:
+        return None
+
+
+def _field_label(model, key):
+    field = _field(model, key)
+    label = getattr(field, "verbose_name", None) or key.replace("_", " ")
+    return str(label)[:1].upper() + str(label)[1:]
+
+
+ISO_MOMENT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
+
+def _shown(model, key, value):
+    """A recorded value as the page shows it; the audit trail keeps the raw value."""
+    field = _field(model, key)
+    if field is not None and field.choices and value is not None:
+        return dict(field.flatchoices).get(value, value)
+    if isinstance(value, str) and ISO_MOMENT.match(value):
+        return shown_when(value)
+    return _brief(value)
 
 
 BRIEF_LIMIT = 240
@@ -304,10 +419,27 @@ def _brief(value):
 
 
 def signatures_for(*objs):
+    """The objects' signatures, oldest first, each with `record`: the signed record named as the
+    page names it ("Protocol SYN-QA-STAB v1"), not its stored type and number."""
     query = Q()
+    names = {}
     for obj in objs:
         query |= Q(object_type=obj._meta.label_lower, object_id=str(obj.pk))
-    return ElectronicSignature.objects.filter(query).order_by("signed_at", "id")
+        names[(obj._meta.label_lower, str(obj.pk))] = record_name(obj)
+    signatures = list(ElectronicSignature.objects.filter(query).order_by("signed_at", "id"))
+    for signature in signatures:
+        signature.record = names.get(
+            (signature.object_type, signature.object_id),
+            f"{signature.object_type} {signature.object_id}",
+        )
+    return signatures
+
+
+def record_name(obj):
+    """A record as people name it: its kind (the model's verbose name) and its identifier."""
+    kind = str(obj._meta.verbose_name)
+    identifier = getattr(obj, "identifier", None) or getattr(obj, "label", None) or str(obj)
+    return f"{kind[:1].upper()}{kind[1:]} {identifier}"
 
 
 def record_page(
@@ -322,30 +454,52 @@ def record_page(
     sections=(),
     related=(),
     notice=None,
+    schedule=None,
+    meta=(),
     status_code=200,
+    template="ops/record.html",
+    extra=None,
 ):
-    """`related` are objects whose signatures and audit history appear on the page."""
+    """`related` are objects whose signatures and audit history appear on the page. `schedule`
+    (a stability study's pulls as a condition by time point grid) is shown before `sections`.
+    `meta` is the muted line under the title: (label, value) pairs such as the record revision.
+    `template` extends ops/record.html to fill its `record_lead` block (a panel after the
+    details) with the page's own context from `extra`.
+
+    The header shows at most one primary action (last) and three others; the rest go under
+    More (docs/ui-standards.md)."""
+    actions = [a for a in actions if a]
+    primary = next((a for a in actions if a["primary"]), None)
+    visible = [a for a in actions if a is not primary and not a["more"]]
+    rare = [a for a in actions if a is not primary and a["more"]]
     return render(
         request,
-        "ops/record.html",
+        template,
         {
+            **(extra or {}),
             "page_title": title,
             "identifier": identifier,
             "crumbs": crumbs,
             "state": state,
             "facts": [(label, wrap(value)) for label, value in facts],
-            "actions": [a for a in actions if a],
+            "primary_action": primary,
+            "actions": visible[:3],
+            "more_actions": visible[3:] + rare,
             "sections": sections,
             "signatures": signatures_for(*related),
             "history": history_for(*related),
             "notice": notice,
+            "schedule": schedule,
+            "meta": [(label, value) for label, value in meta if value not in (None, "")],
         },
         status=status_code,
     )
 
 
 def section(title, columns, rows, empty, note=""):
-    """`columns`: list of (label, numeric)."""
+    """`columns`: list of (label, numeric) or (label, numeric, priority): "low", then "medium",
+    give way first when the table does not fit its panel (static/js/app.js), so the record's
+    status column stays in view."""
     return {
         "title": title,
         "columns": columns,
@@ -355,8 +509,18 @@ def section(title, columns, rows, empty, note=""):
     }
 
 
-def action(label, href, primary=False):
-    return {"label": label, "href": href, "primary": primary}
+def action(label, href, primary=False, *, danger=False, more=False):
+    """A header action. The header rule (includes/more_actions.html): one primary, the role's
+    next step, last; the actions that resolve the record's current state stay visible
+    (`danger` for a destructive one: outlined red); `more` puts a rare, corrective or
+    administrative action under More."""
+    return {"label": label, "href": href, "primary": primary, "danger": danger, "more": more}
+
+
+def refused(note):
+    """In place of a header action the server would refuse now: the reason, muted, before the
+    other actions (never a button that only leads to the refusal)."""
+    return {"note": note, "label": "", "href": "", "primary": False, "danger": False, "more": False}
 
 
 # --- Forms and signing -----------------------------------------------------------------------
@@ -464,7 +628,7 @@ def impact_row(use, resolved):
         detail.get("state", ""),
         detail.get("result", ""),
         cell(str(detail["tests"]), numeric=True) if batch else "",
-        str(use.used_by),
+        person(use.used_by),
     ]
 
 

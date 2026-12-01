@@ -1,23 +1,28 @@
 {% extends "base.html" %}
-{% load reporting_tags %}
-{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% url 'reporting:detail' report.pk as record_url %}{% include "includes/breadcrumbs.html" with section="Certificates" section_url=list_url record=report.number record_url=record_url current="Version" %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta">{% if is_current %}{% include "includes/status.html" with label="Current version" tone="success" %}{% else %}{% include "includes/status.html" with label="Superseded" tone="neutral" %}{% endif %} Issued <time datetime="{{ version.issued_at|date:'c' }}">{{ version.issued_at|date:"Y-m-d H:i:s T" }}</time></p>{% endblock %}
-{% block page_actions %}<a class="btn btn-primary" href="{% url 'reporting:pdf' report.pk version.number %}">{% include "includes/icon.html" with name="download" %} Download PDF</a> <a class="btn btn-outline-secondary" href="{% url 'reporting:pdf' report.pk version.number %}?inline=1" target="_blank" rel="noopener">Open PDF</a>{% endblock %}
+{% load ui %}
+{% comment %}One issued certificate version, shown from its frozen snapshot, with its PDF and (for a version issued with it) its certificate data to download. Context: page_title, report, version, is_current, signature, snapshot, withdrawal (the certificate's withdrawal signature, or None), authorization (the qualifications the signer relied on, frozen with the version, where the lot's rule sets reserve certificates).{% endcomment %}
+{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% url 'reporting:detail' report.pk as record_url %}{% breadcrumbs section="Certificates" section_url=list_url record=report.number record_url=record_url current="Version" %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% if report.state == "withdrawn" %}{% status label="Withdrawn" tone="danger" %}{% elif is_current %}{% status label="Current version" tone="success" %}{% else %}{% status label="Superseded" tone="neutral" %}{% endif %}</li><li>Issued {{ version.issued_at|when:"seconds" }}</li>{% endpage_meta %}{% endblock %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'reporting:pdf' report.pk version.number %}?inline=1" target="_blank" rel="noopener">Open PDF</a>{% if version.has_data %}<a class="btn btn-outline-secondary" href="{% url 'reporting:data' report.pk version.number %}">{% icon name="download" %}Download data</a>{% endif %}<a class="btn btn-primary" href="{% url 'reporting:pdf' report.pk version.number %}">{% icon name="download" %}Download PDF</a>{% endblock %}
 {% block content %}
-<section class="card mb-3" aria-labelledby="integrity-heading">
-  <div class="card-header"><h2 class="card-title" id="integrity-heading">Issued record</h2></div>
-  <div class="card-body">
-    <dl class="vr-facts">
-      <div><dt>Signature</dt><dd>{% if signature %}{{ signature.signer_name }} · {{ signature.meaning }} · {{ signature.signed_at|date:"Y-m-d H:i:s T" }} · certificate record revision {{ signature.revision }}{% else %}Signature record not found{% endif %}</dd></div>
-      <div><dt>Size</dt><dd>{{ version.pdf_size }} bytes</dd></div>
-      {% if version.supersedes_id %}<div><dt>Amends</dt><dd><a href="{% url 'reporting:version' report.pk version.supersedes.number %}">Version {{ version.supersedes.number }}</a></dd></div>{% endif %}
-      {% if version.superseded_by %}<div><dt>Superseded by</dt><dd><a href="{% url 'reporting:version' report.pk version.superseded_by.number %}">Version {{ version.superseded_by.number }}</a></dd></div>{% endif %}
-    </dl>
-    <p class="small mt-3 mb-1 text-break">PDF SHA-256 <span class="vr-id text-wrap text-break">{{ version.pdf_sha256 }}</span></p>
-    <p class="small mb-2 text-break">Evidence SHA-256 <span class="vr-id text-wrap text-break">{{ version.evidence_hash }}</span></p>
-    <p class="vr-muted small mb-0">Shown from the frozen snapshot stored at issue, never from today's records.</p>
-  </div>
-</section>
-{% include "reporting/_certificate.html" %}
+{% if report.state == "withdrawn" %}
+{% notice tone="danger" label="Withdrawn" blocking=True %}Certificate {{ report.number }} was withdrawn on {{ report.withdrawn_at|when }}{% if withdrawal %} by {{ withdrawal.signer_name }}{% endif %}: this version is no longer valid. It stays on record, and its PDF stays downloadable exactly as issued, as evidence.{% endnotice %}
+{% endif %}
+{% panel title="Issued record" heading_id="integrity-heading" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Signature" %}{% if signature %}{{ signature.signer_name }} · {{ signature.meaning|meaning }} · {{ signature.signed_at|when:"seconds" }} · certificate record revision {{ signature.revision }}{% else %}Signature record not found{% endif %}{% endfact %}
+    {% if authorization %}{% fact label="Signed under" wide=True %}{% for item in authorization %}<a class="vr-id" href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}
+    {% fact label="Size" %}{{ version.pdf_size }} bytes{% endfact %}
+    {% fact label="PDF format" %}{% if version.pdf_format %}{{ version.pdf_format }}{% else %}Not declared (issued before certificates were written as archival PDF){% endif %}{% endfact %}
+    {% fact label="Certificate data" %}{% if version.has_data %}Attached to the PDF and downloadable beside it, as JSON ({{ version.data|length }} bytes){% else %}None: issued before certificate data was produced{% endif %}{% endfact %}
+    {% if version.supersedes_id %}{% fact label="Amends" %}<a href="{% url 'reporting:version' report.pk version.supersedes.number %}">Version {{ version.supersedes.number }}</a>{% endfact %}{% endif %}
+    {% if version.superseded_by %}{% fact label="Superseded by" critical="info" %}{% status label="Superseded" tone="info" %}<small><a href="{% url 'reporting:version' report.pk version.superseded_by.number %}">Version {{ version.superseded_by.number }}</a></small>{% endfact %}{% endif %}
+  </dl>
+  <p class="small mt-3 mb-1 text-break">PDF SHA-256 <span class="vr-id text-wrap text-break">{{ version.pdf_sha256 }}</span></p>
+  {% if version.has_data %}<p class="small mb-1 text-break">Certificate data SHA-256 <span class="vr-id text-wrap text-break">{{ version.data_sha256 }}</span></p>{% endif %}
+  <p class="small mb-2 text-break">Evidence SHA-256 <span class="vr-id text-wrap text-break">{{ version.evidence_hash }}</span></p>
+  <p class="vr-muted small mb-0">Shown from the frozen snapshot stored at issue, never from today's records.</p>
+{% endpanel %}
+{% include "reporting/_certificate.html" with snapshot=snapshot only %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=report.number %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=report.number %}{% endblock %}

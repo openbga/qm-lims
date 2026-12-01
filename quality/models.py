@@ -139,6 +139,174 @@ class LotReceipt(models.Model):
         return self.condition == ReceiptCondition.DISCREPANCY
 
 
+class LotDates(models.Model):
+    """The expiry date and the retest date of a lot's material. Append-only.
+
+    A lot has at most one original record and a single chain of corrections; the record that
+    nothing replaces is the one in force. Records are added only while the lot is in quarantine:
+    the release freezes the one in force. The expiry date is the last day the material may be
+    used; the retest date is the day it must be examined again before further use. A correction
+    may state neither date, when the lot has none after all.
+    """
+
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="dates")
+    expiry_on = models.DateField("Expiry date", null=True, blank=True)
+    retest_on = models.DateField("Retest date", null=True, blank=True)
+    basis = models.TextField(
+        "Basis",
+        blank=True,
+        help_text="Where the dates come from: the supplier's label or certificate, or the "
+        "shelf life or retest period the laboratory assigned and its reference.",
+    )
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        verbose_name = "expiry and retest dates"
+        verbose_name_plural = "expiry and retest dates"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot"], condition=Q(replaces__isnull=True), name="lot_dates_one_original"
+            ),
+            # A retest date after the expiry date would never be reached in use.
+            models.CheckConstraint(
+                condition=Q(expiry_on__isnull=True)
+                | Q(retest_on__isnull=True)
+                | Q(retest_on__lte=models.F("expiry_on")),
+                name="lot_dates_retest_by_expiry",
+            ),
+            # Dates come with their basis; a record without dates is a correction to none.
+            models.CheckConstraint(
+                condition=(
+                    (Q(expiry_on__isnull=False) | Q(retest_on__isnull=False))
+                    & ~Q(basis__regex=r"^\s*$")
+                )
+                | Q(expiry_on__isnull=True, retest_on__isnull=True, replaces__isnull=False),
+                name="lot_dates_stated",
+            ),
+            models.CheckConstraint(condition=~Q(reason__regex=r"^\s*$"), name="lot_dates_reason"),
+        ]
+
+    def __str__(self):
+        return f"Dates of {self.lot}"
+
+    @property
+    def stated(self):
+        return self.expiry_on is not None or self.retest_on is not None
+
+
+class Reassessment(models.Model):
+    """A released lot's material examined again, typically when its retest date is near or
+    reached, on a sample taken for it.
+
+    Its tests belong to it and name no lot, so the lot's record, dates and disposition stay as
+    they were signed. A quality person concludes it with a signature: the material is suitable
+    for use until a later retest date (never after the expiry date), or its use ends. A
+    reassessment started in error is withdrawn. One reassessment of a lot is open at a time;
+    after a reassessment that ended its use the lot takes no other.
+    """
+
+    class State(models.TextChoices):
+        OPEN = "open", "Open"
+        CONCLUDED = "concluded", "Concluded"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    class Outcome(models.TextChoices):
+        SUITABLE = "suitable", "Suitable for use until a new retest date"
+        NOT_SUITABLE = "not_suitable", "Not suitable: its use ends"
+
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="reassessments")
+    reason = models.TextField(help_text="Why the material is examined again.")
+    sample_reference = models.CharField("Sample reference", max_length=80, unique=True)
+    sampled_on = models.DateField("Date sampled")
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
+    containers = models.CharField(
+        "Containers sampled",
+        max_length=200,
+        help_text="Which containers of the lot were sampled, and where the material is stored.",
+    )
+    # The lot's dates in force when the reassessment started: what it examines the material
+    # against, as ``dates.in_force`` read them.
+    dates_basis = models.JSONField()
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=12, choices=State, default=State.OPEN)
+    outcome = models.CharField(max_length=14, choices=Outcome, blank=True, default="")
+    retest_on = models.DateField("New retest date", null=True, blank=True)
+    # Frozen with the conclusion: the results it rests on, as ``analytical.outcomes`` read them.
+    result_evidence = models.JSONField(default=dict, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_reason = models.TextField(blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot"], condition=Q(state="open"), name="reassessment_one_open"
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="reassessment_quantity"),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$")
+                & ~Q(sample_reference__regex=r"^\s*$")
+                & ~Q(containers__regex=r"^\s*$"),
+                name="reassessment_stated",
+            ),
+            # Each state carries exactly the marks of the step that reached it.
+            models.CheckConstraint(
+                condition=Q(
+                    state="open",
+                    outcome="",
+                    retest_on__isnull=True,
+                    result_evidence={},
+                    decided_at__isnull=True,
+                    decision_reason="",
+                )
+                | (
+                    Q(state="concluded", decided_at__isnull=False)
+                    & ~Q(result_evidence={})
+                    & ~Q(decision_reason__regex=r"^\s*$")
+                    & (
+                        Q(outcome="suitable", retest_on__isnull=False)
+                        | Q(outcome="not_suitable", retest_on__isnull=True)
+                    )
+                )
+                | (
+                    Q(
+                        state="withdrawn",
+                        outcome="",
+                        retest_on__isnull=True,
+                        result_evidence={},
+                        decided_at__isnull=False,
+                    )
+                    & ~Q(decision_reason__regex=r"^\s*$")
+                ),
+                name="reassessment_steps",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.label} of {self.lot}"
+
+    @property
+    def label(self):
+        return f"RA-{self.pk}"
+
+    @property
+    def quantity_text(self):
+        return plain(self.quantity)
+
+
 class SupplierCertificate(models.Model):
     """What a supplier's certificate of analysis states for a lot. Append-only.
 

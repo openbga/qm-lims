@@ -1,8 +1,9 @@
 """Raw-data files attached to a test: service, form and views.
 
-A file is untrusted data. It is never parsed, rendered or executed: the bytes are stored as
-received with their SHA-256 checksum, and a download re-verifies that checksum and returns the
-bytes as an opaque attachment.
+A file is untrusted data. It is never rendered or executed: the bytes are stored as received
+with their SHA-256 checksum, and a download re-verifies that checksum and returns the bytes as an
+opaque attachment. Only ``analytical.imports`` reads one, as delimited text through the file
+import approved with the test's method version, when an analyst imports results from it.
 """
 
 import hashlib
@@ -20,7 +21,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from core.audit import record_event
-from core.forms import StyledForm
 from core.services import require_role
 from core.uploads import refuse_over_ceiling, size_text
 
@@ -125,11 +125,11 @@ def verified_content(stored):
     return data
 
 
-class RawFileForm(StyledForm):
+class RawFileForm(forms.Form):
     file = forms.FileField(
         label="File",
         help_text=(
-            "Kept exactly as received and never opened by the system. "
+            "Kept exactly as received and never changed. "
             "Large files and duplicates of a file already attached are refused."
         ),
     )
@@ -148,13 +148,9 @@ class RawFileForm(StyledForm):
 
 
 def _crumbs(test):
-    if test.pull_id is not None:
-        subject = (test.pull.label, reverse("stability:pull_detail", args=[test.pull_id]))
-    else:
-        subject = (test.lot.number, reverse("analytical:lot_testing", args=[test.lot_id]))
     return [
         ("Testing", reverse("analytical:test_list")),
-        subject,
+        (test.subject_page[0], test.subject_url),
         (test.label, reverse("analytical:test_detail", args=[test.pk])),
         ("Attach raw data", None),
     ]
@@ -166,7 +162,7 @@ def raw_file_new(request, pk):
     require_role(request.user, ANALYST)
     test = get_object_or_404(
         AnalyticalTest.objects.select_related(
-            "lot", "sample", "pull__study__lot", "pull__timepoint__condition"
+            "lot", "sample", "pull__study__lot", "pull__timepoint__condition", "reassessment__lot"
         ),
         pk=pk,
     )
@@ -215,7 +211,7 @@ def raw_file_new(request, pk):
             "cancel_url": back,
             "summary": [
                 ("Test", f"{test.label} ({test.test_code})"),
-                ("Lot and stability pull" if test.pull_id else "Lot and sample", test.subject_text),
+                (test.subject_heading, test.subject_text),
                 ("Record revision", test.revision),
                 ("Size limit", size_text(max_bytes())),
             ],

@@ -10,10 +10,12 @@ from laboratory.models import (
     ContractApproval,
     ContractLaboratory,
     ContractUse,
+    DeviceConnection,
     Equipment,
     Qualification,
     ReagentLot,
     ResourceUse,
+    TrainingRecord,
 )
 
 from .access import check_boundary, make_user, route_names
@@ -24,6 +26,7 @@ from .helpers import (
     make_equipment,
     make_reagent,
     qualify_analyst,
+    record_training,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -35,6 +38,8 @@ READ_ROUTES = {
     "laboratory:calibration_list",
     "laboratory:qualification_list",
     "laboratory:qualification_detail",
+    "laboratory:training_list",
+    "laboratory:training_detail",
     "laboratory:reagent_list",
     "laboratory:reagent_detail",
     "laboratory:use_list",
@@ -47,11 +52,15 @@ MUTATION_ROUTES = {
     "laboratory:calibration_new",
     "laboratory:equipment_out_of_service",
     "laboratory:equipment_return",
+    "laboratory:equipment_connection_new",
+    "laboratory:equipment_connection_end",
     "laboratory:equipment_qualification_new",
     "laboratory:calibration_accept",
     "laboratory:qualification_new",
     "laboratory:qualification_approve",
     "laboratory:qualification_revoke",
+    "laboratory:training_new",
+    "laboratory:training_acknowledge",
     "laboratory:reagent_new",
     "laboratory:reagent_release",
     "laboratory:reagent_reject",
@@ -63,10 +72,12 @@ MUTATION_ROUTES = {
 }
 TRACKED = [
     Equipment,
+    DeviceConnection,
     Calibration,
     Qualification,
     ReagentLot,
     ResourceUse,
+    TrainingRecord,
     ContractLaboratory,
     ContractApproval,
     ContractUse,
@@ -83,6 +94,18 @@ def test_every_laboratory_route_is_classified_exactly_once():
 def world(people, django_user_model):
     """Real records so every parameterised route resolves for an authorized user."""
     ready = make_equipment(people, "E-READY")
+    services.set_connection(
+        actor=people["quality"],
+        equipment=ready,
+        reason="Balance connected",
+        replacing=None,
+        device_format="and_standard",
+        baud_rate=2400,
+        data_bits=7,
+        parity="even",
+        stop_bits=1,
+        verification_ref="VER-E-READY",
+    )
     stopped = make_equipment(people, "E-OOS")
     services.take_out_of_service(actor=people["analyst"], equipment=stopped, reason="Drift")
     awaiting = make_equipment(people, "E-CAL", ready=False)
@@ -100,6 +123,7 @@ def world(people, django_user_model):
         reason="Training record",
     )
     approved = qualify_analyst(people, people["analyst2"], "ASSAY-B")
+    training = record_training(people, people["analyst2"], "ASSAY-A")
     reagent = make_reagent(people, "R-NEW", release=False)
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
@@ -119,6 +143,7 @@ def world(people, django_user_model):
         "calibration": calibration,
         "pending": pending,
         "approved": approved,
+        "training": training,
         "reagent": reagent,
         "outside": outside,
         "waiting": waiting,
@@ -136,6 +161,8 @@ def routes(world):
         ("laboratory:calibration_list", [], None),
         ("laboratory:qualification_list", [], None),
         ("laboratory:qualification_detail", [world["pending"].pk], None),
+        ("laboratory:training_list", [], None),
+        ("laboratory:training_detail", [world["training"].pk], None),
         ("laboratory:reagent_list", [], None),
         ("laboratory:reagent_detail", [world["reagent"].pk], None),
         ("laboratory:use_list", [], None),
@@ -149,11 +176,16 @@ def routes(world):
         ("laboratory:calibration_new", [ready.pk], "analyst"),
         ("laboratory:equipment_out_of_service", [ready.pk], "reviewer"),
         ("laboratory:equipment_return", [stopped.pk], "quality"),
+        ("laboratory:equipment_connection_new", [ready.pk], "quality"),
+        ("laboratory:equipment_connection_end", [ready.pk], "quality"),
         ("laboratory:equipment_qualification_new", [ready.pk], "analyst"),
         ("laboratory:calibration_accept", [world["calibration"].pk], "reviewer"),
         ("laboratory:qualification_new", [], "reviewer"),
         ("laboratory:qualification_approve", [world["pending"].pk], "quality"),
         ("laboratory:qualification_revoke", [world["approved"].pk], "quality"),
+        ("laboratory:training_new", [], "reviewer"),
+        # Only the trainee acknowledges their training.
+        ("laboratory:training_acknowledge", [world["training"].pk], "analyst2"),
         ("laboratory:reagent_new", [], "analyst"),
         ("laboratory:reagent_release", [world["reagent"].pk], "reviewer"),
         ("laboratory:reagent_reject", [world["reagent"].pk], "analyst"),

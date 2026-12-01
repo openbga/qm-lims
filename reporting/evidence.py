@@ -12,9 +12,12 @@ import json
 from datetime import UTC
 
 from django.apps import apps
+from django.utils import timezone
 
 from core.models import ElectronicSignature
 from quality.models import Lot
+
+from . import conformity
 
 SCHEMA = "oq.coa/1"
 # Hold states that do not block. Any other state, including an unknown one, blocks.
@@ -125,18 +128,24 @@ def _native(lot):
     methods = (
         [test["method"] for test in payload["tests"] if test.get("required")] if payload else None
     )
-    return {
+    analytical = stored.get("analytical") or {}
+    native = {
         "assignment_id": stored.get("assignment_id"),
         "assignment_hash": stored.get("assignment_hash"),
-        "assignment_verified": payload is not None and bool(stored.get("analytical")),
+        "assignment_verified": payload is not None and bool(analytical),
         "specification": {
             k: spec[k] for k in ("code", "version", "revision_id", "approved_hash") if k in spec
         }
         or None,
         **_applicability(lot, payload),
         "methods": methods,
-        "analytical": stored.get("analytical") or {},
+        "analytical": analytical,
     }
+    # A lot under several specifications: each result judged against every one of them (only
+    # then, so the evidence of a lot under one specification keeps its shape).
+    if native["assignment_verified"] and len(payload.get("specifications") or []) > 1:
+        native["conformity"] = conformity.judge(payload, analytical)
+    return native
 
 
 def _applicability(lot, payload):
@@ -208,6 +217,80 @@ def _statement(item):
         "scopes": list(item["scopes"]),
         "requirement": item["text"],
     }
+
+
+def _dates(lot):
+    """The lot's expiry and retest dates in force, for a lot that has any (None otherwise, so
+    the evidence of a lot without dates keeps its shape), and whether the record they come from
+    is the one its release froze. A reassessment that gave the lot a later retest date is named
+    with it (``reassessment``), and one that ended its use is stated (``use_ended``): both keys
+    appear only when there is one."""
+    from quality import dates
+
+    found = dates.in_force(lot)
+    record = found.record
+    if not found.stated and found.use_ended is None:
+        return None
+    stored = lot.disposition_evidence or {}
+    # Only a native release freezes evidence; the development-only manual path keeps none, so
+    # there is nothing to compare with (None).
+    frozen = None
+    if "assignment_id" in stored:
+        frozen = (stored.get("dates") or {}).get("id") == (record.pk if record else None)
+    result = {
+        "id": record.pk if record else None,
+        "expiry_on": found.expiry_on.isoformat() if found.expiry_on else None,
+        "retest_on": found.retest_on.isoformat() if found.retest_on else None,
+        "basis": record.basis if record else "",
+        "frozen_at_release": frozen,
+    }
+    for key, item in (("reassessment", found.reassessment), ("use_ended", found.use_ended)):
+        if item is not None:
+            result[key] = {
+                "id": item.pk,
+                "label": item.label,
+                "concluded_on": timezone.localdate(item.decided_at).isoformat(),
+            }
+    return result
+
+
+def _dates_author_ids(lot):
+    """Everyone who recorded or corrected the lot's dates, replaced records included, and
+    everyone who started, tested or investigated the reassessment that set the retest date in
+    force."""
+    from quality import dates, reassessment
+    from quality.models import LotDates
+
+    ids = set(LotDates.objects.filter(lot_id=lot.pk).values_list("recorded_by_id", flat=True))
+    if (item := dates.in_force(lot).reassessment) is not None:
+        ids |= reassessment.author_ids(item)
+    return ids
+
+
+def date_blockers(dates, on):
+    """Why the lot's dates stop a certificate on the local date ``on``: after the expiry date
+    and from the retest date on. The rules are those of quality.dates.status."""
+    from datetime import date
+
+    if not dates:
+        return []
+    problems = []
+    if ended := dates.get("use_ended"):
+        problems.append(
+            f"The lot's use ended with reassessment {ended['label']}; no certificate is issued "
+            "for it."
+        )
+    if dates.get("frozen_at_release") is False:
+        problems.append("The lot's expiry and retest dates are not those its release froze.")
+    expiry, retest = dates.get("expiry_on"), dates.get("retest_on")
+    if expiry and on > date.fromisoformat(expiry):
+        problems.append(f"The lot expired after {expiry}; no certificate is issued for it.")
+    elif retest and on >= date.fromisoformat(retest):
+        problems.append(
+            f"The lot's retest date, {retest}, has been reached; no certificate is issued for a "
+            "lot due for retest."
+        )
+    return problems
 
 
 def collect_evidence(lot):
@@ -297,11 +380,17 @@ def collect_evidence(lot):
     if native and native["assignment_verified"]:
         supplied.add("methods")
     evidence["sections_supplied"] = sorted(supplied)
+    if (dates := _dates(lot)) is not None:
+        evidence["dates"] = dates
+        # The certificate asserts the dates: whoever recorded them is one of its authors.
+        evidence["authors"] = sorted(set(evidence["authors"]) | _dates_author_ids(lot))
     return evidence
 
 
-def blockers(evidence):
-    """Reasons this evidence cannot support an issued certificate (empty when complete)."""
+def blockers(evidence, scope=""):
+    """Reasons this evidence cannot support an issued certificate (empty when complete); for a
+    certificate of one scope of the lot, also why its results cannot be certified against that
+    scope's specification (`conformity.scope_blockers`)."""
     problems = []
     lot = evidence["lot"]
     disposition = evidence.get("disposition")
@@ -365,6 +454,8 @@ def blockers(evidence):
     for hold in evidence.get("holds") or []:
         if hold.get("status") not in CLEARED_HOLD_STATES:
             problems.append(f"Open hold: {hold.get('description') or hold.get('id')}.")
+    problems += date_blockers(evidence.get("dates"), timezone.localdate())
+    problems += conformity.scope_blockers(evidence, scope)
     return problems
 
 

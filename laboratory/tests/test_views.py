@@ -311,3 +311,87 @@ def test_return_to_service_without_a_scope_is_refused(client, people):
         assert "Reload and reassess" in response.content.decode()
     equipment.refresh_from_db()
     assert equipment.state == "out_of_service"
+
+
+def test_record_pages_put_the_clock_facts_and_unusable_states_first(client, people, monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from .helpers import approve_contract_laboratory, make_contract_laboratory
+
+    client.force_login(people["auditor"])
+    equipment = make_equipment(people)
+    page = client.get(reverse("laboratory:equipment_detail", args=[equipment.pk])).content.decode()
+    assert page.index("Calibration due") < page.index(">Category<")
+
+    waiting = make_reagent(people, "RG-WAIT", release=False)
+    page = client.get(reverse("laboratory:reagent_detail", args=[waiting.pk])).content.decode()
+    assert "Lot has not been independently released for use." in page
+    expired = make_reagent(people, "RG-OLD", expiry_days=10)
+
+    class Later:  # the laboratory pages' clock, 20 days on (sessions keep the real clock)
+        @staticmethod
+        def now():
+            return timezone.now() + timedelta(days=20)
+
+        @staticmethod
+        def localdate(value=None):
+            return timezone.localdate(value or Later.now())
+
+        localtime = staticmethod(timezone.localtime)
+
+    monkeypatch.setattr("laboratory.views.timezone", Later)
+    monkeypatch.setattr("laboratory.eligibility.timezone", Later)
+    page = client.get(reverse("laboratory:reagent_detail", args=[expired.pk])).content.decode()
+    monkeypatch.undo()
+    assert "Lot expired after" in page and page.index("Expiry (last day of use)") < page.index(
+        ">Kind<"
+    )
+
+    qualify_analyst(people, people["analyst"], days=10)
+    listed = client.get(reverse("laboratory:qualification_list")).content.decode()
+    assert "Expiring soon" in listed
+
+    laboratory = make_contract_laboratory(people)
+    approve_contract_laboratory(people, laboratory, days_after=10)
+    listed = client.get(reverse("laboratory:contract_laboratory_list")).content.decode()
+    assert "Approval" in listed and "Expiring soon" in listed
+
+
+def test_every_overview_count_equals_the_rows_it_opens(client, people):
+    from tests.overview_counts import assert_counts_open_their_rows
+
+    from .helpers import approve_contract_laboratory, make_contract_laboratory
+
+    make_equipment(people, "BAL-OK")
+    soon = make_equipment(people, "BAL-SOON", requires_qualification=False, ready=False)
+    accept_new_calibration(people, soon, days_valid=10)  # due within 30 days
+    waiting = make_equipment(people, "BAL-WAIT", requires_qualification=False, ready=False)
+    accept_new_calibration(people, waiting, accept=False)  # awaiting acceptance
+    make_reagent(people, "RG-NEW", release=False)  # awaiting release
+    make_reagent(people, "RG-SOON", expiry_days=10)  # expiring within 30 days
+    qualify_analyst(people, people["analyst"], days=10)  # expiring within 30 days
+    laboratory = make_contract_laboratory(people)
+    approve_contract_laboratory(people, laboratory, days_after=10)  # expiring
+    approve_contract_laboratory(people, laboratory, "GC-ASSAY", sign=False)  # awaiting
+    for role in ("analyst", "reviewer", "auditor"):
+        client.force_login(people[role])
+        counts = assert_counts_open_their_rows(client, reverse("laboratory:overview"))
+        assert counts["Calibration due within 30 days"] == 1
+        assert counts["Calibrations awaiting acceptance"] == 1
+        assert counts["Reagent lots awaiting release"] == 1
+        assert counts["Released lots expiring within 30 days"] == 1
+
+
+def test_return_to_service_is_not_offered_to_the_person_who_removed_it(client, people):
+    equipment = make_equipment(people, "BAL-RET")
+    services.take_out_of_service(actor=people["quality"], equipment=equipment, reason="Drift")
+    url = reverse("laboratory:equipment_detail", args=[equipment.pk])
+    back = reverse("laboratory:equipment_return", args=[equipment.pk])
+    client.force_login(people["quality"])  # removed it: equipment_return refuses them
+    body = client.get(url).content.decode()
+    assert back not in body
+    assert "The person who removed equipment from service cannot return it." in body
+    client.force_login(people["quality2"])
+    assert back in client.get(url).content.decode()

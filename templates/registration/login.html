@@ -1,26 +1,12 @@
-{% extends "base.html" %}
-{% load static %}
+{% extends "layouts/entrance.html" %}
+{% load ui %}
 {% block title %}Sign in · OpenBGA QM LIMS{% endblock %}
-{% block body_class %}vr-app vr-entrance-page{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/login.css' %}">{% endblock %}
-{% block body %}
-<div class="vr-login">
-  <div class="vr-login-scene" aria-hidden="true">
-    <div class="vr-login-caption">
-      <p class="vr-login-title">Manufacturing quality control</p>
-      <p class="vr-login-description">From raw materials to finished product.</p>
-    </div>
-  </div>
-  <div class="vr-login-workspace">
-    <div class="vr-entrance-theme">{% include "includes/theme_menu.html" %}</div>
-    <main id="main" class="vr-login-main" tabindex="-1">
-      {% include "includes/brand.html" with variant="entrance" %}
-      {% if announcement %}{% include "accounts/includes/announcement.html" %}{% endif %}
-      <div class="vr-entrance-panel">
+{% block announcement %}{% if announcement %}{% include "accounts/includes/announcement.html" with announcement=announcement announcement_html=announcement_html only %}{% endif %}{% endblock %}
+{% block panel %}
         <h1>Sign in</h1>
         <p class="vr-entrance-lead">Use your individual laboratory account.</p>
-        {% include "includes/messages.html" %}
-        <form method="post">
+        {% messages %}
+        <form method="post" novalidate>
           {% csrf_token %}
           {{ form }}
           <input type="hidden" name="next" value="{{ next }}">
@@ -30,16 +16,11 @@
         <a class="btn btn-outline-primary vr-login-submit" href="{% url 'login_sso' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with {{ single_sign_on }}</a>
         {% endif %}
         {% if passkey_sign_in %}
-        <form method="post" action="{% url 'login_passkey' %}">
+        <form method="post" action="{% url 'login_passkey' %}" novalidate>
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ next }}">
           <button class="btn btn-outline-primary vr-login-submit" type="submit">Sign in with a passkey</button>
         </form>
         {% endif %}
-      </div>
-      <p class="vr-login-help">Accounts are provisioned by your laboratory administrator. Repeated failed attempts pause sign-in for that account for a while.{% if single_sign_on %} Sign in with {{ single_sign_on }} once you have linked your organization account on Organization sign-in under Account access.{% endif %}{% if passkey_sign_in %} A passkey or security key you added on Two-factor sign-in signs you in without your password when it checks your PIN, fingerprint or face.{% endif %}</p>
-    </main>
-    {% include "includes/app_footer.html" with centered=True %}
-  </div>
-</div>
 {% endblock %}
+{% block after_panel %}<p class="vr-login-help">Accounts are provisioned by your laboratory administrator. Repeated failed attempts pause sign-in for that account for a while.{% if single_sign_on %} Sign in with {{ single_sign_on }} once you have linked your organization account on Organization sign-in under Account access.{% endif %}{% if passkey_sign_in %} A passkey or security key you added on Two-factor sign-in signs you in without your password when it checks your PIN, fingerprint or face.{% endif %}{% if certificate_check %} Received a certificate of analysis from this laboratory? <a href="{% url 'certificate_check' %}">Check a certificate</a> without an account.{% endif %}</p>{% endblock %}

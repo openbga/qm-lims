@@ -1,20 +1,28 @@
 from django import forms
 
 
-class StyledForm(forms.Form):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for field in self.fields.values():
-            if not field.widget.is_hidden:
-                field.widget.attrs.setdefault("class", "form-control")
+class LocalDateTimeInput(forms.DateTimeInput):
+    """The shared date-time control (templates/django/forms/widgets/date.html): the laboratory's
+    local time to the minute, typed or picked; every DateTimeField in a form uses it."""
+
+    input_type = "datetime-local"
+
+    def __init__(self, attrs=None):
+        super().__init__(attrs, format="%Y-%m-%dT%H:%M")
 
 
-class PINForm(StyledForm):
+# A signature PIN: numeric keypad, never autofilled, never rendered back into the page.
+PIN_WIDGET_ATTRS = {"autocomplete": "off", "inputmode": "numeric"}
+
+
+class PINForm(forms.Form):
     password = forms.CharField(widget=forms.PasswordInput, label="Current login password")
-    pin = forms.CharField(widget=forms.PasswordInput, label="New signature PIN", min_length=8)
+    pin = forms.CharField(
+        widget=forms.PasswordInput(attrs=PIN_WIDGET_ATTRS), label="New signature PIN", min_length=8
+    )
 
 
-class RuleForm(StyledForm):
+class RuleForm(forms.Form):
     code = forms.SlugField()
     segment = forms.SlugField()
     policy = forms.JSONField(
@@ -27,14 +35,33 @@ class RuleForm(StyledForm):
         "supplier's result stand in for a test other than those listed. applies_to, with "
         "materials, stages and scopes (at least one, each a list of codes), makes this an "
         "additional rule set: it is not chosen when a lot is received and applies to every "
-        "lot whose requirements are assigned for a material, stage and scope it names.",
+        "lot whose requirements are assigned for a material, stage and scope it names. "
+        "material_dates (expiry, retest, expiry_or_retest or expiry_and_retest) states which "
+        "of a lot's dates must be recorded before it is released. authorization, with "
+        "release, certificate or both, each an activity code, reserves the release of the "
+        "rule set's lots, and the certificates issued for them, for people holding an "
+        "approved, current qualification for that activity.",
     )
-    effective_from = forms.DateTimeField()
-    effective_until = forms.DateTimeField(required=False)
+    effective_from = forms.DateTimeField(widget=LocalDateTimeInput)
+    effective_until = forms.DateTimeField(required=False, widget=LocalDateTimeInput)
     reason = forms.CharField(widget=forms.Textarea)
 
 
-class SignatureIdentityForm(StyledForm):
+SIGNING_FIELDS = ("reason", "signature_username", "pin")
+
+
+class SigningFieldOrder:
+    """Every signature asks in one order, whatever the form: its own fields (also those a form
+    adds as it is built), then the reason, then the signing username and the PIN
+    (docs/ui-standards.md, signing). Rendering iterates the form, so this decides the order."""
+
+    def __iter__(self):
+        last = [name for name in SIGNING_FIELDS if name in self.fields]
+        for name in [n for n in self.fields if n not in last] + last:
+            yield self[name]
+
+
+class SignatureIdentityForm(SigningFieldOrder, forms.Form):
     signature_username = forms.CharField(
         label="Signing username",
         max_length=150,
@@ -44,5 +71,5 @@ class SignatureIdentityForm(StyledForm):
 
 class SignForm(SignatureIdentityForm):
     revision = forms.IntegerField(widget=forms.HiddenInput)
-    pin = forms.CharField(widget=forms.PasswordInput, label="Signature PIN")
+    pin = forms.CharField(widget=forms.PasswordInput(attrs=PIN_WIDGET_ATTRS), label="Signature PIN")
     reason = forms.CharField(widget=forms.Textarea)

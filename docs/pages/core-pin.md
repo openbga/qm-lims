@@ -1,11 +1,26 @@
 ---
-title: Signature PIN
+title: Enroll or change signature PIN
 urls: core:pin
 views: core.views.pin
 templates: core/form.html
 models: core.PINCredential, core.AuditEvent
-reviewed: 2026-11-12
+reviewed: 2026-11-17
+summary: Enroll or replace your own signature PIN, the secret you re-enter for every electronic signature. You confirm the change with your login password.
 ---
+
+## Common tasks
+### Enroll or change your PIN
+1. Enter your [[Current login password]].
+2. Enter 8 to 32 digits in [[New signature PIN]].
+3. Select [[Save]]. The Signature PIN page then shows Enrolled.
+### Leave without a change
+1. Select [[Cancel]], or close the dialog. Nothing is saved.
+## Good to know
+- Your PIN is never shown, and the page never shows its stored form. The fields are blank after an error.
+- A wrong login password counts towards the same lock as a failed sign-in.
+- Saving a new PIN clears failed attempts and any temporary PIN lock.
+- Five wrong PINs in a row while signing lock your PIN for 15 minutes.
+- A shared demonstration account cannot change its published PIN here.
 
 ## Purpose
 
@@ -18,14 +33,16 @@ Enrol or replace your own signature PIN, the secret you re-enter for every elect
 
 ## Layout
 
-- Title "Signature PIN", two masked fields and **Save**.
+- Title **Enroll signature PIN** when you have no PIN, otherwise **Change signature PIN**. Opened from the Signature PIN page or a signing page's "Enroll or change your signature PIN" link, it shows in the form dialog; by its address or without JavaScript it is a page.
+- The required-fields note, two masked fields, **Cancel** (back to the Signature PIN page) and **Save**.
 - For a shared demonstration account: the title and an explanation, without fields.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Save** | Not a shared demonstration account | Signed-in user | Stores the new PIN, shows "Signature PIN saved." and reloads the page |
+| **Save** | Not a shared demonstration account | Signed-in user | Stores the new PIN, shows "Signature PIN saved." on the Signature PIN page |
+| **Cancel** | Always with the form | Signed-in user | Returns to the Signature PIN page without a change |
 
 ## Fields
 
@@ -48,5 +65,6 @@ Enrol or replace your own signature PIN, the secret you re-enter for every elect
 ## Related pages
 
 - Sign result review, Sign lot disposition, rule approval and signed account administration use this PIN.
+- [Signature PIN](/signature-pin/)
 - [Account access](/accounts/access/)
-- [Change password](/accounts/password/)
+- [Password](/accounts/password/)

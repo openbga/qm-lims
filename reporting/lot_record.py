@@ -41,7 +41,7 @@ from core.services import AUDIT_READ_ROLES, require_role
 from quality.models import Lot
 
 from .evidence import canonical_hash
-from .render import RenderError, _deny_fetcher
+from .render import FONT_URL, RenderError, write_pdf
 
 SCHEMA = "oq.lot-record/1"
 MANIFEST_SCHEMA = "oq.lot-record-manifest/1"
@@ -78,7 +78,7 @@ def _tests(c):
 
 
 def _all_tests(c):
-    return c.ids("tests") + c.ids("stability_tests")
+    return c.ids("tests") + c.ids("stability_tests") + c.ids("reassessment_tests")
 
 
 def _of_tests(name):
@@ -90,8 +90,17 @@ def _investigations(c):
 
 
 def _batches(c):
-    tests = c.records("tests") + c.records("stability_tests")
+    tests = c.records("tests") + c.records("stability_tests") + c.records("reassessment_tests")
     return Q(pk__in={r.batch_id for r in tests if r.batch_id})
+
+
+def _impact_records(c):
+    return (
+        Q(lot=c.lot.pk)
+        | Q(test__in=_all_tests(c))
+        | Q(study__in=c.ids("studies"))
+        | Q(report__in=c.ids("reports"))
+    )
 
 
 def _contexts(c):
@@ -107,6 +116,7 @@ def _contexts(c):
 LOT_SECTIONS = (
     Section("lot", "Lot", "quality.Lot", lambda c: Q(pk=c.lot.pk)),
     Section("receipts", "Receipt details", "quality.LotReceipt", _lot),
+    Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
     Section(
         "supplier_certificate_results",
@@ -141,6 +151,7 @@ LOT_SECTIONS = (
     Section("reserves", "Reserve samples", "stability.ReserveSample", _lot),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
+    Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
     Section("tests", "Tests", "analytical.AnalyticalTest", _tests),
     # A stability pull's tests name no lot: they are not part of the lot's release testing, but
     # they are part of its record.
@@ -150,8 +161,21 @@ LOT_SECTIONS = (
         "analytical.AnalyticalTest",
         _in("pull", "pulls"),
     ),
+    # So do a reassessment's tests: the lot's record after release.
+    Section(
+        "reassessment_tests",
+        "Tests of reassessments",
+        "analytical.AnalyticalTest",
+        _in("reassessment", "reassessments"),
+    ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
+    Section(
+        "instrument_readings",
+        "Instrument readings",
+        "analytical.InstrumentReading",
+        _of_tests("test"),
+    ),
     Section("investigations", "Investigations", "analytical.Investigation", _investigations),
     Section(
         "investigation_entries",
@@ -168,6 +192,22 @@ LOT_SECTIONS = (
         "reporting.ReportVersion",
         _in("report", "reports"),
     ),
+    Section(
+        "report_notifications",
+        "Notifications of withdrawn certificates",
+        "reporting.RecipientNotification",
+        _in("report", "reports"),
+    ),
+    Section(
+        "report_checks",
+        "Checks of certificates",
+        "reporting.CertificateCheck",
+        _in("version", "report_versions"),
+    ),
+    # The records of impact assessments that name the lot, one of its tests, a stability study of
+    # it or one of its certificates, with the decision on each. The assessments themselves also
+    # name other lots' records and are not part of this lot's record.
+    Section("impact_records", "Records in impact assessments", "impact.Item", _impact_records),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",
@@ -417,7 +457,8 @@ def summarize(lot):
             "signatures": ElectronicSignature.objects.filter(
                 _by_type(c.refs_by_label(everything=True))
             ).count(),
-            "files": len(c.records("raw_files")) + len(c.records("report_versions")),
+            "files": len(c.records("raw_files"))
+            + sum(1 + bool(v.data_sha256) for v in c.records("report_versions")),
         }
 
 
@@ -475,7 +516,9 @@ def _binary_path(obj, f, c):
         number = next(
             (r.number for r in c.records("reports") if r.pk == obj.report_id), str(obj.report_id)
         )
-        return f"files/certificates/{safe_name(number, 'certificate')}-v{obj.number}.pdf"
+        name = f"files/certificates/{safe_name(number, 'certificate')}-v{obj.number}"
+        # The PDF, and the certificate data issued with it (embedded in it too).
+        return f"{name}-data.json" if f.name == "data" else f"{name}.pdf"
     return f"files/{label.replace('.', '-')}/{obj.pk}-{f.name}.bin"
 
 
@@ -497,7 +540,9 @@ def _write_files(c, archive, folder, stamp):
     for obj in list(c.all_records()):
         for f in _binary_fields(type(obj)):
             data = type(obj).objects.filter(pk=obj.pk).values_list(f.name, flat=True).get()
-            data = bytes(data) if data is not None else b""
+            if data is None:  # no file (a certificate issued before its data was produced)
+                continue
+            data = bytes(data)
             entry = {**_entry(_binary_path(obj, f, c), data), "record": ref(obj)}
             c.binary[(ref(obj), f.name)] = entry
             c.files.append(entry)
@@ -552,9 +597,19 @@ def _checks(c, signatures):
                 ref(version),
                 str(version),
                 f"{version.pdf_sha256} ({version.pdf_size} bytes)",
-                _file_text(stored.get(ref(version), {})),
+                _file_text(c.binary.get((ref(version), "pdf"), {})),
             )
         )
+        if version.data_sha256:
+            results.append(
+                _check(
+                    "certificate data file",
+                    ref(version),
+                    str(version),
+                    version.data_sha256,
+                    c.binary.get((ref(version), "data"), {}).get("sha256"),
+                )
+            )
         results.append(
             _check(
                 "certificate content",
@@ -605,8 +660,8 @@ def _printed_value(obj, f, c, people, names):
         if not entry:
             return {"text": "No content."}
         return {"text": f"File {entry['path']}, {entry['size']} bytes, SHA-256 {entry['sha256']}"}
-    if value is None or value == "":
-        return {"text": "—"}
+    if value is None or value == "" or (isinstance(f, models.JSONField) and value in ({}, [])):
+        return {"text": "—"}  # blank, as "How to read this record" says; record.json keeps it
     if _is_reference(f):
         label = label_of(f.related_model)
         if label == USER_LABEL:
@@ -758,13 +813,14 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
 
 
 def render_record_pdf(context, *, synthetic_notice=False):
+    """The printed copy, in the shared print style; it loads only the certificate font."""
     try:
-        from weasyprint import HTML
-
         html = render_to_string(
             "reporting/pdf/lot_record.html", {**context, "synthetic_notice": synthetic_notice}
         )
-        data = HTML(string=html, url_fetcher=_deny_fetcher()).write_pdf()
+        data, served = write_pdf(html)
+        if FONT_URL not in served:
+            raise RenderError("The record font was not loaded.")
     except Exception as exc:  # renderer and font failures stop the export
         raise RenderError(str(exc) or exc.__class__.__name__) from exc
     if not data.startswith(b"%PDF-"):

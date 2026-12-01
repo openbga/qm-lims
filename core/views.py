@@ -6,12 +6,20 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_http_methods
 
+from .exports import csv_cell
 from .forms import PINForm, RuleForm, SignForm
+from .grids import Column
 from .models import AuditEvent, ElectronicSignature, RuleSet
 from .services import (
     AUDIT_READ_ROLES,
+    AUTHORIZATION,
+    AUTHORIZED_DECISIONS,
+    MATERIAL_DATES,
+    MATERIAL_DATES_RULES,
     approve_rule,
     check_rule_approval,
     require_role,
@@ -21,16 +29,47 @@ from .services import (
 )
 
 
+def own_credential(user):
+    """The signer's PIN state as the admin account page shows it; never the encoded PIN."""
+    from .models import PINCredential
+
+    return PINCredential.objects.filter(user=user).only("failures", "locked_until").first()
+
+
+@login_required
+@require_http_methods(["GET"])
+def pin_status(request):
+    from accounts.administration import CREDENTIALS_LOCKED
+
+    credential = own_credential(request.user)
+    locked = credential and credential.locked_until and credential.locked_until > timezone.now()
+    return render(
+        request,
+        "core/pin.html",
+        {
+            "page_title": "Signature PIN",
+            "credential": credential,
+            "locked": locked,
+            "locked_label": date_format(timezone.localtime(credential.locked_until), "Y-m-d H:i T")
+            if locked
+            else "",
+            "unavailable": CREDENTIALS_LOCKED if request.user.credentials_locked else "",
+        },
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def pin(request):
+    credential = own_credential(request.user)
+    title = "Change signature PIN" if credential else "Enroll signature PIN"
     if request.user.credentials_locked:
         from accounts.administration import CREDENTIALS_LOCKED
 
         return render(
             request,
             "core/form.html",
-            {"heading": "Signature PIN", "unavailable": CREDENTIALS_LOCKED},
+            {"page_title": title, "unavailable": CREDENTIALS_LOCKED},
             status=403 if request.method == "POST" else 200,
         )
     form = PINForm(request.POST or None)
@@ -38,10 +77,10 @@ def pin(request):
         try:
             set_pin(actor=request.user, **form.cleaned_data)
             messages.success(request, "Signature PIN saved.")
-            return redirect("core:pin")
+            return redirect("core:pin_status")
         except ValidationError as exc:
             form.add_error(None, exc)
-    return render(request, "core/form.html", {"form": form, "heading": "Signature PIN"})
+    return render(request, "core/form.html", {"form": form, "page_title": title})
 
 
 @login_required
@@ -65,10 +104,27 @@ def rules(request):
         by_record.setdefault(signature.object_id, []).append(signature)
     for revision in revisions:
         revision.signatures = by_record.get(str(revision.pk), [])
+        policy = revision.policy if isinstance(revision.policy, dict) else {}
+        dates_rule = policy.get(MATERIAL_DATES)
+        revision.dates_required = (
+            MATERIAL_DATES_RULES.get(dates_rule, "") if isinstance(dates_rule, str) else ""
+        )
+        reserved = policy.get(AUTHORIZATION)
+        revision.reserved = [
+            f"{AUTHORIZED_DECISIONS[decision].capitalize()} reserved for people qualified for "
+            f"“{activity}”"
+            for decision, activity in (reserved.items() if isinstance(reserved, dict) else [])
+            if decision in AUTHORIZED_DECISIONS
+        ]
     return render(
         request,
         "core/rules.html",
-        {"rules": revisions, "form": form, "can_configure": can_configure},
+        {
+            "page_title": "Rule sets",
+            "rules": revisions,
+            "form": form,
+            "can_configure": can_configure,
+        },
     )
 
 
@@ -128,12 +184,23 @@ def rule_approve(request, pk):
         "core/form.html",
         {
             "form": form,
-            "heading": f"Approve {rule}",
+            "page_title": f"Approve {rule}",
             "signing": True,
             "record": rule,
             "retires": retires,
         },
     )
+
+
+# The audit trail's columns (core.grids.Column; keys are saved in users' layouts).
+AUDIT_COLUMNS = (
+    Column("select", "Select", locked=True),
+    Column("time", "Time / actor", locked=True),
+    Column("action", "Action / record"),
+    Column("values", "Original / new values"),
+    Column("reason", "Reason"),
+    Column("review", "Review status"),
+)
 
 
 @login_required
@@ -192,6 +259,14 @@ def audit(request):
             ):
                 raise forms.ValidationError("From date must be on or before through date.")
             return values
+
+    class AuditReviewForm(forms.Form):
+        conclusion = forms.CharField(
+            label="Review conclusion",
+            widget=forms.Textarea(attrs={"rows": 3}),
+            help_text="Record what you checked and any follow-up needed. Previous conclusions "
+            "remain available. You cannot review your own events.",
+        )
 
     filters = AuditFilters(request.GET)
     for field in filters.fields.values():
@@ -264,13 +339,12 @@ def audit(request):
                 str(event.after),
                 event.reason,
             ]
-            writer.writerow(
-                [
-                    "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
-                    for value in row
-                ]
-            )
+            writer.writerow([csv_cell(value) for value in row])
         return response
+    from .audit import choice_labels
+
+    for event in page:  # stored choice codes read as their labels; the export keeps the codes
+        event.labels = choice_labels(event.object_type)
     return render(
         request,
         "core/audit.html",
@@ -279,7 +353,13 @@ def audit(request):
             "can_review": can_review,
             "filters": filters,
             "error": error,
-            "conclusion": conclusion,
+            "page_title": "Audit trail",
+            "columns": tuple(
+                column
+                for column in AUDIT_COLUMNS
+                if can_review or column.key != "select"  # only reviewers select events
+            ),
+            "review_form": AuditReviewForm(initial={"conclusion": conclusion}),
             "selected_ids": selected_ids,
             "base_query": base_query,
             "filtered": any(request.GET.get(key) for key in filters.fields),

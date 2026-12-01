@@ -12,13 +12,17 @@ criteria frozen on its tests and freezes those results with the signature.
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from analytical.models import AnalyticalTest
+from catalog.units import plain
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import require_role, sign_transition
@@ -783,4 +787,435 @@ def release_hold(*, actor, pin, hold, expected_revision, reason):
         reason=reason,
         permission="quality",
         apply=apply,
+    )
+
+
+# --- Shelf-life evaluations ------------------------------------------------------------------
+
+SHELF_LIFE_DRAFTERS = ("shelf_life.drafted", "shelf_life.changed")
+INDEPENDENT_SHELF_LIFE = (
+    "You drafted or changed this evaluation, or produced data of a result it uses; another "
+    "quality person concludes it."
+)
+STALE_SHELF_LIFE = (
+    "The results or the evaluation changed since this page was opened. Reload it and review "
+    "the figures before signing."
+)
+
+
+@dataclass(frozen=True)
+class ShelfLifeLine:
+    """A test line of the protocol's specification in force, as an evaluation keeps it."""
+
+    code: str
+    name: str
+    unit: str
+    decimals: int | None
+    lower_limit: Decimal | None
+    upper_limit: Decimal | None
+
+    @property
+    def criterion(self):
+        lower, upper = self.lower_limit, self.upper_limit
+        if lower is not None and upper is not None:
+            return f"{plain(lower)} to {plain(upper)} {self.unit}"
+        if lower is not None:
+            return f"not less than {plain(lower)} {self.unit}"
+        return f"not more than {plain(upper)} {self.unit}"
+
+    @property
+    def label(self):
+        return f"{self.name} ({self.code}) · {self.criterion}"
+
+
+def shelf_life_lines(protocol, at=None, *, limited=True):
+    """The test lines a shelf-life evaluation of ``protocol``'s studies can follow: the numeric
+    and count lines with a lower or upper limit that the version in force of the protocol's
+    specification states for the tests the protocol names. (revision, [line]) or (None, []).
+    With ``limited`` false, also the lines without a limit (a trend chart follows those too)."""
+    from analytical.contracts import RequirementHold
+
+    from .shelf_life import USED_TYPES
+
+    specification = protocol.specification
+    if specification is None:
+        return None, []
+    try:
+        read, revision = testing._read(specification, at)
+    except RequirementHold:
+        return None, []
+    codes = []
+    for timepoint in protocol.timepoints.order_by("pk"):
+        codes += [code for code in timepoint.test_codes if code not in codes]
+    lines = []
+    for code in codes:
+        line, _ = testing._line(read, revision, specification, code)
+        if line is None or line["result_type"] not in USED_TYPES:
+            continue
+        lower, upper = (
+            None if line[name] in (None, "") else Decimal(str(line[name]))
+            for name in ("lower_limit", "upper_limit")
+        )
+        if lower is not None or upper is not None or not limited:
+            lines.append(
+                ShelfLifeLine(
+                    code=line["code"],
+                    name=line["name"],
+                    unit=line["unit"],
+                    decimals=line["reporting_decimals"],
+                    lower_limit=lower,
+                    upper_limit=upper,
+                )
+            )
+    return revision, lines
+
+
+def _direction_problem(direction, lower, upper):
+    from .models import ShelfLifeEvaluation
+
+    Direction = ShelfLifeEvaluation.Direction
+    if direction not in Direction.values:
+        return "Choose how the result is expected to change."
+    if direction == Direction.DECREASES and lower is None:
+        return "The test has no lower limit, so a decrease never meets it: choose another."
+    if direction == Direction.INCREASES and upper is None:
+        return "The test has no upper limit, so an increase never meets it: choose another."
+    return None
+
+
+def _evaluation_studies(protocol_code, container_closure, study_ids):
+    from .shelf_life import MAX_STUDIES, studies_of
+
+    wanted = {int(pk) for pk in study_ids}
+    if not wanted:
+        raise ValidationError({"studies": "Choose at least one study."})
+    if len(wanted) > MAX_STUDIES:
+        raise ValidationError({"studies": f"An evaluation uses at most {MAX_STUDIES} studies."})
+    found = list(studies_of(protocol_code, container_closure).filter(pk__in=wanted))
+    if len(found) != len(wanted):
+        raise ValidationError(
+            {"studies": f"Choose studies of protocol {protocol_code} in {container_closure}."}
+        )
+    return found
+
+
+SHELF_LIFE_LOCK = 681243
+
+
+def _lock_scope(*parts):
+    """Serialize the drafts of one scope (protocol code, container closure, condition, test),
+    so two are never drafted at once. An advisory lock, so no protocol row is locked against
+    an approval; the partial unique constraint stays the backstop."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(%s, hashtext(%s))",
+            [SHELF_LIFE_LOCK, "\x1f".join(parts)],
+        )
+
+
+def _shelf_life_after(evaluation, studies):
+    return {**snapshot(evaluation), "studies": [study.identifier for study in studies]}
+
+
+@transaction.atomic
+def draft_shelf_life(*, actor, study, condition, test_code, direction, purpose, reason):
+    """Draft a shelf-life evaluation of ``test_code`` at ``condition`` for the studies of
+    ``study``'s protocol code and container closure, all of them to begin with. The acceptance
+    criterion is the one the protocol's specification in force states now."""
+    from .models import ShelfLifeEvaluation, ShelfLifeStudy
+    from .shelf_life import MAX_STUDIES, studies_of
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    lock_account(actor)
+    study = Study.objects.select_related("protocol__specification").get(pk=study.pk)
+    protocol = study.protocol
+    errors = {}
+    if condition not in set(protocol.conditions.values_list("label", flat=True)):
+        errors["condition"] = f"Choose a storage condition of {protocol.identifier}."
+    revision, lines = shelf_life_lines(protocol)
+    line = next((line for line in lines if line.code == test_code), None)
+    if line is None:
+        errors["test_code"] = (
+            "Choose a numeric or count test with a limit that the protocol names and its "
+            "specification in force states."
+        )
+    elif problem := _direction_problem(direction, line.lower_limit, line.upper_limit):
+        errors["direction"] = problem
+    if not (purpose or "").strip():
+        errors["purpose"] = "State why the shelf life is evaluated."
+    if errors:
+        raise ValidationError(errors)
+    _lock_scope(protocol.code, study.container_closure, condition, line.code)
+    if ShelfLifeEvaluation.objects.filter(
+        protocol_code=protocol.code,
+        container_closure=study.container_closure,
+        condition=condition,
+        test_code=line.code,
+        state=ShelfLifeEvaluation.State.DRAFT,
+    ).exists():
+        raise ValidationError(
+            "A draft evaluation of this test at this condition exists: change it, or withdraw "
+            "it first."
+        )
+    evaluation = ShelfLifeEvaluation(
+        protocol_code=protocol.code,
+        product=protocol.product,
+        container_closure=study.container_closure,
+        condition=condition,
+        specification=protocol.specification,
+        specification_version=revision.version,
+        test_code=line.code,
+        name=line.name,
+        unit=line.unit,
+        decimals=line.decimals,
+        lower_limit=line.lower_limit,
+        upper_limit=line.upper_limit,
+        direction=direction,
+        purpose=purpose.strip(),
+        drafted_by=actor,
+    )
+    evaluation.full_clean()
+    evaluation.save()
+    studies = list(studies_of(protocol.code, study.container_closure)[:MAX_STUDIES])
+    if study not in studies:
+        studies[-1:] = [study]
+    ShelfLifeStudy.objects.bulk_create(
+        ShelfLifeStudy(evaluation=evaluation, study=item) for item in studies
+    )
+    record_event(
+        actor=actor,
+        action="shelf_life.drafted",
+        obj=evaluation,
+        after={
+            **_shelf_life_after(evaluation, studies),
+            "specification": {"code": protocol.specification.code, "version": revision.version},
+        },
+        reason=reason,
+    )
+    return evaluation
+
+
+def _locked_shelf_life(evaluation, expected_revision):
+    from .models import ShelfLifeEvaluation
+
+    locked = ShelfLifeEvaluation.objects.select_for_update().get(pk=evaluation.pk)
+    if locked.state != ShelfLifeEvaluation.State.DRAFT:
+        raise ValidationError(
+            f"{locked.identifier} is {locked.get_state_display().lower()}: it no longer changes."
+        )
+    if expected_revision is None or locked.revision != expected_revision:
+        raise ValidationError("Record changed. Reload before saving.")
+    return locked
+
+
+def _linked_studies(evaluation):
+    return list(
+        Study.objects.filter(shelf_life_links__evaluation=evaluation).order_by("start_date", "pk")
+    )
+
+
+@transaction.atomic
+def change_shelf_life(*, actor, evaluation, expected_revision, reason, studies, direction, purpose):
+    """Change a draft's studies (ids), expected change or purpose. Whoever changes a draft
+    cannot conclude it."""
+    from .models import ShelfLifeStudy
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    lock_account(actor)
+    locked = _locked_shelf_life(evaluation, expected_revision)
+    chosen = _evaluation_studies(locked.protocol_code, locked.container_closure, studies)
+    errors = {}
+    if problem := _direction_problem(direction, locked.lower_limit, locked.upper_limit):
+        errors["direction"] = problem
+    if not (purpose or "").strip():
+        errors["purpose"] = "State why the shelf life is evaluated."
+    if errors:
+        raise ValidationError(errors)
+    current = _linked_studies(locked)
+    if (
+        {study.pk for study in current} == {study.pk for study in chosen}
+        and direction == locked.direction
+        and purpose.strip() == locked.purpose
+    ):
+        raise ValidationError("Nothing was changed.")
+    before = _shelf_life_after(locked, current)
+    removed = {study.pk for study in current} - {study.pk for study in chosen}
+    added = [study for study in chosen if study.pk not in {s.pk for s in current}]
+    ShelfLifeStudy.objects.filter(evaluation=locked, study_id__in=removed).delete()
+    ShelfLifeStudy.objects.bulk_create(
+        ShelfLifeStudy(evaluation=locked, study=study) for study in added
+    )
+    locked.direction = direction
+    locked.purpose = purpose.strip()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="shelf_life.changed",
+        obj=locked,
+        before=before,
+        after=_shelf_life_after(locked, _linked_studies(locked)),
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def withdraw_shelf_life(*, actor, evaluation, expected_revision, reason):
+    """Withdraw a draft that will not be concluded; a new draft of its scope can follow."""
+    from .models import ShelfLifeEvaluation
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    lock_account(actor)
+    locked = _locked_shelf_life(evaluation, expected_revision)
+    before = snapshot(locked)
+    locked.state = ShelfLifeEvaluation.State.WITHDRAWN
+    locked.withdrawn_at = timezone.now()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="shelf_life.withdrawn",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def shelf_life_drafters(evaluation):
+    return set(
+        AuditEvent.objects.filter(
+            object_type=evaluation._meta.label_lower,
+            object_id=str(evaluation.pk),
+            action__in=SHELF_LIFE_DRAFTERS,
+        ).values_list("actor_id", flat=True)
+    ) | {evaluation.drafted_by_id}
+
+
+def shelf_life_authors(evaluation, result):
+    """Who may not conclude the evaluation: its drafters and the authors of its results' data.
+    Reviewing a result or accepting a pull is not authorship."""
+    from .evidence import results_author_ids
+
+    return shelf_life_drafters(evaluation) | results_author_ids(result.tests)
+
+
+def shelf_life_problems(result, outcome=None, months=None):
+    """Why a conclusion with ``outcome`` and ``months`` cannot be signed, in the page's words."""
+    from .models import ShelfLifeEvaluation
+
+    Outcome = ShelfLifeEvaluation.Outcome
+    if result.analysis is None:
+        return [result.problem]
+    problems = []
+    longest = result.longest_supported
+    if outcome == Outcome.SUPPORTED:
+        if longest == 0 and result.estimate.months == 0:
+            problems.append(
+                "The confidence limit meets the acceptance criterion at time zero, so the data "
+                "support no shelf life."
+            )
+        elif longest == 0:
+            problems.append(
+                "The estimate is under one month, so the data support no whole month of shelf life."
+            )
+        elif months is None or months < 1:
+            problems.append("State the shelf life in whole months.")
+        elif months > longest:
+            problems.append(
+                f"The data support at most {longest} months: the estimate rounded down to "
+                "whole months."
+            )
+    elif outcome == Outcome.NOT_SUPPORTED and months is not None:
+        problems.append("Leave the shelf life empty when the data support none.")
+    elif outcome is not None and outcome not in Outcome.values:
+        problems.append("Choose the outcome.")
+    return problems
+
+
+def shelf_life_denial(actor, evaluation, result):
+    """Why ``actor`` cannot conclude ``evaluation`` now, or "". Signing checks again under
+    lock."""
+    from .models import ShelfLifeEvaluation
+
+    if evaluation.state != ShelfLifeEvaluation.State.DRAFT:
+        return f"{evaluation.identifier} is {evaluation.get_state_display().lower()}."
+    if actor.pk in shelf_life_authors(evaluation, result):
+        return INDEPENDENT_SHELF_LIFE
+    if problems := shelf_life_problems(result):
+        return "Not ready to conclude. " + " ".join(problems)
+    return ""
+
+
+@sensitive_variables("pin")
+def conclude_shelf_life(
+    *,
+    actor,
+    pin,
+    evaluation,
+    expected_revision,
+    data_hash,
+    reason,
+    outcome,
+    shelf_life_months,
+    conclusion,
+):
+    """Conclude a draft with a signature that freezes its results, its figures and the shelf
+    life recorded. The signer saw the figures of ``data_hash``; a change since refuses it."""
+    from .models import ShelfLifeEvaluation
+    from .shelf_life import data_digest, frozen
+    from .shelf_life import of as result_of
+
+    def lock():
+        # A pull acceptance locks its study, so no result of these studies is added while the
+        # conclusion reads them.
+        list(
+            Study.objects.select_for_update(no_key=True)
+            .filter(shelf_life_links__evaluation_id=evaluation.pk)
+            .order_by("pk")
+        )
+
+    def apply(locked):
+        if locked.state != ShelfLifeEvaluation.State.DRAFT:
+            raise ValidationError(
+                f"{locked.identifier} is {locked.get_state_display().lower()}: it no longer "
+                "changes."
+            )
+        result = result_of(locked)
+        if actor.pk in shelf_life_authors(locked, result):
+            raise PermissionDenied(INDEPENDENT_SHELF_LIFE)
+        if data_digest(locked, result) != data_hash:
+            raise ValidationError(STALE_SHELF_LIFE)
+        if outcome not in ShelfLifeEvaluation.Outcome.values:
+            raise ValidationError({"outcome": "Choose the outcome."})
+        if not (conclusion or "").strip():
+            raise ValidationError({"conclusion": "State the conclusion and its basis."})
+        if problems := shelf_life_problems(result, outcome, shelf_life_months):
+            raise ValidationError(problems)
+        locked.outcome = outcome
+        locked.shelf_life_months = (
+            shelf_life_months if outcome == ShelfLifeEvaluation.Outcome.SUPPORTED else None
+        )
+        locked.conclusion = conclusion.strip()
+        locked.content, locked.content_hash = frozen(locked, result)
+        locked.state = ShelfLifeEvaluation.State.CONCLUDED
+        locked.concluded_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=evaluation,
+        expected_revision=expected_revision,
+        meaning="concluded",
+        reason=reason,
+        permission="quality",
+        apply=apply,
+        prepare=lock,
     )

@@ -10,7 +10,9 @@ from django.contrib.auth.views import LoginView
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
+
+from core.grids import Column
 
 from .services import ROLES
 
@@ -89,6 +91,7 @@ class SignIn(LoginView):
         )
         if settings.SINGLE_SIGN_ON:
             context["single_sign_on"] = settings.OIDC_PROVIDER_NAME
+        context["certificate_check"] = settings.CERTIFICATE_CHECK
         notice = published_announcement()
         if notice is not None:
             context["announcement"] = notice
@@ -779,6 +782,16 @@ def permission_denied(request, exception):
     return render(request, "403.html", context, status=403)
 
 
+# The users list's columns (core.grids.Column; keys are saved in users' layouts).
+USER_COLUMNS = (
+    Column("account", "Account", locked=True),
+    Column("roles", "Roles"),
+    Column("status", "Status"),
+    Column("two-factor", "Two-factor sign-in", priority="medium"),
+    Column("last-sign-in", "Last sign-in", priority="low"),
+)
+
+
 @login_required
 @require_GET
 def user_list(request):
@@ -788,9 +801,11 @@ def user_list(request):
     from django.db.models import Exists, OuterRef, Q
     from django_otp.plugins.otp_totp.models import TOTPDevice
 
+    from core.models import PINCredential
     from core.services import require_role
 
-    from .models import SecurityKey
+    from .models import LoginThrottle, SecurityKey
+    from .two_factor import CODE_FAILURE_LIMIT
 
     require_role(request.user, "admin")
 
@@ -820,6 +835,15 @@ def user_list(request):
         .annotate(
             has_app=Exists(TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True)),
             has_key=Exists(SecurityKey.objects.filter(user=OuterRef("pk"))),
+            # The states the account page shows: a PIN lock and a stopped second factor.
+            pin_locked=Exists(
+                PINCredential.objects.filter(user=OuterRef("pk"), locked_until__gt=timezone.now())
+            ),
+            factor_stopped=Exists(
+                LoginThrottle.objects.filter(
+                    user_id=OuterRef("pk"), code_failures__gte=CODE_FAILURE_LIMIT
+                )
+            ),
         )
         .order_by("username")
     )
@@ -850,6 +874,7 @@ def user_list(request):
         "accounts/users.html",
         {
             "page_title": "Users and roles",
+            "columns": USER_COLUMNS,
             "filters": filters,
             "page": Paginator(users, 30).get_page(request.GET.get("page")),
             "query": params.urlencode(),
@@ -913,7 +938,7 @@ def user_detail(request, pk):
     )
 
 
-def _account_form(request, form, title, cancel, target=None, unavailable=""):
+def _account_form(request, form, title, cancel, target=None, unavailable="", submit=""):
     from core.models import PINCredential
 
     if not PINCredential.objects.filter(user=request.user).exists():
@@ -928,7 +953,7 @@ def _account_form(request, form, title, cancel, target=None, unavailable=""):
             "cancel_url": cancel,
             "signing": True,
             "unavailable": unavailable,
-            "submit_label": f"Sign and {title.lower()}",
+            "submit_label": submit or f"Sign and {title[:1].lower()}{title[1:]}",
         },
         status=422 if request.method == "POST" else 200,
     )
@@ -968,7 +993,13 @@ def user_create(request):
             return redirect("accounts:user_detail", pk=target.pk)
         except ValidationError as exc:
             form.add_error(None, exc)
-    return _account_form(request, form, "Create account", reverse("accounts:user_list"))
+    return _account_form(
+        request,
+        form,
+        "New account",
+        reverse("accounts:user_list"),
+        submit="Sign and create account",
+    )
 
 
 @login_required
@@ -1059,6 +1090,38 @@ def user_action(request, pk, action):
 
 
 @login_required
+@require_http_methods(["GET"])
+def password(request):
+    """The signed-in person's own password: its state and when they last changed it; Change
+    password opens password_change (in the form dialog)."""
+    from core.models import AuditEvent
+
+    from .administration import CREDENTIALS_LOCKED
+
+    user = request.user
+    last = (
+        AuditEvent.objects.filter(
+            object_type=user._meta.label_lower,
+            object_id=str(user.pk),
+            action="account.password_changed",
+        )
+        .order_by("-occurred_at")
+        .values_list("occurred_at", flat=True)
+        .first()
+    )
+    return render(
+        request,
+        "accounts/password.html",
+        {
+            "page_title": "Password",
+            "required_change": user.password_change_required,
+            "last_changed": last,
+            "unavailable": CREDENTIALS_LOCKED if user.credentials_locked else "",
+        },
+    )
+
+
+@login_required
 @sensitive_post_parameters("current_password", "password", "password_confirmation")
 def password_change(request):
     from django.contrib import messages
@@ -1080,11 +1143,12 @@ def password_change(request):
             {
                 "page_title": "Change password",
                 "unavailable": CREDENTIALS_LOCKED,
-                "cancel_url": reverse("accounts:access"),
+                "cancel_url": reverse("accounts:password"),
             },
             status=403 if request.method == "POST" else 200,
         )
     form = OwnPasswordForm(request.POST or None)
+    required = request.user.password_change_required
     if request.method == "POST" and form.is_valid():
         try:
             user = change_own_password(
@@ -1106,7 +1170,8 @@ def password_change(request):
                     f"{timezone.localtime(found.created_at):%Y-%m-%d}) for sign-in. "
                     "If you do not recognize it, unlink it on Organization sign-in.",
                 )
-            return redirect("quality:lot_list")
+            # A required change was the way in: carry on to the work; else back to the state.
+            return redirect("quality:dashboard" if required else "accounts:password")
         except (ValidationError, PermissionDenied) as exc:
             form.add_error(None, exc if isinstance(exc, ValidationError) else str(exc))
     return render(
@@ -1116,7 +1181,7 @@ def password_change(request):
             "page_title": "Change password",
             "form": form,
             "required_change": request.user.password_change_required,
-            "cancel_url": reverse("accounts:access"),
+            "cancel_url": reverse("accounts:password"),
             "submit_label": "Change password",
         },
         status=422 if request.method == "POST" else 200,
@@ -1133,23 +1198,59 @@ def _announcement_summary(event):
 
 
 @login_required
-@sensitive_post_parameters("pin")
+@require_http_methods(["GET"])
 def announcement(request):
-    from django.contrib import messages
-    from django.core.exceptions import ValidationError
+    """The sign-in announcement as it stands, with its history; Change announcement opens
+    announcement_change (in the form dialog)."""
     from django.core.paginator import Paginator
-    from django.http import HttpResponseNotAllowed
-    from django.shortcuts import redirect
 
     from core.models import AuditEvent, PINCredential
     from core.services import require_role
 
-    from .announcements import MEANING, announcement_html, change_announcement, current_announcement
+    from .announcements import announcement_html, current_announcement
+
+    require_role(request.user, "admin")
+    current = current_announcement()
+    history = Paginator(
+        AuditEvent.objects.filter(object_type=current._meta.label_lower, object_id=str(current.pk))
+        .select_related("actor", "electronicsignature")
+        .order_by("-occurred_at", "-id"),
+        20,
+    ).get_page(request.GET.get("page"))
+    for event in history:
+        event.summary = _announcement_summary(event)
+    return render(
+        request,
+        "accounts/announcement.html",
+        {
+            "page_title": "Sign-in announcement",
+            "announcement": current,
+            "announcement_html": announcement_html(current),
+            "history": history,
+            "unavailable": ""
+            if PINCredential.objects.filter(user=request.user).exists()
+            else "Enroll your signature PIN before changing the announcement.",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+@sensitive_post_parameters("pin")
+def announcement_change(request):
+    """Change the sign-in announcement: a signed change (signature card), then back to the
+    announcement."""
+    from django.contrib import messages
+    from django.core.exceptions import ValidationError
+    from django.shortcuts import redirect
+
+    from core.models import PINCredential
+    from core.services import require_role
+
+    from .announcements import MEANING, change_announcement, current_announcement
     from .forms import AnnouncementForm
 
     require_role(request.user, "admin")
-    if request.method not in {"GET", "POST"}:
-        return HttpResponseNotAllowed(["GET", "POST"])
     current = current_announcement()
     form = AnnouncementForm(
         request.POST or None,
@@ -1175,24 +1276,14 @@ def announcement(request):
             return redirect("accounts:announcement")
         except ValidationError as exc:
             form.add_error(None, exc)
-    history = Paginator(
-        AuditEvent.objects.filter(object_type=current._meta.label_lower, object_id=str(current.pk))
-        .select_related("actor", "electronicsignature")
-        .order_by("-occurred_at", "-id"),
-        20,
-    ).get_page(request.GET.get("page"))
-    for event in history:
-        event.summary = _announcement_summary(event)
     return render(
         request,
-        "accounts/announcement.html",
+        "accounts/announcement_change.html",
         {
-            "page_title": "Sign-in announcement",
+            "page_title": "Change announcement",
             "form": form,
             "announcement": current,
-            "announcement_html": announcement_html(current),
             "meaning": MEANING,
-            "history": history,
             "unavailable": ""
             if PINCredential.objects.filter(user=request.user).exists()
             else "Enroll your signature PIN before changing the announcement.",

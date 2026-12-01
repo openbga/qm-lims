@@ -1,18 +1,23 @@
+import re
+from urllib.parse import urlencode
+
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
+from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
 from quality.models import Lot, Sample
 
-from . import gates, services
+from . import gates, imports, readings, services
 from .contracts import (
     WorkRefused,
     batch_methods,
@@ -42,16 +47,9 @@ from .forms import (
 from .models import AnalyticalTest, Investigation, Observation, QCBatch, QCResult
 
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
-PAGE_SIZE = 30
-# What a page shows of the stability pull a test belongs to: its study, lot and time point.
-PULL = ("pull__study__lot", "pull__timepoint__condition")
-
-
-def query_params(request):
-    """Current filters without the page number, ready for '?{{ params }}page=N'."""
-    params = request.GET.copy()
-    params.pop("page", None)
-    return params.urlencode() + "&" if params else ""
+# What a page shows of the stability pull or the reassessment a test belongs to: the pull's
+# study, lot and time point, or the lot reassessed.
+PULL = ("pull__study__lot", "pull__timepoint__condition", "reassessment__lot")
 
 
 def access(user):
@@ -81,10 +79,15 @@ def perform(form, action):
         return None
 
 
-def bench_choices():
-    """The bench's equipment and lot choices, or (None, hold message) without a bench."""
+def bench_choices(method=None):
+    """The bench's equipment and lot choices, or (None, hold message) without a bench. Given
+    the frozen ``method``, the bench offers only what its version lists as suitable, when it
+    lists anything."""
     try:
-        return bench().choices(), None
+        desk = bench()
+        if method is None:
+            return desk.choices(), None
+        return desk.choices(method_code=method.code, method_revision=method.revision), None
     except ValidationError as exc:
         return None, " ".join(exc.messages)
 
@@ -95,6 +98,13 @@ def contract_choices(method_code):
         return bench().contract_choices(method_code), None
     except ValidationError as exc:
         return None, " ".join(exc.messages)
+
+
+def no_contract_laboratory(method_code):
+    return (
+        f"No contract laboratory is approved for method {method_code}. Quality records and "
+        "signs the approval under Laboratory, Contract laboratories."
+    )
 
 
 def contract_notice(source):
@@ -160,7 +170,22 @@ def unavailable(request, message, url):
     return redirect(url)
 
 
-def action_page(request, form, *, title, submit, crumbs, cancel_url, record=None, summary=None):
+def action_page(
+    request,
+    form,
+    *,
+    title,
+    submit,
+    crumbs,
+    cancel_url,
+    record=None,
+    summary=None,
+    held="",
+    reading_options=None,
+):
+    """An action form; `held` is why the action cannot be taken now (shown instead of the form).
+    ``reading_options`` lets the page read values from connected instruments
+    (``readings.form_options``)."""
     return render(
         request,
         "analytical/form.html",
@@ -172,6 +197,8 @@ def action_page(request, form, *, title, submit, crumbs, cancel_url, record=None
             "cancel_url": cancel_url,
             "record": record,
             "summary": summary or [],
+            "held": held,
+            "reading_options": reading_options,
         },
         status=422 if request.method == "POST" else 200,
     )
@@ -180,6 +207,8 @@ def action_page(request, form, *, title, submit, crumbs, cancel_url, record=None
 def sign_page(
     request, form, *, title, submit, meaning, record, record_label, crumbs, cancel_url, summary
 ):
+    # The card's first sentence states the record revision; the facts do not repeat it.
+    summary = [item for item in summary if item[0] != "Record revision"]
     return render(
         request,
         "analytical/sign.html",
@@ -205,6 +234,10 @@ TEST_FILTERS = {
     "": ("All tests", Q()),
     "open": ("Open", Q(state="open")),
     "submitted": ("Awaiting review", Q(state="submitted")),
+    "repeats": (
+        "Retests and resamples not done",
+        Q(kind__in=("retest", "resample"), state__in=("open", "submitted")),
+    ),
     "oos": (
         "Out of specification",
         Q(conforms=False) & ~Q(state__in=["invalidated", "superseded"]),
@@ -214,6 +247,43 @@ TEST_FILTERS = {
     "superseded": ("Superseded", Q(state="superseded")),
     "not_completed": ("Not completed", Q(state="not_completed")),
 }
+
+
+class TestFilterForm(forms.Form):
+    """The test list's status filter; the search box is the toolbar's own (q)."""
+
+    state = forms.ChoiceField(
+        label="Status",
+        choices=[(key, label) for key, (label, _) in TEST_FILTERS.items()],
+        required=False,
+    )
+
+
+class BatchFilterForm(forms.Form):
+    """The QC batch list's status filter."""
+
+    state = forms.ChoiceField(
+        label="Status",
+        choices=[
+            ("", "All batches"),
+            *QCBatch.State.choices,
+            # An open batch's QC status (analytical/_qc_status.html), worked out per batch.
+            ("failed", "QC failed"),
+            ("incomplete", "QC incomplete"),
+        ],
+        required=False,
+    )
+
+
+class InvestigationFilterForm(forms.Form):
+    """The investigation list's status filter: open investigations unless another is chosen."""
+
+    state = forms.ChoiceField(
+        label="Status",
+        choices=[("open", "Open"), ("closed", "Closed"), ("all", "All investigations")],
+        required=False,
+        initial="open",
+    )
 
 
 def mark_supplier_results(tests):
@@ -230,12 +300,24 @@ def mark_supplier_results(tests):
     return tests
 
 
+TEST_COLUMNS = (
+    Column("test", "Test", locked=True),
+    Column("status", "Status"),
+    Column("lot", "Lot"),
+    Column("code", "Code", priority="low"),
+    Column("reportable", "Reportable", css="text-end"),
+    Column("batch", "Batch", priority="low"),
+    Column("assigned", "Assigned", priority="medium"),
+)
+
+
 @login_required
 def test_list(request):
     access(request.user)
-    state = request.GET.get("state", "")
-    if state not in TEST_FILTERS:
-        state = ""
+    filters = TestFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown status lists every test
+        filters = TestFilterForm()
+    state = filters.cleaned_data["state"] if filters.is_bound else ""
     query = request.GET.get("q", "").strip()
     tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL).filter(
         TEST_FILTERS[state][1]
@@ -246,10 +328,12 @@ def test_list(request):
             | Q(sample__reference__icontains=query)
             | Q(pull__study__identifier__icontains=query)
             | Q(pull__study__lot__number__icontains=query)
+            | Q(reassessment__lot__number__icontains=query)
+            | Q(reassessment__sample_reference__icontains=query)
             | Q(test_code__icontains=query)
         )
     tests = tests.order_by("-created_at", "-pk")
-    page_obj = Paginator(tests, PAGE_SIZE).get_page(request.GET.get("page"))
+    page_obj = paginate(request, tests)
     mark_supplier_results(page_obj)
     return render(
         request,
@@ -258,28 +342,40 @@ def test_list(request):
             "page_title": "Testing",
             "tabs": tabs(request, "analytical:test_list"),
             "page_obj": page_obj,
+            "columns": TEST_COLUMNS,
             "query": query,
-            "state": state,
-            "states": [(key, label) for key, (label, _) in TEST_FILTERS.items()],
+            "filters": filters,
             "filtered": bool(query or state),
-            "params": query_params(request),
         },
     )
+
+
+BATCH_COLUMNS = (
+    Column("batch", "Batch", locked=True),
+    Column("status", "QC status"),
+    Column("created", "Created", priority="medium"),
+    Column("created_by", "Created by", priority="low"),
+)
 
 
 @login_required
 def batch_list(request):
     access(request.user)
-    state = request.GET.get("state", "")
+    filters = BatchFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown status lists every batch
+        filters = BatchFilterForm()
+    state = filters.cleaned_data["state"] if filters.is_bound else ""
     batches = QCBatch.objects.select_related("created_by")
-    if state in QCBatch.State.values:
+    if state in ("failed", "incomplete"):
+        # The QC status is computed from each batch's current results, not stored.
+        open_batches = batches.filter(state=QCBatch.State.OPEN)
+        batches = batches.filter(pk__in=[b.pk for b in open_batches if b.qc_status()[0] == state])
+    elif state:
         batches = batches.filter(state=state)
-    else:
-        state = ""
     query = request.GET.get("q", "").strip()
     if query:
         batches = batches.filter(Q(number__icontains=query) | Q(method_code__icontains=query))
-    page = Paginator(batches, PAGE_SIZE).get_page(request.GET.get("page"))
+    page = paginate(request, batches)
     for batch in page:
         batch.status, _ = batch.qc_status()
     return render(
@@ -289,20 +385,32 @@ def batch_list(request):
             "page_title": "Testing",
             "tabs": tabs(request, "analytical:batch_list"),
             "page_obj": page,
+            "columns": BATCH_COLUMNS,
             "query": query,
-            "state": state,
-            "states": QCBatch.State.choices,
+            "filters": filters,
             "filtered": bool(query or state),
             "can_create": "analyst" in roles(request.user),
-            "params": query_params(request),
         },
     )
+
+
+INVESTIGATION_COLUMNS = (
+    Column("investigation", "Investigation", locked=True),
+    Column("status", "Status"),
+    Column("lot", "Lot"),
+    Column("trigger", "Trigger", priority="low"),
+    Column("opened", "Opened", priority="medium"),
+)
 
 
 @login_required
 def investigation_list(request):
     access(request.user)
-    state = request.GET.get("state", "open")
+    filters = InvestigationFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown status lists every investigation
+        filters = InvestigationFilterForm({"state": "all"})
+        filters.is_valid()
+    state = filters.cleaned_data["state"] or "open"
     investigations = Investigation.objects.select_related(
         "lot", "test", *(f"test__{name}" for name in PULL)
     )
@@ -310,14 +418,13 @@ def investigation_list(request):
         investigations = investigations.exclude(phase="closed")
     elif state == "closed":
         investigations = investigations.filter(phase="closed")
-    else:
-        state = "all"
     query = request.GET.get("q", "").strip()
     if query:
         investigations = investigations.filter(
             Q(lot__number__icontains=query)
             | Q(test__pull__study__identifier__icontains=query)
             | Q(test__pull__study__lot__number__icontains=query)
+            | Q(test__reassessment__lot__number__icontains=query)
             | Q(test__test_code__icontains=query)
         )
     return render(
@@ -326,11 +433,11 @@ def investigation_list(request):
         {
             "page_title": "Testing",
             "tabs": tabs(request, "analytical:investigation_list"),
-            "page_obj": Paginator(investigations, PAGE_SIZE).get_page(request.GET.get("page")),
+            "columns": INVESTIGATION_COLUMNS,
+            "page_obj": paginate(request, investigations),
             "query": query,
-            "state": state,
+            "filters": filters,
             "filtered": bool(query) or state != "open",
-            "params": query_params(request),
         },
     )
 
@@ -423,10 +530,9 @@ def assign_tests(request, lot):
 
 
 def subject_crumb(test):
-    """The page a test is reached from: its lot's testing page, or its stability pull."""
-    if test.pull_id is not None:
-        return (test.pull.label, reverse("stability:pull_detail", args=[test.pull_id]))
-    return (test.lot.number, reverse("analytical:lot_testing", args=[test.lot_id]))
+    """The page a test is reached from: its lot's testing page, its stability pull or its
+    reassessment."""
+    return (test.subject_page[0], test.subject_url)
 
 
 def test_crumbs(test, current=None):
@@ -439,11 +545,41 @@ def test_crumbs(test, current=None):
 
 
 def test_summary(test):
+    """The test an action page applies to, as the test record shows it: the test number, name
+    and code chip; the lot with its sample (or stability pull) under it; the specification as
+    code and version with the requirement's hash; the acceptance criterion."""
     spec = test.spec
+    under = test.material_text
     return [
-        ("Test", f"{test.label} · {spec.name} ({test.test_code})"),
-        ("Lot and stability pull" if test.pull_id else "Lot and sample", test.subject_text),
-        ("Specification", f"{spec.source} · {spec.acceptance}"),
+        (
+            "Test",
+            format_html(
+                '<span class="vr-id">{}</span> {} <code class="vr-code">{}</code>',
+                test.label,
+                spec.name,
+                test.test_code,
+            ),
+        ),
+        (
+            test.subject_heading,
+            format_html(
+                '<span class="vr-nowrap">{}</span><small class="vr-nowrap">{}</small>',
+                test.source_lot.number,
+                under,
+            ),
+        ),
+        (
+            "Specification",
+            # No tooltips here: a titled chip takes keyboard focus, and the signing dialog
+            # gives focus to the first focusable element.
+            format_html(
+                '<code class="vr-code">{}</code><small>requirement hash '
+                '<code class="vr-code">{}</code></small>',
+                source_label(spec.source),
+                test.requirement_hash[:12],
+            ),
+        ),
+        ("Acceptance", spec.acceptance),
         ("Record revision", test.revision),
     ]
 
@@ -466,6 +602,60 @@ def inputs_text(observation):
     )
 
 
+def imported_summary(test):
+    """Which replicates were imported, from which file and row, and whether they still agree
+    with the stored file: for the review page."""
+    current = list(test.current_observations().select_related("source_file"))
+    imported = [o for o in current if o.is_imported]
+    if not imported:
+        return []
+    rows = "; ".join(
+        f"replicate {o.replicate} from {o.source_file.filename} row {o.source.get('row')}"
+        for o in imported
+    )
+    problems = imports.import_problems(test, current)
+    check = (
+        " · DOES NOT AGREE WITH THE STORED FILE: " + " ".join(problems)
+        if problems
+        else " · read again from the stored file: agrees"
+    )
+    return [("Imported", rows + check, True)]
+
+
+def readings_summary(test):
+    """Which values were read from instruments, which readings no replicate records, and whether
+    the recorded ones still agree with what the devices sent: for the review page."""
+    taken = list(test.instrument_readings.select_related("observation").order_by("read_at", "pk"))
+    if not taken:
+        return []
+    current = list(test.current_observations())
+    in_current = {o.pk: o for o in current}
+    recorded = [r for r in taken if r.observation_id in in_current]
+    unrecorded = [r for r in taken if r.observation_id is None]
+    parts = [
+        "; ".join(
+            f"replicate {in_current[r.observation_id].replicate} {r.label} {r.value_text} "
+            f"{r.unit} from {r.asset_id}"
+            for r in recorded
+        )
+        or "none recorded in the current replicates"
+    ]
+    if unrecorded:
+        parts.append(
+            f"{len(unrecorded)} reading{'s' if len(unrecorded) != 1 else ''} not recorded: "
+            + "; ".join(f"{r.label} {r.value_text} {r.unit} from {r.asset_id}" for r in unrecorded)
+        )
+    problems = readings.reading_problems(test, current)
+    check = (
+        " · DOES NOT AGREE WITH WHAT THE DEVICE SENT: " + " ".join(problems)
+        if problems
+        else " · read again: agrees"
+        if recorded
+        else ""
+    )
+    return [("Instrument readings", " · ".join(parts) + check, True)]
+
+
 def limits_text(spec):
     """Inclusive QC check limits (batch QC checks stay numeric and inclusive)."""
     if spec.lower is not None and spec.upper is not None:
@@ -484,6 +674,17 @@ def get_test(pk):
     )
 
 
+# A requirement's source names the specification and its version first, e.g.
+# "catalog:syn-assay@v2#rev6/lot-req:…" or "fixture:SYN-SPEC-ASSAY@1".
+SOURCE = re.compile(r"^[^:]+:(?P<code>[^@#/]+)@v?(?P<version>\d+)")
+
+
+def source_label(source):
+    """The specification code and version of a requirement source, else the source itself."""
+    match = SOURCE.match(source)
+    return f"{match['code']} v{match['version']}" if match else source
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def test_detail(request, pk):
@@ -492,17 +693,43 @@ def test_detail(request, pk):
     if request.method == "POST":
         return test_submit(request, test)
     spec = test.spec
-    observations = list(test.observations.select_related("recorded_by", "supersedes"))
+    observations = list(
+        test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
+            "source_file__content"
+        )
+    )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
+    mapping = spec.method.file_import
     for obs in observations:
         obs.is_current = obs.pk not in superseded
         obs.in_limits = spec.conforms(obs.reading)
+        # The cells read, under the names of the file's columns.
+        cells = obs.source.get("cells", {})
+        order = [f for f in (mapping.fields if mapping else ()) if f in cells]
+        obs.imported_cells = [
+            ((mapping.column_of(field) if mapping else "") or field, cells[field])
+            for field in order + [f for f in cells if f not in order]
+        ]
     user_roles = roles(request.user)
     children = list(test.children.order_by("pk"))
     subject_closed = services.subject_refusal(test)
     is_open = test.state == "open" and subject_closed is None
+    instrument_readings = list(
+        test.instrument_readings.select_related("read_by", "observation").order_by("read_at", "pk")
+    )
+    targets = readings.targets(spec)
+    for obs in observations:
+        obs.readings = [r for r in instrument_readings if r.observation_id == obs.pk]
+        read = {r.target for r in obs.readings}
+        obs.typed = (
+            [label for target, (label, _, _) in targets.items() if target not in read]
+            if obs.readings
+            else []
+        )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    import_problems = imports.import_problems(test, current)
+    reading_problems = readings.reading_problems(test, current)
     # Reported by a contract laboratory: every current replicate carries its evidence.
     contract = reported_source(current)
     batch_status = test.batch.qc_status()[0] if test.batch else None
@@ -523,9 +750,55 @@ def test_detail(request, pk):
     can_contract = (
         "analyst" in user_roles and is_open and services.contract_refusal(test, current) is None
     )
-    # Offered to quality while the test can take work; the page says why when the signer
-    # recorded any of its data.
+    contract_note = not_completed_note = ""
+    if can_contract and not current:
+        # A first contract result needs a contract laboratory approved for the method (the
+        # recorded one stays selectable when correcting): the same list and message the
+        # contract result page has; shown in the header instead of the action.
+        laboratories, hold = contract_choices(spec.method.code)
+        if hold or not laboratories:
+            contract_note = hold or no_contract_laboratory(spec.method.code)
+            can_contract = False
+    # Offered to quality only when recording it would be accepted (not an author of its data);
+    # otherwise the refusal is said in the header.
     can_not_complete = "quality" in user_roles and is_open
+    if can_not_complete:
+        not_completed_note = (
+            services.subject_refusal(test) or services.not_completed_refusal(request.user, test)
+        ) or ""
+        can_not_complete = not not_completed_note
+    # Review and return: offered only when their pages would accept them (the same refusals);
+    # a refused review says why in the header instead.
+    review_note = ""
+    can_review = can_return = False
+    if "reviewer" in user_roles and test.state == "submitted":
+        subject = services.subject_refusal(test)
+        # review_refusal and return_refusal, with the reviewer check run once for both.
+        reviewer = services.reviewer_refusal(request.user, test)
+        review_note = subject or services.review_state_refusal(request.user, test) or reviewer
+        review_note = review_note or ""
+        can_review = not review_note
+        can_return = not (subject or services.return_state_refusal(request.user, test) or reviewer)
+    can_batch = (
+        "analyst" in user_roles
+        and is_open
+        and spec.method.requires_batch
+        and not test.batch_id
+        and not observations
+    )
+    # Offered only when the add would be accepted; otherwise the header says why instead.
+    batch_note, new_batch_url = "", ""
+    if can_batch:
+        refusal, batches = batch_offer(test)
+        if refusal:
+            batch_note, can_batch = refusal, False
+        elif not batches:
+            batch_note, can_batch = no_open_batch(spec.method), False
+            new_batch_url = (
+                reverse("analytical:batch_new")
+                + "?"
+                + urlencode({"method": spec.method.code, "revision": spec.method.revision})
+            )
     return render(
         request,
         "analytical/test_detail.html",
@@ -533,6 +806,7 @@ def test_detail(request, pk):
             "page_title": test.label,
             "test": test,
             "spec": spec,
+            "spec_label": source_label(spec.source),
             "subject_closed": subject_closed,
             "observations": observations,
             "current_count": current_count,
@@ -546,25 +820,39 @@ def test_detail(request, pk):
             and current_count < spec.replicates
             and (test.batch_id or not spec.method.requires_batch),
             "can_correct": "analyst" in user_roles and is_open,
+            "can_import": "analyst" in user_roles
+            and is_open
+            and imports.import_refusal(test) is None,
+            "file_import": spec.method.file_import,
+            "import_facts": imports.mapping_facts(spec.method.file_import)
+            if spec.method.file_import
+            else [],
+            "import_problems": import_problems,
+            "imported_files": {o.source_file_id for o in observations if o.is_imported},
+            "instrument_readings": instrument_readings,
+            "reading_problems": reading_problems,
             "contract": contract,
             "contract_notice": contract_notice(contract),
             "supplier_result": supplier_label,
             "can_contract": can_contract and not current,
             "can_contract_correct": can_contract and contract is not None,
-            "can_batch": "analyst" in user_roles
-            and is_open
-            and spec.method.requires_batch
-            and not test.batch_id
-            and not observations,
+            "can_batch": can_batch,
+            "batch_note": batch_note,
+            "new_batch_url": new_batch_url,
             "can_submit": "analyst" in user_roles
             and is_open
             and current_count == spec.replicates
             and qc_ready,
             "qc_ready": qc_ready,
-            "can_review": "reviewer" in user_roles and test.state == "submitted" and qc_ready,
+            "can_review": can_review,
+            "review_note": review_note,
+            "reviewer_asked": services.reviewer_asked(test),
+            "reviewer_evidence": services.reviewer_evidence(test),
             "can_not_complete": can_not_complete,
+            "not_completed_note": not_completed_note,
+            "contract_note": contract_note,
             "not_completed": not_completed_view(test, children=children),
-            "can_return": "reviewer" in user_roles and test.state == "submitted" and test.conforms,
+            "can_return": can_return,
             "submit_form": RevisionReasonForm(
                 initial={"expected_revision": test.revision, "reason": "Results complete"}
             ),
@@ -627,7 +915,8 @@ def test_not_completed(request, pk):
     form = NotCompletedForm(
         request.POST or None,
         repeated=repeated,
-        samples=None if test.pull_id else services.repeat_samples(test),
+        samples=None if test.lot_id is None else services.repeat_samples(test),
+        material=test.material_taken,
         initial={"expected_revision": test.revision},
     )
     if request.method == "POST" and form.is_valid():
@@ -639,7 +928,7 @@ def test_not_completed(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
     current = list(test.current_observations())
     files = test.raw_files.count()
-    subject = "pull" if test.pull_id else "lot"
+    subject = test.holder_word
     investigation = test.investigation.label if test.investigation_id else ""
     return sign_page(
         request,
@@ -689,6 +978,7 @@ def test_not_completed(request, pk):
                         if test.observations.exists() or files
                         else "It holds no reading or file, so it will not count toward the "
                         "specification's retests.",
+                        True,
                     )
                 ]
                 if test.investigation_id
@@ -697,6 +987,7 @@ def test_not_completed(request, pk):
             (
                 "What follows",
                 FOLLOW_UP_TEXT[follow].format(investigation=investigation, subject=subject),
+                True,
             ),
         ],
     )
@@ -718,7 +1009,7 @@ def observation_new(request, pk):
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
     if test.current_observations().count() >= test.spec.replicates:
         return unavailable(request, "All replicates are recorded. Correct a value instead.", back)
-    choices, hold = bench_choices()
+    choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
     form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
@@ -729,6 +1020,7 @@ def observation_new(request, pk):
         ):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
+        readings.drop_refused(form, test.spec)
     replicate = test.current_observations().count() + 1
     return action_page(
         request,
@@ -742,6 +1034,7 @@ def observation_new(request, pk):
             *([("Unit", test.spec.unit)] if test.spec.unit else []),
             *calculation_summary(test.spec),
         ],
+        reading_options=readings.form_options(test, form),
     )
 
 
@@ -763,7 +1056,7 @@ def observation_correct(request, pk):
             services.CONTRACT_REPLICATE,
             reverse("analytical:test_detail", args=[test.pk]),
         )
-    choices, hold = bench_choices()
+    choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, reverse("analytical:test_detail", args=[test.pk]))
     form = ReadingCorrectionForm(
@@ -781,6 +1074,7 @@ def observation_correct(request, pk):
         ):
             messages.success(request, "Correction recorded; the original value is preserved.")
             return redirect("analytical:test_detail", pk=test.pk)
+        readings.drop_refused(form, test.spec)
     return action_page(
         request,
         form,
@@ -803,6 +1097,7 @@ def observation_correct(request, pk):
             ("Original record", observation.raw_reference),
             *calculation_summary(test.spec),
         ],
+        reading_options=readings.form_options(test, form),
     )
 
 
@@ -836,12 +1131,7 @@ def contract_result(request, pk):
             label = f"{recorded.get('code', '')} · {recorded.get('name', '')} · as recorded"
             laboratories = [(recorded.get("id"), label), *laboratories]
     if not laboratories:
-        return unavailable(
-            request,
-            f"No contract laboratory is approved for method {spec.method.code}. Quality records "
-            "and signs the approval under Laboratory, Contract laboratories.",
-            back,
-        )
+        return unavailable(request, no_contract_laboratory(spec.method.code), back)
     form = ContractResultForm(
         request.POST or None,
         spec=spec,
@@ -905,13 +1195,12 @@ def contract_result(request, pk):
     )
 
 
-@login_required
-@require_http_methods(["GET", "POST"])
-def test_batch(request, pk):
-    require_role(request.user, "analyst")
-    test = get_test(pk)
+def batch_offer(test):
+    """(refusal, batches): why the test cannot be added to a QC batch ("" when it can), and the
+    open batches the locked add would accept (same predicates; rechecked on submit). The test
+    record's header and test_batch both read it, so the header never offers an add the page then
+    refuses."""
     method = test.spec.method
-    back = reverse("analytical:test_detail", args=[test.pk])
     refusal = (
         services.subject_refusal(test)
         or services.batching_refusal(test)
@@ -920,21 +1209,31 @@ def test_batch(request, pk):
     if not refusal and not method.requires_batch:
         refusal = "This test cannot be added to a QC batch."
     if refusal:
-        return unavailable(request, refusal, back)
+        return refusal, QCBatch.objects.none()
     batches = QCBatch.objects.filter(state="open", method_code=method.code).order_by("-pk")
-    # Offer only batches the locked add would accept (same predicate; rechecked on submit).
-    batches = batches.filter(
+    return "", batches.filter(
         pk__in=[
             b.pk for b in batches if b.method_spec == method and not services.batch_join_refusal(b)
         ]
     )
+
+
+def no_open_batch(method):
+    return f"No open QC batch accepting tests uses {method.code} revision {method.revision}."
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def test_batch(request, pk):
+    require_role(request.user, "analyst")
+    test = get_test(pk)
+    method = test.spec.method
+    back = reverse("analytical:test_detail", args=[test.pk])
+    refusal, batches = batch_offer(test)
+    if refusal:
+        return unavailable(request, refusal, back)
     if not batches:
-        return unavailable(
-            request,
-            f"No open QC batch accepting tests uses {method.code} revision {method.revision}. "
-            "Create one under QC batches first.",
-            back,
-        )
+        return unavailable(request, f"{no_open_batch(method)} Create one first.", back)
     form = BatchAssignForm(request.POST or None, batches=batches)
     if request.method == "POST" and form.is_valid():
         if perform(
@@ -969,7 +1268,7 @@ def test_submit(request, test):
         messages.error(request, " ".join(exc.messages))
         return redirect("analytical:test_detail", pk=test.pk)
     if investigation:
-        held = f"stability pull {test.pull.label}" if test.pull_id else f"lot {test.lot.number}"
+        held = f"lot {test.lot.number}" if test.lot_id else test.material_text
         messages.warning(
             request,
             f"Out of specification: {investigation.label} opened and {held} is held until "
@@ -1038,6 +1337,8 @@ def test_review(request, pk):
         summary=[
             *test_summary(test),
             ("Replicates", readings_text(test)),
+            *imported_summary(test),
+            *readings_summary(test),
             *(
                 [
                     ("Reported by contract laboratory", contract_text(source)),
@@ -1078,6 +1379,17 @@ def batch_crumbs(batch, current=None):
     return [*crumbs, (batch.number, None)]
 
 
+def requested_method(request, methods, earlier):
+    """The method choice named by ?method=<code>&revision=<n> (a test record's "New QC batch"),
+    when it is one of the choices offered; else none."""
+    code, revision = request.GET.get("method", ""), request.GET.get("revision", "")
+    if code in methods and str(methods[code]["revision"]) == revision:
+        return code
+    if any(c == code and str(r) == revision for c, r in earlier):
+        return f"{code}@{revision}"
+    return None
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def batch_new(request):
@@ -1085,7 +1397,12 @@ def batch_new(request):
     methods = batch_methods()
     # Earlier revisions that tests in progress are frozen to: a lot keeps its frozen versions.
     earlier = sorted(services.earlier_batch_methods())
-    form = BatchForm(request.POST or None, methods=sorted(methods.items()), earlier=earlier)
+    form = BatchForm(
+        request.POST or None,
+        methods=sorted(methods.items()),
+        earlier=earlier,
+        initial={"method_code": requested_method(request, methods, earlier)},
+    )
     if request.method == "POST" and form.is_valid():
         batch = perform(
             form, lambda: services.create_batch(actor=request.user, **form.batch_data())
@@ -1093,8 +1410,6 @@ def batch_new(request):
         if batch:
             messages.success(request, f"QC batch {batch.number} created.")
             return redirect("analytical:batch_detail", pk=batch.pk)
-    if not methods and not earlier:
-        form.add_error(None, "No approved batch method is available; batches are held.")
     return action_page(
         request,
         form,
@@ -1102,6 +1417,9 @@ def batch_new(request):
         submit="Create batch",
         crumbs=[("QC batches", reverse("analytical:batch_list")), ("New QC batch", None)],
         cancel_url=reverse("analytical:batch_list"),
+        held=""
+        if methods or earlier
+        else "No approved batch method is available; batches are held.",
     )
 
 
@@ -1146,7 +1464,7 @@ def qc_record(request, pk, code):
             "QC entries for this batch are closed.",
             reverse("analytical:batch_detail", args=[batch.pk]),
         )
-    choices, hold = bench_choices()
+    choices, hold = bench_choices(batch.method_spec)
     if hold:
         return unavailable(request, hold, reverse("analytical:batch_detail", args=[batch.pk]))
     form = ObservationForm(request.POST or None, choices=choices, method=batch.method_spec)
@@ -1199,7 +1517,7 @@ def qc_correct(request, pk):
             "This QC result can no longer be corrected.",
             reverse("analytical:batch_detail", args=[batch.pk]),
         )
-    choices, hold = bench_choices()
+    choices, hold = bench_choices(batch.method_spec)
     if hold:
         return unavailable(request, hold, reverse("analytical:batch_detail", args=[batch.pk]))
     form = CorrectionForm(
@@ -1272,6 +1590,7 @@ def batch_reject(request, pk):
                 batch.tests.exclude(state__in=sorted(services.CLOSED_BY_RECORD))
                 .exclude(pull__state="missed")
                 .exclude(pull__study__state__in=["completed", "terminated"])
+                .exclude(reassessment__state__in=["concluded", "withdrawn"])
                 # A rejected lot keeps its tests as the rejection froze them.
                 .exclude(lot__state__in=sorted(services.DECIDED_WITHOUT_RELEASE))
                 .count(),
@@ -1311,7 +1630,7 @@ def get_investigation(pk):
 def investigation_summary(inv):
     return [
         ("Investigation", f"{inv.label} · {inv.get_phase_display()}"),
-        ("Lot and stability pull", inv.test.subject_text)
+        (inv.test.subject_heading, inv.test.subject_text)
         if inv.lot_id is None
         else ("Lot", inv.lot.number),
         ("Trigger", inv.trigger),
@@ -1328,6 +1647,16 @@ def investigation_detail(request, pk):
     tests = [original, *inv.tests.select_related("sample", *PULL).order_by("pk")]
     for test in tests:
         test.values = readings_text(test)
+    # Quality's signed steps are offered only when the server would accept them: the same
+    # refusals authorize and conclude check; otherwise the header says why instead.
+    can_decide = "quality" in user_roles and inv.is_open
+    authorize_note = conclude_note = ""
+    if can_decide:
+        subject = services.subject_refusal(original)
+        authorize_note = subject or services.authorize_refusal(request.user, inv, original) or ""
+        conclude_note = (
+            subject or services.conclude_refusal(request.user, inv, original, tests[1:]) or ""
+        )
     return render(
         request,
         "analytical/investigation_detail.html",
@@ -1341,7 +1670,12 @@ def investigation_detail(request, pk):
             "can_enter": bool(user_roles & {"analyst", "reviewer", "quality"}) and inv.is_open,
             "can_escalate": bool(user_roles & {"reviewer", "quality"})
             and inv.phase == "laboratory",
-            "can_decide": "quality" in user_roles and inv.is_open,
+            "can_decide": can_decide,
+            # Quality's next step is the conclusion once nothing refuses it; recording an entry
+            # would make them an investigator and bar them from concluding, so it is never
+            # quality's primary action.
+            "authorize_note": authorize_note,
+            "conclude_note": conclude_note,
             "used": services.retests_used(inv),
             "allowed": original.spec.max_retests,
         },
@@ -1421,13 +1755,17 @@ def authorize(request, pk):
             request, refusal, reverse("analytical:investigation_detail", args=[inv.pk])
         )
     if inv.lot_id is None:
-        # A stability pull has no other sample: only a retest of what was pulled.
+        # A stability pull or a reassessment has no other sample: only a retest of the
+        # material taken for it.
         samples = None
     else:
         used = AnalyticalTest.objects.filter(sample__lot=inv.lot_id).values("sample_id")
         samples = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used).order_by("-pk")
     form = RetestForm(
-        request.POST or None, samples=samples, initial={"expected_revision": inv.revision}
+        request.POST or None,
+        samples=samples,
+        material=inv.test.material_taken,
+        initial={"expected_revision": inv.revision},
     )
     if request.method == "POST" and form.is_valid():
         data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}

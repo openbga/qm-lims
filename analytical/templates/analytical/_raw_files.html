@@ -1,30 +1,25 @@
-{% comment %}Raw-data files of a test. Parameters: test, can_correct (analyst, open test, lot in quarantine or stability pull being tested).{% endcomment %}
+{% load ui %}{% comment %}Raw-data files of a test. Include with test=... can_correct=... can_import=... imported_files=... only (can_correct: analyst, open test, lot in quarantine or stability pull being tested; can_import: results can be imported from a file now; imported_files: ids of the files replicates were imported from).{% endcomment %}
 {% with files=test.raw_file_list %}
-<section class="card vr-table-card mb-3" aria-labelledby="raw-heading">
-  <div class="card-header"><h2 class="card-title" id="raw-heading">Raw data files</h2><span class="vr-count">{{ files|length }}</span></div>
-  <div class="card-body">
-    {% if files %}
-    <div class="vr-table-wrap">
-      <table class="table vr-table">
-        <thead><tr><th scope="col">File</th><th scope="col" class="text-end">Size</th><th scope="col">SHA-256</th><th scope="col">Description</th><th scope="col">Attached</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>
-          {% for f in files %}
-          <tr>
-            <th scope="row">{{ f.filename }}</th>
-            <td class="text-end vr-nowrap">{{ f.size|filesizeformat }}</td>
-            <td><span class="vr-id" title="{{ f.sha256 }}">{{ f.sha256|truncatechars:13 }}</span></td>
-            <td class="vr-wrap">{{ f.description }}</td>
-            <td class="vr-nowrap">{{ f.uploaded_by.get_full_name|default:f.uploaded_by.get_username }}<div class="small vr-muted"><time datetime="{{ f.uploaded_at|date:'c' }}">{{ f.uploaded_at|date:"Y-m-d H:i T" }}</time></div></td>
-            <td><a href="{% url 'analytical:raw_file_download' f.pk %}">Download<span class="visually-hidden"> {{ f.filename }}</span></a></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    {% include "analytical/_empty.html" with title="No raw data attached" body="Attach an instrument export, chromatogram or notebook page so a reviewer can check the original." %}
-    {% endif %}
-    {% if can_correct %}<div class="mt-3"><a class="btn btn-outline-primary" href="{% url 'analytical:raw_file_new' test.pk %}">Attach raw data</a></div>{% endif %}
+{% panel title="Raw data files" heading_id="raw-heading" count=files|length table=True %}
+  {% fill actions %}{% if can_correct %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:raw_file_new' test.pk %}">Attach raw data</a>{% endif %}{% endfill %}
+  {% list_results items=files empty_title="No raw data attached" empty_body="Attach an instrument export, chromatogram or notebook page so a reviewer can check the original." %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="raw-heading">
+      <thead><tr><th scope="col">File</th><th scope="col" class="text-end">Size</th><th scope="col">SHA-256</th><th scope="col">Description</th><th scope="col">Attached</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for f in files %}
+        <tr>
+          <th scope="row">{{ f.filename }}</th>
+          <td class="text-end vr-nowrap">{{ f.size|filesizeformat }}</td>
+          <td><span class="vr-id" title="{{ f.sha256 }}">{{ f.sha256|truncatechars:13 }}</span></td>
+          <td class="vr-wrap">{{ f.description }}</td>
+          <td class="vr-nowrap">{{ f.uploaded_by|person }}<div class="small vr-muted"><time datetime="{{ f.uploaded_at|date:'c' }}">{{ f.uploaded_at|date:"Y-m-d H:i T" }}</time></div></td>
+          <td class="vr-nowrap"><a href="{% url 'analytical:raw_file_download' f.pk %}">Download<span class="visually-hidden"> {{ f.filename }}</span></a>{% if f.pk in imported_files %}<div class="small vr-muted">Results imported</div>{% elif can_import %}<div><a href="{% url 'analytical:import_file' test.pk f.pk %}">Import results<span class="visually-hidden"> from {{ f.filename }}</span></a></div>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-</section>
+  {% endlist_results %}
+{% endpanel %}
 {% endwith %}

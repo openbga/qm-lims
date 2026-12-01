@@ -1,62 +1,110 @@
 {% extends "base.html" %}
-{% load reporting_tags %}
-{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% include "includes/breadcrumbs.html" with section="Certificates" section_url=list_url current=report.number %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta">{% include "includes/status.html" with label=report.status_label tone=report.tone %}{% if latest %} Current: version {{ latest.number }}{% endif %}</p>{% endblock %}
+{% load ui %}
+{% comment %}A certificate of analysis: its record, its withdrawal and recipient notifications, versions, the current version's content, signatures and (for auditors) history. Context: page_title, report, latest, versions, snapshot, withdrawal (the withdrawal signature), notifications, awaiting_notification, checks (the newest checks of its versions), check_count, checked_withdrawn (the newest check without an account that found it withdrawn), signatures, history, can_issue, can_audit.{% endcomment %}
+{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url current=report.number %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% status label=report.status_label tone=report.tone %}</li>{% if latest %}<li>{% if report.state == "withdrawn" %}Last version {{ latest.number }}{% else %}Current: version {{ latest.number }}{% endif %}</li>{% endif %}{% endpage_meta %}{% endblock %}
 {% block page_actions %}
-  {% if latest %}
-  <a class="btn btn-outline-secondary" href="{% url 'reporting:pdf' report.pk latest.number %}">{% include "includes/icon.html" with name="download" %} Download PDF</a>
-  {% if can_issue %}<a class="btn btn-primary" href="{% url 'reporting:amend_preview' report.pk %}">Amend certificate</a>{% endif %}
-  {% elif can_issue %}
-  <a class="btn btn-primary" href="{% url 'reporting:issue_preview' report.lot_id %}">Review and issue</a>
+  {% if latest %}<a class="btn btn-outline-secondary" href="{% url 'reporting:pdf' report.pk latest.number %}">{% icon name="download" %}Download PDF</a>{% endif %}
+  {% if can_issue %}
+  {% if report.state == "issued" %}
+  {% more_actions %}<li><a class="dropdown-item vr-menu-danger" href="{% url 'reporting:withdraw' report.pk %}">Withdraw certificate</a></li>{% endmore_actions %}
+  <a class="btn btn-primary" href="{% url 'reporting:amend_preview' report.pk %}">Amend certificate</a>
+  {% elif report.state == "withdrawn" %}
+  {% if awaiting_notification %}<a class="btn btn-primary" href="{% url 'reporting:notify' report.pk %}">Record notification</a>{% endif %}
+  {% else %}
+  <a class="btn btn-primary" href="{% url 'reporting:issue_preview' report.lot_id %}{% if report.scope %}?scope={{ report.scope|urlencode }}{% endif %}">Review and issue</a>
+  {% endif %}
   {% endif %}
 {% endblock %}
 {% block content %}
-<section class="card mb-3" aria-labelledby="facts-heading">
-  <div class="card-header"><h2 class="card-title" id="facts-heading">Record</h2></div>
-  <div class="card-body">
-    <dl class="vr-facts">
-      <div><dt>Certificate</dt><dd class="vr-id text-wrap text-break">{{ report.number }}</dd></div>
-      <div><dt>Lot</dt><dd><a href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a> · {{ report.lot.material }}</dd></div>
-      <div><dt>Issued to</dt><dd>{{ report.recipient|default:"General certificate (no named recipient)" }}</dd></div>
-      <div><dt>Opened</dt><dd>{{ report.created_at|date:"Y-m-d H:i T" }} by {{ report.created_by.get_full_name|default:report.created_by.get_username }}</dd></div>
-    </dl>
-    {% if latest %}<p class="small mt-3 mb-0 text-break">Current PDF SHA-256 <span class="vr-id text-wrap text-break">{{ report.current_pdf_sha256 }}</span></p>{% endif %}
-    {% if not latest %}<p class="mb-0">No version has been issued. A draft record holds no evidence.</p>{% endif %}
+{% if report.state == "withdrawn" %}
+{% notice tone="danger" label="Withdrawn" blocking=True %}<p class="mb-1">This certificate was withdrawn on {{ report.withdrawn_at|when }}{% if withdrawal %} by {{ withdrawal.signer_name }}{% endif %}. It is no longer valid and cannot be amended; every issued version and its PDF stay on record exactly as issued.</p><p class="mb-0">Reason: {{ report.withdrawal_reason }}{% if report.withdrawal_reference %} · Reference: {{ report.withdrawal_reference }}{% endif %}</p>{% endnotice %}
+{% if checked_withdrawn %}{% notice tone="warning" label="Checked since withdrawal" %}A recipient still holds this certificate: version {{ checked_withdrawn.version.number }} was checked without an account on {{ checked_withdrawn.checked_at|when }}, and the check answered that it is withdrawn. Make sure every recipient was told.{% endnotice %}{% endif %}
+{% if awaiting_notification %}{% notice tone="warning" label="Notification not recorded" %}Recipient notification not recorded. Tell {% if report.recipient %}{{ report.recipient }}{% else %}each recipient of this certificate{% endif %} that it is withdrawn, then record the notification here.{% endnotice %}{% endif %}
+{% endif %}
+{% panel title="Record" heading_id="facts-heading" class="mb-3" %}
+  <dl class="vr-facts">
+{% if report.status_label == "Amended" %}    {% fact label="Status" critical="info" %}{% status label="Amended" tone="info" %}<small>Current version {{ latest.number }}; earlier versions stay on record unchanged</small>{% endfact %}
+{% endif %}    {% fact label="Certificate" value=report.number class="vr-id text-wrap text-break" %}
+    {% fact label="Lot" %}<a href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a> · {{ report.lot.material }}{% endfact %}
+    {% fact label="Issued to" value=report.recipient|default:"General certificate (no named recipient)" %}
+    {% if report.scope %}{% fact label="Certificate for" %}Scope {{ report.scope }}: the tests its specification states, with its limits{% endfact %}{% else %}{% fact label="Certificate for" value="All of the lot's requirements" %}{% endif %}
+    {% fact label="Opened" %}{{ report.created_at|when }} by {{ report.created_by|person }}{% endfact %}
+{% if report.state == "withdrawn" %}    {% fact label="Withdrawn" %}{{ report.withdrawn_at|when }}{% if withdrawal %} by {{ withdrawal.signer_name }}{% endif %}{% endfact %}
+    {% fact label="Withdrawal reference" value=report.withdrawal_reference empty="None given" %}
+    {% fact label="Reason for withdrawal" value=report.withdrawal_reason wide=True %}
+{% endif %}  </dl>
+  {% if latest %}<p class="small mt-3 mb-0 text-break">{% if report.state == "withdrawn" %}Last issued{% else %}Current{% endif %} PDF SHA-256 <span class="vr-id text-wrap text-break">{{ report.current_pdf_sha256 }}</span></p>{% endif %}
+  {% if not latest %}<p class="mb-0">No version has been issued. A draft record holds no evidence.</p>{% endif %}
+{% endpanel %}
+{% if report.state == "withdrawn" %}
+{% panel title="Recipient notifications" heading_id="notifications-heading" count=notifications|length table=True class="mb-3" %}
+  {% fill actions %}{% if can_issue and not awaiting_notification %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:notify' report.pk %}">Record notification</a>{% endif %}{% endfill %}
+  {% if notifications %}
+  <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Recipient notifications, scrollable">
+    <table class="table vr-table" aria-labelledby="notifications-heading">
+      <thead><tr><th scope="col">Recipient</th><th scope="col">Notified on</th><th scope="col">Means</th><th scope="col">Evidence</th><th scope="col">Recorded</th></tr></thead>
+      <tbody>
+      {% for n in notifications %}
+        <tr>
+          <th scope="row" class="vr-wrap">{{ n.recipient }}</th>
+          <td class="vr-nowrap">{{ n.notified_on|when }}</td>
+          <td class="vr-wrap">{{ n.get_means_display }}{% if n.note %}<span class="vr-sub">{{ n.note }}</span>{% endif %}</td>
+          <td class="vr-wrap">{{ n.evidence_ref }}</td>
+          <td>{{ n.recorded_at|when }}<span class="vr-sub">{{ n.recorded_by|person }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-</section>
+  {% else %}{% empty_state title="No notification recorded yet" body="Record who was told that the certificate is withdrawn, when, how, and where the evidence is kept." %}{% endif %}
+{% endpanel %}
+{% endif %}
 {% if latest %}
-<section class="card vr-table-card mb-3" aria-labelledby="versions-heading">
-  <div class="card-header"><h2 class="card-title" id="versions-heading">Versions</h2></div>
+{% panel title="Versions" table=True class="mb-3" %}
   <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Certificate versions, scrollable">
-    <table class="table vr-table">
+    <table class="table vr-table" aria-labelledby="versions-heading">
       <thead><tr><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">Reason</th><th scope="col">Files</th></tr></thead>
       <tbody>
       {% for v in versions %}
         <tr>
           <th scope="row"><a href="{% url 'reporting:version' report.pk v.number %}">Version {{ v.number }}</a></th>
           <td>{% if v.kind == "issue" %}Issue{% else %}Amendment{% endif %}</td>
-          <td>{% if v.is_current %}{% include "includes/status.html" with label="Current" tone="success" plain=True %}{% else %}{% include "includes/status.html" with label="Superseded" tone="neutral" plain=True %}{% endif %}</td>
-          <td><time datetime="{{ v.issued_at|date:'c' }}">{{ v.issued_at|date:"Y-m-d H:i:s T" }}</time></td>
-          <td>{% if v.signature %}{{ v.signature.signer_name }} · {{ v.signature.meaning }}{% else %}{{ v.issued_by }}{% endif %}</td>
-          <td>{{ v.reason|truncatechars:80 }}</td>
-          <td><a href="{% url 'reporting:pdf' report.pk v.number %}">Download PDF<span class="visually-hidden"> version {{ v.number }}</span></a></td>
+          <td>{% if not v.is_current %}{% status label="Superseded" tone="neutral" plain=True %}{% elif report.state == "withdrawn" %}{% status label="Withdrawn" tone="danger" plain=True %}{% else %}{% status label="Current" tone="success" plain=True %}{% endif %}</td>
+          <td>{{ v.issued_at|when:"seconds" }}</td>
+          <td>{% if v.signature %}{{ v.signature.signer_name }} · {{ v.signature.meaning|meaning }}{% else %}{{ v.issued_by }}{% endif %}</td>
+          <td class="vr-wrap"><span class="vr-clamp" title="{{ v.reason }}">{{ v.reason }}</span></td>
+          <td><a href="{% url 'reporting:pdf' report.pk v.number %}">Download PDF<span class="visually-hidden"> version {{ v.number }}</span></a>{% if v.has_data %}<br><a href="{% url 'reporting:data' report.pk v.number %}">Download data<span class="visually-hidden"> version {{ v.number }}</span></a>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
-</section>
-{% include "reporting/_certificate.html" %}
-{% endif %}
-{% if can_audit %}
-<section class="card mb-3" aria-labelledby="history-heading">
-  <div class="card-header"><h2 class="card-title" id="history-heading">History</h2></div>
-  <div class="card-body">
-    <ol class="vr-timeline">
-      {% for event in history %}{% include "includes/history_item.html" with title=event.action at=event.occurred_at actor=event.actor reason=event.reason %}{% empty %}<li>No history yet.</li>{% endfor %}
-    </ol>
+{% endpanel %}
+{% panel title="Checks" heading_id="checks-heading" count=check_count table=True class="mb-3" %}
+  {% if checks %}
+  <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Checks of this certificate, scrollable">
+    <table class="table vr-table" aria-labelledby="checks-heading">
+      <thead><tr><th scope="col">Checked</th><th scope="col">Version</th><th scope="col">File</th><th scope="col">Answer</th><th scope="col">By</th></tr></thead>
+      <tbody>
+      {% for c in checks %}
+        <tr>
+          <th scope="row" class="vr-nowrap">{{ c.checked_at|when:"seconds" }}</th>
+          <td><a href="{% url 'reporting:version' report.pk c.version.number %}">Version {{ c.version.number }}</a></td>
+          <td>{{ c.get_matched_display }}</td>
+          <td>{% if c.answer == "current" %}{% status label="Current" tone="success" plain=True %}{% elif c.answer == "superseded" %}{% status label="Superseded" tone="neutral" plain=True %}{% else %}{% status label="Withdrawn" tone="danger" plain=True %}{% endif %}</td>
+          <td>{% if c.without_account %}A recipient, without an account{% else %}{{ c.checked_by|person }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-</section>
+  {% if check_count > checks|length %}<p class="small vr-muted mb-0">The {{ checks|length }} newest of {{ check_count }} checks are shown.</p>{% endif %}
+  {% else %}{% url 'reporting:check' as check_url %}{% empty_state title="Not checked yet" body="A check that finds one of its versions is listed here: when, which file, what it answered and who checked." action_url=check_url action_label="Check a certificate" %}{% endif %}
+{% endpanel %}
+{% include "reporting/_certificate.html" with snapshot=snapshot only %}
+{% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length class="mb-3" %}{% signature_list signatures=signatures subject="Certificate record" hash=True %}{% endpanel %}
 {% endif %}
+{% if can_audit %}{% history_panel events=history empty_title="No history yet" %}{% endhistory_panel %}{% endif %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=report.number %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=report.number %}{% endblock %}

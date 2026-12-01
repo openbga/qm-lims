@@ -3,9 +3,24 @@ title: Correct observation
 urls: analytical:observation_correct
 views: analytical.views.observation_correct
 templates: analytical/form.html, analytical/_summary.html
-models: analytical.Observation, analytical.AnalyticalTest, quality.Lot, quality.Sample, laboratory.Qualification
-reviewed: 2026-11-15
+models: analytical.Observation, analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
+reviewed: 2026-11-19
+summary: Correct one replicate of an open test by adding a linked correction with your reason. The original result stays visible in the record.
 ---
+
+## Common tasks
+### Correct a replicate
+1. Enter the corrected reading as on Record observation, for example in [[Observed value]] or [[Observed result]]. A value can also be read again from a connected balance or meter.
+2. Check [[Original record]], which starts with the earlier location, and tick the equipment and lots used.
+3. Enter the [[Reason for correction]] and select [[Correct observation]].
+### Correct a submitted result
+1. Ask a reviewer to return the test from the test record first. Only an open test can be corrected.
+## Good to know
+- The earlier value stays in the record, struck through and marked superseded. The new row is marked correction.
+- Any analyst may correct a replicate. The original recorder and you both count as authors, so neither can review the test.
+- A replicate reported by a contract laboratory is corrected only with the whole contract laboratory result.
+- An out-of-specification result cannot be returned, so it cannot be corrected here. The investigation decides.
+- To change a value again, correct the newest row: a row that was already corrected cannot be corrected.
 
 ## Purpose
 
@@ -65,11 +80,13 @@ Correct one replicate result by adding a linked correction. The original result 
 - **Preconditions**: test must be Open ("Only open tests can be corrected. A reviewer must return a submitted test first."); lot in quarantine (or, for a stability test, the pull pulled and not yet accepted and its study active; once the study is closed its pulls' tests take no more work); the observation must not already be corrected ("This observation has already been corrected."); it was made in this laboratory, not reported by a contract laboratory (the message above; the server repeats the check).
 - **Bench checks**: without a configured bench the page redirects to the test record with "No bench check is configured; results are held." and the server refuses the entry with the same message. After the record locks and validations the bench checks your current qualification for the test's method and every instrument and lot you selected. A refusal shows each reason, as "Refused: <subject>: <reason>", on the checkbox list of the refused instrument or lot, or above the form for your qualification (for example "Refused: analyst.test: No approved, current qualification for “<method>”."). Nothing is saved; the refused attempt is audited by the bench. The accepted evidence (user, activity, qualification, equipment and lots with their use records) is frozen on the observation and in its audit event.
 - **Required resources**: a method that requires equipment refuses an entry with none selected ("Select the instrument used; this method requires one."); the same applies to reagent or standard lots. The server repeats this check ("Method <code> requires at least one instrument; select the equipment used.").
+- **Suitable resources**: the lines come from the approved content of the method version the test is frozen to. Where it lists instrument categories, every instrument selected must be of a listed category; a lot of a kind it lists (reagent, reference standard or prepared solution), or prepared from a lot of such a kind, must be a listed one or prepared from one, while lots of other kinds stay open; every required line must be answered, and such a line makes the matching field required on the form; an instrument whose line asks for it needs an approved, current qualification whose activity is the method code. These refusals appear with the calibration, service, release and expiry refusals, nothing is saved, and the refusal is audited (`resource.use_blocked`).
 - **Calculated results**: when the method has a calculation, the form asks for each input instead of the value. The server calculates the value with the approved formula and rounds it half-up to the approved decimals. A missing, non-finite or over-precise input (more than 8 decimal places or 20 digits), a division by zero ("The value cannot be calculated: The formula divides by zero for these values.") or a result too large to store refuses the entry; nothing is saved. A calculated result cannot be reported as less than a value. The inputs as entered and the calculation applied (method, revision, formula, unit, decimals) are stored on the observation and in its audit event.
 - **Correction of a calculated result** re-enters every input; the original row keeps its own inputs and calculation. The bench checks the correcting analyst, not the original author.
 - **Form by result type** (from the frozen requirement): numeric and count tests show the value and the less-than checkbox; qualitative tests show the outcome radio pair and **What was observed**, with no numeric field.
 - **Reading validation** (form errors, status 422, nothing saved): "A count must be a whole number of zero or more."; "A less-than result needs a value greater than zero."; "A qualitative result cannot be reported as less than a value."; "Choose the observed result: Absent or Present." (or Conforms or Does not conform); "Describe what was observed; the outcome alone is not a complete record."
 - **As recorded**: the result text is stored exactly as entered ("99.80", "<10") or as the outcome label ("Absent"). A less-than result is never treated as zero or as its number.
+- **Readings from instruments**: as on Record observation, a value of the correction can be read from an instrument with a current data connection (**Read from ASSET**, **Type instead**); the same checks apply when you record, and `observation.corrected` lists the readings the correction records. The readings of the corrected row stay with it.
 - **Effect**: a new row with the same replicate number supersedes the old one; the test revision and the revision of the lot (or, for a stability test, the pull) rise by 1; `observation.corrected` is audited with the before and after readings as recorded (value text, qualifier, outcome, what was observed, inputs and calculation), the bench evidence and your reason.
 - **Display**: the old value is struck through and marked "superseded"; the new row is marked "correction".
 - **Independence**: a corrected original still counts as that user's data, so a superseded author cannot review the test.

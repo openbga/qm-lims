@@ -6,16 +6,17 @@ from operator import or_
 from django.apps import apps
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from psycopg.errors import UniqueViolation
 
+from core import grids
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
 
 from . import services
+from .evidence import relied_on_refusal
 from .forms import ApprovalForm, ReasonForm
 from .models import RevisionStatus
 
@@ -39,6 +40,7 @@ CONCURRENT_DUPLICATES = frozenset(
         ("quality_sample", "quality_sample_reference_key"),
         ("quality_lot", "quality_lot_number_key"),
         ("suppliers_supplier", "suppliers_supplier_code_key"),
+        ("monitoring_point", "monitoring_point_code_unique"),
     }
 )
 
@@ -84,13 +86,9 @@ def form_status(request, form):
     return 422 if request.method == "POST" and form.errors else 200
 
 
-def page(request, queryset, per_page=25):
-    try:
-        per_page = int(request.GET.get("per_page", per_page))
-    except ValueError:
-        per_page = 25
-    per_page = per_page if per_page in (25, 50, 100) else 25
-    return Paginator(queryset, per_page).get_page(request.GET.get("page"))
+def page(request, queryset):
+    """The requested page at the requested rows per page (core.grids.paginate)."""
+    return grids.paginate(request, queryset)
 
 
 def sorted_by(request, queryset, allowed, default):
@@ -123,15 +121,19 @@ def status_tone(status):
 
 
 def tests_in_progress(revision):
-    """How many open or awaiting-review tests of lots in quarantine, or of stability pulls
-    being tested, are frozen to this method version. Read through the app registry: the
-    catalog does not depend on testing. Zero for a specification or a sampling plan, which a
-    lot keeps as a whole."""
+    """How many open or awaiting-review tests of lots in quarantine, of stability pulls being
+    tested or of open reassessments are frozen to this method version. Read through the app
+    registry: the catalog does not depend on testing. Zero for a specification or a sampling
+    plan, which a lot keeps as a whole."""
     if revision._meta.label_lower != "catalog.methodrevision" or not apps.is_installed(
         "analytical"
     ):
         return 0
-    in_progress = Q(lot__state="quarantine") | Q(pull__state="pulled", pull__study__state="active")
+    in_progress = (
+        Q(lot__state="quarantine")
+        | Q(pull__state="pulled", pull__study__state="active")
+        | Q(reassessment__state="open")
+    )
     return (
         apps.get_model("analytical", "AnalyticalTest")
         .objects.filter(
@@ -142,6 +144,28 @@ def tests_in_progress(revision):
         )
         .count()
     )
+
+
+INDEPENDENT_APPROVER = "Another quality approver must sign this draft."
+
+
+def approval_offer(user, revision):
+    """(offered, note) for Review and approve on a draft: offered only when its approval page
+    would accept it (independent approver; no later version already approved for the same
+    dates: services.retirements); otherwise the note says why."""
+    if revision.status != RevisionStatus.DRAFT:
+        return False, ""
+    try:
+        services.ensure_independent(user, revision)
+    except PermissionDenied:
+        return False, INDEPENDENT_APPROVER
+    try:
+        services.retirements(revision)
+    except ValidationError as exc:
+        return False, " ".join(exc.messages)
+    if refusal := relied_on_refusal(revision):
+        return False, refusal
+    return True, ""
 
 
 def approve_page(request, revision, *, kind, crumbs, success_url, detail_template):
@@ -172,6 +196,7 @@ def approve_page(request, revision, *, kind, crumbs, success_url, detail_templat
             ]
         except ValidationError as exc:
             refusal = " ".join(exc.messages)
+        refusal = refusal or relied_on_refusal(revision) or ""
     if request.method == "POST" and not blocked and not refusal and form.is_valid():
         approved = run(
             form,

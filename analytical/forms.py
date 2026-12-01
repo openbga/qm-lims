@@ -1,9 +1,10 @@
 from django import forms
 from django.utils.html import escape
 
-from core.forms import SignatureIdentityForm, StyledForm
+from core.forms import SignatureIdentityForm
 
 from .models import AnalyticalTest, Investigation, InvestigationEntry
+from .readings import targets
 
 VALUE = {"max_digits": 20, "decimal_places": 8}
 
@@ -25,7 +26,7 @@ def _raw_reference():
     )
 
 
-class ReasonForm(StyledForm):
+class ReasonForm(forms.Form):
     reason = _reason()
 
 
@@ -36,11 +37,13 @@ class RevisionReasonForm(ReasonForm):
 def bench_fields(choices, method):
     """Equipment and reagent or standard lot checkboxes from the bench's choices.
 
-    A kind is required when the method requires it; a kind with no choices that the method does
-    not require is left out. ``cleaned_data`` keys are the service's ``equipment_ids`` and
+    A kind is required when the method requires it, or when the bench says the method version
+    lists one that every result records (``choices["required"]``); a kind with no choices that
+    is not required is left out. ``cleaned_data`` keys are the service's ``equipment_ids`` and
     ``reagent_ids``.
     """
     fields = {}
+    listed = choices.get("required") or {}
     for key, choice_key, label, required, noun in [
         ("equipment_ids", "equipment", "Equipment used", method.requires_equipment, "instrument"),
         (
@@ -51,6 +54,7 @@ def bench_fields(choices, method):
             "reagent or standard lot",
         ),
     ]:
+        required = required or bool(listed.get(choice_key))
         options = list(choices.get(choice_key, []))
         if not options and not required:
             continue
@@ -72,7 +76,7 @@ def bench_fields(choices, method):
     return fields
 
 
-class BenchForm(StyledForm):
+class BenchForm(forms.Form):
     """A form recording work at the bench: adds the equipment and lot checkboxes before the
     original record. Pass ``choices`` (from the bench) and the frozen ``method``."""
 
@@ -139,6 +143,7 @@ class ReadingForm(BenchForm):
                     label=item.label,
                     help_text=f"Exact value as read, in {escape(item.unit)}; "
                     "at most 8 decimal places.",
+                    widget=forms.NumberInput(attrs={"unit": item.unit}),
                     **VALUE,
                 )
         elif spec.is_qualitative:
@@ -165,6 +170,7 @@ class ReadingForm(BenchForm):
                 )
                 + "Never enter a nondetect as zero: enter the reporting limit and choose "
                 "\u201cReported as less than this value\u201d.",
+                widget=forms.NumberInput(attrs={"unit": spec.unit} if spec.unit else None),
                 **VALUE,
             )
             fields["less_than"] = forms.BooleanField(
@@ -174,8 +180,12 @@ class ReadingForm(BenchForm):
                 help_text="For a result below the reporting or detection limit (shown as &lt;10). "
                 "It is stored as recorded and never converted to zero or to the number.",
             )
-        for field in fields.values():
-            field.widget.attrs.setdefault("class", "form-control")
+        # The instrument reading each value was read from, filled by the page's script; empty
+        # for a typed value (analytical.readings).
+        for _, _, name in targets(spec).values():
+            fields[f"reading_{name}"] = forms.CharField(
+                required=False, max_length=20, widget=forms.HiddenInput
+            )
         reason = self.fields.pop("reason", None)
         self.fields = {**fields, **self.fields}
         if reason is not None:
@@ -183,6 +193,11 @@ class ReadingForm(BenchForm):
 
     def clean(self):
         data = super().clean()
+        readings = {}
+        for target, (_, _, name) in targets(self.spec).items():
+            if pk := data.pop(f"reading_{name}", ""):
+                readings[target] = pk
+        data["readings"] = readings
         calculation = self.spec.calculation
         if calculation is not None:
             data["inputs"] = {i.code: data.pop(f"input_{i.code}", None) for i in calculation.inputs}
@@ -196,7 +211,7 @@ class ReadingForm(BenchForm):
         return data
 
 
-class ContractResultForm(StyledForm):
+class ContractResultForm(forms.Form):
     """What a contract laboratory's report states for a test: the laboratory, the report and
     every replicate, shaped by the frozen requirement.
 
@@ -275,8 +290,6 @@ class ContractResultForm(StyledForm):
                     help_text="For a result printed as &lt;10. It is kept as reported and never "
                     "becomes zero or the number.",
                 )
-        for field in fields.values():
-            field.widget.attrs.setdefault("class", "form-control")
         hidden = self.fields.pop("expected_revision")
         self.fields.update(fields)
         if correcting:
@@ -339,7 +352,7 @@ class ReadingCorrectionForm(ReadingForm):
     reason = _reason("Reason for correction", "The original result stays visible in the record.")
 
 
-class BatchForm(StyledForm):
+class BatchForm(forms.Form):
     number = forms.CharField(label="Batch number", max_length=80)
     method_code = forms.ChoiceField(label="Method revision")
     reason = _reason()
@@ -369,7 +382,7 @@ class BatchForm(StyledForm):
         return data
 
 
-class BatchAssignForm(StyledForm):
+class BatchAssignForm(forms.Form):
     batch = forms.ModelChoiceField(label="Open QC batch", queryset=None)
     reason = _reason()
 
@@ -378,7 +391,7 @@ class BatchAssignForm(StyledForm):
         self.fields["batch"].queryset = batches
 
 
-class EntryForm(StyledForm):
+class EntryForm(forms.Form):
     kind = forms.ChoiceField(
         label="Entry type",
         choices=[
@@ -429,14 +442,15 @@ class RetestForm(SigningForm):
 
     field_order = ["kind", "sample", "reason", "signature_username", "pin", "expected_revision"]
 
-    def __init__(self, *args, samples, **kwargs):
+    def __init__(self, *args, samples, material="the material that was pulled", **kwargs):
         """``samples`` are the untested samples a resample may use; ``None`` for the
-        investigation of a stability pull, which is retested on the material pulled."""
+        investigation of a stability pull or a reassessment, which is retested on the material
+        taken for it (``material`` names it)."""
         super().__init__(*args, **kwargs)
         if samples is None:
             del self.fields["sample"]
             self.fields["kind"].choices = [
-                (AnalyticalTest.Kind.RETEST.value, "Retest of the material that was pulled"),
+                (AnalyticalTest.Kind.RETEST.value, f"Retest of {material}"),
             ]
             self.fields["kind"].initial = AnalyticalTest.Kind.RETEST.value
         else:
@@ -484,16 +498,17 @@ class NotCompletedForm(SigningForm):
         "expected_revision",
     ]
 
-    def __init__(self, *args, repeated, samples, **kwargs):
-        """``samples`` are the samples a repeat may use, or ``None`` for a stability pull's
-        test, which is repeated on the material pulled."""
+    def __init__(self, *args, repeated, samples, material="the material that was pulled", **kwargs):
+        """``samples`` are the samples a repeat may use, or ``None`` for the test of a stability
+        pull or a reassessment, which is repeated on the material taken for it (``material``
+        names it)."""
         super().__init__(*args, **kwargs)
         if not repeated:
             del self.fields["repeat"]
             del self.fields["sample"]
         elif samples is None:
             del self.fields["sample"]
-            self.fields["repeat"].choices = [("same", "On the material that was pulled")]
+            self.fields["repeat"].choices = [("same", f"On {material}")]
             self.fields["repeat"].initial = "same"
         else:
             self.fields["sample"].queryset = samples

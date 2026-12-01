@@ -1,5 +1,31 @@
-{% extends 'base.html' %}{% block content %}
-<h1>Rule sets</h1><p>Presets are synthetic starting points. Approve a reviewed revision before use. Approved revisions cannot be edited.</p><p>A lot is received under one rule set. A rule set whose policy states <code>applies_to</code> is an additional one: it is never chosen at receipt and applies, with the lot's own rule set, to every lot whose requirements are assigned for a material, stage and scope it names.</p>
-<div class="table-responsive"><table class="table"><thead><tr><th>Rule</th><th>Segment</th><th>Status</th><th>Effective</th><th>Policy</th><th>Action</th></tr></thead><tbody>
-{% for rule in rules %}<tr><td>{{ rule }}</td><td>{{ rule.segment }}</td><td>{{ rule.status }}{% for sig in rule.signatures %}<p>{{ sig.signer_name }} · {{ sig.meaning }} · {{ sig.signed_at|date:"c" }} · revision {{ sig.revision }}</p>{% endfor %}</td><td>{{ rule.effective_from }}{% if rule.effective_until %} to {{ rule.effective_until }}{% endif %}{% if rule.superseded_from %}<p>Superseded by version {{ rule.superseded_by.version }} {% if rule.superseded_from <= rule.effective_from %}before it took effect{% else %}from {{ rule.superseded_from }}{% endif %}</p>{% endif %}</td><td>{{ rule.policy }}{% if rule.policy.applies_to %}<p>Applies in addition to a lot's own rule set{% if rule.policy.applies_to.materials %} · materials {{ rule.policy.applies_to.materials|join:", " }}{% endif %}{% if rule.policy.applies_to.stages %} · stages {{ rule.policy.applies_to.stages|join:", " }}{% endif %}{% if rule.policy.applies_to.scopes %} · scopes {{ rule.policy.applies_to.scopes|join:", " }}{% endif %}</p>{% endif %}</td><td>{% if can_configure and rule.status == 'draft' and rule.author_id != request.user.pk %}<a href="{% url 'core:rule_approve' rule.pk %}">Review and approve</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="6">No rule revisions yet.</td></tr>{% endfor %}</tbody></table></div>
-{% if can_configure %}<h2>New revision</h2><p>Use the same code to create the next version. When it is approved, an approved version of the same code whose effective period it overlaps stops applying from this version's start, or from the moment of approval if that is later.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Create draft</button></form>{% endif %}{% endblock %}
+{% extends 'base.html' %}
+{% load ui %}
+{% comment %}Rule set revisions, their approval signatures, and a new draft revision for quality. Context: rules (each with signatures), form, can_configure.{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">Presets are synthetic starting points. Approve a reviewed revision before use. Approved revisions cannot be edited.</p>{% endblock %}
+{% block content %}
+{% panel title="Revisions" heading_id="revisions-heading" count=rules|length class="mb-3" %}
+  <p>A lot is received under one rule set. A rule set whose policy states <code>applies_to</code> is an additional one: it is never chosen at receipt and applies, with the lot's own rule set, to every lot whose requirements are assigned for a material, stage and scope it names.</p>
+  {% if rules %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table mb-0" aria-labelledby="revisions-heading">
+      <thead><tr><th scope="col">Rule</th><th scope="col">Status</th><th scope="col">Effective</th><th scope="col">Policy</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+      <tbody>
+        {% for rule in rules %}<tr>
+          <th scope="row">{% code value=rule %}<span class="vr-sub">{{ rule.segment }}</span></th>
+          <td>{% if rule.status == "approved" %}{% status label="Approved" tone="success" plain=True %}{% elif rule.status == "draft" %}{% status label="Draft" tone="progress" plain=True %}{% else %}{% status label=rule.status|capfirst tone="neutral" plain=True %}{% endif %}{% if rule.superseded_from %}<br>{% status label="Superseded" tone="neutral" plain=True %}{% endif %}{% for sig in rule.signatures %}{% if forloop.last %}<span class="vr-sub">{{ sig.signer_name }} · {{ sig.meaning }} · {{ sig.signed_at|when }} · revision {{ sig.revision }}</span>{% endif %}{% endfor %}</td>
+          <td>{% if rule.effective_until %}{{ rule.effective_from|when:"date" }}<span class="vr-sub">to {{ rule.effective_until|when:"date" }}</span>{% else %}from {{ rule.effective_from|when:"date" }}{% endif %}{% if rule.superseded_from %}<p>Superseded by version {{ rule.superseded_by.version }} {% if rule.superseded_from <= rule.effective_from %}before it took effect{% else %}from {{ rule.superseded_from|when }}{% endif %}</p>{% endif %}</td>
+          <td class="vr-wrap">{% for code in rule.policy.required_tests %}{% code value=code %}{% if not forloop.last %} {% endif %}{% endfor %}<span class="vr-sub">Required tests · {{ rule.policy.review_meaning }} · {{ rule.policy.disposition_meaning }}</span>{% if rule.policy.applies_to %}<p>Applies in addition to a lot's own rule set{% if rule.policy.applies_to.materials %} · materials {{ rule.policy.applies_to.materials|join:", " }}{% endif %}{% if rule.policy.applies_to.stages %} · stages {{ rule.policy.applies_to.stages|join:", " }}{% endif %}{% if rule.policy.applies_to.scopes %} · scopes {{ rule.policy.applies_to.scopes|join:", " }}{% endif %}</p>{% endif %}{% if rule.dates_required %}<p>A lot is released with {{ rule.dates_required }}</p>{% endif %}{% for text in rule.reserved %}<p>{{ text }}</p>{% endfor %}</td>
+          <td class="text-end">{% if can_configure and rule.status == 'draft' and rule.author_id != request.user.pk %}<a href="{% url 'core:rule_approve' rule.pk %}">Review and approve</a>{% endif %}</td>
+        </tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}{% empty_state title="No rule revisions yet" %}{% endif %}
+{% endpanel %}
+{% if can_configure %}
+{% panel title="New revision" heading_id="new-revision-heading" %}
+  <p>Use the same code to create the next version. When it is approved, an approved version of the same code whose effective period it overlaps stops applying from this version's start, or from the moment of approval if that is later.</p>
+  {% form_page form=form submit_label="Create draft" dialog="New revision" %}{% endform_page %}
+{% endpanel %}
+{% endif %}
+{% endblock %}

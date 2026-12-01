@@ -1,0 +1,1114 @@
+"""Monitoring points, their limits, samples and readings, and excursion investigations: every
+change, with its locks.
+
+Quality creates a point and drafts its limits (a classification, a basis and one line per
+parameter with its alert level and action limit); another quality person approves the version
+with a signature, and from that moment samples taken are judged by it. An analyst logs a sample
+taken at a point, which freezes the version in force when it was taken, and records its
+readings once they are available; each reading is judged once, when recorded, and a reading
+beyond a level or limit is an excursion. A correction adds a reading that replaces the earlier
+one until the sample is reviewed or the reading is under investigation. A reviewer who did none
+of the sample's work signs its review. Quality opens an investigation of excursions, records
+what it found and did, and a quality person who recorded none of that and none of the samples'
+data concludes it with a signature.
+
+Locks, in order: the actor's account (``lock_account``, or the signer's in ``sign_transition``),
+the point, then the limits version; for samples, the samples of the readings concerned (in id
+order), then the investigation. Logging a sample and approving limits both hold the point, so
+the version frozen on a sample is the one in force when it was taken. Which points to sample,
+the levels and limits, and what follows an excursion are the laboratory's decisions: nothing
+here holds a lot.
+"""
+
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import Now
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from catalog.units import plain
+from core.audit import record_event, snapshot
+from core.models import AuditEvent
+from core.services import require_role, sign_transition
+from laboratory.services import lock_account
+
+from .levels import level_of
+from .models import (
+    Covered,
+    Direction,
+    Investigation,
+    Level,
+    LimitLine,
+    Limits,
+    Occupancy,
+    Point,
+    Reading,
+    Sample,
+)
+
+QUALITY = "quality"
+ANALYST = "analyst"
+REVIEWER = "reviewer"
+READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
+MAX_EXCURSIONS = 50
+CLOCK_SKEW = timedelta(minutes=5)
+POINT_FIELDS = ("code", "name", "area", "kind", "description")
+LIMIT_FIELDS = ("classification", "rationale")
+LINE_FIELDS = (
+    "code",
+    "name",
+    "unit",
+    "result_type",
+    "direction",
+    "alert",
+    "action",
+    "occupancy",
+)
+FINDING_FIELDS = (
+    "laboratory_check",
+    "identification",
+    "cause",
+    "effect",
+    "actions",
+    "quality_reference",
+    "impact_assessment",
+)
+DRAFT_ACTIONS = (
+    "monitoring_limits.drafted",
+    "monitoring_limits.changed",
+    "monitoring_limits.line_added",
+    "monitoring_limits.line_removed",
+)
+FINDINGS_ACTION = "excursion_investigation.findings_recorded"
+OUTCOME = Investigation.Outcome
+
+INDEPENDENT_APPROVAL = "You drafted or changed this version; another quality person approves it."
+INDEPENDENT_REVIEW = (
+    "You took, logged or recorded readings of this sample; another reviewer reviews it."
+)
+INDEPENDENT_CONCLUSION = (
+    "You recorded findings of this investigation, or data of a sample it covers; another quality "
+    "person concludes it."
+)
+
+
+def _require_reason(reason):
+    if not (reason or "").strip():
+        raise ValidationError("A reason is required.")
+
+
+def _strip(value):
+    return value.strip() if isinstance(value, str) else value
+
+
+def _check_revision(locked, expected_revision):
+    """Every change names the revision its page showed."""
+    if expected_revision is None or locked.revision != expected_revision:
+        raise ValidationError("Record changed. Reload before saving.")
+
+
+def _actors(obj, actions):
+    return set(
+        AuditEvent.objects.filter(
+            object_type=obj._meta.label_lower, object_id=str(obj.pk), action__in=actions
+        ).values_list("actor_id", flat=True)
+    )
+
+
+def _lock_point(point):
+    """The point row, locked against other writers of its versions and samples. It is updated
+    only when retired, so the lock serializes logging samples, approving limits and retiring."""
+    return Point.objects.select_for_update(no_key=True).get(pk=point.pk)
+
+
+def _whole(value):
+    return value == value.to_integral_value()
+
+
+# Points ---------------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def create_point(*, actor, reason, **values):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    data = {name: _strip(values.get(name, "")) or "" for name in POINT_FIELDS}
+    if Point.objects.filter(code__iexact=data["code"]).exists():
+        raise ValidationError({"code": "A point has this code."})
+    point = Point(created_by=actor, **data)
+    point.full_clean()
+    point.save()
+    record_event(
+        actor=actor,
+        action="monitoring_point.created",
+        obj=point,
+        after=snapshot(point),
+        reason=reason,
+    )
+    return point
+
+
+@transaction.atomic
+def retire_point(*, actor, point, expected_revision, reason):
+    """Retire a point: no new sample is logged there. Samples already logged keep their
+    readings and review, and its excursions are still investigated."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = Point.objects.select_for_update().get(pk=point.pk)
+    if locked.retired_at:
+        raise ValidationError(f"{locked.code} is already retired.")
+    _check_revision(locked, expected_revision)
+    locked.retired_at = timezone.now()
+    locked.retired_by = actor
+    locked.retire_reason = reason.strip()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="monitoring_point.retired",
+        obj=locked,
+        before={"retired_at": None, "retire_reason": ""},
+        after={"retired_at": locked.retired_at.isoformat(), "retire_reason": locked.retire_reason},
+        reason=reason,
+    )
+    return locked
+
+
+# Limits ---------------------------------------------------------------------------------------
+
+
+def in_force(point, moment):
+    """The approved version of ``point``'s limits in force at ``moment``, or None: approved at
+    or before it and not superseded by then."""
+    return (
+        Limits.objects.filter(point=point, state=Limits.State.APPROVED, approved_at__lte=moment)
+        .filter(Q(superseded_at__isnull=True) | Q(superseded_at__gt=moment))
+        .order_by("-version")
+        .first()
+    )
+
+
+def current_limits(point):
+    return in_force(point, timezone.now())
+
+
+def line_copy(line, limits):
+    return LimitLine(limits=limits, **{name: getattr(line, name) for name in LINE_FIELDS})
+
+
+@transaction.atomic
+def draft_limits(*, actor, point, reason, classification="", rationale=""):
+    """Draft the next version of ``point``'s limits, starting from the lines of the version in
+    force (or the latest approved one). One draft at a time."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    point = _lock_point(point)
+    if point.retired_at:
+        raise ValidationError(f"{point.code} is retired: it takes no new limits.")
+    if Limits.objects.filter(point=point, state=Limits.State.DRAFT).exists():
+        raise ValidationError(f"{point.code} has a draft version: change that draft instead.")
+    last = Limits.objects.filter(point=point).order_by("-version").first()
+    limits = Limits(
+        point=point,
+        version=(last.version + 1 if last else 1),
+        classification=_strip(classification) or "",
+        rationale=_strip(rationale) or "",
+        drafted_by=actor,
+    )
+    limits.full_clean()
+    limits.save()
+    source = current_limits(point) or (
+        Limits.objects.filter(point=point, state=Limits.State.APPROVED).order_by("-version").first()
+    )
+    copied = [line_copy(line, limits) for line in source.lines.all()] if source else []
+    LimitLine.objects.bulk_create(copied)
+    record_event(
+        actor=actor,
+        action="monitoring_limits.drafted",
+        obj=limits,
+        after={
+            **snapshot(limits),
+            "lines_from": source.version if source else None,
+            "lines": [line_content(line) for line in copied],
+        },
+        reason=reason,
+    )
+    return limits
+
+
+def _locked_draft(limits, expected_revision):
+    locked = Limits.objects.select_for_update().select_related("point").get(pk=limits.pk)
+    if locked.state != Limits.State.DRAFT:
+        raise ValidationError(f"{locked.identifier} is approved: draft a new version instead.")
+    _check_revision(locked, expected_revision)
+    return locked
+
+
+@transaction.atomic
+def change_limits(*, actor, limits, expected_revision, reason, classification="", rationale=""):
+    """Change a draft's classification and basis. Whoever changes a draft cannot approve it."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    _lock_point(limits.point)
+    locked = _locked_draft(limits, expected_revision)
+    data = {"classification": _strip(classification) or "", "rationale": _strip(rationale) or ""}
+    if all(getattr(locked, name) == value for name, value in data.items()):
+        raise ValidationError("Nothing was changed.")
+    before = snapshot(locked)
+    for name, value in data.items():
+        setattr(locked, name, value)
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="monitoring_limits.changed",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def line_problems(line, siblings=()):
+    """Why ``line`` cannot stand in its version beside ``siblings`` (the version's other lines),
+    as {field: message}."""
+    problems = {}
+    if line.result_type == LimitLine.ResultType.COUNT:
+        for name in ("alert", "action"):
+            value = getattr(line, name)
+            if value is not None and (value < 0 or not _whole(value)):
+                problems[name] = "A count's level or limit is a whole number, 0 or more."
+    if line.alert is not None and line.action is not None:
+        if line.direction == Direction.MAX and line.alert >= line.action:
+            problems["alert"] = "The alert level is below the action limit."
+        if line.direction == Direction.MIN and line.alert <= line.action:
+            problems["alert"] = "The alert level is above the action limit."
+    for other in siblings:
+        if other.code != line.code:
+            continue
+        if other.occupancy == line.occupancy:
+            problems["occupancy"] = "The version has this parameter for these samples."
+        elif "any" in (other.occupancy, line.occupancy):
+            problems["occupancy"] = (
+                "A parameter applies either to samples taken at any time, or separately at rest "
+                "and in operation."
+            )
+        for name in ("unit", "result_type", "direction"):
+            if getattr(other, name) != getattr(line, name):
+                problems[name] = (
+                    f"Parameter {line.code} has the {LimitLine._meta.get_field(name).verbose_name} "
+                    f"{getattr(other, f'get_{name}_display')()} in this version."
+                )
+    return problems
+
+
+@transaction.atomic
+def add_line(*, actor, limits, expected_revision, reason, **values):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    _lock_point(limits.point)
+    locked = _locked_draft(limits, expected_revision)
+    unknown = set(values) - set(LINE_FIELDS)
+    if unknown:
+        raise ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
+    data = {name: _strip(values.get(name)) for name in LINE_FIELDS}
+    data["occupancy"] = data["occupancy"] or "any"
+    for name in ("alert", "action"):
+        if data[name] in (None, ""):
+            data[name] = None
+        else:
+            try:
+                data[name] = Decimal(str(data[name]))
+            except ArithmeticError:
+                raise ValidationError({name: "Enter a number."}) from None
+    if data["action"] is None:
+        raise ValidationError({"action": "Enter the action limit."})
+    line = LimitLine(limits=locked, **data)
+    if problems := line_problems(line, list(locked.lines.all())):
+        raise ValidationError(problems)
+    line.full_clean()
+    line.save()
+    locked.revision += 1
+    locked.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action="monitoring_limits.line_added",
+        obj=locked,
+        after={"line": line_content(line)},
+        reason=reason,
+    )
+    return line
+
+
+@transaction.atomic
+def remove_line(*, actor, line, expected_revision, reason):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    _lock_point(line.limits.point)
+    locked = _locked_draft(line.limits, expected_revision)
+    line = LimitLine.objects.get(pk=line.pk, limits=locked)
+    content = line_content(line)
+    line.delete()
+    locked.revision += 1
+    locked.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action="monitoring_limits.line_removed",
+        obj=locked,
+        before={"line": content},
+        reason=reason,
+    )
+    return locked
+
+
+def drafters(limits):
+    return _actors(limits, DRAFT_ACTIONS) | {limits.drafted_by_id}
+
+
+def version_problems(limits):
+    """Why a draft could not be approved as it stands, as a list; empty when it can."""
+    lines = list(limits.lines.all())
+    if not lines:
+        return ["Add at least one parameter."]
+    problems = []
+    for index, line in enumerate(lines):
+        for message in line_problems(line, lines[:index]).values():
+            problems.append(f"{line.code}: {message}")
+    return problems
+
+
+def approval_denial(actor, limits):
+    """Why ``actor`` cannot approve ``limits`` now, or "". Signing checks it again under lock."""
+    if limits.state != Limits.State.DRAFT:
+        return f"{limits.identifier} is already approved."
+    if limits.point.retired_at:
+        return f"{limits.point.code} is retired: its draft is not approved."
+    if actor.pk in drafters(limits):
+        return INDEPENDENT_APPROVAL
+    if problems := version_problems(limits):
+        return "Not ready to approve. " + " ".join(problems)
+    return ""
+
+
+def point_content(point):
+    return {"code": point.code, "name": point.name, "area": point.area, "kind": point.kind}
+
+
+def line_content(line):
+    return {
+        "code": line.code,
+        "name": line.name,
+        "unit": line.unit,
+        "result_type": line.result_type,
+        "direction": line.direction,
+        "alert": plain(line.alert),
+        "action": plain(line.action),
+        "occupancy": line.occupancy,
+    }
+
+
+def frozen_limits(limits):
+    from catalog.services import digest
+
+    content = {
+        "schema": "oq.monitoring-limits/1",
+        "point": point_content(limits.point),
+        "version": limits.version,
+        "classification": limits.classification,
+        "rationale": limits.rationale,
+        "lines": [line_content(line) for line in limits.lines.order_by("code", "occupancy")],
+    }
+    return content, digest(content)
+
+
+@sensitive_variables("pin")
+def approve_limits(*, actor, pin, limits, expected_revision, reason):
+    """Approve a draft with a signature: samples taken from the signing moment are judged by
+    it, and the version in force before stops applying."""
+    point = limits.point
+
+    def lock():
+        _lock_point(point)
+
+    def apply(locked):
+        if locked.state != Limits.State.DRAFT:
+            raise ValidationError(f"{locked.identifier} is already approved.")
+        if Point.objects.get(pk=locked.point_id).retired_at:
+            raise ValidationError(f"{locked.point.code} is retired: its draft is not approved.")
+        if actor.pk in drafters(locked):
+            raise PermissionDenied(INDEPENDENT_APPROVAL)
+        if problems := version_problems(locked):
+            raise ValidationError(problems)
+        moment = locked._signing_timestamp
+        later = Sample.objects.filter(
+            point_id=locked.point_id, limits__superseded_at__isnull=True, taken_at__gt=moment
+        ).first()
+        if later is not None:
+            # Logged a few minutes ahead of the clock: it is judged by the version in force when
+            # it was taken, so this one starts after it.
+            raise ValidationError(
+                f"{later.identifier} is logged as taken at {later.taken_at:%Y-%m-%d %H:%M %Z}, "
+                "after now: approve these limits after that time."
+            )
+        for previous in Limits.objects.select_for_update().filter(
+            point_id=locked.point_id, state=Limits.State.APPROVED, superseded_at__isnull=True
+        ):
+            before = snapshot(previous)
+            previous.superseded_at = moment
+            previous.save(update_fields=["superseded_at"])
+            record_event(
+                actor=actor,
+                action="monitoring_limits.superseded",
+                obj=previous,
+                before=before,
+                after=snapshot(previous),
+                reason=f"Superseded by version {locked.version}: {reason}",
+            )
+        locked.content, locked.content_hash = frozen_limits(locked)
+        locked.state = Limits.State.APPROVED
+        locked.approved_at = moment
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=limits,
+        expected_revision=expected_revision,
+        meaning="approved",
+        reason=reason,
+        permission=QUALITY,
+        apply=apply,
+        prepare=lock,
+    )
+
+
+# Samples and readings -------------------------------------------------------------------------
+
+
+def samplers():
+    """Active accounts holding the analyst role: the people a sample can be taken by."""
+    return (
+        get_user_model()
+        .objects.filter(is_active=True, groups__name=ANALYST)
+        .distinct()
+        .order_by("username")
+    )
+
+
+def sampled_points():
+    """Points that take new samples: not retired, with an approved version in force now."""
+    # The database's clock, so that the form's queryset and the lookup's are the same query.
+    # One filter() call, so that one version meets every condition.
+    now = Now()
+    return Point.objects.filter(
+        Q(versions__superseded_at__isnull=True) | Q(versions__superseded_at__gt=now),
+        retired_at__isnull=True,
+        versions__state=Limits.State.APPROVED,
+        versions__approved_at__lte=now,
+    ).distinct()
+
+
+def applicable_lines(limits, occupancy):
+    """The lines of ``limits`` that judge a sample taken in ``occupancy``."""
+    return limits.lines.filter(occupancy__in=["any", occupancy]).order_by("code", "occupancy")
+
+
+@transaction.atomic
+def log_sample(*, actor, point, taken_at, taken_by, occupancy, note=""):
+    """Log a sample taken at ``point``. It is judged by the version in force when it was
+    taken."""
+    require_role(actor, ANALYST)
+    lock_account(actor)
+    point = _lock_point(point)
+    if point.retired_at:
+        raise ValidationError({"point": f"{point.code} is retired: it takes no new sample."})
+    if taken_at is None:
+        raise ValidationError({"taken_at": "State when the sample was taken."})
+    if taken_at > timezone.now() + CLOCK_SKEW:
+        raise ValidationError({"taken_at": "A sample is logged once it has been taken."})
+    if not samplers().filter(pk=getattr(taken_by, "pk", None)).exists():
+        raise ValidationError({"taken_by": "Choose an active analyst."})
+    if occupancy not in Occupancy.values:
+        raise ValidationError({"occupancy": "Choose when the sample was taken."})
+    limits = in_force(point, taken_at)
+    if limits is None:
+        raise ValidationError(
+            {"taken_at": f"No approved limits of {point.code} were in force at that time."}
+        )
+    if not applicable_lines(limits, occupancy).exists():
+        raise ValidationError(
+            {
+                "occupancy": f"No parameter of {limits.identifier} applies to a sample "
+                f"{Occupancy(occupancy).label.lower()}."
+            }
+        )
+    sample = Sample(
+        point=point,
+        limits=limits,
+        taken_at=taken_at,
+        taken_by=taken_by,
+        occupancy=occupancy,
+        note=_strip(note) or "",
+        logged_by=actor,
+    )
+    sample.full_clean()
+    sample.save()
+    record_event(
+        actor=actor,
+        action="monitoring_sample.logged",
+        obj=sample,
+        after=snapshot(sample),
+        reason="",
+    )
+    return sample
+
+
+def current_readings(sample):
+    """The sample's readings that no correction replaced."""
+    return (
+        Reading.objects.filter(sample=sample, replaced_by__isnull=True)
+        .select_related("line", "recorded_by")
+        .order_by("line__code", "line__occupancy", "id")
+    )
+
+
+def _locked_sample(sample, expected_revision):
+    locked = Sample.objects.select_for_update().select_related("point", "limits").get(pk=sample.pk)
+    if locked.state == Sample.State.REVIEWED:
+        raise ValidationError(f"{locked.identifier} is reviewed: it no longer changes.")
+    _check_revision(locked, expected_revision)
+    return locked
+
+
+def _value(line, qualifier, value):
+    if value is None or value == "":
+        raise ValidationError({f"value_{line.pk}": "Enter the value."})
+    try:
+        value = Decimal(str(value))
+    except ArithmeticError:
+        raise ValidationError({f"value_{line.pk}": "Enter a number."}) from None
+    if not value.is_finite():
+        raise ValidationError({f"value_{line.pk}": "Enter a number."})
+    if qualifier not in Reading.Qualifier.values:
+        raise ValidationError({f"qualifier_{line.pk}": "Choose how the value is reported."})
+    if line.result_type == LimitLine.ResultType.COUNT:
+        if value < 0 or not _whole(value):
+            raise ValidationError({f"value_{line.pk}": "A count is a whole number, 0 or more."})
+        if qualifier == Reading.Qualifier.LESS and value == 0:
+            raise ValidationError({f"value_{line.pk}": "A count is never less than 0."})
+    return value
+
+
+def reading_content(reading):
+    line = reading.line
+    return {
+        "id": reading.pk,
+        "parameter": line.code,
+        "occupancy": line.occupancy,
+        "unit": line.unit,
+        "qualifier": reading.qualifier,
+        "value": plain(reading.value),
+        "level": reading.level,
+        "direction": line.direction,
+        "alert": plain(line.alert),
+        "action": plain(line.action),
+        "recorded_by": reading.recorded_by.get_username(),
+        "recorded_at": reading.recorded_at.isoformat() if reading.recorded_at else None,
+        "replaces": reading.replaces_id,
+        "reason": reading.reason,
+    }
+
+
+@transaction.atomic
+def record_readings(*, actor, sample, expected_revision, values=None, no_reading=""):
+    """Record the readings of a sample: ``values`` maps a line of its version to (qualifier,
+    value). Readings of parameters not yet read can be added until the sample is reviewed. Or,
+    before any reading, record why there is none."""
+    require_role(actor, ANALYST)
+    lock_account(actor)
+    locked = _locked_sample(sample, expected_revision)
+    values = {pk: pair for pk, pair in (values or {}).items() if pair[1] is not None}
+    no_reading = (no_reading or "").strip()
+    if locked.no_reading:
+        raise ValidationError(f"{locked.identifier} has no reading: {locked.no_reading}")
+    if no_reading:
+        if values:
+            raise ValidationError("Record either the readings or why there is none, not both.")
+        if locked.state != Sample.State.AWAITING_READINGS:
+            raise ValidationError(f"{locked.identifier} has readings: correct them instead.")
+    elif not values:
+        raise ValidationError("Enter at least one reading, or why there is none.")
+    lines = {line.pk: line for line in applicable_lines(locked.limits, locked.occupancy)}
+    read = set(Reading.objects.filter(sample=locked).values_list("line_id", flat=True))
+    readings = []
+    for pk, (qualifier, value) in sorted(values.items()):
+        line = lines.get(pk)
+        if line is None:
+            raise ValidationError(f"Parameter {pk} does not apply to {locked.identifier}.")
+        if pk in read:
+            raise ValidationError(f"{line.name} is already recorded: correct it instead.")
+        value = _value(line, qualifier or "", value)
+        readings.append(
+            Reading(
+                sample=locked,
+                line=line,
+                qualifier=qualifier or "",
+                value=value,
+                level=level_of(line, qualifier or "", value),
+                recorded_by=actor,
+            )
+        )
+    for reading in readings:
+        reading.full_clean()
+        reading.save()
+    if locked.state == Sample.State.AWAITING_READINGS:
+        locked.state = Sample.State.AWAITING_REVIEW
+        locked.readings_by = actor
+        locked.readings_at = timezone.now()
+        locked.no_reading = no_reading
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="monitoring_sample.no_reading"
+        if no_reading
+        else "monitoring_sample.readings_recorded",
+        obj=locked,
+        after={
+            "state": locked.state,
+            "no_reading": locked.no_reading,
+            "values_recorded": [reading_content(r) for r in readings],
+        },
+        reason=no_reading,
+    )
+    return locked
+
+
+@transaction.atomic
+def correct_reading(*, actor, reading, expected_revision, qualifier, value, reason):
+    """Correct a reading before the sample is reviewed: a new reading replaces it, with the
+    reason, and the original stays. A reading under investigation is not corrected."""
+    require_role(actor, ANALYST)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_sample(reading.sample, expected_revision)
+    original = Reading.objects.select_related("line", "recorded_by").get(
+        pk=reading.pk, sample=locked
+    )
+    if Reading.objects.filter(replaces=original).exists():
+        raise ValidationError("This reading was corrected already: correct the latest one.")
+    if Covered.objects.filter(reading=original).exists():
+        raise ValidationError(
+            "An investigation covers this reading: record what was found in the investigation."
+        )
+    line = original.line
+    qualifier = qualifier or ""
+    value = _value(line, qualifier, value)
+    if qualifier == original.qualifier and value == original.value:
+        raise ValidationError("Nothing was changed.")
+    correction = Reading(
+        sample=locked,
+        line=line,
+        qualifier=qualifier,
+        value=value,
+        level=level_of(line, qualifier, value),
+        replaces=original,
+        reason=reason.strip(),
+        recorded_by=actor,
+    )
+    correction.full_clean()
+    correction.save()
+    locked.revision += 1
+    locked.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action="monitoring_reading.corrected",
+        obj=locked,
+        before={"reading": reading_content(original)},
+        after={"reading": reading_content(correction)},
+        reason=reason,
+    )
+    return correction
+
+
+def data_authors(samples):
+    """Who produced the data of ``samples``: whoever took or logged them, recorded their
+    readings or corrected one. They do not review them or conclude an investigation of them."""
+    ids = set()
+    for sample in samples:
+        ids.update({sample.taken_by_id, sample.logged_by_id, sample.readings_by_id})
+    ids.update(
+        Reading.objects.filter(sample__in=[s.pk for s in samples]).values_list(
+            "recorded_by_id", flat=True
+        )
+    )
+    ids.discard(None)
+    return ids
+
+
+def review_denial(actor, sample):
+    if sample.state == Sample.State.REVIEWED:
+        return f"{sample.identifier} is already reviewed."
+    if sample.state != Sample.State.AWAITING_REVIEW:
+        return f"{sample.identifier} has no readings yet."
+    if actor.pk in data_authors([sample]):
+        return INDEPENDENT_REVIEW
+    return ""
+
+
+def frozen_sample(sample):
+    from catalog.services import digest
+
+    readings = Reading.objects.filter(sample=sample).select_related("line", "recorded_by")
+    current = set(current_readings(sample).values_list("pk", flat=True))
+    content = {
+        "schema": "oq.monitoring-sample/1",
+        "identifier": sample.identifier,
+        "point": point_content(sample.point),
+        "limits": {"version": sample.limits.version, "content_hash": sample.limits.content_hash},
+        "taken_at": sample.taken_at.isoformat(),
+        "taken_by": sample.taken_by.get_username(),
+        "occupancy": sample.occupancy,
+        "note": sample.note,
+        "no_reading": sample.no_reading,
+        "not_read": [
+            {"parameter": line.code, "occupancy": line.occupancy}
+            for line in applicable_lines(sample.limits, sample.occupancy).exclude(
+                pk__in=readings.values("line_id")
+            )
+        ],
+        "readings": [
+            {**reading_content(reading), "current": reading.pk in current}
+            for reading in readings.order_by("id")
+        ],
+    }
+    return content, digest(content)
+
+
+@sensitive_variables("pin")
+def review_sample(*, actor, pin, sample, expected_revision, reason):
+    """Review a sample with a signature that freezes its readings and their excursions."""
+
+    def apply(locked):
+        if locked.state != Sample.State.AWAITING_REVIEW:
+            raise ValidationError(review_denial(actor, locked) or "Not awaiting review.")
+        if actor.pk in data_authors([locked]):
+            raise PermissionDenied(INDEPENDENT_REVIEW)
+        locked.content, locked.content_hash = frozen_sample(locked)
+        locked.state = Sample.State.REVIEWED
+        locked.reviewed_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=sample,
+        expected_revision=expected_revision,
+        meaning="reviewed",
+        reason=reason,
+        permission=REVIEWER,
+        apply=apply,
+    )
+
+
+# Excursions and investigations ----------------------------------------------------------------
+
+
+def excursions():
+    """Every excursion: a current reading beyond an alert level or an action limit."""
+    return (
+        Reading.objects.filter(replaced_by__isnull=True)
+        .exclude(level=Level.WITHIN)
+        .select_related("sample__point", "line")
+    )
+
+
+def open_excursions():
+    """Excursions no investigation covers yet."""
+    return excursions().filter(covered__isnull=True)
+
+
+def _lock_samples(readings):
+    ids = sorted({reading.sample_id for reading in readings})
+    return list(Sample.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk"))
+
+
+def _covered_rows(ids, investigation, actor):
+    wanted = sorted(set(ids))
+    if not wanted:
+        raise ValidationError({"excursions": "Choose at least one excursion."})
+    readings = list(Reading.objects.filter(pk__in=wanted))
+    _lock_samples(readings)
+    found = {r.pk: r for r in open_excursions().filter(pk__in=wanted)}
+    missing = [pk for pk in wanted if pk not in found]
+    if missing:
+        raise ValidationError(
+            {"excursions": "No longer open excursions: reload the page and choose again."}
+        )
+    return [
+        Covered(investigation=investigation, reading=found[pk], added_by=actor) for pk in wanted
+    ]
+
+
+def excursion_content(reading):
+    sample = reading.sample
+    return {
+        "reading": reading.pk,
+        "sample": sample.identifier,
+        "point": sample.point.code,
+        "taken_at": sample.taken_at.isoformat(),
+        "parameter": reading.line.code,
+        "unit": reading.line.unit,
+        "qualifier": reading.qualifier,
+        "value": plain(reading.value),
+        "level": reading.level,
+        "direction": reading.line.direction,
+        "alert": plain(reading.line.alert),
+        "action": plain(reading.line.action),
+        "limits": sample.limits.version,
+    }
+
+
+@transaction.atomic
+def open_investigation(*, actor, readings, reason):
+    """Open an investigation of ``readings`` (ids), each an excursion no investigation covers.
+    Excursions of several points that share a cause can be investigated together."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    if len(set(readings)) > MAX_EXCURSIONS:
+        raise ValidationError(
+            {"excursions": f"An investigation covers at most {MAX_EXCURSIONS} excursions."}
+        )
+    investigation = Investigation(opened_by=actor)
+    rows = _covered_rows(readings, investigation, actor)
+    investigation.full_clean()
+    investigation.save()
+    Covered.objects.bulk_create(rows)
+    record_event(
+        actor=actor,
+        action="excursion_investigation.opened",
+        obj=investigation,
+        after={"excursions": [excursion_content(row.reading) for row in rows]},
+        reason=reason,
+    )
+    return investigation
+
+
+def _locked_open(investigation, expected_revision):
+    locked = Investigation.objects.select_for_update().get(pk=investigation.pk)
+    if locked.state != Investigation.State.OPEN:
+        raise ValidationError(f"{locked.identifier} is concluded: it no longer changes.")
+    _check_revision(locked, expected_revision)
+    return locked
+
+
+@transaction.atomic
+def add_excursions(*, actor, investigation, readings, expected_revision, reason):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    rows = _covered_rows(readings, investigation, actor)
+    locked = _locked_open(investigation, expected_revision)
+    if locked.covered.count() + len(rows) > MAX_EXCURSIONS:
+        raise ValidationError(
+            {"excursions": f"An investigation covers at most {MAX_EXCURSIONS} excursions."}
+        )
+    for row in rows:
+        row.investigation = locked
+    Covered.objects.bulk_create(rows)
+    locked.revision += 1
+    locked.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action="excursion_investigation.excursions_added",
+        obj=locked,
+        after={"excursions": [excursion_content(row.reading) for row in rows]},
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def record_findings(*, actor, investigation, expected_revision, reason, **values):
+    """Record or change what an open investigation found and did. Whoever does cannot conclude
+    it."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_open(investigation, expected_revision)
+    unknown = set(values) - set(FINDING_FIELDS)
+    if unknown:
+        raise ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
+    data = {name: _strip(values.get(name)) for name in FINDING_FIELDS}
+    for name in FINDING_FIELDS:
+        if data[name] is None and name != "impact_assessment":
+            data[name] = ""
+    assessment = data["impact_assessment"]
+    if assessment is not None and assessment.state == "withdrawn":
+        raise ValidationError({"impact_assessment": f"{assessment.label} was withdrawn."})
+    if all(getattr(locked, name) == value for name, value in data.items()):
+        raise ValidationError("Nothing was changed.")
+    before = snapshot(locked)
+    for name, value in data.items():
+        setattr(locked, name, value)
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action=FINDINGS_ACTION,
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def covered_samples(investigation):
+    return list(
+        Sample.objects.filter(readings__covered__investigation=investigation)
+        .select_related("point")
+        .distinct()
+        .order_by("pk")
+    )
+
+
+def conclusion_authors(investigation):
+    """Who recorded the investigation's findings, or data of a sample it covers: they do not
+    conclude it. Opening it or adding excursions is not authorship."""
+    return _actors(investigation, (FINDINGS_ACTION,)) | data_authors(covered_samples(investigation))
+
+
+def assessment_refusal(assessment):
+    if assessment is None:
+        return None
+    if assessment.state == "withdrawn":
+        return f"{assessment.label} was withdrawn: name another impact assessment or none."
+    if assessment.state != "concluded":
+        return f"{assessment.label} is still open: conclude it before this investigation."
+    return None
+
+
+def conclusion_problems(investigation, outcome=None):
+    """What keeps an open investigation from being concluded, in the words of the page."""
+    problems = []
+    for name, text in (
+        ("laboratory_check", "Record the laboratory and sampling check."),
+        ("cause", "Record the cause found, or that none was found."),
+        ("effect", "Record which products and lots are affected, or that none is."),
+    ):
+        if not getattr(investigation, name).strip():
+            problems.append(text)
+    if outcome == OUTCOME.CONFIRMED and not investigation.actions.strip():
+        problems.append("Record the actions taken on a confirmed excursion.")
+    unreviewed = [s.identifier for s in covered_samples(investigation) if s.state != "reviewed"]
+    if unreviewed:
+        problems.append(f"Review the samples first: {', '.join(unreviewed)}.")
+    if refusal := assessment_refusal(investigation.impact_assessment):
+        problems.append(refusal)
+    return problems
+
+
+def conclusion_denial(actor, investigation):
+    if investigation.state != Investigation.State.OPEN:
+        return f"{investigation.identifier} is already concluded."
+    if actor.pk in conclusion_authors(investigation):
+        return INDEPENDENT_CONCLUSION
+    if problems := conclusion_problems(investigation):
+        return "Not ready to conclude. " + " ".join(problems)
+    return ""
+
+
+def frozen_investigation(investigation):
+    from catalog.services import digest
+
+    assessment = investigation.impact_assessment
+    covered = (
+        Reading.objects.filter(covered__investigation=investigation)
+        .select_related("sample__point", "sample__limits", "line")
+        .order_by("sample__taken_at", "pk")
+    )
+    content = {
+        "schema": "oq.excursion-investigation/1",
+        "identifier": investigation.identifier,
+        "excursions": [excursion_content(reading) for reading in covered],
+        "laboratory_check": investigation.laboratory_check,
+        "identification": investigation.identification,
+        "cause": investigation.cause,
+        "effect": investigation.effect,
+        "actions": investigation.actions,
+        "quality_reference": investigation.quality_reference,
+        "impact_assessment": {"id": assessment.pk, "label": assessment.label}
+        if assessment
+        else None,
+        "outcome": investigation.outcome,
+        "conclusion": investigation.conclusion,
+    }
+    return content, digest(content)
+
+
+@sensitive_variables("pin")
+def conclude_investigation(
+    *, actor, pin, investigation, expected_revision, reason, outcome, conclusion
+):
+    """Conclude an investigation with a signature that freezes it: excursion confirmed, or not
+    confirmed (a sampling or laboratory error)."""
+    from impact.models import Assessment
+
+    def lock():
+        # The impact assessment named is read under lock, so a withdrawal signed meanwhile
+        # waits for the conclusion or the conclusion for it.
+        named = Investigation.objects.filter(pk=investigation.pk).values_list(
+            "impact_assessment", flat=True
+        )
+        list(Assessment.objects.select_for_update(no_key=True).filter(pk__in=named))
+
+    def apply(locked):
+        if locked.state != Investigation.State.OPEN:
+            raise ValidationError(f"{locked.identifier} is already concluded.")
+        if actor.pk in conclusion_authors(locked):
+            raise PermissionDenied(INDEPENDENT_CONCLUSION)
+        if outcome not in OUTCOME.values:
+            raise ValidationError({"outcome": "Choose the outcome."})
+        if not (conclusion or "").strip():
+            raise ValidationError({"conclusion": "State the conclusion."})
+        if problems := conclusion_problems(locked, outcome):
+            raise ValidationError(problems)
+        locked.outcome = outcome
+        locked.conclusion = conclusion.strip()
+        locked.content, locked.content_hash = frozen_investigation(locked)
+        locked.state = Investigation.State.CONCLUDED
+        locked.concluded_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=investigation,
+        expected_revision=expected_revision,
+        meaning="concluded",
+        reason=reason,
+        permission=QUALITY,
+        apply=apply,
+        prepare=lock,
+    )
+
+
+def assessment_choices():
+    from impact.models import Assessment
+
+    return Assessment.objects.exclude(state="withdrawn")

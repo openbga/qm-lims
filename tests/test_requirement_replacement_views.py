@@ -111,7 +111,7 @@ def test_quality_reviews_and_signs_the_replacement(client, world):  # noqa: F811
     assert "Specification synthetic-rt-spec v1 replaced by synthetic-rt-spec v2." in body
     assert "superseded (had reported 99.60)" in body and "carried over" in body
     assert "Requirements replaced during testing" not in body  # the earlier one was assigned
-    assert "lot.requirements_replaced" in body  # in the history
+    assert 'data-audit-action="lot.requirements_replaced"' in body  # in the history
     signature = ElectronicSignature.objects.get(object_type="quality.lot")
     assert signature.meaning == "requirements_replaced" and signature.signer == approver
     assert f"bound to lot revision {signature.revision}" in body
@@ -174,6 +174,9 @@ def test_the_replacement_page_is_for_quality_who_authored_nothing(
     # The world's analyst also holds the quality role, and received and tested this lot.
     author = people["analyst"]
     client.force_login(author)
+    # The lot record does not offer what would be refused: it says why in the header.
+    listed = text(client.get(lot_url))
+    assert replace_url not in listed and 'data-refused="replace">' in listed
     response = client.get(replace_url)
     assert response.status_code == 403
     page = text(response)

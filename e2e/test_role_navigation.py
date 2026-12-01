@@ -28,15 +28,20 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
     expected = ["Signature PIN", "Account access"]
     if roles:
         expected = [
+            "Dashboard",
             "Lots",
             "Sampling",
             "Testing",
+            "Planning",
             "Stability",
+            "Trends",
+            "Monitoring",
             "Laboratory",
             "Specifications",
             "Suppliers",
             "Rule sets",
             "Certificates",
+            "Impact assessments",
             "Validation",
             *(["Audit trail"] if set(roles) & {"admin", "quality", "auditor"} else []),
             *expected,

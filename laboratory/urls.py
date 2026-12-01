@@ -16,6 +16,16 @@ urlpatterns = [
     ),
     path("equipment/<int:pk>/return-to-service/", views.equipment_return, name="equipment_return"),
     path(
+        "equipment/<int:pk>/connection/new/",
+        views.equipment_connection_new,
+        name="equipment_connection_new",
+    ),
+    path(
+        "equipment/<int:pk>/connection/end/",
+        views.equipment_connection_end,
+        name="equipment_connection_end",
+    ),
+    path(
         "equipment/<int:equipment_pk>/qualifications/new/",
         views.qualification_new,
         name="equipment_qualification_new",
@@ -32,6 +42,14 @@ urlpatterns = [
     ),
     path(
         "qualifications/<int:pk>/revoke/", views.qualification_revoke, name="qualification_revoke"
+    ),
+    path("training/", views.training_list, name="training_list"),
+    path("training/new/", views.training_new, name="training_new"),
+    path("training/<int:pk>/", views.training_detail, name="training_detail"),
+    path(
+        "training/<int:pk>/acknowledge/",
+        views.training_acknowledge,
+        name="training_acknowledge",
     ),
     path("reagents/", views.reagent_list, name="reagent_list"),
     path("reagents/new/", views.reagent_new, name="reagent_new"),

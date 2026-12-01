@@ -9,7 +9,9 @@ from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_http_methods
 
+from core import device_formats
 from core.services import require_role
 from quality.models import Sample
 
@@ -20,16 +22,20 @@ from .eligibility import (
     equipment_filter,
     equipment_queryset,
     equipment_status,
+    reagent_eligibility,
     reagent_status,
 )
 from .forms import (
     CalibrationForm,
+    DeviceConnectionForm,
+    EndConnectionForm,
     EquipmentForm,
     ImpactSigningForm,
     QualificationForm,
     ReagentForm,
     ReasonForm,
     SigningForm,
+    TrainingForm,
     UseForm,
 )
 from .models import (
@@ -39,12 +45,14 @@ from .models import (
     Qualification,
     ReagentLot,
     ResourceUse,
+    TrainingRecord,
 )
-from .services import UseBlocked
+from .services import ANY_SCIENTIFIC, UseBlocked
 from .ui import (
     access,
     action,
     cell,
+    critical,
     day,
     external_link,
     form_page,
@@ -54,7 +62,9 @@ from .ui import (
     list_page,
     make_filter,
     paginate,
+    person,
     record_page,
+    refused,
     roles_of,
     run_form,
     section,
@@ -147,6 +157,12 @@ def overview(request):
             reverse("laboratory:qualification_list") + "?status=recorded",
         ),
         (
+            "Training awaiting acknowledgement",
+            TrainingRecord.objects.filter(state="recorded").count(),
+            "info",
+            reverse("laboratory:training_list") + "?status=recorded",
+        ),
+        (
             "Qualifications expiring within 30 days",
             Qualification.objects.filter(
                 state="approved",
@@ -237,8 +253,11 @@ def equipment_list(request):
         label, tone, _ = equipment_status(item)
         rows.append(
             [
-                cell(item.asset_id, reverse("laboratory:equipment_detail", args=[item.pk])),
-                item.description,
+                cell(
+                    item.asset_id,
+                    reverse("laboratory:equipment_detail", args=[item.pk]),
+                    sub=item.description,
+                ),
                 item.category,
                 item.location,
                 day(item.last_due),
@@ -252,7 +271,6 @@ def equipment_list(request):
         noun="equipment",
         columns=[
             ("Asset", "asset", False),
-            ("Description", None, False),
             ("Category", "category", False),
             ("Location", None, False),
             ("Calibration due", "due", False),
@@ -307,10 +325,12 @@ def _equipment_crumbs(item, current):
 def equipment_detail(request, pk):
     access(request.user)
     item = get_object_or_404(equipment_queryset().select_related("status_changed_by"), pk=pk)
-    label, tone, _ = equipment_status(item)
+    label, tone, fitness = equipment_status(item)
     user = request.user
     calibrations = list(item.calibrations.select_related("recorded_by"))
     qualifications = list(item.qualifications.select_related("recorded_by"))
+    connections = list(item.connections.select_related("recorded_by", "ended_by"))
+    connection = next((c for c in connections if c.ended_at is None), None)
     uses = list(item.uses.select_related("used_by")[:25])
     today = timezone.localdate()
     out_of_service = item.state != Equipment.State.IN_SERVICE
@@ -331,7 +351,7 @@ def equipment_detail(request, pk):
                 external_link(c.certificate_url, c.certificate_ref or c.certificate_url)
                 if c.certificate_url
                 else c.certificate_ref,
-                str(c.recorded_by),
+                person(c.recorded_by),
                 cell("Accept", reverse("laboratory:calibration_accept", args=[c.pk]))
                 if offer
                 else "",
@@ -378,6 +398,36 @@ def equipment_detail(request, pk):
             else "Qualification is not required for this equipment.",
         ),
     ]
+    sections.append(
+        section(
+            "Data connections",
+            [
+                ("Output format", False),
+                ("Serial settings", False),
+                ("Serial number", False),
+                ("Verification record", False),
+                ("Recorded", False),
+                ("Ended", False),
+            ],
+            [
+                [
+                    c.format.label,
+                    c.settings_text,
+                    c.serial_number or "Not reported by this format",
+                    c.verification_ref,
+                    f"{when(c.recorded_at)} · {person(c.recorded_by)}",
+                    f"{when(c.ended_at)} · {person(c.ended_by)}"
+                    if c.ended_at
+                    else status("Current", "success"),
+                ]
+                for c in connections
+            ],
+            "No data connection. Values read from this instrument are typed.",
+            note="Results can take readings from this instrument through its current data "
+            "connection, in Chrome or Edge on the analyst's computer. Each reading keeps what "
+            "the device sent.",
+        )
+    )
     if out_of_service:
         impacted = list(affected_uses(item).select_related("used_by")[:IMPACT_SHOWN])
         impacted_work = work_labels([(u.context_type, u.context_id) for u in impacted])
@@ -408,7 +458,7 @@ def equipment_detail(request, pk):
                     work_cell(u, recent_work),
                     u.activity,
                     u.test_code,
-                    str(u.used_by),
+                    person(u.used_by),
                 ]
                 for u in uses
             ],
@@ -426,12 +476,43 @@ def equipment_detail(request, pk):
         if can(user, "analyst", "reviewer", "quality")
         else None,
         action(
-            "Take out of service", reverse("laboratory:equipment_out_of_service", args=[item.pk])
+            "Take out of service",
+            reverse("laboratory:equipment_out_of_service", args=[item.pk]),
+            danger=True,
+            more=True,
         )
         if not out_of_service and can(user, "analyst", "reviewer", "quality")
         else None,
-        action("Return to service", reverse("laboratory:equipment_return", args=[item.pk]))
+        (
+            # The person who removed it from service cannot return it (equipment_return).
+            refused(RETURN_BY_REMOVER)
+            if item.status_changed_by_id == user.pk
+            else action("Return to service", reverse("laboratory:equipment_return", args=[item.pk]))
+        )
         if out_of_service and can(user, "quality")
+        else None,
+        action(
+            "Set data connection",
+            reverse("laboratory:equipment_connection_new", args=[item.pk]),
+            more=True,
+        )
+        if can(user, "quality")
+        else None,
+        action(
+            "End data connection",
+            reverse("laboratory:equipment_connection_end", args=[item.pk]),
+            danger=True,
+            more=True,
+        )
+        if connection is not None and can(user, "quality")
+        else None,
+        # The impact of a failure on work already done is assessed in its own record.
+        action(
+            "Assess impact",
+            reverse("impact:new") + f"?equipment={item.pk}",
+            more=True,
+        )
+        if can(user, "quality")
         else None,
     ]
     return record_page(
@@ -441,12 +522,23 @@ def equipment_detail(request, pk):
         crumbs=crumbs(("Equipment", reverse("laboratory:equipment_list")), (item.asset_id, None)),
         state=status(label, tone),
         facts=[
+            # The due date of the latest counted calibration, in the fitness pill's tone.
+            (
+                "Calibration due",
+                critical(label, tone, day(item.last_due))
+                if fitness in ("overdue", "due_soon")
+                else day(item.last_due),
+            ),
             ("Category", item.category),
             ("Location", item.location),
             ("Qualification required", "Yes" if item.requires_qualification else "No"),
+            (
+                "Data connection",
+                f"{connection.format.label} · {connection.settings_text}" if connection else "None",
+            ),
             ("Service state", status(item.get_state_display(), _tone(not out_of_service))),
             ("Last status change", when(item.status_changed_at)),
-            ("Changed by", str(item.status_changed_by or "")),
+            ("Changed by", person(item.status_changed_by)),
             ("Revision", item.revision),
         ],
         actions=actions,
@@ -470,6 +562,10 @@ def qualification_status(q, today):
             return f"Approved, starts {q.valid_from.isoformat()}", "info", "scheduled"
         if q.valid_until < today:
             return "Expired", "danger", "expired"
+        # Still effective (key "approved", as the filter "Approved and effective" finds it), and
+        # found by "Expiring within 30 days": the label reagents and suppliers use.
+        if (q.valid_until - today).days <= DUE_SOON_DAYS:
+            return "Expiring soon", "warning", "approved"
         return "Approved", "success", "approved"
     tone = {"recorded": "progress", "revoked": "danger"}[q.state]
     return q.get_state_display(), tone, q.state
@@ -503,13 +599,118 @@ def equipment_out_of_service(request, pk):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def equipment_connection_new(request, pk):
+    """Record how readings are taken from the instrument; replaces its current connection."""
+    require_role(request.user, "quality")
+    item = get_object_or_404(Equipment, pk=pk)
+    current = item.connections.filter(ended_at__isnull=True).first()
+    initial = {"replacing": current.pk if current else None}
+    if current:
+        initial.update(
+            {
+                field: getattr(current, field)
+                for field in DeviceConnectionForm.Meta.fields
+                if field != "verification_ref"
+            }
+        )
+    else:
+        fmt = next(iter(device_formats.FORMATS.values()))
+        initial.update(
+            device_format=fmt.code,
+            baud_rate=fmt.baud_rate,
+            data_bits=fmt.data_bits,
+            parity=fmt.parity,
+            stop_bits=fmt.stop_bits,
+            flow_control=fmt.flow_control,
+        )
+    form = DeviceConnectionForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        values = {k: v for k, v in form.cleaned_data.items() if k not in ("reason", "replacing")}
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.set_connection(
+                actor=request.user,
+                equipment=item,
+                reason=form.cleaned_data["reason"],
+                replacing=form.cleaned_data["replacing"],
+                **values,
+            ),
+        )
+        if done:
+            messages.success(request, "Data connection set.")
+            return redirect("laboratory:equipment_detail", pk=item.pk)
+    return form_page(
+        request,
+        form,
+        title=f"Set the data connection of {item.asset_id}",
+        crumbs=_equipment_crumbs(item, "Set data connection"),
+        submit="Set data connection",
+        cancel_url=reverse("laboratory:equipment_detail", args=[item.pk]),
+        intro=(
+            f"This replaces the current connection ({current.format.label}, recorded "
+            f"{when(current.recorded_at)}), which stays in the record with the readings taken "
+            "through it. "
+            if current
+            else ""
+        )
+        + "Readings are taken in Chrome or Edge on the analyst's computer, through the serial "
+        "port (USB or RS-232) the instrument is on. Check that readings arrive unchanged before "
+        "results rely on them, and name where that check is recorded.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def equipment_connection_end(request, pk):
+    """End the current data connection: values from the instrument are then typed."""
+    require_role(request.user, "quality")
+    item = get_object_or_404(Equipment, pk=pk)
+    current = item.connections.filter(ended_at__isnull=True).first()
+    back = reverse("laboratory:equipment_detail", args=[item.pk])
+    if current is None:
+        messages.warning(request, "This equipment has no data connection.")
+        return redirect(back)
+    form = EndConnectionForm(request.POST or None, initial={"connection": current.pk})
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.end_connection(
+                actor=request.user,
+                equipment=item,
+                reason=form.cleaned_data["reason"],
+                connection_id=form.cleaned_data["connection"],
+            ),
+        )
+        if done:
+            messages.success(request, "Data connection ended.")
+            return redirect(back)
+    return form_page(
+        request,
+        form,
+        title=f"End the data connection of {item.asset_id}",
+        crumbs=_equipment_crumbs(item, "End data connection"),
+        submit="End data connection",
+        cancel_url=back,
+        intro=f"{current.format.label}, {current.settings_text}, recorded "
+        f"{when(current.recorded_at)}. No further reading is taken or recorded through it; "
+        "readings taken already stay with their tests.",
+    )
+
+
+RETURN_BY_REMOVER = "The person who removed equipment from service cannot return it."
+
+
+@login_required
 def equipment_return(request, pk):
     require_role(request.user, "quality")
     item = get_object_or_404(equipment_queryset(), pk=pk)
     label, tone, _ = equipment_status(item)
     denial = ""
     if item.status_changed_by_id == request.user.pk:
-        denial = "The person who removed equipment from service cannot return it."
+        denial = RETURN_BY_REMOVER
     elif item.state != Equipment.State.OUT_OF_SERVICE:
         denial = "Equipment is already in service."
     uses, failures = scope = services.impact_scope(item)
@@ -599,7 +800,7 @@ def calibration_list(request):
             day(c.due_date),
             status(c.get_outcome_display(), "success" if c.outcome == "pass" else "danger"),
             status(c.get_state_display(), "success" if c.state == "accepted" else "progress"),
-            str(c.recorded_by),
+            person(c.recorded_by),
             cell("Accept", reverse("laboratory:calibration_accept", args=[c.pk]))
             if c.state == "recorded"
             and c.recorded_by_id != request.user.pk
@@ -690,7 +891,7 @@ def calibration_accept(request, pk):
             ("Outcome", status(cal.get_outcome_display(), _tone(cal.outcome == "pass"))),
             ("Reference standard", cal.standard_ref),
             ("Tolerance note", cal.tolerance_note),
-            ("Recorded by", str(cal.recorded_by)),
+            ("Recorded by", person(cal.recorded_by)),
         ],
         revision=cal.revision,
         cancel_url=reverse("laboratory:equipment_detail", args=[cal.equipment_id]),
@@ -720,12 +921,23 @@ QUALIFICATION_STATUS = [
 ]
 
 
+def qualified_for(q):
+    """What a qualification is for, in words: an instrument's is always for its use."""
+    return q.get_work_display() if q.user_id else "Intended use"
+
+
 @login_required
 def qualification_list(request):
     access(request.user)
     today, soon = _soon()
-    form, data = make_filter(request, QUALIFICATION_STATUS)
+    form, data = make_filter(
+        request,
+        QUALIFICATION_STATUS,
+        extra={"work": ("Qualified for", Qualification.Work.choices)},
+    )
     queryset = Qualification.objects.select_related("user", "equipment")
+    if data.get("work"):
+        queryset = queryset.filter(work=data["work"])
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(
@@ -767,7 +979,8 @@ def qualification_list(request):
                     reverse("laboratory:qualification_detail", args=[q.pk]),
                 ),
                 str(q.subject),
-                "Analyst" if q.user_id else "Equipment",
+                "Person" if q.user_id else "Equipment",
+                qualified_for(q),
                 day(q.valid_from),
                 day(q.valid_until),
                 status(label, tone),
@@ -776,13 +989,15 @@ def qualification_list(request):
     return list_page(
         request,
         title="Qualifications",
-        intro="Approved training and qualification evidence by activity or method. "
-        "Group membership alone never qualifies anyone.",
+        intro="Approved qualification evidence by activity or method, for performing the "
+        "work, reviewing its results, or the release decisions and certificates a rule set "
+        "reserves. Group membership alone never qualifies anyone.",
         noun="qualifications",
         columns=[
             ("Activity", "activity", False),
             ("Subject", None, False),
             ("Type", None, False),
+            ("Qualified for", None, False),
             ("Valid from", None, False),
             ("Valid until (inclusive)", "until", False),
             ("State", None, False),
@@ -803,7 +1018,13 @@ def qualification_list(request):
 def qualification_new(request, equipment_pk=None):
     require_role(request.user, "analyst", "reviewer", "quality")
     item = get_object_or_404(Equipment, pk=equipment_pk) if equipment_pk else None
-    form = QualificationForm(request.POST or None, equipment=item)
+    initial = {}
+    if item is None and request.method == "GET" and request.GET.get("training", "").isdigit():
+        # Opened from a training record: the person, the activity and that record.
+        source = TrainingRecord.objects.filter(pk=request.GET["training"]).first()
+        if source is not None and source.supports_qualification:
+            initial = {"user": source.trainee, "activity": source.activity, "training": [source]}
+    form = QualificationForm(request.POST or None, equipment=item, initial=initial)
     if request.method == "POST" and form.is_valid():
         values = dict(form.cleaned_data)
         done, _ = run_form(
@@ -838,12 +1059,19 @@ def qualification_detail(request, pk):
     today = timezone.localdate()
     state_label, state_tone, _ = qualification_status(q, today)
     user = request.user
-    eligible_actor = user.pk not in (q.recorded_by_id, q.user_id)
+    eligible_actor = user.pk not in (q.recorded_by_id, q.user_id) and not training_recorded_by(
+        q, user
+    )
     actions = [
         action("Approve", reverse("laboratory:qualification_approve", args=[q.pk]), True)
         if q.state == "recorded" and eligible_actor and can(user, "quality")
         else None,
-        action("Revoke", reverse("laboratory:qualification_revoke", args=[q.pk]))
+        action(
+            "Revoke",
+            reverse("laboratory:qualification_revoke", args=[q.pk]),
+            danger=True,
+            more=True,
+        )
         if q.state == "approved" and q.user_id != user.pk and can(user, "quality")
         else None,
     ]
@@ -857,17 +1085,75 @@ def qualification_detail(request, pk):
         state=status(state_label, state_tone),
         facts=[
             ("Subject", str(q.subject)),
-            ("Type", "Analyst" if q.user_id else "Equipment"),
+            ("Type", "Person" if q.user_id else "Equipment"),
+            ("Qualified for", qualified_for(q)),
             ("Valid from", day(q.valid_from)),
             ("Valid until (inclusive)", day(q.valid_until)),
             ("Evidence reference", q.evidence_ref),
             ("Evidence link", external_link(q.evidence_url)),
             ("Scope", q.scope_note),
-            ("Recorded by", str(q.recorded_by)),
+            ("Recorded by", person(q.recorded_by)),
             ("Revision", q.revision),
         ],
         actions=actions,
+        sections=[training_section(q)]
+        + ([decisions_section(q)] if q.work in AUTHORIZING_WORK else [])
+        if q.user_id
+        else [],
         related=[q],
+    )
+
+
+AUTHORIZING_WORK = (Qualification.Work.RELEASE, Qualification.Work.CERTIFY)
+
+
+def decisions_section(q):
+    """The decisions signed in reliance on a qualification for authorizing them, as frozen
+    with each signature: released lots, reassessments concluded suitable, certificate
+    versions."""
+    from quality.authority import relied_on
+
+    return section(
+        "Decisions relying on it",
+        [("Decision", False), ("Record", False)],
+        [[kind, cell(label, href)] for kind, label, href in relied_on(q)],
+        "No decision has relied on this qualification yet.",
+    )
+
+
+def training_recorded_by(q, user):
+    """Whether ``user`` recorded a training record the qualification relies on."""
+    return TrainingRecord.objects.filter(pk__in=q.training or [], recorded_by=user).exists()
+
+
+def training_section(q):
+    """The training records a person's qualification relies on, as recorded with it."""
+    records = TrainingRecord.objects.filter(pk__in=q.training or []).order_by("completed_on", "pk")
+    return section(
+        "Training relied on",
+        [
+            ("Training", False),
+            ("Kind", False),
+            ("Outcome", False),
+            ("Completed on", False),
+            ("Trainer or assessor", False, "low"),
+        ],
+        [
+            [
+                cell(
+                    t.identifier,
+                    reverse("laboratory:training_detail", args=[t.pk]),
+                    sub=t.document_ref,
+                ),
+                t.get_kind_display(),
+                t.get_outcome_display(),
+                day(t.completed_on),
+                t.trainer,
+            ]
+            for t in records
+        ],
+        "This evidence cites no training record in the system; its evidence reference "
+        "names the record relied on.",
     )
 
 
@@ -877,6 +1163,8 @@ def _qualification_sign(request, pk, *, approve):
     denial = ""
     if approve and request.user.pk in (q.recorded_by_id, q.user_id):
         denial = "The recorder and the qualified person cannot approve this qualification."
+    elif approve and training_recorded_by(q, request.user):
+        denial = services.TRAINING_RECORDER_APPROVES
     elif not approve and q.user_id == request.user.pk:
         denial = "You cannot revoke your own qualification."
     elif q.state != ("recorded" if approve else "approved"):
@@ -900,8 +1188,13 @@ def _qualification_sign(request, pk, *, approve):
         facts=[
             ("Subject", str(q.subject)),
             ("Activity", q.activity),
+            ("Qualified for", qualified_for(q)),
             ("Valid", f"{day(q.valid_from)} to {day(q.valid_until)}"),
             ("Evidence", q.evidence_ref),
+            (
+                "Training relied on",
+                ", ".join(f"TRN-{pk}" for pk in q.training) if q.training else "None cited",
+            ),
         ],
         revision=q.revision,
         cancel_url=detail,
@@ -931,6 +1224,263 @@ def qualification_approve(request, pk):
 @login_required
 def qualification_revoke(request, pk):
     return _qualification_sign(request, pk, approve=False)
+
+
+# --- Training --------------------------------------------------------------------------------
+
+TRAINING_STATUS = [
+    ("recorded", "Awaiting acknowledgement"),
+    ("acknowledged", "Acknowledged"),
+]
+
+
+def training_status(t):
+    """(label, tone) of a training record's state."""
+    if t.state == TrainingRecord.State.RECORDED:
+        return t.get_state_display(), "progress"
+    return t.get_state_display(), "success"
+
+
+def training_outcome(t):
+    """The outcome, as a warning when an assessment found the trainee not yet competent: no
+    qualification can rely on that record."""
+    if t.outcome == TrainingRecord.Outcome.NOT_YET_COMPETENT:
+        return status(t.get_outcome_display(), "warning")
+    return t.get_outcome_display()
+
+
+@login_required
+def training_list(request):
+    access(request.user)
+    form, data = make_filter(
+        request,
+        TRAINING_STATUS,
+        extra={
+            "kind": ("Kind", TrainingRecord.Kind.choices),
+            "outcome": ("Outcome", TrainingRecord.Outcome.choices),
+        },
+    )
+    queryset = TrainingRecord.objects.select_related("trainee")
+    if data.get("q"):
+        q = data["q"]
+        queryset = queryset.filter(
+            Q(activity__icontains=q)
+            | Q(document_ref__icontains=q)
+            | Q(trainer__icontains=q)
+            | Q(trainee__username__icontains=q)
+            | Q(trainee__first_name__icontains=q)
+            | Q(trainee__last_name__icontains=q)
+        )
+    if data.get("status"):
+        queryset = queryset.filter(state=data["status"])
+    if data.get("kind"):
+        queryset = queryset.filter(kind=data["kind"])
+    if data.get("outcome"):
+        queryset = queryset.filter(outcome=data["outcome"])
+    page, sort, descending = paginate(
+        request,
+        queryset,
+        {"completed": ["completed_on"], "activity": ["activity"]},
+        "-completed",
+    )
+    rows = []
+    for t in page:
+        label, tone = training_status(t)
+        rows.append(
+            [
+                cell(
+                    t.identifier,
+                    reverse("laboratory:training_detail", args=[t.pk]),
+                    sub=t.document_ref,
+                ),
+                person(t.trainee),
+                t.activity,
+                t.get_kind_display(),
+                training_outcome(t),
+                day(t.completed_on),
+                status(label, tone),
+            ]
+        )
+    return list_page(
+        request,
+        title="Training",
+        intro="Training records of each person by method or activity. A record qualifies "
+        "nobody: once the trainee acknowledges it, a qualification can rely on it.",
+        noun="training records",
+        columns=[
+            ("Training", None, False),
+            ("Trainee", None, False),
+            ("Activity", "activity", False),
+            ("Kind", None, False),
+            ("Outcome", None, False),
+            ("Completed on", "completed", False),
+            ("State", None, False),
+        ],
+        rows=rows,
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        new={"label": "training record", "href": reverse("laboratory:training_new")}
+        if can(request.user, *ANY_SCIENTIFIC)
+        else None,
+        empty_body="Record a person's training in a method or activity.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def training_new(request):
+    require_role(request.user, *ANY_SCIENTIFIC)
+    form = TrainingForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        values = dict(form.cleaned_data)
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.record_training(actor=request.user, **values),
+        )
+        if done:
+            messages.success(
+                request, "Training recorded; the trainee acknowledges it with their signature."
+            )
+            return redirect("laboratory:training_detail", pk=done.pk)
+    return form_page(
+        request,
+        form,
+        title="New training record",
+        crumbs=crumbs(("Training", reverse("laboratory:training_list")), ("Record training", None)),
+        submit="Record training",
+        cancel_url=reverse("laboratory:training_list"),
+        intro="Record training someone else received. Recording it qualifies nobody: the "
+        "trainee acknowledges it with their signature, and a qualification can then rely on it.",
+    )
+
+
+@login_required
+def training_detail(request, pk):
+    access(request.user)
+    t = get_object_or_404(TrainingRecord.objects.select_related("trainee", "recorded_by"), pk=pk)
+    user = request.user
+    label, tone = training_status(t)
+    actions = [
+        action(
+            "Record qualification",
+            reverse("laboratory:qualification_new") + f"?training={t.pk}",
+        )
+        if t.supports_qualification and t.trainee_id != user.pk and can(user, *ANY_SCIENTIFIC)
+        else None,
+        action("Acknowledge", reverse("laboratory:training_acknowledge", args=[t.pk]), True)
+        if t.state == TrainingRecord.State.RECORDED
+        and t.trainee_id == user.pk
+        and can(user, *ANY_SCIENTIFIC)
+        else None,
+    ]
+    relying = (
+        Qualification.objects.filter(training__contains=[t.pk])
+        .select_related("user")
+        .order_by("-recorded_at", "-pk")
+    )
+    today = timezone.localdate()
+    return record_page(
+        request,
+        identifier=t.identifier,
+        title=t.activity,
+        crumbs=crumbs(("Training", reverse("laboratory:training_list")), (t.identifier, None)),
+        state=status(label, tone),
+        facts=[
+            ("Trainee", person(t.trainee)),
+            ("Activity", t.activity),
+            ("Procedure or course", t.document_ref),
+            ("Kind", t.get_kind_display()),
+            ("Outcome", training_outcome(t)),
+            ("Trainer or assessor", t.trainer),
+            ("Completed on", day(t.completed_on)),
+            ("Evidence reference", t.evidence_ref),
+            ("Evidence link", external_link(t.evidence_url)),
+            ("Note", t.note),
+            ("Recorded by", person(t.recorded_by)),
+            ("Acknowledged", when(t.acknowledged_at)),
+        ],
+        meta=[("Revision", t.revision)],
+        actions=actions,
+        sections=[
+            section(
+                "Qualifications relying on it",
+                [
+                    ("Qualification", False),
+                    ("Qualified for", False),
+                    ("Valid until (inclusive)", False),
+                    ("State", False),
+                ],
+                [
+                    [
+                        cell(
+                            f"QUAL-{q.pk}",
+                            reverse("laboratory:qualification_detail", args=[q.pk]),
+                            sub=q.activity,
+                        ),
+                        qualified_for(q),
+                        day(q.valid_until),
+                        status(*qualification_status(q, today)[:2]),
+                    ]
+                    for q in relying
+                ],
+                "No qualification relies on this training record yet.",
+            )
+        ],
+        related=[t],
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def training_acknowledge(request, pk):
+    require_role(request.user, *ANY_SCIENTIFIC)
+    t = get_object_or_404(TrainingRecord.objects.select_related("trainee", "recorded_by"), pk=pk)
+    denial = ""
+    if t.trainee_id != request.user.pk:
+        denial = "Only the trainee can acknowledge this training record."
+    elif t.state != TrainingRecord.State.RECORDED:
+        denial = "This training record is already acknowledged."
+    form = SigningForm(request.POST or None, initial={"expected_revision": t.revision})
+    detail = reverse("laboratory:training_detail", args=[t.pk])
+    return sign_page(
+        request,
+        form,
+        title="Acknowledge training",
+        identifier=t.identifier,
+        meaning="acknowledged",
+        meaning_text="You confirm that you received this training and that the record of it "
+        "is right.",
+        button="Sign and acknowledge",
+        facts=[
+            ("Activity", t.activity),
+            ("Procedure or course", t.document_ref),
+            ("Kind", t.get_kind_display()),
+            ("Outcome", t.get_outcome_display()),
+            ("Trainer or assessor", t.trainer),
+            ("Completed on", day(t.completed_on)),
+            ("Recorded by", person(t.recorded_by)),
+        ],
+        revision=t.revision,
+        cancel_url=detail,
+        run=lambda d: services.acknowledge_training(
+            actor=request.user,
+            pin=d["pin"],
+            training=t,
+            expected_revision=d["expected_revision"],
+            reason=d["reason"],
+        ),
+        success="Training acknowledged.",
+        success_url=detail,
+        denial=denial,
+        crumbs=crumbs(
+            ("Training", reverse("laboratory:training_list")),
+            (t.identifier, detail),
+            ("Acknowledge", None),
+        ),
+    )
 
 
 # --- Reagents and standards ------------------------------------------------------------------
@@ -977,8 +1527,11 @@ def reagent_list(request):
         label, tone = reagent_status(lot, today)
         rows.append(
             [
-                cell(lot.identifier, reverse("laboratory:reagent_detail", args=[lot.pk])),
-                lot.name,
+                cell(
+                    lot.identifier,
+                    reverse("laboratory:reagent_detail", args=[lot.pk]),
+                    sub=lot.name,
+                ),
                 lot.get_kind_display(),
                 lot.lot_number,
                 day(lot.expiry_date),
@@ -993,7 +1546,6 @@ def reagent_list(request):
         noun="lots",
         columns=[
             ("Identifier", "identifier", False),
-            ("Name", "name", False),
             ("Kind", None, False),
             ("Supplier lot", None, False),
             ("Expiry (last day of use)", "expiry", False),
@@ -1052,8 +1604,11 @@ def reagent_detail(request, pk):
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
         if lot.state == "received" and lot.recorded_by_id != user.pk and can(user, "reviewer")
         else None,
-        action("Reject lot", reverse("laboratory:reagent_reject", args=[lot.pk]))
+        action("Reject lot", reverse("laboratory:reagent_reject", args=[lot.pk]), danger=True)
         if lot.state != "rejected" and can(user, "analyst", "reviewer", "quality")
+        else None,
+        action("Assess impact", reverse("impact:new") + f"?reagent_lot={lot.pk}", more=True)
+        if can(user, "quality")
         else None,
     ]
     purity = (
@@ -1070,11 +1625,17 @@ def reagent_detail(request, pk):
         ),
         state=status(label, tone),
         facts=[
+            # Expiry first, in the status tone while the lot is expired or expiring soon.
+            (
+                "Expiry (last day of use)",
+                critical(label, tone, day(lot.expiry_date))
+                if label in ("Expired", "Expiring soon")
+                else day(lot.expiry_date),
+            ),
             ("Kind", lot.get_kind_display()),
             ("Supplier", lot.supplier),
             ("Supplier lot", lot.lot_number),
             ("Received or prepared", day(lot.received_on)),
-            ("Expiry (last day of use)", day(lot.expiry_date)),
             ("Assigned purity", purity),
             (
                 "Source lot",
@@ -1092,7 +1653,7 @@ def reagent_detail(request, pk):
                 if lot.certificate_url
                 else lot.certificate_ref,
             ),
-            ("Recorded by", str(lot.recorded_by)),
+            ("Recorded by", person(lot.recorded_by)),
             ("Released", when(lot.released_at)),
             ("Revision", lot.revision),
         ],
@@ -1115,21 +1676,33 @@ def reagent_detail(request, pk):
                 "Uses",
                 [("Used", False), ("Work", False), ("Activity", False), ("By", False)],
                 [
-                    [when(u.used_at), work_cell(u, lot_work), u.activity, str(u.used_by)]
+                    [when(u.used_at), work_cell(u, lot_work), u.activity, person(u.used_by)]
                     for u in lot_uses
                 ],
                 "No use recorded.",
             ),
         ],
         related=[lot],
-        notice={
+        notice=_reagent_notice(lot, label),
+    )
+
+
+def _reagent_notice(lot, label):
+    """Why the lot cannot be used now, under the header: rejected, expired (danger) or awaiting
+    release (info), with the reasons reagent_eligibility gives when the lot is used."""
+    if lot.state == "rejected":
+        return {
             "tone": "danger",
             "label": "Rejected",
             "text": "This lot cannot be used; prepared solutions from it are also blocked.",
         }
-        if lot.state == "rejected"
-        else None,
-    )
+    if label not in ("Expired", "Awaiting release"):
+        return None
+    return {
+        "tone": "danger" if label == "Expired" else "info",
+        "label": label,
+        "text": " ".join(reagent_eligibility(lot).reasons),
+    }
 
 
 @login_required
@@ -1156,7 +1729,7 @@ def reagent_release(request, pk):
             ("Supplier lot", lot.lot_number),
             ("Expiry (last day of use)", day(lot.expiry_date)),
             ("Certificate", lot.certificate_ref),
-            ("Recorded by", str(lot.recorded_by)),
+            ("Recorded by", person(lot.recorded_by)),
         ],
         revision=lot.revision,
         cancel_url=detail,
@@ -1240,6 +1813,7 @@ def use_list(request):
                 | Q(lot__number__icontains=q)
                 | Q(pull__study__identifier__icontains=q)
                 | Q(pull__study__lot__number__icontains=q)
+                | Q(reassessment__lot__number__icontains=q)
             ).annotate(key=Cast("pk", CharField()))
             match |= Q(
                 context_type="analytical.analyticaltest", context_id__in=by_test.values("key")
@@ -1272,7 +1846,7 @@ def use_list(request):
                 work_cell(u, work),
                 u.activity,
                 u.test_code,
-                str(u.used_by),
+                person(u.used_by),
             ]
         )
     return list_page(

@@ -1,50 +1,45 @@
 {% extends "base.html" %}
-{% block breadcrumbs %}{% include "includes/breadcrumbs.html" with crumbs=crumbs %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta">{{ supplier.name }}</p>{% endblock %}
-{% block page_actions %}{% if can_qualify %}<a class="btn btn-outline-secondary" href="{% url 'suppliers:qualification_new' supplier.pk %}">Record qualification</a>{% endif %}{% endblock %}
+{% load ui %}
+{% comment %}A supplier's record: who it is, its signed qualifications, the lots received from it and its history. Context: page_title, supplier, crumbs, qualifications, page_obj, history, can_qualify.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{{ supplier.name }}</li>{% endpage_meta %}{% endblock %}
+{% block page_actions %}{% if can_qualify %}<a class="btn btn-outline-secondary" href="{% url 'suppliers:qualification_new' supplier.pk %}">Record qualification</a>{% endif %}{% if can_assess %}{% more_actions %}<li><a class="dropdown-item" href="{% url 'impact:new' %}?supplier={{ supplier.pk }}">Assess impact</a></li>{% endmore_actions %}{% endif %}{% endblock %}
 {% block content %}
-<section class="card mb-3" aria-labelledby="supplier-heading">
-  <div class="card-header"><h2 class="card-title" id="supplier-heading">Supplier</h2></div>
-  <div class="card-body">
-    <dl class="vr-facts mb-0">
-      <div><dt>Code</dt><dd><span class="vr-id">{{ supplier.code }}</span></dd></div>
-      <div><dt>Name</dt><dd>{{ supplier.name }}</dd></div>
-      <div><dt>Location</dt><dd>{{ supplier.location }}</dd></div>
-      <div><dt>Created</dt><dd><time datetime="{{ supplier.created_at|date:'c' }}">{{ supplier.created_at|date:"Y-m-d H:i T" }}</time> by {{ supplier.created_by.get_full_name|default:supplier.created_by.get_username }}</dd></div>
-    </dl>
+{% panel title="Supplier" class="mb-3" %}
+  <dl class="vr-facts mb-0">
+    {% fact label="Code" class="vr-id" value=supplier.code %}
+    {% fact label="Name" value=supplier.name %}
+    {% fact label="Location" value=supplier.location %}
+    {% fact label="Created" %}<time datetime="{{ supplier.created_at|date:'c' }}">{{ supplier.created_at|date:"Y-m-d H:i T" }}</time> by {{ supplier.created_by|person }}{% endfact %}
+  </dl>
+{% endpanel %}
+{% panel title="Qualifications" table=True class="mb-3" %}
+  <p class="vr-muted mb-2">The register says who a supplier is. A qualification is the signed evidence that the supplier's certificate results can be relied on for one material and the tests it names. It takes effect only where the lot's rule set allows it and through an acceptance signed on the lot.</p>
+  {% if qualifications %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" aria-labelledby="qualifications-heading">
+      <thead><tr><th scope="col">Qualification</th><th scope="col">Material</th><th scope="col" data-vr-col-priority="medium">Tests covered</th><th scope="col" data-vr-col-priority="low">Valid from</th><th scope="col">Valid until (inclusive)</th><th scope="col" data-vr-col-priority="low">Evidence</th><th scope="col">State</th></tr></thead>
+      <tbody>
+        {% for row in qualifications %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a></th>
+          <td class="vr-wrap">{{ row.qualification.material }}</td>
+          <td class="vr-wrap">{{ row.tests }}</td>
+          <td class="vr-nowrap"><time datetime="{{ row.qualification.valid_from|date:'Y-m-d' }}">{{ row.qualification.valid_from|date:"Y-m-d" }}</time></td>
+          <td class="vr-nowrap"><time datetime="{{ row.qualification.valid_until|date:'Y-m-d' }}">{{ row.qualification.valid_until|date:"Y-m-d" }}</time></td>
+          <td class="vr-wrap">{{ row.qualification.evidence_ref }}</td>
+          <td>{% status label=row.label tone=row.tone plain=True %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-</section>
-<section class="card vr-table-card mb-3" aria-labelledby="qualifications-heading">
-  <div class="card-header"><h2 class="card-title" id="qualifications-heading">Qualifications</h2></div>
-  <div class="card-body">
-    <p class="text-body-secondary mb-2">The register says who a supplier is. A qualification is the signed evidence that the supplier's certificate results can be relied on for one material and the tests it names. It takes effect only where the lot's rule set allows it and through an acceptance signed on the lot.</p>
-    {% if qualifications %}
-    <div class="vr-table-wrap">
-      <table class="table table-hover vr-table" aria-labelledby="qualifications-heading">
-        <thead><tr><th scope="col">Qualification</th><th scope="col">Material</th><th scope="col">Tests covered</th><th scope="col">Valid from</th><th scope="col">Valid until (inclusive)</th><th scope="col">Evidence</th><th scope="col">State</th></tr></thead>
-        <tbody>
-          {% for row in qualifications %}
-          <tr>
-            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a></th>
-            <td class="vr-wrap">{{ row.qualification.material }}</td>
-            <td class="vr-wrap">{{ row.tests }}</td>
-            <td class="vr-nowrap"><time datetime="{{ row.qualification.valid_from|date:'Y-m-d' }}">{{ row.qualification.valid_from|date:"Y-m-d" }}</time></td>
-            <td class="vr-nowrap"><time datetime="{{ row.qualification.valid_until|date:'Y-m-d' }}">{{ row.qualification.valid_until|date:"Y-m-d" }}</time></td>
-            <td class="vr-wrap">{{ row.qualification.evidence_ref }}</td>
-            <td>{% include "includes/status.html" with label=row.label tone=row.tone plain=True %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="mb-0">No qualification is recorded. Results on this supplier's certificates are recorded on each lot and do not stand in for a test.</p>
-    {% endif %}
-  </div>
-</section>
-<section class="card vr-table-card" aria-labelledby="lots-heading">
-  <div class="card-header"><h2 class="card-title" id="lots-heading">Lots received</h2></div>
-  {% if page_obj.paginator.count %}
+  {% else %}
+  <p class="mb-0">No qualification is recorded. Results on this supplier's certificates are recorded on each lot and do not stand in for a test.</p>
+  {% endif %}
+{% endpanel %}
+{% panel title="Lots received" heading_id="lots-heading" table=True class="mb-3" %}
+  {% list_results items=page_obj noun="lots" sizes=True empty_title="No lots received from this supplier" empty_body="Lots appear here when their current receipt details name this supplier." %}
   <div class="vr-table-wrap">
     <table class="table table-hover vr-table" aria-labelledby="lots-heading">
       <thead><tr><th scope="col">Lot</th><th scope="col">Status</th><th scope="col">Material</th><th scope="col">Supplier lot</th><th scope="col">Manufacturer lot</th><th scope="col">Received</th><th scope="col" class="text-end">Quantity</th></tr></thead>
@@ -52,7 +47,7 @@
         {% for receipt in page_obj %}
         <tr>
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:lot_detail' receipt.lot_id %}">{{ receipt.lot.number }}</a></th>
-          <td>{% include "quality/includes/lot_status.html" with lot=receipt.lot plain=True %}</td>
+          <td>{% include "quality/includes/lot_status.html" with lot=receipt.lot plain=True only %}</td>
           <td class="vr-wrap">{{ receipt.lot.material }}</td>
           <td>{{ receipt.supplier_lot|default:"Not known" }}</td>
           <td>{{ receipt.manufacturer_lot|default:"—" }}</td>
@@ -63,11 +58,8 @@
       </tbody>
     </table>
   </div>
-  {% include "catalog/includes/pagination.html" with noun="lots" %}
-  {% else %}
-  {% include "catalog/includes/empty.html" with title="No lots received from this supplier" body="Lots appear here when their current receipt details name this supplier." %}
-  {% endif %}
-</section>
-{% include "catalog/includes/history.html" %}
+  {% endlist_results %}
+{% endpanel %}
+{% history_panel events=history empty_title="No recorded history" %}{% endhistory_panel %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=supplier.code %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=supplier.code %}{% endblock %}

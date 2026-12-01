@@ -1,58 +1,54 @@
 {% extends "base.html" %}
-{% block breadcrumbs %}{% include "includes/breadcrumbs.html" with crumbs=crumbs %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta">Lot status {{ lot.state|capfirst }} · record revision {{ lot.revision }} · <a href="{% url 'quality:lot_detail' lot.pk %}">Open lot record</a></p>{% endblock %}
+{% load ui %}
+{% comment %}A lot's requirements and sampling. Context from sampling.views.lot_detail.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% include "quality/includes/lot_status.html" with lot=lot only %}</li><li>{% if current.material %}{% material_tag material=current.material size="lg" %}{% else %}{% material_tag material=lot.material size="lg" sub=False %}{% endif %}</li><li>Record revision <strong>{{ lot.revision }}</strong></li><li><a href="{% url 'quality:lot_detail' lot.pk %}">Open lot record</a></li>{% endpage_meta %}{% endblock %}
 {% block page_actions %}
 {% if can_assign %}<a class="btn btn-outline-secondary" href="{% url 'sampling:assign' lot.pk %}">{% if current %}Change requirements{% else %}Assign requirements{% endif %}</a>{% endif %}
-{% if can_replace %}<a class="btn btn-outline-secondary" href="{% url 'sampling:replace' lot.pk %}">Replace requirements</a>{% endif %}
-{% if can_decide %}<a class="btn btn-primary" href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>{% endif %}
-{% if can_sample %}<a class="btn btn-primary" href="{% url 'sampling:sampling_new' lot.pk %}">Record sampling</a>{% endif %}
+{% if can_replace %}<a class="btn btn-outline-secondary" href="{% url 'sampling:replace' lot.pk %}">Replace requirements</a>{% elif replace_note %}<span class="vr-action-note" data-refused="replace">{{ replace_note }}</span>{% endif %}
+{% if can_decide %}<a class="btn btn-primary" href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>{% elif can_sample %}<a class="btn btn-primary" href="{% url 'sampling:sampling_new' lot.pk %}">Record sampling</a>{% endif %}
 {% endblock %}
 {% block content %}
-{% if not open %}<div class="alert alert-info" role="status">{% include "includes/status.html" with label="Closed" tone="info" plain=True %}<div>This lot is no longer in quarantine. Its requirements and sampling records are read-only.</div></div>{% endif %}
-<section class="card mb-3" aria-labelledby="ready-heading">
-  <div class="card-header"><h2 class="card-title" id="ready-heading">Sampling readiness for QC disposition</h2></div>
-  <div class="card-body">
+{% if not open %}{% notice tone="info" label="Closed" %}This lot is no longer in quarantine. Its requirements and sampling records are read-only.{% endnotice %}{% endif %}
+{% panel title="Sampling readiness for QC disposition" heading_id="ready-heading" class="mb-3" %}
     {% if blockers %}
-    <div class="alert alert-warning mb-0" role="status">{% include "includes/status.html" with label="Blocked" tone="hold" plain=True %}<div><p class="mb-1">QC disposition is blocked by sampling until:</p><ul class="mb-0">{% for reason in blockers %}<li>{{ reason }}</li>{% endfor %}</ul></div></div>
+    {% notice tone="hold" label="Blocked" class="mb-0" %}<p class="mb-1">QC disposition is blocked by sampling until:</p><ul class="mb-0">{% for reason in blockers %}<li>{{ reason }}</li>{% endfor %}</ul>{% endnotice %}
     {% else %}
-    <p class="mb-0">{% include "includes/status.html" with label="No sampling blockers" tone="success" plain=True %} Every sample has current sampling provenance against the assigned plan. Testing and other gates still apply.</p>
+    <p class="mb-0">{% status label="No sampling blockers" tone="success" plain=True %} Every sample has current sampling provenance against the assigned plan. Testing and other gates still apply.</p>
     {% endif %}
-  </div>
-</section>
-<section class="card mb-3" aria-labelledby="req-heading">
-  <div class="card-header"><h2 class="card-title" id="req-heading">Current requirements</h2></div>
-  <div class="card-body">
-    {% if testing_started and open %}<p class="small">{% include "includes/status.html" with label="Fixed" tone="info" plain=True %} Testing has started, so these requirements cannot be assigned again. When a specification, a method or the rule set is revised, quality can replace them with a signature; tests whose requirement changes are then superseded and repeated.</p>{% endif %}
-    {% if newer %}<div class="alert alert-warning" role="status">{% include "includes/status.html" with label="Newer versions" tone="warning" plain=True %}<div class="text-break">{% if newer.reasons %}The versions frozen for this lot are no longer the ones in force, and the versions in force cannot be applied to it: {{ newer.reasons|join:" " }}{% else %}The versions in force now are not the ones frozen for this lot: {{ newer.items|join:", " }}.{% endif %} The lot keeps its frozen requirements until quality replaces them with a signature.{% if newer.rules %} {% if newer.own_rules %}Its rule set version{% else %}A rule set version that applies to it in addition to its own{% endif %} is no longer in force, so no further test is assigned and the lot is not dispositioned until then.{% endif %}{% if can_replace %} <a href="{% url 'sampling:replace' lot.pk %}">Review the replacement</a>.{% endif %}</div></div>{% endif %}
-    {% if rule_problems and not newer.rules %}<div class="alert alert-warning" role="status">{% include "includes/status.html" with label="Rule set retired" tone="warning" plain=True %}<div class="text-break">{{ rule_problems|join:" " }} No further test is assigned and the lot is not dispositioned until then.</div></div>{% endif %}
-    {% if current.is_replacement %}{% include "sampling/includes/replacement.html" with assignment=current %}{% endif %}
-    {% if current.is_decision %}{% include "sampling/includes/decision.html" with assignment=current %}{% endif %}
+{% endpanel %}
+{% panel title="Current requirements" heading_id="req-heading" class="mb-3" %}
+    {% if testing_started and open %}<p class="small">{% status label="Fixed" tone="info" plain=True %} Testing has started, so these requirements cannot be assigned again. When a specification, a method or the rule set is revised, quality can replace them with a signature; tests whose requirement changes are then superseded and repeated.</p>{% endif %}
+    {% if newer %}{% notice tone="warning" label="Newer versions" class="text-break" %}{% if newer.reasons %}The versions frozen for this lot are no longer the ones in force, and the versions in force cannot be applied to it: {{ newer.reasons|join:" " }}{% else %}The versions in force now are not the ones frozen for this lot: {{ newer.items|join:", " }}.{% endif %} The lot keeps its frozen requirements until quality replaces them with a signature.{% if newer.rules %} {% if newer.own_rules %}Its rule set version{% else %}A rule set version that applies to it in addition to its own{% endif %} is no longer in force, so no further test is assigned and the lot is not dispositioned until then.{% endif %}{% if can_replace %} <a href="{% url 'sampling:replace' lot.pk %}">Review the replacement</a>.{% endif %}{% endnotice %}{% endif %}
+    {% if rule_problems and not newer.rules %}{% notice tone="warning" label="Rule set retired" class="text-break" %}{{ rule_problems|join:" " }} No further test is assigned and the lot is not dispositioned until then.{% endnotice %}{% endif %}
+    {% if current.is_replacement %}{% include "sampling/includes/replacement.html" with assignment=current only %}{% endif %}
+    {% if current.is_decision %}{% include "sampling/includes/decision.html" with assignment=current only %}{% endif %}
     {% if can_revisit %}<p class="small">The specifications that apply state {{ current.payload.decisions|length|pluralize:"a test,tests" }} differently and a requirement was chosen for each. To apply another one, <a href="{% url 'sampling:replace' lot.pk %}">review a replacement of the lot's requirements</a>: it is signed like any other and repeats the test.</p>{% endif %}
     {% if not current %}
-    {% include "catalog/includes/empty.html" with kind="error" title="Applicability hold: no requirements assigned" body="Assign the approved specification and sampling plan for this lot's material and stage before sampling or testing." %}
+    {% empty_state kind="error" title="Applicability hold: no requirements assigned" body="Assign the approved specification and sampling plan for this lot's material and stage before sampling or testing." %}
     {% elif current.status == "hold" %}
-    <div class="alert alert-warning" role="alert">{% include "includes/status.html" with label="Applicability hold" tone="hold" plain=True %}<div class="text-break"><p class="mb-1">This lot cannot be sampled, tested against limits or dispositioned until quality resolves:</p><ul class="mb-0">{% for reason in current.hold_reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div></div>
+    {% notice tone="hold" label="Applicability hold" blocking=True class="text-break" %}<p class="mb-1">This lot cannot be sampled, tested against limits or dispositioned until quality resolves:</p><ul class="mb-0">{% for reason in current.hold_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endnotice %}
     {% if decision %}
     <h3 class="h6">Requirements the specifications state differently</h3>
     <p>Nothing is merged and neither statement is picked. A quality person who recorded none of this lot's data decides which requirement applies and signs the decision{% if decision.reasons %}, once the other reasons above are resolved in the configuration{% endif %}.{% if can_decide %} <a href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>.{% endif %}</p>
-    {% include "sampling/includes/conflicts.html" with conflicts=decision.conflicts %}
+    {% include "sampling/includes/conflicts.html" with conflicts=decision.conflicts only %}
     {% endif %}
-    <dl class="vr-facts mb-0"><div><dt>Requested</dt><dd>{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}</dd></div><div><dt>Recorded</dt><dd>{{ current.assigned_by.get_full_name|default:current.assigned_by.username }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time></dd></div></dl>
+    <dl class="vr-facts mb-0">{% fact label="Requested" %}{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}{% fact label="Recorded" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time>{% endfact %}</dl>
     {% else %}
     {% with payload=current.payload %}
     <dl class="vr-facts">
-      <div><dt>Material</dt><dd>{{ payload.material.code }} · {{ payload.material.name }}</dd></div>
+      {% fact label="Material" %}{{ payload.material.code }} · {{ payload.material.name }}{% endfact %}
       {% if payload.specifications %}
-      <div><dt>Stage and scopes</dt><dd>{{ current.get_stage_display }} · {{ payload.scopes|join:", " }}</dd></div>
-      <div><dt>Specifications</dt><dd>{% for spec in payload.specifications %}<a href="{% url 'catalog:specification_revision' spec.revision_id %}">{{ spec.code }} v{{ spec.version }}</a> ({{ spec.scope }}){% if not forloop.last %}, {% endif %}{% endfor %}</dd></div>
+      {% fact label="Stage and scopes" %}{{ current.get_stage_display }} · {{ payload.scopes|join:", " }}{% endfact %}
+      {% fact label="Specifications" %}{% for spec in payload.specifications %}{% url 'catalog:specification_revision' spec.revision_id as spec_url %}{% with v=spec.version|stringformat:"s" %}{% with spec_code=spec.code|add:" v"|add:v %}{% code value=spec_code href=spec_url %}{% endwith %}{% endwith %} ({{ spec.scope }}){% if not forloop.last %} {% endif %}{% endfor %}{% endfact %}
       {% else %}
-      <div><dt>Stage and scope</dt><dd>{{ current.get_stage_display }} · {{ payload.scope }}</dd></div>
-      <div><dt>Specification</dt><dd><a href="{% url 'catalog:specification_revision' payload.specification.revision_id %}">{{ payload.specification.code }} v{{ payload.specification.version }}</a></dd></div>
+      {% fact label="Stage and scope" %}{{ current.get_stage_display }} · {{ payload.scope }}{% endfact %}
+      {% fact label="Specification" %}{% url 'catalog:specification_revision' payload.specification.revision_id as spec_url %}{% with v=payload.specification.version|stringformat:"s" %}{% with spec_code=payload.specification.code|add:" v"|add:v %}{% code value=spec_code href=spec_url %}{% endwith %}{% endwith %}{% endfact %}
       {% endif %}
-      <div><dt>Sampling plan</dt><dd><a href="{% url 'sampling:plan' current.plan_revision.plan_id %}">{{ payload.sampling_plan.code }} v{{ payload.sampling_plan.version }}</a> · {{ current.plan_revision.get_basis_display }} · at least {{ payload.sampling_plan.minimum_quantity }} {{ payload.sampling_plan.quantity_unit }}</dd></div>
-      {% if payload.rules %}<div><dt>Rule set</dt><dd>{{ payload.rules.code }} v{{ payload.rules.version }} · requires {{ payload.rules.required_tests|join:", " }}</dd></div>{% endif %}
-      {% if payload.additional_rules %}<div><dt>Additional rule sets</dt><dd>{% for rule in payload.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endif %}
-      <div><dt>Frozen</dt><dd>{{ current.assigned_by.get_full_name|default:current.assigned_by.username }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time> · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span></dd></div>
+      {% fact label="Sampling plan" %}{% url 'sampling:plan' current.plan_revision.plan_id as plan_url %}{% with v=payload.sampling_plan.version|stringformat:"s" %}{% with plan_code=payload.sampling_plan.code|add:" v"|add:v %}{% code value=plan_code href=plan_url %}{% endwith %}{% endwith %} · {{ current.plan_revision.get_basis_display }} · at least {{ payload.sampling_plan.minimum_quantity }} {{ payload.sampling_plan.quantity_unit }}{% endfact %}
+      {% if payload.rules %}{% fact label="Rule set" %}{% with v=payload.rules.version|stringformat:"s" %}{% with rule_code=payload.rules.code|add:" v"|add:v %}{% code value=rule_code %}{% endwith %}{% endwith %} · requires {{ payload.rules.required_tests|join:", " }}{% endfact %}{% endif %}
+      {% if payload.additional_rules %}{% fact label="Additional rule sets" %}{% for rule in payload.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}{% endif %}
+      {% fact label="Frozen" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time> · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span>{% endfact %}
     </dl>
     <div class="vr-table-wrap">
       <table class="table vr-table">
@@ -63,7 +59,7 @@
           <tr>
             <th scope="row"><span class="vr-id">{{ test.code }}</span><br>{{ test.name }}</th>
             <td>{% if test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% endif %}</td>
-            <td>{{ test.method.code }} v{{ test.method.version }}<br><span class="text-body-secondary">{{ test.method.document_ref }}</span></td>
+            <td>{{ test.method.code }} v{{ test.method.version }}<br><span class="vr-muted">{{ test.method.document_ref }}</span></td>
             <td>{{ test.method.suitability_ref }}</td>
             <td>{% if test.required %}Required{% else %}Information only{% endif %}</td>
             {% if payload.specifications %}<td>{{ test.sources|join:", " }}</td>{% endif %}
@@ -74,43 +70,36 @@
     </div>
     {% endwith %}
     {% endif %}
-  </div>
-</section>
-<section class="card vr-table-card mb-3" aria-labelledby="sampling-heading">
-  <div class="card-header"><h2 class="card-title" id="sampling-heading">Sampling records</h2></div>
-  {% if records %}
+{% endpanel %}
+{% panel title="Sampling records" heading_id="sampling-heading" table=True class="mb-3" %}
+  {% if can_sample %}{% url 'sampling:sampling_new' lot.pk as sample_url %}{% endif %}
+  {% list_results items=records empty_title="No sampling recorded" empty_body="Record sampling against the assigned plan once requirements are assigned." action_url=sample_url action_label="Record sampling" %}
   <div class="vr-table-wrap">
-    <table class="table vr-table">
-      <thead><tr><th scope="col">Sample</th><th scope="col">Sampled</th><th scope="col" class="text-end">Containers (sampled / required / total)</th><th scope="col">Amount</th><th scope="col">Plan</th><th scope="col">Deviation</th><th scope="col">Status</th>{% if open and is_analyst %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+    <table class="table vr-table" aria-labelledby="sampling-heading">
+      <thead><tr><th scope="col">Sample</th><th scope="col">Sampled by</th><th scope="col" class="text-end">Containers (sampled / required / total)</th><th scope="col" data-vr-col-priority="low">Amount</th><th scope="col" data-vr-col-priority="medium">Plan</th><th scope="col">Deviation</th><th scope="col">Status</th>{% if open and is_analyst %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
       <tbody>
         {% for record in records %}
         <tr>
-          <th scope="row">{{ record.sample.reference }}{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
-          <td><time datetime="{{ record.sampled_at|date:'c' }}">{{ record.sampled_at|date:"Y-m-d H:i T" }}</time><br>{{ record.sampled_by.get_full_name|default:record.sampled_by.username }} · {{ record.location }}{% if record.recorded_by_id != record.sampled_by_id %}<br><span class="small">Recorded by {{ record.recorded_by.get_full_name|default:record.recorded_by.username }}</span>{% endif %}</td>
+          <th scope="row"><span class="vr-id">{{ record.sample.reference }}</span><span class="vr-sub">sampled {{ record.sampled_at|when }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
+          <td>{{ record.sampled_by|person }}<span class="vr-sub">{{ record.location }}{% if record.recorded_by_id != record.sampled_by_id %} · recorded by {{ record.recorded_by|person }}{% endif %}</span></td>
           <td class="text-end">{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }}<br><span class="small">{{ record.container_ids }}</span></td>
           <td>{{ record.quantity.normalize }} {{ record.quantity_unit }}</td>
           <td>{{ record.plan_revision }}</td>
-          <td>{% if record.deviation %}{% include "includes/status.html" with label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by.get_full_name|default:record.review.decided_by.username }} · <time datetime="{{ record.review.decided_at|date:'c' }}">{{ record.review.decided_at|date:"Y-m-d H:i T" }}</time>{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
-          <td>{% if record.superseded %}{% include "includes/status.html" with label="Corrected" tone="neutral" plain=True %}{% else %}{% include "includes/status.html" with label="Current" tone="success" plain=True %}{% endif %}</td>
+          <td>{% if record.deviation %}{% status label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by|person }} · <time datetime="{{ record.review.decided_at|date:'c' }}">{{ record.review.decided_at|date:"Y-m-d H:i T" }}</time>{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
+          <td>{% if record.superseded %}{% status label="Corrected" tone="neutral" plain=True %}{% else %}{% status label="Current" tone="success" plain=True %}{% endif %}</td>
           {% if open and is_analyst %}<td class="text-end">{% if not record.superseded %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'sampling:sampling_correct' record.pk %}">Correct<span class="visually-hidden"> {{ record.sample.reference }}</span></a>{% endif %}</td>{% endif %}
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  {% else %}
-  {% if can_sample %}{% url 'sampling:sampling_new' lot.pk as sample_url %}{% endif %}
-  {% include "catalog/includes/empty.html" with title="No sampling recorded" body="Record sampling against the assigned plan once requirements are assigned." action_url=sample_url action_label="Record sampling" %}
-  {% endif %}
-</section>
-{% if assignments|length > 1 %}
-<section class="card mb-3" aria-labelledby="assign-heading">
-  <div class="card-header"><h2 class="card-title" id="assign-heading">Earlier requirement assignments</h2></div>
-  <div class="card-body"><ol class="vr-timeline">
-    {% for a in assignments|slice:"1:" %}{% if a.is_replacement %}{% include "includes/history_item.html" with title="Requirements replaced during testing" at=a.assigned_at actor=a.assigned_by by="Signed by" reason=a.reason detail="Superseded" %}{% elif a.is_decision %}{% include "includes/history_item.html" with title="Conflicting requirements decided by quality" at=a.assigned_at actor=a.assigned_by by="Signed by" reason=a.reason detail="Superseded" %}{% else %}{% include "includes/history_item.html" with title=a.get_status_display at=a.assigned_at actor=a.assigned_by reason=a.reason detail="Superseded" %}{% endif %}{% endfor %}
-  </ol></div>
-</section>
-{% endif %}
-{% include "catalog/includes/history.html" %}
+  {% endlist_results %}
+{% endpanel %}
+{% if assignments|length > 1 %}{% with earlier=assignments|slice:"1:" %}
+{% history_panel events=earlier title="Earlier requirement assignments" heading_id="assign-heading" class="mb-3" %}
+  {% for a in earlier %}{% if a.is_replacement %}{% history_item title="Requirements replaced during testing" at=a.assigned_at actor=a.assigned_by by="Signed by" reason=a.reason detail="Superseded" %}{% elif a.is_decision %}{% history_item title="Conflicting requirements decided by quality" at=a.assigned_at actor=a.assigned_by by="Signed by" reason=a.reason detail="Superseded" %}{% else %}{% history_item title=a.get_status_display at=a.assigned_at actor=a.assigned_by reason=a.reason detail="Superseded" %}{% endif %}{% endfor %}
+{% endhistory_panel %}
+{% endwith %}{% endif %}
+{% history_panel events=history empty_title="No recorded history" class="mt-3" %}{% endhistory_panel %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=lot.number %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=lot.number %}{% endblock %}

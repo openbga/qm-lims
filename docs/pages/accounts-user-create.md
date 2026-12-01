@@ -1,11 +1,29 @@
 ---
-title: Create account
+title: New account
 urls: accounts:user_create
 views: accounts.views.user_create
 templates: accounts/form.html
 models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-10
+reviewed: 2026-11-17
+summary: Create a named account with its initial password and laboratory roles. Your signature PIN authorizes it, and the new user must change the password at first sign-in.
 ---
+
+## Common tasks
+### Create an account
+1. Enter the [[Username]], [[First name]] and [[Last name]], and an [[Email]] if you have one.
+2. Under [[Roles]], check each role the person needs.
+3. Enter the [[Initial password]] and [[Confirm initial password]], then a [[Reason]].
+4. Enter your own [[Signing username]] and [[Signature PIN]], then select [[Sign and create account]].
+### Leave without creating
+1. Select [[Cancel]], or [[Return without changes]] when your PIN is not enrolled. You return to Users and roles.
+### Enroll your PIN first
+1. Select [[Enroll or change your signature PIN]]. It sets your own PIN, not the new user's.
+## Good to know
+- No email is sent. Share the initial password privately; the user must change it at first sign-in.
+- The new account starts without a signature PIN. Its owner enrolls one after changing the password.
+- An account with no role checked can sign in but has no laboratory access.
+- The admin role does not grant scientific approval. Assign the laboratory roles the person's work needs.
+- Passwords and PINs are never copied into the account history or the signature.
 
 ## Purpose
 
@@ -17,7 +35,7 @@ Signed-in, active users with the explicit **admin** role and a current session c
 
 ## Layout
 
-A signing statement identifies you and the meaning **account_authorized**. It explains revision 1, mandatory first password change and the account safeguards. With an enrolled PIN, the form shows identity, roles, initial password, reason and signing credentials, followed by **Cancel** and **Sign and create account**. Without one, the form is hidden and the page says **Enroll your signature PIN before authorizing account changes.** The enrollment link remains available, alongside **Return without changes**.
+A signing card (the signature band with "New account") states the meaning **account authorized** and identifies you. It explains revision 1, mandatory first password change and the account safeguards. With an enrolled PIN, the form shows identity, roles, initial password, reason and signing credentials, followed by **Cancel** and **Sign and create account**. Without one, the form is hidden and the page says **Enroll your signature PIN before authorizing account changes.** The enrollment link remains available, alongside **Return without changes**.
 
 ## Actions
 
@@ -41,7 +59,7 @@ A signing statement identifies you and the meaning **account_authorized**. It ex
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Why this account/access is authorized |
 | Signing username | — | Text, max 150 | Yes | Your current username, not the new user's username |
 | Signature PIN | `PINCredential` (verified) | Masked text | Yes | Your current PIN, re-entered to authorize creation |
-| Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Your identity and account_authorized |
+| Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Your identity and the meaning shown as "account authorized" (stored as `account_authorized`) |
 | Starting revision | `User.management_revision` | Display integer | — | New account starts at revision 1 |
 
 ## Rules and hidden logic
@@ -59,4 +77,4 @@ Creation, assigned roles, the **account.created** audit event and immutable **ac
 - [Users and roles](/accounts/users/)
 - Account record, opened after creation.
 - [Signature PIN](/signature-pin/)
-- [Change password](/accounts/password/)
+- [Password](/accounts/password/)

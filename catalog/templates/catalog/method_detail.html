@@ -1,38 +1,58 @@
 {% extends "base.html" %}
-{% block breadcrumbs %}{% include "includes/breadcrumbs.html" with crumbs=crumbs %}{% endblock %}
-{% block page_meta %}<p class="vr-page-meta">{{ method.title }}</p>{% endblock %}
-{% block page_actions %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'catalog:method_version_new' method.pk %}">New version</a>{% endif %}{% endblock %}
+{% load ui %}
+{% comment %}A method and its versions, newest first, then its evidence records. Context: page_title, method, revisions, in_force (the approved version in force now), evidence (the method's evidence records), participations (its latest proficiency testing participations, each with shown_state (label, tone) and outcome_tone), participation_total, history, crumbs, can_edit, can_record (may record evidence), can_plan (may plan a participation).{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% if in_force %}{% status label="Approved" tone="success" %}{% else %}{% status label="No approved version" tone="warning" %}{% endif %}</li>{% if in_force %}<li>Version {{ in_force.version }} in force</li>{% endif %}<li>{{ method.title }}</li>{% endpage_meta %}{% endblock %}
+{% block page_actions %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'catalog:method_version_new' method.pk %}">{% icon name="plus-lg" %}New version</a>{% endif %}{% endblock %}
 {% block content %}
-{% for revision in revisions %}
-<section class="card mb-3" aria-labelledby="version-{{ revision.pk }}">
-  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <h2 class="card-title mb-0" id="version-{{ revision.pk }}">Version {{ revision.version }} · {% include "catalog/includes/revision_status.html" with status=revision.status plain=True %}</h2>
-    {% if revision.status == "draft" and can_edit %}<div class="d-flex gap-2">
-      <a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:method_withdraw' revision.pk %}">Withdraw draft<span class="visually-hidden"> version {{ revision.version }}</span></a>
-      {% if revision.can_approve %}<a class="btn btn-sm btn-primary" href="{% url 'catalog:method_approve' revision.pk %}">Review and approve<span class="visually-hidden"> version {{ revision.version }}</span></a>{% else %}<span class="small">Another quality approver must sign this draft.</span>{% endif %}
-    </div>{% endif %}
-  </div>
-  <div class="card-body">
-    <dl class="vr-facts">
-      <div><dt>Technique</dt><dd>{{ revision.technique }}</dd></div>
-      <div><dt>Controlled procedure</dt><dd>{{ revision.document_ref }}</dd></div>
-      <div><dt>Suitability</dt><dd>{{ revision.get_suitability_kind_display }} · {{ revision.suitability_ref }}</dd></div>
-      <div><dt>Effective</dt><dd>{% include "catalog/includes/effective.html" %}</dd></div>
-      {% if revision.summary %}<div><dt>Summary</dt><dd>{{ revision.summary|linebreaksbr }}</dd></div>{% endif %}
-      <div><dt>QC batch</dt><dd>{% if revision.requires_batch %}Runs in a QC batch{% else %}No batch QC required{% endif %}</dd></div>
-      <div><dt>Instrument</dt><dd>{% if revision.requires_equipment %}Recorded with every result{% else %}Not required{% endif %}</dd></div>
-      <div><dt>Reagent or standard</dt><dd>{% if revision.requires_reagent %}Recorded with every result{% else %}Not required{% endif %}</dd></div>
-      <div><dt>Record revision</dt><dd>{{ revision.revision }}</dd></div>
-      <div><dt>Author</dt><dd>{{ revision.author.get_full_name|default:revision.author.username }}</dd></div>
-    </dl>
-    {% if revision.requires_batch %}{% include "catalog/includes/qc_checks.html" with checks=revision.qc_checks.all editable=revision.is_draft %}{% endif %}
-    {% include "catalog/includes/calculation.html" %}
-    {% include "catalog/includes/signatures.html" with signatures=revision.signature_list %}
-  </div>
-</section>
+{% for revision in revisions %}{% with pk=revision.pk|stringformat:"s" %}{% with heading_id="version-"|add:pk %}
+{% panel heading_id=heading_id class="mb-3" %}
+  {% fill title %}Version {{ revision.version }} · {% include "catalog/includes/revision_status.html" with status=revision.status plain=True only %}{% endfill %}
+  {% fill actions %}{% if revision.status == "draft" and can_edit %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:suitability_set' revision.pk %}">Suitability evidence<span class="visually-hidden"> of version {{ revision.version }}</span></a>
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:method_withdraw' revision.pk %}">Withdraw draft<span class="visually-hidden"> version {{ revision.version }}</span></a>
+    {% if revision.can_approve %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:method_approve' revision.pk %}">Review and approve<span class="visually-hidden"> version {{ revision.version }}</span></a>{% elif revision.approve_note %}<span class="vr-action-note" data-refused="approve">{{ revision.approve_note }}</span>{% endif %}{% endif %}{% endfill %}
+  <dl class="vr-facts">
+    {% fact label="Technique" value=revision.technique %}
+    {% fact label="Controlled procedure" %}{% code value=revision.document_ref %}{% endfact %}
+    {% include "catalog/includes/suitability.html" with revision=revision only %}
+    {% fact label="Effective" %}{% include "catalog/includes/effective.html" with revision=revision only %}{% endfact %}
+    {% if revision.summary %}{% fact label="Summary" %}{{ revision.summary|linebreaksbr }}{% endfact %}{% endif %}
+    {% fact label="QC batch" %}{% if revision.requires_batch %}Runs in a QC batch{% else %}No batch QC required{% endif %}{% endfact %}
+    {% fact label="Instrument" %}{% if revision.requires_equipment %}Recorded with every result{% else %}Not required{% endif %}{% endfact %}
+    {% fact label="Reagent or standard" %}{% if revision.requires_reagent %}Recorded with every result{% else %}Not required{% endif %}{% endfact %}
+    {% fact label="Review" %}{% if revision.requires_review_qualification %}By a reviewer qualified to review this method{% else %}By any reviewer{% endif %}{% endfact %}
+    {% fact label="Record revision" value=revision.revision %}
+    {% fact label="Author" value=revision.author|person %}
+  </dl>
+  {% if revision.requires_batch %}{% include "catalog/includes/qc_checks.html" with checks=revision.qc_checks.all editable=revision.is_draft can_edit=can_edit revision=revision only %}{% endif %}
+  {% include "catalog/includes/resources.html" with revision=revision register=revision.show_register can_edit=can_edit only %}
+  {% include "catalog/includes/calculation.html" with revision=revision can_edit=can_edit only %}
+  {% include "catalog/includes/file_import.html" with revision=revision can_edit=can_edit only %}
+  {% signature_list signatures=revision.signature_list hash=True %}
+{% endpanel %}
+{% endwith %}{% endwith %}
 {% empty %}
-{% include "catalog/includes/empty.html" with title="No versions" body="Create the first version of this method." %}
+{% empty_state title="No versions" body="Create the first version of this method." %}
 {% endfor %}
-{% include "catalog/includes/history.html" %}
+{% panel title="Evidence records" heading_id="evidence-heading" table=True class="mb-3" %}
+  {% fill actions %}{% if can_record %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:evidence_new' %}?method={{ method.pk }}">New evidence record<span class="visually-hidden"> for {{ method.code }}</span></a>{% endif %}{% endfill %}
+  {% list_results items=evidence empty_title="No evidence records" empty_body="Records of the validation, verification or transfer of this method appear here." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="evidence-heading">
+    <thead><tr><th scope="col">Record</th><th scope="col">Kind</th><th scope="col">Completed on</th><th scope="col">Conclusion</th><th scope="col">State</th></tr></thead>
+    <tbody>{% for item in evidence %}<tr><th scope="row" class="vr-wrap"><a href="{% url 'catalog:evidence_detail' item.pk %}">{{ item.identifier }}</a><small class="d-block vr-muted">{{ item.title }}</small></th><td>{{ item.get_kind_display }}</td><td>{{ item.completed_on|when:"date" }}</td><td>{% if item.conclusion == "suitable" %}{% status label=item.get_conclusion_display tone="success" %}{% else %}{% status label=item.get_conclusion_display tone="warning" %}{% endif %}</td><td>{% if item.state == "approved" %}{% status label=item.get_state_display tone="success" %}{% elif item.state == "draft" %}{% status label=item.get_state_display tone="progress" %}{% else %}{% status label=item.get_state_display tone="neutral" %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% panel title="Proficiency testing" heading_id="proficiency-heading" table=True class="mb-3" %}
+  {% fill actions %}{% if participation_total %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:proficiency_list' %}?method={{ method.pk }}">All participations<span class="visually-hidden"> for {{ method.code }}</span></a>{% endif %}{% if can_plan %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:proficiency_new' %}?method={{ method.pk }}">New participation<span class="visually-hidden"> for {{ method.code }}</span></a>{% endif %}{% endfill %}
+  {% if participation_total > participations|length %}<p class="vr-muted mb-2">Showing the latest {{ participations|length }} of {{ participation_total }}.</p>{% endif %}
+  {% list_results items=participations empty_title="No participations" empty_body="Proficiency testing rounds and other interlaboratory comparisons planned for this method appear here." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="proficiency-heading">
+    <thead><tr><th scope="col">Participation</th><th scope="col">Provider</th><th scope="col">Results due</th><th scope="col">Outcome</th><th scope="col">State</th></tr></thead>
+    <tbody>{% for item in participations %}<tr><th scope="row" class="vr-wrap"><a href="{% url 'catalog:proficiency_detail' item.pk %}">{{ item.identifier }}</a><small class="d-block vr-muted">{{ item.round_ref }}</small></th><td>{{ item.provider }}</td><td>{{ item.results_due|when:"date" }}</td><td>{% if item.outcome %}{% status label=item.get_outcome_display tone=item.outcome_tone %}{% endif %}</td><td>{% status label=item.shown_state.0 tone=item.shown_state.1 %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% history_panel events=history empty_title="No recorded history" class="mt-3" %}{% endhistory_panel %}
 {% endblock %}
-{% block record_foot %}{% include "includes/record_foot.html" with identifier=method.code %}{% endblock %}
+{% block record_foot %}{% record_foot identifier=method.code %}{% endblock %}

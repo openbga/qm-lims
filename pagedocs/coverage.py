@@ -18,8 +18,16 @@ EXEMPT_NAMES = {
     "login_passkey": "Sign-in with a key alone, outside the signed-in shell like Sign in.",
     "login_sso": "Redirect to the organization's identity provider; renders no page.",
     "login_sso_callback": "Return from the identity provider; redirects without rendering a page.",
+    "certificate_check": "Certificate check without an account, outside the signed-in shell; "
+    "documented with the signed-in check (reporting-check.md).",
     "logout": "POST-only sign-out action; redirects without rendering a page.",
     "pagedocs:doc": "The documentation endpoint itself.",
+    "core:lookup": "JSON options of the remote select (core/lookups.py); renders no page.",
+    "core:preference": "POST-only save of a presentation preference (core/preferences.py).",
+    "planning:take": "POST-only: the Assign to me button of a work list row; documented with the "
+    "work list (planning-work-list.md).",
+    "analytical:instrument_read": "POST-only JSON: keeps a reading a connected balance or meter "
+    "sent (analytical/readings.py); documented with the result pages that take readings.",
 }
 
 # Transitional backlog: namespaces where not every page is documented yet. Docs that do exist in
@@ -28,6 +36,11 @@ EXEMPT_NAMES = {
 # a missing doc for a page you are changing.
 _BACKLOG = "Pages built before page documentation existed; not yet documented."
 PENDING_NAMESPACES = dict.fromkeys((), _BACKLOG)
+
+# The friendly layer (summary, Common tasks, Good to know) is being rolled out page by page.
+# While this is False a doc may lack it; set it to True when every doc has it, and the coverage
+# test then requires it (the test fails as a reminder once nothing is left to roll out).
+FRIENDLY_LAYER_REQUIRED = True
 
 
 def named_routes(patterns=None, namespace=""):
