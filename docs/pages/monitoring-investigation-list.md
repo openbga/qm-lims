@@ -43,7 +43,7 @@ The register of excursion investigations, newest opened first.
 
 ## Layout
 
-- **Section tabs**: Points, Samples, Excursions and Investigations (current).
+- **Section tabs**: Points, Routes, Schedules, Samples, Excursions and Investigations (current).
 - **Header**: title "Excursion investigations", an introduction ("Each investigation looks into excursions that may share a cause: the laboratory and sampling check, the microorganisms identified, the cause, the products and lots affected and the actions, concluded with a signature by a quality person who recorded none of it and none of the samples' data.") and the **New investigation** button.
 - **Filter**: Search, Status, Outcome.
 - **Table** columns: Investigation (EI-n link), Points (the first point code, with "and N more" beneath when several), Excursions, Opened (sortable), Opened by, Quality-system reference, State. Excursions, Opened by and Quality-system reference give way first on narrow screens. **Columns** chooses which columns show.

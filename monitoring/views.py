@@ -45,7 +45,17 @@ from .forms import (
     limit_text,
     line_title,
 )
-from .models import Covered, Investigation, Level, LimitLine, Limits, Point, Reading, Sample
+from .models import (
+    Covered,
+    Investigation,
+    Level,
+    LimitLine,
+    Limits,
+    Occupancy,
+    Point,
+    Reading,
+    Sample,
+)
 
 SECTION = "Monitoring"
 QUALITY, ANALYST, REVIEWER = services.QUALITY, services.ANALYST, services.REVIEWER
@@ -346,6 +356,14 @@ def _point_actions(user, point, current, draft, open_count):
                     primary=current is None,
                 )
             )
+        if current is not None:
+            actions.append(
+                action(
+                    "New schedule",
+                    reverse("monitoring:schedule_new", args=[point.pk]),
+                    more=True,
+                )
+            )
         actions.append(
             action("Retire point", reverse("monitoring:point_retire", args=[point.pk]), more=True)
         )
@@ -358,7 +376,7 @@ def _point_actions(user, point, current, draft, open_count):
     return actions
 
 
-def _point_notice(point, current, open_count):
+def _point_notice(point, current, open_count, missed=0):
     if point.retired_at:
         return {
             "tone": "neutral",
@@ -372,6 +390,13 @@ def _point_notice(point, current, open_count):
             "label": "Excursions not investigated",
             "text": f"{_count(open_count, 'reading')} beyond a level or limit with no "
             "investigation yet.",
+        }
+    if missed:
+        return {
+            "tone": "danger",
+            "label": "Missed samples",
+            "text": f"{_count(missed, 'scheduled sample')} missed with no reason recorded yet: "
+            "see its schedules.",
         }
     if current is None:
         return {
@@ -420,6 +445,12 @@ def point_detail(request, pk):
                 "None.",
             )
         )
+    from .plan_views import point_schedules_section
+
+    schedules, standings = point_schedules_section(request.user, point, timezone.localdate())
+    missed = sum(len(found.unexplained) for found in standings.values())
+    if standings:
+        sections.append(schedules)
     samples = list(point.samples.select_related("taken_by")[:SHOWN])
     sections.append(
         section(
@@ -473,7 +504,7 @@ def point_detail(request, pk):
         facts=facts,
         meta=[("Revision", point.revision)],
         actions=_point_actions(request.user, point, current, draft, len(open_list)),
-        notice=_point_notice(point, current, len(open_list)),
+        notice=_point_notice(point, current, len(open_list), missed),
         sections=sections,
         related=[point],
     )
@@ -906,6 +937,9 @@ def sample_new(request):
             initial["occupancy"] = "not_applicable"
         else:
             initial["occupancy"] = "in_operation"
+    # A schedule's Log sample names the state its samples are taken in.
+    if request.GET.get("occupancy") in Occupancy.values:
+        initial["occupancy"] = request.GET["occupancy"]
     form = SampleForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data

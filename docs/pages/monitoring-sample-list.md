@@ -44,7 +44,7 @@ The register of monitoring samples, newest taken first.
 
 ## Layout
 
-- **Section tabs**: Points, Samples (current), Excursions and Investigations.
+- **Section tabs**: Points, Routes, Schedules, Samples (current), Excursions and Investigations.
 - **Header**: title "Monitoring samples", an introduction ("Each sample taken at a monitoring point: logged when taken, its readings recorded when available, then reviewed by a reviewer who did none of its work.") and the **New sample** button.
 - **Filter**: Search, Status, Excursion.
 - **Table** columns: Sample (MS-n link), Point (code link with the area beneath, sortable), Taken (sortable), Occupancy, Taken by, Excursion, State. Occupancy and Taken by give way first on narrow screens. **Columns** chooses which columns show.

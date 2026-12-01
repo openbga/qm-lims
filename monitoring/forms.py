@@ -1,13 +1,27 @@
+from datetime import date
+
 from django import forms
 from django.conf import settings
 
 from catalog.forms import AssessmentChoice, GroupedForm, _text, reason_field
 from core.forms import LocalDateTimeInput
 from core.lookups import RemoteSelect, user_label
-from laboratory.forms import SigningForm
+from laboratory.forms import SigningForm, date_field
 
 from . import services
-from .models import UNITS, Investigation, LimitLine, Limits, Occupancy, Point, Sample
+from .models import (
+    UNITS,
+    WEEKDAYS,
+    Investigation,
+    LimitLine,
+    Limits,
+    Missed,
+    Occupancy,
+    Point,
+    Route,
+    Sample,
+    Schedule,
+)
 
 TZ = settings.TIME_ZONE
 
@@ -327,3 +341,202 @@ def line_title(line):
     if line.occupancy == "any":
         return f"{line.name} ({line.unit})"
     return f"{line.name} ({line.unit}), {line.get_occupancy_display().lower()}"
+
+
+class ScheduleForm(GroupedForm):
+    occupancy = forms.ChoiceField(
+        choices=Occupancy.choices,
+        widget=forms.RadioSelect,
+        help_text=_help(Schedule, "occupancy"),
+    )
+    every = forms.IntegerField(
+        label="Every",
+        min_value=1,
+        max_value=366,
+        initial=1,
+        help_text="With the unit below: every 1 day, every 2 weeks, every 3 months. From 1 to "
+        "366 days, 52 weeks or 24 months.",
+    )
+    unit = forms.ChoiceField(label="Unit", choices=Schedule.Unit.choices, initial="week")
+    weekdays = forms.MultipleChoiceField(
+        label="Days sampled",
+        choices=WEEKDAYS,
+        required=False,
+        initial=[day for day, _ in WEEKDAYS],
+        widget=forms.CheckboxSelectMultiple,
+        help_text=_help(Schedule, "weekdays") + " Ignored for weeks and months.",
+    )
+    starts_on = date_field(label="First day", help_text=_help(Schedule, "starts_on"))
+    basis = _text("Basis of the frequency", help_text=_help(Schedule, "basis"))
+    reason = reason_field("Reason")
+    groups = [
+        ("Samples", ["occupancy"]),
+        ("Frequency", ["every", "unit", "weekdays", "starts_on", "basis"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def values(self):
+        data = {name: self.cleaned_data[name] for name in services.SCHEDULE_FIELDS}
+        data["weekdays"] = "".join(sorted(self.cleaned_data["weekdays"] or []))
+        return data
+
+
+class MissedForm(GroupedForm):
+    """Why the samples of the chosen missed periods were not taken: ``choices`` are (first day
+    as YYYY-MM-DD, label)."""
+
+    periods = forms.TypedMultipleChoiceField(
+        label="Missed samples",
+        coerce=date.fromisoformat,
+        widget=forms.CheckboxSelectMultiple,
+        help_text=f"The periods this reason explains, at most {services.MAX_MISSED}.",
+    )
+    reason = _text("Why it was not taken", help_text=_help(Missed, "reason"))
+    quality_reference = forms.CharField(
+        label="Quality-system reference",
+        max_length=200,
+        required=False,
+        help_text=_help(Missed, "quality_reference"),
+    )
+    groups = [("Missed samples", ["periods"]), ("Reason", ["reason", "quality_reference"])]
+
+    def __init__(self, *args, choices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["periods"].choices = list(choices)
+
+
+class RouteForm(GroupedForm):
+    code = forms.CharField(
+        max_length=40,
+        help_text=_help(Route, "code") + " It cannot be changed later.",
+        validators=Route._meta.get_field("code").validators,
+    )
+    name = forms.CharField(max_length=160, help_text=_help(Route, "name"))
+    description = _text("Description", required=False, help_text=_help(Route, "description"))
+    reason = reason_field("Reason")
+    groups = [("Route", ["code", "name", "description"]), ("Change control", ["reason"])]
+
+    def values(self):
+        return {name: self.cleaned_data[name] for name in services.ROUTE_FIELDS}
+
+
+class StopForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    point = PointChoice(
+        queryset=None,
+        widget=RemoteSelect("monitoring-points"),
+        help_text="A point in use with approved limits.",
+    )
+    position = forms.IntegerField(
+        label="Place in the order",
+        min_value=1,
+        required=False,
+        help_text="1 is sampled first. Leave empty to add it at the end.",
+    )
+    reason = reason_field()
+    groups = [("Point", ["point", "position"]), ("Change control", ["reason"])]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["point"].queryset = services.sampled_points()
+
+
+class OrderForm(GroupedForm):
+    """A place for each point of the route: ``stops`` in their current order."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, stops=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.stops = list(stops)
+        names = []
+        for stop in self.stops:
+            name = f"place_{stop.pk}"
+            self.fields[name] = forms.IntegerField(
+                label=f"{stop.point.code} · {stop.point.name}",
+                min_value=1,
+                initial=stop.position,
+            )
+            names.append(name)
+        self.fields["reason"] = reason_field()
+        self.groups = [
+            ("Order", names),
+            ("Change control", ["reason"]),
+        ]
+
+    def places(self):
+        return {stop.pk: self.cleaned_data[f"place_{stop.pk}"] for stop in self.stops}
+
+
+class RouteLogForm(GroupedForm):
+    """The samples taken on a route: who took them and in which state, then each point sampled
+    (``rows``: (stop, note on what is due, checked)) with its own time where it differs."""
+
+    taken_at = forms.DateTimeField(
+        label=f"Taken ({TZ})",
+        widget=LocalDateTimeInput(),
+        help_text="When the samples were taken; give a point its own time below where it differs.",
+    )
+    taken_by = SamplerChoice(
+        label="Taken by",
+        queryset=None,
+        widget=RemoteSelect("analysts"),
+        help_text="The analyst who took the samples.",
+    )
+    occupancy = forms.ChoiceField(
+        choices=Occupancy.choices,
+        widget=forms.RadioSelect,
+        help_text=_help(Sample, "occupancy"),
+    )
+    note = _text(
+        "Note",
+        required=False,
+        help_text=_help(Sample, "note") + " It is logged with each sample.",
+    )
+
+    # The points the page listed, so that a change of the route meanwhile is refused rather
+    # than a ticked point dropped.
+    shown = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, rows=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["taken_by"].queryset = services.samplers()
+        self.rows = list(rows)
+        self.listed = ",".join(str(stop.pk) for stop, _, _ in self.rows)
+        self.fields["shown"].initial = self.listed
+        self.groups = [("Samples", ["taken_at", "taken_by", "occupancy", "note"])]
+        for stop, due, checked in self.rows:
+            sampled, own = f"sampled_{stop.pk}", f"taken_{stop.pk}"
+            self.fields[sampled] = forms.BooleanField(
+                label="Sampled", required=False, initial=checked, help_text=due
+            )
+            self.fields[own] = forms.DateTimeField(
+                label=f"Its own time ({TZ})",
+                widget=LocalDateTimeInput(),
+                required=False,
+                help_text="Leave empty to use the time above.",
+            )
+            self.groups.append(
+                (f"{stop.position}. {stop.point.code} · {stop.point.name}", [sampled, own])
+            )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("shown") != self.listed:
+            raise forms.ValidationError(
+                "The route's points, or which of them take a sample, changed. Reload the page."
+            )
+        if not any(data.get(f"sampled_{stop.pk}") for stop, _, _ in self.rows):
+            self.add_error(None, "Tick the points sampled.")
+        for stop, _, _ in self.rows:
+            if data.get(f"taken_{stop.pk}") and not data.get(f"sampled_{stop.pk}"):
+                self.add_error(f"sampled_{stop.pk}", "Tick it, or clear its time.")
+        return data
+
+    def entries(self):
+        common = self.cleaned_data["taken_at"]
+        return [
+            (stop.point, self.cleaned_data.get(f"taken_{stop.pk}") or common)
+            for stop, _, _ in self.rows
+            if self.cleaned_data.get(f"sampled_{stop.pk}")
+        ]

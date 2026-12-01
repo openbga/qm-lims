@@ -44,7 +44,7 @@ The register of excursions: readings that are beyond a level or limit of the ver
 
 ## Layout
 
-- **Section tabs**: Points, Samples, Excursions (current) and Investigations.
+- **Section tabs**: Points, Routes, Schedules, Samples, Excursions (current) and Investigations.
 - **Header**: title "Excursions", an introduction ("Every current reading beyond an alert level or an action limit, with the investigation that covers it. A reading beyond the action limit calls for an investigation of the cause and of the products made meanwhile; one beyond the alert level, for a look at whether it is isolated or part of a trend.") and the **New investigation** button.
 - **Filter**: Search, Status, Excursion, Kind.
 - **Table** columns: Sample (MS-n link), Point (code link with the area beneath, sortable), Parameter, Reading, Limits (the alert level and action limit in words), Taken (sortable), Excursion, Investigation. Limits gives way first on narrow screens. **Columns** chooses which columns show.

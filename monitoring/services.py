@@ -39,16 +39,21 @@ from laboratory.services import lock_account
 
 from .levels import level_of
 from .models import (
+    EVERY_DAY,
     Covered,
     Direction,
     Investigation,
     Level,
     LimitLine,
     Limits,
+    Missed,
     Occupancy,
     Point,
     Reading,
+    Route,
     Sample,
+    Schedule,
+    Stop,
 )
 
 QUALITY = "quality"
@@ -56,6 +61,11 @@ ANALYST = "analyst"
 REVIEWER = "reviewer"
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
 MAX_EXCURSIONS = 50
+MAX_MISSED = 100  # missed periods explained by one reason
+MAX_STOPS = 100  # points on one route
+EVERY_AT_MOST = {"day": 366, "week": 52, "month": 24}
+SCHEDULE_FIELDS = ("occupancy", "every", "unit", "weekdays", "starts_on", "basis")
+ROUTE_FIELDS = ("code", "name", "description")
 CLOCK_SKEW = timedelta(minutes=5)
 POINT_FIELDS = ("code", "name", "area", "kind", "description")
 LIMIT_FIELDS = ("classification", "rationale")
@@ -179,6 +189,8 @@ def retire_point(*, actor, point, expected_revision, reason):
         after={"retired_at": locked.retired_at.isoformat(), "retire_reason": locked.retire_reason},
         reason=reason,
     )
+    for schedule in locked.schedules.select_for_update().filter(ended_at__isnull=True):
+        _end(schedule, actor, f"The point was retired: {locked.retire_reason}")
     return locked
 
 
@@ -1112,3 +1124,374 @@ def assessment_choices():
     from impact.models import Assessment
 
     return Assessment.objects.exclude(state="withdrawn")
+
+
+# Schedules ------------------------------------------------------------------------------------
+
+
+def _schedule_values(values):
+    data = {name: _strip(values.get(name)) for name in SCHEDULE_FIELDS}
+    data["basis"] = data["basis"] or ""
+    if data["occupancy"] not in Occupancy.values:
+        raise ValidationError({"occupancy": "Choose the state the samples are taken in."})
+    if data["unit"] not in Schedule.Unit.values:
+        raise ValidationError({"unit": "Choose days, weeks or months."})
+    every, most = data["every"], EVERY_AT_MOST[data["unit"]]
+    if not isinstance(every, int) or not 1 <= every <= most:
+        raise ValidationError({"every": f"Enter a whole number from 1 to {most} {data['unit']}s."})
+    # Not given: every day. Given: the days ticked, at least one (for a schedule in days).
+    given = EVERY_DAY if data["weekdays"] is None else data["weekdays"]
+    weekdays = "".join(sorted(set(given)))
+    if data["unit"] != Schedule.Unit.DAY:
+        weekdays = EVERY_DAY
+    elif not weekdays or not set(weekdays) <= set(EVERY_DAY):
+        raise ValidationError({"weekdays": "Choose at least one day of the week."})
+    data["weekdays"] = weekdays
+    if data["starts_on"] is None:
+        raise ValidationError({"starts_on": "Enter the first day."})
+    if data["starts_on"] < timezone.localdate():
+        raise ValidationError({"starts_on": "A schedule starts today or later."})
+    # Every 7 days from a Monday, say, starts no period on a Tuesday: nothing would ever be due.
+    starts = (data["starts_on"] + timedelta(days=step * every) for step in range(7))
+    if not any(str(day.isoweekday()) in weekdays for day in starts):
+        raise ValidationError(
+            {"weekdays": "No period of this schedule starts on a day it samples."}
+        )
+    return data
+
+
+@transaction.atomic
+def create_schedule(*, actor, point, reason, **values):
+    """Add a schedule to ``point``: one sample due in each period from its first day. One
+    schedule in use for each occupancy; samples of the point must be judged in that occupancy
+    by the limits in force."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    data = _schedule_values(values)
+    lock_account(actor)
+    point = _lock_point(point)
+    if point.retired_at:
+        raise ValidationError(f"{point.code} is retired: it takes no new schedule.")
+    limits = current_limits(point)
+    if limits is None:
+        raise ValidationError(f"{point.code} has no approved limits in force.")
+    occupancy = Occupancy(data["occupancy"])
+    if not applicable_lines(limits, occupancy).exists():
+        raise ValidationError(
+            {
+                "occupancy": f"No parameter of {limits.identifier} applies to a sample "
+                f"{occupancy.label.lower()}."
+            }
+        )
+    if point.schedules.filter(ended_at__isnull=True, occupancy=occupancy).exists():
+        raise ValidationError(
+            {
+                "occupancy": f"{point.code} has a schedule in use for samples "
+                f"{occupancy.label.lower()}: end it first."
+            }
+        )
+    schedule = Schedule(point=point, created_by=actor, **data)
+    schedule.full_clean()
+    schedule.save()
+    record_event(
+        actor=actor,
+        action="monitoring_schedule.created",
+        obj=schedule,
+        after=snapshot(schedule),
+        reason=reason,
+    )
+    return schedule
+
+
+def _end(schedule, actor, reason):
+    schedule.ended_at = timezone.now()
+    schedule.ended_by = actor
+    schedule.end_reason = reason.strip()
+    schedule.revision += 1
+    schedule.full_clean()
+    schedule.save()
+    record_event(
+        actor=actor,
+        action="monitoring_schedule.ended",
+        obj=schedule,
+        before={"ended_at": None, "end_reason": ""},
+        after={"ended_at": schedule.ended_at.isoformat(), "end_reason": schedule.end_reason},
+        reason=reason,
+    )
+    return schedule
+
+
+@transaction.atomic
+def end_schedule(*, actor, schedule, expected_revision, reason):
+    """End a schedule: no period is due from then on, and the period under way is neither due
+    nor missed. Missed periods before it still wait for their reason."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    _lock_point(schedule.point)
+    locked = (
+        Schedule.objects.select_for_update(of=("self",)).select_related("point").get(pk=schedule.pk)
+    )
+    if locked.ended_at:
+        raise ValidationError(f"{locked.identifier} has already ended.")
+    _check_revision(locked, expected_revision)
+    return _end(locked, actor, reason)
+
+
+@transaction.atomic
+def record_missed(*, actor, schedule, periods, reason, quality_reference=""):
+    """Record why no sample was taken in ``periods`` (their first days), each a period of
+    ``schedule`` that ended with no sample and no reason recorded yet."""
+    from . import schedules as plan
+
+    require_role(actor, ANALYST, QUALITY)
+    _require_reason(reason)
+    starts = sorted(set(periods or ()))
+    if not starts:
+        raise ValidationError({"periods": "Choose the missed samples this reason explains."})
+    if len(starts) > MAX_MISSED:
+        raise ValidationError({"periods": f"Choose at most {MAX_MISSED} at a time."})
+    lock_account(actor)
+    # The point first, as logging a sample holds it: no sample lands in a period meanwhile.
+    _lock_point(schedule.point)
+    locked = (
+        Schedule.objects.select_for_update(of=("self",)).select_related("point").get(pk=schedule.pk)
+    )
+    missed = {p.start: p for p in plan.missed_periods(locked, timezone.localdate())}
+    unknown = [start for start in starts if start not in missed]
+    if unknown:
+        raise ValidationError(
+            {
+                "periods": "No longer missed without a reason: "
+                + ", ".join(start.isoformat() for start in unknown)
+                + ". Reload the page."
+            }
+        )
+    reference = _strip(quality_reference) or ""
+    created = []
+    for start in starts:
+        row = Missed(
+            schedule=locked,
+            period_start=start,
+            reason=reason.strip(),
+            quality_reference=reference,
+            recorded_by=actor,
+        )
+        row.full_clean()
+        row.save()
+        record_event(
+            actor=actor,
+            action="monitoring_missed_sample.recorded",
+            obj=row,
+            after={
+                "schedule": locked.identifier,
+                "point": locked.point.code,
+                "period": missed[start].label,
+                "reason": row.reason,
+                "quality_reference": reference,
+            },
+            reason=reason,
+        )
+        created.append(row)
+    return created
+
+
+# Routes ---------------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def create_route(*, actor, reason, **values):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    data = {name: _strip(values.get(name, "")) or "" for name in ROUTE_FIELDS}
+    if Route.objects.filter(code__iexact=data["code"]).exists():
+        raise ValidationError({"code": "A route has this code."})
+    route = Route(created_by=actor, **data)
+    route.full_clean()
+    route.save()
+    record_event(
+        actor=actor,
+        action="monitoring_route.created",
+        obj=route,
+        after=snapshot(route),
+        reason=reason,
+    )
+    return route
+
+
+def _locked_route(route, expected_revision):
+    locked = Route.objects.select_for_update().get(pk=route.pk)
+    if locked.retired_at:
+        raise ValidationError(f"{locked.code} is retired: it no longer changes.")
+    _check_revision(locked, expected_revision)
+    return locked
+
+
+def route_order(route):
+    """The codes of the route's points, in the order they are sampled."""
+    return list(route.stops.order_by("position").values_list("point__code", flat=True))
+
+
+def _renumber(route, stops):
+    """Write ``stops`` as positions 1, 2, … (the position constraint is deferred)."""
+    for position, stop in enumerate(stops, start=1):
+        if stop.position != position:
+            stop.position = position
+            stop.save(update_fields=["position"])
+
+
+def _route_changed(route, actor, action, before, reason):
+    route.revision += 1
+    route.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action=action,
+        obj=route,
+        before={"points": ", ".join(before)},
+        after={"points": ", ".join(route_order(route))},
+        reason=reason,
+    )
+    return route
+
+
+@transaction.atomic
+def add_stop(*, actor, route, point, expected_revision, reason, position=None):
+    """Add ``point`` to the route at ``position`` (1 is sampled first; the end by default)."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_route(route, expected_revision)
+    stops = list(locked.stops.select_for_update().order_by("position"))
+    if point is None:
+        raise ValidationError({"point": "Choose a point."})
+    point = _lock_point(point)
+    if point.retired_at:
+        raise ValidationError({"point": f"{point.code} is retired."})
+    if any(stop.point_id == point.pk for stop in stops):
+        raise ValidationError({"point": f"{point.code} is already on {locked.code}."})
+    if len(stops) >= MAX_STOPS:
+        raise ValidationError(f"A route has at most {MAX_STOPS} points.")
+    position = len(stops) + 1 if position is None else position
+    if not 1 <= position <= len(stops) + 1:
+        raise ValidationError({"position": f"Enter a place from 1 to {len(stops) + 1}."})
+    before = route_order(locked)
+    new = Stop(route=locked, point=point, position=position)
+    stops.insert(position - 1, new)
+    for index, stop in enumerate(stops, start=1):
+        stop.position = index
+    for stop in stops:
+        if stop is not new and stop.pk:
+            stop.save(update_fields=["position"])
+    new.full_clean(validate_constraints=False)
+    new.save()
+    return _route_changed(locked, actor, "monitoring_route.point_added", before, reason)
+
+
+@transaction.atomic
+def remove_stop(*, actor, stop, expected_revision, reason):
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_route(stop.route, expected_revision)
+    stops = list(locked.stops.select_for_update().order_by("position"))
+    if not any(s.pk == stop.pk for s in stops):
+        raise ValidationError("That point is no longer on the route. Reload the page.")
+    before = route_order(locked)
+    Stop.objects.filter(pk=stop.pk).delete()
+    _renumber(locked, [s for s in stops if s.pk != stop.pk])
+    return _route_changed(locked, actor, "monitoring_route.point_removed", before, reason)
+
+
+@transaction.atomic
+def reorder_route(*, actor, route, expected_revision, places, reason):
+    """Put the route's points in a new order: ``places`` maps each stop id to the place it
+    should take. Of points given the same place, one moved up goes before one left in place,
+    and one moved down after it; otherwise they keep their current order."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_route(route, expected_revision)
+    stops = list(locked.stops.select_for_update().order_by("position"))
+    if {s.pk for s in stops} != set(places):
+        raise ValidationError("The route's points changed. Reload the page.")
+    before = route_order(locked)
+
+    def key(stop):
+        place = places[stop.pk]
+        # Among points given one place: moved up, then left where they were, then moved down,
+        # so a point lands on the place asked for in either direction.
+        direction = 0 if place < stop.position else 1 if place == stop.position else 2
+        return (place, direction, stop.position)
+
+    ordered = sorted(stops, key=key)
+    if [s.pk for s in ordered] == [s.pk for s in stops]:
+        raise ValidationError("The order is unchanged.")
+    _renumber(locked, ordered)
+    return _route_changed(locked, actor, "monitoring_route.reordered", before, reason)
+
+
+@transaction.atomic
+def retire_route(*, actor, route, expected_revision, reason):
+    """Retire a route: it no longer changes and is no longer offered for logging. Its points,
+    their schedules and samples are untouched."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _locked_route(route, expected_revision)
+    locked.retired_at = timezone.now()
+    locked.retired_by = actor
+    locked.retire_reason = reason.strip()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="monitoring_route.retired",
+        obj=locked,
+        before={"retired_at": None, "retire_reason": ""},
+        after={"retired_at": locked.retired_at.isoformat(), "retire_reason": locked.retire_reason},
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def log_route(*, actor, route, entries, taken_by, occupancy, note=""):
+    """Log the samples taken on a route in one go: ``entries`` are (point, taken at) in the
+    order sampled. Each is logged as ``log_sample`` logs one; if any is refused, none is
+    logged, and the refusals name their points."""
+    require_role(actor, ANALYST)
+    lock_account(actor)
+    locked = Route.objects.select_for_update(no_key=True).get(pk=route.pk)
+    if locked.retired_at:
+        raise ValidationError(f"{locked.code} is retired.")
+    if not entries:
+        raise ValidationError("Choose the points sampled.")
+    on_route = set(locked.stops.values_list("point_id", flat=True))
+    if any(point.pk not in on_route for point, _ in entries):
+        raise ValidationError("The route's points changed. Reload the page.")
+    # The points in id order first, as other writers lock one point at a time.
+    list(
+        Point.objects.select_for_update(no_key=True)
+        .filter(pk__in=[point.pk for point, _ in entries])
+        .order_by("pk")
+    )
+    samples, refusals = [], []
+    for point, taken_at in entries:
+        try:
+            samples.append(
+                log_sample(
+                    actor=actor,
+                    point=point,
+                    taken_at=taken_at,
+                    taken_by=taken_by,
+                    occupancy=occupancy,
+                    note=note,
+                )
+            )
+        except ValidationError as exc:
+            refusals.append(f"{point.code}: {' '.join(exc.messages)}")
+    if refusals:
+        raise ValidationError(refusals)
+    return samples
