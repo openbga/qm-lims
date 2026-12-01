@@ -185,7 +185,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-card p, .site-card ul { margin: 0; font-size: 0.9375rem; }
 .site-card ul { padding-left: var(--vr-space-5); }
 .site-card li + li { margin-top: var(--vr-space-1); }
-.site-card p + ul, .site-card ul + p { margin-top: var(--vr-space-3); }
+.site-card p + ul, .site-card ul + p, .site-card p + p { margin-top: var(--vr-space-3); }
 .site-card .site-ref { margin-top: var(--vr-space-3); color: var(--vr-text-muted); font-size: 0.875rem; }
 .site-card:target { box-shadow: 0 0 0 var(--vr-border-width-lg) var(--vr-focus), var(--vr-shadow-raised); }
 .site-back {
