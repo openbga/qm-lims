@@ -31,6 +31,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
+### Low impact
+
+- **Fixed**: The validation pack runs the monitoring tests · Validation · 2026-12-01 · [#83](https://github.com/openbga/qm-lims/pull/83)
+
+  The validation pack of each release now runs and lists the application tests of environmental and utility monitoring under requirement OQ-018; the pack of the commit that added monitoring listed only its browser journey.
+
+  > **Technical notes**
+  >
+  > - `monitoring/tests` is added to `testpaths` in `pyproject.toml`. The traceability check (`scripts/validation_pack.py`, run by `tests/test_validation_pack.py`) now refuses a test directory or a traced entry that pytest does not collect.
+
 ## November 2026 (2026-11-10 to 2026-11-30)
 
 ### High impact

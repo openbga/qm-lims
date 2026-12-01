@@ -96,6 +96,14 @@ def test_roots(root):
     return [*paths, BROWSER_SUITE]
 
 
+NOT_COLLECTED = "add its directory to testpaths in pyproject.toml."
+
+
+def collected(path, roots):
+    """Whether a repository path lies in a directory pytest collects."""
+    return any(path == r.rstrip("/") or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
 def discover_tests(root):
     """Every test function by node ID (path::name or path::Class::name) and the first
     paragraph of its docstring, read from the source without importing it."""
@@ -163,12 +171,21 @@ def check(root=None):
         problems.append(f"{MAP} names {requirement}, which is not in {REQUIREMENTS}.")
     skips = read_skips(root)
     entries = _entries(traced, project)
+    roots = test_roots(root)
     for entry in sorted(set(entries) | set(skips)):
         path = entry.split("::")[0]
         if not (root / path).exists():
             problems.append(f"{MAP} names {entry}, which does not exist.")
+        elif not collected(path, roots):
+            problems.append(f"{MAP} names {entry}, which pytest does not collect: {NOT_COLLECTED}")
         elif "::" in entry and not any(covers(entry, node_id) for node_id in tests):
             problems.append(f"{MAP} names {entry}, which is not a test.")
+    # A test directory left out of the test paths never runs in CI, so the evidence of the
+    # requirement it serves would silently be missing from the pack.
+    for module in sorted(root.glob("*/tests/**/test_*.py")):
+        path = module.relative_to(root).as_posix()
+        if not path.startswith(".") and not collected(path, roots):
+            problems.append(f"{path} is not collected: {NOT_COLLECTED}")
     for entry, reason in sorted(skips.items()):
         if "::" not in entry:
             problems.append(f"{MAP} allows skips of {entry}; name each test that may skip.")

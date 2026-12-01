@@ -182,6 +182,25 @@ def test_check_names_every_gap(repo):
     ]
 
 
+def test_check_names_a_test_directory_pytest_does_not_collect(repo):
+    write(repo / "other/tests/test_other.py", "def test_other():\n    pass\n")
+    write(
+        repo / "docs/traceability.toml",
+        """
+        [requirements]
+        "OQ-001" = ["app/tests/test_rules.py", "e2e/test_journey.py", "other/tests/"]
+        "OQ-002" = ["app/tests/test_audit.py::test_event"]
+        [project]
+        """,
+    )
+    assert pack.check(repo) == [
+        "docs/traceability.toml names other/tests/, which pytest does not collect: add its "
+        "directory to testpaths in pyproject.toml.",
+        "other/tests/test_other.py is not collected: add its directory to testpaths in "
+        "pyproject.toml.",
+    ]
+
+
 def test_pack_of_passing_suites(repo):
     output = repo.parent / "pack"
     summary = pack.build(
