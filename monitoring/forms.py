@@ -10,6 +10,7 @@ from laboratory.forms import SigningForm, date_field
 
 from . import services
 from .models import (
+    TREND_SETTINGS,
     UNITS,
     WEEKDAYS,
     Investigation,
@@ -21,6 +22,7 @@ from .models import (
     Route,
     Sample,
     Schedule,
+    TrendRule,
 )
 
 TZ = settings.TIME_ZONE
@@ -243,22 +245,113 @@ class CorrectionForm(GroupedForm):
             self.fields["value"].help_text = limit_text(line)
 
 
+def _setting(label, low, high):
+    """A whole-number setting of a trend rule, refused outside its range in the words the
+    service uses."""
+    message = f"Enter a whole number from {low} to {high}."
+    return forms.IntegerField(
+        label=label,
+        required=False,
+        min_value=low,
+        max_value=high,
+        error_messages={"min_value": message, "max_value": message, "invalid": message},
+    )
+
+
+class TrendRulesForm(GroupedForm):
+    """The trend rules of a draft limits version and their settings."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    trend_rules = forms.MultipleChoiceField(
+        label="Trend rules",
+        choices=TrendRule.choices,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="The patterns that raise a trend alert, judged for each parameter separately "
+        "and for samples at rest and in operation separately. Choose none to judge each reading "
+        "only against its alert level and action limit.",
+    )
+    row_count = _setting("Samples in a row", 2, 10)
+    frequent_count = _setting("Excursions", 2, 20)
+    frequent_days = _setting("Within days", 1, 366)
+    action_count = _setting("Action-limit excursions", 2, 10)
+    action_days = _setting("Within days", 1, 366)
+    drift_count = _setting("Results in a row", 5, 10)
+    reason = reason_field()
+    groups = [
+        ("Trend rules", ["trend_rules"]),
+        ("Excursions in a row", ["row_count"]),
+        ("Excursions within a number of days", ["frequent_count", "frequent_days"]),
+        ("Action-limit excursions within a number of days", ["action_count", "action_days"]),
+        ("Results in a row each nearer the limit", ["drift_count"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in services.TREND_FIELDS[1:]:
+            self.fields[name].help_text = _help(Limits, name)
+
+    def clean(self):
+        data = super().clean()
+        chosen = set(data.get("trend_rules") or ())
+        for rule, fields in TREND_SETTINGS.items():
+            if rule.value not in chosen:
+                continue
+            for name, _, _ in fields:
+                if data.get(name) is None and name not in self.errors:
+                    self.add_error(name, f"Needed for the rule “{rule.label}”.")
+        return data
+
+    def values(self):
+        return {name: self.cleaned_data.get(name) for name in services.TREND_FIELDS}
+
+
 class ExcursionsForm(GroupedForm):
-    """The excursions to investigate: ``choices`` are (reading id, label)."""
+    """The excursions and trend alerts to investigate: ``choices`` and ``alert_choices`` are
+    (reading id, label). A list with nothing to choose is left out."""
 
     expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
     excursions = forms.TypedMultipleChoiceField(
         label="Excursions",
         coerce=int,
+        required=False,
         widget=forms.CheckboxSelectMultiple,
         help_text=f"The readings this investigation covers, at most {services.MAX_EXCURSIONS}.",
     )
+    alerts = forms.TypedMultipleChoiceField(
+        label="Trend alerts",
+        coerce=int,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="The readings whose trend alert this investigation covers, at most "
+        f"{services.MAX_EXCURSIONS}.",
+    )
     reason = reason_field("Reason")
-    groups = [("Excursions", ["excursions"]), ("Change control", ["reason"])]
+    groups = [
+        ("Excursions", ["excursions"]),
+        ("Trend alerts", ["alerts"]),
+        ("Change control", ["reason"]),
+    ]
 
-    def __init__(self, *args, choices=(), **kwargs):
+    def __init__(self, *args, choices=(), alert_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["excursions"].choices = list(choices)
+        self.fields["alerts"].choices = list(alert_choices)
+        for name, found in (("excursions", choices), ("alerts", alert_choices)):
+            if not found:
+                del self.fields[name]
+        self.groups = [
+            (legend, names)
+            for legend, names in type(self).groups
+            if all(name in self.fields for name in names)
+        ]
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("excursions") and not data.get("alerts") and not self.errors:
+            raise forms.ValidationError("Choose at least one excursion or trend alert.")
+        return data
 
 
 class FindingsForm(GroupedForm):
@@ -312,15 +405,15 @@ class ConcludeForm(SigningForm):
         label="Outcome",
         choices=Investigation.Outcome.choices,
         widget=forms.RadioSelect,
-        help_text="Confirmed: the area or utility was beyond its level or limit, and the actions "
-        "say what was done. Not confirmed: the investigation found a sampling or laboratory "
-        "error that explains the result.",
+        help_text="Confirmed: the area or utility was beyond its level or limit, or the adverse "
+        "trend is real, and the actions say what was done. Not confirmed: the investigation "
+        "found a sampling or laboratory error that explains the results.",
     )
     conclusion = _text(
         "Conclusion",
         rows=4,
-        help_text="What the investigation concludes about the excursions and the products made "
-        "meanwhile.",
+        help_text="What the investigation concludes about the excursions and trend alerts and the "
+        "products made meanwhile.",
     )
 
 

@@ -176,6 +176,7 @@ FORM_SURFACES = {
     "monitoring:line_new": ("lg", ("quality",)),
     "monitoring:line_remove": ("sm", ("quality",)),
     "monitoring:limits_approve": ("lg", ("quality",)),
+    "monitoring:limits_trend": ("lg", ("quality",)),
     "monitoring:sample_new": ("md", ("analyst",)),
     "monitoring:readings_record": ("lg", ("analyst",)),
     "monitoring:reading_correct": ("md", ("analyst",)),

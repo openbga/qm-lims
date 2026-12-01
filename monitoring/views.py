@@ -1,5 +1,6 @@
-"""Pages of monitoring points, their limits, samples and readings, excursions and their
-investigations (HTTP only; the rules are in ``monitoring.services``)."""
+"""Pages of monitoring points, their limits, samples and readings, excursions, trend alerts and
+their investigations (HTTP only; the rules are in ``monitoring.services`` and
+``monitoring.trends``)."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -30,7 +31,7 @@ from laboratory.ui import (
 )
 from laboratory.ui import when as stamp
 
-from . import services
+from . import services, trends
 from .forms import (
     ConcludeForm,
     CorrectionForm,
@@ -42,11 +43,13 @@ from .forms import (
     ReadingsForm,
     ReasonForm,
     SampleForm,
+    TrendRulesForm,
     limit_text,
     line_title,
 )
 from .models import (
     Covered,
+    CoveredTrend,
     Investigation,
     Level,
     LimitLine,
@@ -68,6 +71,7 @@ WHAT_IT_IS = (
 POINT_FILTER = [
     ("in_use", "In use"),
     ("excursions", "Excursions not investigated"),
+    ("trends", "Trend alerts not investigated"),
     ("no_limits", "No approved limits"),
     ("draft", "Version drafted"),
     ("retired", "Retired"),
@@ -167,11 +171,13 @@ def _covered(reading):
         return None
 
 
-def point_state(point, open_count=0, current=None):
+def point_state(point, open_count=0, current=None, trend_count=0):
     if point.retired_at:
         return status("Retired", "neutral")
     if open_count:
         return status(_count(open_count, "excursion") + " not investigated", "danger")
+    if trend_count:
+        return status(_count(trend_count, "trend alert") + " not investigated", "warning")
     if current is None:
         return status("No approved limits", "neutral")
     return status("In use", "success")
@@ -184,6 +190,74 @@ def _open_counts():
         .annotate(n=Count("pk"))
         .values_list("sample__point", "n")
     )
+
+
+def _open_trend_counts():
+    counts = {}
+    for alert in trends.open_alerts().values():
+        counts[alert.point] = counts.get(alert.point, 0) + 1
+    return counts
+
+
+def trend_state(alert):
+    covered = alert.covered
+    if covered is None:
+        return status("Not investigated", "warning")
+    investigation = covered.investigation
+    word = (
+        "Under investigation" if investigation.state == Investigation.State.OPEN else "Investigated"
+    )
+    return cell(f"{word} in {investigation.identifier}", investigation_url(investigation))
+
+
+def _alert_readings(ids):
+    return Reading.objects.filter(pk__in=list(ids)).select_related(
+        "sample__point", "sample__limits", "line"
+    )
+
+
+TREND_COLUMNS = [
+    ("Sample", False),
+    ("Point", False),
+    ("Parameter", False),
+    ("Reading", True),
+    ("Taken", False),
+    ("Rules broken", False),
+    ("Samples counted", False, "low"),
+    ("Investigation", False),
+]
+
+
+def trend_row(reading, alert, with_point=True):
+    sample = reading.sample
+    row = [
+        cell(sample.identifier, sample_url(sample)),
+        cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
+        line_title(reading.line),
+        cell(
+            reading_text(reading),
+            numeric=True,
+            sub=Level(reading.level).label if reading.level else "",
+        ),
+        stamp(sample.taken_at),
+        cell(alert.text, wrap=True),
+        cell(", ".join(f"MS-{pk}" for pk in alert.samples), wrap=True),
+        trend_state(alert),
+    ]
+    if not with_point:
+        del row[1]
+    return row
+
+
+def trend_rows(found, with_point=True, state=True):
+    """Rows of the trend alerts ``found`` ({reading id: Alert}), oldest first."""
+    readings = _alert_readings(found).order_by("sample__taken_at", "pk")
+    rows = [trend_row(reading, found[reading.pk], with_point) for reading in readings]
+    return rows if state else [row[:-1] for row in rows]
+
+
+def _columns_without(columns, *labels):
+    return [column for column in columns if column[0] not in labels]
 
 
 # Points ---------------------------------------------------------------------------------------
@@ -200,11 +274,14 @@ def point_list(request):
         )
     if data.get("kind"):
         queryset = queryset.filter(kind=data["kind"])
+    trend_counts = _open_trend_counts()
     match data.get("status"):
         case "in_use":
             queryset = queryset.filter(retired_at__isnull=True)
         case "excursions":
             queryset = queryset.filter(pk__in=list(_open_counts()))
+        case "trends":
+            queryset = queryset.filter(pk__in=list(trend_counts))
         case "no_limits":
             queryset = queryset.exclude(versions__state=Limits.State.APPROVED)
         case "draft":
@@ -229,14 +306,15 @@ def point_list(request):
                 current.classification if current else "",
                 cell(f"v{current.version}", limits_url(current)) if current else "",
                 stamp(point.last_taken),
-                point_state(point, counts.get(point.pk, 0), current),
+                point_state(point, counts.get(point.pk, 0), current, trend_counts.get(point.pk, 0)),
             ]
         )
     return list_page(
         request,
         title="Monitoring points",
-        intro=WHAT_IT_IS + " A reading beyond an alert level or an action limit is an excursion "
-        "for quality to investigate.",
+        intro=WHAT_IT_IS + " A reading beyond an alert level or an action limit is an excursion, "
+        "and one that breaks a trend rule of its version raises a trend alert, for quality to "
+        "investigate.",
         noun="monitoring points",
         columns=[
             ("Point", "point", False),
@@ -325,7 +403,7 @@ LINE_COLUMNS = [
 ]
 
 
-def _point_actions(user, point, current, draft, open_count):
+def _point_actions(user, point, current, draft, open_count, trend_count=0):
     actions = []
     if point.retired_at:
         return actions
@@ -338,10 +416,10 @@ def _point_actions(user, point, current, draft, open_count):
             )
         )
     if can(user, QUALITY):
-        if open_count:
+        if open_count or trend_count:
             actions.append(
                 action(
-                    "Investigate excursions",
+                    "Investigate excursions" if open_count else "Investigate trend alerts",
                     reverse("monitoring:investigation_new") + f"?point={point.pk}",
                     True,
                 )
@@ -376,7 +454,7 @@ def _point_actions(user, point, current, draft, open_count):
     return actions
 
 
-def _point_notice(point, current, open_count, missed=0):
+def _point_notice(point, current, open_count, missed=0, trend_count=0):
     if point.retired_at:
         return {
             "tone": "neutral",
@@ -389,7 +467,19 @@ def _point_notice(point, current, open_count, missed=0):
             "tone": "danger",
             "label": "Excursions not investigated",
             "text": f"{_count(open_count, 'reading')} beyond a level or limit with no "
-            "investigation yet.",
+            "investigation yet"
+            + (
+                f", and {_count(trend_count, 'trend alert')} not investigated."
+                if trend_count
+                else "."
+            ),
+        }
+    if trend_count:
+        return {
+            "tone": "warning",
+            "label": "Trend alerts not investigated",
+            "text": f"{_count(trend_count, 'reading')} broke a trend rule of its limits version "
+            "with no investigation yet.",
         }
     if missed:
         return {
@@ -416,12 +506,17 @@ def point_detail(request, pk):
     open_list = list(
         services.open_excursions().filter(sample__point=point).order_by("-sample__taken_at")
     )
+    open_trends = trends.open_alerts([point.pk])
     facts = [
         ("Name", point.name),
         ("Area", point.area),
         ("Kind", point.get_kind_display()),
         ("Classification", current.classification if current else ""),
         ("Limits in force", cell(f"v{current.version}", limits_url(current)) if current else ""),
+        (
+            "Trend rules",
+            cell("; ".join(trends.describe(current)) or "None", wrap=True) if current else "",
+        ),
         ("Description", cell(point.description, wrap=True)),
         ("Created by", person(point.created_by)),
         ("Created", stamp(point.created_at)),
@@ -442,6 +537,15 @@ def point_detail(request, pk):
                 "Excursions not investigated",
                 EXCURSION_COLUMNS[:1] + EXCURSION_COLUMNS[2:-1],
                 [excursion_row(r, with_point=False)[:-1] for r in open_list],
+                "None.",
+            )
+        )
+    if open_trends:
+        sections.append(
+            section(
+                "Trend alerts not investigated",
+                _columns_without(TREND_COLUMNS, "Point", "Investigation"),
+                trend_rows(open_trends, with_point=False, state=False),
                 "None.",
             )
         )
@@ -500,11 +604,13 @@ def point_detail(request, pk):
         identifier=point.code,
         title=f"Monitoring point {point.code}",
         crumbs=_crumbs((point.code, None)),
-        state=point_state(point, len(open_list), current),
+        state=point_state(point, len(open_list), current, len(open_trends)),
         facts=facts,
         meta=[("Revision", point.revision)],
-        actions=_point_actions(request.user, point, current, draft, len(open_list)),
-        notice=_point_notice(point, current, len(open_list), missed),
+        actions=_point_actions(
+            request.user, point, current, draft, len(open_list), len(open_trends)
+        ),
+        notice=_point_notice(point, current, len(open_list), missed, len(open_trends)),
         sections=sections,
         related=[point],
     )
@@ -589,6 +695,7 @@ def limits_detail(request, pk):
     if draft and can(request.user, QUALITY):
         actions += [
             action("Add parameter", reverse("monitoring:line_new", args=[limits.pk])),
+            action("Set trend rules", reverse("monitoring:limits_trend", args=[limits.pk])),
             action("Change draft", reverse("monitoring:limits_edit", args=[limits.pk])),
         ]
         if denial := services.approval_denial(request.user, limits):
@@ -627,9 +734,68 @@ def limits_detail(request, pk):
                 "No parameter yet: add each parameter measured at this point.",
                 note="A reading beyond the alert level or the action limit is an excursion. A "
                 "value on a level or limit is within it.",
-            )
+            ),
+            section(
+                "Trend rules",
+                [("Rule", False)],
+                [[rule] for rule in trends.describe(limits)],
+                "No trend rule: each reading is judged only against its alert level and action "
+                "limit.",
+                note=TREND_NOTE,
+            ),
         ],
         related=[limits],
+    )
+
+
+TREND_NOTE = (
+    "Each rule is judged for each parameter separately, and for samples at rest and in "
+    "operation separately, in the order the samples were taken. A reading that completes a "
+    "rule's pattern raises a trend alert for quality to investigate."
+)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def limits_trend(request, pk):
+    require_role(request.user, QUALITY)
+    limits = _limits(pk)
+    detail = limits_url(limits)
+    if refused_page := _draft_or_redirect(request, limits):
+        return refused_page
+    initial = {name: getattr(limits, name) for name in services.TREND_FIELDS}
+    initial["expected_revision"] = limits.revision
+    form = TrendRulesForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        done = run(
+            form,
+            lambda: services.set_trend_rules(
+                actor=request.user,
+                limits=limits,
+                expected_revision=form.cleaned_data["expected_revision"],
+                reason=form.cleaned_data["reason"],
+                **form.values(),
+            ),
+        )
+        if done:
+            messages.success(request, f"Trend rules of {limits.identifier} saved.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Set trend rules · {limits.identifier}",
+        crumbs=_crumbs(
+            (limits.point.code, point_url(limits.point)),
+            (f"Limits v{limits.version}", detail),
+            ("Set trend rules", None),
+        ),
+        cancel_url=detail,
+        submit_label="Save trend rules",
+        intro="Choose the patterns that call for a look at the trend, as the laboratory's "
+        "monitoring procedure defines them, and fill in the numbers of each rule chosen. "
+        + TREND_NOTE
+        + " The rules apply to samples taken once another quality person approves the version.",
+        facts=[("Point", str(limits.point)), ("Kind", limits.point.get_kind_display())],
     )
 
 
@@ -818,11 +984,13 @@ def limits_approve(request, pk):
         title=f"Approve limits · {limits.identifier}",
         identifier=limits.identifier,
         meaning="approved",
-        meaning_text="You approve these alert levels and action limits for this point. From the "
-        "moment you sign, every sample taken there is judged by them, and the version in force "
-        "before stops applying.",
+        meaning_text="You approve these alert levels, action limits and trend rules for this "
+        "point. From the moment you sign, every sample taken there is judged by them, and the "
+        "version in force before stops applying.",
         button="Sign and approve",
-        facts=limits_facts(limits) + [(line_title(line), limit_text(line)) for line in lines],
+        facts=limits_facts(limits)
+        + [(line_title(line), limit_text(line)) for line in lines]
+        + [("Trend rules", cell("; ".join(trends.describe(limits)) or "None", wrap=True))],
         revision=limits.revision,
         cancel_url=detail,
         run=lambda d: services.approve_limits(
@@ -1017,9 +1185,10 @@ def reading_rows(user, sample):
         correct = ""
         if (
             is_current
-            and covered is None
+            and _covered(reading) is None
             and sample.state == Sample.State.AWAITING_REVIEW
             and can(user, ANALYST)
+            and services.covering_trend(reading) is None
         ):
             correct = cell(
                 "Correct",
@@ -1059,7 +1228,7 @@ def unread_lines(sample):
     ]
 
 
-def _sample_actions(user, sample, open_count):
+def _sample_actions(user, sample, open_count, trend_count=0):
     actions = []
     if sample.state != Sample.State.REVIEWED and can(user, ANALYST) and not sample.no_reading:
         unread = unread_lines(sample)
@@ -1083,10 +1252,10 @@ def _sample_actions(user, sample, open_count):
             actions.append(
                 action("Review sample", reverse("monitoring:sample_review", args=[sample.pk]), True)
             )
-    if open_count and can(user, QUALITY):
+    if (open_count or trend_count) and can(user, QUALITY):
         actions.append(
             action(
-                "Investigate excursions",
+                "Investigate excursions" if open_count else "Investigate trend alerts",
                 reverse("monitoring:investigation_new") + f"?point={sample.point_id}",
                 not any(a.get("primary") for a in actions),
             )
@@ -1094,7 +1263,7 @@ def _sample_actions(user, sample, open_count):
     return actions
 
 
-def _sample_notice(sample, current):
+def _sample_notice(sample, current, trend_count=0):
     action_count = sum(1 for r in current if r.level == Level.ACTION)
     alert_count = sum(1 for r in current if r.level == Level.ALERT)
     if action_count:
@@ -1112,6 +1281,13 @@ def _sample_notice(sample, current):
             "text": f"{_count(alert_count, 'reading')} beyond the alert level: quality looks "
             "into it.",
         }
+    if trend_count:
+        return {
+            "tone": "warning",
+            "label": "Trend alert",
+            "text": f"{_count(trend_count, 'reading')} broke a trend rule of its limits version: "
+            "quality looks into the trend.",
+        }
     if sample.no_reading:
         return {"tone": "warning", "label": "No reading", "text": sample.no_reading}
     return None
@@ -1123,6 +1299,12 @@ def sample_detail(request, pk):
     sample = _sample(pk)
     current = list(services.current_readings(sample))
     open_count = sum(1 for r in current if r.level and _covered(r) is None)
+    sample_trends = {
+        pk: alert
+        for pk, alert in trends.alerts([sample.point_id]).items()
+        if alert.sample == sample.pk
+    }
+    open_trends = sum(1 for alert in sample_trends.values() if alert.covered is None)
     limits = sample.limits
     facts = [
         ("Point", cell(sample.point.code, point_url(sample.point), sub=sample.point.name)),
@@ -1156,8 +1338,8 @@ def sample_detail(request, pk):
         state=sample_state(sample),
         facts=facts,
         meta=[("Revision", sample.revision)],
-        actions=_sample_actions(request.user, sample, open_count),
-        notice=_sample_notice(sample, current),
+        actions=_sample_actions(request.user, sample, open_count, open_trends),
+        notice=_sample_notice(sample, current, open_trends),
         sections=[
             section(
                 "Readings",
@@ -1165,7 +1347,19 @@ def sample_detail(request, pk):
                 reading_rows(request.user, sample),
                 "No reading yet.",
                 note=note,
-            )
+            ),
+            *(
+                [
+                    section(
+                        "Trend alerts",
+                        _columns_without(TREND_COLUMNS, "Sample", "Point"),
+                        [row[1:] for row in trend_rows(sample_trends, with_point=False)],
+                        "None.",
+                    )
+                ]
+                if sample_trends
+                else []
+            ),
         ],
         related=[sample],
     )
@@ -1430,6 +1624,70 @@ def excursion_list(request):
     )
 
 
+@login_required
+def trend_list(request):
+    _read(request)
+    form, data = make_filter(
+        request, EXCURSION_FILTER, extra={"kind": ("Kind", Point.Kind.choices)}
+    )
+    found = trends.alerts()
+
+    def state_of(alert):
+        return alert.covered.investigation.state if alert.covered else None
+
+    wanted = {
+        "open": lambda alert: alert.covered is None,
+        "investigating": lambda alert: state_of(alert) == Investigation.State.OPEN,
+        "investigated": lambda alert: state_of(alert) == Investigation.State.CONCLUDED,
+    }.get(data.get("status"), lambda alert: True)
+    queryset = _alert_readings(pk for pk, alert in found.items() if wanted(alert))
+    if q := data.get("q"):
+        queryset = queryset.filter(
+            Q(sample__point__code__icontains=q)
+            | Q(sample__point__area__icontains=q)
+            | Q(line__name__icontains=q)
+            | Q(line__code__icontains=q)
+        )
+    if data.get("kind"):
+        queryset = queryset.filter(sample__point__kind=data["kind"])
+    page, sort, descending = paginate(
+        request,
+        queryset,
+        {"taken": ["sample__taken_at"], "point": ["sample__point__code", "sample__taken_at"]},
+        "-taken",
+    )
+    return list_page(
+        request,
+        title="Trend alerts",
+        intro="Every reading that broke a trend rule of its sample's limits version, with what "
+        "each rule found and the investigation that covers it. Alerts are worked out from the "
+        "readings as they stand; one an investigation covers keeps what it covered. "
+        + TREND_NOTE.split(". ")[0]
+        + ".",
+        noun="trend alerts",
+        columns=[
+            ("Sample", None, False),
+            ("Point", "point", False),
+            ("Parameter", None, False),
+            ("Reading", None, True),
+            ("Taken", "taken", False),
+            ("Rules broken", None, False),
+            ("Samples counted", None, False, "low"),
+            ("Investigation", None, False),
+        ],
+        rows=[trend_row(reading, found[reading.pk]) for reading in page],
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        new={"label": "investigation", "href": reverse("monitoring:investigation_new")}
+        if can(request.user, QUALITY)
+        else None,
+        empty_body="No reading breaks a trend rule. Quality sets trend rules on a draft of a "
+        "point's limits; they apply once another quality person approves it.",
+    )
+
+
 # Investigations -------------------------------------------------------------------------------
 
 
@@ -1449,6 +1707,21 @@ def _excursion_choices(point_id=None):
     return choices, ticked[: services.MAX_EXCURSIONS]
 
 
+def _alert_choices(point_id=None):
+    found = trends.open_alerts()
+    readings = _alert_readings(found).order_by("sample__point__code", "sample__taken_at", "pk")
+    choices = [
+        (
+            r.pk,
+            f"{r.sample.point.code} · {r.sample.identifier} · {line_title(r.line)} · "
+            f"{reading_text(r)} · {stamp(r.sample.taken_at)} · {found[r.pk].text}",
+        )
+        for r in readings
+    ]
+    ticked = [r.pk for r in readings if point_id is None or r.sample.point_id == point_id]
+    return choices, ticked[: services.MAX_EXCURSIONS]
+
+
 @login_required
 def investigation_list(request):
     _read(request)
@@ -1458,13 +1731,15 @@ def investigation_list(request):
         extra={"outcome": ("Outcome", Investigation.Outcome.choices)},
     )
     queryset = Investigation.objects.select_related("opened_by").annotate(
-        excursions=Count("covered"),
-        points=Count("covered__reading__sample__point", distinct=True),
+        excursions=Count("covered", distinct=True),
+        alerts=Count("trend_alerts", distinct=True),
     )
     if q := data.get("q"):
         number = q.upper().removeprefix("EI-")
-        query = Q(quality_reference__icontains=q) | Q(
-            covered__reading__sample__point__code__icontains=q
+        query = (
+            Q(quality_reference__icontains=q)
+            | Q(covered__reading__sample__point__code__icontains=q)
+            | Q(trend_alerts__reading__sample__point__code__icontains=q)
         )
         if number.isdigit():
             query |= Q(pk=int(number))
@@ -1475,21 +1750,21 @@ def investigation_list(request):
     if data.get("outcome"):
         queryset = queryset.filter(outcome=data["outcome"])
     page, sort, descending = paginate(request, queryset, {"opened": ["opened_at"]}, "-opened")
-    first_points = {}
-    for row in (
-        Covered.objects.filter(investigation__in=list(page))
-        .order_by("investigation", "reading__sample__point__code")
-        .values("investigation", "reading__sample__point__code")
-    ):
-        first_points.setdefault(row["investigation"], row["reading__sample__point__code"])
+    points = {}
+    for model in (Covered, CoveredTrend):
+        for investigation, code in model.objects.filter(investigation__in=list(page)).values_list(
+            "investigation", "reading__sample__point__code"
+        ):
+            points.setdefault(investigation, set()).add(code)
     rows = [
         [
             cell(i.identifier, investigation_url(i)),
             cell(
-                first_points.get(i.pk, ""),
-                sub=f"and {i.points - 1} more" if i.points > 1 else "",
+                min(points.get(i.pk, {""})),
+                sub=f"and {len(points[i.pk]) - 1} more" if len(points.get(i.pk, ())) > 1 else "",
             ),
             cell(str(i.excursions), numeric=True),
+            cell(str(i.alerts), numeric=True),
             stamp(i.opened_at),
             person(i.opened_by),
             i.quality_reference,
@@ -1500,15 +1775,16 @@ def investigation_list(request):
     return list_page(
         request,
         title="Excursion investigations",
-        intro="Each investigation looks into excursions that may share a cause: the laboratory "
-        "and sampling check, the microorganisms identified, the cause, the products and lots "
-        "affected and the actions, concluded with a signature by a quality person who recorded "
-        "none of it and none of the samples' data.",
+        intro="Each investigation looks into excursions and trend alerts that may share a cause: "
+        "the laboratory and sampling check, the microorganisms identified, the cause, the "
+        "products and lots affected and the actions, concluded with a signature by a quality "
+        "person who recorded none of it and none of the samples' data.",
         noun="investigations",
         columns=[
             ("Investigation", None, False),
             ("Points", None, False),
             ("Excursions", None, True, "low"),
+            ("Trend alerts", None, True, "low"),
             ("Opened", "opened", False),
             ("Opened by", None, False, "low"),
             ("Quality-system reference", None, False, "low"),
@@ -1522,7 +1798,8 @@ def investigation_list(request):
         new={"label": "investigation", "href": reverse("monitoring:investigation_new")}
         if can(request.user, QUALITY)
         else None,
-        empty_body="Quality opens an investigation from the excursions not yet investigated.",
+        empty_body="Quality opens an investigation from the excursions and trend alerts not yet "
+        "investigated.",
     )
 
 
@@ -1533,21 +1810,28 @@ def investigation_new(request):
     point_id = request.GET.get("point", "")
     point_id = int(point_id) if point_id.isdigit() else None
     choices, ticked = _excursion_choices(point_id)
+    alert_choices, alerts_ticked = _alert_choices(point_id)
     back = (
         reverse("monitoring:point_detail", args=[point_id])
         if point_id and Point.objects.filter(pk=point_id).exists()
         else reverse("monitoring:excursion_list")
     )
-    if not choices:
-        messages.error(request, "No excursion is waiting for an investigation.")
+    if not choices and not alert_choices:
+        messages.error(request, "No excursion or trend alert is waiting for an investigation.")
         return redirect(back)
-    form = ExcursionsForm(request.POST or None, choices=choices, initial={"excursions": ticked})
+    form = ExcursionsForm(
+        request.POST or None,
+        choices=choices,
+        alert_choices=alert_choices,
+        initial={"excursions": ticked, "alerts": alerts_ticked},
+    )
     if request.method == "POST" and form.is_valid():
         investigation = run(
             form,
             lambda: services.open_investigation(
                 actor=request.user,
-                readings=form.cleaned_data["excursions"],
+                readings=form.cleaned_data.get("excursions") or [],
+                alerts=form.cleaned_data.get("alerts") or [],
                 reason=form.cleaned_data["reason"],
             ),
         )
@@ -1565,9 +1849,9 @@ def investigation_new(request):
         ],
         cancel_url=back,
         submit_label="Open investigation",
-        intro="Choose the excursions to investigate together: those of one point, or of points "
-        "that may share a cause, such as one room or one water loop. Further excursions can be "
-        "added while the investigation is open.",
+        intro="Choose the excursions and trend alerts to investigate together: those of one "
+        "point, or of points that may share a cause, such as one room or one water loop. Further "
+        "ones can be added while the investigation is open.",
     )
 
 
@@ -1607,13 +1891,29 @@ def covered_rows(investigation):
     return [excursion_row(reading)[:-1] for reading in readings]
 
 
+def covered_trend_rows(investigation):
+    """The trend alerts an investigation covers, with what each rule found when added."""
+    found = {}
+    for row in CoveredTrend.objects.filter(investigation=investigation).select_related(
+        "investigation", "reading__sample"
+    ):
+        sample = row.reading.sample
+        found[row.reading_id] = trends.Alert(
+            row.reading_id, sample.pk, sample.point_id, sample.taken_at, row.findings, row
+        )
+    return trend_rows(found, state=False)
+
+
 def _investigation_actions(user, investigation):
     if investigation.state != Investigation.State.OPEN or not can(user, QUALITY):
         return []
     pk = investigation.pk
     actions = [
         action("Record findings", reverse("monitoring:investigation_findings", args=[pk])),
-        action("Add excursions", reverse("monitoring:investigation_excursions", args=[pk])),
+        action(
+            "Add excursions or alerts",
+            reverse("monitoring:investigation_excursions", args=[pk]),
+        ),
         action("Assess impact", reverse("impact:new"), more=True),
     ]
     if user.pk in services.conclusion_authors(investigation):
@@ -1679,7 +1979,14 @@ def investigation_detail(request, pk):
                 EXCURSION_COLUMNS[:-1],
                 covered_rows(investigation),
                 "No excursion.",
-            )
+            ),
+            section(
+                "Trend alerts covered",
+                TREND_COLUMNS[:-1],
+                covered_trend_rows(investigation),
+                "No trend alert.",
+                note="What each rule found when the alert was added to the investigation.",
+            ),
         ],
         related=[investigation],
     )
@@ -1712,12 +2019,16 @@ def investigation_excursions(request, pk):
     if refused_page:
         return refused_page
     choices, _ = _excursion_choices()
-    if not choices:
-        messages.error(request, "No further excursion is waiting for an investigation.")
+    alert_choices, _ = _alert_choices()
+    if not choices and not alert_choices:
+        messages.error(
+            request, "No further excursion or trend alert is waiting for an investigation."
+        )
         return redirect(detail)
     form = ExcursionsForm(
         request.POST or None,
         choices=choices,
+        alert_choices=alert_choices,
         initial={"expected_revision": investigation.revision},
     )
     form.fields["expected_revision"].required = True
@@ -1727,23 +2038,24 @@ def investigation_excursions(request, pk):
             lambda: services.add_excursions(
                 actor=request.user,
                 investigation=investigation,
-                readings=form.cleaned_data["excursions"],
+                readings=form.cleaned_data.get("excursions") or [],
+                alerts=form.cleaned_data.get("alerts") or [],
                 expected_revision=form.cleaned_data["expected_revision"],
                 reason=form.cleaned_data["reason"],
             ),
         )
         if done:
-            messages.success(request, f"Excursions added to {investigation.identifier}.")
+            messages.success(request, f"Added to {investigation.identifier}.")
             return redirect(detail)
     return form_page(
         request,
         form,
-        title=f"Add excursions · {investigation.identifier}",
-        crumbs=_investigation_crumbs(investigation, detail, "Add excursions"),
+        title=f"Add excursions or alerts · {investigation.identifier}",
+        crumbs=_investigation_crumbs(investigation, detail, "Add excursions or alerts"),
         cancel_url=detail,
-        submit_label="Add excursions",
-        intro="Excursions no investigation covers yet, found since this one was opened or left "
-        "out of it.",
+        submit_label="Add to investigation",
+        intro="Excursions and trend alerts no investigation covers yet, found since this one was "
+        "opened or left out of it.",
         facts=[("Investigation", investigation.identifier)],
     )
 
@@ -1792,6 +2104,7 @@ def investigation_conclude(request, pk):
     detail = investigation_url(investigation)
     form = ConcludeForm(request.POST or None, initial={"expected_revision": investigation.revision})
     covered = covered_rows(investigation)
+    covered_trends = investigation.trend_alerts.count()
     return sign_page(
         request,
         form,
@@ -1799,9 +2112,14 @@ def investigation_conclude(request, pk):
         identifier=investigation.identifier,
         meaning="concluded",
         meaning_text="You conclude this excursion investigation with the outcome you choose. "
-        "Your signature freezes the excursions it covers, the findings and your conclusion.",
+        "Your signature freezes the excursions and trend alerts it covers, the findings and "
+        "your conclusion.",
         button="Sign and conclude",
-        facts=[("Excursions covered", str(len(covered))), *findings_facts(investigation)],
+        facts=[
+            ("Excursions covered", str(len(covered))),
+            ("Trend alerts covered", str(covered_trends)),
+            *findings_facts(investigation),
+        ],
         revision=investigation.revision,
         cancel_url=detail,
         run=lambda d: services.conclude_investigation(

@@ -163,7 +163,7 @@ def test_a_point_is_sampled_and_its_excursion_investigated(
             login(people["author"])
             page.goto(investigation_url)
             page.get_by_role("link", name="Conclude investigation", exact=True).click()
-            page.get_by_label("Excursion confirmed").check()
+            page.get_by_label("Confirmed", exact=True).check()
             field("Conclusion").fill("Synthetic: confirmed; the lot is decided in its assessment.")
             sign(people["author"], "Sign and conclude")
             expect(page.get_by_text(re.compile(r"EI-\d+ concluded\."))).to_be_visible()

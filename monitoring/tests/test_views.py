@@ -325,7 +325,7 @@ def test_quality_investigates_and_another_concludes(client, monitored):
     assert response.status_code == 302
     investigation.refresh_from_db()
     assert investigation.state == Investigation.State.CONCLUDED
-    assert "Excursion confirmed" in client.get(detail).text
+    assert "Confirmed" in client.get(detail).text
 
 
 def test_an_investigation_is_opened_from_the_point(client, people, plain_static):

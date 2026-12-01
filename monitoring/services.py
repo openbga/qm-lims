@@ -40,7 +40,10 @@ from laboratory.services import lock_account
 from .levels import level_of
 from .models import (
     EVERY_DAY,
+    TREND_RULES,
+    TREND_SETTINGS,
     Covered,
+    CoveredTrend,
     Direction,
     Investigation,
     Level,
@@ -69,6 +72,15 @@ ROUTE_FIELDS = ("code", "name", "description")
 CLOCK_SKEW = timedelta(minutes=5)
 POINT_FIELDS = ("code", "name", "area", "kind", "description")
 LIMIT_FIELDS = ("classification", "rationale")
+TREND_FIELDS = (
+    "trend_rules",
+    "row_count",
+    "frequent_count",
+    "frequent_days",
+    "action_count",
+    "action_days",
+    "drift_count",
+)
 LINE_FIELDS = (
     "code",
     "name",
@@ -93,6 +105,7 @@ DRAFT_ACTIONS = (
     "monitoring_limits.changed",
     "monitoring_limits.line_added",
     "monitoring_limits.line_removed",
+    "monitoring_limits.trend_rules_set",
 )
 FINDINGS_ACTION = "excursion_investigation.findings_recorded"
 OUTCOME = Investigation.Outcome
@@ -229,18 +242,20 @@ def draft_limits(*, actor, point, reason, classification="", rationale=""):
     if Limits.objects.filter(point=point, state=Limits.State.DRAFT).exists():
         raise ValidationError(f"{point.code} has a draft version: change that draft instead.")
     last = Limits.objects.filter(point=point).order_by("-version").first()
+    source = current_limits(point) or (
+        Limits.objects.filter(point=point, state=Limits.State.APPROVED).order_by("-version").first()
+    )
     limits = Limits(
         point=point,
         version=(last.version + 1 if last else 1),
         classification=_strip(classification) or "",
         rationale=_strip(rationale) or "",
         drafted_by=actor,
+        # The draft keeps the trend rules of the version its lines come from.
+        **({name: getattr(source, name) for name in TREND_FIELDS} if source else {}),
     )
     limits.full_clean()
     limits.save()
-    source = current_limits(point) or (
-        Limits.objects.filter(point=point, state=Limits.State.APPROVED).order_by("-version").first()
-    )
     copied = [line_copy(line, limits) for line in source.lines.all()] if source else []
     LimitLine.objects.bulk_create(copied)
     record_event(
@@ -285,6 +300,64 @@ def change_limits(*, actor, limits, expected_revision, reason, classification=""
     record_event(
         actor=actor,
         action="monitoring_limits.changed",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def trend_problems(rules, settings):
+    """Why ``rules`` (codes) with ``settings`` ({field: value}) cannot be the trend rules of a
+    version, as {field: message}; empty when they can."""
+    problems = {}
+    rules = list(rules or ())
+    if unknown := sorted(set(rules) - set(TREND_RULES)):
+        problems["trend_rules"] = f"Unknown rules: {', '.join(unknown)}."
+        return problems
+    for rule, fields in TREND_SETTINGS.items():
+        if rule.value not in rules:
+            continue
+        for name, low, high in fields:
+            value = settings.get(name)
+            if value is None or not low <= value <= high:
+                problems[name] = f"Enter a whole number from {low} to {high}."
+    return problems
+
+
+@transaction.atomic
+def set_trend_rules(*, actor, limits, expected_revision, reason, trend_rules, **settings):
+    """Set the trend rules of a draft and their settings; a rule not chosen keeps none.
+    Whoever sets them cannot approve the draft."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    _lock_point(limits.point)
+    locked = _locked_draft(limits, expected_revision)
+    unknown = set(settings) - set(TREND_FIELDS)
+    if unknown:
+        raise ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
+    if unknown_rules := sorted(set(trend_rules or ()) - set(TREND_RULES)):
+        raise ValidationError({"trend_rules": f"Unknown rules: {', '.join(unknown_rules)}."})
+    rules = [rule for rule in TREND_RULES if rule in set(trend_rules or ())]
+    if problems := trend_problems(rules, settings):
+        raise ValidationError(problems)
+    chosen = {name for rule in rules for name, _, _ in TREND_SETTINGS[rule]}
+    data = {"trend_rules": rules}
+    for name in TREND_FIELDS[1:]:
+        data[name] = settings.get(name) if name in chosen else None
+    if all(getattr(locked, name) == value for name, value in data.items()):
+        raise ValidationError("Nothing was changed.")
+    before = snapshot(locked)
+    for name, value in data.items():
+        setattr(locked, name, value)
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="monitoring_limits.trend_rules_set",
         obj=locked,
         before=before,
         after=snapshot(locked),
@@ -433,16 +506,21 @@ def line_content(line):
     }
 
 
+def trend_content(limits):
+    return {name: getattr(limits, name) for name in TREND_FIELDS}
+
+
 def frozen_limits(limits):
     from catalog.services import digest
 
     content = {
-        "schema": "oq.monitoring-limits/1",
+        "schema": "oq.monitoring-limits/2",
         "point": point_content(limits.point),
         "version": limits.version,
         "classification": limits.classification,
         "rationale": limits.rationale,
         "lines": [line_content(line) for line in limits.lines.order_by("code", "occupancy")],
+        "trend": trend_content(limits),
     }
     return content, digest(content)
 
@@ -723,7 +801,7 @@ def correct_reading(*, actor, reading, expected_revision, qualifier, value, reas
     )
     if Reading.objects.filter(replaces=original).exists():
         raise ValidationError("This reading was corrected already: correct the latest one.")
-    if Covered.objects.filter(reading=original).exists():
+    if Covered.objects.filter(reading=original).exists() or covering_trend(original):
         raise ValidationError(
             "An investigation covers this reading: record what was found in the investigation."
         )
@@ -853,26 +931,106 @@ def open_excursions():
     return excursions().filter(covered__isnull=True)
 
 
-def _lock_samples(readings):
-    ids = sorted({reading.sample_id for reading in readings})
+def _lock_samples(readings, also=()):
+    """Lock the samples of ``readings``, and the samples ``also`` (ids), in one batch in id
+    order, so that two people covering crossing sets wait for each other rather than
+    deadlock."""
+    ids = sorted({reading.sample_id for reading in readings} | set(also))
     return list(Sample.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk"))
 
 
-def _covered_rows(ids, investigation, actor):
-    wanted = sorted(set(ids))
-    if not wanted:
-        raise ValidationError({"excursions": "Choose at least one excursion."})
-    readings = list(Reading.objects.filter(pk__in=wanted))
-    _lock_samples(readings)
+def _covered_rows(wanted, investigation, actor):
+    """The covered rows of the excursions ``wanted`` (reading ids), each still open; their
+    samples are locked by the caller."""
     found = {r.pk: r for r in open_excursions().filter(pk__in=wanted)}
-    missing = [pk for pk in wanted if pk not in found]
-    if missing:
+    if any(pk not in found for pk in wanted):
         raise ValidationError(
             {"excursions": "No longer open excursions: reload the page and choose again."}
         )
     return [
         Covered(investigation=investigation, reading=found[pk], added_by=actor) for pk in wanted
     ]
+
+
+def _trend_rows(wanted, before, investigation, actor):
+    """The covered rows of the trend alerts of readings ``wanted``, worked out again once their
+    samples and the samples their patterns count are locked: each must still be open and find
+    what it found before the lock (``before``)."""
+    from . import trends
+
+    points = {alert.point for pk, alert in before.items() if pk in wanted}
+    found = trends.open_alerts(points)
+    changed = [pk for pk in wanted if pk not in found or found[pk].findings != before[pk].findings]
+    if changed:
+        raise ValidationError(
+            {"alerts": "No longer open trend alerts: reload the page and choose again."}
+        )
+    return [
+        CoveredTrend(
+            investigation=investigation,
+            reading_id=pk,
+            findings=found[pk].findings,
+            added_by=actor,
+        )
+        for pk in wanted
+    ]
+
+
+def _cover(excursions, alerts, investigation, actor):
+    """The covered rows of the excursions and trend alerts chosen: at least one, at most
+    ``MAX_EXCURSIONS`` of each. The samples of both, and the samples the alerts' patterns count,
+    are locked together first."""
+    from . import trends
+
+    excursions, alerts = sorted(set(excursions or ())), sorted(set(alerts or ()))
+    if not excursions and not alerts:
+        raise ValidationError({"excursions": "Choose at least one excursion or trend alert."})
+    if len(excursions) > MAX_EXCURSIONS:
+        raise ValidationError(
+            {"excursions": f"An investigation covers at most {MAX_EXCURSIONS} excursions."}
+        )
+    if len(alerts) > MAX_EXCURSIONS:
+        raise ValidationError(
+            {"alerts": f"An investigation covers at most {MAX_EXCURSIONS} trend alerts."}
+        )
+    readings = list(Reading.objects.filter(pk__in=[*excursions, *alerts]).select_related("sample"))
+    points = {r.sample.point_id for r in readings if r.pk in set(alerts)}
+    before = trends.open_alerts(points) if alerts else {}
+    if any(pk not in before for pk in alerts):
+        raise ValidationError(
+            {"alerts": "No longer open trend alerts: reload the page and choose again."}
+        )
+    _lock_samples(readings, also=[s for pk in alerts for s in before[pk].samples])
+    rows = _covered_rows(excursions, investigation, actor) if excursions else []
+    return rows, _trend_rows(alerts, before, investigation, actor) if alerts else []
+
+
+def covering_trend(reading):
+    """The covered trend alert whose pattern holds ``reading``: the alert's own reading, or a
+    reading of the same parameter of a sample its rules counted. Such a reading is not
+    corrected."""
+    return (
+        CoveredTrend.objects.filter(
+            Q(reading=reading)
+            | Q(
+                findings__contains=[{"samples": [reading.sample_id]}],
+                reading__line__code=reading.line.code,
+            )
+        )
+        .select_related("investigation")
+        .first()
+    )
+
+
+def trend_alert_content(row):
+    reading = row.reading
+    return {
+        **excursion_content(reading),
+        "findings": row.findings,
+        "samples": [
+            f"MS-{pk}" for pk in dict.fromkeys(s for f in row.findings for s in f["samples"])
+        ],
+    }
 
 
 def excursion_content(reading):
@@ -895,26 +1053,27 @@ def excursion_content(reading):
 
 
 @transaction.atomic
-def open_investigation(*, actor, readings, reason):
-    """Open an investigation of ``readings`` (ids), each an excursion no investigation covers.
-    Excursions of several points that share a cause can be investigated together."""
+def open_investigation(*, actor, readings, reason, alerts=()):
+    """Open an investigation of ``readings`` (ids), each an excursion no investigation covers,
+    and of ``alerts`` (reading ids), each a trend alert no investigation covers. Excursions and
+    alerts of several points that share a cause can be investigated together."""
     require_role(actor, QUALITY)
     _require_reason(reason)
     lock_account(actor)
-    if len(set(readings)) > MAX_EXCURSIONS:
-        raise ValidationError(
-            {"excursions": f"An investigation covers at most {MAX_EXCURSIONS} excursions."}
-        )
     investigation = Investigation(opened_by=actor)
-    rows = _covered_rows(readings, investigation, actor)
+    rows, trend_rows = _cover(readings, alerts, investigation, actor)
     investigation.full_clean()
     investigation.save()
     Covered.objects.bulk_create(rows)
+    CoveredTrend.objects.bulk_create(trend_rows)
     record_event(
         actor=actor,
         action="excursion_investigation.opened",
         obj=investigation,
-        after={"excursions": [excursion_content(row.reading) for row in rows]},
+        after={
+            "excursions": [excursion_content(row.reading) for row in rows],
+            "trend_alerts": [trend_alert_content(row) for row in trend_rows],
+        },
         reason=reason,
     )
     return investigation
@@ -929,26 +1088,36 @@ def _locked_open(investigation, expected_revision):
 
 
 @transaction.atomic
-def add_excursions(*, actor, investigation, readings, expected_revision, reason):
+def add_excursions(*, actor, investigation, readings, expected_revision, reason, alerts=()):
+    """Add excursions (``readings``) and trend alerts (``alerts``, reading ids) no investigation
+    covers yet to an open investigation."""
     require_role(actor, QUALITY)
     _require_reason(reason)
     lock_account(actor)
-    rows = _covered_rows(readings, investigation, actor)
+    rows, trend_rows = _cover(readings, alerts, investigation, actor)
     locked = _locked_open(investigation, expected_revision)
     if locked.covered.count() + len(rows) > MAX_EXCURSIONS:
         raise ValidationError(
             {"excursions": f"An investigation covers at most {MAX_EXCURSIONS} excursions."}
         )
-    for row in rows:
+    if locked.trend_alerts.count() + len(trend_rows) > MAX_EXCURSIONS:
+        raise ValidationError(
+            {"alerts": f"An investigation covers at most {MAX_EXCURSIONS} trend alerts."}
+        )
+    for row in [*rows, *trend_rows]:
         row.investigation = locked
     Covered.objects.bulk_create(rows)
+    CoveredTrend.objects.bulk_create(trend_rows)
     locked.revision += 1
     locked.save(update_fields=["revision"])
     record_event(
         actor=actor,
         action="excursion_investigation.excursions_added",
         obj=locked,
-        after={"excursions": [excursion_content(row.reading) for row in rows]},
+        after={
+            "excursions": [excursion_content(row.reading) for row in rows],
+            "trend_alerts": [trend_alert_content(row) for row in trend_rows],
+        },
         reason=reason,
     )
     return locked
@@ -992,8 +1161,22 @@ def record_findings(*, actor, investigation, expected_revision, reason, **values
 
 
 def covered_samples(investigation):
+    """The samples an investigation covers: those of its excursions and of its trend alerts,
+    with the earlier samples each alert's rules counted."""
+    pattern = {
+        sample
+        for findings in CoveredTrend.objects.filter(investigation=investigation).values_list(
+            "findings", flat=True
+        )
+        for finding in findings
+        for sample in finding.get("samples", [])
+    }
     return list(
-        Sample.objects.filter(readings__covered__investigation=investigation)
+        Sample.objects.filter(
+            Q(readings__covered__investigation=investigation)
+            | Q(readings__covered_trend__investigation=investigation)
+            | Q(pk__in=pattern)
+        )
         .select_related("point")
         .distinct()
         .order_by("pk")
@@ -1027,7 +1210,7 @@ def conclusion_problems(investigation, outcome=None):
         if not getattr(investigation, name).strip():
             problems.append(text)
     if outcome == OUTCOME.CONFIRMED and not investigation.actions.strip():
-        problems.append("Record the actions taken on a confirmed excursion.")
+        problems.append("Record the actions taken on a confirmed excursion or trend.")
     unreviewed = [s.identifier for s in covered_samples(investigation) if s.state != "reviewed"]
     if unreviewed:
         problems.append(f"Review the samples first: {', '.join(unreviewed)}.")
@@ -1055,10 +1238,16 @@ def frozen_investigation(investigation):
         .select_related("sample__point", "sample__limits", "line")
         .order_by("sample__taken_at", "pk")
     )
+    trend_rows = (
+        CoveredTrend.objects.filter(investigation=investigation)
+        .select_related("reading__sample__point", "reading__sample__limits", "reading__line")
+        .order_by("reading__sample__taken_at", "reading_id")
+    )
     content = {
-        "schema": "oq.excursion-investigation/1",
+        "schema": "oq.excursion-investigation/2",
         "identifier": investigation.identifier,
         "excursions": [excursion_content(reading) for reading in covered],
+        "trend_alerts": [trend_alert_content(row) for row in trend_rows],
         "laboratory_check": investigation.laboratory_check,
         "identification": investigation.identification,
         "cause": investigation.cause,
@@ -1078,8 +1267,8 @@ def frozen_investigation(investigation):
 def conclude_investigation(
     *, actor, pin, investigation, expected_revision, reason, outcome, conclusion
 ):
-    """Conclude an investigation with a signature that freezes it: excursion confirmed, or not
-    confirmed (a sampling or laboratory error)."""
+    """Conclude an investigation with a signature that freezes it: confirmed (the excursion or
+    the adverse trend is real), or not confirmed (a sampling or laboratory error)."""
     from impact.models import Assessment
 
     def lock():

@@ -55,6 +55,7 @@ SECTION_TABS = {
         ("Schedules", "schedule_list"),
         ("Samples", "sample_list"),
         ("Excursions", "excursion_list"),
+        ("Trend alerts", "trend_list"),
         ("Investigations", "investigation_list"),
     ],
     "planning": [
