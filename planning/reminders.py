@@ -1,10 +1,10 @@
 """Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications,
 proficiency testing results and scheduled monitoring samples that fall due within a window of
 days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
-monitoring trend alerts no investigation covers yet and the scheduled monitoring samples missed
-with no reason recorded,
-read from the same queries as their lists. Nothing is stored or sent: the page lists what is
-due, and each row opens the record that resolves it."""
+monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
+with no reason recorded, and the periodic reviews and their findings falling due (shown only to
+the people who read periodic reviews), read from the same queries as their lists. Nothing is
+stored or sent: the page lists what is due, and each row opens the record that resolves it."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -30,7 +30,10 @@ KINDS = {
     "monitoring": "Monitoring excursion",
     "monitoring_trend": "Monitoring trend alert",
     "sampling": "Monitoring sample",
+    "periodic_review": "Periodic review",
 }
+# Kinds shown only to people who may read the records they open (planning's readers are wider).
+RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
 
 
 @dataclass(frozen=True)
@@ -336,6 +339,76 @@ def _scheduled_samples(today, until):
         )
 
 
+def _status(due, today):
+    days = (due - today).days
+    if days < 0:
+        return f"Overdue by {_days(-days)}", "danger"
+    if days == 0:
+        return "Due today", "warning"
+    return f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
+
+
+def _periodic_reviews(today, until):
+    """For each kind of periodic review, the next one when the latest concluded review says it
+    falls due by ``until`` (an open review of that kind is shown as in progress); and the open
+    findings of reviews not cancelled whose action falls due by ``until``. A kind never reviewed
+    has no due date and no reminder."""
+    from validation.models import PeriodicReview, ReviewFinding
+
+    for kind, label in PeriodicReview.Kind.choices:
+        latest = (
+            PeriodicReview.objects.filter(kind=kind, state="concluded")
+            .order_by("-concluded_at", "-pk")
+            .first()
+        )
+        if latest is None or latest.next_due > until:
+            continue
+        detail = (
+            f"Next {label.lower()} review after {latest.label} ({latest.period_start} to "
+            f"{latest.period_end}), due {latest.next_due.isoformat()}"
+        )
+        ongoing = (
+            PeriodicReview.objects.filter(
+                kind=kind, state="open", opened_at__gt=latest.concluded_at
+            )
+            .order_by("pk")
+            .first()
+        )
+        if ongoing is not None:
+            status, tone, target = f"In progress: {ongoing.label}", "neutral", ongoing
+        else:
+            (status, tone), target = _status(latest.next_due, today), latest
+        yield Reminder(
+            "periodic_review",
+            latest.next_due,
+            f"{label} review",
+            detail,
+            reverse("validation:review_detail", args=[target.pk]),
+            status,
+            tone,
+        )
+    findings = (
+        ReviewFinding.objects.filter(state="open", due_on__lte=until)
+        .exclude(review__state="cancelled")
+        .select_related("review")
+        .order_by("due_on", "review_id", "number")
+    )
+    for finding in findings:
+        status, tone = _status(finding.due_on, today)
+        description = finding.description
+        if len(description) > 120:
+            description = description[:119] + "…"
+        yield Reminder(
+            "periodic_review",
+            finding.due_on,
+            f"Finding {finding.label}",
+            f"{finding.review.get_kind_display()} review: {description}",
+            reverse("validation:review_detail", args=[finding.review_id]),
+            status,
+            tone,
+        )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
@@ -346,15 +419,24 @@ SOURCES = {
     "monitoring": _excursions,
     "monitoring_trend": _monitoring_trends,
     "sampling": _scheduled_samples,
+    "periodic_review": _periodic_reviews,
 }
 
 
-def reminders(today, within, kind=""):
-    """Every reminder due by ``today + within`` days, earliest first."""
+def shown_kinds(user):
+    """The kinds this person sees: a restricted kind only with one of its roles."""
+    held = set(user.groups.values_list("name", flat=True))
+    return [key for key in SOURCES if key not in RESTRICTED or held & set(RESTRICTED[key])]
+
+
+def reminders(today, within, kind="", user=None):
+    """Every reminder due by ``today + within`` days, earliest first, of the kinds ``user`` sees;
+    without a user, only the kinds anyone who reads planning sees."""
     until = today + timedelta(days=within)
+    allowed = shown_kinds(user) if user is not None else [k for k in SOURCES if k not in RESTRICTED]
     found = []
     for key, source in SOURCES.items():
-        if not kind or kind == key:
+        if key in allowed and (not kind or kind == key):
             found.extend(source(today, until))
     return sorted(found, key=lambda r: (r.on, list(SOURCES).index(r.kind), r.label))
 

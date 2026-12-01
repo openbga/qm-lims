@@ -220,6 +220,13 @@ FORM_SURFACES = {
     "validation:rehearsal_file_new": ("md", ("admin", "quality")),
     "validation:rehearsal_accept": ("md", ("quality",)),
     "validation:rehearsal_withdraw": ("sm", ("admin", "quality")),
+    "validation:review_new": ("md", ("auditor", "quality")),
+    "validation:review_decide": ("md", ("auditor", "quality")),
+    "validation:review_finding_new": ("md", ("auditor", "quality")),
+    "validation:review_conclude": ("lg", ("auditor", "quality")),
+    "validation:review_cancel": ("sm", ("auditor", "quality")),
+    "validation:finding_close": ("md", ("auditor", "quality")),
+    "validation:finding_withdraw": ("sm", ("auditor", "quality")),
     # Impact assessments
     "impact:new": ("lg", ("quality",)),
     "impact:find": ("md", ("quality",)),

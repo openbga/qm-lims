@@ -69,20 +69,31 @@ SECTION_TABS = {
     "validation": [
         ("Intended use", "use_list"),
         ("Rehearsals", "rehearsal_list"),
+        # Periodic reviews hold the audit trail and the account list: the audit trail's readers.
+        ("Periodic reviews", "review_list", ("quality", "auditor", "admin")),
     ],
 }
 
 
 def section_tabs(request):
+    """The section's tabs; a tab with roles is shown only to someone holding one of them."""
     match = request.resolver_match
-    return [
-        {
-            "label": label,
-            "url": reverse(f"{match.namespace}:{name}"),
-            "current": match.url_name == name,
-        }
-        for label, name in SECTION_TABS.get(match.namespace, [])
-    ]
+    held = None
+    tabs = []
+    for label, name, *roles in SECTION_TABS.get(match.namespace, []):
+        if roles:
+            if held is None:
+                held = roles_of(request.user)
+            if not held & set(roles[0]):
+                continue
+        tabs.append(
+            {
+                "label": label,
+                "url": reverse(f"{match.namespace}:{name}"),
+                "current": match.url_name == name,
+            }
+        )
+    return tabs
 
 
 def access(user):

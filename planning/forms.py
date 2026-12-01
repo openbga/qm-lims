@@ -180,8 +180,17 @@ class ReminderFilterForm(forms.Form):
             ("monitoring", "Monitoring excursions"),
             ("monitoring_trend", "Monitoring trend alerts"),
             ("sampling", "Monitoring samples"),
+            ("periodic_review", "Periodic reviews"),
         ],
     )
+
+    def __init__(self, *args, kinds=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if kinds is not None:
+            field = self.fields["kind"]
+            field.choices = [
+                (key, label) for key, label in field.choices if not key or key in kinds
+            ]
 
 
 class WorkFilterForm(forms.Form):
