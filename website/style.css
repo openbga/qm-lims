@@ -153,6 +153,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-zone-name { display: block; font-size: 1.125rem; font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.2; margin-top: var(--vr-space-1); }
 .site-zone-count { display: block; color: var(--vr-text-muted); font-size: 0.875rem; }
 .site-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--vr-space-2); }
+.site-zone-note { margin: 0; align-self: center; color: var(--vr-text-muted); }
 .site-chip {
   position: relative; display: inline-flex; align-items: center; gap: var(--vr-space-2); min-height: 2.5rem; padding: var(--vr-space-1) var(--vr-space-3) var(--vr-space-1) var(--vr-space-1);
   border-radius: var(--vr-radius-lg); background: var(--vr-surface); box-shadow: var(--vr-shadow-panel);

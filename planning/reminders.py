@@ -1,7 +1,8 @@
 """Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications,
 proficiency testing results and scheduled monitoring samples that fall due within a window of
-days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions no
-investigation covers yet and the scheduled monitoring samples missed with no reason recorded,
+days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
+monitoring trend alerts no investigation covers yet and the scheduled monitoring samples missed
+with no reason recorded,
 read from the same queries as their lists. Nothing is stored or sent: the page lists what is
 due, and each row opens the record that resolves it."""
 
@@ -27,6 +28,7 @@ KINDS = {
     "proficiency": "Proficiency testing",
     "trend": "Out-of-trend alert",
     "monitoring": "Monitoring excursion",
+    "monitoring_trend": "Monitoring trend alert",
     "sampling": "Monitoring sample",
 }
 
@@ -258,6 +260,33 @@ def _excursions(today, until):
         )
 
 
+def _monitoring_trends(today, until):
+    """Monitoring readings that broke a trend rule of their limits version and that no
+    investigation covers yet, whatever the window: like an excursion, a trend alert stays listed
+    until quality opens an investigation of it. Dated by the day its sample was taken."""
+    from monitoring.models import Reading
+    from monitoring.trends import open_alerts
+
+    found = open_alerts()
+    readings = (
+        Reading.objects.filter(pk__in=list(found))
+        .select_related("sample__point", "line")
+        .order_by("sample__taken_at", "pk")
+    )
+    for reading in readings:
+        sample = reading.sample
+        yield Reminder(
+            "monitoring_trend",
+            timezone.localtime(sample.taken_at).date(),
+            f"{sample.point.code} · {sample.identifier}",
+            f"{reading.line.name} at {sample.point.area}: {reading.qualifier}"
+            f"{plain(reading.value)} {reading.line.unit}. {found[reading.pk].text}.",
+            reverse("monitoring:sample_detail", args=[sample.pk]),
+            "Not investigated",
+            "warning",
+        )
+
+
 def _scheduled_samples(today, until):
     """Scheduled monitoring samples: the sample of each schedule in use due now, or its next
     one when that period starts by ``until``; and, whatever the window, each period that ended
@@ -315,6 +344,7 @@ SOURCES = {
     "proficiency": _proficiency,
     "trend": _trend_alerts,
     "monitoring": _excursions,
+    "monitoring_trend": _monitoring_trends,
     "sampling": _scheduled_samples,
 }
 

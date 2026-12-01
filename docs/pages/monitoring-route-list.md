@@ -44,7 +44,7 @@ The register of sampling routes: a sampling round through a room or along a wate
 
 ## Layout
 
-- **Section tabs**: Points, Routes (current), Schedules, Samples, Excursions and Investigations.
+- **Section tabs**: Points, Routes (current), Schedules, Samples, Excursions, Trend alerts and Investigations.
 - **Header**: title "Sampling routes", an introduction ("Points sampled together, in the order they are sampled: a sampling round through a room or along a water loop. The samples of a route are logged in one go.") and the **New route** button.
 - **Filter**: Search, Status.
 - **Table** columns: Route (code link with the name beneath, sortable), Points, Due now, State. **Columns** chooses which columns show.

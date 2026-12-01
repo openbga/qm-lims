@@ -24,7 +24,7 @@ summary: Record or change what an open excursion investigation found and did: la
 
 - You can save before everything is filled in and come back; each save is a change in the history.
 - Whoever records findings cannot conclude the investigation; another quality person does.
-- Concluding needs the laboratory check, the cause and the products and lots affected. Excursion confirmed also needs the actions.
+- Concluding needs the laboratory check, the cause and the products and lots affected. A Confirmed outcome also needs the actions.
 - Saving with nothing different from what is stored is refused with "Nothing was changed."
 
 ## Purpose

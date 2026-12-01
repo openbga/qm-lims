@@ -31,7 +31,7 @@ summary: Every current reading beyond an alert level or an action limit, with th
 - Only current readings are listed. A reading that was corrected leaves the list and its correction takes its place.
 - A reading beyond the action limit calls for an investigation of the cause and of the products made meanwhile. One beyond the alert level calls for a look at whether it is isolated or part of a trend.
 - Reviewing the sample does not close an excursion. Only an investigation covers it.
-- Excursions not investigated also appear on the Reminders page.
+- Excursions not investigated also appear on the Reminders page. Readings that broke a trend rule are on the Trend alerts list.
 
 ## Purpose
 
@@ -44,7 +44,7 @@ The register of excursions: readings that are beyond a level or limit of the ver
 
 ## Layout
 
-- **Section tabs**: Points, Routes, Schedules, Samples, Excursions (current) and Investigations.
+- **Section tabs**: Points, Routes, Schedules, Samples, Excursions (current), Trend alerts and Investigations.
 - **Header**: title "Excursions", an introduction ("Every current reading beyond an alert level or an action limit, with the investigation that covers it. A reading beyond the action limit calls for an investigation of the cause and of the products made meanwhile; one beyond the alert level, for a look at whether it is isolated or part of a trend.") and the **New investigation** button.
 - **Filter**: Search, Status, Excursion, Kind.
 - **Table** columns: Sample (MS-n link), Point (code link with the area beneath, sortable), Parameter, Reading, Limits (the alert level and action limit in words), Taken (sortable), Excursion, Investigation. Limits gives way first on narrow screens. **Columns** chooses which columns show.
@@ -84,5 +84,6 @@ The register of excursions: readings that are beyond a level or limit of the ver
 - New investigation
 - Monitoring sample record (each row)
 - [Monitoring points](/monitoring/)
+- [Trend alerts](/monitoring/trend-alerts/)
 - [Excursion investigations](/monitoring/investigations/)
 - [Reminders](/planning/reminders/), which lists excursions not investigated

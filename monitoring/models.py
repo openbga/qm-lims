@@ -11,6 +11,11 @@ another quality person, independent of its findings and of the data, concludes w
 signature. The database refuses deleting any of these rows, changing an approved version, a
 reading, a reviewed sample or a concluded investigation (migration 0002).
 
+A point's limits version can also hold trend rules: a reading that completes the pattern of one
+(excursions in a row, excursions within a number of days, a drift toward the limit) raises a
+trend alert, worked out from the record whenever it is read (``monitoring.trends``) and kept
+only once an investigation covers it (migration 0006).
+
 A point's schedules make one sample due in each period (every so many days, weeks or months);
 a period with no sample in it is missed, and someone records why. Routes list points in the
 order they are sampled. Schedules, missed samples and routes are never deleted, a schedule
@@ -136,11 +141,46 @@ class Occupancy(models.TextChoices):
     NOT_APPLICABLE = "not_applicable", "Not applicable"
 
 
+class TrendRule(models.TextChoices):
+    """The trend rules a limits version can apply to the results of each parameter at its point
+    (``monitoring.trends``)."""
+
+    IN_A_ROW = "in_a_row", "Excursions in a row"
+    FREQUENT = "frequent", "Excursions within a number of days"
+    REPEATED_ACTION = "repeated_action", "Action-limit excursions within a number of days"
+    DRIFT = "drift", "Results in a row each nearer the limit"
+
+
+TREND_RULES = [rule.value for rule in TrendRule]
+# The settings of each rule: (field, lowest, highest).
+TREND_SETTINGS = {
+    TrendRule.IN_A_ROW: (("row_count", 2, 10),),
+    TrendRule.FREQUENT: (("frequent_count", 2, 20), ("frequent_days", 1, 366)),
+    TrendRule.REPEATED_ACTION: (("action_count", 2, 10), ("action_days", 1, 366)),
+    TrendRule.DRIFT: (("drift_count", 5, 10),),
+}
+
+
+def _trend_settings_stated():
+    """Each rule chosen has its settings within their range; a rule not chosen has none."""
+    condition = Q(trend_rules__contained_by=TREND_RULES)
+    for rule, fields in TREND_SETTINGS.items():
+        chosen = Q(trend_rules__contains=[rule.value])
+        for name, low, high in fields:
+            # Stated as not null: a comparison with null would let the check pass.
+            chosen &= Q(**{f"{name}__isnull": False, f"{name}__gte": low, f"{name}__lte": high})
+        not_chosen = ~Q(trend_rules__contains=[rule.value]) & Q(
+            **{f"{name}__isnull": True for name, _, _ in fields}
+        )
+        condition &= chosen | not_chosen
+    return condition
+
+
 class Limits(models.Model):
-    """One version of a point's alert levels and action limits: a draft that quality changes,
-    then approved by another quality person with a signature that freezes ``content``.
-    Approving a later version ends this one (``superseded_at``); nothing else changes once
-    approved."""
+    """One version of a point's alert levels and action limits, with the trend rules its
+    results are judged by: a draft that quality changes, then approved by another quality
+    person with a signature that freezes ``content``. Approving a later version ends this one
+    (``superseded_at``); nothing else changes once approved."""
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -160,6 +200,46 @@ class Limits(models.Model):
         help_text="Where the levels and limits come from: the guideline or procedure, the "
         "qualification data or the history of results.",
     )
+    trend_rules = models.JSONField(
+        "Trend rules", default=list, blank=True, help_text="The codes of the trend rules applied."
+    )
+    row_count = models.PositiveSmallIntegerField(
+        "Excursions in a row",
+        null=True,
+        blank=True,
+        help_text="Samples in a row with an excursion of the parameter: 2 to 10.",
+    )
+    frequent_count = models.PositiveSmallIntegerField(
+        "Excursions",
+        null=True,
+        blank=True,
+        help_text="Excursions of the parameter, at either level, within the days below: 2 to 20.",
+    )
+    frequent_days = models.PositiveSmallIntegerField(
+        "Within days",
+        null=True,
+        blank=True,
+        help_text="The day of the latest sample and the days before it: 1 to 366.",
+    )
+    action_count = models.PositiveSmallIntegerField(
+        "Action-limit excursions",
+        null=True,
+        blank=True,
+        help_text="Excursions of the parameter beyond its action limit within the days below: "
+        "2 to 10.",
+    )
+    action_days = models.PositiveSmallIntegerField(
+        "Within days",
+        null=True,
+        blank=True,
+        help_text="The day of the latest sample and the days before it: 1 to 366.",
+    )
+    drift_count = models.PositiveSmallIntegerField(
+        "Results in a row",
+        null=True,
+        blank=True,
+        help_text="Results in a row each nearer the limit than the one before: 5 to 10.",
+    )
     drafted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -175,6 +255,9 @@ class Limits(models.Model):
         ordering = ["point", "-version"]
         constraints = [
             models.UniqueConstraint(fields=["point", "version"], name="monitoring_limits_version"),
+            models.CheckConstraint(
+                condition=_trend_settings_stated(), name="monitoring_limits_trend_rules"
+            ),
             models.UniqueConstraint(
                 fields=["point"], condition=Q(state="draft"), name="monitoring_limits_one_draft"
             ),
@@ -444,16 +527,16 @@ class Reading(models.Model):
 
 
 class Investigation(models.Model):
-    """The investigation of excursions: what quality found and did about them, and the
-    conclusion signed by a quality person who recorded none of the findings and none of the
-    samples' data. Never deleted; once concluded it never changes."""
+    """The investigation of excursions and trend alerts: what quality found and did about them,
+    and the conclusion signed by a quality person who recorded none of the findings and none of
+    the samples' data. Never deleted; once concluded it never changes."""
 
     class State(models.TextChoices):
         OPEN = "open", "Open"
         CONCLUDED = "concluded", "Concluded"
 
     class Outcome(models.TextChoices):
-        CONFIRMED = "confirmed", "Excursion confirmed"
+        CONFIRMED = "confirmed", "Confirmed"
         NOT_CONFIRMED = "not_confirmed", "Not confirmed"
 
     state = models.CharField(max_length=12, choices=State.choices, default=State.OPEN)
@@ -564,6 +647,36 @@ class Covered(models.Model):
 
     def __str__(self):
         return f"{self.reading} in {self.investigation.identifier}"
+
+
+class CoveredTrend(models.Model):
+    """One trend alert an investigation covers: a reading that completed the pattern of a trend
+    rule of its sample's limits version, with what each rule broken found, as it stood when the
+    alert was added. Added only while the investigation is open; never changed or removed. A
+    reading's trend alert is covered by one investigation at most."""
+
+    investigation = models.ForeignKey(
+        Investigation, on_delete=models.PROTECT, related_name="trend_alerts"
+    )
+    reading = models.OneToOneField(Reading, on_delete=models.PROTECT, related_name="covered_trend")
+    # [{"rule": code, "text": what it found, "samples": [sample ids of the pattern, oldest first]}]
+    findings = models.JSONField()
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "covered trend alert"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(findings=[]), name="monitoring_covered_trend_findings"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Trend alert of {self.reading} in {self.investigation.identifier}"
 
 
 WEEKDAYS = [

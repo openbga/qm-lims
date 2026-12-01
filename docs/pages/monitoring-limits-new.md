@@ -23,7 +23,7 @@ summary: Draft the next version of a monitoring point's limits, with its classif
 ## Good to know
 
 - A point has one draft at a time. If it has one, the page sends you to that draft instead.
-- The draft copies the parameters of the version in force, or of the latest approved version if none is in force now. A first version starts empty.
+- The draft copies the parameters and trend rules of the version in force, or of the latest approved version if none is in force now. A first version starts empty and has no trend rule.
 - Drafting does not change how samples are judged. Only approval does.
 - You cannot approve a draft you drafted, or one you changed later.
 
@@ -60,7 +60,7 @@ Creates the next draft version of a point's limits.
 ## Rules and hidden logic
 
 - **Checks on saving** (under the point's lock): the point is not retired ("CODE is retired: it takes no new limits."); it has no draft ("CODE has a draft version: change that draft instead."); the basis is not empty; "A reason is required."
-- **Effect**: the draft takes the next version number, you are its drafter, and its parameters are copies of those of the version in force (or the latest approved one). Audit event `monitoring_limits.drafted` records the version, where its parameters came from and the parameters, with your reason.
+- **Effect**: the draft takes the next version number, you are its drafter, and its parameters, and its trend rules with their numbers, are copies of those of the version in force (or the latest approved one). Change the rules with Set trend rules. Audit event `monitoring_limits.drafted` records the version, where its parameters came from and the parameters, with your reason.
 - **Independence**: drafting makes you the drafter, so you cannot approve this version.
 
 ## Related pages
