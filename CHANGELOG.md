@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Trend charts of stability results with out-of-trend alerts · Trends · 2026-11-30
+- **Added**: Trend charts of stability results with out-of-trend alerts · Trends · 2026-11-30 · [#80](https://github.com/openbga/qm-lims/pull/80)
 
   From a stability study, quality creates a **Trend chart** of one test at one storage condition for every study of the protocol in that container closure: the reviewed results are drawn by study over months on stability. Another quality person approves its **Rules** with a signature: a result outside the prediction interval of its study's earlier results or of the other studies at the same time point, a change from the study's initial result of at least an amount set, or the study's line outside the acceptance criterion at a shelf life. A result that meets its specification and breaks a rule raises an out-of-trend alert, shown on the chart, the study, the pull and the reminders, and evaluated with a signed conclusion as release alerts are.
 

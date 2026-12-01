@@ -1,5 +1,6 @@
 ---
 date: 2026-11-30
+pr: 80
 type: added
 impact: high
 title: Trend charts of stability results with out-of-trend alerts
