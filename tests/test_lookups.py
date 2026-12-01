@@ -16,6 +16,7 @@ from core.lookups import LOOKUPS, RemoteSelect
 from core.models import RuleSet
 from impact.forms import StartForm
 from laboratory.forms import QualificationForm, TrainingForm
+from monitoring import forms as monitoring_forms
 from planning import forms as planning_forms
 from quality.forms import LotForm
 from quality.models import Lot
@@ -208,6 +209,9 @@ REMOTE_FIELDS = [
     (lambda: trending_forms.ChartForm(), "line"),
     (lambda: stability_forms.ShelfLifeStudyForm(), "study"),
     (lambda: trending_forms.FindingsForm(), "impact_assessment"),
+    (lambda: monitoring_forms.SampleForm(), "point"),
+    (lambda: monitoring_forms.SampleForm(), "taken_by"),
+    (lambda: monitoring_forms.FindingsForm(), "impact_assessment"),
 ]
 
 

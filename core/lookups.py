@@ -104,6 +104,12 @@ def _trending():
     return services
 
 
+def _monitoring():
+    from monitoring import services
+
+    return services
+
+
 def _stability_forms():
     from stability import forms
 
@@ -227,6 +233,15 @@ register(
         ("identifier", "lot__number", "protocol__code", "protocol__product", "container_closure"),
         ("identifier", "pk"),
         label=lambda study: _stability_forms().shelf_life_study_label(study),
+    )
+)
+register(
+    Lookup(
+        "monitoring-points",
+        lambda: _monitoring().sampled_points(),
+        ("code", "name", "area"),
+        ("code", "pk"),
+        label=lambda point: f"{point.code} · {point.name} · {point.area}",
     )
 )
 register(

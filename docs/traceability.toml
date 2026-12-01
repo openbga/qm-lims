@@ -337,6 +337,10 @@
     "e2e/test_pagedocs.py",
     "pagedocs/tests/",
 ]
+"OQ-018" = [
+    "e2e/test_monitoring_journey.py",
+    "monitoring/tests/",
+]
 
 [project]
 # Tests of project obligations that no product requirement states, each under a short name.

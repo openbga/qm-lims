@@ -82,7 +82,21 @@ def crumbs_for(*trail):
     return [(SECTION, reverse("catalog:specifications")), *trail]
 
 
-def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="", facts=None):
+def form_page(
+    request,
+    form,
+    *,
+    title,
+    crumbs,
+    cancel_url,
+    submit_label,
+    intro="",
+    facts=None,
+    audit_note="",
+    submit_tone="",
+):
+    """``audit_note`` replaces the note on the reason for an entry without one; ``submit_tone``
+    "danger" marks a submit that cannot be undone."""
     return render(
         request,
         "catalog/form.html",
@@ -94,6 +108,8 @@ def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="
             "submit_label": submit_label,
             "intro": intro,
             "facts": facts or [],
+            "audit_note": audit_note,
+            "submit_tone": submit_tone,
         },
         status=form_status(request, form),
     )

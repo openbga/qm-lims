@@ -35,5 +35,6 @@ urlpatterns = [
     path("impact/", include("impact.urls")),
     path("planning/", include("planning.urls")),
     path("trends/", include("trending.urls")),
+    path("monitoring/", include("monitoring.urls")),
     path("", include("reporting.urls")),
 ]
