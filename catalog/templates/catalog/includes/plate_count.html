@@ -1,0 +1,16 @@
+{% load ui %}{% comment %}Plate count of a method version: its results are counted on agar plates after incubation (core/plate_counts.py). Include with revision=... can_edit=... only; actions show on a draft when can_edit is set.{% endcomment %}
+<h3 class="h6 mt-3">Plate count</h3>
+{% with count=revision.plate_count %}
+{% if count %}
+<dl class="vr-facts">
+  {% fact label="Medium" value=count.medium %}
+  {% fact label="Plates" %}At least {{ count.plates }} at each dilution; a dilution is counted when each of its plates shows fewer than {{ count.count_limit }} colonies{% endfact %}
+  {% fact label="Incubation" %}{{ count.temperature_low }} to {{ count.temperature_high }} °C, read {{ count.min_hours }} to {{ count.max_hours }} hours after the plates go in{% endfact %}
+  {% fact label="Count" %}The mean of the plates of the dilution showing the most colonies, times its factor, divided by the volume on each plate; rounded half up to a whole number{% endfact %}
+</dl>
+{% else %}<p>No plate count. Results are not counted on plates.</p>{% endif %}
+{% endwith %}
+{% if revision.is_draft and can_edit %}<p class="d-flex flex-wrap gap-2">
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:plate_count_set' revision.pk %}">{% if revision.plate_count %}Change plate count{% else %}Set plate count{% endif %}<span class="visually-hidden"> of version {{ revision.version }}</span></a>
+  {% if revision.plate_count %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:plate_count_clear' revision.pk %}">Clear plate count<span class="visually-hidden"> of version {{ revision.version }}</span></a>{% endif %}
+</p>{% endif %}

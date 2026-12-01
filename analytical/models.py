@@ -471,6 +471,16 @@ class Observation(models.Model):
         help_text="Row of the instrument export and the cells read from it; empty when entered "
         "by hand",
     )
+    # A replicate counted on plates: the plates it was calculated from (``PlateSet``), read for
+    # the same replicate. ``inputs`` then holds the dilutions with each plate's colonies and
+    # ``calculation`` the plate count applied and the dilution used (``analytical.plates``).
+    plate_set = models.ForeignKey(
+        "PlateSet",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="observations",
+    )
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
@@ -485,17 +495,28 @@ class Observation(models.Model):
                 name="analytical_observation_source",
             ),
             # A calculated value always keeps its inputs and the calculation applied, and is a
-            # number as calculated (never reported as less than a value).
+            # number as calculated: never reported as less than a value, except a count of
+            # plates on which no colony grew. A count of plates is never imported.
             models.CheckConstraint(
-                condition=(Q(inputs=[]) & Q(calculation={}))
+                condition=(Q(inputs=[]) & Q(calculation={}) & Q(plate_set__isnull=True))
                 | (
                     ~Q(inputs=[])
                     & ~Q(calculation={})
                     & Q(value__isnull=False)
                     & Q(qualifier="")
                     & Q(outcome="")
+                    & Q(plate_set__isnull=True)
+                )
+                | (
+                    ~Q(inputs=[])
+                    & ~Q(calculation={})
+                    & Q(value__isnull=False)
+                    & Q(qualifier__in=["", LESS_THAN])
+                    & Q(outcome="")
+                    & Q(plate_set__isnull=False)
+                    & Q(source_file__isnull=True)
                 ),
-                name="analytical_observation_calculation",
+                name="analytical_observation_calculated",
             ),
             models.CheckConstraint(
                 condition=(
@@ -522,6 +543,10 @@ class Observation(models.Model):
     @property
     def is_imported(self):
         return self.source_file_id is not None
+
+    @property
+    def is_plate_count(self):
+        return self.plate_set_id is not None
 
     @property
     def contract(self):
@@ -701,3 +726,157 @@ class InstrumentReading(models.Model):
 
     def __str__(self):
         return f"{self.label} {self.value_text} {self.unit} from {self.asset_id}"
+
+
+class PlateSet(models.Model):
+    """The agar plates of one replicate of a test counted on plates, from the moment they go
+    into the incubator until they are read (``analytical.plates``).
+
+    ``dilutions`` are the dilutions as plated (factor, volume on each plate in mL, number of
+    plates), from the least to the most diluted. ``incubator`` and ``eligibility`` are the bench
+    evidence relied on when the plates went in: the incubator, the other equipment and the lots
+    (such as the medium) used, and the analyst's qualification. Times are the server's.
+
+    A plate set ends once (migration 0014 guards it): it is read (an observation of the same
+    replicate is calculated from its colonies), found not countable (the colonies are kept, no
+    result is calculated) or set aside with the reason (dropped or contaminated plates, an
+    incubator failure, a reading missed). Nothing else ever changes and it is never deleted.
+    """
+
+    class Outcome(models.TextChoices):
+        INCUBATING = "", "Incubating"
+        READ = "read", "Read"
+        NOT_COUNTABLE = "not_countable", "Not countable"
+        SET_ASIDE = "set_aside", "Set aside"
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="plate_sets")
+    replicate = models.PositiveSmallIntegerField()
+    dilutions = models.JSONField(help_text="Dilutions as plated, least diluted first")
+    incubator = models.JSONField(help_text="The incubator, as the bench evidence names it")
+    temperature_in = models.DecimalField(
+        max_digits=5, decimal_places=1, help_text="Incubator temperature (°C) as the plates went in"
+    )
+    eligibility = models.JSONField(help_text="Bench evidence relied on when the plates went in")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    started_at = models.DateTimeField()
+    outcome = models.CharField(
+        max_length=16, choices=Outcome.choices, blank=True, default=Outcome.INCUBATING
+    )
+    counts = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Colonies of each plate as first read, by dilution; empty unless read",
+    )
+    temperature_out = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Incubator temperature (°C) when the plates were read",
+    )
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    ended_at = models.DateTimeField(null=True, blank=True)
+    note = models.TextField(blank=True, help_text="Why the plates were set aside or not counted")
+    raw_reference = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Where the original reading is kept; blank unless read or not countable",
+    )
+    end_evidence = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Bench evidence relied on when the plates were read, found not countable or "
+        "set aside: the analyst's qualification",
+    )
+
+    class Meta:
+        ordering = ["test_id", "replicate"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["test", "replicate"], name="analytical_plateset_one_per_replicate"
+            ),
+            models.CheckConstraint(
+                condition=Q(replicate__gte=1, replicate__lte=10),
+                name="analytical_plateset_replicate",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(outcome="")
+                    & Q(counts=[])
+                    & Q(temperature_out__isnull=True)
+                    & Q(ended_by__isnull=True)
+                    & Q(ended_at__isnull=True)
+                    & Q(note="")
+                    & Q(raw_reference="")
+                    & Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="read")
+                    & ~Q(counts=[])
+                    & Q(temperature_out__isnull=False)
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(raw_reference__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="not_countable")
+                    & ~Q(counts=[])
+                    & Q(temperature_out__isnull=False)
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(raw_reference__regex=r"^\s*$")
+                    & ~Q(note__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="set_aside")
+                    & Q(counts=[])
+                    & Q(raw_reference="")
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(note__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                ),
+                name="analytical_plateset_outcome",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True) | Q(ended_at__gte=models.F("started_at")),
+                name="analytical_plateset_ordered",
+            ),
+        ]
+
+    @property
+    def is_open(self):
+        return self.outcome == self.Outcome.INCUBATING
+
+    @property
+    def counted_dilutions(self):
+        """The dilutions as plated with each plate's colonies as first read (``counts`` holds
+        them by dilution, in the same order); without counts before the plates are read."""
+        rows = [dict(row) for row in self.dilutions]
+        for row, counts in zip(rows, self.counts or [], strict=False):
+            row["counts"] = counts
+        return rows
+
+    @property
+    def incubator_label(self):
+        return self.incubator.get("asset_id", "") if isinstance(self.incubator, dict) else ""
+
+    @property
+    def lots(self):
+        return bench_resources(self.eligibility)[1]
+
+    @property
+    def other_equipment(self):
+        incubator = self.incubator_label
+        return [label for label in bench_resources(self.eligibility)[0] if label != incubator]
+
+    def __str__(self):
+        return f"Plates of replicate {self.replicate} of test {self.test_id}"

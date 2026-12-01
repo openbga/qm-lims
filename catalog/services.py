@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import file_imports, formulas
+from core import file_imports, formulas, plate_counts
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -159,8 +159,8 @@ def new_method_revision(
     requires_reagent=None,
     requires_review_qualification=None,
 ):
-    """New draft version; QC checks, the calculation, the file import and the suitable resources
-    are copied from the latest prior version.
+    """New draft version; QC checks, the calculation, the file import, the plate count and the
+    suitable resources are copied from the latest prior version.
 
     The two resource flags and the reviewer qualification are taken from the prior version when
     not given.
@@ -194,6 +194,7 @@ def new_method_revision(
         calculation_unit=previous.calculation_unit if previous else "",
         calculation_decimals=previous.calculation_decimals if previous else None,
         file_import=copy.deepcopy(previous.file_import) if previous else None,
+        plate_count=copy.deepcopy(previous.plate_count) if previous else None,
         effective_from=effective_from,
         effective_until=effective_until,
         change_reason=reason,
@@ -592,6 +593,101 @@ def clear_file_import(*, actor, revision, reason):
     return locked
 
 
+@transaction.atomic
+def set_plate_count(
+    *,
+    actor,
+    revision,
+    reason,
+    medium,
+    plates,
+    count_limit,
+    temperature_low,
+    temperature_high,
+    min_hours,
+    max_hours,
+):
+    """Set or replace the plate count of a draft: its results are then counted on agar plates
+    after incubation and calculated from the colonies of each plate (``core.plate_counts``)."""
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    try:
+        data = plate_counts.parse(
+            {
+                "schema": plate_counts.SCHEMA,
+                "medium": (medium or "").strip(),
+                "plates": plates,
+                "count_limit": count_limit,
+                "temperature_low": plate_counts.plain(temperature_low)
+                if isinstance(temperature_low, Decimal)
+                else temperature_low,
+                "temperature_high": plate_counts.plain(temperature_high)
+                if isinstance(temperature_high, Decimal)
+                else temperature_high,
+                "min_hours": min_hours,
+                "max_hours": max_hours,
+            }
+        ).as_data()
+    except plate_counts.PlateCountError as exc:
+        raise ValidationError(str(exc)) from exc
+    before = locked.plate_count
+    locked.plate_count = data
+    locked.revision += 1
+    locked.save(update_fields=["plate_count", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.plate_count_set",
+        obj=locked,
+        before=before or {},
+        after=data,
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def clear_plate_count(*, actor, revision, reason):
+    """Remove the plate count from a draft: its results are then entered or calculated."""
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    before = locked.plate_count
+    if before is None:
+        raise ValidationError("This version has no plate count.")
+    locked.plate_count = None
+    locked.revision += 1
+    locked.save(update_fields=["plate_count", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.plate_count_cleared",
+        obj=locked,
+        before=before,
+        reason=reason,
+    )
+    return locked
+
+
+def plate_count_problems(revision):
+    """What to fix before a version's plate count can be approved; empty when absent or valid.
+    A plate count calculates the result itself, so the version has no calculation and no file
+    import beside it."""
+    if revision.plate_count is None:
+        return []
+    problems = plate_counts.problems(revision.plate_count)
+    if revision.has_calculation:
+        problems.append(
+            "A version with a plate count has no calculation: the count is calculated from the "
+            "plates. Clear the calculation or the plate count."
+        )
+    if revision.file_import is not None:
+        problems.append(
+            "A version with a plate count has no file import: the plates are counted and "
+            "recorded by the analyst. Clear the file import or the plate count."
+        )
+    return problems
+
+
 def file_import_problems(revision):
     """What to fix before a version's file import can be approved; empty when absent or valid."""
     if revision.file_import is None:
@@ -818,6 +914,8 @@ def _check_method_revision(revision):
         raise ValidationError(["Calculation: " + problem for problem in problems])
     if problems := file_import_problems(revision):
         raise ValidationError(["File import: " + problem for problem in problems])
+    if problems := plate_count_problems(revision):
+        raise ValidationError(["Plate count: " + problem for problem in problems])
 
 
 def _check_specification_revision(revision):
@@ -850,6 +948,15 @@ def _check_specification_revision(revision):
                 f"Test {line.code}: method {line.method.code} version {method_revision.version} "
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "
                 f"with the unit {calculation['unit']}."
+            )
+        if method_revision.approved_content.get("plate_count") and (
+            line.result_type != "count" or line.unit not in plate_counts.UNITS
+        ):
+            raise ValidationError(
+                f"Test {line.code}: method {line.method.code} version {method_revision.version} "
+                "counts colonies on plates, so the test must be a count in "
+                + " or ".join(plate_counts.UNITS)
+                + "."
             )
     if missing:
         raise ValidationError(
@@ -987,6 +1094,9 @@ def _method_payload(revision):
     # the lot assignments that freeze them) of every other version stay as they were.
     if file_import := revision.approved_content.get("file_import"):
         payload["file_import"] = file_import
+    # Likewise only a version with a plate count carries that key.
+    if plate_count := revision.approved_content.get("plate_count"):
+        payload["plate_count"] = plate_count
     return payload
 
 
@@ -1466,6 +1576,7 @@ TEST_REQUIREMENT_SCHEMA = "oq.test-requirement/1"
 TEST_REQUIREMENT_SCHEMA_V2 = "oq.test-requirement/2"
 TEST_REQUIREMENT_SCHEMA_V3 = "oq.test-requirement/3"
 TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
+TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
 
 
 def method_requirement(method):
@@ -1474,7 +1585,8 @@ def method_requirement(method):
     A method without a calculation and without resource flags keeps exactly the four keys that
     tests in progress froze. Any other method adds ``requires_equipment``, ``requires_reagent``
     and ``calculation``; payloads frozen earlier lack those keys and read as absent. A method
-    with a file import adds ``file_import`` to those seven keys.
+    with a file import adds ``file_import`` to those seven keys, and a method with a plate count
+    adds ``plate_count`` (it never has a file import).
     """
     shape = {
         "code": method["code"],
@@ -1486,7 +1598,14 @@ def method_requirement(method):
     reagent = bool(method.get("requires_reagent", False))
     calculation = method.get("calculation")
     file_import = method.get("file_import")
-    if calculation is None and not equipment and not reagent and file_import is None:
+    plate_count = method.get("plate_count")
+    if (
+        calculation is None
+        and not equipment
+        and not reagent
+        and file_import is None
+        and plate_count is None
+    ):
         return shape
     shape.update(
         requires_equipment=equipment,
@@ -1495,6 +1614,8 @@ def method_requirement(method):
     )
     if file_import is not None:
         shape["file_import"] = copy.deepcopy(file_import)
+    if plate_count is not None:
+        shape["plate_count"] = copy.deepcopy(plate_count)
     return shape
 
 
@@ -1504,7 +1625,8 @@ def test_requirement(test, source):
     A numeric line with both bounds inclusive is emitted as ``oq.test-requirement/1``, byte for
     byte as before, because tests in progress froze that payload and its hash. Every other shape
     is ``oq.test-requirement/2``, or ``/3`` (the same keys) when the method adds the resource flags
-    or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file.
+    or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file, or
+    ``/5`` (the same keys again) when its results are counted on plates.
     Values pass through as frozen, so shapes the analytical parser cannot execute (for example
     a qualitative line approved without an expected outcome, which yields
     ``expected_result: None``) are held there, never repaired here.
@@ -1536,7 +1658,9 @@ def test_requirement(test, source):
         }
     return {
         "schema": (
-            TEST_REQUIREMENT_SCHEMA_V4
+            TEST_REQUIREMENT_SCHEMA_V5
+            if "plate_count" in method
+            else TEST_REQUIREMENT_SCHEMA_V4
             if "file_import" in method
             else TEST_REQUIREMENT_SCHEMA_V3
             if extended

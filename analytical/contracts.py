@@ -67,12 +67,13 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils.module_loading import import_string
 
-from core import file_imports, formulas
+from core import file_imports, formulas, plate_counts
 
 SCHEMA = "oq.test-requirement/1"
 SCHEMA_V2 = "oq.test-requirement/2"
 SCHEMA_V3 = "oq.test-requirement/3"
 SCHEMA_V4 = "oq.test-requirement/4"
+SCHEMA_V5 = "oq.test-requirement/5"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -98,6 +99,7 @@ REQUIREMENT_KEYS_V2 = (REQUIREMENT_KEYS - {"bounds"}) | {
 METHOD_KEYS = {"code", "revision", "requires_batch", "qc_checks"}
 METHOD_KEYS_V3 = METHOD_KEYS | {"requires_equipment", "requires_reagent", "calculation"}
 METHOD_KEYS_V4 = METHOD_KEYS_V3 | {"file_import"}
+METHOD_KEYS_V5 = METHOD_KEYS_V3 | {"plate_count"}
 CALCULATION_KEYS = {"formula", "inputs", "unit", "decimals"}
 INPUT_KEYS = {"code", "name", "unit"}
 MAX_INPUTS = 12
@@ -334,6 +336,7 @@ class Method:
     requires_reagent: bool = False
     calculation: Calculation | None = None
     file_import: file_imports.FileImport | None = None
+    plate_count: plate_counts.PlateCount | None = None
 
     def check(self, code):
         for check in self.qc_checks:
@@ -369,6 +372,11 @@ class Requirement:
     def calculation(self):
         """The method's approved calculation, or None when the value is entered directly."""
         return self.method.calculation
+
+    @property
+    def plate_count(self):
+        """The method's approved plate count, or None when the result is not counted on plates."""
+        return self.method.plate_count
 
     @property
     def outcomes(self):
@@ -559,13 +567,23 @@ def _file_import(data, calculation):
     return file_imports.parse(data)
 
 
+def _plate_count(data, calculation):
+    if calculation is not None:
+        raise ValidationError("A method that counts plates has no calculation.")
+    try:
+        return plate_counts.parse(data)
+    except plate_counts.PlateCountError as exc:
+        raise ValidationError(f"Method plate count is invalid: {exc}") from exc
+
+
 def parse_method(data):
     """Parse a four-key method (as frozen before resource checks), a seven-key method or an
-    eight-key method (a seven-key method that reads an instrument file)."""
+    eight-key method (a seven-key method that reads an instrument file or counts plates)."""
     if not isinstance(data, dict):
         raise ValidationError("Method snapshot is missing.")
     reads_file = set(data) == METHOD_KEYS_V4
-    extended = reads_file or set(data) == METHOD_KEYS_V3
+    counts_plates = set(data) == METHOD_KEYS_V5
+    extended = reads_file or counts_plates or set(data) == METHOD_KEYS_V3
     if not extended:
         _exact_keys(data, METHOD_KEYS, "Method")
     revision = data.get("revision")
@@ -603,6 +621,8 @@ def parse_method(data):
         }
     if reads_file:
         extra["file_import"] = _file_import(data["file_import"], extra["calculation"])
+    if counts_plates:
+        extra["plate_count"] = _plate_count(data["plate_count"], extra["calculation"])
     return Method(
         _text(data, "code", "Method code", 80),
         revision,
@@ -679,11 +699,15 @@ def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
     if schema == SCHEMA:
         shape = _shape_v1(data)
-    elif schema in (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4):
+    elif schema in (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
         shape = _shape_v2(data)
     else:
         raise ValidationError("Unsupported test-requirement payload.")
-    method_keys = {SCHEMA_V3: METHOD_KEYS_V3, SCHEMA_V4: METHOD_KEYS_V4}.get(schema, METHOD_KEYS)
+    method_keys = {
+        SCHEMA_V3: METHOD_KEYS_V3,
+        SCHEMA_V4: METHOD_KEYS_V4,
+        SCHEMA_V5: METHOD_KEYS_V5,
+    }.get(schema, METHOD_KEYS)
     if isinstance(data.get("method"), dict):
         _exact_keys(data["method"], method_keys, f"Method of {schema}")
     integers = {}
@@ -706,6 +730,12 @@ def parse_requirement(data):
     if calculation is not None and (shape["result_type"] != NUMERIC or unit != calculation.unit):
         raise ValidationError(
             f"A calculated result must be numeric in the calculation's unit ({calculation.unit})."
+        )
+    if method.plate_count is not None and (
+        shape["result_type"] != COUNT or unit not in plate_counts.UNITS
+    ):
+        raise ValidationError(
+            "A result counted on plates must be a count in " + " or ".join(plate_counts.UNITS) + "."
         )
     return Requirement(
         source=_text(data, "source", "Specification source", 160),

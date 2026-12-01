@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from core import file_imports, formulas
+from core import file_imports, formulas, plate_counts
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
@@ -530,6 +530,72 @@ class FileImportForm(GroupedForm):
             "columns": {field: data.get(name) or "" for field, name in self.mapped},
             "reason": data["reason"],
         }
+
+
+class PlateCountForm(GroupedForm):
+    """How a version's results are counted on agar plates (``core.plate_counts``)."""
+
+    medium = forms.CharField(
+        max_length=plate_counts.MAX_MEDIUM,
+        help_text="The agar the colonies grow on, for example casein soya bean digest agar.",
+    )
+    plates = forms.IntegerField(
+        label="Plates at each dilution",
+        min_value=1,
+        max_value=plate_counts.MAX_PLATES,
+        help_text="The fewest plates poured or spread at each dilution.",
+    )
+    count_limit = forms.IntegerField(
+        label="Colony limit of a plate",
+        min_value=1,
+        max_value=plate_counts.MAX_COUNT_LIMIT,
+        help_text="A dilution is counted only when each of its plates shows fewer colonies than "
+        "this, for example 250 for bacteria or 50 for yeasts and moulds.",
+    )
+    temperature_low = forms.DecimalField(
+        label="Lowest temperature (°C)", max_digits=4, decimal_places=1
+    )
+    temperature_high = forms.DecimalField(
+        label="Highest temperature (°C)", max_digits=4, decimal_places=1
+    )
+    min_hours = forms.IntegerField(
+        label="Earliest reading (hours)",
+        min_value=1,
+        max_value=plate_counts.MAX_HOURS,
+        help_text="Hours after the plates go into the incubator, for example 72 for 3 days.",
+    )
+    max_hours = forms.IntegerField(
+        label="Latest reading (hours)",
+        min_value=1,
+        max_value=plate_counts.MAX_HOURS,
+        help_text="Plates not read by then are set aside, for example 120 for 5 days.",
+    )
+    reason = reason_field()
+    groups = [
+        ("Plates", ["medium", "plates", "count_limit"]),
+        ("Incubation", ["temperature_low", "temperature_high", "min_hours", "max_hours"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def __init__(self, *args, revision, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = revision.plate_count
+        if current and not self.is_bound:
+            for key in self.fields:
+                if key in current:
+                    self.initial.setdefault(key, current[key])
+
+    def clean(self):
+        data = super().clean()
+        low, high = data.get("temperature_low"), data.get("temperature_high")
+        if low is not None and high is not None and high < low:
+            self.add_error(
+                "temperature_high", "The highest temperature cannot be below the lowest."
+            )
+        first, last = data.get("min_hours"), data.get("max_hours")
+        if first is not None and last is not None and last < first:
+            self.add_error("max_hours", "The latest reading cannot come before the earliest.")
+        return data
 
 
 class ReasonForm(forms.Form):

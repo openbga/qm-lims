@@ -27,7 +27,7 @@ from django.core.exceptions import ValidationError
 from core.audit import record_event
 
 from .contracts import content_hash, parse_requirement
-from .models import AnalyticalTest, Investigation, Observation, RawDataFile
+from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
 STATE = AnalyticalTest.State
 CLOSED = (STATE.INVALIDATED, STATE.SUPERSEDED, STATE.NOT_COMPLETED)
@@ -64,12 +64,14 @@ def effects(lot, requirements, tests=None):
         tests = AnalyticalTest.objects.filter(lot_id=lot.pk).select_related("sample")
         tests = list(tests.order_by("pk"))
     ids = [t.pk for t in tests]
-    # Laboratory work that was recorded on a test: current observations and raw-data files.
+    # Laboratory work that was recorded on a test: current observations, raw-data files and plates.
     recorded = set(
         Observation.objects.filter(test__in=ids, correction__isnull=True).values_list(
             "test_id", flat=True
         )
     ) | set(RawDataFile.objects.filter(test__in=ids).values_list("test_id", flat=True))
+    # Plates recorded on a test are laboratory work too, read or not.
+    recorded |= set(PlateSet.objects.filter(test__in=ids).values_list("test_id", flat=True))
     rows = []
     for test in tests:
         if test.state in CLOSED:
@@ -109,7 +111,7 @@ def refusals(lot, rows):
         .order_by("pk")
     ]
     reasons.extend(
-        f"{row['label']} {row['test_code']} holds results or raw-data files that were not "
+        f"{row['label']} {row['test_code']} holds results, plates or raw-data files that were not "
         "submitted, and its requirement would change. Complete and submit it first, or have "
         "quality record that it cannot be completed, so that what was recorded is evaluated "
         "against the requirement it was tested under."

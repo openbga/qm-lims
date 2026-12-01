@@ -4,8 +4,8 @@ urls: catalog:method
 views: catalog.views.method_detail
 templates: catalog/method_detail.html
 models: catalog.ProficiencyParticipation, catalog.Method, catalog.MethodRevision, catalog.MethodEvidence, catalog.MethodQCCheck, catalog.MethodResource, catalog.MethodCalculationInput, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
-summary: One method and its versions, newest first: procedure, evidence, QC checks, suitable resources, calculation, file import, signatures and history, then evidence records and proficiency testing. Quality users manage drafts.
+reviewed: 2026-12-01
+summary: One method and its versions, newest first: procedure, evidence, QC checks, suitable resources, calculation, file import, plate count, signatures and history, then evidence records and proficiency testing. Quality users manage drafts.
 ---
 
 ## Common tasks
@@ -13,10 +13,10 @@ summary: One method and its versions, newest first: procedure, evidence, QC chec
 1. On the draft's card, select [[Review and approve]]. It shows only if you did not create or change that draft.
 2. Check the content and sign with your PIN on that page.
 ### Start a new version
-1. Select [[New version]]. The draft copies the latest version's calculation, inputs, file import and suitable resources, and its QC checks when it runs in a QC batch.
-### Set up the calculation, file import and suitable resources of a draft
+1. Select [[New version]]. The draft copies the latest version's calculation, inputs, file import, plate count and suitable resources, and its QC checks when it runs in a QC batch.
+### Set up a draft's calculation, file import, plate count and resources
 1. Select [[Set formula]], or [[Change formula]] once one is set, enter the formula, result unit and decimals, then [[Add input]] once for each name it uses.
-2. To let analysts import results from the instrument's export, select [[Set file import]].
+2. To let analysts import results from the instrument's export, select [[Set file import]]. For colony counts on agar plates, select [[Set plate count]] instead.
 3. To list the instruments, reagents and standards suitable for the method, select [[Add suitable resource]]; [[In the register now]] shows what matches each line today.
 4. On a draft that runs in a QC batch, select [[Add QC check]]. Select [[Remove]] on a row to take a check, input or resource off.
 ### Set the suitability evidence of a draft
@@ -52,6 +52,7 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 - **Suitable instruments, reagents and standards** (every version): table Resource (name, with "Instrument category", Reagent, Reference standard or Prepared solution below), Use ("Recorded with every result" or "May be used", and "Qualified for <method code>" for an instrument whose line asks for it). On a draft and on an approved version that has not stopped applying (in force now or later), a column **In the register now** lists, for each line, the instruments of that category with their status ("Not qualified for the method" added where the line asks for a qualification and none is current), or the lots that are neither rejected nor expired with their release and expiry status, each linking to its record; at most 8, then "and N more". Empty cell: "No instrument of this category" or "No lot in use or awaiting release". Without lines: "None listed. Any instrument, reagent or standard that passes its calibration, release and expiry checks may be recorded." On drafts for quality: **Add suitable resource** and, per row, **Remove**.
 - **Calculation** (every version): formula, result unit and decimals, and a table Input, Unit with **Remove** on drafts for quality. Without a calculation: "No calculation. Results are entered directly." Without inputs: "No inputs yet. Approval requires one input for each name in the formula." On drafts for quality: **Set formula** (**Change formula** once set), **Add input** and, when there is a calculation, **Clear calculation**.
 - **File import** (every version): Export, Format ("<separator> separated, decimal mark <mark>, <encoding>"), Column names ("Row N") and Rows read, then a table Input, Column of the file ("Entered by the analyst for each row" for an input the file does not hold). Without one: "No file import. Analysts record each result by hand." On drafts for quality: **Set file import** (**Change file import** once set) and, when there is one, **Clear file import**.
+- **Plate count** (every version): Medium, Plates ("At least N at each dilution; a dilution is counted when each of its plates shows fewer than L colonies"), Incubation ("L to H °C, read A to B hours after the plates go in") and Count (how the count is calculated). Without one: "No plate count. Results are not counted on plates." On drafts for quality: **Set plate count** (**Change plate count** once set) and, when there is one, **Clear plate count**.
 - **Evidence records** (after the versions): table Record (link with title below), Kind, Completed on, Conclusion, State, for every evidence record of this method, newest completion first. Empty: "No evidence records" ("Records of the validation, verification or transfer of this method appear here."). **New evidence record** opens the form with this method chosen.
 - **Proficiency testing** (after Evidence records): table Participation (PT-n link with the round beneath), Provider, Results due, Outcome (empty until reviewed), State (Planned, Results overdue, Results reported, Follow-up open, Closed or Cancelled), newest due day first, at most 10. When there are more: "Showing the latest N of M." Empty: "No participations" ("Proficiency testing rounds and other interlaboratory comparisons planned for this method appear here."). Buttons **All participations** and **New participation**.
 - **Signatures** under each version: signer, meaning, time, record revision, hash, or "Not signed."
@@ -82,6 +83,8 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 | **Clear calculation** | Draft with a calculation, quality | Quality | Opens the Clear calculation form |
 | **Set file import** / **Change file import** | Draft, quality | Quality | Opens the File import form |
 | **Clear file import** | Draft with a file import, quality | Quality | Opens the Clear file import form |
+| **Set plate count** / **Change plate count** | Draft, quality | Quality | Opens the Plate count form |
+| **Clear plate count** | Draft with a plate count, quality | Quality | Opens the Clear plate count form |
 
 ## Fields
 
@@ -102,6 +105,7 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 | Formula | `MethodRevision.calculation_formula` | Text, max 500 | — | Arithmetic over the input codes. |
 | Result | `MethodRevision.calculation_unit`, `calculation_decimals` | Unit, 0 to 8 decimals | — | Unit of the calculated value and the decimals it is rounded to. |
 | Input | `MethodCalculationInput.code`, `name`, `unit` | Code, name, unit | — | One value the analyst enters, in the order added. |
+| Plate count | `MethodRevision.plate_count` | Medium, plates, colony limit, temperature range, reading hours | — | How the version's results are counted on agar plates and calculated from each plate's colonies; frozen with the approval and with each test assigned under the version. A version with one has no calculation or file import. |
 | File import | `MethodRevision.file_import` | Format, rows and columns | — | How analysts import the version's results from its instrument's export; frozen with the approval and with each test assigned under the version. |
 | Record revision | `MethodRevision.revision` | Integer | — | Increases with QC check, suitable resource and calculation changes, approval and withdrawal. |
 | Author | `MethodRevision.author` | User | — | Who created the version. |
@@ -115,12 +119,12 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 - **Not shown here**: the reason for change appears only in the audit history.
 - **Effective intervals** are half-open. The version used is the approved one that applies now: inside its period and not superseded. Approving a later version whose period overlaps an approved one retires the earlier one from the later of the new version's start and the moment of approval (never retroactively); the earlier version keeps its approved content and signature. Approving a draft that overlaps an approved version numbered after it is refused. Lots keep the versions frozen for them.
 - **Independence**: author and anyone who changed the draft cannot approve it.
-- A new version starts with the calculation, inputs, file import and suitable resources of the previous version. Approval checks the calculation (see Approve method version); a specification test of a calculated method must be numeric with the calculation's unit.
-- Audit actions are shown as stored, for example `method_revision.qc_check_added`, `method_revision.resource_added`, `method_revision.resource_removed`, `method_revision.calculation_set`, `method_revision.calculation_cleared`, `method_revision.calculation_input_added`, `method_revision.file_import_set`, `method_revision.file_import_cleared`, `method_revision.suitability_set`.
+- A new version starts with the calculation, inputs, file import, plate count and suitable resources of the previous version. Approval checks the calculation (see Approve method version); a specification test of a calculated method must be numeric with the calculation's unit.
+- Audit actions are shown as stored, for example `method_revision.qc_check_added`, `method_revision.resource_added`, `method_revision.resource_removed`, `method_revision.calculation_set`, `method_revision.calculation_cleared`, `method_revision.calculation_input_added`, `method_revision.file_import_set`, `method_revision.file_import_cleared`, `method_revision.plate_count_set`, `method_revision.plate_count_cleared`, `method_revision.suitability_set`.
 
 ## Related pages
 
 - [Methods](/catalog/methods/)
-- New version, Approve method, Withdraw draft, Add QC check, Remove QC check, Add suitable resource, Remove suitable resource, Calculation, Add calculation input, Remove calculation input, Clear calculation, File import of a method version, Clear file import.
+- New version, Approve method, Withdraw draft, Add QC check, Remove QC check, Add suitable resource, Remove suitable resource, Calculation, Add calculation input, Remove calculation input, Clear calculation, File import of a method version, Clear file import, Plate count of a method version, Clear plate count of a method version.
 - [Proficiency testing](/catalog/proficiency/) and New participation.
 - Specification version pages list this method for each test.

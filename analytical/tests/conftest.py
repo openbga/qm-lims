@@ -6,7 +6,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.utils import timezone
 
-from analytical import fixtures, services
+from analytical import fixtures, plates, services
 from core.models import RuleSet
 from core.services import set_pin
 from quality.services import add_sample, receive_lot
@@ -182,3 +182,66 @@ def complete(people, test, *values, batch=None, reviewer="reviewer"):
     record(people, test, *values)
     submit(people, test)
     return review(people, test, who=reviewer)
+
+
+# Tests counted on plates (analytical.plates) ------------------------------------------------
+
+INCUBATOR = 4  # SYN-INC-01 on the synthetic bench
+MEDIUM = 1  # SYN-RS-001, released
+DILUTIONS = [
+    {"factor": "10", "volume": "1", "plates": 2},
+    {"factor": "100", "volume": "1", "plates": 2},
+]
+
+
+class Later:
+    """Stands in for django.utils.timezone in analytical.plates, ``hours`` from now."""
+
+    hours = 0
+    localtime = staticmethod(timezone.localtime)
+
+    @classmethod
+    def now(cls):
+        return timezone.now() + timedelta(hours=cls.hours)
+
+
+@pytest.fixture
+def later(monkeypatch):
+    Later.hours = 0
+    monkeypatch.setattr(plates, "timezone", Later)
+    return Later
+
+
+@pytest.fixture
+def tamc(people, make_lot):
+    _, sample = make_lot(number="SYN-MICRO-1", tests=("plate_tamc",))
+    (test,), holds = services.assign_tests(
+        actor=people["analyst"], sample=sample, reason="Required tests"
+    )
+    assert holds == []
+    return test
+
+
+def start(people, test, who="analyst", **changes):
+    kwargs = {
+        "actor": people[who],
+        "test": fresh(test),
+        "dilutions": DILUTIONS,
+        "incubator_id": INCUBATOR,
+        "temperature": Decimal("32.5"),
+        "reagent_ids": [MEDIUM],
+    }
+    kwargs.update(changes)
+    return plates.start_plates(**kwargs)
+
+
+def read(people, plate_set, counts, who="analyst", **changes):
+    kwargs = {
+        "actor": people[who],
+        "plate_set": plate_set,
+        "counts": counts,
+        "temperature": Decimal("33.0"),
+        "raw_reference": "MB-WS-1 plates photographed",
+    }
+    kwargs.update(changes)
+    return plates.read_plates(**kwargs)

@@ -31,6 +31,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
+- **Added**: Microbial counts calculated from plates read within their incubation window · Testing · 2026-12-01
+
+  A method version can now carry a **Plate count**: the medium, the plates at each dilution, the colony limit of a plate and the incubation temperature and reading window, approved with the version. On a test of such a method, analysts record **Plates into the incubator** with the dilutions, the incubator and its temperature and the medium lot, then **Read** the plates within the window and enter each plate's colonies; the count in CFU/g or CFU/mL is calculated by the harmonised pharmacopoeial plate-count rule and shown with how it was calculated. Plates that give no count are kept with the reason, plates that cannot be read are **Set aside**, and **Correct colonies** keeps the original count.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Migrations `catalog.0012_plate_count` (the method version's `plate_count`, changeable only on a draft) and `analytical.0014_plate_sets` (table `PlateSet`, `Observation.plate_set`, and database guards: a plate set is never deleted and ends once; a count names plates of its own test and replicate that were read).
+  > - The plate count is frozen as `oq.plate-count/1` and makes the test requirement `oq.test-requirement/5`; a version with a plate count has no calculation or file import, and its specification lines are counts in CFU/g or CFU/mL.
+  > - New pages `catalog:plate_count_set`, `catalog:plate_count_clear`, `analytical:plates_new`, `analytical:plates_read`, `analytical:plates_set_aside` and `analytical:plates_correct`. Audit actions `method_revision.plate_count_set`, `method_revision.plate_count_cleared`, `plates.started`, `plates.read`, `plates.not_countable` and `plates.set_aside`; a corrected count is `observation.corrected`.
+  > - A test counted on plates takes no typed result, and no contract laboratory result once plates are recorded; whoever put plates in, read them or set them aside is a data author of the test.
+
 - **Added**: Monitoring schedules with missed samples, and sampling routes · Monitoring · 2026-12-01 · [#87](https://github.com/openbga/qm-lims/pull/87)
 
   Quality gives a monitoring point a schedule: one sample due every so many days, weeks or months, at rest, in operation or for a utility. The samples due are listed in **Reminders**, and a period that ends with no sample stays listed until an analyst or quality person records why it was missed. Under **Routes**, quality lists the points sampled together in the order they are sampled. An analyst logs a route's samples in one go with **Log samples**, and the points due are already ticked.

@@ -17,7 +17,7 @@ from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
 from quality.models import Lot, Sample
 
-from . import gates, imports, readings, services
+from . import gates, imports, plates, readings, services
 from .contracts import (
     WorkRefused,
     batch_methods,
@@ -728,6 +728,10 @@ def test_detail(request, pk):
         )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    plate_count = spec.plate_count
+    for obs in observations:
+        obs.plate_text = plates.calculation_text(obs, spec.unit) if obs.is_plate_count else ""
+        obs.plate_dilutions = plates.dilutions_text(obs.inputs) if obs.is_plate_count else ""
     import_problems = imports.import_problems(test, current)
     reading_problems = readings.reading_problems(test, current)
     # Reported by a contract laboratory: every current replicate carries its evidence.
@@ -786,6 +790,12 @@ def test_detail(request, pk):
         and not test.batch_id
         and not observations
     )
+    plate_rows = plates.plate_rows(test, observations) if plate_count else []
+    can_plate = (
+        "analyst" in user_roles and is_open and bool(plate_count)
+    ) and plates.start_refusal(test) is None
+    for row in plate_rows:
+        row["can_act"] = "analyst" in user_roles and is_open and row["plate_set"].is_open
     # Offered only when the add would be accepted; otherwise the header says why instead.
     batch_note, new_batch_url = "", ""
     if can_batch:
@@ -817,8 +827,13 @@ def test_detail(request, pk):
             "signatures": signatures(test),
             "can_record": "analyst" in user_roles
             and is_open
+            and not plate_count
             and current_count < spec.replicates
             and (test.batch_id or not spec.method.requires_batch),
+            "plate_count": plate_count,
+            "plate_procedure": plates.procedure_text(plate_count) if plate_count else "",
+            "plate_rows": plate_rows,
+            "can_plate": can_plate,
             "can_correct": "analyst" in user_roles and is_open,
             "can_import": "analyst" in user_roles
             and is_open
@@ -975,7 +990,7 @@ def test_not_completed(request, pk):
                         "Retest allowance",
                         "It holds readings or files, so it still counts toward the "
                         "specification's retests."
-                        if test.observations.exists() or files
+                        if test.observations.exists() or files or test.plate_sets.exists()
                         else "It holds no reading or file, so it will not count toward the "
                         "specification's retests.",
                         True,
@@ -1005,6 +1020,8 @@ def observation_new(request, pk):
         return unavailable(request, refusal, back)
     if test.contract_source() is not None:
         return unavailable(request, services.REPORTED, back)
+    if test.spec.plate_count is not None:
+        return unavailable(request, services.PLATES_ONLY, back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
     if test.current_observations().count() >= test.spec.replicates:
@@ -1055,6 +1072,10 @@ def observation_correct(request, pk):
             request,
             services.CONTRACT_REPLICATE,
             reverse("analytical:test_detail", args=[test.pk]),
+        )
+    if test.spec.plate_count is not None:
+        return unavailable(
+            request, services.PLATES_ONLY, reverse("analytical:test_detail", args=[test.pk])
         )
     choices, hold = bench_choices(test.spec.method)
     if hold:

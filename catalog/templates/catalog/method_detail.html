@@ -28,6 +28,7 @@
   {% include "catalog/includes/resources.html" with revision=revision register=revision.show_register can_edit=can_edit only %}
   {% include "catalog/includes/calculation.html" with revision=revision can_edit=can_edit only %}
   {% include "catalog/includes/file_import.html" with revision=revision can_edit=can_edit only %}
+  {% include "catalog/includes/plate_count.html" with revision=revision can_edit=can_edit only %}
   {% signature_list signatures=revision.signature_list hash=True %}
 {% endpanel %}
 {% endwith %}{% endwith %}

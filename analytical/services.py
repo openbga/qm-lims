@@ -30,7 +30,9 @@ the lot whose material it examines is neither locked nor changed.
 
 import datetime
 import json
+import math
 from decimal import Decimal
+from fractions import Fraction
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -39,6 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
+from core import plate_counts
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -75,6 +78,7 @@ from .models import (
     Investigation,
     InvestigationEntry,
     Observation,
+    PlateSet,
     QCBatch,
     QCResult,
 )
@@ -408,8 +412,16 @@ def _reading(spec, value, qualifier, outcome, observed_text):
     return reading, f"{reading.qualifier}{format(value, 'f')}"
 
 
+PLATES_ONLY = (
+    "This result is counted on plates: record the plates as they go into the incubator, then "
+    "read them. Correct a count by correcting the plates' colonies."
+)
+
+
 def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     """Observation fields for an entered or a calculated result, validated against the spec."""
+    if spec.plate_count is not None:
+        raise ValidationError(PLATES_ONLY)
     calculation = spec.calculation
     if calculation is None:
         if inputs:
@@ -446,6 +458,8 @@ def _recheck_calculations(spec, observations, refusal):
     """Recompute every calculated observation from its stored inputs with the frozen formula."""
     calculation = spec.calculation
     for observation in observations:
+        if observation.is_plate_count:
+            continue  # recalculated from its plates (``plates.recheck``)
         if calculation is None and not observation.is_calculated:
             continue
         try:
@@ -540,15 +554,31 @@ def _with_bench(actor, work, refused="record_refusal"):
 
 
 def _authorize(
-    desk, attempt, *, actor, method, test_code, context, equipment_ids, reagent_ids, reason
+    desk,
+    attempt,
+    *,
+    actor,
+    method,
+    test_code,
+    context,
+    equipment_ids,
+    reagent_ids,
+    reason,
+    resources=True,
 ):
-    """Refuse missing required resources, then ask the bench; return the frozen evidence."""
+    """Refuse missing required resources, then ask the bench; return the frozen evidence.
+
+    ``resources=False`` is work that uses no instrument or lot of its own, such as reading plates
+    whose incubator and lots were checked when they went in: the bench then checks the analyst's
+    qualification only (no method version is named, so no suitable-resource line applies)."""
     errors = {}
-    if method.requires_equipment and not equipment_ids:
+    if not resources and (equipment_ids or reagent_ids):
+        raise ValidationError("This work records no instrument or lot of its own.")
+    if resources and method.requires_equipment and not equipment_ids:
         errors["equipment_ids"] = (
             f"Method {method.code} requires at least one instrument; select the equipment used."
         )
-    if method.requires_reagent and not reagent_ids:
+    if resources and method.requires_reagent and not reagent_ids:
         errors["reagent_ids"] = (
             f"Method {method.code} requires at least one reagent or standard lot; select the "
             "lots used."
@@ -566,7 +596,7 @@ def _authorize(
     evidence = desk.authorize(
         actor=actor,
         method_code=method.code,
-        method_revision=method.revision,
+        method_revision=method.revision if resources else None,
         test_code=test_code,
         context_type=context_type,
         context_id=context_id,
@@ -802,6 +832,10 @@ REPORTED = (
     "This test holds a result reported by a contract laboratory. It takes no observation made "
     "in this laboratory; correct the contract laboratory result instead."
 )
+OWN_PLATES = (
+    "This test holds plates incubated in this laboratory. A test is tested here or reported by "
+    "a contract laboratory, never both."
+)
 CONTRACT_REPLICATE = (
     "This replicate was reported by a contract laboratory. Correct the contract laboratory "
     "result as a whole."
@@ -824,6 +858,8 @@ def contract_refusal(test, current=None):
     current = list(test.current_observations()) if current is None else current
     if current and reported_source(current) is None:
         return OWN_OBSERVATIONS
+    if test.plate_sets.exists():
+        return OWN_PLATES
     return None
 
 
@@ -1090,6 +1126,13 @@ def submit_test(*, actor, test, expected_revision, reason):
             _bench_observations(current),
             "Calculated result changed; correct the observation before submitting.",
         )
+        from .plates import recheck as recheck_plates  # plates imports this module
+
+        recheck_plates(
+            test,
+            _bench_observations(current),
+            "A count no longer agrees with its plates; correct the colonies before submitting.",
+        )
         _recheck_imports(
             test,
             current,
@@ -1294,6 +1337,13 @@ def review_test(*, actor, pin, test, expected_revision, reason):
             _bench_observations(current),
             "Calculated result changed; return the test for resubmission.",
         )
+        from .plates import recheck as recheck_plates  # plates imports this module
+
+        recheck_plates(
+            locked,
+            _bench_observations(current),
+            "A count no longer agrees with its plates; return the test for resubmission.",
+        )
         _recheck_imports(
             locked,
             current,
@@ -1375,6 +1425,38 @@ def outside_limits(test):
             conforms = True  # cannot be calculated, so it could not be submitted either
         if not conforms:
             outside = [o.value_text for o in current]
+    return outside + _plates_outside(test, spec)
+
+
+def _plates_outside(test, spec):
+    """Plates without a count that cannot be shown to meet the limits: plates found not
+    countable whose least crowded plates already show more than the upper limit, and plates set
+    aside unread once they could be read (what they showed is not on the record)."""
+    if spec.plate_count is None:
+        return []
+    outside = []
+    for plate_set in test.plate_sets.exclude(outcome__in=["", PlateSet.Outcome.READ]):
+        if plate_set.outcome == PlateSet.Outcome.SET_ASIDE:
+            opens = plate_set.started_at + datetime.timedelta(hours=spec.plate_count.min_hours)
+            if plate_set.ended_at >= opens:
+                outside.append(
+                    f"plates of replicate {plate_set.replicate}: set aside unread once they "
+                    "could be read, not shown to meet the limits"
+                )
+            continue
+        bound = plate_counts.lower_bound(
+            spec.plate_count, plate_counts.from_data(plate_set.counted_dilutions)
+        )
+        upper = None if spec.upper is None else Fraction(spec.upper)
+        if (
+            bound is not None
+            and upper is not None
+            and (bound > upper or (bound == upper and not spec.upper_inclusive))
+        ):
+            outside.append(
+                f"plates of replicate {plate_set.replicate}: at least {math.floor(bound)} "
+                f"{spec.unit}, not countable"
+            )
     return outside
 
 
@@ -1405,6 +1487,17 @@ def not_completed_refusal(actor, test):
         return "Only an open test is recorded as not completed."
     if refusal := supplier_refusal(test):
         return refusal
+    if incubating := list(
+        test.plate_sets.filter(outcome=PlateSet.Outcome.INCUBATING).values_list(
+            "replicate", flat=True
+        )
+    ):
+        return (
+            "Plates of replicate "
+            + ", ".join(str(n) for n in incubating)
+            + " are still in the incubator. An analyst reads them or sets them aside first, so "
+            "that what they show is on the record."
+        )
     if actor.pk in not_completed_authors(test):
         return SELF_NOT_COMPLETED
     return None
@@ -1543,7 +1636,7 @@ def record_not_completed(
             "batch": locked.batch.number if locked.batch_id else None,
             # Anything recorded on the test, corrected readings included: such a test used
             # an authorized retest even though it gave no result.
-            "held_work": bool(files or locked.observations.exists()),
+            "held_work": bool(files or locked.observations.exists() or locked.plate_sets.exists()),
             "follow_up": follow,
             "repeat": None
             if child is None
@@ -1552,6 +1645,17 @@ def record_not_completed(
             if investigation is None
             else {"id": investigation.pk, "label": investigation.label},
         }
+        # Only a test that holds plates carries the key.
+        if plates_held := [
+            {
+                "replicate": p.replicate,
+                "outcome": p.outcome,
+                "counts": p.counts,
+                "note": p.note,
+            }
+            for p in locked.plate_sets.order_by("replicate")
+        ]:
+            locked.not_completed_record["plates"] = plates_held
         _bump(*subjects)
 
     return sign_transition(

@@ -4,7 +4,7 @@ urls: stability:study_close
 views: stability.views.study_close
 templates: ops/sign.html
 models: stability.Study, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Sign the closure of an active stability study as completed or terminated early. Quality users only, and never the person who started the study.
 ---
 
@@ -59,7 +59,7 @@ Approve closing a study as completed or terminated, with meaning **approved**.
 ## Rules and hidden logic
 
 - **Preconditions**: still active ("This study is already closed."); you did not start it ("The person who started a study cannot close it."); completion with open pulls is refused ("N pull(s) are not accepted or missed; terminate instead or finish them.").
-- **Testing in progress** blocks closing, as completed or terminated, with "Testing of the study's pulls is in progress; finish it first: …" (also checked when signing). Reasons: a test of one of its pulls awaits independent review ("<test> <code> awaits independent review."); an open test already holds an observation or raw-data file ("<test> <code> holds results or raw data that were not submitted."); or an investigation of one of its tests is open ("<investigation> is open: <trigger>."). An open test that holds nothing does not stop closing and is left as it is, also when it has a place in a QC batch; rejecting that batch later leaves it as it is.
+- **Testing in progress** blocks closing, as completed or terminated, with "Testing of the study's pulls is in progress; finish it first: …" (also checked when signing). Reasons: a test of one of its pulls awaits independent review ("<test> <code> awaits independent review."); an open test already holds an observation, plates or a raw-data file ("<test> <code> holds results or raw data that were not submitted."); or an investigation of one of its tests is open ("<investigation> is open: <trigger>."). An open test that holds nothing does not stop closing and is left as it is, also when it has a place in a QC batch; rejecting that batch later leaves it as it is.
 - Meaning text adds: a closed study's pulls take no more testing, and open tests that hold nothing are left as they are.
 - A closed study and its pulls are immutable. Closing sets the state and the closed time.
 - Open pulls means Scheduled or Pulled pulls; the page shows their count. Accepted and Missed pulls do not count.
