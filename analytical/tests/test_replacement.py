@@ -177,8 +177,9 @@ def test_nothing_recorded_is_set_aside_unevaluated(people, assigned, revised):
     payloads = requirements(lot, revised, identity={"upper_limit": "1.50"})
     rows = replacement.effects(lot, payloads)
     reasons = replacement.refusals(lot, rows)
-    assert len(reasons) == 1 and "holds results or raw-data files that were not" in reasons[0]
-    with pytest.raises(ValidationError, match="holds results or raw-data files that were not"):
+    unsubmitted = "holds results, plates or raw-data files that were not"
+    assert len(reasons) == 1 and unsubmitted in reasons[0]
+    with pytest.raises(ValidationError, match=unsubmitted):
         supersede(people, lot, payloads)
     _, investigation = submit(people, tests["identity"])
     reasons = replacement.refusals(lot, replacement.effects(lot, payloads))

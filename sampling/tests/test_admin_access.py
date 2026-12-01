@@ -81,6 +81,8 @@ MUTATIONS = {
     "catalog:method_resource_remove": (("method_draft", "method_resource"), "approver"),
     "catalog:file_import_set": (("method_draft",), "approver"),
     "catalog:file_import_clear": (("method_draft",), "approver"),
+    "catalog:plate_count_set": (("method_draft",), "approver"),
+    "catalog:plate_count_clear": (("method_draft",), "approver"),
     "catalog:method_withdraw": (("method_draft",), "approver"),
     "catalog:material_new": ((), "approver"),
     "catalog:suitability_set": (("method_draft",), "approver"),

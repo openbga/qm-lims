@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -97,7 +97,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 - the hold reasons of Assign requirements other than the sampling plan ones and the conflicts, for example "Specification <code> has no approved version effective now.", "Method <code> has no approved version effective now.", "Rule set requires tests missing from the specification: <codes>", "Rule set <code> v<N> requires tests that no specification applying to the lot requires: <codes>" or "No specification exists for <material> at stage <stage> and scope <scope>." (for example after an additional rule set that alone stood for the scope has ended)
 - "Requirement for <code> is held: …" or "No required tests in the new requirements." when testing could not execute the new requirements
 - "<investigation> is open on this lot (<trigger>). Conclude it first: a result is investigated against the requirement it was tested under."
-- "<test> <code> holds results or raw-data files that were not submitted, and its requirement would change. Complete and submit it first, or have quality record that it cannot be completed, so that what was recorded is evaluated against the requirement it was tested under."
+- "<test> <code> holds results, plates or raw-data files that were not submitted, and its requirement would change. Complete and submit it first, or have quality record that it cannot be completed, so that what was recorded is evaluated against the requirement it was tested under."
 - **Carry over or supersede**: a test carries over when its stored requirement has the same content as the new one; the document it came from does not matter. A test of a code whose requirement changed, or that is no longer required (removed or information only), becomes Superseded. A superseded test and everything recorded on it are kept unchanged; it takes no more work, answers no requirement and never counts toward the disposition. Tests already invalidated, superseded or recorded as not completed are not touched.
 - **After signing**: the lot gate reports a sample whose test was superseded ("Sample <ref> has no <code> test under the lot's current requirements: the earlier test was superseded when they were replaced. Assign the required tests."). **Assign required tests** on Lot testing then creates a linked repeat (kind "Repeat under replaced requirements") on the sample of the superseded test. A requirement line that was added gets an original test.
 - **Supplier results**: every supplier's result proposed or accepted for the lot stops standing after a replacement, also for a requirement line that is unchanged, and blocks the disposition until it is withdrawn on the lot record.

@@ -11,7 +11,7 @@ failing result that an investigation confirmed is an outcome, not an obstacle.
 from core.models import ElectronicSignature
 
 from .contracts import reported_source
-from .models import AnalyticalTest, Investigation, Observation, RawDataFile
+from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
 STATE = AnalyticalTest.State
 CONFORMS, FAILS = "conforms", "fails"
@@ -183,13 +183,15 @@ def frozen_investigations(investigations):
 
 def work_in_progress(tests, investigations):
     """Why the tests' evidence is still in progress, one reason each, or []: a test awaits
-    review, an open one already holds an observation or a raw-data file, or an investigation is
-    open. An open test that holds nothing is not work in progress, also when it has a place in
-    a QC batch: batch rejection leaves such a test of a closed subject as it is."""
+    review, an open one already holds an observation, plates or a raw-data file, or an
+    investigation is open. An open test that holds nothing is not work in progress, also when it
+    has a place in a QC batch: batch rejection leaves such a test of a closed subject as it is."""
     tests = list(tests.order_by("pk"))
-    worked = set(
-        Observation.objects.filter(test__in=tests).values_list("test_id", flat=True)
-    ) | set(RawDataFile.objects.filter(test__in=tests).values_list("test_id", flat=True))
+    worked = (
+        set(Observation.objects.filter(test__in=tests).values_list("test_id", flat=True))
+        | set(RawDataFile.objects.filter(test__in=tests).values_list("test_id", flat=True))
+        | set(PlateSet.objects.filter(test__in=tests).values_list("test_id", flat=True))
+    )
     reasons = []
     for test in tests:
         if test.state == STATE.SUBMITTED:

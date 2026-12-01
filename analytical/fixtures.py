@@ -14,7 +14,7 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.utils import timezone
 
-from .contracts import SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, WorkRefused
+from .contracts import SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, WorkRefused
 
 UNIT = "% label claim"
 METHODS = {
@@ -121,6 +121,26 @@ METHODS = {
                 {"field": "sample_abs", "column": "Sample Abs"},
                 {"field": "standard_abs", "column": "Std Abs"},
             ],
+        },
+    },
+    # A seven-key method whose results are counted on agar plates (oq.test-requirement/5).
+    "SYN-TAMC": {
+        "code": "SYN-TAMC",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": True,
+        "calculation": None,
+        "plate_count": {
+            "schema": "oq.plate-count/1",
+            "medium": "Synthetic casein soya bean digest agar",
+            "plates": 2,
+            "count_limit": 250,
+            "temperature_low": "30",
+            "temperature_high": "35",
+            "min_hours": 72,
+            "max_hours": 120,
         },
     },
     "SYN-KF-FILE": {
@@ -326,8 +346,52 @@ SPECIFICATIONS_V4 = {
 }
 
 
+# oq.test-requirement/5 shapes: the /2 keys with a method that counts plates.
+SPECIFICATIONS_V5 = {
+    "plate_tamc": {
+        "source": "fixture:SYN-SPEC-TAMC@1",
+        "test_code": "plate_tamc",
+        "name": "Total aerobic microbial count",
+        "result_type": "count",
+        "unit": "CFU/g",
+        "lower_limit": None,
+        "upper_limit": "2000",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-TAMC",
+    },
+    "plate_tamc_duplicate": {
+        "source": "fixture:SYN-SPEC-TAMC@1",
+        "test_code": "plate_tamc_duplicate",
+        "name": "Total aerobic microbial count, two replicates",
+        "result_type": "count",
+        "unit": "CFU/g",
+        "lower_limit": None,
+        "upper_limit": "2000",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 2,
+        "reporting_decimals": 0,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-TAMC",
+    },
+}
+
+
 def requirement_payload(code):
-    if code in SPECIFICATIONS_V4:
+    if code in SPECIFICATIONS_V5:
+        spec = SPECIFICATIONS_V5[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V5}
+    elif code in SPECIFICATIONS_V4:
         spec = SPECIFICATIONS_V4[code]
         payload = {**copy.deepcopy(spec), "schema": SCHEMA_V4}
     elif code in SPECIFICATIONS_V3:
@@ -367,6 +431,7 @@ EQUIPMENT = {
     1: ("SYN-BAL-01", "Analytical balance", "in service"),
     2: ("SYN-UV-01", "UV spectrometer", "in service"),
     3: ("SYN-UV-02", "UV spectrometer", "out of service"),
+    4: ("SYN-INC-01", "Incubator 30-35 °C", "in service"),
 }
 REAGENTS = {
     1: ("SYN-RS-001", "Reference standard", "released"),

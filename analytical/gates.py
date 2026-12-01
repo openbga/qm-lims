@@ -22,6 +22,7 @@ from .models import (
     Investigation,
     InvestigationEntry,
     Observation,
+    PlateSet,
     QCResult,
     RawDataFile,
 )
@@ -52,9 +53,9 @@ def _root(test, by_pk):
 def tested_here(lot, test_code):
     """Why a supplier's result cannot stand in for this requirement of the lot, or "": the
     laboratory has started testing it. A test that is still open, in no QC batch, without any
-    observation (corrected ones included) and without a raw-data file has not started; nor has
-    one that was superseded in that condition when the lot's requirements were replaced, or
-    recorded in that condition as not completed.
+    observation (corrected ones included), without plates and without a raw-data file has not
+    started; nor has one that was superseded in that condition when the lot's requirements were
+    replaced, or recorded in that condition as not completed.
     Laboratory work on a superseded test still counts: replacing a requirement does not make
     room for a supplier's result where the laboratory already has its own."""
     tests = AnalyticalTest.objects.filter(lot_id=lot.pk, test_code=test_code).order_by("pk")
@@ -65,6 +66,7 @@ def tested_here(lot, test_code):
             or test.batch_id is not None
             or Observation.objects.filter(test=test).exists()
             or RawDataFile.objects.filter(test=test).exists()
+            or PlateSet.objects.filter(test=test).exists()
         ):
             return (
                 f"{test.label} {test_code} already holds laboratory work (a result, a raw-data "
@@ -125,9 +127,11 @@ def _status(lot):
                 f"{entry['label']}: the accepted supplier result for {code} does not match "
                 "the lot's current requirement or is not signed."
             )
-    worked = set(
-        Observation.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True)
-    ) | set(RawDataFile.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+    worked = (
+        set(Observation.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+        | set(RawDataFile.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+        | set(PlateSet.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+    )
     reportable, roots, replaced = {}, {}, set()
     for test in tests:
         if test.state == STATE.SUPERSEDED:
@@ -201,6 +205,14 @@ def _authors(tests):
         QCResult.objects.filter(batch_id__in=batch_ids).values_list("recorded_by_id", flat=True)
     )
     ids.update(RawDataFile.objects.filter(test__in=tests).values_list("uploaded_by_id", flat=True))
+    # Whoever put plates in the incubator or read them, set them aside or found them not
+    # countable generated the test's data too.
+    for started, ended in PlateSet.objects.filter(test__in=tests).values_list(
+        "started_by_id", "ended_by_id"
+    ):
+        ids.add(started)
+        if ended:
+            ids.add(ended)
     return ids
 
 

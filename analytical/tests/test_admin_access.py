@@ -28,7 +28,7 @@ from core.services import set_pin
 from quality.models import Lot
 from quality.services import add_sample
 
-from .conftest import PASSWORD, PIN, fresh, login, pass_qc, record, submit
+from .conftest import PASSWORD, PIN, fresh, login, pass_qc, record, start, submit
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("plain_static")]
 
@@ -61,6 +61,10 @@ MUTATION_PAGES = {
     "raw_file_new",
     "import_new",
     "import_file",
+    "plates_new",
+    "plates_read",
+    "plates_set_aside",
+    "plates_correct",
 }
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
@@ -121,6 +125,10 @@ def world(people, assigned, batch, make_lot, django_user_model):
         description="Export",
     )
     obs = Observation.objects.filter(test=assay).first()
+    # A test counted on plates, with plates in the incubator.
+    _, sample3 = make_lot("SYN-LOT-3", tests=("plate_tamc",))
+    (plated,), _ = services.assign_tests(actor=people["analyst"], sample=sample3, reason="Assign")
+    plate_set = start(people, plated)
     blank = QCResult.objects.get(batch=batch, check_code="blank")
     inv = investigation.pk
     w = {
@@ -199,6 +207,36 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "import_file": (
             reverse("analytical:import_file", args=[tests2["assay"].pk, raw.pk]),
             {"raw_reference": "CDS-9", "expected_revision": tests2["assay"].revision},
+        ),
+        "plates_new": (
+            reverse("analytical:plates_new", args=[plated.pk]),
+            {
+                "incubator_id": "4",
+                "temperature": "32.0",
+                "reagent_ids": ["1"],
+                "factor_1": "10",
+                "volume_1": "1",
+                "plates_1": "2",
+            },
+        ),
+        "plates_read": (
+            reverse("analytical:plates_read", args=[plate_set.pk]),
+            {
+                "count_1_1": "1",
+                "count_1_2": "2",
+                "count_2_1": "0",
+                "count_2_2": "0",
+                "temperature": "32.0",
+                "raw_reference": "MB-9",
+            },
+        ),
+        "plates_set_aside": (
+            reverse("analytical:plates_set_aside", args=[plate_set.pk]),
+            {"reason": "Admin"},
+        ),
+        "plates_correct": (
+            reverse("analytical:plates_correct", args=[obs.pk]),
+            {"count_1_1": "1", "raw_reference": "MB-9", "reason": "Typo"},
         ),
         "batch_new": (
             reverse("analytical:batch_new"),

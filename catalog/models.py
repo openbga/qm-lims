@@ -480,6 +480,10 @@ class MethodRevision(ControlledRevision):
     # method's instrument is read into results. Changed on a draft by services, like the
     # calculation; frozen with the approved content.
     file_import = models.JSONField(null=True, blank=True)
+    # One optional plate count (``core.plate_counts``): the result is counted on agar plates after
+    # incubation and calculated from the colonies of each plate. Changed on a draft by services,
+    # like the calculation; frozen with the approved content.
+    plate_count = models.JSONField(null=True, blank=True)
 
     class Meta(ControlledRevision.Meta):
         constraints = ControlledRevision.Meta.constraints + [
@@ -518,6 +522,9 @@ class MethodRevision(ControlledRevision):
         # hash) of every other version stays as it was.
         if self.pk and (resources := [item.content() for item in self.resources.all()]):
             content["resources"] = resources
+        # Only a version with a plate count carries the key.
+        if self.plate_count:
+            content["plate_count"] = self.plate_count
         # Only a version that relies on a record kept here carries the key.
         if self.evidence_id:
             evidence = self.evidence
