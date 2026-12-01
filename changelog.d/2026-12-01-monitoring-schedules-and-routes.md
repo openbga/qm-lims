@@ -2,6 +2,7 @@
 date: 2026-12-01
 type: added
 impact: high
+pr: 87
 title: Monitoring schedules with missed samples, and sampling routes
 area: Monitoring
 link: monitoring:schedule_list
