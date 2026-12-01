@@ -220,7 +220,9 @@ def test_computed_limits_are_approved_by_another_quality_person_with_a_signature
     limits = approved(trend, limits)
     assert limits.state == "approved" and limits.content["schema"] == "oq.trend-limits/1"
     assert limits.content["run_length"] == 9 and len(limits.content["baseline"]) == 10
-    signature = ElectronicSignature.objects.get(object_id=str(limits.pk), meaning="approved")
+    signature = ElectronicSignature.objects.get(
+        object_type="trending.limits", object_id=str(limits.pk), meaning="approved"
+    )
     assert signature.signer == trend["people"]["approver"]
 
 

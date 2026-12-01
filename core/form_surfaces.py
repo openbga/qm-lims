@@ -150,6 +150,7 @@ FORM_SURFACES = {
     "catalog:proficiency_follow_up": ("lg", ("quality",)),
     "catalog:proficiency_close": ("lg", ("quality",)),
     "trending:chart_new": ("md", ("quality",)),
+    "trending:stability_chart_new": ("md", ("quality",)),
     "trending:limits_new": ("lg", ("quality",)),
     "trending:limits_edit": ("lg", ("quality",)),
     "trending:limits_approve": ("lg", ("quality",)),

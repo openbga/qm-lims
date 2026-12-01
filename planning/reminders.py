@@ -208,23 +208,23 @@ def _trend_alerts(today, until):
     """Results that raised an out-of-trend alert no evaluation covers yet, whatever the window:
     like an overdue item, an alert stays listed until quality evaluates it. Dated by the day its
     review was signed."""
-    from trending.rules import describe
-    from trending.series import all_series
+    from trending.series import all_series, broken_text
 
     for series in all_series():
         chart = series.chart
         for point in series.open_alerts:
-            limits = point.limits
-            rules = "; ".join(
-                describe(rule, run_length=limits.run_length, trend_length=limits.trend_length)
-                for rule in point.rules
-            )
+            if chart.is_stability:
+                where = (
+                    f"{chart.name} at {chart.condition} of {chart.protocol_code}, study "
+                    f"{point.study.identifier} at {point.pull.timepoint.label}"
+                )
+            else:
+                where = f"{chart.name} of {chart.material.code}, lot {point.test.lot.number}"
             yield Reminder(
                 "trend",
                 timezone.localtime(point.reviewed_at).date(),
                 f"{chart.identifier} · {point.test.label}",
-                f"{chart.name} of {chart.material.code}, lot {point.test.lot.number}: "
-                f"{point.text} {chart.unit}. {rules}",
+                f"{where}: {point.text} {chart.unit}. {broken_text(point)}",
                 reverse("trending:chart_detail", args=[chart.pk]),
                 "Not evaluated",
                 "danger",

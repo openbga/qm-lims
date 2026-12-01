@@ -5,7 +5,8 @@ from core.lookups import RemoteSelect
 from laboratory.forms import SigningForm
 
 from . import services
-from .models import Evaluation, Limits, Rule
+from .models import CONFIDENCE_LEVELS, RELEASE_RULES, STABILITY_RULES, Evaluation, Limits, Rule
+from .rules import MAX_SHELF_LIFE, MIN_STUDIES, MIN_TIMES
 
 
 def _help(model, name):
@@ -45,7 +46,7 @@ class LimitsForm(GroupedForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
     basis = forms.ChoiceField(
         label="Limits",
-        choices=Limits.Basis.choices,
+        choices=[(basis, Limits.Basis(basis).label) for basis in ("computed", "entered")],
         widget=forms.RadioSelect,
         help_text="Computed: the center line is the mean of the baseline results and the limits "
         "are 3σ either side, σ from the average moving range divided by 1.128. Entered: your "
@@ -70,7 +71,7 @@ class LimitsForm(GroupedForm):
     upper = _decimal("Upper limit", "Entered limits only.")
     rules = forms.MultipleChoiceField(
         label="Rules",
-        choices=Rule.choices,
+        choices=[(rule, Rule(rule).label) for rule in RELEASE_RULES],
         required=False,
         widget=forms.CheckboxSelectMultiple,
         help_text="A result outside the limits always raises an alert. Each further rule finds "
@@ -106,6 +107,98 @@ class LimitsForm(GroupedForm):
 
     def values(self):
         return {name: self.cleaned_data.get(name) for name in services.LIMIT_FIELDS}
+
+
+class StabilityChartForm(GroupedForm):
+    """A chart of stability results for one study's protocol: the condition and test choices
+    are its own."""
+
+    condition = forms.ChoiceField(
+        label="Storage condition",
+        help_text="The protocol's condition whose results the chart follows. A study's "
+        "time-zero result counts at every condition that has none of its own.",
+    )
+    test_code = forms.ChoiceField(
+        label="Test",
+        help_text="A numeric or count test of the protocol, as the version in force of its "
+        "specification states it now. The chart follows it in that unit.",
+    )
+    reason = reason_field("Reason")
+    groups = [("Chart", ["condition", "test_code"]), ("Change control", ["reason"])]
+
+    def __init__(self, *args, conditions=(), lines=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["condition"].choices = [(label, label) for label in conditions]
+        self.fields["test_code"].choices = [
+            (line.code, f"{line.code} · {line.name} ({line.unit})") for line in lines
+        ]
+
+
+class StabilityRulesForm(GroupedForm):
+    """A draft of the rules of a chart of stability results and their settings."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
+    rules = forms.MultipleChoiceField(
+        label="Rules",
+        choices=[(rule, Rule(rule).label) for rule in STABILITY_RULES],
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Each rule chosen judges every result reviewed while the version is in force. "
+        "More rules find more out-of-trend results, and raise more alerts on chance variation.",
+    )
+    confidence = forms.TypedChoiceField(
+        label="Confidence of the prediction intervals",
+        choices=[(level, f"{level} %") for level in CONFIDENCE_LEVELS],
+        coerce=int,
+        initial=99,
+        widget=forms.RadioSelect,
+        help_text="99 % raises fewer alerts on chance variation; 95 % finds smaller departures. "
+        "Used by the two prediction-interval rules.",
+    )
+    min_times = forms.IntegerField(
+        label="Earlier time points needed",
+        min_value=MIN_TIMES[0],
+        max_value=MIN_TIMES[1],
+        initial=4,
+        help_text="The study's earlier time points with a result before its own line judges a "
+        "new result. With few, the interval is wide and finds little.",
+    )
+    min_studies = forms.IntegerField(
+        label="Other studies needed",
+        min_value=MIN_STUDIES[0],
+        max_value=MIN_STUDIES[1],
+        initial=3,
+        help_text="The other studies with a result at the time point before they judge a new one.",
+    )
+    change_amount = _decimal(
+        "Change from the initial result",
+        "For the change rule: the change, either way, that raises an alert, in the chart's unit "
+        "or as a percentage of the initial result.",
+    )
+    change_percent = forms.BooleanField(
+        label="The change is a percentage of the initial result",
+        required=False,
+        help_text="For the change rule.",
+    )
+    shelf_life_months = forms.IntegerField(
+        label="Shelf life (months)",
+        min_value=1,
+        max_value=MAX_SHELF_LIFE,
+        required=False,
+        help_text="For the projection rule: where the study's line is compared with the "
+        "acceptance criterion, usually the shelf life proposed or approved.",
+    )
+    rationale = _text("Basis of the rules", help_text=_help(Limits, "rationale"))
+    reason = reason_field()
+
+    groups = [
+        ("Rules", ["rules", "confidence", "min_times", "min_studies"]),
+        ("Change and projection", ["change_amount", "change_percent", "shelf_life_months"]),
+        ("Basis", ["rationale"]),
+        ("Change control", ["reason"]),
+    ]
+
+    def values(self):
+        return {name: self.cleaned_data.get(name) for name in services.STABILITY_FIELDS}
 
 
 class AlertsForm(GroupedForm):

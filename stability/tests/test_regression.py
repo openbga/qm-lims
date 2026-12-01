@@ -279,3 +279,52 @@ def test_a_perfect_fit_is_not_divided_by_zero():
     assert analysis.slopes.f is None and analysis.slopes.p == 1
     result = r.estimate(analysis, r.Direction.DECREASES, D("95"), None)
     assert close(result.months, 10, 9)  # the mean line itself: 100 - 0.5 m = 95
+
+
+# Prediction intervals of one new result (the trend rules of stability results) -----------------
+
+
+def test_line_prediction_matches_the_closed_form():
+    # x 0..3, y 1, 3, 2, 4: slope 0.8, intercept 1.3, SSE 1.8, s² 0.9. At x0 = 4 the factor
+    # 1 + 1/4 + (4 - 1.5)² / 5 is 2.5, so s × √2.5 = √2.25 = 1.5 exactly and the half-width is
+    # 1.5 × t(0.975, 2) = 1.5 × 4.302652730.
+    found = r.line_prediction([(0, 1), (1, 3), (2, 2), (3, 4)], 4, D("0.95"))
+    assert close(found.expected, "4.5", 40)
+    assert found.df == 2 and found.n == 4
+    assert r.round_half_up(found.t, 6) == D("4.302653")
+    assert r.round_half_up(found.upper - found.expected, 5) == D("6.45398")
+    assert close(found.expected - found.lower, found.upper - found.expected, 40)
+    assert found.holds("10.9") and not found.holds("11")
+
+
+def test_sample_prediction_matches_the_closed_form():
+    # 1..5: mean 3, s² 2.5, s × √(1 + 1/5) = √3; t(0.975, 4) = 2.776445105.
+    found = r.sample_prediction(["1", "2", "3", "4", "5"], D("0.95"))
+    assert found.expected == 3 and found.df == 4
+    assert r.round_half_up(found.upper - 3, 5) == D("4.80894")
+    # 99 %: t(0.995, 4) = 4.604094871.
+    wider = r.sample_prediction(["1", "2", "3", "4", "5"], D("0.99"))
+    assert r.round_half_up(wider.t, 6) == D("4.604095")
+
+
+def test_predictions_need_scatter_and_enough_results():
+    assert r.line_prediction([(0, 1), (1, 2), (2, 3)], 3, D("0.95")) is None
+    assert r.sample_prediction(["2", "2", "2"], D("0.99")) is None
+    with pytest.raises(ValueError):
+        r.line_prediction([(0, 1), (1, 2)], 3, D("0.95"))
+    with pytest.raises(ValueError):
+        r.line_prediction([(1, 1), (1, 2), (1, 3)], 3, D("0.95"))
+    with pytest.raises(ValueError):
+        r.sample_prediction(["1"], D("0.95"))
+
+
+def test_a_floor_keeps_intervals_as_wide_as_the_reporting_resolves():
+    # Results exactly on a line give no interval, unless s has a floor; a floor below the
+    # scatter changes nothing.
+    floor = D("0.1") / D(12).sqrt()
+    found = r.line_prediction([(0, 1), (1, 2), (2, 3)], 3, D("0.95"), floor)
+    assert found.s == floor and close(found.expected, "4", 40)
+    assert r.sample_prediction(["2", "2", "2"], D("0.99"), floor).s == floor
+    plain_ = r.line_prediction([(0, 1), (1, 3), (2, 2), (3, 4)], 4, D("0.95"))
+    floored = r.line_prediction([(0, 1), (1, 3), (2, 2), (3, 4)], 4, D("0.95"), floor)
+    assert plain_ == floored

@@ -1,10 +1,13 @@
 """Trend charts, their limits and out-of-trend evaluations: every change, with its locks.
 
-Quality creates a chart from a numeric or count test line of a specification in force, drafts
-its limits (computed from a baseline of reviewed results, or entered) and the rules that apply,
-and another quality person approves them with a signature. Quality opens an out-of-trend
-evaluation for open alerts of one chart, records what was found and done, and a quality person
-who recorded none of the findings and none of the results' data concludes it with a signature.
+Quality creates a chart of release results from a numeric or count test line of a specification
+in force, drafts its limits (computed from a baseline of reviewed results, or entered) and the
+rules that apply, and another quality person approves them with a signature. A chart of stability
+results is created from a study, for one test of its protocol at one storage condition; its
+versions hold the rules of stability results and their settings instead of limits. Quality
+opens an out-of-trend evaluation for open alerts of one chart, records what was found and done,
+and a quality person who recorded none of the findings and none of the results' data concludes
+it with a signature.
 
 Locks, in order: the actor's account (``lock_account``, or the signer's in ``sign_transition``),
 the chart, then the limits version or the evaluation. Opening an evaluation and approving limits
@@ -30,7 +33,7 @@ from core.services import require_role, sign_transition
 from laboratory.services import lock_account
 
 from . import rules as arithmetic
-from .models import Chart, Evaluation, EvaluationAlert, Limits, Rule
+from .models import RELEASE_RULES, Chart, Evaluation, EvaluationAlert, Limits, Rule
 from .series import CHARTED_TYPES, series_of
 
 QUALITY = "quality"
@@ -57,12 +60,22 @@ FINDING_FIELDS = (
     "quality_reference",
     "impact_assessment",
 )
+STABILITY_FIELDS = (
+    "rules",
+    "confidence",
+    "min_times",
+    "min_studies",
+    "change_amount",
+    "change_percent",
+    "shelf_life_months",
+    "rationale",
+)
 DRAFT_ACTIONS = ("trend_limits.drafted", "trend_limits.changed")
 FINDINGS_ACTION = "evaluation.findings_recorded"
 BASIS = Limits.Basis
 OUTCOME = Evaluation.Outcome
 
-INDEPENDENT_APPROVAL = "You drafted or changed these limits; another quality person approves them."
+INDEPENDENT_APPROVAL = "You drafted or changed this version; another quality person approves it."
 INDEPENDENT_CONCLUSION = (
     "You recorded findings of this evaluation, or data of a result it covers; another quality "
     "person concludes it."
@@ -179,6 +192,87 @@ def create_chart(*, actor, line, reason):
     return chart
 
 
+# Charts of stability results -----------------------------------------------------------------
+
+
+def stability_lines(protocol):
+    """The tests a chart of ``protocol``'s studies can follow: the numeric and count lines that
+    the version in force of its specification states for the tests the protocol names."""
+    from stability.services import shelf_life_lines
+
+    return shelf_life_lines(protocol, limited=False)[1]
+
+
+def chartable_studies():
+    """Studies whose protocol names a specification: their pulls are tested in the system."""
+    from stability.models import Study
+
+    return Study.objects.filter(protocol__specification__isnull=False).select_related(
+        "protocol__specification__material", "lot"
+    )
+
+
+@transaction.atomic
+def create_stability_chart(*, actor, study, condition, test_code, reason):
+    """Create the chart of ``test_code`` at ``condition`` for the studies of ``study``'s protocol
+    code and container closure."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    study = chartable_studies().filter(pk=study.pk).first()
+    if study is None:
+        raise ValidationError("Choose a study whose protocol names a specification.")
+    protocol = study.protocol
+    if not protocol.conditions.filter(label=condition).exists():
+        raise ValidationError({"condition": "Choose a storage condition of the protocol."})
+    line = next((line for line in stability_lines(protocol) if line.code == test_code), None)
+    if line is None:
+        raise ValidationError(
+            {
+                "test_code": "Choose a numeric or count test of the protocol that its "
+                "specification in force states."
+            }
+        )
+    material = protocol.specification.material_id
+    # Charts of one material are created one at a time, as release charts are.
+    Material.objects.select_for_update(no_key=True).get(pk=material)
+    if Chart.objects.filter(
+        kind=Chart.Kind.STABILITY,
+        protocol_code=protocol.code,
+        container_closure=study.container_closure,
+        condition=condition,
+        test_code=test_code,
+    ).exists():
+        raise ValidationError(
+            "This test at this condition has a chart for the studies of "
+            f"{protocol.code} in this container closure."
+        )
+    chart = Chart(
+        kind=Chart.Kind.STABILITY,
+        material_id=material,
+        stage=Stage.STABILITY,
+        test_code=line.code,
+        name=line.name,
+        unit=line.unit,
+        decimals=line.decimals,
+        protocol_code=protocol.code,
+        product=protocol.product,
+        container_closure=study.container_closure,
+        condition=condition,
+        created_by=actor,
+    )
+    chart.full_clean()
+    chart.save()
+    record_event(
+        actor=actor,
+        action="trend_chart.created",
+        obj=chart,
+        after={**snapshot(chart), "study": study.identifier, "protocol": protocol.identifier},
+        reason=reason,
+    )
+    return chart
+
+
 # Limits ---------------------------------------------------------------------------------------
 
 
@@ -216,20 +310,63 @@ def frozen_baseline(points):
     ]
 
 
+def _stability_values(values):
+    """The fields of a draft of a chart of stability results from ``values``, checked. A setting
+    of a rule not chosen is left empty."""
+    unknown = set(values) - set(STABILITY_FIELDS)
+    if unknown:
+        raise ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
+    data = {name: _strip(values.get(name)) for name in STABILITY_FIELDS}
+    chosen = {str(rule) for rule in (data["rules"] or [])}
+    data["rules"] = [rule for rule in Rule.values if rule in chosen]
+    data["rationale"] = data["rationale"] or ""
+    data["change_percent"] = bool(data["change_percent"])
+    if Rule.CHANGE not in chosen:
+        data.update(change_amount=None, change_percent=False)
+    if Rule.PROJECTION not in chosen:
+        data["shelf_life_months"] = None
+    errors = arithmetic.stability_problems(
+        rules=chosen,
+        confidence=data["confidence"],
+        min_times=data["min_times"],
+        min_studies=data["min_studies"],
+        change_amount=data["change_amount"],
+        shelf_life=data["shelf_life_months"],
+    )
+    if not data["rationale"]:
+        errors["rationale"] = "State the basis of these rules."
+    if errors:
+        raise ValidationError(errors)
+    data.update(
+        basis=BASIS.STABILITY,
+        baseline_from=None,
+        baseline_to=None,
+        baseline=[],
+        computed_at=None,
+        center=None,
+        sigma=None,
+        lower=None,
+        upper=None,
+    )
+    return data
+
+
 def _limit_values(chart, values, series=None):
     """The fields of a draft from ``values``, checked; computed figures worked out."""
+    if chart.is_stability:
+        return _stability_values(values)
     unknown = set(values) - set(LIMIT_FIELDS)
     if unknown:
         raise ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
     data = {name: _strip(values.get(name)) for name in LIMIT_FIELDS}
     data["rationale"] = data["rationale"] or ""
     chosen = {str(rule) for rule in (data["rules"] or [])}
-    if unknown := chosen - set(Rule.values):
+    if unknown := chosen - set(RELEASE_RULES):
         raise ValidationError({"rules": f"Unknown rules: {', '.join(sorted(unknown))}."})
     # A result outside the limits is always a rule; the others keep the order of ``Rule``.
-    data["rules"] = [rule for rule in Rule.values if rule in chosen | {Rule.BEYOND.value}]
+    data["rules"] = [rule for rule in RELEASE_RULES if rule in chosen | {Rule.BEYOND.value}]
     errors = {}
-    if data["basis"] not in BASIS.values:
+    if data["basis"] not in (BASIS.COMPUTED, BASIS.ENTERED):
         raise ValidationError({"basis": "Choose how the limits are set."})
     if data["basis"] == BASIS.COMPUTED:
         start, end = data["baseline_from"], data["baseline_to"]
@@ -288,9 +425,7 @@ def draft_limits(*, actor, chart, reason, **values):
     lock_account(actor)
     chart = _lock_chart(chart)
     if Limits.objects.filter(chart=chart, state=Limits.State.DRAFT).exists():
-        raise ValidationError(
-            f"{chart.identifier} has a draft of its limits: change that draft instead."
-        )
+        raise ValidationError(f"{chart.identifier} has a draft version: change that draft instead.")
     data = _limit_values(chart, values)
     last = Limits.objects.filter(chart=chart).order_by("-version").first()
     limits = Limits(
@@ -384,19 +519,64 @@ def approval_denial(actor, limits):
     return baseline_change(limits)
 
 
+def version_problems(limits):
+    """Why an approved version could not hold these settings, as a list; empty when it can."""
+    if limits.basis == BASIS.STABILITY:
+        return list(
+            arithmetic.stability_problems(
+                rules=limits.rules,
+                confidence=limits.confidence,
+                min_times=limits.min_times,
+                min_studies=limits.min_studies,
+                change_amount=limits.change_amount,
+                shelf_life=limits.shelf_life_months,
+            ).values()
+        )
+    return list(
+        arithmetic.rule_problems(limits.rules, center=limits.center, sigma=limits.sigma).values()
+    )
+
+
+def chart_content(chart):
+    """What a frozen version or evaluation says of its chart."""
+    content = {
+        "id": chart.pk,
+        "material": chart.material.code,
+        "stage": chart.stage,
+        "test_code": chart.test_code,
+        "unit": chart.unit,
+    }
+    if chart.is_stability:
+        content.update(
+            protocol=chart.protocol_code,
+            container_closure=chart.container_closure,
+            condition=chart.condition,
+        )
+    return content
+
+
 def frozen_limits(limits):
     from catalog.services import digest
 
     chart = limits.chart
+    if limits.basis == BASIS.STABILITY:
+        content = {
+            "schema": "oq.stability-trend-rules/1",
+            "chart": chart_content(chart),
+            "version": limits.version,
+            "rules": limits.rules,
+            "confidence": limits.confidence,
+            "min_times": limits.min_times,
+            "min_studies": limits.min_studies,
+            "change_amount": plain(limits.change_amount),
+            "change_percent": limits.change_percent,
+            "shelf_life_months": limits.shelf_life_months,
+            "rationale": limits.rationale,
+        }
+        return content, digest(content)
     content = {
         "schema": "oq.trend-limits/1",
-        "chart": {
-            "id": chart.pk,
-            "material": chart.material.code,
-            "stage": chart.stage,
-            "test_code": chart.test_code,
-            "unit": chart.unit,
-        },
+        "chart": chart_content(chart),
         "version": limits.version,
         "basis": limits.basis,
         "baseline_from": limits.baseline_from.isoformat() if limits.baseline_from else None,
@@ -431,9 +611,8 @@ def approve_limits(*, actor, pin, limits, expected_revision, reason):
             raise PermissionDenied(INDEPENDENT_APPROVAL)
         if change := baseline_change(locked):
             raise ValidationError(change)
-        problems = arithmetic.rule_problems(locked.rules, center=locked.center, sigma=locked.sigma)
-        if problems:
-            raise ValidationError(list(problems.values()))
+        if problems := version_problems(locked):
+            raise ValidationError(problems)
         moment = locked._signing_timestamp
         for previous in Limits.objects.select_for_update().filter(
             chart_id=locked.chart_id, state=Limits.State.APPROVED, superseded_at__isnull=True
@@ -492,6 +671,7 @@ def _alert_rows(series, test_ids, evaluation, actor):
             value=open_alerts[pk].value,
             reviewed_at=open_alerts[pk].reviewed_at,
             rules=open_alerts[pk].rules,
+            details=getattr(open_alerts[pk], "details", {}),
             added_by=actor,
         )
         for pk in sorted(wanted)
@@ -499,6 +679,18 @@ def _alert_rows(series, test_ids, evaluation, actor):
 
 
 def alert_content(alert):
+    if alert.details:
+        return {
+            "test": alert.test_id,
+            "study": alert.details["study"],
+            "lot": alert.details["lot"],
+            "timepoint": alert.details["timepoint"],
+            "value": plain(alert.value),
+            "reviewed_at": alert.reviewed_at.isoformat(),
+            "limits": alert.limits.version,
+            "rules": alert.rules,
+            "findings": alert.details["findings"],
+        }
     return {
         "test": alert.test_id,
         "lot": alert.test.lot.number,
@@ -662,13 +854,7 @@ def frozen_evaluation(evaluation):
     content = {
         "schema": "oq.out-of-trend/1",
         "identifier": evaluation.identifier,
-        "chart": {
-            "id": chart.pk,
-            "material": chart.material.code,
-            "stage": chart.stage,
-            "test_code": chart.test_code,
-            "unit": chart.unit,
-        },
+        "chart": chart_content(chart),
         "alerts": [alert_content(alert) for alert in alerts],
         "laboratory_check": evaluation.laboratory_check,
         "cause": evaluation.cause,

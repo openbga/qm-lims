@@ -123,6 +123,7 @@ CASES = {
     "route": "{% load ui %}{% route stages=no_events %}",
     "trend_chart": "{% load ui %}{% trend_chart chart=no_events %}",
     "shelf_life_chart": "{% load ui %}{% shelf_life_chart chart=no_events %}",
+    "study_trend_chart": "{% load ui %}{% study_trend_chart chart=no_events %}",
     "value_list": "{% load ui %}{% value_list data=no_chips %}",
     "policy_facts": "{% load ui %}<dl>{% policy_facts data=no_chips %}</dl>",
     "material_tag": '{% load ui %}{% material_tag material="Lactose" kind="raw_material" %}',

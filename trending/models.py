@@ -1,13 +1,17 @@
-"""Trend charts of release results, the limits they are judged by, and out-of-trend evaluations.
+"""Trend charts of release and stability results, the limits and rules they are judged by, and
+out-of-trend evaluations.
 
-A chart follows one test of one material at one stage: the reviewed results of the lots assigned
-to that material and stage, in the order their reviews were signed. Its limits are versions that
-quality drafts and another quality person approves with a signature; each result is judged by the
-version in force when its review was signed. A result that breaks a rule of that version raises an
-out-of-trend alert. Alerts are worked out from the record whenever they are read, so none is
-missed and none needs storing until quality evaluates it: an evaluation names the alerts it covers
-and is concluded with a signature. The database refuses deleting any of these rows and changing
-an approved version, a concluded evaluation or the alerts an evaluation covers (migration 0002).
+A chart of release results follows one test of one material at one stage: the reviewed results of
+the lots assigned to that material and stage, in the order their reviews were signed. A chart of
+stability results follows one test at one storage condition of the studies of one protocol code
+and container closure, by study and months on stability. Its limits (or, for stability results,
+its rules) are versions that quality drafts and another quality person approves with a signature;
+each result is judged by the version in force when its review was signed. A result that breaks a
+rule of that version raises an out-of-trend alert. Alerts are worked out from the record
+whenever they are read, so none is missed and none needs storing until quality evaluates it: an
+evaluation names the alerts it covers and is concluded with a signature. The database refuses
+deleting any of these rows and changing an approved version, a concluded evaluation or the alerts
+an evaluation covers (migrations 0002 and 0004).
 """
 
 from django.conf import settings
@@ -20,9 +24,15 @@ DECIMAL = {"max_digits": 20, "decimal_places": 8}
 
 
 class Chart(models.Model):
-    """One test of one material at one stage, as the specification in force stated it when the
-    chart was created. Never changed or deleted."""
+    """One test of one material at one stage (release results), or one test at one storage
+    condition of the studies of one protocol code and container closure (stability results), as
+    the specification in force stated it when the chart was created. Never changed or deleted."""
 
+    class Kind(models.TextChoices):
+        RELEASE = "release", "Release results"
+        STABILITY = "stability", "Stability results"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.RELEASE)
     material = models.ForeignKey("catalog.Material", on_delete=models.PROTECT, related_name="+")
     stage = models.CharField(max_length=16, choices=Stage.choices)
     test_code = models.SlugField("Test code", max_length=80)
@@ -35,6 +45,11 @@ class Chart(models.Model):
         help_text="The reporting precision of the test line; computed limits carry two more "
         "decimals.",
     )
+    # A chart of stability results: the studies it follows and the condition they are stored at.
+    protocol_code = models.CharField("Protocol", max_length=60, blank=True)
+    product = models.CharField(max_length=160, blank=True)
+    container_closure = models.CharField("Container closure", max_length=200, blank=True)
+    condition = models.CharField("Storage condition", max_length=80, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -45,10 +60,26 @@ class Chart(models.Model):
         ordering = ["test_code", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["material", "stage", "test_code"], name="trending_chart_unique"
+                fields=["material", "stage", "test_code"],
+                condition=Q(kind="release"),
+                name="trending_chart_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["protocol_code", "container_closure", "condition", "test_code"],
+                condition=Q(kind="stability"),
+                name="trending_stability_chart_unique",
             ),
             models.CheckConstraint(
-                condition=~Q(test_code="") & ~Q(unit="") & ~Q(stage="stability"),
+                condition=~Q(test_code="")
+                & ~Q(unit="")
+                & (
+                    Q(kind="release", protocol_code="", container_closure="", condition="")
+                    & ~Q(stage="stability")
+                    | Q(kind="stability", stage="stability")
+                    & ~Q(protocol_code="")
+                    & ~Q(container_closure="")
+                    & ~Q(condition="")
+                ),
                 name="trending_chart_stated",
             ),
         ]
@@ -61,28 +92,62 @@ class Chart(models.Model):
         return f"TC-{self.pk}"
 
     @property
+    def is_stability(self):
+        return self.kind == self.Kind.STABILITY
+
+    @property
     def title(self):
+        if self.is_stability:
+            return f"{self.name} · {self.protocol_code} · {self.condition}"
         return f"{self.name} · {self.material.code}"
 
 
 class Rule(models.TextChoices):
-    """The trend rules a limits version can apply. A result outside the limits is always one."""
+    """The trend rules a version can apply. On a chart of release results a result outside the
+    limits is always one; a chart of stability results chooses among the stability rules."""
 
     BEYOND = "beyond", "A result outside the limits"
     RUN = "run", "Results in a row on the same side of the center line"
     TREND = "trend", "Results in a row each higher, or each lower, than the one before"
     TWO_OF_THREE = "two_of_three", "2 of 3 results in a row more than 2σ from the center line"
     FOUR_OF_FIVE = "four_of_five", "4 of 5 results in a row more than 1σ from the center line"
+    PREDICTION = (
+        "prediction",
+        "A result outside the prediction interval of its study's earlier results",
+    )
+    TIME_POINT = (
+        "time_point",
+        "A result outside the prediction interval of other studies at its time point",
+    )
+    CHANGE = "change", "A change from the study's initial result of at least the amount set"
+    PROJECTION = "projection", "The study's line outside the acceptance criterion at the shelf life"
+
+
+RELEASE_RULES = ["beyond", "run", "trend", "two_of_three", "four_of_five"]
+STABILITY_RULES = ["prediction", "time_point", "change", "projection"]
+CONFIDENCE_LEVELS = (95, 99)  # % of the prediction intervals of stability rules
+
+
+NO_STABILITY_SETTINGS = {
+    "confidence__isnull": True,
+    "min_times__isnull": True,
+    "min_studies__isnull": True,
+    "change_amount__isnull": True,
+    "change_percent": False,
+    "shelf_life_months__isnull": True,
+}
 
 
 class Limits(models.Model):
-    """One version of a chart's limits and rules: a draft that quality changes, then approved by
-    another quality person with a signature that freezes ``content``. Approving a later version
-    ends this one (``superseded_at``); nothing else changes once approved."""
+    """One version of a chart's limits and rules (for stability results, its rules and their
+    settings): a draft that quality changes, then approved by another quality person with a
+    signature that freezes ``content``. Approving a later version ends this one
+    (``superseded_at``); nothing else changes once approved."""
 
     class Basis(models.TextChoices):
         COMPUTED = "computed", "Computed from a baseline of results"
         ENTERED = "entered", "Entered"
+        STABILITY = "stability", "Rules for stability results"
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -129,6 +194,42 @@ class Limits(models.Model):
     rules = models.JSONField(default=list, help_text="The codes of the rules applied.")
     run_length = models.PositiveSmallIntegerField("Results in a run", default=8)
     trend_length = models.PositiveSmallIntegerField("Results in a trend", default=6)
+    # The settings of the rules for stability results; empty on a chart of release results.
+    confidence = models.PositiveSmallIntegerField(
+        "Confidence (%)",
+        null=True,
+        blank=True,
+        help_text="Of the two-sided prediction intervals: 95 or 99 %.",
+    )
+    min_times = models.PositiveSmallIntegerField(
+        "Earlier time points needed",
+        null=True,
+        blank=True,
+        help_text="The study's earlier time points with a result before its own earlier results "
+        "judge a new one.",
+    )
+    min_studies = models.PositiveSmallIntegerField(
+        "Other studies needed",
+        null=True,
+        blank=True,
+        help_text="The other studies with a result at the time point before they judge a new one.",
+    )
+    change_amount = models.DecimalField(
+        "Change from the initial result",
+        null=True,
+        blank=True,
+        help_text="The change from the study's initial result, either way, that raises an alert.",
+        **DECIMAL,
+    )
+    change_percent = models.BooleanField(
+        "Change as a percentage", default=False, help_text="Of the initial result."
+    )
+    shelf_life_months = models.PositiveSmallIntegerField(
+        "Shelf life (months)",
+        null=True,
+        blank=True,
+        help_text="Where the study's line is compared with the acceptance criterion.",
+    )
     rationale = models.TextField(
         "Basis of the limits",
         help_text="Why these limits and rules: the data, the process knowledge or the procedure "
@@ -183,6 +284,7 @@ class Limits(models.Model):
                     sigma__gt=0,
                     lower__isnull=False,
                     upper__isnull=False,
+                    **NO_STABILITY_SETTINGS,
                 )
                 | Q(
                     Q(lower__isnull=False) | Q(upper__isnull=False),
@@ -192,8 +294,36 @@ class Limits(models.Model):
                     baseline_from__isnull=True,
                     baseline_to__isnull=True,
                     baseline=[],
+                    **NO_STABILITY_SETTINGS,
+                )
+                | Q(
+                    Q(change_amount__isnull=True) | Q(change_amount__gt=0),
+                    Q(shelf_life_months__isnull=True)
+                    | Q(shelf_life_months__gte=1, shelf_life_months__lte=120),
+                    basis="stability",
+                    computed_at__isnull=True,
+                    baseline_from__isnull=True,
+                    baseline_to__isnull=True,
+                    baseline=[],
+                    center__isnull=True,
+                    sigma__isnull=True,
+                    lower__isnull=True,
+                    upper__isnull=True,
+                    confidence__in=CONFIDENCE_LEVELS,
+                    min_times__gte=3,
+                    min_times__lte=8,
+                    min_studies__gte=3,
+                    min_studies__lte=10,
                 ),
                 name="trending_limits_basis",
+            ),
+            models.CheckConstraint(
+                condition=Q(basis="stability", rules__contained_by=STABILITY_RULES)
+                & ~Q(rules=[])
+                & (~Q(rules__contains=["change"]) | Q(change_amount__isnull=False))
+                & (~Q(rules__contains=["projection"]) | Q(shelf_life_months__isnull=False))
+                | Q(rules__contained_by=RELEASE_RULES) & ~Q(basis="stability"),
+                name="trending_limits_rules",
             ),
             models.CheckConstraint(
                 condition=Q(lower__isnull=True) | Q(upper__isnull=True) | Q(lower__lt=F("upper")),
@@ -215,6 +345,11 @@ class Limits(models.Model):
     @property
     def identifier(self):
         return f"{self.chart.identifier} v{self.version}"
+
+    @property
+    def noun(self):
+        """What the version is called on its pages: limits, or rules for stability results."""
+        return "Rules" if self.basis == self.Basis.STABILITY else "Limits"
 
 
 class Evaluation(models.Model):
@@ -324,6 +459,8 @@ class EvaluationAlert(models.Model):
     value = models.DecimalField(**DECIMAL)
     reviewed_at = models.DateTimeField()
     rules = models.JSONField()
+    # For a stability result: its study, time point and what each rule found, as they stood.
+    details = models.JSONField(default=dict, db_default={}, blank=True)
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

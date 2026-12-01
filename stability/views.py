@@ -865,7 +865,17 @@ def study_detail(request, pk):
         if active and can(user, "quality") and s.created_by_id != user.pk
         else None,
         shelf_life_views.study_action(user, s),
+        action(
+            "Trend chart",
+            reverse("trending:stability_chart_new", args=[s.pk]),
+            more=True,
+        )
+        if can(user, "quality") and s.protocol.specification_id
+        else None,
     ]
+    from trending.notices import alerts_text, study_trends
+
+    trends, alerts = study_trends(s)
     failing = [p for p in pulls if p.outcome == FAILS]
     notice = None
     if failing:
@@ -877,6 +887,13 @@ def study_detail(request, pk):
             + f". The record of lot {s.lot.number} is not changed by a stability result: "
             "whether the lot or other lots need a hold or other action is for quality to "
             "decide.",
+        }
+    elif alerts:
+        notice = {
+            "tone": "warning",
+            "label": "Out-of-trend alerts",
+            "text": "Results of this study raised alerts no evaluation covers yet: "
+            + alerts_text(alerts),
         }
     return record_page(
         request,
@@ -920,6 +937,7 @@ def study_detail(request, pk):
             ),
             *_comparison(pulls),
             *([shelf_life_views.study_section(s)] if s.protocol.specification_id else []),
+            *([trends] if s.protocol.specification_id else []),
         ],
         notice=notice,
         related=[s],
@@ -1209,6 +1227,17 @@ def pull_detail(request, pk):
     notice = None
     if tested:
         sections.append(_tests_section(p, rows, blockers, outcome))
+        from trending.notices import alerts_text
+        from trending.studies import study_alerts
+
+        alerts = [(point, chart) for point, chart in study_alerts(p.study) if point.pull.pk == p.pk]
+        if alerts:
+            notice = {
+                "tone": "warning",
+                "label": "Out-of-trend alerts",
+                "text": "Results of this pull raised alerts no evaluation covers yet: "
+                + alerts_text(alerts),
+            }
         if FAILS in {row["outcome"] for row in rows}:
             notice = {
                 "tone": "danger",

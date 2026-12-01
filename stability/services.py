@@ -828,10 +828,11 @@ class ShelfLifeLine:
         return f"{self.name} ({self.code}) · {self.criterion}"
 
 
-def shelf_life_lines(protocol, at=None):
+def shelf_life_lines(protocol, at=None, *, limited=True):
     """The test lines a shelf-life evaluation of ``protocol``'s studies can follow: the numeric
     and count lines with a lower or upper limit that the version in force of the protocol's
-    specification states for the tests the protocol names. (revision, [line]) or (None, [])."""
+    specification states for the tests the protocol names. (revision, [line]) or (None, []).
+    With ``limited`` false, also the lines without a limit (a trend chart follows those too)."""
     from analytical.contracts import RequirementHold
 
     from .shelf_life import USED_TYPES
@@ -855,7 +856,7 @@ def shelf_life_lines(protocol, at=None):
             None if line[name] in (None, "") else Decimal(str(line[name]))
             for name in ("lower_limit", "upper_limit")
         )
-        if lower is not None or upper is not None:
+        if lower is not None or upper is not None or not limited:
             lines.append(
                 ShelfLifeLine(
                     code=line["code"],

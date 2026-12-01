@@ -4906,6 +4906,25 @@ a.vr-queue-label:hover {
   fill: var(--vr-danger-text);
 }
 
+/* A trend chart of stability results ({% study_trend_chart %}) uses the same marks: an alert not
+   yet evaluated is filled like a trend chart's alert, an evaluated one outlined, and each study's
+   results are joined in time order by a thin line. */
+
+.vr-shelf-mark[data-state="alert"] {
+  fill: var(--vr-danger-solid);
+}
+
+.vr-shelf-mark[data-state="evaluated"] {
+  fill: var(--vr-surface);
+  stroke: var(--vr-danger-solid);
+  stroke-width: var(--vr-border-width-md);
+}
+
+.vr-trend-line[data-kind="study"] {
+  stroke: var(--vr-border-strong);
+  stroke-width: var(--vr-border-width);
+}
+
 .vr-trend-line[data-kind="mean"] {
   stroke: var(--vr-ink);
   stroke-width: var(--vr-border-width);
