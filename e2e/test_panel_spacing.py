@@ -30,6 +30,7 @@ PAGES = [
     ("stability:overview", False),
     ("suppliers:list", False),
     ("trending:product_review", False),
+    ("monitoring:point_list", False),
     ("catalog:material_new", False),
 ]
 

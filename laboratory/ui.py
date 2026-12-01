@@ -49,6 +49,12 @@ SECTION_TABS = {
         ("Evaluations", "evaluation_list"),
         ("Product review", "product_review"),
     ],
+    "monitoring": [
+        ("Points", "point_list"),
+        ("Samples", "sample_list"),
+        ("Excursions", "excursion_list"),
+        ("Investigations", "investigation_list"),
+    ],
     "planning": [
         ("Work list", "work_list"),
         ("Workload", "workload"),

@@ -40,6 +40,7 @@ CONCURRENT_DUPLICATES = frozenset(
         ("quality_sample", "quality_sample_reference_key"),
         ("quality_lot", "quality_lot_number_key"),
         ("suppliers_supplier", "suppliers_supplier_code_key"),
+        ("monitoring_point", "monitoring_point_code_unique"),
     }
 )
 

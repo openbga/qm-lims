@@ -1,0 +1,561 @@
+"""Environmental and utility monitoring: the points where rooms, surfaces, personnel, water and
+other utilities are sampled, the alert levels and action limits each point is judged by, the
+samples taken there with their readings, and the investigation of excursions.
+
+A point's limits are versions that quality drafts and another quality person approves with a
+signature; a sample is judged by the version in force when it was taken, frozen on the sample. A
+reading beyond an alert level or an action limit is an excursion, recorded with the reading and
+never worked out again. An analyst logs a sample and records its readings, a reviewer who did
+none of it signs the review, and quality investigates excursions in an investigation that
+another quality person, independent of its findings and of the data, concludes with a
+signature. The database refuses deleting any of these rows, changing an approved version, a
+reading, a reviewed sample or a concluded investigation (migration 0002).
+"""
+
+from django.conf import settings
+from django.core.validators import RegexValidator
+from django.db import models
+from django.db.models import F, Q
+from django.db.models.functions import Lower
+
+DECIMAL = {"max_digits": 20, "decimal_places": 8}
+
+# The units of monitoring results. Adding one is a code change reviewed with its consumers (as
+# catalog.units): a free-text unit would let two spellings of one unit defeat comparison.
+UNITS = [
+    ("CFU/m³", "CFU/m³ (air sampled)"),
+    ("CFU/4 h", "CFU/4 h (settle plate)"),
+    ("CFU/plate", "CFU/plate"),
+    ("CFU/glove", "CFU/glove"),
+    ("CFU/swab", "CFU/swab"),
+    ("CFU/mL", "CFU/mL"),
+    ("CFU/100 mL", "CFU/100 mL"),
+    ("EU/mL", "EU/mL"),
+    ("particles/m³", "particles/m³"),
+    ("µS/cm", "µS/cm"),
+    ("ppb", "ppb"),
+    ("mg/L", "mg/L"),
+    ("mg/m³", "mg/m³"),
+    ("°C", "°C"),
+    ("%", "% (percent)"),
+    ("count", "count"),
+]
+
+CODE = RegexValidator(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
+    "Use letters, digits, dots, hyphens and underscores, starting with a letter or digit.",
+)
+
+
+class Point(models.Model):
+    """Where a room, surface, person, water or other utility is sampled. Never changed or
+    deleted, apart from its retirement, which ends new samples there."""
+
+    class Kind(models.TextChoices):
+        AIR_ACTIVE = "air_active", "Air, active sampling"
+        AIR_SETTLE = "air_settle", "Air, settle plate"
+        SURFACE = "surface", "Surface"
+        PERSONNEL = "personnel", "Personnel"
+        PARTICLES = "particles", "Airborne particles"
+        WATER = "water", "Water"
+        GAS = "gas", "Compressed gas"
+        STEAM = "steam", "Clean steam"
+        OTHER = "other", "Other"
+
+    code = models.CharField(
+        max_length=40,
+        validators=[CODE],
+        help_text="The point's code, as on the laboratory's sampling plan and labels.",
+    )
+    name = models.CharField(max_length=160, help_text="What is sampled there, in a few words.")
+    area = models.CharField(
+        max_length=120,
+        help_text="The room or area, or the water loop or gas system, the point belongs to.",
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    description = models.TextField(
+        blank=True,
+        help_text="Where exactly the point is and how it is sampled, for whoever samples it.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    retired_at = models.DateTimeField("Retired", null=True, blank=True)
+    retired_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    retire_reason = models.TextField("Why it was retired", blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "monitoring point"
+        ordering = ["code"]
+        constraints = [
+            # Codes are told apart without regard to case, as people read them.
+            models.UniqueConstraint(Lower("code"), name="monitoring_point_code_unique"),
+            models.CheckConstraint(
+                condition=~Q(code="") & ~Q(name__regex=r"^\s*$") & ~Q(area__regex=r"^\s*$"),
+                name="monitoring_point_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(retired_at__isnull=True, retired_by__isnull=True, retire_reason="")
+                | Q(retired_at__isnull=False, retired_by__isnull=False)
+                & ~Q(retire_reason__regex=r"^\s*$"),
+                name="monitoring_point_retired",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+    @property
+    def identifier(self):
+        return self.code
+
+
+class Direction(models.TextChoices):
+    MAX = "max", "Not more than"
+    MIN = "min", "Not less than"
+
+
+class Occupancy(models.TextChoices):
+    """When a sample was taken; a limit line applies to any sample or to one of these."""
+
+    AT_REST = "at_rest", "At rest"
+    IN_OPERATION = "in_operation", "In operation"
+    NOT_APPLICABLE = "not_applicable", "Not applicable"
+
+
+class Limits(models.Model):
+    """One version of a point's alert levels and action limits: a draft that quality changes,
+    then approved by another quality person with a signature that freezes ``content``.
+    Approving a later version ends this one (``superseded_at``); nothing else changes once
+    approved."""
+
+    class State(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        APPROVED = "approved", "Approved"
+
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="versions")
+    version = models.PositiveIntegerField()
+    state = models.CharField(max_length=12, choices=State.choices, default=State.DRAFT)
+    classification = models.CharField(
+        max_length=60,
+        blank=True,
+        help_text="The grade, class or zone of the point's area as the laboratory's procedure "
+        "names it, for example Grade B, ISO 7 or Zone 2. Leave empty where none applies.",
+    )
+    rationale = models.TextField(
+        "Basis of the limits",
+        help_text="Where the levels and limits come from: the guideline or procedure, the "
+        "qualification data or the history of results.",
+    )
+    drafted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    drafted_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    content = models.JSONField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "limits version"
+        ordering = ["point", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["point", "version"], name="monitoring_limits_version"),
+            models.UniqueConstraint(
+                fields=["point"], condition=Q(state="draft"), name="monitoring_limits_one_draft"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    state="draft",
+                    approved_at__isnull=True,
+                    content__isnull=True,
+                    content_hash="",
+                    superseded_at__isnull=True,
+                )
+                | Q(
+                    ~Q(content_hash=""),
+                    state="approved",
+                    approved_at__isnull=False,
+                    content__isnull=False,
+                ),
+                name="monitoring_limits_states",
+            ),
+            models.CheckConstraint(
+                condition=Q(superseded_at__isnull=True) | Q(superseded_at__gte=F("approved_at")),
+                name="monitoring_limits_superseded_after_approval",
+            ),
+            models.CheckConstraint(
+                condition=~Q(rationale__regex=r"^\s*$"), name="monitoring_limits_rationale"
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"{self.point.code} v{self.version}"
+
+
+class LimitLine(models.Model):
+    """One parameter of a limits version: what is measured, in which unit, and its alert level
+    and action limit. Added and removed only while the version is a draft."""
+
+    class ResultType(models.TextChoices):
+        COUNT = "count", "Count"
+        NUMERIC = "numeric", "Numeric"
+
+    limits = models.ForeignKey(Limits, on_delete=models.PROTECT, related_name="lines")
+    code = models.SlugField(
+        "Parameter code",
+        max_length=60,
+        help_text="Short code of the parameter, for example viable-air or toc.",
+    )
+    name = models.CharField("Parameter", max_length=160)
+    unit = models.CharField(max_length=24, choices=UNITS)
+    result_type = models.CharField(
+        "Result type", max_length=8, choices=ResultType.choices, default=ResultType.COUNT
+    )
+    direction = models.CharField(max_length=4, choices=Direction.choices, default=Direction.MAX)
+    alert = models.DecimalField(
+        "Alert level",
+        null=True,
+        blank=True,
+        help_text="An early warning: a result beyond it is an excursion to look into. Optional.",
+        **DECIMAL,
+    )
+    action = models.DecimalField(
+        "Action limit",
+        help_text="A result beyond it is an excursion to investigate.",
+        **DECIMAL,
+    )
+    occupancy = models.CharField(
+        "Applies to samples",
+        max_length=16,
+        choices=[("any", "Taken at any time"), *Occupancy.choices[:2]],
+        default="any",
+        help_text="Where limits differ at rest and in operation, add the parameter once for each.",
+    )
+
+    class Meta:
+        verbose_name = "limit line"
+        ordering = ["code", "occupancy", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["limits", "code", "occupancy"], name="monitoring_line_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(alert__isnull=True)
+                | Q(direction="max", alert__lt=F("action"))
+                | Q(direction="min", alert__gt=F("action")),
+                name="monitoring_line_alert_before_action",
+            ),
+            models.CheckConstraint(
+                condition=Q(result_type="numeric")
+                | Q(result_type="count", action__gte=0) & (Q(alert__isnull=True) | Q(alert__gte=0)),
+                name="monitoring_line_count_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=~Q(code="") & ~Q(name__regex=r"^\s*$"), name="monitoring_line_stated"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.unit})"
+
+
+class Sample(models.Model):
+    """One sample taken at a point: logged when taken, its readings recorded once they are
+    available (after incubation, for a plate), then reviewed with a signature that freezes it.
+    It is judged by the point's limits version in force when it was taken. Never deleted."""
+
+    class State(models.TextChoices):
+        AWAITING_READINGS = "awaiting_readings", "Awaiting readings"
+        AWAITING_REVIEW = "awaiting_review", "Awaiting review"
+        REVIEWED = "reviewed", "Reviewed"
+
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="samples")
+    limits = models.ForeignKey(
+        Limits,
+        on_delete=models.PROTECT,
+        related_name="samples",
+        verbose_name="limits version",
+    )
+    taken_at = models.DateTimeField("Taken")
+    taken_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="Taken by",
+    )
+    occupancy = models.CharField(
+        max_length=16,
+        choices=Occupancy.choices,
+        default=Occupancy.NOT_APPLICABLE,
+        help_text="Whether the area was at rest or in operation when the sample was taken; not "
+        "applicable for water and other utilities.",
+    )
+    note = models.TextField(
+        blank=True,
+        help_text="Anything a reviewer needs: the media lot or instrument, the activity under "
+        "way, the person sampled, or anything unusual.",
+    )
+    logged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    logged_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=20, choices=State.choices, default=State.AWAITING_READINGS)
+    readings_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="Readings recorded by",
+    )
+    readings_at = models.DateTimeField("Readings recorded", null=True, blank=True)
+    no_reading = models.TextField(
+        "Why there is no reading",
+        blank=True,
+        help_text="When no reading could be made: the plate was lost, broken or overgrown, the "
+        "instrument failed.",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    content = models.JSONField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "monitoring sample"
+        ordering = ["-taken_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    state="awaiting_readings",
+                    readings_by__isnull=True,
+                    readings_at__isnull=True,
+                    no_reading="",
+                    reviewed_at__isnull=True,
+                    content__isnull=True,
+                    content_hash="",
+                )
+                | Q(
+                    state="awaiting_review",
+                    readings_by__isnull=False,
+                    readings_at__isnull=False,
+                    reviewed_at__isnull=True,
+                    content__isnull=True,
+                    content_hash="",
+                )
+                | Q(
+                    ~Q(content_hash=""),
+                    state="reviewed",
+                    readings_by__isnull=False,
+                    readings_at__isnull=False,
+                    reviewed_at__isnull=False,
+                    content__isnull=False,
+                ),
+                name="monitoring_sample_states",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identifier} · {self.point.code}"
+
+    @property
+    def identifier(self):
+        return f"MS-{self.pk}"
+
+
+class Level(models.TextChoices):
+    """How a reading stands against the limits of its line."""
+
+    WITHIN = "", "Within the limits"
+    ALERT = "alert", "Beyond the alert level"
+    ACTION = "action", "Beyond the action limit"
+
+
+class Reading(models.Model):
+    """One recorded value of a sample's parameter, with the excursion it is, worked out once
+    when recorded. A correction is a new reading that replaces it, with a reason; the original
+    stays. Never changed or deleted."""
+
+    class Qualifier(models.TextChoices):
+        EQUAL = "", "Equal to"
+        LESS = "<", "Less than"
+        MORE = ">", "More than"
+
+    sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="readings")
+    line = models.ForeignKey(LimitLine, on_delete=models.PROTECT, related_name="+")
+    qualifier = models.CharField(max_length=1, choices=Qualifier.choices, blank=True)
+    value = models.DecimalField(**DECIMAL)
+    level = models.CharField(max_length=8, choices=Level.choices, blank=True)
+    replaces = models.OneToOneField(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="replaced_by",
+        verbose_name="Corrects",
+    )
+    reason = models.TextField("Reason for the correction", blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "reading"
+        ordering = ["line__code", "id"]
+        constraints = [
+            # One original reading of each parameter of a sample; corrections chain from it.
+            models.UniqueConstraint(
+                fields=["sample", "line"],
+                condition=Q(replaces__isnull=True),
+                name="monitoring_reading_one_original",
+            ),
+            models.CheckConstraint(
+                condition=Q(replaces__isnull=True, reason="")
+                | Q(replaces__isnull=False) & ~Q(reason__regex=r"^\s*$"),
+                name="monitoring_reading_correction_reason",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.qualifier}{self.value} {self.line.unit}"
+
+    @property
+    def is_excursion(self):
+        return bool(self.level)
+
+
+class Investigation(models.Model):
+    """The investigation of excursions: what quality found and did about them, and the
+    conclusion signed by a quality person who recorded none of the findings and none of the
+    samples' data. Never deleted; once concluded it never changes."""
+
+    class State(models.TextChoices):
+        OPEN = "open", "Open"
+        CONCLUDED = "concluded", "Concluded"
+
+    class Outcome(models.TextChoices):
+        CONFIRMED = "confirmed", "Excursion confirmed"
+        NOT_CONFIRMED = "not_confirmed", "Not confirmed"
+
+    state = models.CharField(max_length=12, choices=State.choices, default=State.OPEN)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    opened_at = models.DateTimeField(auto_now_add=True)
+    laboratory_check = models.TextField(
+        "Laboratory and sampling check",
+        blank=True,
+        help_text="Whether sampling, handling, incubation, media or the count explains the "
+        "result: what was checked and what it showed.",
+    )
+    identification = models.TextField(
+        "Microorganisms identified",
+        blank=True,
+        help_text="The isolates and their identification, where the excursion is microbial.",
+    )
+    cause = models.TextField(
+        "Cause",
+        blank=True,
+        help_text="The root cause found in the area, the utility, the people or the process, or "
+        "that none was found.",
+    )
+    effect = models.TextField(
+        "Products and lots affected",
+        blank=True,
+        help_text="Which products and lots were made or exposed from the last satisfactory "
+        "result to now, and what was decided about them.",
+    )
+    actions = models.TextField(
+        "Actions",
+        blank=True,
+        help_text="Corrective and preventive actions: cleaning, repairs, retraining, extra "
+        "sampling, by whom and when.",
+    )
+    quality_reference = models.CharField(
+        "Quality-system reference",
+        max_length=200,
+        blank=True,
+        help_text="The deviation, investigation or CAPA record in the quality system.",
+    )
+    impact_assessment = models.ForeignKey(
+        "impact.Assessment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="Impact assessment",
+    )
+    outcome = models.CharField(max_length=16, choices=Outcome.choices, blank=True)
+    conclusion = models.TextField(blank=True)
+    concluded_at = models.DateTimeField(null=True, blank=True)
+    content = models.JSONField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "excursion investigation"
+        ordering = ["-opened_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    state="open",
+                    outcome="",
+                    conclusion="",
+                    concluded_at__isnull=True,
+                    content__isnull=True,
+                    content_hash="",
+                )
+                | Q(
+                    ~Q(outcome=""),
+                    ~Q(conclusion=""),
+                    ~Q(content_hash=""),
+                    state="concluded",
+                    concluded_at__isnull=False,
+                    content__isnull=False,
+                ),
+                name="monitoring_investigation_states",
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"EI-{self.pk}"
+
+
+class Covered(models.Model):
+    """One excursion an investigation covers: a reading beyond an alert level or action limit.
+    Added only while the investigation is open; never changed or removed. A reading is covered
+    by one investigation at most."""
+
+    investigation = models.ForeignKey(
+        Investigation, on_delete=models.PROTECT, related_name="covered"
+    )
+    reading = models.OneToOneField(Reading, on_delete=models.PROTECT, related_name="covered")
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "covered excursion"
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.reading} in {self.investigation.identifier}"

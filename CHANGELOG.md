@@ -19,6 +19,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages `trending:product_review` and `trending:product_review_export`, for the roles `admin`, `auditor` and `quality`; no migration and no setting.
   > - The package is a ZIP file of CSV tables (UTF-8 with a byte order mark), a `README.txt`, a `manifest.json` of schema `oq.product-review-data/1` and a `SHA256SUMS` list, read in one repeatable-read, read-only transaction. Each export writes the audit action `material.review_data_exported` on the material, with the period, the row counts, the package's name, size and SHA-256 and the purpose as its reason.
 
+- **Added**: Environmental and utility monitoring with excursion investigations · Monitoring · 2026-12-01 · [#82](https://github.com/openbga/qm-lims/pull/82)
+
+  Under **Monitoring**, quality keeps a point for each place your monitoring programme samples (room air, surfaces, personnel, water, compressed gases or clean steam), with an alert level and an action limit for each parameter that another quality person approves. Analysts log each sample when it is taken and record its readings when they are available, a reviewer who did none of the work reviews it, and every reading beyond a level or limit shows as an excursion and stays in **Reminders** until quality investigates it. Another quality person concludes the investigation with a signature: what was checked, the microorganisms identified, the cause, the products and lots affected, the actions, and the impact assessment that holds lots.
+
+  In the application: **Monitoring points**
+
+  > **Technical notes**
+  >
+  > - New app `monitoring` with migrations `0001_initial` and `0002_monitoring_guards` (database triggers that refuse deleting monitoring records and changing approved limits, readings, reviewed samples and concluded investigations). Run `migrate`; no setting.
+  > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
+  > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
+
 ## November 2026 (2026-11-10 to 2026-11-30)
 
 ### High impact

@@ -49,6 +49,7 @@ SECTIONS = (
             NavItem("Planning", "planning:work_list", "calendar3", ("planning",)),
             NavItem("Stability", "stability:overview", "thermometer-half", ("stability",)),
             NavItem("Trends", "trending:chart_list", "graph-up", ("trending",)),
+            NavItem("Monitoring", "monitoring:point_list", "droplet", ("monitoring",)),
             NavItem("Laboratory", "laboratory:overview", "tools", ("laboratory",)),
         ),
         requires="can_view_workspace",

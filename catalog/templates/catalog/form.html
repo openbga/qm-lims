@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Full-page create/change form. Context: page_title, form (optionally grouped()), crumbs, cancel_url, submit_label, submit_tone ("danger" for a destructive submit), intro, facts.{% endcomment %}
+{% comment %}Full-page create/change form. Context: page_title, form (optionally grouped()), crumbs, cancel_url, submit_label, submit_tone ("danger" for a destructive submit), intro, facts, audit_note (in place of the note on the reason, for an entry without one).{% endcomment %}
 {% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
 {% block page_intro %}{% if intro %}<p class="vr-page-intro">{{ intro }}</p>{% endif %}{% endblock %}
 {% block content %}
@@ -8,7 +8,7 @@
 {% panel title="Record" heading_id="facts-heading" class="mb-3" %}<dl class="vr-facts mb-0">{% for label, value in facts %}{% fact label=label value=value %}{% endfor %}</dl>{% endpanel %}
 {% endif %}
 {% if submit_tone == "danger" %}{% firstof "danger" as destructive %}{% endif %}
-{% form_page form=form cancel_url=cancel_url submit_label=submit_label destructive=destructive note="The change is recorded in the audit trail with your reason." %}
+{% form_page form=form cancel_url=cancel_url submit_label=submit_label destructive=destructive note=audit_note|default:"The change is recorded in the audit trail with your reason." %}
   {% if form.grouped %}
   {% for legend, fields in form.grouped %}
   <fieldset class="vr-form-section">

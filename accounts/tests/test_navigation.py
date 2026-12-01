@@ -19,6 +19,7 @@ WORKSPACE_PATHS = {
     "/planning/",
     "/stability/",
     "/trends/",
+    "/monitoring/",
     "/laboratory/",
     "/catalog/",
     "/suppliers/",

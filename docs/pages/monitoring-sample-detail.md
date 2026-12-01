@@ -1,0 +1,96 @@
+---
+title: Monitoring sample record
+urls: monitoring:sample_detail
+views: monitoring.views.sample_detail
+templates: ops/record.html
+models: monitoring.Sample, monitoring.Reading, monitoring.LimitLine, monitoring.Limits, core.ElectronicSignature, core.AuditEvent
+reviewed: 2026-12-01
+summary: One monitoring sample: where and when it was taken, the limits that judge it, each reading with its judgement and any investigation, signature and history. Analysts record readings; a reviewer signs the review.
+---
+
+## Common tasks
+
+### Record the readings
+
+1. Select [[Record readings]]. It shows to analysts while the sample awaits readings.
+2. Enter the values on the form that opens. Parameters left empty can be added later with [[Add readings]], until the sample is reviewed.
+
+### Correct a reading
+
+1. Select [[Correct]] in the reading's row. It shows to analysts while the sample awaits review and no investigation covers the reading.
+
+### Review the sample
+
+1. Check the readings and their judgement.
+2. Select [[Review sample]] and sign with your PIN on the page that opens. It shows to reviewers.
+
+### Investigate its excursions
+
+1. Select [[Investigate excursions]]. It shows to quality while a reading is beyond a level or limit with no investigation.
+
+## Good to know
+
+- Each reading is judged once, when recorded, against the alert level and action limit of the version frozen on the sample. A value on a level or limit is within it.
+- A reading entered as "<" or ">" is treated cautiously: less than v meets a not-more-than limit if v is within it, and more than v never does.
+- A correction adds a reading that replaces the earlier one; the original stays, marked Corrected.
+- You cannot review a sample you took, logged, recorded readings of or corrected. The page shows the reason in place of the button.
+
+## Purpose
+
+Shows one sample with its readings and leads to recording, correcting, reviewing and investigating.
+
+## Who can use it
+
+- Sign-in required. Viewing: analyst, reviewer, quality, admin or auditor; others receive 403.
+- **Record readings**, **Add readings** and **Correct** show to the analyst role; **Review sample** to the reviewer role; **Investigate excursions** to the quality role. The server checks the role again on each page.
+
+## Layout
+
+- **Header**: "Monitoring sample MS-n · CODE", the state (Awaiting readings, Awaiting review, Reviewed), the identifier, "Revision N" and the action buttons.
+- **Notice**: "Beyond the action limit" (red) with the number of readings beyond the action limit and beyond the alert level; "Beyond the alert level" (amber); or "No reading" (amber) with why there is none.
+- **Details**: Point (link, with the name beneath), Area, Taken, Taken by, Occupancy, Limits (link to the version, with its classification beneath), Note, Logged by, Logged, and when readings exist Readings recorded by and Readings recorded, when there is no reading Why there is no reading, and when reviewed Reviewed.
+- **Readings**: Parameter (with its limits in words beneath), Reading, Judgement, Investigation, Recorded (with the reason of a correction beneath), By, Correct. A note "Not read: ..." names parameters not yet read. Empty: "No reading yet."
+- **Signatures** and **History**: the review signature and the audit events of the sample.
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Record readings** | Awaiting readings, some parameter unread, no "no reading" recorded | Analyst | Opens the readings form; primary button |
+| **Add readings** | Awaiting review, some parameter unread | Analyst | Opens the readings form for the parameters not yet read |
+| **Review sample** | Awaiting review, you took, logged or recorded none of it | Reviewer | Opens the signed review page; primary button |
+| The reason "You took, logged or recorded readings of this sample; another reviewer reviews it." | Awaiting review, reviewer, review refused | Reviewer | Shown in place of the review button |
+| **Investigate excursions** | A current reading is beyond a level or limit with no investigation | Quality | Opens the New investigation form with this point's excursions ticked |
+| **Correct** (in a row) | Awaiting review, the reading is current and no investigation covers it | Analyst | Opens the Correct reading form |
+| Point, Limits, investigation links | Where shown | Any viewer | Open that record |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Taken, Taken by, Occupancy | `Sample.taken_at`, `taken_by`, `occupancy` | Date and time, person, label | — | When and by whom, and the state of the area |
+| Limits | `Sample.limits` | vN | — | The version frozen on the sample when it was logged |
+| Note | `Sample.note` | Text | — | Anything a reviewer needs |
+| Logged by, Logged | `logged_by`, `logged_at` | Person, date and time | — | Who logged it and when |
+| Readings recorded by, Readings recorded | `readings_by`, `readings_at` | Person, date and time | — | Who recorded the first readings, and when |
+| Why there is no reading | `no_reading` | Text | — | Shown when no reading could be made |
+| Reviewed | `reviewed_at` | Date and time | — | When the review was signed |
+| Reading | `Reading.qualifier`, `value` | Optional < or >, decimal, unit | — | The value as reported |
+| Judgement | `Reading.level` | Within the limits, Beyond the alert level, Beyond the action limit, Corrected | — | Worked out once when the reading was recorded; Corrected marks a reading a later one replaces |
+| Investigation | `Covered.investigation` | EI-n link or "Not investigated" | — | The investigation that covers an excursion |
+| Recorded, By | `Reading.recorded_at`, `recorded_by` | Date and time, person | — | With the reason beneath for a correction |
+
+## Rules and hidden logic
+
+- **State shown**: Awaiting readings until readings or "no reading" are recorded; then Awaiting review; Reviewed once the review is signed.
+- **Current readings**: those no correction replaces. Notices, the sample list and excursions count only current readings.
+- **Judgement**: "Beyond the action limit" when the reading does not meet the action limit; otherwise "Beyond the alert level" when it does not meet the alert level; otherwise "Within the limits". A value equal to a level or limit meets it.
+- **Immutability**: once reviewed, readings and the sample never change; the database refuses changing or deleting readings and reviewed samples.
+
+## Related pages
+
+- Monitoring point record
+- Limits record
+- Record readings, Correct reading, Review sample
+- New investigation
+- [Monitoring samples](/monitoring/samples/)

@@ -1,6 +1,7 @@
 """Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications and
 proficiency testing results that fall due within a window of days, and the out-of-trend alerts no
-evaluation covers yet, read from the same queries as their lists. Nothing is stored or sent: the
+evaluation covers yet and the monitoring excursions no investigation covers yet, read from the
+same queries as their lists. Nothing is stored or sent: the
 page lists what is due, and each row opens the record that resolves it."""
 
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalog.models import ProficiencyParticipation
+from catalog.units import plain
 from laboratory.eligibility import equipment_queryset
 from laboratory.models import Calibration, Equipment, Qualification, ReagentLot
 from stability.models import Pull, Study
@@ -23,6 +25,7 @@ KINDS = {
     "qualification": "Qualification",
     "proficiency": "Proficiency testing",
     "trend": "Out-of-trend alert",
+    "monitoring": "Monitoring excursion",
 }
 
 
@@ -231,6 +234,28 @@ def _trend_alerts(today, until):
             )
 
 
+def _excursions(today, until):
+    """Monitoring readings beyond an alert level or an action limit that no investigation covers
+    yet, whatever the window: like an overdue item, an excursion stays listed until quality
+    opens an investigation of it. Dated by the day its sample was taken."""
+    from monitoring.services import open_excursions
+
+    for reading in open_excursions().order_by("sample__taken_at", "pk"):
+        sample = reading.sample
+        line = reading.line
+        action = reading.level == "action"
+        yield Reminder(
+            "monitoring",
+            timezone.localtime(sample.taken_at).date(),
+            f"{sample.point.code} · {sample.identifier}",
+            f"{line.name} at {sample.point.area}: {reading.qualifier}{plain(reading.value)} "
+            f"{line.unit}, beyond the {'action limit' if action else 'alert level'}.",
+            reverse("monitoring:sample_detail", args=[sample.pk]),
+            "Not investigated",
+            "danger" if action else "warning",
+        )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
@@ -238,6 +263,7 @@ SOURCES = {
     "qualification": _qualifications,
     "proficiency": _proficiency,
     "trend": _trend_alerts,
+    "monitoring": _excursions,
 }
 
 

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "impact",
     "planning",
     "trending",
+    "monitoring",
     "validation",
     "whatsnew",
 ]
