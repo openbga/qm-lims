@@ -3,9 +3,9 @@ title: Retire monitoring point
 urls: monitoring:point_retire
 views: monitoring.views.point_retire
 templates: catalog/form.html
-models: monitoring.Point, core.AuditEvent
+models: monitoring.Point, monitoring.Schedule, core.AuditEvent
 reviewed: 2026-12-01
-summary: Retire a monitoring point so no new sample is logged there and no new limits are drafted. Quality only. It cannot be undone; samples and their excursions stay.
+summary: Retire a monitoring point so no new sample is logged there and no new limits are drafted. Quality only. It also ends the point's schedules. It cannot be undone; samples and their excursions stay.
 ---
 
 ## Common tasks
@@ -22,6 +22,7 @@ summary: Retire a monitoring point so no new sample is logged there and no new l
 ## Good to know
 
 - Retirement cannot be undone. To sample the same place again, create a new point with a new code.
+- The point's sampling schedules in use end with it, with the reason "The point was retired: ...". Missed samples without a reason still wait for one.
 - Samples already logged keep their readings and reviews, and their excursions are still investigated.
 - A draft of the point's limits can no longer be approved once the point is retired.
 - If someone else changed the point while the page was open, the page refuses with "Record changed. Reload before saving."
@@ -59,6 +60,7 @@ Retires a monitoring point.
 
 - **Checks on saving** (under lock): the point is not retired; the revision is unchanged ("Record changed. Reload before saving."); "A reason is required."
 - **Effect**: the retirement time, person and reason are stored, the revision rises by 1 and audit event `monitoring_point.retired` records the before and after with your reason.
+- **Schedules**: each sampling schedule in use at the point ends in the same step, with the end reason "The point was retired: <your reason>" and its own audit event `monitoring_schedule.ended`.
 - **After retirement**: logging a sample there is refused ("CODE is retired: it takes no new sample."), drafting limits is refused ("CODE is retired: it takes no new limits.") and a draft cannot be approved. The point drops out of the choices on the New sample form.
 - **Database guards**: a retired point cannot be changed or deleted.
 

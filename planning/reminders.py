@@ -1,8 +1,9 @@
-"""Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications and
-proficiency testing results that fall due within a window of days, and the out-of-trend alerts no
-evaluation covers yet and the monitoring excursions no investigation covers yet, read from the
-same queries as their lists. Nothing is stored or sent: the
-page lists what is due, and each row opens the record that resolves it."""
+"""Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications,
+proficiency testing results and scheduled monitoring samples that fall due within a window of
+days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions no
+investigation covers yet and the scheduled monitoring samples missed with no reason recorded,
+read from the same queries as their lists. Nothing is stored or sent: the page lists what is
+due, and each row opens the record that resolves it."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -26,6 +27,7 @@ KINDS = {
     "proficiency": "Proficiency testing",
     "trend": "Out-of-trend alert",
     "monitoring": "Monitoring excursion",
+    "sampling": "Monitoring sample",
 }
 
 
@@ -256,6 +258,55 @@ def _excursions(today, until):
         )
 
 
+def _scheduled_samples(today, until):
+    """Scheduled monitoring samples: the sample of each schedule in use due now, or its next
+    one when that period starts by ``until``; and, whatever the window, each period that ended
+    with no sample and no reason recorded, even of a schedule since ended: like an overdue item,
+    a missed sample stays listed until someone records why. Dated by the period's first day."""
+    from monitoring.models import Schedule
+    from monitoring.schedules import frequency_text, standings
+
+    schedules = Schedule.objects.select_related("point")
+    for found in standings(schedules, today).values():
+        schedule = found.schedule
+        point = schedule.point
+        label = f"{point.code} · {schedule.identifier}"
+        what = (
+            f"{frequency_text(schedule)}, {schedule.get_occupancy_display().lower()}, at "
+            f"{point.area}"
+        )
+        href = reverse("monitoring:schedule_detail", args=[schedule.pk])
+        for period in found.unexplained:
+            yield Reminder(
+                "sampling",
+                period.start,
+                label,
+                f"{what}: no sample in {period.label}.",
+                href,
+                "Missed, no reason recorded",
+                "danger",
+            )
+        period = found.next_due
+        if period is None or period.start > until:
+            continue
+        if found.due:
+            last = period.last
+            status = "Due today" if last == today else f"Due now, until {last.isoformat()}"
+            tone = "warning"
+        else:
+            status = f"Due from {period.start.isoformat()}"
+            tone = "neutral"
+        yield Reminder(
+            "sampling",
+            period.start,
+            label,
+            f"{what}: one sample in {period.label}.",
+            href,
+            status,
+            tone,
+        )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
@@ -264,6 +315,7 @@ SOURCES = {
     "proficiency": _proficiency,
     "trend": _trend_alerts,
     "monitoring": _excursions,
+    "sampling": _scheduled_samples,
 }
 
 

@@ -178,6 +178,7 @@ class ReminderFilterForm(forms.Form):
             ("proficiency", "Proficiency testing"),
             ("trend", "Out-of-trend alerts"),
             ("monitoring", "Monitoring excursions"),
+            ("sampling", "Monitoring samples"),
         ],
     )
 

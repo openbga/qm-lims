@@ -44,7 +44,7 @@ The register of monitoring points. A point is a place the laboratory samples: th
 
 ## Layout
 
-- **Section tabs**: Points (current), Samples, Excursions and Investigations. In the sidebar the page sits under Monitoring, in the Work section.
+- **Section tabs**: Points (current), Routes, Schedules, Samples, Excursions and Investigations. In the sidebar the page sits under Monitoring, in the Work section.
 - **Header**: title "Monitoring points", an introduction ("A monitoring point is where a room, surface, person, water or other utility is sampled. Its alert levels and action limits are versions that quality approves; each sample is judged by the version in force when it was taken. A reading beyond an alert level or an action limit is an excursion for quality to investigate.") and the **New monitoring point** button.
 - **Filter**: Search, Status, Kind.
 - **Table** columns: Point (code link with the name beneath, sortable), Area (sortable), Kind, Classification, Limits, Last sample (sortable), State. Kind, Classification and Last sample give way first on narrow screens. **Columns** chooses which columns show.

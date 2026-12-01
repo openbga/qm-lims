@@ -51,6 +51,8 @@ SECTION_TABS = {
     ],
     "monitoring": [
         ("Points", "point_list"),
+        ("Routes", "route_list"),
+        ("Schedules", "schedule_list"),
         ("Samples", "sample_list"),
         ("Excursions", "excursion_list"),
         ("Investigations", "investigation_list"),

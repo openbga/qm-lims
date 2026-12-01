@@ -10,6 +10,11 @@ none of it signs the review, and quality investigates excursions in an investiga
 another quality person, independent of its findings and of the data, concludes with a
 signature. The database refuses deleting any of these rows, changing an approved version, a
 reading, a reviewed sample or a concluded investigation (migration 0002).
+
+A point's schedules make one sample due in each period (every so many days, weeks or months);
+a period with no sample in it is missed, and someone records why. Routes list points in the
+order they are sampled. Schedules, missed samples and routes are never deleted, a schedule
+changes only when it ends and a missed sample never changes (migration 0004).
 """
 
 from django.conf import settings
@@ -559,3 +564,227 @@ class Covered(models.Model):
 
     def __str__(self):
         return f"{self.reading} in {self.investigation.identifier}"
+
+
+WEEKDAYS = [
+    ("1", "Monday"),
+    ("2", "Tuesday"),
+    ("3", "Wednesday"),
+    ("4", "Thursday"),
+    ("5", "Friday"),
+    ("6", "Saturday"),
+    ("7", "Sunday"),
+]
+EVERY_DAY = "1234567"
+
+
+class Schedule(models.Model):
+    """How often a point is sampled in one occupancy state: one sample due in each period, every
+    so many days, weeks or months from its first day. Never changed or deleted, apart from its
+    end; a new frequency is a new schedule."""
+
+    class Unit(models.TextChoices):
+        DAY = "day", "Days"
+        WEEK = "week", "Weeks"
+        MONTH = "month", "Months"
+
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="schedules")
+    occupancy = models.CharField(
+        max_length=16,
+        choices=Occupancy.choices,
+        help_text="The state of the area the samples are taken in: a sample logged in another "
+        "state does not count for this schedule. Not applicable for water and other utilities.",
+    )
+    every = models.PositiveSmallIntegerField(
+        "Every", help_text="How many days, weeks or months each period lasts."
+    )
+    unit = models.CharField(max_length=8, choices=Unit.choices)
+    weekdays = models.CharField(
+        "Days sampled",
+        max_length=7,
+        default=EVERY_DAY,
+        help_text="For a schedule in days: the days of the week a period starts on. A period "
+        "that would start on another day is not due.",
+    )
+    starts_on = models.DateField(
+        "First day", help_text="The first day of the first period: today or a later day."
+    )
+    basis = models.TextField(
+        "Basis of the frequency",
+        help_text="Where the frequency comes from: the sampling plan, procedure or risk "
+        "assessment, with its reference.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField("Ended", null=True, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    end_reason = models.TextField("Why it ended", blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "sampling schedule"
+        ordering = ["point__code", "occupancy", "-starts_on", "-id"]
+        constraints = [
+            # One schedule in use for each point and occupancy, so that a sample counts once.
+            models.UniqueConstraint(
+                fields=["point", "occupancy"],
+                condition=Q(ended_at__isnull=True),
+                name="monitoring_schedule_one_in_use",
+            ),
+            models.CheckConstraint(
+                condition=Q(every__gte=1, every__lte=366), name="monitoring_schedule_every"
+            ),
+            models.CheckConstraint(
+                condition=Q(weekdays__regex=r"^1?2?3?4?5?6?7?$")
+                & ~Q(weekdays="")
+                & (Q(unit="day") | Q(weekdays=EVERY_DAY)),
+                name="monitoring_schedule_weekdays",
+            ),
+            models.CheckConstraint(
+                condition=~Q(basis__regex=r"^\s*$"), name="monitoring_schedule_basis"
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True, ended_by__isnull=True, end_reason="")
+                | Q(ended_at__isnull=False, ended_by__isnull=False)
+                & ~Q(end_reason__regex=r"^\s*$"),
+                name="monitoring_schedule_ended",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identifier} · {self.point.code}"
+
+    @property
+    def identifier(self):
+        return f"SCH-{self.pk}"
+
+
+class Missed(models.Model):
+    """Why the sample due in one period of a schedule was not taken, recorded once the period
+    ended without one. Never changed or deleted."""
+
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, related_name="missed")
+    period_start = models.DateField("Period from")
+    reason = models.TextField(
+        "Why it was not taken",
+        help_text="For example: no production in the area that day, the room was shut down "
+        "for maintenance, the sampler failed.",
+    )
+    quality_reference = models.CharField(
+        "Quality-system reference",
+        max_length=200,
+        blank=True,
+        help_text="The deviation recorded for the missed sample, where the laboratory's "
+        "procedure asks for one.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "missed sample"
+        ordering = ["schedule", "period_start"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["schedule", "period_start"], name="monitoring_missed_once"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="monitoring_missed_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.schedule.identifier} from {self.period_start.isoformat()}"
+
+    @property
+    def identifier(self):
+        return f"{self.schedule.identifier} from {self.period_start.isoformat()}"
+
+
+class Route(models.Model):
+    """Points sampled together, in the order they are sampled: a sampling round through a room
+    or along a water loop. Its points and their order change while it is in use; it is never
+    deleted."""
+
+    code = models.CharField(
+        max_length=40,
+        validators=[CODE],
+        help_text="The route's code, as on the laboratory's sampling plan.",
+    )
+    name = models.CharField(max_length=160, help_text="The round, in a few words.")
+    description = models.TextField(
+        blank=True,
+        help_text="What whoever samples the route needs to know: where it starts, the gowning "
+        "or equipment, when it is sampled.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    retired_at = models.DateTimeField("Retired", null=True, blank=True)
+    retired_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    retire_reason = models.TextField("Why it was retired", blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "sampling route"
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(Lower("code"), name="monitoring_route_code_unique"),
+            models.CheckConstraint(
+                condition=~Q(code="") & ~Q(name__regex=r"^\s*$"), name="monitoring_route_stated"
+            ),
+            models.CheckConstraint(
+                condition=Q(retired_at__isnull=True, retired_by__isnull=True, retire_reason="")
+                | Q(retired_at__isnull=False, retired_by__isnull=False)
+                & ~Q(retire_reason__regex=r"^\s*$"),
+                name="monitoring_route_retired",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+    @property
+    def identifier(self):
+        return self.code
+
+
+class Stop(models.Model):
+    """One point of a route, at its place in the order."""
+
+    route = models.ForeignKey(Route, on_delete=models.PROTECT, related_name="stops")
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="stops")
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "route stop"
+        ordering = ["route", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["route", "point"], name="monitoring_stop_point_once"),
+            # Deferred, so that a new order is written row by row in one transaction.
+            models.UniqueConstraint(
+                fields=["route", "position"],
+                name="monitoring_stop_position_once",
+                deferrable=models.Deferrable.DEFERRED,
+            ),
+            models.CheckConstraint(condition=Q(position__gte=1), name="monitoring_stop_position"),
+        ]
+
+    def __str__(self):
+        return f"{self.route.code} {self.position}. {self.point.code}"
