@@ -4,7 +4,7 @@ urls: trending:chart_list
 views: trending.views.chart_list
 templates: ops/list.html
 models: trending.Chart, trending.Limits, catalog.Material
-reviewed: 2026-11-30
+reviewed: 2026-12-01
 summary: Every trend chart, of release results by material and stage or of stability results by protocol and condition, with the version in force and any open out-of-trend alerts. Find a chart or see which need attention.
 ---
 
@@ -44,7 +44,7 @@ The register of trend charts. A chart of release results follows one test of one
 
 ## Layout
 
-- **Section tabs**: Charts (current) and Evaluations. In the sidebar the page sits under Trends, in the Work section.
+- **Section tabs**: Charts (current), Evaluations and Product review. Product review shows only to quality, auditor and admin. In the sidebar the page sits under Trends, in the Work section.
 - **Header**: title "Trend charts", an introduction ("A trend chart follows one test of one material at one stage: the reviewed results of its lots in the order their reviews were signed, judged by the limits and rules quality approved. A chart of stability results follows a test of a protocol's studies at one storage condition. A result that breaks a rule raises an out-of-trend alert for quality to evaluate.") and the **New trend chart** button.
 - **Filter**: Search, Status, Stage.
 - **Table** columns: Chart (TC-n link with the test name beneath, sortable), Material (code, sortable; the material name beneath for release results, or protocol, storage condition and container closure beneath for stability results), Test (test code, sortable), Stage, Version, Results, Last reviewed, State. Stage, Results and Last reviewed give way first on narrow screens. **Columns** chooses which columns show.
@@ -88,3 +88,4 @@ The register of trend charts. A chart of release results follows one test of one
 - Chart record (each row)
 - [Evaluations](/trends/evaluations/)
 - [Reminders](/planning/reminders/), which lists open alerts too
+- [Product review](/trends/product-review/), for quality, auditor and admin

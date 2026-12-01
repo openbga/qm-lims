@@ -158,6 +158,7 @@ FORM_SURFACES = {
     "trending:evaluation_alerts": ("lg", ("quality",)),
     "trending:evaluation_findings": ("lg", ("quality",)),
     "trending:evaluation_conclude": ("lg", ("quality",)),
+    "trending:product_review_export": ("md", ("admin", "auditor", "quality")),
     # Suppliers
     "suppliers:new": ("md", ("quality",)),
     "suppliers:qualification_approve": ("md", ("quality",)),

@@ -4,7 +4,7 @@ from catalog.forms import AssessmentChoice, GroupedForm, _date, _text, reason_fi
 from core.lookups import RemoteSelect
 from laboratory.forms import SigningForm
 
-from . import services
+from . import review, services
 from .models import CONFIDENCE_LEVELS, RELEASE_RULES, STABILITY_RULES, Evaluation, Limits, Rule
 from .rules import MAX_SHELF_LIFE, MIN_STUDIES, MIN_TIMES
 
@@ -272,4 +272,65 @@ class ConcludeForm(SigningForm):
         "Conclusion",
         rows=4,
         help_text="What the evaluation concludes about the results and the lots behind them.",
+    )
+
+
+class MaterialChoice(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.code} · {obj.name}"
+
+
+class ReviewForm(forms.Form):
+    """The material and period of a product review. GET-bound so the address is the whole
+    state; the period defaults to the twelve months ending today."""
+
+    material = MaterialChoice(
+        label="Material",
+        queryset=None,
+        required=False,
+        empty_label="Choose a material",
+        widget=RemoteSelect("materials"),
+    )
+    start = _date("From", required=False)
+    end = _date("To", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from catalog.models import Material
+
+        self.fields["material"].queryset = Material.objects.all()
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("start"), cleaned.get("end")
+        if start and end:
+            if start > end:
+                self.add_error("end", "The period ends before it starts.")
+            elif (end - start).days >= review.MAX_PERIOD_DAYS:
+                self.add_error(
+                    "end", f"Choose a period of at most {review.MAX_PERIOD_DAYS:,} days."
+                )
+        return cleaned
+
+    def period(self, today):
+        """(start, end) asked for, the default filling what is missing: From alone runs a year
+        from it, at most to today; To alone ends a year's period."""
+        data = self.cleaned_data if self.is_bound and self.is_valid() else {}
+        start, end = data.get("start"), data.get("end")
+        if start and not end:
+            end = max(start, min(today, review.year_from(start)))
+        if end and not start:
+            start = review.default_period(end)[0]
+        if not start:
+            start, end = review.default_period(today)
+        return start, end
+
+
+class ReviewExportForm(forms.Form):
+    purpose = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        max_length=review.PURPOSE_MAX,
+        label="Purpose of the export",
+        help_text="For example the annual product review of 2026. It is kept with the export in "
+        "the material's audit trail.",
     )

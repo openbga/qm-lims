@@ -2,12 +2,15 @@
 ``trending.services``, the reading of results in ``trending.series``)."""
 
 from datetime import datetime
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.shortcuts import get_object_or_404, redirect
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from catalog.units import plain
@@ -27,18 +30,21 @@ from laboratory.ui import (
     record_page,
     refused,
     section,
+    section_tabs,
     sign_page,
     status,
 )
 from laboratory.ui import when as stamp
 
-from . import plot, services
+from . import plot, review, services
 from .forms import (
     AlertsForm,
     ChartForm,
     ConcludeForm,
     FindingsForm,
     LimitsForm,
+    ReviewExportForm,
+    ReviewForm,
     StabilityChartForm,
     StabilityRulesForm,
 )
@@ -69,6 +75,19 @@ EVALUATION_FILTER = [("open", "Open"), ("concluded", "Concluded")]
 
 def _read(request):
     require_role(request.user, *services.READ_ROLES)
+
+
+def trend_tabs(request):
+    """The section's tabs, without the product review for a reader who may not open it."""
+    tabs = section_tabs(request)
+    if can_review(request.user):
+        return tabs
+    hidden = reverse("trending:product_review")
+    return [tab for tab in tabs if tab["url"] != hidden]
+
+
+def can_review(user):
+    return can(user, *review.REVIEW_ROLES)
 
 
 def _crumbs(*trail):
@@ -220,6 +239,7 @@ def chart_list(request):
         new={"label": "trend chart", "href": reverse("trending:chart_new")}
         if can(request.user, QUALITY)
         else None,
+        extra={"tabs": trend_tabs(request)},
         empty_body="Quality creates a chart for each test whose results it wants to follow, from "
         "a numeric or count test of a specification in force, or from a stability study for "
         "its stability results.",
@@ -1042,6 +1062,7 @@ def evaluation_list(request):
         descending=descending,
         filter_form=form,
         empty_body="Quality opens an evaluation from a chart's open alerts.",
+        extra={"tabs": trend_tabs(request)},
     )
 
 
@@ -1414,4 +1435,126 @@ def evaluation_conclude(request, pk):
         success_url=detail,
         denial=services.conclusion_denial(request.user, evaluation),
         crumbs=_evaluation_crumbs(evaluation, detail, "Conclude evaluation"),
+    )
+
+
+# --- Product review -------------------------------------------------------------------------
+
+REVIEW_TITLE = "Product review"
+
+
+def _review_query(request, today):
+    """The page's query with the default period filled in when it names none, so the From and
+    To fields show the dates the review covers."""
+    data = request.GET.copy()
+    if not data.get("start") and not data.get("end"):
+        start, end = review.default_period(today)
+        data["start"], data["end"] = start.isoformat(), end.isoformat()
+    return data
+
+
+def _review_params(material, start, end):
+    return {"material": material.pk, "start": start.isoformat(), "end": end.isoformat()}
+
+
+def _export_url(material, start, end):
+    return (
+        reverse("trending:product_review_export")
+        + "?"
+        + urlencode(_review_params(material, start, end))
+    )
+
+
+def _review_form(request, today):
+    form = ReviewForm(_review_query(request, today))
+    valid = form.is_valid()
+    start, end = form.period(today)
+    material = form.cleaned_data.get("material") if valid else None
+    return form, valid, material, start, end
+
+
+@login_required
+@require_http_methods(["GET"])
+def product_review(request):
+    """What the record holds for the periodic review of one material over a period."""
+    review.require_reader(request.user)
+    today = timezone.localdate()
+    form, valid, material, start, end = _review_form(request, today)
+    data = review.summarize(request.user, material, start, end) if material else None
+    default_start, default_end = review.default_period(today)
+    return render(
+        request,
+        "trending/product_review.html",
+        {
+            "page_title": REVIEW_TITLE,
+            "tabs": trend_tabs(request),
+            "filters": form,
+            "inline_fields": [form["material"], form["start"], form["end"]],
+            "active": bool(material) or (start, end) != (default_start, default_end),
+            "invalid": None if valid else form.errors,
+            "material": material,
+            "start": start,
+            "end": end,
+            "review": data,
+            "not_held": review.NOT_HELD,
+            "export_url": _export_url(material, start, end) if data and not data.empty else "",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def product_review_export(request):
+    """Offer, then download, the data of the review as one package."""
+    review.require_reader(request.user)
+    today = timezone.localdate()
+    form, valid, material, start, end = _review_form(request, today)
+    back = (
+        reverse("trending:product_review")
+        + "?"
+        + urlencode({k: v for k, v in request.GET.items() if k in ("material", "start", "end")})
+    )
+    if not valid or material is None:
+        messages.error(
+            request,
+            "Choose a material and a period of at most "
+            f"{review.MAX_PERIOD_DAYS:,} days before exporting.",
+        )
+        return redirect(back)
+    export = ReviewExportForm(request.POST or None)
+    if request.method == "POST" and export.is_valid():
+        try:
+            package = review.export_review(
+                actor=request.user,
+                material_pk=material.pk,
+                start=start,
+                end=end,
+                purpose=export.cleaned_data["purpose"],
+            )
+        except review.ExportError as exc:
+            export.add_error(None, f"The data could not be exported: {exc}")
+        else:
+            response = FileResponse(
+                package.file,
+                as_attachment=True,
+                filename=package.filename,
+                content_type="application/zip",
+            )
+            response["Content-Length"] = str(package.size)
+            response["Cache-Control"] = "no-store, private"
+            response["X-Content-Type-Options"] = "nosniff"
+            return response
+    return render(
+        request,
+        "trending/product_review_export.html",
+        {
+            "page_title": "Export review data",
+            "material": material,
+            "start": start,
+            "end": end,
+            "form": export,
+            "review": review.summarize(request.user, material, start, end),
+            "back_url": back,
+        },
+        status=422 if export.errors else 200,
     )
