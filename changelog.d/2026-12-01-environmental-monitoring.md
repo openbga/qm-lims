@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01
+pr: 82
 type: added
 impact: high
 title: Environmental and utility monitoring with excursion investigations
