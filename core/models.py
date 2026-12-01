@@ -18,7 +18,11 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ["occurred_at", "id"]
-        indexes = [models.Index(fields=["object_type", "object_id", "occurred_at"])]
+        indexes = [
+            models.Index(fields=["object_type", "object_id", "occurred_at"]),
+            # Periodic audit trail reviews and the audit trail page read events by period.
+            models.Index(fields=["occurred_at"], name="core_audit_occurred_idx"),
+        ]
 
 
 class PINCredential(models.Model):

@@ -4,7 +4,7 @@ urls: validation:rehearsal_list
 views: validation.views.rehearsal_list
 templates: ops/list.html
 models: validation.Rehearsal, validation.RehearsalFile
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Recorded rehearsals of recovery from backup, downtime with reconciliation, and upgrades. Find one, see its status and evidence count, or record a new one.
 ---
 
@@ -35,7 +35,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 
 ## Layout
 
-- Tabs **Intended use** and **Rehearsals**, the title and an introduction.
+- Tabs **Intended use**, **Rehearsals** and **Periodic reviews** (this tab only for quality, auditor and admin), the title and an introduction.
 - A filter bar: **Search**, **Status**, **Apply**, and **Clear all** once a filter is set.
 - A table with the columns **Record** (with the title under it), **Rehearsal of**, **Performed**, **Release**, **Status**, **Files**; paging at 25, 50 or 100 rows.
 - Empty state "No records yet": "Record a rehearsal after it took place, attach its evidence, then have a quality person accept it."

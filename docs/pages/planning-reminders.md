@@ -3,9 +3,9 @@ title: Reminders
 urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
-models: monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
+models: validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
 reviewed: 2026-12-01
-summary: What falls due soon: calibrations, pulls, reagent lots, qualifications, proficiency testing, scheduled monitoring samples, and trend alerts, excursions and missed samples not yet looked into. Each row opens the record.
+summary: What falls due soon: calibrations, pulls, reagent lots, qualifications, proficiency testing, monitoring samples and alerts, and for quality, auditor and admin periodic reviews and findings. Each row opens the record.
 ---
 
 ## Common tasks
@@ -24,23 +24,24 @@ summary: What falls due soon: calibrations, pulls, reagent lots, qualifications,
 - Nothing is sent: open this page or the dashboard to see reminders.
 - Overdue calibrations, pulls and proficiency testing rounds stay listed until resolved, as does an out-of-trend alert (lot or stability result) until an evaluation covers it. Expired lots get a notice.
 - A pull counts once its window opens within the days shown, even if its due date is later.
-- A scheduled monitoring sample missed stays listed, whatever the window, until someone records why on its schedule.
+- Periodic review reminders (the next review of each kind and open review findings) show only to quality, auditor and admin; the Kind filter offers them only to those roles.
 - A qualification is listed only until an approved renewal for the same person or instrument, activity and work takes over, so renewing it removes the reminder.
 
 ## Purpose
 
-A dated list of laboratory work that falls due: calibrations of equipment in service, scheduled pulls of active stability studies and released reagent and standard lots reaching their last day of use, approved qualifications reaching their last valid day, proficiency testing results due to a provider, samples that monitoring schedules make due, and out-of-trend alerts, of release or stability results, that no evaluation covers yet, monitoring excursions and monitoring trend alerts that no investigation covers yet and scheduled monitoring samples missed with no reason recorded, so they can be planned before they block work.
+A dated list of laboratory work that falls due: calibrations of equipment in service, scheduled pulls of active stability studies and released reagent and standard lots reaching their last day of use, approved qualifications reaching their last valid day, proficiency testing results due to a provider, samples that monitoring schedules make due, and out-of-trend alerts, of release or stability results, that no evaluation covers yet, monitoring excursions and monitoring trend alerts that no investigation covers yet and scheduled monitoring samples missed with no reason recorded, and, for people who read periodic reviews, the next periodic review of each kind and the open findings of reviews, so they can be planned before they block work.
 
 ## Who can use it
 
 - Sign-in required. The roles **analyst**, **reviewer**, **quality**, **admin** and **auditor** can open it; other accounts receive 403. The page changes nothing.
+- Reminders of kind Periodic review are listed only for **quality**, **auditor** and **admin**; other roles do not see them, and the **Kind** filter does not offer "Periodic reviews" to them.
 
 ## Layout
 
 - **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets), title, today's date and the introduction, which names the last day shown.
 - A red notice when released reagent or standard lots are already past their last day of use, with **Open the lots past expiry** (shown for All reminders and Reagents and standards).
 - The toolbar: **Within** and **Kind**, **Apply**, and **Clear all** when a filter differs from the default.
-- The table: **Reminder** (the equipment, pull, lot, qualification, participation, alert, sample or schedule, with a detail line), **Date**, **Kind**, **Status**. Empty: "Nothing falls due in this window".
+- The table: **Reminder** (the equipment, pull, lot, qualification, participation, alert, sample or schedule, with a detail line), **Date**, **Kind**, **Status**. Empty: "Nothing falls due in this window", with the explanation that nothing falls due in the days shown, no alert, excursion or missed sample waits, "and no periodic review or review finding falls due" (said to everyone, though only quality, auditor and admin see those reminders).
 
 ## Actions
 
@@ -55,9 +56,9 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Within | — | 7, 14, 30, 60 or 90 days | No | How far ahead to look; default 30 days |
-| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples |
+| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin) |
 | Date | `Calibration.due_date`, `Pull.due_date`, `ReagentLot.expiry_date`, `Qualification.valid_until`, `ProficiencyParticipation.results_due` | Date | — | Calibration valid until, the pull's due date, the lot's last day of use, the qualification's last valid day, the day proficiency testing results are due, the day the review of an out-of-trend result was signed, the day a monitoring sample with an excursion or trend alert was taken, or the first day of a scheduled sample's period; the list is sorted by it |
-| Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral) |
+| Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral). Periodic review and review finding: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral); "In progress: PR-n" (neutral) when a review of that kind is open |
 
 ## Rules and hidden logic
 
@@ -70,6 +71,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 - Monitoring excursions: current readings of monitoring samples beyond an alert level or an action limit that no investigation covers, listed whatever the window, with no earlier limit. The row reads "POINT-CODE · MS-n" with "<parameter> at <area>: <reading> <unit>, beyond the action limit" (or "alert level"); the date column is the day the sample was taken, and the row opens the sample. An excursion leaves the list once an investigation covers it, even while that investigation is open.
 - Monitoring trend alerts: readings of monitoring samples that completed the pattern of a trend rule of their limits version and that no investigation covers, listed whatever the window, with no earlier limit. The row reads "POINT-CODE · MS-n" with "<parameter> at <area>: <reading> <unit>. <what the rules found>."; the date column is the day the sample was taken, and the row opens the sample. Status: "Not investigated" (amber). An alert leaves the list once an investigation covers it, even while that investigation is open.
 - Monitoring samples: for each sampling schedule in use, its next sample: the period under way while no sample of the point in the schedule's state has met it, or the next period when it starts by the last day shown. Also listed, whatever the window and even for an ended schedule, each period that ended with no sample and no reason recorded. The row reads "POINT-CODE · SCH-n" with "<frequency>, <state>, at <area>: one sample in <period>" ("no sample in <period>" when missed); the date column is the period's first day and the row opens the schedule. "Due now, until DATE" names the period's last day. Once a reason is recorded, the missed period leaves the list.
+- Periodic reviews (quality, auditor and admin only): for each kind (access, audit trail, system), the next review after the latest concluded one, when its next due date is on or before the last day shown, overdue included. The row reads "<Kind> review" with "Next <kind> review after PR-n (<period>), due <date>"; the date column is the next due date. When a review of that kind was opened after that conclusion and is still open, the status reads "In progress: PR-n" and the row opens it; otherwise it opens the concluded review. A kind never concluded has no reminder. Also each open finding of a review not cancelled whose due date is on or before the last day shown (no earlier limit), "Finding PR-n/m" with "<kind> review: <what was found, cut at 120 characters>", opening the review. A finding leaves the list when closed or withdrawn.
 - Dates are calendar days in the deployment time zone. Twenty-five rows per page by default.
 - Not enforced by this page: no message, e-mail or task is created, and nothing here stops work; the result pages check equipment, calibration and lots when they are used.
 
@@ -79,4 +81,5 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 - [Proficiency testing](/catalog/proficiency/): the participations behind these reminders.
 - [Trend charts](/trends/): the charts behind the out-of-trend alerts.
 - [Excursions](/monitoring/excursions/) and [Trend alerts](/monitoring/trend-alerts/): the monitoring excursions and trend alerts and their investigations.
+- [Periodic reviews](/validation/reviews/): the reviews and findings behind the periodic review reminders.
 - [Work list](/planning/) and [Workload](/planning/workload/).

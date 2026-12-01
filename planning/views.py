@@ -484,12 +484,13 @@ REMINDER_COLUMNS = (
 def reminders(request):
     access(request.user)
     today = timezone.localdate()
-    filters = ReminderFilterForm(request.GET if request.GET else None)
+    kinds = reminder_list.shown_kinds(request.user)
+    filters = ReminderFilterForm(request.GET if request.GET else None, kinds=kinds)
     data = filters.cleaned_data if filters.is_bound and filters.is_valid() else {}
     invalid = filters.is_bound and not filters.is_valid()
     within = data.get("within") or DEFAULT_WINDOW
     kind = data.get("kind", "")
-    found = reminder_list.reminders(today, within, kind)
+    found = reminder_list.reminders(today, within, kind, user=request.user)
     page = grids.paginate(request, found)
     expired = reminder_list.expired_reagents(today).count() if kind in ("", "reagent") else 0
     return render(

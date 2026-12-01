@@ -320,6 +320,7 @@
     "e2e/test_hash_work_factor.py",
     "e2e/test_lot_record_journey.py",
     "e2e/test_passkey_sign_in_journey.py",
+    "e2e/test_periodic_review_journey.py",
     "e2e/test_security_key_journey.py",
     "e2e/test_single_sign_on_journey.py",
     "e2e/test_two_factor_journey.py",
