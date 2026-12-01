@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01
+pr: 83
 type: fixed
 impact: low
 title: The validation pack runs the monitoring tests

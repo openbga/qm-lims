@@ -33,7 +33,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
-- **Fixed**: The validation pack runs the monitoring tests · Validation · 2026-12-01
+- **Fixed**: The validation pack runs the monitoring tests · Validation · 2026-12-01 · [#83](https://github.com/openbga/qm-lims/pull/83)
 
   The validation pack of each release now runs and lists the application tests of environmental and utility monitoring under requirement OQ-018; the pack of the commit that added monitoring listed only its browser journey.
 
