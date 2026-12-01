@@ -31,7 +31,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
-- **Added**: Microbial counts calculated from plates read within their incubation window · Testing · 2026-12-01
+- **Added**: Microbial counts calculated from plates read within their incubation window · Testing · 2026-12-01 · [#91](https://github.com/openbga/qm-lims/pull/91)
 
   A method version can now carry a **Plate count**: the medium, the plates at each dilution, the colony limit of a plate and the incubation temperature and reading window, approved with the version. On a test of such a method, analysts record **Plates into the incubator** with the dilutions, the incubator and its temperature and the medium lot, then **Read** the plates within the window and enter each plate's colonies; the count in CFU/g or CFU/mL is calculated by the harmonised pharmacopoeial plate-count rule and shown with how it was calculated. Plates that give no count are kept with the reason, plates that cannot be read are **Set aside**, and **Correct colonies** keeps the original count.
 
