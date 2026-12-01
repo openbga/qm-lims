@@ -5,6 +5,7 @@ impact: high
 title: Trend rules for monitoring results, with trend alerts investigated like excursions
 area: Monitoring
 link: monitoring:trend_list
+pr: 88
 ---
 Quality can now give a draft of a monitoring point's limits trend rules: a number of samples in a row with an excursion, a number of excursions, or of excursions beyond the action limit, within a number of days, and results in a row each nearer the limit. Another quality person approves the rules with the levels. A reading that completes one raises a trend alert. Alerts show on the point, the sample, the new **Trend alerts** list and in **Reminders** until quality covers them in an investigation, alone or with excursions. The investigation outcome now reads **Confirmed** or **Not confirmed**.
 

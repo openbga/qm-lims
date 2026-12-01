@@ -45,7 +45,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Audit actions: `monitoring_schedule.created`, `monitoring_schedule.ended`, `monitoring_missed_sample.recorded`, `monitoring_route.created`, `monitoring_route.point_added`, `monitoring_route.point_removed`, `monitoring_route.reordered`, `monitoring_route.retired`.
   > - The reminders gain the kind `sampling` (**Monitoring samples**).
 
-- **Added**: Trend rules for monitoring results, with trend alerts investigated like excursions · Monitoring · 2026-12-01
+- **Added**: Trend rules for monitoring results, with trend alerts investigated like excursions · Monitoring · 2026-12-01 · [#88](https://github.com/openbga/qm-lims/pull/88)
 
   Quality can now give a draft of a monitoring point's limits trend rules: a number of samples in a row with an excursion, a number of excursions, or of excursions beyond the action limit, within a number of days, and results in a row each nearer the limit. Another quality person approves the rules with the levels. A reading that completes one raises a trend alert. Alerts show on the point, the sample, the new **Trend alerts** list and in **Reminders** until quality covers them in an investigation, alone or with excursions. The investigation outcome now reads **Confirmed** or **Not confirmed**.
 
