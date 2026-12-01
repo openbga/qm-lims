@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01
+pr: 81
 type: added
 impact: high
 title: Data for the periodic product review of a material
