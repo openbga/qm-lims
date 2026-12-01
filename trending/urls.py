@@ -18,5 +18,7 @@ urlpatterns = [
     path("evaluations/<int:pk>/", views.evaluation_detail, name="evaluation_detail"),
     path("evaluations/<int:pk>/alerts/", views.evaluation_alerts, name="evaluation_alerts"),
     path("evaluations/<int:pk>/findings/", views.evaluation_findings, name="evaluation_findings"),
+    path("product-review/", views.product_review, name="product_review"),
+    path("product-review/export/", views.product_review_export, name="product_review_export"),
     path("evaluations/<int:pk>/conclude/", views.evaluation_conclude, name="evaluation_conclude"),
 ]

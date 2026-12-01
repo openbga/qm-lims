@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Export the data of a product review as one package; exporting changes nothing in the record. Context from trending.views.product_review_export: page_title, material, start, end, review (trending.review.Review), form, back_url.{% endcomment %}
+{% block breadcrumbs %}{% url 'trending:chart_list' as section_url %}{% breadcrumbs section="Trends" section_url=section_url tab="Product review" tab_url=back_url current="Export review data" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">One file holding the data of the review, to take into the laboratory's periodic product review. Exporting changes nothing in the record.</p>{% endblock %}
+{% block content %}
+{% panel title="What the export holds" heading_id="contents-heading" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Material" %}{{ material.code }} · {{ material.name }}{% endfact %}
+    {% fact label="Period" %}<span class="vr-data">{{ start|date:"Y-m-d" }}</span> to <span class="vr-data">{{ end|date:"Y-m-d" }}</span>{% endfact %}
+    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count }}</span>{% endfact %}
+  </dl>
+  <div class="vr-table-wrap mt-3">
+    <table class="table vr-table mb-0" aria-labelledby="contents-heading">
+      <thead><tr><th scope="col">File</th><th scope="col" class="text-end">Rows</th></tr></thead>
+      <tbody>{% for table in review.tables.values %}<tr><th scope="row" class="fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.title }}</span></th><td class="text-end">{{ table.count }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+{% endpanel %}
+{% panel title="The package" heading_id="package-heading" class="mb-3" %}
+  <p>A ZIP file with one folder, read from the database at one instant:</p>
+  <ul>
+    <li><strong>One CSV file for each table above</strong>, in UTF-8 with a byte order mark, so a spreadsheet opens it with its units. Results, limits and values are written exactly as recorded.</li>
+    <li><strong>README.txt</strong>: what each file holds, the conventions and what the export does not hold.</li>
+    <li><strong>manifest.json</strong> and <strong>SHA256SUMS</strong>: the columns, rows, size and SHA-256 of every file, to check the copy with standard tools.</li>
+  </ul>
+  <p class="mb-0">The data supports the review. It is not the review, and it says nothing about whether the product or the process is in control.</p>
+{% endpanel %}
+{% form_page form=form cancel_url=back_url submit_label="Download the data" submit_icon="download" hook="vr-download" note="The export is recorded in the material's audit trail with your name, the period, the purpose and the package's SHA-256." %}{% endform_page %}
+{% endblock %}

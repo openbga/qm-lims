@@ -47,6 +47,7 @@ SECTION_TABS = {
     "trending": [
         ("Charts", "chart_list"),
         ("Evaluations", "evaluation_list"),
+        ("Product review", "product_review"),
     ],
     "planning": [
         ("Work list", "work_list"),

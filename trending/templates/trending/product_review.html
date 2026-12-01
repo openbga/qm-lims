@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Data for the periodic product review of one material over a period. Context from trending.views.product_review: page_title, tabs, filters, inline_fields, active, invalid, material (or None), start, end, review (trending.review.Review, or None until a material is chosen), not_held, export_url.{% endcomment %}
+{% block page_actions %}{% if export_url %}<a class="btn btn-primary" href="{{ export_url }}">{% icon name="download" %}Export data</a>{% endif %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">What the laboratory's records hold for the periodic review of one material: its lots received or decided in the period with their results, investigations and certificates, its stability results, out-of-trend alerts and shelf-life conclusions, and the changes to its specifications, methods and sampling plans. Showing it changes nothing.</p>{% endblock %}
+{% block content %}
+{% panel title="Material and period" heading_id="review-heading" table=True class="mb-3" %}
+  {% grid_toolbar label="Choose the material and period" no_search=True inline=inline_fields invalid=invalid active=active submit_label="Show data" note="The review covers the material at every stage. Dates are local days in the deployment time zone; a period is at most 1,096 days, three years." %}
+  {% if invalid %}
+  {% empty_state kind="error" title="The data cannot be shown" body="Correct the field marked above, or select Clear all for the twelve months ending today." %}
+  {% elif not material %}
+  {% empty_state kind="empty" title="Choose a material" body="Choose the material or product the review covers. Its lots at every stage are included." %}
+  {% elif review.empty %}
+  {% empty_state kind="empty" title="Nothing was recorded for this material in the period" body="No lot of the material was received or decided, and no stability result, alert, conclusion or version change was signed in the period. Choose a longer or earlier period." %}
+  {% else %}
+  {% panel_section %}<dl class="vr-facts">
+    {% fact label="Material" %}{{ material.code }} · {{ material.name }}{% endfact %}
+    {% fact label="Period" %}<span class="vr-data">{{ start|date:"Y-m-d" }}</span> to <span class="vr-data">{{ end|date:"Y-m-d" }}</span>{% endfact %}
+    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count }}</span>{% endfact %}
+    {% for state, count in review.lot_states.items %}{% fact label=state %}<span class="vr-data">{{ count }}</span>{% endfact %}{% endfor %}
+  </dl>{% endpanel_section %}
+  {% endif %}
+{% endpanel %}
+{% if review and not review.empty %}
+{% panel title="Results by test" heading_id="by-test-heading" table=True class="mb-3" %}
+  {% if review.by_test %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="by-test-heading">
+    <caption class="visually-hidden">The reviewed results of the lots in the review, for each test and stage</caption>
+    <thead><tr><th scope="col">Test</th><th scope="col">Stage</th><th scope="col" class="text-end">Results</th><th scope="col" class="text-end">Not conforming</th><th scope="col" class="text-end">Minimum</th><th scope="col" class="text-end">Maximum</th><th scope="col" class="text-end">Mean</th><th scope="col" class="text-end">Standard deviation</th><th scope="col">Acceptance criteria</th></tr></thead>
+    <tbody>{% for row in review.by_test %}<tr>
+      <th scope="row" class="vr-wrap"><span class="vr-id">{{ row.test_code }}</span><span class="vr-sub">{{ row.name }}{% if row.unit %} · {{ row.unit }}{% endif %}</span></th>
+      <td>{{ row.stage|default:"—" }}</td>
+      <td class="text-end"><span class="vr-data">{{ row.results }}</span>{% if row.less_than %}<span class="vr-sub">{{ row.less_than }} less than a value</span>{% endif %}</td>
+      <td class="text-end">{% if row.not_conforming %}{% status label=row.not_conforming|stringformat:"s" tone="danger" plain=True %}{% else %}0{% endif %}</td>
+      <td class="text-end"><span class="vr-data">{{ row.minimum|default:"—" }}</span></td>
+      <td class="text-end"><span class="vr-data">{{ row.maximum|default:"—" }}</span></td>
+      <td class="text-end"><span class="vr-data">{{ row.mean|default:"—" }}</span></td>
+      <td class="text-end"><span class="vr-data">{{ row.sd|default:"—" }}</span></td>
+      <td class="vr-wrap">{{ row.acceptance|default:"—" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  {% empty_state kind="empty" title="No reviewed result" body="None of the lots in the review has a reviewed result yet." %}
+  {% endif %}
+{% endpanel %}
+{% panel title="What the export holds" heading_id="export-heading" table=True class="mb-3" %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="export-heading">
+    <caption class="visually-hidden">The files of the export and how many rows each holds</caption>
+    <thead><tr><th scope="col">File and what it holds</th><th scope="col" class="text-end">Rows</th></tr></thead>
+    <tbody>{% for table in review.tables.values %}<tr>
+      <th scope="row" class="vr-wrap fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.description }}</span></th>
+      <td class="text-end"><span class="vr-data">{{ table.count }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% endif %}
+{% panel title="Kept in the quality system, not here" heading_id="not-held-heading" %}
+  <p>A product review also covers records this system does not hold. Take them from the quality system:</p>
+  <ul class="mb-0">{% for item in not_held %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endpanel %}
+{% endblock %}
