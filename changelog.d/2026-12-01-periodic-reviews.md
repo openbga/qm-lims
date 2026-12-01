@@ -5,6 +5,7 @@ impact: high
 title: Periodic reviews of access, the audit trail and the system, with findings followed up
 area: Validation
 link: validation:review_list
+pr: 89
 ---
 Quality and auditors can now record periodic reviews under **Validation > Periodic reviews**: an access review with a decision on every active account, an audit trail review of the period's exceptions and of events drawn at random, and a system review of the release, the intended use, rehearsals, approvals and open findings. The reviewer must have taken no part in what the review covers, records findings with the quality system's reference, and concludes with a signature that freezes the evidence. Findings are closed with a signature, and **Reminders** show the next review and the findings falling due.
 

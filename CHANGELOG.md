@@ -45,7 +45,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Audit actions: `monitoring_schedule.created`, `monitoring_schedule.ended`, `monitoring_missed_sample.recorded`, `monitoring_route.created`, `monitoring_route.point_added`, `monitoring_route.point_removed`, `monitoring_route.reordered`, `monitoring_route.retired`.
   > - The reminders gain the kind `sampling` (**Monitoring samples**).
 
-- **Added**: Periodic reviews of access, the audit trail and the system, with findings followed up · Validation · 2026-12-01
+- **Added**: Periodic reviews of access, the audit trail and the system, with findings followed up · Validation · 2026-12-01 · [#89](https://github.com/openbga/qm-lims/pull/89)
 
   Quality and auditors can now record periodic reviews under **Validation > Periodic reviews**: an access review with a decision on every active account, an audit trail review of the period's exceptions and of events drawn at random, and a system review of the release, the intended use, rehearsals, approvals and open findings. The reviewer must have taken no part in what the review covers, records findings with the quality system's reference, and concludes with a signature that freezes the evidence. Findings are closed with a signature, and **Reminders** show the next review and the findings falling due.
 
