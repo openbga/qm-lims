@@ -4,7 +4,7 @@ urls: trending:evaluation_alerts
 views: trending.views.evaluation_alerts
 templates: catalog/form.html
 models: trending.Evaluation, trending.EvaluationAlert, trending.Chart, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-11-30
 summary: Add further open alerts of the same chart to an evaluation that is still open. Quality only. The evaluation covers at most 50 alerts.
 ---
 
@@ -21,7 +21,7 @@ summary: Add further open alerts of the same chart to an evaluation that is stil
 
 ## Good to know
 
-- Only open alerts of this evaluation's chart are offered: alerts raised since it was opened, or left out of it.
+- On a chart of stability results alerts are named by study and time point. Only open alerts of this evaluation's chart are offered: alerts raised since it was opened, or left out of it.
 - Added alerts are never removed or changed.
 - A concluded evaluation takes no more alerts; the page sends you back with "OOT-n is concluded: it no longer changes."
 - Adding alerts does not stop you from concluding the evaluation later.
@@ -39,7 +39,7 @@ Adds open alerts of the chart to an open evaluation.
 
 - **Header**: title "Add alerts · OOT-n" and an introduction: "Open alerts of the same chart, raised since the evaluation was opened or left out of it."
 - **Record** panel: Evaluation (OOT-n · TC-n and title).
-- **Form sections**: Alerts (one checkbox per open alert: test T-n · lot number · result as reported with unit · review time · rules broken), Change control (Reason). Buttons **Cancel** (to the evaluation) and **Add alerts**.
+- **Form sections**: Alerts (one checkbox per open alert: test T-n · lot number · result as reported with unit · review time · rules broken; for stability results "T-n · study at time point · result with unit · review time · rules broken"), Change control (Reason). Buttons **Cancel** (to the evaluation) and **Add alerts**.
 
 ## Actions
 
@@ -59,7 +59,7 @@ Adds open alerts of the chart to an open evaluation.
 ## Rules and hidden logic
 
 - **Checked on saving** (under the chart's lock): the evaluation is still open ("OOT-n is concluded: it no longer changes."); the revision is unchanged ("Record changed. Reload before saving."); the total stays within 50 ("An evaluation covers at most 50 alerts."); each alert is still open ("No longer open alerts of this chart: T-n. Reload the chart."); "Choose at least one alert."; "A reason is required."
-- **Effect**: the alerts are stored with the result, the limits version that judged it, the review time and the rules broken; the revision rises by 1; audit event `evaluation.alerts_added` lists them with your reason.
+- **Effect**: the alerts are stored with the result, the version that judged it, the review time and the rules broken (for stability results also the study, time point and findings); the revision rises by 1; audit event `evaluation.alerts_added` lists them with your reason.
 
 ## Related pages
 

@@ -455,3 +455,75 @@ def estimate(analysis, direction, lower, upper, horizon=HORIZON):
     )
     found = [months for per_fit in crossings for _, months in per_fit if months is not None]
     return Estimate(months=min(found) if found else None, crossings=crossings, t=t)
+
+
+# Prediction intervals of one new result -------------------------------------------------------
+#
+# Used by the trend rules of stability results (``trending.stability``). A prediction interval
+# holds one further result with the confidence chosen, two-sided (NIST/SEMATECH e-Handbook
+# 4.1.3.2; the closed forms are those of the NIST Dataplot reference manual):
+#
+# - from the least-squares line of n results: ŷ(x0) ± t(1 − α/2, n − 2) · s ·
+#   √(1 + 1/n + (x0 − x̄)² / Sxx), with s² = SSE / (n − 2);
+# - from n results of one population: x̄ ± t(1 − α/2, n − 1) · s · √(1 + 1/n).
+#
+# ``floor`` is the least s used: results reported to a step scatter by at least that step / √12
+# from rounding alone, so a line through rounded results does not give an interval narrower
+# than the reporting can resolve. With no floor, results without scatter give no interval.
+
+
+@dataclass(frozen=True)
+class Prediction:
+    """A two-sided prediction interval of one new result."""
+
+    expected: Decimal
+    lower: Decimal
+    upper: Decimal
+    s: Decimal
+    t: Decimal
+    df: int
+    n: int
+
+    def holds(self, value):
+        return self.lower <= Decimal(value) <= self.upper
+
+
+def two_sided_t(level, df):
+    """The t quantile of a two-sided interval at ``level`` (for example 0.95)."""
+    return t_quantile((1 + Decimal(level)) / 2, df)
+
+
+def line_prediction(points, x0, level, floor=0):
+    """The prediction interval at ``x0`` from the least-squares line of ``points`` ((x, y)
+    pairs at two or more distinct x and three or more points), with s at least ``floor``, or
+    None when s is zero (the points lie exactly on a line and no floor is given)."""
+    line = Line.of(points)
+    if line.n < 3 or line.sxx == 0:
+        raise ValueError("Three or more results at two or more times are needed.")
+    with _context():
+        x0 = Decimal(x0)
+        df = line.n - 2
+        s = max((line.sse / df).sqrt(), Decimal(floor))
+        if s == 0:
+            return None
+        t = two_sided_t(level, df)
+        expected = line.intercept + line.slope * x0
+        half = t * s * (1 + Decimal(1) / line.n + (x0 - line.mean_x) ** 2 / line.sxx).sqrt()
+        return Prediction(expected, expected - half, expected + half, s, t, df, line.n)
+
+
+def sample_prediction(values, level, floor=0):
+    """The prediction interval of one more result from ``values`` (two or more), with s at
+    least ``floor``, or None when s is zero."""
+    values = [Decimal(value) for value in values]
+    n = len(values)
+    if n < 2:
+        raise ValueError("Two or more results are needed.")
+    with _context():
+        mean = sum(values) / n
+        s = max((sum((value - mean) ** 2 for value in values) / (n - 1)).sqrt(), Decimal(floor))
+        if s == 0:
+            return None
+        t = two_sided_t(level, n - 1)
+        half = t * s * (1 + Decimal(1) / n).sqrt()
+        return Prediction(mean, mean - half, mean + half, s, t, n - 1, n)

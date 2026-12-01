@@ -4,7 +4,7 @@ urls: trending:evaluation_list
 views: trending.views.evaluation_list
 templates: ops/list.html
 models: trending.Evaluation, trending.EvaluationAlert, trending.Chart
-reviewed: 2026-11-19
+reviewed: 2026-11-30
 summary: Every out-of-trend evaluation: what quality looked into for a chart's alerts, whether it is open or concluded and its outcome. Find one or see which are still open. Evaluations start from a chart.
 ---
 
@@ -12,7 +12,7 @@ summary: Every out-of-trend evaluation: what quality looked into for a chart's a
 
 ### Find an evaluation
 
-1. Type a word of the test code, the material code or the quality-system reference in [[Search]].
+1. Type a word of the test code, the material code, the stability protocol code or the quality-system reference in [[Search]].
 2. Narrow the list with [[Status]] or [[Outcome]], then apply the filter.
 3. Select the OOT number to open the evaluation.
 
@@ -59,7 +59,7 @@ The register of out-of-trend evaluations, one row per evaluation.
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Search | — | Text, max 100 | No | Matches the chart's test code, the material code and the quality-system reference (contains, any case) |
+| Search | — | Text, max 100 | No | Matches the chart's test code, the material code, the protocol code of a chart of stability results and the quality-system reference (contains, any case) |
 | Status | `Evaluation.state` | All, Open, Concluded | No | Keeps one state |
 | Outcome | `Evaluation.outcome` | All, Out of trend confirmed, Not confirmed | No | Keeps one concluded outcome |
 | Evaluation | `Evaluation.pk` | OOT-n | — | Identifier |

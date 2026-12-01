@@ -33,10 +33,18 @@ from laboratory.ui import (
 from laboratory.ui import when as stamp
 
 from . import plot, services
-from .forms import AlertsForm, ChartForm, ConcludeForm, FindingsForm, LimitsForm
+from .forms import (
+    AlertsForm,
+    ChartForm,
+    ConcludeForm,
+    FindingsForm,
+    LimitsForm,
+    StabilityChartForm,
+    StabilityRulesForm,
+)
 from .models import Chart, Evaluation, Limits
-from .rules import ADVISED_BASELINE, describe
-from .series import all_series, series_of
+from .rules import ADVISED_BASELINE, describe, describe_stability
+from .series import all_series, broken_text, series_of
 
 SECTION = "Trends"
 SHOWN = 100  # the latest results drawn and listed on a chart's page
@@ -46,10 +54,15 @@ WHAT_IT_IS = (
     "lots in the order their reviews were signed, judged by the limits and rules quality "
     "approved."
 )
+WHAT_STABILITY_IS = (
+    "A trend chart of stability results follows one test at one storage condition of the "
+    "studies of a protocol in one container closure: each reviewed result of their pulls, by "
+    "study and months on stability, judged by the rules quality approved."
+)
 CHART_FILTER = [
     ("alerts", "Open alerts"),
-    ("no_limits", "No approved limits"),
-    ("draft", "Limits drafted"),
+    ("no_limits", "No approved version"),
+    ("draft", "Version drafted"),
 ]
 EVALUATION_FILTER = [("open", "Open"), ("concluded", "Concluded")]
 
@@ -83,7 +96,8 @@ def chart_state(series):
     if alerts:
         return status(_count(alerts, "open alert"), "danger")
     if series.current is None:
-        return status("No approved limits", "neutral")
+        noun = "rules" if series.chart.is_stability else "limits"
+        return status(f"No approved {noun}", "neutral")
     return status("No open alert", "success")
 
 
@@ -103,10 +117,26 @@ def evaluation_state(evaluation):
 
 
 def rules_text(limits):
+    if limits.basis == Limits.Basis.STABILITY:
+        return "; ".join(describe_stability(rule, limits) for rule in limits.rules)
     return "; ".join(
         describe(rule, run_length=limits.run_length, trend_length=limits.trend_length)
         for rule in limits.rules
     )
+
+
+def study_url(study):
+    return reverse("stability:study_detail", args=[study.pk])
+
+
+def _follows(chart):
+    """What a chart follows, for its list row: the material, or the protocol and condition."""
+    if chart.is_stability:
+        return cell(
+            chart.material.code,
+            sub=f"{chart.protocol_code} · {chart.condition} · {chart.container_closure}",
+        )
+    return cell(chart.material.code, sub=chart.material.name)
 
 
 def value_text(value, unit):
@@ -129,6 +159,8 @@ def chart_list(request):
             | Q(name__icontains=q)
             | Q(material__code__icontains=q)
             | Q(material__name__icontains=q)
+            | Q(protocol_code__icontains=q)
+            | Q(condition__icontains=q)
         )
     if data.get("stage"):
         queryset = queryset.filter(stage=data["stage"])
@@ -154,7 +186,7 @@ def chart_list(request):
         rows.append(
             [
                 cell(chart.identifier, chart_url(chart), sub=chart.name),
-                cell(chart.material.code, sub=chart.material.name),
+                _follows(chart),
                 chart.test_code,
                 chart.get_stage_display(),
                 cell(f"v{current.version}", limits_url(current)) if current else "",
@@ -166,15 +198,16 @@ def chart_list(request):
     return list_page(
         request,
         title="Trend charts",
-        intro=WHAT_IT_IS + " A result that breaks a rule raises an out-of-trend alert for quality "
-        "to evaluate.",
+        intro=WHAT_IT_IS + " A chart of stability results follows a test of a protocol's studies "
+        "at one storage condition. A result that breaks a rule raises an out-of-trend alert for "
+        "quality to evaluate.",
         noun="trend charts",
         columns=[
             ("Chart", "chart", False),
             ("Material", "material", False),
             ("Test", "test", False),
             ("Stage", None, False, "low"),
-            ("Limits", None, False),
+            ("Version", None, False),
             ("Results", None, True, "low"),
             ("Last reviewed", None, False, "low"),
             ("State", None, False),
@@ -188,7 +221,8 @@ def chart_list(request):
         if can(request.user, QUALITY)
         else None,
         empty_body="Quality creates a chart for each test whose results it wants to follow, from "
-        "a numeric or count test of a specification in force.",
+        "a numeric or count test of a specification in force, or from a stability study for "
+        "its stability results.",
     )
 
 
@@ -216,7 +250,63 @@ def chart_new(request):
         crumbs=_crumbs(("New trend chart", None)),
         cancel_url=reverse("trending:chart_list"),
         submit_label="Create chart",
-        intro=WHAT_IT_IS + " Results are plotted at once; alerts start when limits are approved.",
+        intro=WHAT_IT_IS + " Results are plotted at once; alerts start when limits are approved. "
+        "A chart of stability results is created from its study's page.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def stability_chart_new(request, pk):
+    require_role(request.user, QUALITY)
+    study = get_object_or_404(services.chartable_studies(), pk=pk)
+    protocol = study.protocol
+    back = study_url(study)
+    conditions = list(protocol.conditions.order_by("pk").values_list("label", flat=True))
+    lines = services.stability_lines(protocol)
+    form = StabilityChartForm(request.POST or None, conditions=conditions, lines=lines)
+    if request.method == "POST" and form.is_valid():
+        values = form.cleaned_data
+        chart = run(
+            form,
+            lambda: services.create_stability_chart(
+                actor=request.user,
+                study=study,
+                condition=values["condition"],
+                test_code=values["test_code"],
+                reason=values["reason"],
+            ),
+        )
+        if chart:
+            messages.success(request, f"{chart.identifier} created. Draft its rules next.")
+            return redirect(chart_url(chart))
+    intro = (
+        f"{WHAT_STABILITY_IS} The chart follows every study of {protocol.code} "
+        f"({protocol.product}) in {study.container_closure}, those started later included."
+    )
+    if not lines:
+        intro += (
+            " The protocol's specification in force states no numeric or count test for the "
+            "tests it names, so no chart can be created."
+        )
+    return form_page(
+        request,
+        form,
+        title="New trend chart of stability results",
+        crumbs=[
+            ("Stability", reverse("stability:overview")),
+            ("Studies", reverse("stability:study_list")),
+            (study.identifier, back),
+            ("New trend chart", None),
+        ],
+        cancel_url=back,
+        submit_label="Create chart",
+        intro=intro,
+        facts=[
+            ("Study", study.identifier),
+            ("Protocol", protocol.identifier),
+            ("Container and closure", study.container_closure),
+        ],
     )
 
 
@@ -235,12 +325,7 @@ def _point_flag(point):
 
 
 def _broken_text(point):
-    if not point.raised:
-        return ""
-    return "; ".join(
-        describe(r, run_length=point.limits.run_length, trend_length=point.limits.trend_length)
-        for r in point.rules
-    )
+    return broken_text(point)
 
 
 def _test_cell(test):
@@ -275,6 +360,44 @@ POINT_COLUMNS = [
     ("Flag", False),
     ("Rules broken", False, "medium"),
 ]
+STUDY_POINT_COLUMNS = [
+    ("Test", False),
+    ("Study", False),
+    ("Time point", False),
+    ("Result", True),
+    ("Review signed", False, "low"),
+    ("Rules", False, "low"),
+    ("Flag", False),
+    ("Rules broken", False, "medium"),
+]
+
+
+def _study_cell(study):
+    return cell(study.identifier, study_url(study), sub=f"Lot {study.lot.number}")
+
+
+def study_point_rows(points, unit):
+    return [
+        [
+            _test_cell(point.test),
+            _study_cell(point.study),
+            cell(
+                point.pull.timepoint.label, reverse("stability:pull_detail", args=[point.pull.pk])
+            ),
+            cell(f"{point.text} {unit}", numeric=True),
+            stamp(point.reviewed_at),
+            cell(f"v{point.limits.version}", limits_url(point.limits)) if point.limits else "",
+            _point_flag(point),
+            cell(_broken_text(point), wrap=True),
+        ]
+        for point in points
+    ]
+
+
+def _rows(chart, points):
+    if chart.is_stability:
+        return STUDY_POINT_COLUMNS, study_point_rows(points, chart.unit)
+    return POINT_COLUMNS, point_rows(points, chart.unit)
 
 
 def _chart(pk):
@@ -291,7 +414,7 @@ def _chart_actions(user, chart, series):
     else:
         actions.append(
             action(
-                "Draft limits",
+                "Draft rules" if chart.is_stability else "Draft limits",
                 reverse("trending:limits_new", args=[chart.pk]),
                 not series.open_alerts,
             )
@@ -304,21 +427,52 @@ def _chart_actions(user, chart, series):
 
 
 def _chart_notice(series):
+    noun = "rules" if series.chart.is_stability else "limits"
     if series.open_alerts:
         return {
             "tone": "danger",
             "label": "Out-of-trend alerts",
-            "text": f"{_count(len(series.open_alerts), 'result')} broke a rule of the limits in "
+            "text": f"{_count(len(series.open_alerts), 'result')} broke a rule of the version in "
             "force and no evaluation covers them yet. Quality evaluates them.",
         }
     if series.current is None:
         return {
             "tone": "info",
-            "label": "No approved limits",
-            "text": "Results are plotted, but no alert is raised until a version of the limits "
+            "label": f"No approved {noun}",
+            "text": f"Results are plotted, but no alert is raised until a version of the {noun} "
             "is approved.",
         }
     return None
+
+
+def _stability_facts(chart, series):
+    current = series.current
+    studies = {point.study.pk for point in series.points}
+    facts = [
+        ("Product", chart.product),
+        (
+            "Protocol",
+            cell(chart.protocol_code, code=True, sub=f"Material {chart.material.code}"),
+        ),
+        ("Container and closure", chart.container_closure),
+        ("Storage condition", chart.condition),
+        ("Test", f"{chart.test_code} · {chart.name}"),
+        ("Unit", chart.unit),
+        (
+            "Rules in force",
+            cell(f"v{current.version}", limits_url(current)) if current else "None",
+        ),
+    ]
+    if current:
+        facts.append(("Rules", cell(rules_text(current), wrap=True)))
+    facts += [
+        (
+            "Results plotted",
+            f"{len(series.points)} from {len(studies)} stud{'y' if len(studies) == 1 else 'ies'}",
+        ),
+        ("Created by", person(chart.created_by)),
+    ]
+    return facts
 
 
 @login_required
@@ -327,53 +481,31 @@ def chart_detail(request, pk):
     chart = _chart(pk)
     series = series_of(chart)
     shown = series.points[-SHOWN:]
-    current = series.current
     note = ""
     if len(series.points) > len(shown):
         note = f"The latest {len(shown)} of {len(series.points)} results are drawn and listed."
-    drawing = plot.geometry(chart, shown, caption=note)
-    facts = [
-        ("Material", f"{chart.material.code} · {chart.material.name}"),
-        ("Stage", chart.get_stage_display()),
-        ("Test", f"{chart.test_code} · {chart.name}"),
-        ("Unit", chart.unit),
-        (
-            "Limits in force",
-            cell(f"v{current.version}", limits_url(current)) if current else "None",
-        ),
-    ]
-    if current:
-        facts += [
-            ("Center line", value_text(current.center, chart.unit)),
-            (
-                "Limits",
-                " to ".join(
-                    value_text(v, chart.unit)
-                    for v in (current.lower, current.upper)
-                    if v is not None
-                ),
-            ),
-            ("Rules", cell(rules_text(current), wrap=True)),
-        ]
-    facts += [
-        ("Results plotted", str(len(series.points))),
-        ("Created by", person(chart.created_by)),
-    ]
+    if chart.is_stability:
+        drawing = plot.study_geometry(chart, shown, caption=note)
+        facts = _stability_facts(chart, series)
+    else:
+        drawing = plot.geometry(chart, shown, caption=note)
+        facts = _release_facts(chart, series)
+    columns = STUDY_POINT_COLUMNS if chart.is_stability else POINT_COLUMNS
     versions = list(chart.versions.order_by("-version"))
     evaluations = list(chart.evaluations.annotate(covered=Count("alerts")).order_by("-pk"))
     sections = [
         section(
             "Open alerts",
-            POINT_COLUMNS,
-            point_rows(reversed(series.open_alerts), chart.unit),
+            columns,
+            _rows(chart, list(reversed(series.open_alerts)))[1],
             "No open alert.",
-            note="Results that conform to their specification and broke a rule of the limits in "
+            note="Results that conform to their specification and broke a rule of the version in "
             "force when their review was signed, not yet covered by an evaluation.",
         ),
         section(
             "Results",
-            POINT_COLUMNS,
-            point_rows(reversed(shown), chart.unit),
+            columns,
+            _rows(chart, list(reversed(shown)))[1],
             "No reviewed result of this test yet.",
             note="Newest first. "
             + (note or "")
@@ -382,49 +514,9 @@ def chart_detail(request, pk):
         ),
     ]
     if series.unplotted:
-        sections.append(
-            section(
-                "Not plotted",
-                [("Test", False), ("Lot", False), ("Review signed", False), ("Why", False)],
-                [
-                    [
-                        _test_cell(item.test),
-                        _lot_cell(item.test),
-                        stamp(item.reviewed_at),
-                        item.reason,
-                    ]
-                    for item in reversed(series.unplotted)
-                ],
-                "",
-                note="Reviewed results of this test without a value in the chart's unit.",
-            )
-        )
+        sections.append(_unplotted_section(chart, series))
     sections += [
-        section(
-            "Limits versions",
-            [
-                ("Version", False),
-                ("State", False),
-                ("Basis", False),
-                ("Center line", True),
-                ("Lower limit", True),
-                ("Upper limit", True),
-                ("Approved", False, "low"),
-            ],
-            [
-                [
-                    cell(f"v{v.version}", limits_url(v)),
-                    limits_state(v),
-                    v.get_basis_display(),
-                    cell(value_text(v.center, chart.unit), numeric=True),
-                    cell(value_text(v.lower, chart.unit), numeric=True),
-                    cell(value_text(v.upper, chart.unit), numeric=True),
-                    stamp(v.approved_at),
-                ]
-                for v in versions
-            ],
-            "No limits drafted yet.",
-        ),
+        _versions_section(chart, versions),
         section(
             "Evaluations",
             [("Evaluation", False), ("State", False), ("Alerts", True), ("Opened", False)],
@@ -454,10 +546,115 @@ def chart_detail(request, pk):
         template="trending/chart_detail.html",
         extra={
             "drawing": drawing,
-            "drawing_note": "Results appear here once a review of this test is signed for a lot "
-            "of this material and stage.",
+            "stability": chart.is_stability,
+            "drawing_note": (
+                "Results appear here once a review of this test is signed for a pull of these "
+                "studies at this condition."
+                if chart.is_stability
+                else "Results appear here once a review of this test is signed for a lot of this "
+                "material and stage."
+            ),
         },
     )
+
+
+def _unplotted_section(chart, series):
+    if chart.is_stability:
+        columns = [("Test", False), ("Study", False), ("Time point", False)]
+        rows = [
+            [_test_cell(item.test), _study_cell(item.pull.study), item.pull.timepoint.label]
+            for item in reversed(series.unplotted)
+        ]
+    else:
+        columns = [("Test", False), ("Lot", False)]
+        rows = [
+            [_test_cell(item.test), _lot_cell(item.test)] for item in reversed(series.unplotted)
+        ]
+    return section(
+        "Not plotted",
+        [*columns, ("Review signed", False), ("Why", False)],
+        [
+            [*row, stamp(item.reviewed_at), item.reason]
+            for row, item in zip(rows, reversed(series.unplotted), strict=True)
+        ],
+        "",
+        note="Reviewed results of this test without a value in the chart's unit.",
+    )
+
+
+def _versions_section(chart, versions):
+    if chart.is_stability:
+        return section(
+            "Rules versions",
+            [("Version", False), ("State", False), ("Rules", False), ("Approved", False, "low")],
+            [
+                [
+                    cell(f"v{v.version}", limits_url(v)),
+                    limits_state(v),
+                    cell(rules_text(v), wrap=True),
+                    stamp(v.approved_at),
+                ]
+                for v in versions
+            ],
+            "No rules drafted yet.",
+        )
+    return section(
+        "Limits versions",
+        [
+            ("Version", False),
+            ("State", False),
+            ("Basis", False),
+            ("Center line", True),
+            ("Lower limit", True),
+            ("Upper limit", True),
+            ("Approved", False, "low"),
+        ],
+        [
+            [
+                cell(f"v{v.version}", limits_url(v)),
+                limits_state(v),
+                v.get_basis_display(),
+                cell(value_text(v.center, chart.unit), numeric=True),
+                cell(value_text(v.lower, chart.unit), numeric=True),
+                cell(value_text(v.upper, chart.unit), numeric=True),
+                stamp(v.approved_at),
+            ]
+            for v in versions
+        ],
+        "No limits drafted yet.",
+    )
+
+
+def _release_facts(chart, series):
+    current = series.current
+    facts = [
+        ("Material", f"{chart.material.code} · {chart.material.name}"),
+        ("Stage", chart.get_stage_display()),
+        ("Test", f"{chart.test_code} · {chart.name}"),
+        ("Unit", chart.unit),
+        (
+            "Limits in force",
+            cell(f"v{current.version}", limits_url(current)) if current else "None",
+        ),
+    ]
+    if current:
+        facts += [
+            ("Center line", value_text(current.center, chart.unit)),
+            (
+                "Limits",
+                " to ".join(
+                    value_text(v, chart.unit)
+                    for v in (current.lower, current.upper)
+                    if v is not None
+                ),
+            ),
+            ("Rules", cell(rules_text(current), wrap=True)),
+        ]
+    facts += [
+        ("Results plotted", str(len(series.points))),
+        ("Created by", person(chart.created_by)),
+    ]
+    return facts
 
 
 # Limits ---------------------------------------------------------------------------------------
@@ -467,7 +664,36 @@ def _limits(pk):
     return get_object_or_404(Limits.objects.select_related("chart__material", "drafted_by"), pk=pk)
 
 
+def stability_rules_facts(limits):
+    chart = limits.chart
+    facts = [
+        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title)),
+        ("Rules", cell(rules_text(limits), wrap=True)),
+    ]
+    if {"prediction", "time_point"} & set(limits.rules):
+        facts.append(("Confidence", f"{limits.confidence} %"))
+    if "prediction" in limits.rules:
+        facts.append(("Earlier time points needed", str(limits.min_times)))
+    if "time_point" in limits.rules:
+        facts.append(("Other studies needed", str(limits.min_studies)))
+    if limits.change_amount is not None:
+        facts.append(
+            (
+                "Change from the initial result",
+                f"{plain(limits.change_amount)} % of the initial result"
+                if limits.change_percent
+                else value_text(limits.change_amount, chart.unit),
+            )
+        )
+    if limits.shelf_life_months is not None:
+        facts.append(("Shelf life", f"{limits.shelf_life_months} months"))
+    facts.append(("Basis of the rules", cell(limits.rationale, wrap=True)))
+    return facts
+
+
 def limits_facts(limits):
+    if limits.basis == Limits.Basis.STABILITY:
+        return stability_rules_facts(limits)
     chart = limits.chart
     unit = chart.unit
     facts = [
@@ -520,13 +746,18 @@ def limits_detail(request, pk):
     limits = _limits(pk)
     chart = limits.chart
     actions = []
+    noun = limits.noun
     if limits.state == Limits.State.DRAFT and can(request.user, QUALITY):
         actions.append(action("Change draft", reverse("trending:limits_edit", args=[limits.pk])))
         if denial := services.approval_denial(request.user, limits):
             actions.insert(0, refused(denial))
         else:
             actions.append(
-                action("Approve limits", reverse("trending:limits_approve", args=[limits.pk]), True)
+                action(
+                    f"Approve {noun.lower()}",
+                    reverse("trending:limits_approve", args=[limits.pk]),
+                    True,
+                )
             )
     facts = limits_facts(limits) + [
         ("Drafted by", person(limits.drafted_by)),
@@ -562,8 +793,8 @@ def limits_detail(request, pk):
     return record_page(
         request,
         identifier=limits.identifier,
-        title=f"Limits v{limits.version} · {chart.title}",
-        crumbs=_crumbs((chart.identifier, chart_url(chart)), (f"Limits v{limits.version}", None)),
+        title=f"{noun} v{limits.version} · {chart.title}",
+        crumbs=_crumbs((chart.identifier, chart_url(chart)), (f"{noun} v{limits.version}", None)),
         state=limits_state(limits),
         facts=facts,
         meta=[("Revision", limits.revision)],
@@ -574,7 +805,29 @@ def limits_detail(request, pk):
     )
 
 
+STABILITY_RULES_INTRO = (
+    "Each result is judged with the results reviewed before it. The prediction intervals are "
+    "two-sided, for one new result: from the least-squares line of the study's results at "
+    "earlier time points, or from the other studies at the same time point, each counted once "
+    "by the mean of its results there. Their bounds, a change and a projection are rounded to "
+    "two decimals beyond the test's reporting precision before the result is compared. Another "
+    "quality person approves the draft with a signature, and results reviewed from then on are "
+    "judged by it."
+)
+
+
 def _limits_page(request, form, chart, *, title, crumbs, cancel_url, submit_label):
+    if chart.is_stability:
+        intro = STABILITY_RULES_INTRO
+        facts = [("Chart", chart.title), ("Unit", chart.unit)]
+    else:
+        intro = (
+            "Computed limits are worked out when you save, from the results reviewed in the "
+            "baseline period, leaving out results that failed their specification; at least 8 are "
+            f"needed and {ADVISED_BASELINE} or more are advised. Another quality person approves "
+            "the draft with a signature, and results reviewed from then on are judged by it."
+        )
+        facts = [("Chart", chart.title), ("Unit", chart.unit)]
     return form_page(
         request,
         form,
@@ -582,12 +835,19 @@ def _limits_page(request, form, chart, *, title, crumbs, cancel_url, submit_labe
         crumbs=crumbs,
         cancel_url=cancel_url,
         submit_label=submit_label,
-        intro="Computed limits are worked out when you save, from the results reviewed in the "
-        "baseline period, leaving out results that failed their specification; at least 8 are "
-        f"needed and {ADVISED_BASELINE} or more are advised. Another quality person approves the "
-        "draft with a signature, and results reviewed from then on are judged by it.",
-        facts=[("Chart", chart.title), ("Unit", chart.unit)],
+        intro=intro,
+        facts=facts,
     )
+
+
+def _version_form(chart, data=None, initial=None):
+    if chart.is_stability:
+        return StabilityRulesForm(data, initial=initial)
+    return LimitsForm(data, initial=initial)
+
+
+def _version_fields(chart):
+    return services.STABILITY_FIELDS if chart.is_stability else services.LIMIT_FIELDS
 
 
 @login_required
@@ -596,11 +856,12 @@ def limits_new(request, pk):
     require_role(request.user, QUALITY)
     chart = _chart(pk)
     detail = chart_url(chart)
+    noun = "rules" if chart.is_stability else "limits"
     draft = chart.versions.filter(state=Limits.State.DRAFT).first()
     if draft:
-        messages.error(request, f"{chart.identifier} has a draft of its limits: change that draft.")
+        messages.error(request, f"{chart.identifier} has a draft version: change that draft.")
         return redirect(limits_url(draft))
-    form = LimitsForm(request.POST or None)
+    form = _version_form(chart, request.POST or None)
     if request.method == "POST" and form.is_valid():
         limits = run(
             form,
@@ -609,14 +870,14 @@ def limits_new(request, pk):
             ),
         )
         if limits:
-            messages.success(request, f"Limits v{limits.version} drafted.")
+            messages.success(request, f"{limits.noun} v{limits.version} drafted.")
             return redirect(limits_url(limits))
     return _limits_page(
         request,
         form,
         chart,
-        title=f"Draft limits · {chart.identifier}",
-        crumbs=_crumbs((chart.identifier, detail), ("Draft limits", None)),
+        title=f"Draft {noun} · {chart.identifier}",
+        crumbs=_crumbs((chart.identifier, detail), (f"Draft {noun}", None)),
         cancel_url=detail,
         submit_label="Save draft",
     )
@@ -631,9 +892,9 @@ def limits_edit(request, pk):
     if limits.state != Limits.State.DRAFT:
         messages.error(request, f"{limits.identifier} is approved: draft a new version instead.")
         return redirect(detail)
-    initial = {name: getattr(limits, name) for name in services.LIMIT_FIELDS}
+    initial = {name: getattr(limits, name) for name in _version_fields(limits.chart)}
     initial["expected_revision"] = limits.revision
-    form = LimitsForm(request.POST or None, initial=initial)
+    form = _version_form(limits.chart, request.POST or None, initial=initial)
     form.fields["expected_revision"].required = True
     if request.method == "POST" and form.is_valid():
         done = run(
@@ -656,7 +917,7 @@ def limits_edit(request, pk):
         title=f"Change draft · {limits.identifier}",
         crumbs=_crumbs(
             (limits.chart.identifier, chart_url(limits.chart)),
-            (f"Limits v{limits.version}", detail),
+            (f"{limits.noun} v{limits.version}", detail),
             ("Change draft", None),
         ),
         cancel_url=detail,
@@ -671,15 +932,17 @@ def limits_approve(request, pk):
     limits = _limits(pk)
     detail = limits_url(limits)
     form = SigningForm(request.POST or None, initial={"expected_revision": limits.revision})
+    noun = limits.noun.lower()
+    what = "these rules and settings" if noun == "rules" else "these limits and rules"
     return sign_page(
         request,
         form,
-        title=f"Approve limits · {limits.identifier}",
+        title=f"Approve {noun} · {limits.identifier}",
         identifier=limits.identifier,
         meaning="approved",
-        meaning_text="You approve these limits and rules for this chart. From the moment you sign, "
-        "every result whose review is signed is judged by them, and the version in force before "
-        "stops applying.",
+        meaning_text=f"You approve {what} for this chart. From the moment you sign, every result "
+        "whose review is signed is judged by them, and the version in force before stops "
+        "applying.",
         button="Sign and approve",
         facts=limits_facts(limits),
         revision=limits.revision,
@@ -696,8 +959,8 @@ def limits_approve(request, pk):
         denial=services.approval_denial(request.user, limits),
         crumbs=_crumbs(
             (limits.chart.identifier, chart_url(limits.chart)),
-            (f"Limits v{limits.version}", detail),
-            ("Approve limits", None),
+            (f"{limits.noun} v{limits.version}", detail),
+            (f"Approve {noun}", None),
         ),
     )
 
@@ -706,8 +969,12 @@ def limits_approve(request, pk):
 
 
 def _alert_label(point, unit):
+    if getattr(point, "pull", None) is not None:
+        where = f"{point.study.identifier} at {point.pull.timepoint.label}"
+    else:
+        where = f"lot {point.test.lot.number}"
     return (
-        f"{point.test.label} · lot {point.test.lot.number} · {point.text} {unit} · "
+        f"{point.test.label} · {where} · {point.text} {unit} · "
         f"{stamp(point.reviewed_at)} · {_broken_text(point)}"
     )
 
@@ -731,6 +998,7 @@ def evaluation_list(request):
         queryset = queryset.filter(
             Q(chart__test_code__icontains=q)
             | Q(chart__material__code__icontains=q)
+            | Q(chart__protocol_code__icontains=q)
             | Q(quality_reference__icontains=q)
         )
     if data.get("status"):
@@ -844,7 +1112,60 @@ def findings_facts(evaluation):
     ]
 
 
+def _study_alert_rows(evaluation):
+    from stability.models import Study
+
+    from .rules import describe_finding
+
+    unit = evaluation.chart.unit
+    alerts = list(evaluation.alerts.select_related("test", "limits").order_by("reviewed_at"))
+    studies = {
+        study.identifier: study
+        for study in Study.objects.filter(
+            identifier__in=[alert.details["study"] for alert in alerts]
+        ).select_related("lot")
+    }
+    rows = []
+    for alert in alerts:
+        details = alert.details
+        study = studies.get(details["study"])
+        findings = details.get("findings", {})
+        rows.append(
+            [
+                _test_cell(alert.test),
+                _study_cell(study) if study else details["study"],
+                cell(
+                    details["timepoint"],
+                    reverse("stability:pull_detail", args=[details["pull"]]),
+                ),
+                cell(value_text(alert.value, unit), numeric=True),
+                stamp(alert.reviewed_at),
+                cell(f"v{alert.limits.version}", limits_url(alert.limits)),
+                cell(
+                    "; ".join(
+                        describe_finding(rule, findings.get(rule, {}), unit) for rule in alert.rules
+                    ),
+                    wrap=True,
+                ),
+            ]
+        )
+    return rows
+
+
+STUDY_ALERT_COLUMNS = [
+    ("Test", False),
+    ("Study", False),
+    ("Time point", False),
+    ("Result", True),
+    ("Review signed", False, "low"),
+    ("Rules", False, "low"),
+    ("Rules broken", False),
+]
+
+
 def alert_rows(evaluation):
+    if evaluation.chart.is_stability:
+        return _study_alert_rows(evaluation)
     unit = evaluation.chart.unit
     rows = []
     for alert in evaluation.alerts.select_related("test__lot", "limits").order_by("reviewed_at"):
@@ -945,7 +1266,14 @@ def evaluation_detail(request, pk):
         meta=[("Revision", evaluation.revision)],
         actions=_evaluation_actions(request.user, evaluation),
         notice=_evaluation_notice(evaluation),
-        sections=[section("Alerts covered", ALERT_COLUMNS, alert_rows(evaluation), "No alert.")],
+        sections=[
+            section(
+                "Alerts covered",
+                STUDY_ALERT_COLUMNS if chart.is_stability else ALERT_COLUMNS,
+                alert_rows(evaluation),
+                "No alert.",
+            )
+        ],
         related=[evaluation],
     )
 

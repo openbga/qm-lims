@@ -7,6 +7,7 @@ app_name = "trending"
 urlpatterns = [
     path("", views.chart_list, name="chart_list"),
     path("new/", views.chart_new, name="chart_new"),
+    path("studies/<int:pk>/new/", views.stability_chart_new, name="stability_chart_new"),
     path("<int:pk>/", views.chart_detail, name="chart_detail"),
     path("<int:pk>/limits/new/", views.limits_new, name="limits_new"),
     path("limits/<int:pk>/", views.limits_detail, name="limits_detail"),

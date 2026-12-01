@@ -4,7 +4,7 @@ urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
 models: trending.Limits, trending.EvaluationAlert, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
-reviewed: 2026-11-19
+reviewed: 2026-11-30
 summary: What falls due in the coming days: calibrations, stability pulls, reagent and standard lots, qualifications, proficiency testing results and out-of-trend alerts not yet evaluated. Each row opens the record.
 ---
 
@@ -22,14 +22,14 @@ summary: What falls due in the coming days: calibrations, stability pulls, reage
 ## Good to know
 
 - Nothing is sent: open this page or the dashboard to see reminders.
-- Overdue calibrations, pulls and proficiency testing rounds stay listed until resolved, as does an out-of-trend alert until an evaluation covers it. Expired lots get a notice.
+- Overdue calibrations, pulls and proficiency testing rounds stay listed until resolved, as does an out-of-trend alert (lot or stability result) until an evaluation covers it. Expired lots get a notice.
 - A pull counts once its window opens within the days shown, even if its due date is later.
 - Only equipment in service with an accepted passing calibration has a calibration reminder.
 - A qualification is listed only until an approved renewal for the same person or instrument, activity and work takes over, so renewing it removes the reminder.
 
 ## Purpose
 
-A dated list of laboratory work that falls due: calibrations of equipment in service, scheduled pulls of active stability studies and released reagent and standard lots reaching their last day of use, approved qualifications reaching their last valid day, proficiency testing results due to a provider, and out-of-trend alerts that no evaluation covers yet, so they can be planned before they block work.
+A dated list of laboratory work that falls due: calibrations of equipment in service, scheduled pulls of active stability studies and released reagent and standard lots reaching their last day of use, approved qualifications reaching their last valid day, proficiency testing results due to a provider, and out-of-trend alerts, of release or stability results, that no evaluation covers yet, so they can be planned before they block work.
 
 ## Who can use it
 
@@ -66,7 +66,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 - Reagents and standards: released lots whose last day of use is from today to the last day shown. Lots already past it are counted in the notice only.
 - Qualifications: approved qualifications of people and of instruments that are in effect today and whose last valid day is from today to the last day shown. The row reads "QUAL-n · activity" with the person (or the asset ID), "performing the work", "reviewing results" or "intended use", and the last valid day. Revoked, expired and not-yet-started qualifications are not listed, nor those of an inactive account or of equipment out of service. One is also left out when an approved qualification of the same person or instrument, for the same activity (any case) and the same work, starts by the day after its last valid day and runs past it. The status is amber within 7 days.
 - Proficiency testing: open participations whose day results were reported is not recorded yet and whose results due day is on or before the last day shown, with no earlier limit, so overdue ones stay. The row reads "PT-n · method code" with "<provider>, <round>: results due <date>"; the date column is the results due day. Status: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral). Participations with a report, under review, in follow-up, closed or cancelled are not listed.
-- Out-of-trend alerts: results that conform to their specification, broke a rule of the trend chart limits in force when their review was signed, and are covered by no evaluation. They are listed whatever the window, with no earlier limit. The row reads "TC-n · T-n" with "<test name> of <material code>, lot <lot number>: <value> <unit>. <rules broken>"; the date column is the day the review was signed. Status: "Not evaluated" (red). The row opens the chart. An alert leaves the list once an evaluation covers it, even while that evaluation is open.
+- Out-of-trend alerts: results that conform to their specification, broke a rule of the trend chart's limits or rules in force when their review was signed, and are covered by no evaluation. They are listed whatever the window, with no earlier limit. The row reads "TC-n · T-n" with "<test name> of <material code>, lot <lot number>: <value> <unit>. <rules broken>"; for a stability result it reads "<test name> at <storage condition> of <protocol code>, study <study> at <time point>: <value> <unit>. <rules broken>", the rules with their figures. The date column is the day the review was signed. Status: "Not evaluated" (red). The row opens the chart. An alert leaves the list once an evaluation covers it, even while that evaluation is open.
 - Dates are calendar days in the deployment time zone. Twenty-five rows per page by default.
 - Not enforced by this page: no message, e-mail or task is created, and nothing here stops work; the result pages check equipment, calibration and lots when they are used.
 

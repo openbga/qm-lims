@@ -95,6 +95,22 @@ def specification(people, material, method, *, code, stage, unit="%", window):
     return approve(revision, approver)
 
 
+@pytest.fixture(name="people")
+def role_users(django_user_model):
+    """One synthetic user per role of ``laboratory.tests``, as the stability builders of the
+    charts of stability results (``trending.tests.studies``) expect them."""
+    from laboratory.tests import helpers
+
+    users = {}
+    for name, roles in helpers.ROLES.items():
+        user = django_user_model.objects.create_user(name, password=helpers.PASSWORD)
+        user.groups.add(*[Group.objects.get_or_create(name=r)[0] for r in roles])
+        if name not in ("auditor", "admin"):
+            set_pin(actor=user, pin=helpers.PIN, password=helpers.PASSWORD)
+        users[name] = user
+    return users
+
+
 @pytest.fixture
 def trend(django_user_model):
     return make_trend(django_user_model)

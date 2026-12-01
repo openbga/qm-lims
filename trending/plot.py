@@ -235,3 +235,168 @@ def geometry(chart, points, *, caption=""):
         "named_specs": named,
         "kinds": sorted({marker["kind"] for marker in markers} | {line["kind"] for line in lines}),
     }
+
+
+# Charts of stability results ------------------------------------------------------------------
+
+STUDY_KEY = 5  # the studies named in the key: one per marker shape, which then repeat
+
+
+def _study_marker(point):
+    if not point.conforms:
+        return "oos"
+    if point.open_alert:
+        return "alert"
+    if point.raised:
+        return "evaluated"
+    return "result"
+
+
+def _study_title(point, unit):
+    from stability.regression import round_half_up
+
+    from .series import broken_text
+
+    months = plain(round_half_up(point.months, 1))
+    parts = [
+        f"{point.study.identifier}, lot {point.study.lot.number}",
+        f"{point.text} {unit} at {point.pull.timepoint.label} ({months} months)",
+        f"reviewed {timezone.localtime(point.reviewed_at).strftime('%Y-%m-%d')}",
+    ]
+    if not point.conforms:
+        parts.append("outside the acceptance criterion")
+    if point.raised:
+        state = "evaluated" if point.covered else "not evaluated"
+        parts.append(f"alert ({state}): {broken_text(point)}")
+    return " · ".join(parts)
+
+
+def study_geometry(chart, points, *, caption=""):
+    """The drawing of a chart of stability results: ``points`` (``studies.StudyPoint``, in
+    review order) over months on stability, or None."""
+    if not points:
+        return None
+    from stability.plot import SHAPES, legend_path, shape_path
+
+    unit = chart.unit
+    end = max(point.months for point in points)
+    end = max(end * Decimal("1.05"), Decimal("0.5"))
+    x_step = nice_step(end, 6)
+    x_end = (end / x_step).to_integral_value(ROUND_CEILING) * x_step
+    values = [point.value for point in points]
+    low, high = min(values), max(values)
+    reach = (high - low) * SPEC_REACH if high > low else abs(high) or Decimal(1)
+    latest = points[-1]
+    criterion, named = [], []
+    for name, limit in zip(("Lower limit", "Upper limit"), latest.spec_limits, strict=True):
+        if limit is None:
+            continue
+        if low - reach <= limit <= high + reach:
+            criterion.append((name, limit))
+            values.append(limit)
+        else:
+            named.append(f"{name.lower()} {plain(limit)}")
+    bottom_value, top_value = _range(values)
+    step = nice_step(top_value - bottom_value)
+    bottom_value = (bottom_value / step).to_integral_value(ROUND_FLOOR) * step
+    top_value = (top_value / step).to_integral_value(ROUND_CEILING) * step
+    span = top_value - bottom_value
+
+    def y(value):
+        return BOTTOM - (value - bottom_value) / span * (BOTTOM - TOP)
+
+    def x(months):
+        return LEFT + months / x_end * (RIGHT - LEFT)
+
+    studies = []
+    for point in points:
+        if point.study not in studies:
+            studies.append(point.study)
+    shape_of = {study.pk: SHAPES[number % len(SHAPES)] for number, study in enumerate(studies)}
+    paths = []
+    for study in studies:
+        mine = sorted(
+            (p for p in points if p.study.pk == study.pk), key=lambda p: (p.days, p.reviewed_at)
+        )
+        if len(mine) > 1:
+            paths.append(
+                {
+                    "kind": "study",
+                    "d": " ".join(
+                        f"{'M' if k == 0 else 'L'}{_c(x(p.months))},{_c(y(p.value))}"
+                        for k, p in enumerate(mine)
+                    ),
+                }
+            )
+    markers = [
+        {
+            "d": shape_path(shape_of[point.study.pk], x(point.months), y(point.value)),
+            "state": _study_marker(point),
+            "title": _study_title(point, unit),
+        }
+        for point in points
+    ]
+    lines, labels = [], []
+    for name, limit in criterion:
+        lines.append(
+            {
+                "kind": "criterion",
+                "x1": _c(LEFT),
+                "y1": _c(y(limit)),
+                "x2": _c(RIGHT),
+                "y2": _c(y(limit)),
+                "title": f"{name} {plain(limit)} {unit}",
+            }
+        )
+        labels.append({"kind": "criterion", "y": y(limit), "text": f"{name} {plain(limit)}"})
+    y_ticks = []
+    value = bottom_value
+    while value <= top_value:
+        y_ticks.append({"y": _c(y(value)), "label": plain(value), "label_y": _c(y(value) + 4)})
+        value += step
+    x_ticks = []
+    months = Decimal(0)
+    while months <= x_end:
+        x_ticks.append({"x": _c(x(months)), "label": plain(months)})
+        months += x_step
+    key = [
+        {
+            "label": f"{study.identifier} · lot {study.lot.number}",
+            "d": legend_path(shape_of[study.pk]),
+        }
+        for study in studies[:STUDY_KEY]
+    ]
+    states = {marker["state"] for marker in markers}
+    if named:
+        caption = " ".join(
+            part
+            for part in (
+                caption,
+                f"The acceptance criterion's {' and '.join(named)} {unit} lie outside the drawing.",
+            )
+            if part
+        )
+    return {
+        "view_box": f"0 0 {WIDTH} {HEIGHT}",
+        "left": _c(LEFT),
+        "right": _c(RIGHT),
+        "top": _c(TOP),
+        "bottom": _c(BOTTOM),
+        "label_x": _c(RIGHT + 8),
+        "tick_x": _c(LEFT - 8),
+        "axis_label_y": _c(BOTTOM + 22),
+        "markers": markers,
+        "lines": lines,
+        "paths": paths,
+        "labels": _spread(labels),
+        "y_ticks": y_ticks,
+        "x_ticks": x_ticks,
+        "key": key,
+        "more_studies": max(len(studies) - STUDY_KEY, 0),
+        "states": sorted(states),
+        "has_criterion": bool(criterion),
+        "unit": unit,
+        "title": f"{chart.name} ({unit}) at {chart.condition} over months on stability, "
+        f"{len(points)} results of {len(studies)} stud{'y' if len(studies) == 1 else 'ies'}",
+        "caption": caption,
+    }

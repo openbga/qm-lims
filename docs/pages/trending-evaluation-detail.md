@@ -4,8 +4,8 @@ urls: trending:evaluation_detail
 views: trending.views.evaluation_detail
 templates: ops/record.html
 models: trending.Evaluation, trending.EvaluationAlert, trending.Chart, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
-summary: One out-of-trend evaluation: the alerts it covers, the findings, the impact assessment, the conclusion and outcome, signature and history. Quality records findings, adds alerts and concludes it.
+reviewed: 2026-11-30
+summary: One out-of-trend evaluation of a release or stability chart: the alerts it covers, the findings, the impact assessment, the conclusion and outcome, signature and history. Quality records findings, adds alerts and concludes it.
 ---
 
 ## Common tasks
@@ -33,7 +33,7 @@ summary: One out-of-trend evaluation: the alerts it covers, the findings, the im
 
 - Whoever recorded findings, or data of a result the evaluation covers, cannot conclude it. The page shows the reason in place of the conclude button.
 - A named impact assessment must be concluded before the evaluation is.
-- Concluding freezes the alerts, the findings and the conclusion. A concluded evaluation never changes.
+- Concluding freezes the alerts, the findings and the conclusion. For stability results the alerts keep their study, time point and the figures each rule found. A concluded evaluation never changes.
 - A confirmed outcome needs actions recorded. Not confirmed does not.
 
 ## Purpose
@@ -47,10 +47,10 @@ Shows one evaluation with everything recorded about it and leads to every action
 
 ## Layout
 
-- **Header**: "Out-of-trend evaluation · test name · MAT-CODE", the state (Open, Out of trend confirmed, Not confirmed), OOT-n, "Revision N" and the action buttons; **Assess impact** under the More menu.
+- **Header**: "Out-of-trend evaluation · test name · MAT-CODE" ("· protocol · storage condition" in place of the material for stability results), the state (Open, Out of trend confirmed, Not confirmed), OOT-n, "Revision N" and the action buttons; **Assess impact** under the More menu.
 - **Notice**, while open: "Evaluation open" (amber), listing what is missing before it can be concluded, or "The findings are recorded. A quality person who recorded none of them, and none of the results' data, concludes the evaluation."
 - **Details**: once concluded Outcome and Conclusion; then Chart, Laboratory check, Cause, Lots and results affected, Actions, Quality-system reference, Impact assessment (link with its state), Opened by, Opened, and Concluded when set.
-- **Alerts covered**: Test, Lot, Result, Review signed, Limits, Rules broken. Empty: "No alert."
+- **Alerts covered**: Test, Lot, Result, Review signed, Limits, Rules broken. Empty: "No alert." For stability results: Test, Study (link with the lot beneath), Time point (link to the pull), Result, Review signed, Rules (the version that judged it) and Rules broken, each rule in words with the figures it found when the alert was added.
 - **Signatures** and **History**: the conclusion signature and the audit events of the evaluation.
 
 ## Actions
@@ -62,7 +62,7 @@ Shows one evaluation with everything recorded about it and leads to every action
 | **Assess impact** (More menu) | Open | Quality | Opens the New impact assessment page (not linked to this evaluation automatically) |
 | **Conclude evaluation** | Open, you recorded no findings or data of the covered results, nothing missing | Quality | Opens the signed conclusion page; it is the primary button |
 | The reason "You recorded findings of this evaluation, or data of a result it covers; another quality person concludes it." | Open, quality, you are an author | Quality | Shown in place of the conclude button |
-| Chart, Test, Lot, Limits, Impact assessment links | Always | Any viewer | Open the chart, the test, the lot, the limits version or the assessment |
+| Chart, Test, Lot, Study, Time point, Limits, Impact assessment links | Always | Any viewer | Open the chart, the test, the lot, the study, the pull, the limits or rules version or the assessment |
 
 ## Fields
 
@@ -78,7 +78,7 @@ Shows one evaluation with everything recorded about it and leads to every action
 | Impact assessment | `impact_assessment` | Link, label and state | — | The assessment named, if any |
 | Opened by, Opened, Concluded | `opened_by`, `opened_at`, `concluded_at` | Person, date and time | — | Who opened it and when; when it was concluded |
 | Revision | `revision` | Integer | — | Rises with each findings change, added alerts and the conclusion |
-| Alerts covered | `EvaluationAlert` | One row per alert | — | The result, the limits version that judged it and the rules it broke, as they stood when it was added |
+| Alerts covered | `EvaluationAlert` | One row per alert | — | The result, the version that judged it and the rules it broke, as they stood when it was added; for stability results also its study, time point and findings |
 
 ## Rules and hidden logic
 

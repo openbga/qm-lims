@@ -86,7 +86,7 @@ def test_a_chart_is_drawn_its_limits_approved_and_an_alert_evaluated(
             page.get_by_role("button", name="Save draft", exact=True).click()
             expect(page.get_by_text("Limits v1 drafted.")).to_be_visible()
             # Whoever drafted the limits is told why they cannot approve them.
-            expect(page.get_by_text("You drafted or changed these limits")).to_be_visible()
+            expect(page.get_by_text("You drafted or changed this version")).to_be_visible()
             limits_url = page.url
             sign_out()
 

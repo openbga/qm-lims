@@ -24,6 +24,7 @@ SVG_TEMPLATES = {
     "templates/includes/icon.html",
     "templates/includes/trend_chart.html",
     "templates/includes/shelf_life_chart.html",
+    "templates/includes/study_trend_chart.html",
 }
 
 # SVG data URIs app.css may keep, by the path that identifies each, with the reason.

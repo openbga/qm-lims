@@ -1,4 +1,5 @@
-"""The results a trend chart plots and the alerts they raise, read from the record. Nothing here
+"""The results a trend chart of release results plots and the alerts they raise, read from the
+record (a chart of stability results reads its own in ``trending.studies``). Nothing here
 writes: a result is plotted, judged and flagged from what testing, sampling and the chart's
 approved limits already hold, so the alerts can never disagree with the record.
 
@@ -182,12 +183,17 @@ def in_force(versions, moment):
 
 def series_of(chart, tests=None, versions=None, covered=None):
     """The chart's points, judged and flagged. ``all_series`` passes the reviewed tests, the
-    approved versions and the covered alerts it read for several charts at once.
+    approved versions and the covered alerts it read for several charts at once. A chart of
+    stability results is read by ``trending.studies``.
 
     A result an evaluation covers keeps the version and the rules recorded with its alert: what
     was evaluated stays shown as evaluated even if an earlier result was invalidated since and
     the result, judged again, would break no rule. Every other result is judged as the record
     now stands, so such a change can also raise an alert on a later result."""
+    if chart.is_stability:
+        from . import studies
+
+        return studies.series_of(chart, versions=versions, covered=covered)
     if tests is None:
         tests = reviewed_tests([chart])
     if versions is None:
@@ -230,13 +236,12 @@ def series_of(chart, tests=None, versions=None, covered=None):
 
 
 def all_series(charts=None):
-    """Every chart's series (or those of ``charts``), reading the reviewed tests, the approved
-    versions and the covered alerts once for all of them."""
+    """Every chart's series (or those of ``charts``), in their order, reading the reviewed tests,
+    the approved versions and the covered alerts once for all of them."""
     charts = list(charts if charts is not None else Chart.objects.select_related("material"))
     if not charts:
         return []
     ids = [chart.pk for chart in charts]
-    tests = list(reviewed_tests(charts))
     versions = {pk: [] for pk in ids}
     for version in Limits.objects.filter(chart_id__in=ids, state=Limits.State.APPROVED).order_by(
         "approved_at"
@@ -247,7 +252,20 @@ def all_series(charts=None):
         "evaluation", "limits"
     ):
         covered[alert.evaluation.chart_id][alert.test_id] = alert
-    return [series_of(c, tests, versions[c.pk], covered[c.pk]) for c in charts]
+    from . import studies
+
+    release = [chart for chart in charts if not chart.is_stability]
+    found = {
+        series.chart.pk: series
+        for series in studies.all_series(
+            [chart for chart in charts if chart.is_stability], versions, covered
+        )
+    }
+    if release:
+        tests = list(reviewed_tests(release))
+        for chart in release:
+            found[chart.pk] = series_of(chart, tests, versions[chart.pk], covered[chart.pk])
+    return [found[chart.pk] for chart in charts]
 
 
 def lot_alerts(lot):
@@ -263,7 +281,10 @@ def lot_alerts(lot):
     if assignment is None:
         return []
     charts = Chart.objects.filter(
-        material_id=assignment.material_id, stage=assignment.stage, test_code__in=codes
+        kind=Chart.Kind.RELEASE,
+        material_id=assignment.material_id,
+        stage=assignment.stage,
+        test_code__in=codes,
     ).select_related("material")
     found = []
     for series in all_series(charts):
@@ -274,3 +295,21 @@ def lot_alerts(lot):
             if evaluation is None or evaluation.state == evaluation.State.OPEN:
                 found.append((point, series.chart, evaluation))
     return found
+
+
+def broken_text(point):
+    """The rules the point's result broke, in words with their figures, or ""."""
+    if not point.raised:
+        return ""
+    from .rules import describe, describe_finding
+
+    limits, unit = point.limits, point.test.requirement.get("unit", "")
+    findings = getattr(point, "findings", None)
+    if findings:
+        return "; ".join(
+            describe_finding(rule, findings.get(rule, {}), unit) for rule in point.rules
+        )
+    return "; ".join(
+        describe(rule, run_length=limits.run_length, trend_length=limits.trend_length)
+        for rule in point.rules
+    )
