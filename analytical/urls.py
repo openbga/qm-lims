@@ -26,6 +26,11 @@ urlpatterns = [
     path("investigations/<int:pk>/escalate/", views.escalate, name="escalate"),
     path("investigations/<int:pk>/authorize/", views.authorize, name="authorize"),
     path("investigations/<int:pk>/conclude/", views.conclude, name="conclude"),
+    path(
+        "investigations/<int:pk>/nonconformance/",
+        views.investigation_nonconformance,
+        name="investigation_nonconformance",
+    ),
     path("tests/<int:pk>/raw-files/new/", rawdata.raw_file_new, name="raw_file_new"),
     path("raw-files/<int:pk>/download/", rawdata.raw_file_download, name="raw_file_download"),
     path("tests/<int:pk>/import/", imports.import_new, name="import_new"),

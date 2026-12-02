@@ -1,0 +1,74 @@
+"""The nonconformance an investigation's signed conclusion keeps.
+
+``nonconformance`` holds what the conclusion froze (the reference recorded, or the reason none
+is needed) and is empty while the investigation is open (check constraint). The guard of 0002 is
+kept as it was, with the column added to what a conclusion changes and one rule more: a
+confirmed result is concluded only with a nonconformance or the reason none is needed. The
+column has a database default, so an instance still running the previous code inserts an
+investigation as before.
+"""
+
+from django.db import migrations, models
+
+PREVIOUS = """
+CREATE OR REPLACE FUNCTION analytical_guard_investigation() RETURNS trigger AS $$
+DECLARE
+  mutable text[] := ARRAY['phase', 'outcome', 'assignable_cause', 'conclusion', 'closed_at',
+                          'revision'];
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Investigations cannot be deleted';
+  END IF;
+  IF OLD.phase = 'closed' OR
+     (to_jsonb(OLD) - mutable) IS DISTINCT FROM (to_jsonb(NEW) - mutable) THEN
+    RAISE EXCEPTION 'Closed investigations and investigation identity are immutable';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+"""
+FORWARD = """
+CREATE OR REPLACE FUNCTION analytical_guard_investigation() RETURNS trigger AS $$
+DECLARE
+  mutable text[] := ARRAY['phase', 'outcome', 'assignable_cause', 'conclusion', 'closed_at',
+                          'revision', 'nonconformance'];
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Investigations cannot be deleted';
+  END IF;
+  IF OLD.phase = 'closed' OR
+     (to_jsonb(OLD) - mutable) IS DISTINCT FROM (to_jsonb(NEW) - mutable) THEN
+    RAISE EXCEPTION 'Closed investigations and investigation identity are immutable';
+  END IF;
+  IF NEW.nonconformance <> '{}'::jsonb AND (NEW.nonconformance ->> 'kind') IS NULL THEN
+    RAISE EXCEPTION 'A kept nonconformance states its kind';
+  END IF;
+  IF NEW.phase = 'closed' AND NEW.outcome = 'confirmed' AND NEW.nonconformance = '{}'::jsonb THEN
+    RAISE EXCEPTION 'A confirmed result is concluded with a nonconformance or the reason none is needed';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+"""
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("analytical", "0014_plate_sets"),
+    ]
+
+    operations = [
+        migrations.AddField(
+            model_name="investigation",
+            name="nonconformance",
+            field=models.JSONField(blank=True, db_default={}, default=dict),
+        ),
+        migrations.AddConstraint(
+            model_name="investigation",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("phase", "closed"), ("nonconformance", {}), _connector="OR"),
+                name="analytical_investigation_nonconformance_kept",
+            ),
+        ),
+        migrations.RunSQL(FORWARD, PREVIOUS),
+    ]

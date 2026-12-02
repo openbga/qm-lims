@@ -24,10 +24,21 @@ from laboratory.ui import (
     status,
 )
 from laboratory.ui import when as stamp
+from nonconformances import services as nonconformances
+from nonconformances.forms import ReferenceForm
+from nonconformances.forms import last_system as nonconformance_last_system
 from quality.views import action_page
 
 from . import scope, services
-from .forms import AddRecordForm, AssessmentSigningForm, DecisionForm, FindForm, HoldForm, StartForm
+from .forms import (
+    AddRecordForm,
+    AssessmentSigningForm,
+    ConclusionForm,
+    DecisionForm,
+    FindForm,
+    HoldForm,
+    StartForm,
+)
 from .models import Assessment, Item
 
 STATE = Assessment.State
@@ -335,6 +346,7 @@ def assessment_detail(request, pk):
     items, undecided, found, _ = services.review(assessment)
     is_open = assessment.state == STATE.OPEN
     can_act = services.QUALITY in roles
+    recorded = nonconformances.current(assessment)
     actions = []
     if is_open and can_act:
         if found:
@@ -342,6 +354,13 @@ def assessment_detail(request, pk):
                 action("Find affected records", reverse("impact:find", args=[assessment.pk]))
             )
         actions.append(action("Add record", reverse("impact:add", args=[assessment.pk])))
+        actions.append(
+            action(
+                "Correct nonconformance" if recorded else "Record nonconformance",
+                reverse("impact:nonconformance", args=[assessment.pk]),
+                more=recorded is not None,
+            )
+        )
         if request.user.pk in services.author_ids(assessment, items):
             actions.append(
                 refused(
@@ -377,6 +396,7 @@ def assessment_detail(request, pk):
                 f"{day(assessment.period_from)} to {day(assessment.period_until)}",
             ),
             ("Quality-system reference", assessment.quality_reference or "None"),
+            *_nonconformance_facts(assessment, recorded),
             ("Records", f"{len(items)} · {len(undecided)} without a decision"),
             ("Started by", person(assessment.started_by)),
             ("Started", stamp(assessment.started_at)),
@@ -393,10 +413,41 @@ def assessment_detail(request, pk):
                 "No record is in the assessment. Add the records it may have affected.",
             )
         ],
-        related=[assessment, *items],
+        related=[assessment, *nonconformances.rows(assessment), *items],
         notice=_notice(assessment, undecided, found),
         meta=[("Revision", assessment.revision)],
     )
+
+
+def _nonconformance_facts(assessment, recorded):
+    """The nonconformance recorded, or what the signed conclusion kept of it."""
+    kept = assessment.evidence.get("nonconformance", {})
+    if recorded is not None:
+        facts = [
+            (
+                "Nonconformance",
+                cell(
+                    f"{recorded.system} · {recorded.number}",
+                    href=recorded.link or None,
+                    link_rel="noopener noreferrer" if recorded.link else None,
+                    sub=f"Recorded by {person(recorded.recorded_by)} "
+                    f"{recorded.get_step_display().lower()}"
+                    + (
+                        f"; corrected by {person(recorded.corrected_by)}"
+                        if recorded.corrected_by_id
+                        else ""
+                    )
+                    + ("; kept by the signed conclusion" if kept else ""),
+                ),
+            )
+        ]
+        return facts
+    if kept.get("kind") == nonconformances.NOT_NEEDED:
+        return [
+            ("Nonconformance", "None needed, as signed with the conclusion"),
+            ("Why none is needed", cell(kept["reason"], wrap=True)),
+        ]
+    return [("Nonconformance", "None recorded")]
 
 
 def _open_or_back(request, assessment):
@@ -617,9 +668,16 @@ def assessment_conclude(request, pk):
     assessment = _assessment(pk)
     found = services.review(assessment)
     denial = services.conclusion_refusal(assessment, request.user, found)
-    form = AssessmentSigningForm(
-        request.POST or None, initial={"expected_revision": assessment.revision}
+    recorded = nonconformances.current(assessment)
+    form = ConclusionForm(
+        request.POST or None,
+        initial={"expected_revision": assessment.revision},
+        offer_nonconformance=recorded is None,
+        required=services.affected(found[0]),
     )
+    facts = _summary(assessment, found[0])
+    if recorded is not None:
+        facts.insert(3, ("Nonconformance", f"{recorded.system} · {recorded.number}"))
     return sign_page(
         request,
         form,
@@ -633,7 +691,7 @@ def assessment_conclude(request, pk):
             "decisions on released material are separate."
         ),
         button="Sign and conclude",
-        facts=_summary(assessment, found[0]),
+        facts=facts,
         revision=assessment.revision,
         cancel_url=detail_url(assessment),
         run=lambda d: services.conclude(
@@ -642,6 +700,8 @@ def assessment_conclude(request, pk):
             assessment=assessment,
             expected_revision=d["expected_revision"],
             reason=d["reason"],
+            nonconformance=d.get("nonconformance"),
+            no_nonconformance_reason=d.get(nonconformances.NONE_NEEDED, ""),
         ),
         success=f"{assessment.label} concluded.",
         success_url=detail_url(assessment),
@@ -684,4 +744,59 @@ def assessment_withdraw(request, pk):
         success_url=detail_url(assessment),
         denial=services.withdrawal_refusal(assessment),
         crumbs=_crumbs((assessment.label, detail_url(assessment)), ("Withdraw", None)),
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def assessment_nonconformance(request, pk):
+    """Record the assessment's nonconformance from its record, or correct the one recorded."""
+    require_role(request.user, services.QUALITY)
+    assessment = _assessment(pk)
+    if back := _open_or_back(request, assessment):
+        return back
+    recorded = nonconformances.current(assessment)
+    initial = {"expected_revision": assessment.revision}
+    if recorded is not None:
+        initial |= {
+            nonconformances.SYSTEM: recorded.system,
+            nonconformances.NUMBER: recorded.number,
+            nonconformances.LINK: recorded.link,
+        }
+    form = ReferenceForm(
+        request.POST or None,
+        initial=initial,
+        correcting=recorded is not None,
+        initial_system="" if recorded else nonconformance_last_system(),
+    )
+    title = "Correct nonconformance" if recorded else "Record nonconformance"
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        row = run(
+            form,
+            lambda: services.record_nonconformance(
+                actor=request.user,
+                assessment=assessment,
+                expected_revision=data["expected_revision"],
+                entered=data["nonconformance"],
+                reason=data.get("reason", ""),
+            ),
+        )
+        if row:
+            done = "corrected" if recorded else "recorded"
+            messages.success(request, f"Nonconformance of {assessment.label} {done}.")
+            return redirect(detail_url(assessment))
+    facts = _summary(assessment, services.review(assessment)[0])
+    if recorded is not None:
+        facts.insert(3, ("Nonconformance", f"{recorded.system} · {recorded.number}"))
+    return action_page(
+        request,
+        form,
+        title=f"{title} · {assessment.label}",
+        crumbs=_crumbs((assessment.label, detail_url(assessment)), (title, None)),
+        cancel_url=detail_url(assessment),
+        submit=title,
+        intro="The nonconformance is the record in the quality system where the corrective "
+        "action is followed. The assessment's conclusion keeps it with its signature.",
+        facts=facts,
     )

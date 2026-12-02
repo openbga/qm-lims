@@ -103,6 +103,11 @@ def _impact_records(c):
     )
 
 
+def _nonconformances(c):
+    assessments = {item.assessment_id for item in c.records("impact_records")}
+    return Q(investigation__in=c.ids("investigations")) | Q(assessment__in=sorted(assessments))
+
+
 def _contexts(c):
     """Records that name one of the collected records as their context (label and id)."""
     query = Q(pk__in=[])
@@ -208,6 +213,14 @@ LOT_SECTIONS = (
     # it or one of its certificates, with the decision on each. The assessments themselves also
     # name other lots' records and are not part of this lot's record.
     Section("impact_records", "Records in impact assessments", "impact.Item", _impact_records),
+    # The nonconformance of each investigation of the lot's tests, and of each impact assessment
+    # that names one of its records.
+    Section(
+        "nonconformances",
+        "Nonconformances",
+        "nonconformances.Nonconformance",
+        _nonconformances,
+    ),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",

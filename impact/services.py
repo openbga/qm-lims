@@ -26,6 +26,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event
 from core.services import require_role, sign_transition
+from nonconformances import services as nonconformances
 
 from . import scope
 from .models import Assessment, Item
@@ -175,8 +176,10 @@ def start(
     reagent_lot=None,
     supplier=None,
     contract_laboratory=None,
+    nonconformance=None,
 ):
-    """Start an assessment and add the records found from its cause."""
+    """Start an assessment and add the records found from its cause; ``nonconformance`` (a
+    ``nonconformances.services.Reference``) records the nonconformance raised with it."""
     require_role(actor, QUALITY)
     if cause not in CAUSE.values:
         raise ValidationError({"cause": "Choose what failed."})
@@ -239,7 +242,32 @@ def start(
     )
     if created := _add_found(assessment, actor, found):
         _record_found(actor, assessment, created)
+    if nonconformance is not None:
+        nonconformances.write(
+            actor=actor,
+            subject=assessment,
+            step=nonconformances.STEP.START,
+            entered=nonconformance,
+        )
     return assessment
+
+
+@transaction.atomic
+def record_nonconformance(*, actor, assessment, expected_revision, entered, reason=""):
+    """Record the assessment's nonconformance from its record, or correct the one recorded
+    (with a reason), while it is open. Quality; not a signature."""
+    require_role(actor, QUALITY)
+    _lock_account(actor)
+    locked = _lock(assessment, expected_revision)
+    row = nonconformances.write(
+        actor=actor,
+        subject=locked,
+        step=nonconformances.STEP.RECORD,
+        entered=entered,
+        reason=reason,
+    )
+    _advance(locked)
+    return row
 
 
 def _record_found(actor, assessment, created):
@@ -536,7 +564,11 @@ def review(assessment):
     return items, undecided, found, blockers
 
 
-def _frozen(assessment, items, authors):
+def affected(items):
+    return any(item.decision == DECISION.AFFECTED for item in items)
+
+
+def _frozen(assessment, items, authors, nonconformance):
     rows = []
     for item in items:
         label, _ = record_status(item)
@@ -565,6 +597,8 @@ def _frozen(assessment, items, authors):
         "affected": sum(1 for item in items if item.decision == DECISION.AFFECTED),
         "not_affected": sum(1 for item in items if item.decision == DECISION.NOT_AFFECTED),
         "author_ids": sorted(authors),
+        # Only when there is one, so the evidence of other assessments keeps its shape.
+        **({"nonconformance": nonconformance} if nonconformance else {}),
     }
 
 
@@ -579,8 +613,20 @@ def conclusion_refusal(assessment, actor, found=None):
 
 
 @sensitive_variables("pin")
-def conclude(*, actor, pin, assessment, expected_revision, reason):
-    """Conclude the assessment with a signature on the records and decisions shown."""
+def conclude(
+    *,
+    actor,
+    pin,
+    assessment,
+    expected_revision,
+    reason,
+    nonconformance=None,
+    no_nonconformance_reason="",
+):
+    """Conclude the assessment with a signature on the records and decisions shown. The
+    conclusion keeps the assessment's nonconformance: the one recorded, or ``nonconformance``
+    entered now, or ``no_nonconformance_reason``; one that found a record affected needs one of
+    them."""
 
     def apply(locked):
         if locked.state != STATE.OPEN:
@@ -593,7 +639,14 @@ def conclude(*, actor, pin, assessment, expected_revision, reason):
             raise PermissionDenied(SELF_CONCLUSION)
         if blockers:
             raise ValidationError(" ".join(blockers))
-        locked.evidence = _frozen(locked, items, author_ids(locked, items))
+        kept = nonconformances.settle(
+            actor=actor,
+            subject=locked,
+            required=nonconformances.REQUIRED_ASSESSMENT if affected(items) else "",
+            entered=nonconformance,
+            not_needed=no_nonconformance_reason,
+        )
+        locked.evidence = _frozen(locked, items, author_ids(locked, items), kept)
         locked.state = STATE.CONCLUDED
         locked.decided_at = locked._signing_timestamp
         locked.decision_reason = reason.strip()

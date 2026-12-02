@@ -4,7 +4,7 @@ urls: impact:new
 views: impact.views.assessment_new
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Start an impact assessment: name what failed and the period it may have affected. The system then lists the tests, lots, studies and certificates it can find. Quality only.
 ---
 
@@ -26,12 +26,17 @@ summary: Start an impact assessment: name what failed and the period it may have
 1. Choose Other in [[What failed]], describe it and select [[Start assessment]].
 2. Add the records yourself with Add record.
 
+### Name the nonconformance
+1. In the [[Nonconformance]] section, enter the [[Quality system]] and [[Nonconformance number]], and the [[Link]] if it has one.
+2. Leave all three empty to record it later from the assessment.
+
 ## Good to know
 
 - The period of concern decides which records are found. For equipment, start it at the last accepted passing calibration before the failure.
 - Starting records nothing about the listed records. Each needs a decision, and the assessment changes none of them.
 - A cause that finds more than 500 records is refused. Narrow the period and assess the rest in another assessment.
 - Whoever starts an assessment cannot conclude it.
+- The nonconformance is optional here and is a reference typed by hand. Nothing is sent to another system. Concluding may need it.
 
 ## Purpose
 
@@ -45,7 +50,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 ## Layout
 
 - Breadcrumbs (Impact assessments, New impact assessment), title, an introduction saying the system finds the tests, lots, stability studies and certificates it can, and that the assessment changes none of the records it names.
-- The form, then **Cancel** (to the list) and **Start assessment**. With JavaScript it opens in the shared form dialog (large).
+- The form in three sections: What failed, The problem and Nonconformance. Then **Cancel** (to the list) and **Start assessment**. With JavaScript it opens in the shared form dialog (large).
 
 ## Actions
 
@@ -68,7 +73,10 @@ Starts an impact assessment. It records the problem, the period of concern and t
 | Date found | `Assessment.found_on` | Date, default today | Yes | Not in the future |
 | Period of concern from | `Assessment.period_from` | Date | Yes | First day the problem may have affected work |
 | Period of concern until | `Assessment.period_until` | Date, default today | Yes | Last day, inclusive; not after today |
-| Quality-system reference | `Assessment.quality_reference` | Text, max 200 | No | The deviation, CAPA or change record; also shown in the reference of any hold placed |
+| Quality-system reference | `Assessment.quality_reference` | Text, max 200 | No | Another record in the quality system, such as a deviation or change record, if there is one (help: "A nonconformance has its own fields below."); also shown in the reference of any hold placed |
+| Quality system | `Nonconformance.system` | Text, max 80 | Only if any nonconformance field is filled | The system that holds the nonconformance; starts with the system of the latest reference recorded |
+| Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system, for example NC-000123 |
+| Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 
 ## Rules and hidden logic
 
@@ -82,7 +90,8 @@ Starts an impact assessment. It records the problem, the period of concern and t
   - Other: none; quality adds records.
 - **Follow-through**: every test leads to its lot (its own, or the lot of its reassessment) or, for a stability pull test, to its study. Lots found from a supplier lead to their stability studies. Every lot in the assessment, found or added, leads to each issued certificate of it.
 - **Limit**: more than 500 records is refused with "The cause finds N records, more than the 500 one assessment covers. Narrow the period of concern and assess the rest in another assessment." Nothing is saved.
-- **Effect**: the assessment (state Open, revision 1), its records (origin "Found from the cause", no decision) and the audit events `impact.started` (reason: the description) and, when records were found, `impact.records_found` are committed together.
+- **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// ("Name the system that holds the nonconformance."; "Give the nonconformance number."; "Give an address that starts with https:// or http://."). Nothing is saved when it is refused.
+- **Effect**: the assessment (state Open, revision 1), its records (origin "Found from the cause", no decision), the nonconformance when given (`nonconformance.recorded`, "Nonconformance recorded at the start of the assessment.") and the audit events `impact.started` (reason: the description) and, when records were found, `impact.records_found` are committed together.
 - **Independence**: whoever starts an assessment cannot conclude it.
 - The assessment changes none of the records it names.
 - Not enforced by this page: that the period is right for the failure; the form only states the guidance.

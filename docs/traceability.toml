@@ -167,6 +167,8 @@
 ]
 "OQ-008" = [
     "analytical/tests/test_contract_results.py",
+    "analytical/tests/test_nonconformance.py",
+    "analytical/tests/test_nonconformance_views.py",
     "analytical/tests/test_not_completed.py",
     "analytical/tests/test_plate_counts.py",
     "analytical/tests/test_replacement.py",
@@ -174,6 +176,7 @@
     "analytical/tests/test_services.py",
     "analytical/tests/test_views.py",
     "e2e/test_impact_assessment_journey.py",
+    "e2e/test_nonconformance_journey.py",
     "e2e/test_reassessment_journey.py",
     "e2e/test_stability_testing_journey.py",
     "e2e/test_stability_trend_journey.py",
@@ -181,6 +184,8 @@
     "e2e/test_test_not_completed_journey.py",
     "e2e/test_trend_journey.py",
     "stability/tests/test_testing.py",
+    "tests/test_assessment_nonconformance.py",
+    "tests/test_assessment_nonconformance_views.py",
     "tests/test_impact_assessment.py",
     "tests/test_impact_assessment_views.py",
     "tests/test_integrated_journey.py",
@@ -305,8 +310,13 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "analytical/tests/test_nonconformance.py",
+    "analytical/tests/test_nonconformance_views.py",
+    "e2e/test_nonconformance_journey.py",
     "stability/tests/test_services.py::test_evidence_link_rules",
     "stability/tests/test_services.py::test_external_evidence_path_and_stale_signature",
+    "tests/test_assessment_nonconformance.py",
+    "tests/test_assessment_nonconformance_views.py",
     "tests/test_impact_assessment.py",
     "tests/test_impact_assessment_views.py",
 ]

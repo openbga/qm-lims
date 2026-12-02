@@ -366,6 +366,7 @@ def test_a_confirmed_failure_ends_the_lot_s_use(world):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome=Investigation.Outcome.CONFIRMED,
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Confirmed out-of-specification impurity",
     )

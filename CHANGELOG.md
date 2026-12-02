@@ -31,6 +31,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
+- **Added**: Investigations and impact assessments name their nonconformance, kept by the signed conclusion · Testing · 2026-12-01
+
+  An out-of-specification investigation and an impact assessment each carry the **Nonconformance** where their corrective action is followed: the quality system, its number and a link. It is offered when an investigation is escalated or concluded and when an assessment is started, and recorded or corrected from the record while it is open. A confirmed out-of-specification result, or an assessment with a record decided affected, is now concluded only with a nonconformance or the **Reason no nonconformance is needed**, and the signed conclusion keeps it.
+
+  In the application: **Testing: investigations**
+
+  > **Technical notes**
+  >
+  > - New app `nonconformances` (table `Nonconformance`, one per investigation or assessment) with migrations `nonconformances.0001_initial` and `nonconformances.0002_nonconformance_guards`: a reference is never deleted, is written only while its investigation or assessment is open, and every correction advances its revision.
+  > - Migration `analytical.0015_investigation_nonconformance` adds `Investigation.nonconformance` (what the conclusion keeps; it has a database default) and extends the investigation guard: a confirmed result is not closed without a nonconformance or a reason. Migration `impact.0003_assessment_nonconformance` extends the assessment guard: a conclusion with a record affected carries `nonconformance` in its evidence, which stays `oq.impact-assessment/1` and gains the key only when there is one.
+  > - New pages `analytical:investigation_nonconformance` and `impact:nonconformance`. Audit actions `nonconformance.recorded` and `nonconformance.corrected`.
+  > - The lot record export has a **Nonconformances** section, and the product review data's investigation and impact-assessment tables have the columns **Nonconformance**, **Nonconformance link** and **Why no nonconformance is needed**.
+  > - Callers of `analytical.services.conclude` with a confirmed outcome, and of `impact.services.conclude` for an assessment with a record affected, pass `nonconformance` or `no_nonconformance_reason`.
+
 - **Added**: Microbial counts calculated from plates read within their incubation window · Testing · 2026-12-01 · [#91](https://github.com/openbga/qm-lims/pull/91)
 
   A method version can now carry a **Plate count**: the medium, the plates at each dilution, the colony limit of a plate and the incubation temperature and reading window, approved with the version. On a test of such a method, analysts record **Plates into the incubator** with the dilutions, the incubator and its temperature and the medium lot, then **Read** the plates within the window and enter each plate's colonies; the count in CFU/g or CFU/mL is calculated by the harmonised pharmacopoeial plate-count rule and shown with how it was calculated. Plates that give no count are kept with the reason, plates that cannot be read are **Set aside**, and **Correct colonies** keeps the original count.

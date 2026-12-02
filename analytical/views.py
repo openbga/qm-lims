@@ -15,6 +15,9 @@ from django.views.decorators.http import require_http_methods
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
+from nonconformances import services as nonconformances
+from nonconformances.forms import ReferenceForm
+from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
 from . import gates, imports, plates, readings, services
@@ -35,6 +38,7 @@ from .forms import (
     ContractResultForm,
     CorrectionForm,
     EntryForm,
+    EscalateForm,
     NotCompletedForm,
     ObservationForm,
     ReadingCorrectionForm,
@@ -1648,15 +1652,18 @@ def get_investigation(pk):
     )
 
 
-def investigation_summary(inv):
-    return [
+def investigation_summary(inv, recorded=None):
+    """The investigation's facts on its action pages; with ``recorded``, its nonconformance."""
+    summary = [
         ("Investigation", f"{inv.label} · {inv.get_phase_display()}"),
         (inv.test.subject_heading, inv.test.subject_text)
         if inv.lot_id is None
         else ("Lot", inv.lot.number),
         ("Trigger", inv.trigger),
-        ("Record revision", inv.revision),
     ]
+    if recorded is not None:
+        summary.append(("Nonconformance", f"{recorded.system} · {recorded.number}"))
+    return [*summary, ("Record revision", inv.revision)]
 
 
 @login_required
@@ -1686,7 +1693,7 @@ def investigation_detail(request, pk):
             "inv": inv,
             "tests": tests,
             "entries": inv.entries.select_related("author"),
-            "history": history(inv),
+            "history": history(inv, *nonconformances.rows(inv)),
             "signatures": signatures(inv),
             "can_enter": bool(user_roles & {"analyst", "reviewer", "quality"}) and inv.is_open,
             "can_escalate": bool(user_roles & {"reviewer", "quality"})
@@ -1699,6 +1706,9 @@ def investigation_detail(request, pk):
             "conclude_note": conclude_note,
             "used": services.retests_used(inv),
             "allowed": original.spec.max_retests,
+            # The nonconformance recorded, and what the signed conclusion kept of it.
+            "nonconformance": nonconformances.current(inv),
+            "can_record_nonconformance": bool(user_roles & {"reviewer", "quality"}) and inv.is_open,
         },
     )
 
@@ -1744,7 +1754,12 @@ def escalate(request, pk):
             "Only a Phase I investigation can be escalated.",
             reverse("analytical:investigation_detail", args=[inv.pk]),
         )
-    form = RevisionReasonForm(request.POST or None, initial={"expected_revision": inv.revision})
+    recorded = nonconformances.current(inv)
+    form = EscalateForm(
+        request.POST or None,
+        initial={"expected_revision": inv.revision},
+        offer_nonconformance=recorded is None,
+    )
     if request.method == "POST" and form.is_valid():
         if perform(
             form,
@@ -1759,7 +1774,7 @@ def escalate(request, pk):
         submit="Escalate investigation",
         crumbs=investigation_crumbs(inv, "Escalate"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv),
+        summary=investigation_summary(inv, recorded),
     )
 
 
@@ -1829,7 +1844,12 @@ def conclude(request, pk):
         return unavailable(
             request, refusal, reverse("analytical:investigation_detail", args=[inv.pk])
         )
-    form = ConcludeForm(request.POST or None, initial={"expected_revision": inv.revision})
+    recorded = nonconformances.current(inv)
+    form = ConcludeForm(
+        request.POST or None,
+        initial={"expected_revision": inv.revision},
+        offer_nonconformance=recorded is None,
+    )
     if request.method == "POST" and form.is_valid():
         data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
         if perform(form, lambda: services.conclude(actor=request.user, investigation=inv, **data)):
@@ -1845,5 +1865,57 @@ def conclude(request, pk):
         record_label=inv.label,
         crumbs=investigation_crumbs(inv, "Conclude"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv),
+        summary=investigation_summary(inv, recorded),
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def investigation_nonconformance(request, pk):
+    """Record the investigation's nonconformance from its record, or correct the one recorded."""
+    require_role(request.user, "reviewer", "quality")
+    inv = get_investigation(pk)
+    detail = reverse("analytical:investigation_detail", args=[inv.pk])
+    if not inv.is_open:
+        return unavailable(request, "This investigation is closed.", detail)
+    recorded = nonconformances.current(inv)
+    initial = {"expected_revision": inv.revision}
+    if recorded is not None:
+        initial |= {
+            nonconformances.SYSTEM: recorded.system,
+            nonconformances.NUMBER: recorded.number,
+            nonconformances.LINK: recorded.link,
+        }
+    form = ReferenceForm(
+        request.POST or None,
+        initial=initial,
+        correcting=recorded is not None,
+        initial_system="" if recorded else nonconformance_last_system(),
+    )
+    title = "Correct nonconformance" if recorded else "Record nonconformance"
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if perform(
+            form,
+            lambda: services.record_nonconformance(
+                actor=request.user,
+                investigation=inv,
+                expected_revision=data["expected_revision"],
+                entered=data["nonconformance"],
+                reason=data.get("reason", ""),
+            ),
+        ):
+            messages.success(
+                request,
+                f"Nonconformance of {inv.label} {'corrected' if recorded else 'recorded'}.",
+            )
+            return redirect(detail)
+    return action_page(
+        request,
+        form,
+        title=f"{title} · {inv.label}",
+        submit=title,
+        crumbs=investigation_crumbs(inv, title),
+        cancel_url=detail,
+        summary=investigation_summary(inv, recorded),
     )

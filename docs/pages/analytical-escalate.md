@@ -4,7 +4,7 @@ urls: analytical:escalate
 views: analytical.views.escalate
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.Investigation, analytical.InvestigationEntry
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Move a Phase I laboratory investigation to a Phase II full investigation. Reviewers and quality can escalate; no signature is needed.
 ---
 
@@ -12,11 +12,15 @@ summary: Move a Phase I laboratory investigation to a Phase II full investigatio
 ### Escalate the investigation
 1. Explain why in [[Reason]]. It is kept as an escalation entry.
 2. Select [[Escalate investigation]].
+### Record the nonconformance with it
+1. While none is recorded, enter the [[Quality system]] and [[Nonconformance number]], and the [[Link]] if it has one.
+2. Select [[Escalate investigation]]. Leave the number and the link empty to record nothing.
 ### Keep the investigation in Phase I
 1. Select [[Cancel]] to return to the investigation without escalating.
 ## Good to know
 - The lot, or the stability pull, stays held in both phases.
 - Escalating does not need a laboratory assessment first.
+- The nonconformance fields are a reference typed by hand. They show only while none is recorded, and nothing is sent to another system.
 - Only a Phase I investigation can be escalated.
 - An escalation entry is not counted as investigative work, so it does not stop you from concluding later.
 
@@ -32,8 +36,8 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 
 ## Layout
 
-- Heading "Escalate INV-n". Summary: Investigation, Lot, Trigger, Record revision.
-- Form: **Reason**, hidden revision, **Cancel**, **Escalate investigation**.
+- Heading "Escalate INV-n". Summary: Investigation, Lot, Trigger, Nonconformance (when one is recorded), Record revision.
+- Form: **Reason**, then **Quality system**, **Nonconformance number** and **Link** while no nonconformance is recorded, hidden revision, **Cancel**, **Escalate investigation**.
 
 ## Actions
 
@@ -47,6 +51,9 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Reason | `InvestigationEntry.text`, `AuditEvent.reason` | Text, max 2000 | Yes | Stored as an Escalation entry |
+| Quality system | `Nonconformance.system` | Text, max 80 | Only if any nonconformance field is filled | Shown while none is recorded; starts with the system of the latest reference recorded |
+| Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system |
+| Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 | Expected revision (hidden) | `Investigation.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
@@ -55,6 +62,7 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 - **Preconditions**: Phase I only; stale page "Record changed. Reload and review before continuing."
 - **Effect**: phase becomes Phase II full investigation, an Escalation entry is added, the revision rises by 1, `investigation.escalated` is audited with the phases before and after.
 - The lot stays held in both phases. The **Escalate investigation** link is shown only in Phase I.
+- **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// (messages as on Record or correct the nonconformance of an investigation). It is stored with the escalation, in the same transaction, with the audit event `nonconformance.recorded` (reason "Nonconformance recorded at the escalation."). Once one is recorded the fields are not offered; correct it from the record.
 - Not enforced by this page: a laboratory assessment is not required before escalating.
 
 ## Related pages

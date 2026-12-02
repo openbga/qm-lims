@@ -52,6 +52,7 @@ from core.audit import record_event
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import approve_rule, save_rule, set_pin
 from laboratory import services as laboratory
+from nonconformances.services import Reference
 from quality import rejection
 from quality import services as quality
 from quality.models import Lot, LotReceipt
@@ -1060,18 +1061,37 @@ class AcceptanceRun:
             match=r"also out of specification",
             call=lambda: self.conclude(investigation, "invalidated"),
         )
+        self.refused(
+            "Quality concludes the confirmed failure without naming its nonconformance",
+            expected="Refused: a confirmed result is concluded with its nonconformance or the "
+            "reason none is needed",
+            requirements=("OQ-008", "OQ-014"),
+            match=r"concluded with its nonconformance",
+            call=lambda: self.conclude(investigation, "confirmed"),
+        )
         with self.step(
-            "Quality concludes the investigation: the failure is confirmed",
-            expected="Signed and closed; the confirmed failure still blocks the disposition",
-            requirements=("OQ-008", "OQ-009", "OQ-003"),
+            "Quality concludes the investigation: the failure is confirmed, with its "
+            "nonconformance in the quality system",
+            expected="Signed and closed with the nonconformance kept; the confirmed failure "
+            "still blocks the disposition",
+            requirements=("OQ-008", "OQ-009", "OQ-003", "OQ-014"),
         ) as record:
-            investigation = self.conclude(investigation, "confirmed")
+            investigation = self.conclude(
+                investigation,
+                "confirmed",
+                nonconformance=Reference("Synthetic quality system", f"NC-ACC-{self.stamp}"),
+            )
             expect(investigation.phase == "closed", f"Phase {investigation.phase}.")
+            kept = investigation.nonconformance
+            expect(kept.get("number") == f"NC-ACC-{self.stamp}", f"Kept {kept}.")
             blockers = gates.lot_blockers(lot)
             expect(
                 any("confirmed" in b for b in blockers), f"Blockers after conclusion: {blockers}"
             )
-            record.observed = f"{investigation.label} closed, confirmed; blocking: {blockers[0]}"
+            record.observed = (
+                f"{investigation.label} closed, confirmed, nonconformance {kept['number']} kept; "
+                f"blocking: {blockers[0]}"
+            )
         with self.step(
             "Quality rejects the lot on its results with a reference to the quality system",
             expected="The lot is rejected with a signature that keeps the tests as they stood",
@@ -1341,7 +1361,7 @@ class AcceptanceRun:
             basis=rejection.rejection_preview(lot).basis,
         )
 
-    def conclude(self, investigation, outcome):
+    def conclude(self, investigation, outcome, nonconformance=None):
         investigation = Investigation.objects.get(pk=investigation.pk)
         return analytical.conclude(
             actor=self.people["quality"],
@@ -1353,6 +1373,7 @@ class AcceptanceRun:
                 f"{REASON}: a cause stated to test the refusal" if outcome == "invalidated" else ""
             ),
             reason=f"{REASON}: conclusion ({outcome})",
+            nonconformance=nonconformance,
         )
 
     def amend(self, report, *, expected_version):

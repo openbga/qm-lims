@@ -50,6 +50,7 @@ from core.services import (
     validate_approved_rules,
     validate_rules,
 )
+from nonconformances import services as nonconformances
 from quality.models import Lot, Sample
 
 from .contracts import (
@@ -2105,7 +2106,9 @@ def add_entry(*, actor, investigation, kind, text, external_reference=""):
         return entry
 
 
-def escalate(*, actor, investigation, expected_revision, reason):
+def escalate(*, actor, investigation, expected_revision, reason, nonconformance=None):
+    """Escalate to a full-scale investigation; ``nonconformance`` (a
+    ``nonconformances.services.Reference``) records the nonconformance raised with it."""
     require_role(actor, REVIEWER, QUALITY)
     _require_reason(reason)
     with transaction.atomic():
@@ -2126,7 +2129,34 @@ def escalate(*, actor, investigation, expected_revision, reason):
             after={"phase": "full"},
             reason=reason,
         )
+        if nonconformance is not None:
+            nonconformances.write(
+                actor=actor,
+                subject=investigation,
+                step=nonconformances.STEP.ESCALATION,
+                entered=nonconformance,
+            )
         return investigation
+
+
+def record_nonconformance(*, actor, investigation, expected_revision, entered, reason=""):
+    """Record the investigation's nonconformance from its record, or correct the one recorded
+    (with a reason), while it is open. A reviewer or a quality person; not a signature."""
+    require_role(actor, REVIEWER, QUALITY)
+    with transaction.atomic():
+        investigation = Investigation.objects.select_for_update().get(pk=investigation.pk)
+        if not investigation.is_open:
+            raise ValidationError("This investigation is closed.")
+        _check_revision(investigation, expected_revision)
+        row = nonconformances.write(
+            actor=actor,
+            subject=investigation,
+            step=nonconformances.STEP.RECORD,
+            entered=entered,
+            reason=reason,
+        )
+        _touch(investigation)
+        return row
 
 
 def _assessment_refusal(investigation):
@@ -2258,8 +2288,22 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
     )
 
 
-def conclude(*, actor, pin, investigation, expected_revision, outcome, assignable_cause, reason):
-    """Independent quality conclusion. Invalidation needs a cause and conforming retest data."""
+def conclude(
+    *,
+    actor,
+    pin,
+    investigation,
+    expected_revision,
+    outcome,
+    assignable_cause,
+    reason,
+    nonconformance=None,
+    no_nonconformance_reason="",
+):
+    """Independent quality conclusion. Invalidation needs a cause and conforming retest data.
+    The conclusion keeps the investigation's nonconformance: the one recorded, or
+    ``nonconformance`` entered now, or ``no_nonconformance_reason``; a confirmed result needs
+    one of them."""
     if outcome not in Investigation.Outcome.values:
         raise ValidationError("Choose an investigation outcome.")
 
@@ -2290,6 +2334,15 @@ def conclude(*, actor, pin, investigation, expected_revision, outcome, assignabl
             if original.state == AnalyticalTest.State.REVIEWED:
                 original.state = AnalyticalTest.State.INVALIDATED
                 _touch(original)
+        locked.nonconformance = nonconformances.settle(
+            actor=actor,
+            subject=locked,
+            required=nonconformances.REQUIRED_INVESTIGATION
+            if outcome == Investigation.Outcome.CONFIRMED
+            else "",
+            entered=nonconformance,
+            not_needed=no_nonconformance_reason,
+        )
         locked.outcome = outcome
         locked.assignable_cause = assignable_cause
         locked.conclusion = reason

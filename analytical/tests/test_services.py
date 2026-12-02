@@ -16,6 +16,7 @@ from analytical.models import (
     QCResult,
 )
 from core.models import AuditEvent, ElectronicSignature, PINCredential
+from nonconformances.services import Reference
 from quality.models import Lot
 from quality.services import add_sample
 
@@ -424,8 +425,10 @@ def _authorize(people, investigation, kind="retest", who="quality", sample=None)
     )
 
 
-def _conclude(people, investigation, outcome, cause="", who="quality2"):
+def _conclude(people, investigation, outcome, cause="", who="quality2", **values):
     investigation = fresh(investigation)
+    if outcome == "confirmed" and not values:
+        values["nonconformance"] = Reference("Synthetic QMS", f"NC-SYN-{investigation.pk}")
     return services.conclude(
         actor=people[who],
         pin=PIN,
@@ -434,6 +437,7 @@ def _conclude(people, investigation, outcome, cause="", who="quality2"):
         outcome=outcome,
         assignable_cause=cause,
         reason="Independent quality conclusion",
+        **values,
     )
 
 

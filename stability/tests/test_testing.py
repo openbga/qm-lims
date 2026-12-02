@@ -388,6 +388,7 @@ def test_a_confirmed_failure_closes_the_pull_with_the_outcome_fails(people):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
@@ -459,6 +460,7 @@ def test_a_study_is_not_closed_while_testing_of_its_pulls_is_in_progress(people)
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
@@ -726,6 +728,7 @@ def test_a_pull_with_a_failing_result_is_not_recorded_as_missed(people):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )

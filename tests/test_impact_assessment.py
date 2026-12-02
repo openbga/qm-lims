@@ -16,6 +16,7 @@ from impact import scope, services
 from impact.models import Assessment, Item
 from laboratory import services as laboratory
 from laboratory.models import ReagentLot, ResourceUse
+from nonconformances.services import Reference
 from quality import services as quality
 from reporting import services as reporting
 from stability import services as stability
@@ -134,7 +135,7 @@ def decide_all(world, assessment, **values):
     return fresh(assessment)
 
 
-def conclude(world, assessment, who="approver", reason="Synthetic conclusion"):
+def conclude(world, assessment, who="approver", reason="Synthetic conclusion", **values):
     assessment = fresh(assessment)
     return services.conclude(
         actor=world["people"][who],
@@ -142,6 +143,7 @@ def conclude(world, assessment, who="approver", reason="Synthetic conclusion"):
         assessment=assessment,
         expected_revision=assessment.revision,
         reason=reason,
+        **values,
     )
 
 
@@ -592,7 +594,8 @@ def test_the_hold_state_is_frozen_with_the_conclusion(world):
         actor=world["people"]["author"], item=item, expected_revision=item.revision, reason="Hold"
     )
     decide_all(world, assessment, decision=DECISION.AFFECTED, follow_up="Held pending retest")
-    done = conclude(world, assessment)
+    done = conclude(world, assessment, nonconformance=Reference("Synthetic QMS", "NC-SYN-0042"))
+    assert done.evidence["nonconformance"]["number"] == "NC-SYN-0042"
     (lot_row,) = [r for r in done.evidence["records"] if r["kind"] == "lot"]
     assert lot_row["hold"] == {"id": hold.pk, "state": "active"}
     assert done.evidence["affected"] == 2

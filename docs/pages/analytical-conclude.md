@@ -4,7 +4,7 @@ urls: analytical:conclude
 views: analytical.views.conclude
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.Investigation, analytical.AnalyticalTest, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-01
 summary: Quality signs the conclusion that closes an investigation: the out-of-specification result is confirmed, or invalidated for a documented assignable laboratory cause.
 ---
 
@@ -15,7 +15,10 @@ summary: Quality signs the conclusion that closes an investigation: the out-of-s
 ### Invalidate the original result
 1. Choose [[Original result invalidated: assignable cause]] and describe the [[Assignable laboratory cause]] with its evidence.
 2. Write the [[Conclusion]], enter your username and PIN, and select [[Sign conclusion]].
+### Name the nonconformance
+1. While none is recorded, enter the [[Quality system]] and [[Nonconformance number]], or write [[Reason no nonconformance is needed]]. Not both.
 ## Good to know
+- A confirmed result needs a nonconformance or the reason none is needed. An invalidated result needs neither. The signed conclusion keeps what you give, and it cannot change afterwards.
 - Invalidation needs a documented cause and at least one reviewed retest or resample, none of them out of specification.
 - The original must be reviewed and every authorized retest or resample finished before you can conclude.
 - You cannot conclude if you opened the investigation, wrote its entries or generated its test data.
@@ -34,7 +37,7 @@ Quality signs the conclusion that closes an investigation: the original result i
 
 ## Layout
 
-- Card "Conclude INV-n": "Your signature records concluded for INV-n at record revision N", summary, signer, PIN link, form, **Cancel**, **Sign conclusion**.
+- Card "Conclude INV-n": "Your signature records concluded for INV-n at record revision N", summary (with Nonconformance when one is recorded), signer, PIN link, form, **Cancel**, **Sign conclusion**.
 
 ## Actions
 
@@ -50,6 +53,10 @@ Quality signs the conclusion that closes an investigation: the original result i
 | Outcome | `Investigation.outcome` | "Original result invalidated: assignable cause" or "Out-of-specification result confirmed" | Yes | Decision |
 | Assignable laboratory cause | `Investigation.assignable_cause` | Text, max 4000 | For invalidation | "Required to invalidate the original result; cite the supporting evidence." |
 | Conclusion | `Investigation.conclusion` | Text, max 2000 | Yes | Rationale |
+| Quality system | `Nonconformance.system` | Text, max 80 | With the number | Shown only while none is recorded; starts with the system of the latest reference recorded |
+| Nonconformance number | `Nonconformance.number` | Text, max 60 | With the system | Its number in that system |
+| Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
+| Reason no nonconformance is needed | `Investigation.nonconformance` | Text, max 2000 | For a confirmed result without a nonconformance | Shown only while none is recorded; "Required for a confirmed result when no nonconformance is given." |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
 | Expected revision (hidden) | `Investigation.revision` | Integer | Yes | Revision when the page opened |
@@ -60,6 +67,7 @@ Quality signs the conclusion that closes an investigation: the original result i
 - **Preconditions**: investigation open ("This investigation is already closed."); not your own work, as defined above ("You cannot conclude an investigation of your own work."); assessment recorded ("Record the laboratory assessment first."); original Reviewed, Invalidated or Not completed ("The original result needs independent data review first."; an original recorded as not completed opened the investigation with readings outside the limits, which are what is investigated); no authorized retest still open or awaiting review ("Authorized retests or resamples are still incomplete."); lot in quarantine (or, for a stability test, the pull open for testing: pulled, not accepted, study active; once the study is closed its pulls take no more testing).
 - **Invalidation** also needs: a cause ("Invalidation requires a documented assignable cause."); no reviewed retest out of specification ("A retest or resample is also out of specification; the result cannot be invalidated."); at least one reviewed retest ("Invalidation requires a reviewed retest or resample result to report."); no retest or resample recorded as not completed with readings outside the limits ("T-n could not be completed and held readings outside the limits; the result cannot be invalidated.").
 - **Effect**: phase becomes Closed with time; a reviewed original becomes Invalidated (an original that is Not completed stays so) on invalidation; lot revision (for a stability test the pull revision, never the lot) rises by 1; `signed.concluded` and an immutable signature are stored. A confirmed result keeps blocking disposition of a lot; a confirmed result of a stability test is an outcome of the pull's study and does not stop the pull from being accepted.
+- **Nonconformance**: while none is recorded the page offers the three fields and the reason. A confirmed result needs a nonconformance or the reason: "A confirmed out-of-specification result is concluded with its nonconformance, or with the reason none is needed." (on Nonconformance number). Giving both is refused: "Give either the nonconformance or the reason none is needed, not both.". An invalidated result needs neither; if one is given it is kept. A nonconformance entered here is recorded inside the signed transition (`nonconformance.recorded`, "Nonconformance recorded at the conclusion."); if one was recorded meanwhile: "A nonconformance is already recorded. Correct it from the record if it is the wrong one." The signed conclusion keeps it as the investigation's frozen nonconformance (the reference, or the reason none is needed), shown on the record as "Kept by the signed conclusion" or "None needed, as signed with the conclusion". Recording or correcting a nonconformance from the record raises the revision, so this page opened before is refused as stale.
 - **Stale page, identity, session and PIN** messages as for other signings: "Record changed. Reload and review before signing."; "Enter your own signing username and PIN."; "Session expired. Sign in again before signing."; "Signature PIN was not accepted."; five failures lock for 15 minutes.
 
 ## Related pages

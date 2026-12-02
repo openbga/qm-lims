@@ -293,6 +293,9 @@ def conclude(data, investigation, outcome, cause="", who="quality2"):
         outcome=outcome,
         assignable_cause=cause,
         reason="Synthetic conclusion",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test"
+        if outcome == "confirmed"
+        else "",
     )
 
 
@@ -798,6 +801,7 @@ def test_a_pull_failure_found_on_an_unfinished_test_is_accepted_and_shown(people
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
