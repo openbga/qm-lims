@@ -46,6 +46,7 @@ from .models import (
     CoveredTrend,
     Direction,
     Investigation,
+    Isolate,
     Level,
     LimitLine,
     Limits,
@@ -810,6 +811,13 @@ def correct_reading(*, actor, reading, expected_revision, qualifier, value, reas
     value = _value(line, qualifier, value)
     if qualifier == original.qualifier and value == original.value:
         raise ValidationError("Nothing was changed.")
+    if qualifier == Reading.Qualifier.LESS or (qualifier == "" and value == 0):
+        taken = Isolate.objects.filter(sample=locked, line=line).order_by("pk").first()
+        if taken is not None:
+            raise ValidationError(
+                f"{taken.identifier} was taken from this count: a correction cannot report no "
+                "growth."
+            )
     correction = Reading(
         sample=locked,
         line=line,
@@ -1184,9 +1192,17 @@ def covered_samples(investigation):
 
 
 def conclusion_authors(investigation):
-    """Who recorded the investigation's findings, or data of a sample it covers: they do not
-    conclude it. Opening it or adding excursions is not authorship."""
-    return _actors(investigation, (FINDINGS_ACTION,)) | data_authors(covered_samples(investigation))
+    """Who recorded the investigation's findings, or data of a sample it covers (its readings,
+    an isolate of it or an identification of one): they do not conclude it. Opening it or adding
+    excursions is not authorship."""
+    from . import isolates
+
+    samples = covered_samples(investigation)
+    return (
+        _actors(investigation, (FINDINGS_ACTION,))
+        | data_authors(samples)
+        | isolates.authors(samples)
+    )
 
 
 def assessment_refusal(assessment):
@@ -1211,9 +1227,17 @@ def conclusion_problems(investigation, outcome=None):
             problems.append(text)
     if outcome == OUTCOME.CONFIRMED and not investigation.actions.strip():
         problems.append("Record the actions taken on a confirmed excursion or trend.")
-    unreviewed = [s.identifier for s in covered_samples(investigation) if s.state != "reviewed"]
+    from . import isolates
+
+    samples = covered_samples(investigation)
+    unreviewed = [s.identifier for s in samples if s.state != "reviewed"]
     if unreviewed:
         problems.append(f"Review the samples first: {', '.join(unreviewed)}.")
+    if pending := isolates.unidentified(samples):
+        problems.append(
+            "Record and review the identification of the isolates first: "
+            f"{', '.join(i.identifier for i in pending)}."
+        )
     if refusal := assessment_refusal(investigation.impact_assessment):
         problems.append(refusal)
     return problems
@@ -1232,6 +1256,8 @@ def conclusion_denial(actor, investigation):
 def frozen_investigation(investigation):
     from catalog.services import digest
 
+    from . import isolates
+
     assessment = investigation.impact_assessment
     covered = (
         Reading.objects.filter(covered__investigation=investigation)
@@ -1244,10 +1270,11 @@ def frozen_investigation(investigation):
         .order_by("reading__sample__taken_at", "reading_id")
     )
     content = {
-        "schema": "oq.excursion-investigation/2",
+        "schema": "oq.excursion-investigation/3",
         "identifier": investigation.identifier,
         "excursions": [excursion_content(reading) for reading in covered],
         "trend_alerts": [trend_alert_content(row) for row in trend_rows],
+        "isolates": isolates.frozen_isolates(covered_samples(investigation)),
         "laboratory_check": investigation.laboratory_check,
         "identification": investigation.identification,
         "cause": investigation.cause,
@@ -1265,11 +1292,15 @@ def frozen_investigation(investigation):
 
 @sensitive_variables("pin")
 def conclude_investigation(
-    *, actor, pin, investigation, expected_revision, reason, outcome, conclusion
+    *, actor, pin, investigation, expected_revision, reason, outcome, conclusion, isolates_seen=None
 ):
     """Conclude an investigation with a signature that freezes it: confirmed (the excursion or
-    the adverse trend is real), or not confirmed (a sampling or laboratory error)."""
+    the adverse trend is real), or not confirmed (a sampling or laboratory error).
+    ``isolates_seen`` is the digest of the isolates the signing page showed (``isolates.seen``):
+    the conclusion is refused if any was recorded, replaced or reviewed since."""
     from impact.models import Assessment
+
+    from . import isolates
 
     def lock():
         # The impact assessment named is read under lock, so a withdrawal signed meanwhile
@@ -1278,6 +1309,13 @@ def conclude_investigation(
             "impact_assessment", flat=True
         )
         list(Assessment.objects.select_for_update(no_key=True).filter(pk__in=named))
+        # The samples covered, then their isolates, in id order: an isolate recorded,
+        # identified or reviewed meanwhile waits for the conclusion, which freezes what it saw.
+        covered = [s.pk for s in covered_samples(investigation)]
+        samples = list(
+            Sample.objects.select_for_update(no_key=True).filter(pk__in=covered).order_by("pk")
+        )
+        isolates.lock(samples)
 
     def apply(locked):
         if locked.state != Investigation.State.OPEN:
@@ -1290,6 +1328,11 @@ def conclude_investigation(
             raise ValidationError({"conclusion": "State the conclusion."})
         if problems := conclusion_problems(locked, outcome):
             raise ValidationError(problems)
+        if isolates_seen is not None and isolates_seen != isolates.seen(covered_samples(locked)):
+            raise ValidationError(
+                "The isolates of the samples changed since the page was opened. Reload and "
+                "review before signing."
+            )
         locked.outcome = outcome
         locked.conclusion = conclusion.strip()
         locked.content, locked.content_hash = frozen_investigation(locked)
