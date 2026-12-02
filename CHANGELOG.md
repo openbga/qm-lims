@@ -21,7 +21,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
   > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
 
-- **Added**: Requalify a reagent or reference standard lot with a signed new last day of use · Laboratory · 2026-12-02
+- **Added**: Requalify a reagent or reference standard lot with a signed new last day of use · Laboratory · 2026-12-02 · [#96](https://github.com/openbga/qm-lims/pull/96)
 
   Where the laboratory's procedure allows it, an analyst or quality person records with **Record requalification** on a released reagent or reference standard the day it was tested, the procedure, the evidence and a later **New last day of use**. A quality person who did not record it approves it with a signature (**Approve requalification**); from that moment the lot is used until the new day, while work done before keeps the dates in force then and solutions already prepared from the lot keep their own last day. A requalification can be withdrawn with a reason, and the reagents list filters **Requalification awaiting approval**.
 

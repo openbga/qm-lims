@@ -5,6 +5,7 @@ impact: high
 title: Requalify a reagent or reference standard lot with a signed new last day of use
 area: Laboratory
 link: laboratory:reagent_list
+pr: 96
 ---
 Where the laboratory's procedure allows it, an analyst or quality person records with **Record requalification** on a released reagent or reference standard the day it was tested, the procedure, the evidence and a later **New last day of use**. A quality person who did not record it approves it with a signature (**Approve requalification**); from that moment the lot is used until the new day, while work done before keeps the dates in force then and solutions already prepared from the lot keep their own last day. A requalification can be withdrawn with a reason, and the reagents list filters **Requalification awaiting approval**.
 
