@@ -87,15 +87,15 @@ def test_a_lot_is_opened_before_use_and_recorded_used_up(live_server, django_use
             pick(field("Kind"), label="Reagent")
             field("Name").fill("Synthetic buffer pH 7")
             field("Lot number").fill("SYN-RG-LOT-7")
-            field("Received or prepared on").fill(received.isoformat())
+            field("Received on").fill(received.isoformat())
             field("Expiry date").fill((today + timedelta(days=200)).isoformat())
             field("Storage condition").fill("2–8 °C, protected from light")
             field("In-use period after opening").fill("30")
             field("Reason").fill("Synthetic receipt")
             # Without a supplier the form keeps the entries and says what is missing.
             page.get_by_role("button", name="Record lot", exact=True).click()
-            expect(page.get_by_text("Choose the supplier from the register.")).to_be_visible()
-            pick(page.get_by_label("Supplier", exact=True), label="syn-chem · Synthetic Chemicals")
+            expect(page.get_by_text("This field is required.")).to_be_visible()
+            pick(field("Supplier"), label="syn-chem · Synthetic Chemicals")
             page.get_by_role("button", name="Record lot", exact=True).click()
             expect(page.get_by_text("Lot recorded; independent release needed")).to_be_visible()
             lot_url = page.url

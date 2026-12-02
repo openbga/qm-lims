@@ -464,6 +464,11 @@ class ComponentForm(forms.Form):
 
 
 class BaseComponentFormSet(forms.BaseFormSet):
+    default_error_messages = {
+        "too_few_forms": "List at least one lot used.",
+        "too_many_forms": f"A preparation lists at most {COMPONENTS_MAX} lots.",
+    }
+
     def clean(self):
         if any(self.errors):
             return

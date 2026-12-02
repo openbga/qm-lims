@@ -1838,7 +1838,7 @@ def reagent_detail(request, pk):
                         "Lots used",
                         [
                             ("Lot", False),
-                            ("Quantity taken", True),
+                            ("Quantity taken", False),
                             ("Last day of use at preparation", False, "low"),
                         ],
                         [
@@ -1865,7 +1865,7 @@ def reagent_detail(request, pk):
                         "Standardizations",
                         [
                             ("Standardized on", False),
-                            ("Factor", True),
+                            ("Factor", False),
                             ("How", False, "low"),
                             ("Recorded", False, "low"),
                         ],
@@ -1888,7 +1888,7 @@ def reagent_detail(request, pk):
                 "Preparations from this lot",
                 [
                     ("Identifier", False),
-                    ("Quantity taken", True),
+                    ("Quantity taken", False),
                     ("Prepared", False, "low"),
                     ("State", False),
                 ],
