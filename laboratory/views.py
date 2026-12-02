@@ -13,16 +13,19 @@ from django.views.decorators.http import require_http_methods
 
 from core import device_formats
 from core.services import require_role
+from core.uploads import size_text
 from quality.models import Sample
 
 from . import services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
+    awaits_opening,
     equipment_filter,
     equipment_queryset,
     equipment_status,
     reagent_eligibility,
+    reagent_filter,
     reagent_status,
 )
 from .forms import (
@@ -31,11 +34,13 @@ from .forms import (
     EndConnectionForm,
     EquipmentForm,
     ImpactSigningForm,
+    OpeningForm,
     QualificationForm,
     ReagentForm,
     ReasonForm,
     SigningForm,
     TrainingForm,
+    UsedUpForm,
     UseForm,
 )
 from .models import (
@@ -138,15 +143,13 @@ def overview(request):
         ),
         (
             "Released lots expiring within 30 days",
-            ReagentLot.objects.filter(
-                state="released", expiry_date__gte=today, expiry_date__lte=soon
-            ).count(),
+            reagent_filter(ReagentLot.objects.all(), "expiring", today).count(),
             "warning",
             reverse("laboratory:reagent_list") + "?status=expiring",
         ),
         (
-            "Released lots past expiry",
-            ReagentLot.objects.filter(state="released", expiry_date__lt=today).count(),
+            "Released lots past their last day of use",
+            reagent_filter(ReagentLot.objects.all(), "expired", today).count(),
             "danger",
             reverse("laboratory:reagent_list") + "?status=expired",
         ),
@@ -1490,14 +1493,16 @@ REAGENT_STATUS = [
     ("released", "Released for use"),
     ("expiring", "Expiring within 30 days"),
     ("expired", "Released but expired"),
+    ("used_up", "Used up"),
     ("rejected", "Rejected"),
 ]
 
 
 @login_required
+@require_http_methods(["GET"])
 def reagent_list(request):
     access(request.user)
-    today, soon = _soon()
+    today = timezone.localdate()
     form, data = make_filter(request, REAGENT_STATUS)
     queryset = ReagentLot.objects.all()
     if data.get("q"):
@@ -1505,21 +1510,11 @@ def reagent_list(request):
         queryset = queryset.filter(
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
-    match data.get("status"):
-        case "received" | "rejected" as state:
-            queryset = queryset.filter(state=state)
-        case "released":
-            queryset = queryset.filter(state="released", expiry_date__gte=today)
-        case "expiring":
-            queryset = queryset.filter(
-                state="released", expiry_date__gte=today, expiry_date__lte=soon
-            )
-        case "expired":
-            queryset = queryset.filter(state="released", expiry_date__lt=today)
+    queryset = reagent_filter(queryset, data.get("status"), today)
     page, sort, descending = paginate(
         request,
         queryset,
-        {"identifier": ["identifier"], "name": ["name"], "expiry": ["expiry_date"]},
+        {"identifier": ["identifier"], "name": ["name"], "expiry": ["last_use_on"]},
         "identifier",
     )
     rows = []
@@ -1534,7 +1529,7 @@ def reagent_list(request):
                 ),
                 lot.get_kind_display(),
                 lot.lot_number,
-                day(lot.expiry_date),
+                day(lot.last_use_on),
                 status(label, tone),
             ]
         )
@@ -1542,13 +1537,13 @@ def reagent_list(request):
         request,
         title="Reagents and standards",
         intro="Reagent, reference-standard and prepared-solution lots with provenance, "
-        "independent release and expiry gating.",
+        "independent release, opening and in-use periods, and the last day of use.",
         noun="lots",
         columns=[
             ("Identifier", "identifier", False),
             ("Kind", None, False),
             ("Supplier lot", None, False),
-            ("Expiry (last day of use)", "expiry", False),
+            ("Last day of use", "expiry", False),
             ("State", None, False),
         ],
         rows=rows,
@@ -1560,6 +1555,8 @@ def reagent_list(request):
         if can(request.user, *services.RECORDERS)
         else None,
         empty_body="Record a received reagent or standard lot, or a prepared solution.",
+        # Version 2: "Expiry (last day of use)" became "Last day of use".
+        extra={"grid_version": 2},
     )
 
 
@@ -1586,26 +1583,53 @@ def reagent_new(request):
         ),
         submit="Record lot",
         cancel_url=reverse("laboratory:reagent_list"),
-        intro="A lot cannot be used until a different reviewer signs its release. A prepared "
-        "solution needs a released source lot and cannot outlive it.",
+        intro="A lot cannot be used until a different reviewer signs its release. A reagent or "
+        "reference standard names its supplier from the register; with an in-use period it is "
+        "used only once its opening is recorded. A prepared solution needs a released source lot "
+        "and cannot outlive it.",
     )
 
 
 @login_required
+@require_http_methods(["GET"])
 def reagent_detail(request, pk):
     access(request.user)
-    lot = get_object_or_404(ReagentLot.objects.select_related("parent"), pk=pk)
+    lot = get_object_or_404(
+        ReagentLot.objects.select_related(
+            "parent", "registered_supplier", "recorded_by", "opened_by", "used_up_by"
+        ),
+        pk=pk,
+    )
     today = timezone.localdate()
     label, tone = reagent_status(lot, today)
     user = request.user
     lot_uses = list(lot.uses.select_related("used_by")[:25])
     lot_work = work_labels([(u.context_type, u.context_id) for u in lot_uses])
+    files = list(lot.certificates.select_related("uploaded_by").defer("content"))
+    live = lot.state != ReagentLot.State.REJECTED and lot.used_up_at is None
+    openable = live and lot.purchased and lot.opened_on is None
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
-        if lot.state == "received" and lot.recorded_by_id != user.pk and can(user, "reviewer")
+        if lot.state == "received"
+        and can(user, "reviewer")
+        and not services.release_refusal(lot, user)
+        else None,
+        action(
+            "Record opening",
+            reverse("laboratory:reagent_open", args=[lot.pk]),
+            # The lot's next step once released, when it cannot be used before it.
+            primary=lot.state == "released" and bool(lot.in_use_days),
+        )
+        if openable and can(user, *services.RECORDERS)
+        else None,
+        action("Attach certificate", reverse("laboratory:reagent_certificate_new", args=[lot.pk]))
+        if live and can(user, *services.RECORDERS)
+        else None,
+        action("Record used up", reverse("laboratory:reagent_used_up", args=[lot.pk]))
+        if live and lot.state == "released" and can(user, *ANY_SCIENTIFIC)
         else None,
         action("Reject lot", reverse("laboratory:reagent_reject", args=[lot.pk]), danger=True)
-        if lot.state != "rejected" and can(user, "analyst", "reviewer", "quality")
+        if lot.state != "rejected" and can(user, *ANY_SCIENTIFIC)
         else None,
         action("Assess impact", reverse("impact:new") + f"?reagent_lot={lot.pk}", more=True)
         if can(user, "quality")
@@ -1616,6 +1640,9 @@ def reagent_detail(request, pk):
         if lot.assigned_purity is not None
         else ""
     )
+    last_use = day(lot.last_use_on)
+    if lot.in_use_ends_first:
+        last_use = f"{last_use} (end of the in-use period)"
     return record_page(
         request,
         identifier=lot.identifier,
@@ -1625,17 +1652,33 @@ def reagent_detail(request, pk):
         ),
         state=status(label, tone),
         facts=[
-            # Expiry first, in the status tone while the lot is expired or expiring soon.
+            # Last day of use first, in the status tone while the lot is expired or expiring soon.
             (
-                "Expiry (last day of use)",
-                critical(label, tone, day(lot.expiry_date))
+                "Last day of use",
+                critical(label, tone, last_use)
                 if label in ("Expired", "Expiring soon")
-                else day(lot.expiry_date),
+                else last_use,
             ),
             ("Kind", lot.get_kind_display()),
-            ("Supplier", lot.supplier),
+            (
+                "Supplier",
+                cell(
+                    lot.registered_supplier.name,
+                    reverse("suppliers:detail", args=[lot.registered_supplier_id]),
+                )
+                if lot.registered_supplier_id
+                else lot.supplier,
+            ),
             ("Supplier lot", lot.lot_number),
             ("Received or prepared", day(lot.received_on)),
+            ("Expiry date", day(lot.expiry_date)),
+            ("Storage condition", lot.storage_condition),
+            ("In-use period after opening", f"{lot.in_use_days} days" if lot.in_use_days else ""),
+            ("Opened", _opening_text(lot)),
+            (
+                "Used up",
+                f"{when(lot.used_up_at)} by {person(lot.used_up_by)}" if lot.used_up_at else "",
+            ),
             ("Assigned purity", purity),
             (
                 "Source lot",
@@ -1660,6 +1703,31 @@ def reagent_detail(request, pk):
         actions=actions,
         sections=[
             section(
+                "Certificate files",
+                [
+                    ("File", False),
+                    ("What it is", False),
+                    ("Size", True, "low"),
+                    ("SHA-256", False, "low"),
+                    ("Attached", False, "low"),
+                ],
+                [
+                    [
+                        cell(
+                            f.filename,
+                            reverse("laboratory:reagent_certificate_download", args=[f.pk]),
+                        ),
+                        f.description,
+                        size_text(f.size),
+                        f.sha256,
+                        f"{when(f.uploaded_at)} by {person(f.uploaded_by)}",
+                    ]
+                    for f in files
+                ],
+                "No certificate file is attached. The certificate reference above, if any, "
+                "names the document kept elsewhere.",
+            ),
+            section(
                 "Preparations from this lot",
                 [("Identifier", False), ("Name", False), ("State", False)],
                 [
@@ -1683,35 +1751,142 @@ def reagent_detail(request, pk):
             ),
         ],
         related=[lot],
-        notice=_reagent_notice(lot, label),
+        notice=_reagent_notice(lot, label, today),
     )
 
 
-def _reagent_notice(lot, label):
-    """Why the lot cannot be used now, under the header: rejected, expired (danger) or awaiting
-    release (info), with the reasons reagent_eligibility gives when the lot is used."""
+def _opening_text(lot):
+    if lot.opened_on is not None:
+        return f"{day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
+    if not lot.purchased:
+        return ""
+    return "Not recorded"
+
+
+def _reagent_notice(lot, label, today):
+    """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
+    awaiting release or awaiting its opening (info), with the reasons reagent_eligibility gives
+    when the lot is used."""
     if lot.state == "rejected":
         return {
             "tone": "danger",
             "label": "Rejected",
             "text": "This lot cannot be used; prepared solutions from it are also blocked.",
         }
-    if label not in ("Expired", "Awaiting release"):
+    if label == "Used up":
+        return {
+            "tone": "info",
+            "label": "Used up",
+            "text": "This lot takes no further use and no solution is prepared from it; "
+            "solutions already prepared from it keep their own dates.",
+        }
+    if label not in ("Expired", "Awaiting release") and not awaits_opening(lot, today):
         return None
     return {
         "tone": "danger" if label == "Expired" else "info",
-        "label": label,
+        "label": label if label != "Released" and label != "Expiring soon" else "Not opened",
         "text": " ".join(reagent_eligibility(lot).reasons),
     }
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def reagent_open(request, pk):
+    require_role(request.user, *services.RECORDERS)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = OpeningForm(
+        request.POST or None,
+        initial={"opened_on": timezone.localdate(), "expected_revision": lot.revision},
+    )
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.open_reagent(
+                actor=request.user,
+                reagent=lot,
+                opened_on=form.cleaned_data["opened_on"],
+                expected_revision=form.cleaned_data["expected_revision"],
+                note=form.cleaned_data["note"],
+            ),
+        )
+        if done:
+            messages.success(
+                request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
+            )
+            return redirect(detail)
+    period = (
+        f"It has an in-use period of {lot.in_use_days} days: its last day of use becomes the "
+        f"earlier of its expiry date ({lot.expiry_date.isoformat()}) and the period's last day, "
+        "the opening day counting as the first."
+        if lot.in_use_days
+        else f"It has no in-use period: its last day of use stays its expiry date "
+        f"({lot.expiry_date.isoformat()})."
+    )
+    return form_page(
+        request,
+        form,
+        title=f"Record opening of {lot.identifier}",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record opening", None),
+        ),
+        submit="Record opening",
+        cancel_url=detail,
+        intro=f"Record the day {lot.identifier} ({lot.name}, lot {lot.lot_number}) was opened. "
+        f"{period} The opening is recorded once and cannot be changed.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reagent_used_up(request, pk):
+    require_role(request.user, *ANY_SCIENTIFIC)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = UsedUpForm(request.POST or None, initial={"expected_revision": lot.revision})
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.use_up_reagent(
+                actor=request.user,
+                reagent=lot,
+                expected_revision=form.cleaned_data["expected_revision"],
+                reason=form.cleaned_data["reason"],
+            ),
+        )
+        if done:
+            messages.success(request, "Lot recorded as used up.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Record {lot.identifier} used up",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record used up", None),
+        ),
+        submit="Record used up",
+        cancel_url=detail,
+        intro="A used-up lot takes no further use and no solution is prepared from it. This "
+        "cannot be undone; solutions already prepared from it keep their own dates.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def reagent_release(request, pk):
     require_role(request.user, "reviewer")
-    lot = get_object_or_404(ReagentLot, pk=pk)
+    lot = get_object_or_404(ReagentLot.objects.select_related("registered_supplier"), pk=pk)
     denial = ""
     if lot.recorded_by_id == request.user.pk:
         denial = "You recorded this lot, so you cannot release it."
+    elif refusal := services.release_refusal(lot, request.user):
+        denial = refusal
     elif lot.state != ReagentLot.State.RECEIVED:
         denial = "This lot is not awaiting release."
     form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
@@ -1722,13 +1897,18 @@ def reagent_release(request, pk):
         title=f"Release {lot.identifier} for use",
         identifier=lot.identifier,
         meaning="reviewed",
-        meaning_text="You reviewed the provenance, certificate and expiry and release this lot.",
+        meaning_text="You reviewed the provenance, certificate, storage condition and dates and "
+        "release this lot.",
         button="Sign and review",
         facts=[
             ("Name", lot.name),
+            ("Supplier", lot.supplier_name),
             ("Supplier lot", lot.lot_number),
-            ("Expiry (last day of use)", day(lot.expiry_date)),
+            ("Last day of use", day(lot.last_use_on)),
+            ("Storage condition", lot.storage_condition),
+            ("In-use period after opening", f"{lot.in_use_days} days" if lot.in_use_days else ""),
             ("Certificate", lot.certificate_ref),
+            ("Certificate files", lot.certificates.count()),
             ("Recorded by", person(lot.recorded_by)),
         ],
         revision=lot.revision,

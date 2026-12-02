@@ -111,17 +111,20 @@ def _pulls(today, until):
 def _reagents(today, until):
     """Released lots whose last day of use falls from today to ``until``."""
     lots = ReagentLot.objects.filter(
-        state=ReagentLot.State.RELEASED, expiry_date__gte=today, expiry_date__lte=until
+        state=ReagentLot.State.RELEASED,
+        used_up_at__isnull=True,
+        last_use_on__gte=today,
+        last_use_on__lte=until,
     )
-    for lot in lots.order_by("expiry_date", "identifier"):
-        days = (lot.expiry_date - today).days
+    for lot in lots.order_by("last_use_on", "identifier"):
+        days = (lot.last_use_on - today).days
         status = "Expires today" if days == 0 else f"Expires in {_days(days)}"
         yield Reminder(
             "reagent",
-            lot.expiry_date,
+            lot.last_use_on,
             f"{lot.identifier} · {lot.name}",
             f"{lot.get_kind_display()}, lot {lot.lot_number}, last day of use "
-            f"{lot.expiry_date.isoformat()}",
+            f"{lot.last_use_on.isoformat()}",
             reverse("laboratory:reagent_detail", args=[lot.pk]),
             status,
             "warning" if days <= 7 else "neutral",
@@ -442,6 +445,8 @@ def reminders(today, within, kind="", user=None):
 
 
 def expired_reagents(today):
-    """Released lots already past their last day of use (they need no reminder: the Reagents
+    """Released lots not used up and past their last day of use (they need no reminder: the Reagents
     list's Released but expired filter shows them)."""
-    return ReagentLot.objects.filter(state=ReagentLot.State.RELEASED, expiry_date__lt=today)
+    return ReagentLot.objects.filter(
+        state=ReagentLot.State.RELEASED, used_up_at__isnull=True, last_use_on__lt=today
+    )

@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from .eligibility import (
     Finding,
+    awaits_opening,
     equipment_queryset,
     equipment_status,
     qualification_valid,
@@ -274,8 +275,9 @@ def narrow(choices, lines, *, activity, at=None):
 def register(lines, *, activity, today=None):
     """What the register holds for each line, for the method page: ``[{"line", "entries",
     "more"}]``. Instruments of the category with their status (and, where the line asks for it,
-    whether each is qualified for the method); lots not rejected or expired that answer the line,
-    with their status. At most ``SHOWN`` items per line, the rest counted in ``more``."""
+    whether each is qualified for the method); lots not rejected, used up or past their last day
+    of use that answer the line, with their status. At most ``SHOWN`` items per line, the rest
+    counted in ``more``."""
     today = today or timezone.localdate()
     now = timezone.now()
     activity = (activity or "").strip()
@@ -290,7 +292,7 @@ def register(lines, *, activity, today=None):
     )
     lots = list(
         ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED)
-        .filter(expiry_date__gte=today)
+        .filter(used_up_at__isnull=True, last_use_on__gte=today)
         .order_by("identifier", "pk")
     )
     parents = _parents() if lots else {}
@@ -321,6 +323,8 @@ def register(lines, *, activity, today=None):
                 if (line["kind"], key) not in _chain_keys(lot.pk, parents):
                     continue
                 label, tone = reagent_status(lot, today)
+                if lot.state == ReagentLot.State.RELEASED and awaits_opening(lot, today):
+                    label, tone = "Opening not recorded", "warning"
                 items.append(
                     {
                         "id": lot.identifier,

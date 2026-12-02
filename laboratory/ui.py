@@ -8,6 +8,7 @@ import re
 
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import FieldDoesNotExist, PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import redirect, render
@@ -373,6 +374,7 @@ def history_for(*objs):
     events = list(
         AuditEvent.objects.filter(query).select_related("actor").order_by("occurred_at", "id")
     )
+    users = _users_named(events, models)
     for event in events:
         # Show old/new only for changes to an existing record, never whole creation payloads,
         # in the page's words: the field's label, a choice's label and the app's date format.
@@ -382,8 +384,8 @@ def history_for(*objs):
             [
                 (
                     _field_label(model, key),
-                    _shown(model, key, event.before.get(key)),
-                    _shown(model, key, event.after.get(key)),
+                    _shown(model, key, event.before.get(key), users),
+                    _shown(model, key, event.after.get(key), users),
                 )
                 for key in sorted(set(event.before) | set(event.after))
                 if key != "revision" and event.before.get(key) != event.after.get(key)
@@ -410,11 +412,33 @@ def _field_label(model, key):
 ISO_MOMENT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
-def _shown(model, key, value):
+def _is_account(field):
+    return field is not None and field.is_relation and field.related_model is get_user_model()
+
+
+def _users_named(events, models):
+    """{pk: display name} of every account a change of these events names, in one query."""
+    ids = {
+        value
+        for event in events
+        if event.before
+        for key in set(event.before) | set(event.after)
+        if _is_account(_field(models.get(event.object_type), key))
+        for value in (event.before.get(key), event.after.get(key))
+        if isinstance(value, int)
+    }
+    if not ids:
+        return {}
+    return {user.pk: person(user) for user in get_user_model().objects.filter(pk__in=ids)}
+
+
+def _shown(model, key, value, users=None):
     """A recorded value as the page shows it; the audit trail keeps the raw value."""
     field = _field(model, key)
     if field is not None and field.choices and value is not None:
         return dict(field.flatchoices).get(value, value)
+    if _is_account(field) and isinstance(value, int):
+        return (users or {}).get(value, value)
     if isinstance(value, str) and ISO_MOMENT.match(value):
         return shown_when(value)
     return _brief(value)

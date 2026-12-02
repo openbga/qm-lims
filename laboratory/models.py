@@ -7,8 +7,9 @@ Dates named `*_date`/`valid_*` are inclusive calendar days in the deployment tim
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, URLValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
+from django.db.models import Case, F, Func, Q, When
 from django.utils import timezone
 
 from core import device_formats
@@ -413,8 +414,39 @@ class Qualification(models.Model):
         return f"{self.subject} · {self.activity}"
 
 
+# Longest in-use period after opening a laboratory may set: ten years, a typing guard only.
+IN_USE_DAYS_MAX = 3650
+
+
+def last_day_of_use():
+    """The lot's last day of use, computed by the database: the expiry date, or the last day of
+    the in-use period when that comes first. The opening day counts as the first day of the
+    period, so a lot opened on 1 March with 30 days is last used on 30 March."""
+    period_end = Func(
+        F("opened_on"),
+        F("in_use_days"),
+        template="(%(expressions)s - 1)",
+        arg_joiner=" + ",
+        output_field=models.DateField(),
+    )
+    return Case(
+        When(
+            Q(opened_on__isnull=False, in_use_days__isnull=False),
+            then=Func(F("expiry_date"), period_end, function="LEAST"),
+        ),
+        default=F("expiry_date"),
+        output_field=models.DateField(),
+    )
+
+
 class ReagentLot(models.Model):
-    """Reagent, reference standard or prepared solution with provenance and independent release."""
+    """Reagent, reference standard or prepared solution with provenance and independent release.
+
+    A purchased lot (a reagent or a reference standard) names its supplier from the register and
+    may have an in-use period: its opening is then recorded before it is used, and its last day
+    of use (``last_use_on``) becomes the earlier of the expiry date and the end of that period.
+    A lot recorded as used up takes no further use. Its status follows from the state and these
+    dates (``eligibility.reagent_status``): expired is never set by hand."""
 
     class Kind(models.TextChoices):
         REAGENT = "reagent", "Reagent"
@@ -429,10 +461,63 @@ class ReagentLot(models.Model):
     identifier = models.CharField(max_length=60, unique=True)
     kind = models.CharField(max_length=24, choices=Kind)
     name = models.CharField(max_length=160)
-    supplier = models.CharField(max_length=160, blank=True)
+    supplier = models.CharField(
+        max_length=160,
+        blank=True,
+        help_text="Supplier's name: from the register for a lot recorded with one, typed by "
+        "hand for an earlier lot.",
+    )
+    registered_supplier = models.ForeignKey(
+        "suppliers.Supplier",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reagent_lots",
+        verbose_name="supplier",
+        help_text="The supplier of a purchased lot, from the supplier register.",
+    )
     lot_number = models.CharField(max_length=80)
     received_on = models.DateField(help_text="Receipt or preparation date.")
-    expiry_date = models.DateField(help_text="Last day of use (inclusive).")
+    expiry_date = models.DateField(help_text="Expiry date from the label or the preparation.")
+    storage_condition = models.CharField(
+        max_length=200,
+        blank=True,
+        # A database default, so the previous release can still insert lots while a deployment
+        # migrates (it leaves the column out).
+        db_default="",
+        help_text="For example 2–8 °C, protected from light. Empty only on lots recorded before "
+        "it was asked for.",
+    )
+    in_use_days = models.PositiveSmallIntegerField(
+        "in-use period (days)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(IN_USE_DAYS_MAX)],
+        help_text="Days the lot may be used once opened, the opening day being the first.",
+    )
+    opened_on = models.DateField(null=True, blank=True, help_text="Day the lot was opened.")
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    opened_at = models.DateTimeField(null=True, blank=True)
+    last_use_on = models.GeneratedField(
+        expression=last_day_of_use(),
+        output_field=models.DateField(),
+        db_persist=True,
+        verbose_name="last day of use",
+    )
+    used_up_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    used_up_at = models.DateTimeField(null=True, blank=True)
     assigned_purity = models.DecimalField(
         max_digits=12, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)]
     )
@@ -468,10 +553,81 @@ class ReagentLot(models.Model):
                 | models.Q(assigned_purity__isnull=False) & ~models.Q(purity_unit=""),
                 name="reagent_purity_has_unit",
             ),
+            # A prepared solution has no supplier from the register and no in-use period, and is
+            # never opened: its preparation date and expiry date are its dates.
+            models.CheckConstraint(
+                condition=~Q(kind="prepared_solution")
+                | Q(
+                    registered_supplier__isnull=True,
+                    in_use_days__isnull=True,
+                    opened_on__isnull=True,
+                ),
+                name="reagent_prepared_not_purchased",
+            ),
+            models.CheckConstraint(
+                condition=Q(in_use_days__isnull=True)
+                | Q(in_use_days__gte=1, in_use_days__lte=IN_USE_DAYS_MAX),
+                name="reagent_in_use_days_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(opened_on__isnull=True, opened_by__isnull=True, opened_at__isnull=True)
+                | Q(
+                    opened_on__isnull=False,
+                    opened_by__isnull=False,
+                    opened_at__isnull=False,
+                    opened_on__gte=F("received_on"),
+                ),
+                name="reagent_opening_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(used_up_at__isnull=True, used_up_by__isnull=True)
+                | Q(used_up_at__isnull=False, used_up_by__isnull=False, released_at__isnull=False),
+                name="reagent_used_up_complete",
+            ),
         ]
 
     def __str__(self):
         return f"{self.identifier} {self.name}"
+
+    @property
+    def purchased(self):
+        return self.kind != self.Kind.PREPARED
+
+    @property
+    def in_use_ends_first(self):
+        """Whether the in-use period, not the expiry date, sets the last day of use."""
+        return self.opened_on is not None and self.last_use_on < self.expiry_date
+
+    @property
+    def supplier_name(self):
+        return self.registered_supplier.name if self.registered_supplier_id else self.supplier
+
+
+class ReagentCertificate(models.Model):
+    """A file of a lot's certificate (the supplier's certificate of analysis, for example), kept
+    exactly as received with its checksum. Rows are append-only (trigger of migration 0008)."""
+
+    lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="certificates")
+    filename = models.CharField(max_length=200, help_text="Base name of the uploaded file")
+    content_type = models.CharField(
+        max_length=100, blank=True, help_text="Type declared by the browser; informational only"
+    )
+    size = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64)
+    content = models.BinaryField()
+    description = models.CharField(max_length=200, help_text="What the file is")
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["lot", "sha256"], name="reagent_certificate_unique"),
+            models.CheckConstraint(condition=Q(size__gt=0), name="reagent_certificate_not_empty"),
+        ]
+
+    def __str__(self):
+        return self.filename
 
 
 class ResourceUse(models.Model):

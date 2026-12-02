@@ -146,16 +146,34 @@ def record_training(
     return training
 
 
+def synthetic_supplier(people, code="synthetic-supply"):
+    """A supplier in the register for purchased reagent lots (quality adds suppliers)."""
+    from suppliers.models import Supplier
+
+    return Supplier.objects.get_or_create(
+        code=code,
+        defaults={
+            "name": "Synthetic Supply",
+            "location": "Synthetic Town, Nowhere",
+            "created_by": people.get("quality") or people["analyst"],
+        },
+    )[0]
+
+
 def make_reagent(people, identifier="RG-001", *, release=True, expiry_days=120, **overrides):
+    """Record a lot through the service (and release it). A reagent or reference standard names
+    the synthetic supplier from the register; a prepared solution names none."""
     today = timezone.localdate()
+    prepared = overrides.get("kind") == "prepared_solution"
     values = {
         "identifier": identifier,
         "kind": "reagent",
         "name": "Synthetic buffer",
-        "supplier": "Synthetic Supply",
+        "registered_supplier": None if prepared else synthetic_supplier(people),
         "lot_number": "SUP-1",
         "received_on": today - timedelta(days=5),
         "expiry_date": today + timedelta(days=expiry_days),
+        "storage_condition": "15–25 °C",
         "assigned_purity": None,
         "purity_unit": "",
         "parent": None,

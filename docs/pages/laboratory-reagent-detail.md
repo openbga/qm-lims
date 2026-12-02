@@ -3,17 +3,21 @@ title: Reagent lot record
 urls: laboratory:reagent_detail
 views: laboratory.views.reagent_detail
 templates: ops/record.html
-models: laboratory.ReagentLot, laboratory.ResourceUse, core.ElectronicSignature
-reviewed: 2026-11-17
-summary: One reagent, standard or prepared solution lot: its provenance, expiry and release state, the solutions prepared from it and the work it was used for.
+models: laboratory.ReagentLot, laboratory.ReagentCertificate, laboratory.ResourceUse, core.ElectronicSignature
+reviewed: 2026-12-01
+summary: One reagent, standard or prepared solution lot: its provenance, storage, opening, last day of use and release state, its certificate files, the solutions prepared from it and the work it was used for.
 ---
 
 ## Common tasks
 ### Release the lot for use
-1. Select [[Release for use]]. It shows to a reviewer, on a lot awaiting release that someone else recorded.
+1. Select [[Release for use]]. It shows to a reviewer, on a lot awaiting release that someone else recorded, opened and attached files to.
 2. Sign with your PIN on that page.
-### Reject the lot
-1. Select [[Reject lot]] and give the reason on that page. It shows for the analyst, reviewer and quality roles until the lot is rejected.
+### Record the opening or attach a certificate
+1. Select [[Record opening]] and enter the day on that page. It shows to the analyst and quality roles on a purchased lot not yet opened.
+2. Or select [[Attach certificate]] and choose the file. It then appears under [[Certificate files]].
+### Take the lot out of use
+1. Select [[Record used up]] when the lot is finished (released lots only), or [[Reject lot]] when it must not be used.
+2. Give the reason on that page. Rejection shows for the analyst, reviewer and quality roles until the lot is rejected.
 ### Assess what a failed lot affected
 1. Select [[More]] then [[Assess impact]]. Quality users only.
 2. Set the period on the form that opens; solutions prepared from the lot are included.
@@ -21,9 +25,10 @@ summary: One reagent, standard or prepared solution lot: its provenance, expiry 
 1. See [[Preparations from this lot]] for solutions made from it, and [[Uses]] for the latest work it was used for.
 2. For a prepared solution, select the identifier under [[Source lot]] to open its source.
 ## Good to know
-- When the lot cannot be used now, the notice under the header says why.
+- When the lot cannot be used now, the notice under the header says why. A lot with an in-use period shows "Not opened" until its opening is recorded.
+- The last day of use is the expiry date, or the end of the in-use period when that comes first. Expired is never set by hand.
+- Recording a lot as used up cannot be undone. Uses already recorded, and solutions already prepared from it, are kept.
 - Rejection is permanent and blocks every solution prepared from it, although their own state label does not change.
-- A released lot can still be rejected. Uses already recorded are kept.
 - Uses shows the latest 25. Search the identifier on the Resource use list to see every use.
 
 ## Purpose
@@ -38,9 +43,10 @@ Provenance, release state, preparations and recorded uses of one lot.
 
 ## Layout
 
-- **Header**: breadcrumbs, title (the name), identifier and state label (Rejected, Awaiting release, Expired, Expiring soon or Released), action buttons. A rejected lot also shows a red notice: "This lot cannot be used; prepared solutions from it are also blocked."
-- **Notice under the header** for a lot that cannot be used: **Expired** (red) or **Awaiting release** (blue), with the reasons the system gives when the lot is chosen for work (for example "Lot has not been independently released for use." or "Lot expired after YYYY-MM-DD.").
-- **Details** start with **Expiry (last day of use)**: the date, or while the lot is expired or expiring soon the status label in its tone (Expired red, Expiring soon amber) with the date under it.
+- **Header**: breadcrumbs, title (the name), identifier and state label (Rejected, Awaiting release, Used up, Expired, Expiring soon or Released), action buttons. A rejected lot also shows a red notice: "This lot cannot be used; prepared solutions from it are also blocked."
+- **Notice under the header** for a lot that cannot be used: **Expired** (red), **Awaiting release** (blue) or **Not opened** (blue, a lot with an in-use period whose opening is not recorded), with the reasons the system gives when the lot is chosen for work (for example "Lot has not been independently released for use.", "Lot expired after YYYY-MM-DD." or "Lot has an in-use period of 30 days: record the day it was opened before it is used."). A used-up lot shows **Used up** (blue): "This lot takes no further use and no solution is prepared from it; solutions already prepared from it keep their own dates."
+- **Details** start with **Last day of use**: the date, with "(end of the in-use period)" added when that period ends before the expiry date; while the lot is expired or expiring soon the status label in its tone (Expired red, Expiring soon amber) with the date under it. Then Kind, Supplier (a link to the supplier record when the lot names one from the register), Supplier lot, Received or prepared, Expiry date, Storage condition, In-use period after opening, Opened, Used up, and the other facts in Fields.
+- **Certificate files**: file name (download link), What it is, Size, SHA-256, Attached (time and person). Empty: "No certificate file is attached. The certificate reference above, if any, names the document kept elsewhere."
 - **Preparations from this lot**: identifier (link), name, state for every solution that names this lot as its source. Empty: "No prepared solutions record this lot as their source."
 - **Uses**: the latest 25 (used, work, activity, by; the Work label is the sample reference for sample work; for an analytical test its label, lot number and sample reference, linking to the test; for a QC batch "QC batch <number>", linking to the batch; otherwise the raw context as recorded). Empty: "No use recorded."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
@@ -50,31 +56,42 @@ Provenance, release state, preparations and recorded uses of one lot.
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Release for use** | Awaiting release; not recorded by you | Reviewer | Opens the release signing page |
-| **Reject lot** | Not already rejected | Analyst, Reviewer, Quality | Opens the reason form |
+| **Release for use** | Awaiting release; not recorded by you, its opening not recorded by you and none of its certificate files attached by you | Reviewer | Opens the release signing page |
+| **Record opening** | Lot not rejected or used up, not a prepared solution, opening not recorded; it is the primary button on a released lot with an in-use period | Analyst, Quality | Opens the Record opening form |
+| **Attach certificate** | Lot not rejected or used up | Analyst, Quality | Opens the Attach certificate form |
+| **Record used up** | Released lot, not used up | Analyst, Reviewer, Quality | Opens the reason form |
+| **Reject lot** | Not already rejected (a used-up lot too) | Analyst, Reviewer, Quality | Opens the reason form |
 | **Assess impact** (under **More**) | Quality role | Quality | Opens New impact assessment with this reagent or standard lot chosen. Changes nothing on this record |
 
 ## Fields
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Kind, Supplier, Supplier lot | `ReagentLot.kind`, `.supplier`, `.lot_number` | Text | — | Identity |
-| Received or prepared / Expiry (last day of use) | `ReagentLot.received_on`, `.expiry_date` | Dates, inclusive | — | Provenance and last day of use |
+| Kind, Supplier, Supplier lot | `ReagentLot.kind`, `.registered_supplier`, `.supplier`, `.lot_number` | Text | — | Identity. Supplier is the register supplier (link) or, on a lot recorded without one, the name typed then; blank for a prepared solution |
+| Last day of use | `ReagentLot.last_use_on` | Date, inclusive | — | Computed by the database: the expiry date, or the opening day plus the in-use days minus one when that is earlier |
+| Received or prepared / Expiry date | `ReagentLot.received_on`, `.expiry_date` | Dates, inclusive | — | Provenance and the date from the label or preparation |
+| Storage condition | `ReagentLot.storage_condition` | Text | — | Blank on lots recorded before it was asked for |
+| In-use period after opening | `ReagentLot.in_use_days` | Days | — | Shown when set |
+| Opened | `ReagentLot.opened_on`, `.opened_by` | Date and person | — | The opening day and who recorded it; "Not recorded" on a purchased lot not yet opened; blank for a prepared solution |
+| Used up | `ReagentLot.used_up_at`, `.used_up_by` | Time and person | — | Shown once recorded |
+| Certificate files | `ReagentCertificate.filename`, `.description`, `.size`, `.sha256`, `.uploaded_at`, `.uploaded_by` | File list | — | Files kept unchanged with their checksum |
 | Assigned purity | `ReagentLot.assigned_purity`, `.purity_unit` | Decimal with unit, trailing zeros trimmed | — | Certified or assigned value; blank when none |
 | Source lot | `ReagentLot.parent` | Link | — | For prepared solutions |
 | Preparation | `ReagentLot.preparation_note` | Text | — | Diluent, amounts and calculation |
 | Certificate | `ReagentLot.certificate_ref`, `.certificate_url` | Link (reference as label) or text | — | External evidence; untrusted link |
 | Recorded by | `ReagentLot.recorded_by` | User | — | Who recorded the lot |
 | Released | `ReagentLot.released_at` | Time with zone | — | Signature time of release; blank until released |
-| Revision | `ReagentLot.revision` | Integer | — | Rises on release and rejection |
+| Revision | `ReagentLot.revision` | Integer | — | Rises on release, rejection, opening, used up and each attached file |
 
 ## Rules and hidden logic
 
-- **Buttons**: Release for use shows to Reviewers other than the recorder on lots awaiting release; Reject lot shows to Analyst, Reviewer and Quality on any lot not yet rejected, including released ones. The server re-checks on open and save.
+- **Buttons**: Release for use shows to Reviewers other than the recorder, the person who recorded the opening and anyone who attached a certificate file, on lots awaiting release; Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected, including released and used-up ones. The server re-checks on open and save.
+- **State label** (one, in this order): Rejected, Awaiting release, Used up, Expired (last day of use passed), Expiring soon (within 30 days), Released. The label looks at this lot only.
+- **Used**: a lot is refused for work when it is used up, has an in-use period and no opening recorded (or dated in the future), is past its last day of use, or has a source lot past its last day of use.
 - Signatures and history are those of this lot only. An unknown ID returns 404.
 
 ## Related pages
 
-- Release and reject pages (use the action buttons); source lot and preparations link to their own records
+- Release, opening, certificate, used-up and reject pages (use the action buttons); source lot and preparations link to their own records
 - [Resource use](/laboratory/uses/)
 - [Reagents and standards](/laboratory/reagents/)

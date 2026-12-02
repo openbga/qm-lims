@@ -7,10 +7,8 @@ import approved with the test's method version, when an analyst imports results 
 """
 
 import hashlib
-import unicodedata
 
 from django import forms
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -20,6 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from core import uploads
 from core.audit import record_event
 from core.services import require_role
 from core.uploads import refuse_over_ceiling, size_text
@@ -35,25 +34,16 @@ from .services import (
 )
 
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
-DEFAULT_MAX_BYTES = 10 * 1024 * 1024
+DEFAULT_MAX_BYTES = uploads.DEFAULT_MAX_BYTES
 MAX_FILES = 20
 FILENAME_LENGTH = RawDataFile._meta.get_field("filename").max_length
 DESCRIPTION_LENGTH = RawDataFile._meta.get_field("description").max_length
-
-
-def max_bytes():
-    return getattr(settings, "RAW_DATA_MAX_BYTES", DEFAULT_MAX_BYTES)
+max_bytes = uploads.max_bytes
 
 
 def clean_filename(name):
     """Base name of a client file name: control characters dropped, both separators handled."""
-    name = "".join(c for c in (name or "") if not unicodedata.category(c).startswith("C"))
-    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
-    if name in ("", ".", ".."):
-        raise ValidationError("The file name is empty after removing the folder and any controls.")
-    if len(name) > FILENAME_LENGTH:
-        raise ValidationError(f"The file name is longer than {FILENAME_LENGTH} characters.")
-    return name
+    return uploads.clean_filename(name, FILENAME_LENGTH)
 
 
 def attach_raw_file(*, actor, test, upload, description):
