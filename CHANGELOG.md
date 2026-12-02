@@ -21,6 +21,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
   > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
 
+- **Added**: Record and review the identification of isolates from monitoring samples · Monitoring · 2026-12-02
+
+  On a monitoring sample whose count shows growth, an analyst now records each colony picked for identification with **Record isolate**, then what it was identified as with **Record identification**: the species, the genus only, the Gram stain and cell form only, or not identified with the reason, with the method, the day of the result and the contract laboratory where one identified it. A reviewer who recorded neither the isolate nor the identification signs **Review identification**; a later identification replaces the current one with a reason and the earlier one is kept. The new **Isolates** list under **Monitoring** filters by state, level, cell form, area and period and finds an organism, and an excursion investigation is concluded only once the isolates of its samples have a reviewed identification.
+
+  In the application: **Isolates**
+
+  > **Technical notes**
+  >
+  > - Migrations `monitoring.0007` (tables `Isolate` and `Identification`) and `monitoring.0008` (database guards): isolates are taken only from a count in CFU whose current reading shows growth and never change except their revision; identifications are never deleted and change only by their review, never once replaced; a count an isolate was taken from is not corrected to no growth; an investigation is not concluded while an isolate of a sample it covers has no reviewed identification. See `docs/operations.md`.
+  > - New pages `monitoring:isolate_list`, `monitoring:isolate_new`, `monitoring:isolate_detail`, `monitoring:identification_record` and `monitoring:identification_review`. New audit actions `monitoring_isolate.recorded` and `monitoring_isolate.identification_recorded`; the review is signed with the meaning `reviewed` and frozen as `oq.isolate-identification/1`.
+  > - The frozen content of a concluded excursion investigation moves to `oq.excursion-investigation/3`, which adds `isolates` (each isolate of the covered samples with its identification and that identification's hash). Content signed before keeps version 2.
+
 - **Added**: Release a culture medium only on a passing growth-promotion check · Laboratory · 2026-12-02 · [#97](https://github.com/openbga/qm-lims/pull/97)
 
   A reagent lot or a prepared solution can now be recorded as a **Culture medium**. While it awaits release, an analyst or quality person records its growth-promotion check with **Record growth-promotion check**: one result for each test organism, judged by the criteria of the harmonised pharmacopoeial tests (colonies within a factor of 2 of the inoculum, clearly visible growth, no growth where the medium inhibits, or reactions comparable to an approved lot). The medium is released only when a check in force passed and none failed, by a reviewer who recorded none of its checks and set none aside; a quality person sets aside a check whose test was not valid with a signature, and the reagents list filters **Culture medium awaiting a passing growth-promotion check**.

@@ -4,7 +4,7 @@ urls: monitoring:route_list
 views: monitoring.plan_views.route_list
 templates: ops/list.html
 models: monitoring.Route, monitoring.Stop, monitoring.Schedule
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Sampling rounds: points sampled together, in the order they are sampled, with how many have a sample due now. Find a route and open it, or create one. Quality creates routes.
 ---
 
@@ -44,7 +44,7 @@ The register of sampling routes: a sampling round through a room or along a wate
 
 ## Layout
 
-- **Section tabs**: Points, Routes (current), Schedules, Samples, Excursions, Trend alerts and Investigations.
+- **Section tabs**: Points, Routes (current), Schedules, Samples, Isolates, Excursions, Trend alerts and Investigations.
 - **Header**: title "Sampling routes", an introduction ("Points sampled together, in the order they are sampled: a sampling round through a room or along a water loop. The samples of a route are logged in one go.") and the **New route** button.
 - **Filter**: Search, Status.
 - **Table** columns: Route (code link with the name beneath, sortable), Points, Due now, State. **Columns** chooses which columns show.
