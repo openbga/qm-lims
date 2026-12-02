@@ -3,6 +3,7 @@ rejection of a used lot, the hold on the results recorded with it until an impac
 the lot decides them, and what review, disposition and the pages say (synthetic data only)."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -25,6 +26,7 @@ from tests.test_calculation_bench_journey import (
     REPLICATES,
     assign_water,
     build_world,
+    qualify,
     receive_standard,
     record,
 )
@@ -211,6 +213,29 @@ def test_a_rejection_waits_for_a_review_being_signed(world, monkeypatch):
     assert rejection.signed_at > reviewed.signed_at
 
 
+def test_an_unsigned_rejection_waits_for_a_use_being_recorded_and_is_then_refused(
+    world, monkeypatch
+):
+    """A use locks the lot until it commits; a rejection without a signature asked meanwhile
+    waits for it, then finds the lot used and is refused."""
+    data, people = world, world["people"]
+    test = assign_water(data)
+    lot = receive_standard(people, "SYN-KF-TITRANT-RACE")
+    outcome = run_interleaved(
+        monkeypatch,
+        laboratory,
+        "record_event",
+        lambda: record(data, test, REPLICATES[0], reagent_ids=[lot.pk]),
+        lambda: laboratory.reject_reagent(
+            actor=people["reviewer"], reagent=lot, reason="Synthetic: seal broken"
+        ),
+    )
+    assert not isinstance(outcome["first"], Exception), outcome
+    assert isinstance(outcome["second"], ValidationError), outcome
+    assert "A quality person rejects it with a signature" in str(outcome["second"])
+    assert fresh(lot).state == ReagentLot.State.RELEASED
+
+
 # --- The hold at review --------------------------------------------------------------------------
 
 
@@ -331,6 +356,43 @@ def test_a_solution_whose_source_lot_is_rejected_holds_its_results(world):
     # The assessment of the source finds the test through the solution, and decides it.
     assess(data, source)
     assert review(data, test).state == AnalyticalTest.State.REVIEWED
+
+
+def test_the_current_qc_of_its_batch_counts_among_the_lots_a_result_rests_on(world):
+    data, people = world, world["people"]
+    analyst = people["analyst"]
+    qualify(people, "synthetic-lc")
+    batch = analytical.create_batch(
+        actor=analyst, number="SYN-RS-B001", method_code="synthetic-lc", reason="Synthetic run"
+    )
+    qc = analytical.record_qc(
+        actor=analyst,
+        batch=batch,
+        check_code="control",
+        value=Decimal("100.2"),
+        raw_reference="RAW-SYN-RS-QC rev 1",
+        reason="Synthetic batch QC",
+        equipment_ids=[data["equipment"].pk],
+        reagent_ids=[data["standard"].pk],
+    )
+    test = assign_water(data)
+    test.batch_id = batch.pk  # read as a test of the batch: its QC is the batch's
+    assert lots.uses([test]) == {test.pk: [(data["standard"].pk, qc.recorded_at)]}
+    other = receive_standard(people, "SYN-KF-TITRANT-QC")
+    corrected = analytical.correct_qc(
+        actor=analyst,
+        qc_result=qc,
+        value=Decimal("100.1"),
+        raw_reference="RAW-SYN-RS-QC rev 2",
+        reason="Transcription error",
+        equipment_ids=[data["equipment"].pk],
+        reagent_ids=[other.pk],
+    )
+    # Only the current QC counts: the corrected entry's lot no longer does.
+    assert lots.uses([test]) == {test.pk: [(other.pk, corrected.recorded_at)]}
+    reject(data, other)
+    (finding,) = lots.findings([test])[test.pk]
+    assert (finding["kind"], finding["rejected"]) == ("pending", other.identifier)
 
 
 # --- The hold at approval ------------------------------------------------------------------------

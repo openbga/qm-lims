@@ -857,6 +857,7 @@ def test_detail(request, pk):
             "import_problems": import_problems,
             "lot_findings": lot_findings,
             "lots_held": any(f["kind"] != "cleared" for f in lot_findings),
+            "lots_kinds": {f["kind"] for f in lot_findings},
             "lots_tone": "danger" if any(f["kind"] != "cleared" for f in lot_findings) else "info",
             "can_assess": "quality" in user_roles,
             "imported_files": {o.source_file_id for o in observations if o.is_imported},

@@ -276,3 +276,44 @@ def test_plates_to_a_calculated_count_review_and_disposition(world, monkeypatch)
     assert gates.lot_blockers(world["lot"]) == []
     lot = dispose(world, people["approver"])
     assert lot.state == "released"
+
+
+def test_plates_read_after_their_medium_was_used_up_are_reviewed(world, monkeypatch):
+    """The lots of plates are checked again for the moment the plates went in, not when they
+    were read: a medium used up meanwhile does not hold the count."""
+    people, test, medium = world["people"], world["test"], world["medium"]
+    plate_set = plates.start_plates(
+        actor=people["analyst"],
+        test=test,
+        incubator_id=world["incubator"].pk,
+        dilutions=[{"factor": "10", "volume": "1", "plates": 2}],
+        temperature=Decimal("32.0"),
+        reagent_ids=[medium.pk],
+    )
+    medium.refresh_from_db()
+    laboratory.use_up_reagent(
+        actor=people["reviewer"],
+        reagent=medium,
+        expected_revision=medium.revision,
+        reason="Synthetic: last bottle poured",
+    )
+    monkeypatch.setattr(plates, "timezone", Later)
+    plates.read_plates(
+        actor=people["reader"],
+        plate_set=plate_set,
+        counts=[[12, 9]],
+        temperature=Decimal("31.5"),
+        raw_reference="SYN-MB-WS-002",
+    )
+    test.refresh_from_db()
+    test, _ = analytical.submit_test(
+        actor=people["reader"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    test = analytical.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        reason="Independent review of the plates and the count",
+    )
+    assert test.state == "reviewed"

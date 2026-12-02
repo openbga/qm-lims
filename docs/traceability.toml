@@ -271,6 +271,7 @@
     "e2e/test_planning_journey.py",
     "e2e/test_proficiency_journey.py",
     "e2e/test_reagent_in_use_journey.py",
+    "e2e/test_reagent_rejected_journey.py",
     "e2e/test_training_journey.py",
     "laboratory/tests/test_bench.py",
     "laboratory/tests/test_reagent_in_use.py",

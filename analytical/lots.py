@@ -69,9 +69,12 @@ def uses(tests):
     )
     plate_ids = {}
     for test_id, evidence, recorded_at, plate_set_id in current:
-        found[test_id] += [(pk, recorded_at) for pk in _reagents(evidence)]
         if plate_set_id:
+            # A count read from plates repeats the lots of the plates in its own evidence: they
+            # were used when the plates went in, not when they were read.
             plate_ids[plate_set_id] = test_id
+        else:
+            found[test_id] += [(pk, recorded_at) for pk in _reagents(evidence)]
     for pk, evidence, started_at in PlateSet.objects.filter(pk__in=plate_ids).values_list(
         "pk", "eligibility", "started_at"
     ):
@@ -165,8 +168,10 @@ def blockers(test, found):
     return problems
 
 
-def gate_blockers(tests):
-    """``blockers`` of several conforming results together, in test order."""
+def gate_blockers(tests, found=None):
+    """``blockers`` of several conforming results together, in test order. ``found`` are the
+    ``findings`` of these tests (or more) when the caller read them already."""
     tests = sorted(tests, key=lambda test: test.pk)
-    found = findings(tests)
+    if found is None:
+        found = findings(tests)
     return [problem for test in tests for problem in blockers(test, found.get(test.pk, []))]

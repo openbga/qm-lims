@@ -1612,8 +1612,10 @@ def reagent_detail(request, pk):
     openable = live and lot.purchased and lot.opened_on is None
     first_used = first_use(lot)
     assessments = _lot_assessments(lot)
-    # A rejected lot that was used is assessed: the results it was used for wait for it.
-    to_assess = lot.state == "rejected" and first_used is not None and not assessments
+    # A rejected lot that was used is assessed: the results it was used for wait for it. A
+    # withdrawn assessment decides nothing.
+    assessed = any(a.state != "withdrawn" for a in assessments)
+    to_assess = lot.state == "rejected" and first_used is not None and not assessed
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
         if lot.state == "received"
@@ -1777,7 +1779,7 @@ def reagent_detail(request, pk):
             ),
         ],
         related=[lot],
-        notice=_reagent_notice(lot, label, today, first_used, assessments),
+        notice=_reagent_notice(lot, label, today, first_used, assessed),
     )
 
 
@@ -1802,7 +1804,7 @@ def _opening_text(lot):
     return "Not recorded"
 
 
-def _reagent_notice(lot, label, today, first_used=None, assessments=()):
+def _reagent_notice(lot, label, today, first_used=None, assessed=False):
     """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
     awaiting release or awaiting its opening (info), with the reasons reagent_eligibility gives
     when the lot is used. A rejected lot that was used says that its results wait for an impact
@@ -1815,7 +1817,7 @@ def _reagent_notice(lot, label, today, first_used=None, assessments=()):
                 "solution prepared from it is held from review and approval until a concluded "
                 "impact assessment of this lot decides whether it was affected."
             )
-            if not assessments:
+            if not assessed:
                 text += " No assessment of this lot has been started."
         return {"tone": "danger", "label": "Rejected", "text": text}
     if label == "Used up":

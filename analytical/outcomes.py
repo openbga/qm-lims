@@ -80,12 +80,13 @@ def code_outcome(lineage, investigations):
     return "", reviewed, blockers
 
 
-def results(codes, tests, investigations):
+def results(codes, tests, investigations, lot_findings=None):
     """(blockers, rows, outcome) for the required test ``codes``.
 
     ``rows`` has one entry for each code: its ``outcome``, the ``tests`` whose results are
     reported and the whole ``lineage``. ``outcome`` is ``conforms`` or ``fails`` once every
-    code is decided and nothing blocks, else "".
+    code is decided and nothing blocks, else "". ``lot_findings`` are ``lots.findings`` of the
+    tests when the caller read them for several subjects at once.
     """
     blockers = [f"{inv.label} is open: {inv.trigger}." for inv in investigations if inv.is_open]
     rows = []
@@ -101,7 +102,8 @@ def results(codes, tests, investigations):
     # A conforming result counts only while every lot it rests on stands checked again.
     blockers.extend(
         reagent_lots.gate_blockers(
-            test for row in rows if row["outcome"] == CONFORMS for test in row["tests"]
+            (test for row in rows if row["outcome"] == CONFORMS for test in row["tests"]),
+            lot_findings,
         )
     )
     outcomes = {row["outcome"] for row in rows}

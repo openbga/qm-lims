@@ -17,6 +17,7 @@ data.
 
 from analytical import outcomes
 from analytical.gates import data_author_ids, investigation_author_ids, tests_author_ids
+from analytical.lots import findings as reagent_findings
 from analytical.lots import gate_blockers as reagent_blockers
 from analytical.models import AnalyticalTest, Investigation
 
@@ -44,6 +45,9 @@ def sample_evidence(sample, test_codes, not_before=None):
             blockers.append(f"{inv.label} is open: {inv.trigger}.")
         elif inv.outcome == Investigation.Outcome.CONFIRMED:
             blockers.append(f"{inv.label} confirmed an out-of-specification result.")
+    lot_findings = reagent_findings(
+        [t for t in tests if t.state == AnalyticalTest.State.REVIEWED and t.conforms]
+    )
     for code in test_codes:
         good, pending = [], []
         for test in (t for t in tests if t.test_code == code):
@@ -55,7 +59,7 @@ def sample_evidence(sample, test_codes, not_before=None):
                     good.append(test)
             elif test.state in (AnalyticalTest.State.OPEN, AnalyticalTest.State.SUBMITTED):
                 pending.append(test)
-        if good and (held := reagent_blockers(good)):
+        if good and (held := reagent_blockers(good, lot_findings)):
             blockers.extend(held)
         elif good:
             evidence.append({"test_code": code, "tests": [t.pk for t in good]})
@@ -69,8 +73,8 @@ def sample_evidence(sample, test_codes, not_before=None):
 # --- Pulls tested in the system ----------------------------------------------------------------
 
 
-def _results(pull, tests, investigations):
-    return outcomes.results(pull.timepoint.test_codes, tests, investigations)
+def _results(pull, tests, investigations, lot_findings=None):
+    return outcomes.results(pull.timepoint.test_codes, tests, investigations, lot_findings)
 
 
 def pull_results(pull):
@@ -87,16 +91,20 @@ def pull_results(pull):
 
 def study_results(pulls):
     """{pull pk: (blockers, rows, outcome)} for the pulls of a study that have tests of their
-    own, read with two queries."""
+    own: the tests and investigations read with two queries, and the lots their reviewed
+    conforming results rest on checked once for all of them."""
     by_pull, by_pull_inv = {}, {}
     ids = [pull.pk for pull in pulls]
-    for test in AnalyticalTest.objects.filter(pull_id__in=ids).order_by("test_code", "pk"):
+    tests = list(AnalyticalTest.objects.filter(pull_id__in=ids).order_by("test_code", "pk"))
+    for test in tests:
         by_pull.setdefault(test.pull_id, []).append(test)
     found = Investigation.objects.filter(test__pull_id__in=ids).select_related("test")
     for inv in found.order_by("pk"):
         by_pull_inv.setdefault(inv.test.pull_id, []).append(inv)
+    reviewed = [t for t in tests if t.state == AnalyticalTest.State.REVIEWED and t.conforms]
+    lot_findings = reagent_findings(reviewed)
     return {
-        pull.pk: _results(pull, by_pull[pull.pk], by_pull_inv.get(pull.pk, []))
+        pull.pk: _results(pull, by_pull[pull.pk], by_pull_inv.get(pull.pk, []), lot_findings)
         for pull in pulls
         if pull.pk in by_pull
     }
