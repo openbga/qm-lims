@@ -16,7 +16,7 @@ from core.services import require_role
 from core.uploads import size_text
 from quality.models import Sample
 
-from . import services
+from . import growth, services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
@@ -27,6 +27,8 @@ from .eligibility import (
     equipment_status,
     factor_text,
     first_use,
+    growth_checks_in_force,
+    growth_refusal,
     preparations,
     reagent_eligibility,
     reagent_filter,
@@ -1505,6 +1507,7 @@ REAGENT_STATUS = [
     ("used_up", "Used up"),
     ("rejected", "Rejected"),
     ("requalification", "Requalification awaiting approval"),
+    ("growth", "Culture medium awaiting a passing growth-promotion check"),
 ]
 
 
@@ -1602,7 +1605,8 @@ def reagent_new(request):
         cancel_url=reverse("laboratory:reagent_list"),
         intro="A lot cannot be used until a different reviewer signs its release. A reagent or "
         "reference standard names its supplier from the register; with an in-use period it is "
-        "used only once its opening is recorded. A solution prepared in the laboratory is "
+        "used only once its opening is recorded. A culture medium is released only once a "
+        "growth-promotion check of it passed. A solution prepared in the laboratory is "
         "recorded with New prepared solution.",
     )
 
@@ -1650,7 +1654,8 @@ def reagent_prepare(request):
             "fit for use on the day of preparation. The solution's last day of use is the "
             "earliest of the lots' last days of use and the end of its own period; you can set "
             "an earlier day, never a later one. It cannot be used until a different reviewer "
-            "signs its release.",
+            "signs its release; a culture medium, only once a growth-promotion check of this "
+            "batch passed.",
         },
         status=422
         if request.method == "POST" and (form.errors or formset.total_error_count())
@@ -1694,6 +1699,17 @@ def reagent_detail(request, pk):
         else []
     )
     pending = next((r for r in requalifications if r.state == Requalification.State.PROPOSED), None)
+    growth_checks = (
+        list(lot.growth_checks.select_related("recorded_by", "set_aside_by", "compared_with"))
+        if lot.culture_medium
+        else []
+    )
+    in_force = [c for c in growth_checks if c.in_force]
+    awaiting_growth = lot.state == "received" and bool(growth_refusal(lot, in_force))
+    growth_recordable = (
+        lot.culture_medium and lot.state == "received" and can(user, *services.RECORDERS)
+    )
+    to_set_aside = _check_to_set_aside(lot, in_force, user)
     # A requalification the lot no longer allows (its new day has passed, say) is withdrawn,
     # never offered for a signature that would be refused.
     pending_refusal = (
@@ -1717,6 +1733,23 @@ def reagent_detail(request, pk):
         if lot.state == "received"
         and can(user, "reviewer")
         and not services.release_refusal(lot, user)
+        and not awaiting_growth
+        else None,
+        # A culture medium awaiting release with no passing check in force: the check is its
+        # next step.
+        action(
+            "Record growth-promotion check",
+            reverse("laboratory:reagent_growth_check", args=[lot.pk]),
+            primary=awaiting_growth,
+        )
+        if growth_recordable
+        else None,
+        action(
+            f"Set aside check read {day(to_set_aside.read_on)}",
+            reverse("laboratory:growth_check_set_aside", args=[to_set_aside.pk]),
+            more=to_set_aside.passed,
+        )
+        if to_set_aside is not None
         else None,
         # A requalification awaiting approval is the lot's next step for whoever may sign it.
         action(
@@ -1811,7 +1844,12 @@ def reagent_detail(request, pk):
                     if label in ("Expired", "Expiring soon")
                     else last_use,
                 ),
-                ("Kind", lot.get_kind_display() + (", volumetric" if lot.volumetric else "")),
+                (
+                    "Kind",
+                    lot.get_kind_display()
+                    + (", volumetric" if lot.volumetric else "")
+                    + (", culture medium" if lot.culture_medium else ""),
+                ),
                 (
                     "Factor" if lot.volumetric else "",
                     f"{factor_text(standardization)}, standardized on "
@@ -1943,6 +1981,7 @@ def reagent_detail(request, pk):
                 if lot.volumetric
                 else []
             ),
+            *(_growth_sections(growth_checks) if lot.culture_medium else []),
             *(
                 [
                     section(
@@ -2022,9 +2061,12 @@ def reagent_detail(request, pk):
                 "No impact assessment names this lot as its cause.",
             ),
         ],
-        related=[lot, *requalifications],
+        related=[lot, *requalifications, *growth_checks],
         notice=_requalification_notice(
-            _reagent_notice(lot, label, today, first_used, assessed), lot, pending, pending_refusal
+            _reagent_notice(lot, label, today, first_used, assessed, in_force),
+            lot,
+            pending,
+            pending_refusal,
         ),
     )
 
@@ -2034,6 +2076,101 @@ REQUALIFICATION_STATUS = {
     Requalification.State.APPROVED: ("Approved", "success"),
     Requalification.State.WITHDRAWN: ("Withdrawn", "neutral"),
 }
+
+
+GROWTH_CHECK_STATUS = {
+    True: ("Passed", "success"),
+    False: ("Failed", "danger"),
+}
+
+
+def _check_to_set_aside(lot, in_force, user):
+    """The check in force a quality person may set aside from the lot's page, while the lot
+    awaits release: the latest failed one they did not record, otherwise the latest one they
+    did not record. None when there is none."""
+    if lot.state != "received" or not can(user, "quality"):
+        return None
+    theirs = [c for c in in_force if c.recorded_by_id != user.pk]
+    return next((c for c in theirs if not c.passed), None) or next(iter(theirs), None)
+
+
+def _check_status(check):
+    if not check.in_force:
+        return status("Set aside", "neutral")
+    return status(*GROWTH_CHECK_STATUS[check.passed])
+
+
+def _check_decision(check):
+    if check.in_force:
+        return ""
+    return (
+        f"Set aside {when(check.set_aside_at)} by {person(check.set_aside_by)}: "
+        f"{check.set_aside_reason}"
+    )
+
+
+def _growth_sections(checks):
+    """The lot's growth-promotion checks, then their results, newest check first."""
+    return [
+        section(
+            "Growth-promotion checks",
+            [
+                ("Read on", False),
+                ("Procedure", False, "medium"),
+                ("Outcome", False),
+                ("Approved lot compared with", False, "low"),
+                ("Recorded", False, "low"),
+                ("Set aside", False, "low"),
+                ("Note", False, "low"),
+            ],
+            [
+                [
+                    day(c.read_on),
+                    c.procedure,
+                    _check_status(c),
+                    cell(
+                        c.compared_with.identifier,
+                        reverse("laboratory:reagent_detail", args=[c.compared_with_id]),
+                        sub=c.compared_with.name,
+                    )
+                    if c.compared_with_id
+                    else "",
+                    f"{when(c.recorded_at)} by {person(c.recorded_by)}",
+                    _check_decision(c),
+                    c.note,
+                ]
+                for c in checks
+            ],
+            "No growth-promotion check is recorded. The medium is released only once a check "
+            "of it passed.",
+        ),
+        section(
+            "Growth-promotion results",
+            [
+                ("Organism", False),
+                ("Checks", False, "medium"),
+                ("Inoculum", True, "low"),
+                ("Found", False, "medium"),
+                ("Result", False),
+                ("Check read on", False, "low"),
+                ("Incubation", False, "low"),
+            ],
+            [
+                [
+                    cell(r["organism"], sub=r["strain"]),
+                    growth.PROPERTY_LABELS[r["property"]],
+                    cell(f"{r['inoculum']} CFU", numeric=True),
+                    growth.result_text(r),
+                    status(*GROWTH_CHECK_STATUS[r["passed"]]),
+                    f"{day(c.read_on)}" + ("" if c.in_force else " (set aside)"),
+                    r["incubation"],
+                ]
+                for c in checks
+                for r in c.results
+            ],
+            "No result is recorded.",
+        ),
+    ]
 
 
 def last_day_text(lot):
@@ -2125,7 +2262,7 @@ def _opening_text(lot):
     return "Not recorded"
 
 
-def _reagent_notice(lot, label, today, first_used=None, assessed=False):
+def _reagent_notice(lot, label, today, first_used=None, assessed=False, growth_checks=None):
     """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
     awaiting release, its opening or its standardization (info), with the reasons
     reagent_eligibility gives
@@ -2148,6 +2285,15 @@ def _reagent_notice(lot, label, today, first_used=None, assessed=False):
             "label": "Used up",
             "text": "This lot takes no further use and no solution is prepared from it; "
             "solutions already prepared from it keep their own dates.",
+        }
+    if label == "Awaiting release" and lot.culture_medium:
+        refusal = growth_refusal(lot, growth_checks)
+        return {
+            "tone": "warning" if refusal.startswith("A growth") else "info",
+            "label": "Growth promotion" if refusal else "Awaiting release",
+            "text": refusal
+            or "A growth-promotion check of this culture medium passed: a reviewer who "
+            "recorded neither the lot nor its checks releases it.",
         }
     waiting = awaits_opening(lot, today) or awaits_standardization(lot)
     if label not in ("Expired", "Awaiting release") and not waiting:
@@ -2310,7 +2456,10 @@ def reagent_release(request, pk):
         denial = refusal
     elif lot.state != ReagentLot.State.RECEIVED:
         denial = "This lot is not awaiting release."
+    elif refusal := growth_refusal(lot):
+        denial = refusal
     form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
+    passing = [c for c in growth_checks_in_force(lot) if c.passed] if lot.culture_medium else []
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
     return sign_page(
         request,
@@ -2318,8 +2467,9 @@ def reagent_release(request, pk):
         title=f"Release {lot.identifier} for use",
         identifier=lot.identifier,
         meaning="reviewed",
-        meaning_text="You reviewed the provenance, certificate, storage condition and dates and "
-        "release this lot.",
+        meaning_text="You reviewed the provenance, certificate, storage condition and dates"
+        + (", and the growth-promotion check," if lot.culture_medium else "")
+        + " and release this lot.",
         button="Sign and review",
         facts=[
             ("Name", lot.name),
@@ -2330,6 +2480,20 @@ def reagent_release(request, pk):
             ("In-use period after opening", f"{lot.in_use_days} days" if lot.in_use_days else ""),
             ("Certificate", lot.certificate_ref),
             ("Certificate files", lot.certificates.count()),
+            *(
+                [
+                    (
+                        "Growth promotion",
+                        "; ".join(
+                            f"Passed, read on {day(c.read_on)}, recorded by "
+                            f"{person(c.recorded_by)} ({c.procedure})"
+                            for c in passing
+                        ),
+                    )
+                ]
+                if lot.culture_medium
+                else []
+            ),
             ("Recorded by", person(lot.recorded_by)),
         ],
         revision=lot.revision,

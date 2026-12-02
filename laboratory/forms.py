@@ -6,6 +6,7 @@ from core.lookups import LOOKUPS, RemoteSelect, RemoteSelectMultiple
 from quality.models import Sample
 from suppliers.models import Supplier
 
+from . import growth
 from .eligibility import users_with_roles
 from .models import (
     COMPONENTS_MAX,
@@ -337,6 +338,12 @@ class ReagentForm(forms.ModelForm):
         help_text="Where your procedure sets one: the lot is then used only once its opening is "
         "recorded, and for this many days counting the opening day.",
     )
+    culture_medium = forms.BooleanField(
+        label="Culture medium",
+        required=False,
+        help_text="A microbiological medium bought ready to use: it is released only once a "
+        "growth-promotion check of it passed. Not for a reference standard.",
+    )
     reason = reason_field(max_length=2000)
 
     class Meta:
@@ -344,6 +351,7 @@ class ReagentForm(forms.ModelForm):
         fields = [
             "identifier",
             "kind",
+            "culture_medium",
             "name",
             "registered_supplier",
             "lot_number",
@@ -367,6 +375,8 @@ class ReagentForm(forms.ModelForm):
         purity, unit = data.get("assigned_purity"), data.get("purity_unit")
         if (purity is None) != (not unit):
             self.add_error("purity_unit", "Give the purity and its unit together.")
+        if data.get("culture_medium") and data.get("kind") == ReagentLot.Kind.STANDARD:
+            self.add_error("culture_medium", "A reference standard is not a culture medium.")
         return data
 
 
@@ -412,6 +422,12 @@ class PreparationForm(forms.Form):
         help_text="A solution of known concentration for titration: it is used only once its "
         "standardization, with its factor, is recorded.",
     )
+    culture_medium = forms.BooleanField(
+        label="Culture medium",
+        required=False,
+        help_text="A microbiological medium prepared in the laboratory: it is released only "
+        "once a growth-promotion check of this batch passed.",
+    )
     preparation_note = forms.CharField(
         label="Preparation",
         required=False,
@@ -421,9 +437,22 @@ class PreparationForm(forms.Form):
     )
     reason = reason_field(max_length=2000)
 
+    def clean(self):
+        data = super().clean()
+        if data.get("culture_medium") and data.get("volumetric"):
+            self.add_error("culture_medium", "A volumetric solution is not a culture medium.")
+        return data
+
     def sections(self):
         """The fields in the page's sections: the solution, then its dates."""
-        solution = ("identifier", "name", "lot_number", "storage_condition", "volumetric")
+        solution = (
+            "identifier",
+            "name",
+            "lot_number",
+            "storage_condition",
+            "volumetric",
+            "culture_medium",
+        )
         dates = ("received_on", "period_days", "expiry_date")
         rest = ("preparation_note", "reason")
         return [
@@ -579,6 +608,149 @@ class RequalificationSigningForm(SigningForm):
 
 class WithdrawalForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+def compared_with_choices():
+    """The lots a growth-promotion check may compare with: released culture media."""
+    return ReagentLot.objects.filter(culture_medium=True, state=ReagentLot.State.RELEASED).order_by(
+        "identifier", "pk"
+    )
+
+
+class GrowthCheckForm(forms.Form):
+    """A growth-promotion check of a culture medium; its results are the rows of
+    ``GrowthResultFormSet``."""
+
+    read_on = date_field(
+        label="Read on", help_text="The day the inoculated media were read, after incubation."
+    )
+    procedure = forms.CharField(
+        max_length=200,
+        help_text="The laboratory's procedure for the check, with its version.",
+    )
+    compared_with = forms.ModelChoiceField(
+        label="Approved lot compared with",
+        required=False,
+        queryset=ReagentLot.objects.none(),
+        widget=RemoteSelect("culture-media"),
+        help_text="A released lot of the medium inoculated alongside, when the results are "
+        "compared with it. Required for a count on the approved lot.",
+    )
+    note = forms.CharField(
+        required=False,
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Optional, for example the inoculum's lot or the worksheet that holds the "
+        "plates.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["compared_with"].queryset = compared_with_choices()
+        self.fields["compared_with"].label_from_instance = LOOKUPS["culture-media"].label
+
+
+class GrowthResultForm(forms.Form):
+    """One test organism on the medium for one property, and what was found."""
+
+    property = forms.ChoiceField(
+        label="Checks",
+        choices=[("", "Choose what it checks")] + growth.PROPERTIES,
+        help_text="Growth counted on a solid medium, growth in a liquid medium, inhibition or "
+        "indicative reactions.",
+    )
+    organism = forms.CharField(max_length=120, help_text="For example Staphylococcus aureus.")
+    strain = forms.CharField(
+        max_length=60, help_text="Culture collection number, for example ATCC 6538."
+    )
+    incubation = forms.CharField(
+        max_length=120, help_text="Temperature and time, for example 30–35 °C for 3 days."
+    )
+    inoculum = forms.DecimalField(
+        max_digits=growth.INOCULUM_MAX_DIGITS,
+        decimal_places=1,
+        widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
+        help_text="The calculated value of the inoculum: not more than 100 CFU to check growth "
+        "or reactions, at least 100 CFU to check inhibition.",
+    )
+    colonies = forms.CharField(
+        label="Colonies on each plate",
+        required=False,
+        max_length=60,
+        help_text=f"Counted growth only: the colonies on each plate, separated by commas, up to "
+        f"{growth.PLATES_MAX} plates.",
+    )
+    reference = forms.DecimalField(
+        label="Count on the approved lot",
+        required=False,
+        max_digits=growth.INOCULUM_MAX_DIGITS,
+        decimal_places=1,
+        widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
+        help_text="Counted growth with a freshly prepared inoculum: the mean count on the "
+        "approved lot inoculated alongside. Leave empty to compare with the inoculum.",
+    )
+    observation = forms.ChoiceField(
+        label="Observed",
+        required=False,
+        choices=[("", "Not for counted growth")] + growth.OBSERVATIONS,
+        help_text="Growth in a liquid medium or inhibition: growth or no growth. Indicative "
+        "reactions: comparable to the approved lot or not.",
+    )
+
+    def clean_colonies(self):
+        return growth.colonies_from_text(self.cleaned_data["colonies"])
+
+
+class BaseGrowthResultFormSet(forms.BaseFormSet):
+    """Rows of results. A row may come filled with the organism, strain and incubation of the
+    medium's latest check (``initial``); a row left as it came, or blank, is left out, and at
+    least one is filled."""
+
+    def initial_form_count(self):
+        # Every row is optional, the rows filled in advance included.
+        return 0
+
+    default_error_messages = {
+        "too_many_forms": f"A check has at most {growth.RESULTS_MAX} results.",
+    }
+
+    def clean(self):
+        if any(self.errors):
+            return
+        if not any(form.cleaned_data for form in self.forms):
+            raise forms.ValidationError("Record at least one result.")
+
+    def results(self):
+        return [
+            {
+                **form.cleaned_data,
+                "inoculum": form.cleaned_data.get("inoculum"),
+                "reference": form.cleaned_data.get("reference"),
+            }
+            for form in self.forms
+            if form.cleaned_data
+        ]
+
+
+def growth_result_formset(data=None, initial=()):
+    """The rows of results: those filled in advance and one blank row (two at least)."""
+    rows = min(growth.RESULTS_MAX, max(2, len(initial) + 1))
+    formset = forms.formset_factory(
+        GrowthResultForm,
+        formset=BaseGrowthResultFormSet,
+        extra=rows,
+        max_num=growth.RESULTS_MAX,
+        validate_max=True,
+    )
+    return formset(data, initial=list(initial) or None, prefix="results")
+
+
+class LotSigningForm(SigningForm):
+    """A signature on a record of a lot: the lot's revision the signer reviewed is checked
+    too."""
+
+    lot_revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class UseForm(forms.Form):
