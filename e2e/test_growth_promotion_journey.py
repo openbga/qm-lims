@@ -135,6 +135,19 @@ def test_a_culture_medium_is_released_on_a_passing_growth_promotion_check(
             dialog.get_by_role("button", name="Record check", exact=True).click()
             expect(page.get_by_text("Growth-promotion check recorded: it failed.")).to_be_visible()
             expect(page.get_by_text("35 % of the inoculum (60 CFU)")).to_be_visible()
+            # Beside the page help the results table is narrower: what was found stays shown.
+            help_panel = page.get_by_role("complementary", name="Page documentation", exact=True)
+            if not help_panel.is_visible():
+                page.get_by_role("button", name="Page documentation", exact=True).click()
+            expect(help_panel).to_be_visible()
+            # The page opened with the help already shown, as the person left it.
+            page.reload()
+            expect(help_panel).to_be_visible()
+            expect(page.get_by_text("35 % of the inoculum (60 CFU)")).to_be_visible()
+            expect(page.get_by_text("21 CFU (plate 21)")).to_be_visible()
+            shots("growth-check-failed-with-help")
+            page.get_by_role("button", name="Page documentation", exact=True).click()
+            expect(help_panel).not_to_be_visible()
             shots("growth-check-failed")
             sign_out()
 
