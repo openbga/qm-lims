@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import contract_views, reagent_files, views
+from . import contract_views, reagent_files, requalification_views, views
 
 app_name = "laboratory"
 urlpatterns = [
@@ -63,6 +63,21 @@ urlpatterns = [
         "reagents/<int:pk>/standardize/",
         views.reagent_standardize,
         name="reagent_standardize",
+    ),
+    path(
+        "reagents/<int:pk>/requalify/",
+        requalification_views.reagent_requalify,
+        name="reagent_requalify",
+    ),
+    path(
+        "reagent-requalifications/<int:pk>/approve/",
+        requalification_views.requalification_approve,
+        name="requalification_approve",
+    ),
+    path(
+        "reagent-requalifications/<int:pk>/withdraw/",
+        requalification_views.requalification_withdraw,
+        name="requalification_withdraw",
     ),
     path(
         "reagents/<int:pk>/certificates/new/",

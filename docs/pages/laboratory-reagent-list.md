@@ -11,7 +11,7 @@ summary: Reagent, reference standard and prepared solution lots with their state
 ## Common tasks
 ### Find a lot
 1. Type an identifier, name or supplier lot in [[Search]].
-2. To narrow by state, choose one in [[Status]], for example [[Awaiting release]], [[Expiring within 30 days]] or [[Used up]].
+2. To narrow by state, choose one in [[Status]], for example [[Awaiting release]], [[Expiring within 30 days]], [[Requalification awaiting approval]] or [[Used up]].
 3. Select [[Apply]], then select an identifier to open the lot.
 ### Record a new lot
 1. Select [[New reagent lot]] for a received reagent or reference standard. It shows for the analyst and quality roles.
@@ -23,7 +23,7 @@ summary: Reagent, reference standard and prepared solution lots with their state
 1. Select [[Clear all]] to remove the search and the status.
 ## Good to know
 - The state shown looks at this lot only. A solution prepared from a rejected or expired lot can still show Released here, but it is refused when used.
-- The last day of use is the expiry date, or the end of the in-use period after opening when that comes first. It is inclusive.
+- The last day of use is the expiry date, or the end of the in-use period after opening when that comes first, or the day an approved requalification set. It is inclusive.
 - Released for use leaves out lots past their last day of use and used-up lots. Find those under Released but expired or Used up.
 - Search does not cover the supplier name.
 
@@ -41,7 +41,7 @@ Reagent, reference-standard and prepared-solution lots with provenance, independ
 
 - **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - **Header**: title, a secondary **New prepared solution** button and the primary **New reagent lot** button, both for Analyst, Quality. The introduction is below the title and action row.
-- **Toolbar**: **Search** (identifier, name or supplier lot; case-insensitive "contains") and **Status** (All, Awaiting release, Released for use, Expiring within 30 days, Released but expired, Used up, Rejected). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
+- **Toolbar**: **Search** (identifier, name or supplier lot; case-insensitive "contains") and **Status** (All, Awaiting release, Released for use, Expiring within 30 days, Released but expired, Used up, Rejected, Requalification awaiting approval). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - **Table**: Identifier (links to the record, with the name under it), Kind, Supplier lot, Last day of use, State. Sort by Identifier (default) or Last day of use. Sortable headers toggle ascending/descending.
 - **Footer**: "Showing x–y of N", **Rows per page** (25, 50, 100) and a pager.
 - **Empty states**: "No records yet" ("Record a received reagent or standard lot, or a prepared solution.", with **New reagent lot** for roles that can record); "Nothing matches these filters" with **Clear filters**; "These filters cannot be applied" for an invalid filter value.
@@ -59,9 +59,9 @@ Reagent, reference-standard and prepared-solution lots with provenance, independ
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Status | — | Choice | No | Awaiting release and Rejected match the stored state. Released for use: released, not used up and not past its last day of use. Expiring within 30 days: released, not used up, last day of use from today to 30 days ahead. Released but expired: released, not used up and past its last day of use. Used up: released and recorded as used up |
+| Status | — | Choice | No | Awaiting release and Rejected match the stored state. Released for use: released, not used up and not past its last day of use. Expiring within 30 days: released, not used up, last day of use from today to 30 days ahead. Released but expired: released, not used up and past its last day of use. Used up: released and recorded as used up. Requalification awaiting approval: lots with a recorded requalification that is not yet approved or withdrawn, whatever their state |
 | Identifier / Name / Kind / Supplier lot | `ReagentLot.identifier`, `.name`, `.kind`, `.lot_number` | Text; Reagent, Reference standard or Prepared solution | — | Identity; the identifier links to the record. A prepared solution's batch number is shown under Supplier lot |
-| Last day of use | `ReagentLot.last_use_on` | Date, inclusive | — | Last day the lot may be used: the expiry date, or the end of the in-use period when that comes first |
+| Last day of use | `ReagentLot.last_use_on` | Date, inclusive | — | Last day the lot may be used: the expiry date, or the end of the in-use period when that comes first; after an approved requalification, the requalified day (see the lot record) |
 | State | `ReagentLot.state`, `.used_up_at`, `.last_use_on` | Label | — | Rejected, Awaiting release, Used up, Expired, Expiring soon (within 30 days) or Released, checked in that order |
 
 ## Rules and hidden logic

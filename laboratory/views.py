@@ -57,6 +57,7 @@ from .models import (
     Equipment,
     Qualification,
     ReagentLot,
+    Requalification,
     ResourceUse,
     TrainingRecord,
 )
@@ -1503,6 +1504,7 @@ REAGENT_STATUS = [
     ("expired", "Released but expired"),
     ("used_up", "Used up"),
     ("rejected", "Rejected"),
+    ("requalification", "Requalification awaiting approval"),
 ]
 
 
@@ -1686,11 +1688,61 @@ def reagent_detail(request, pk):
     )
     standardizations = list(lot.standardizations.select_related("recorded_by"))
     standardization = standardization_at(lot) if lot.volumetric else None
+    requalifications = (
+        list(lot.requalifications.select_related("recorded_by", "approved_by", "withdrawn_by"))
+        if lot.purchased
+        else []
+    )
+    pending = next((r for r in requalifications if r.state == Requalification.State.PROPOSED), None)
+    # A requalification the lot no longer allows (its new day has passed, say) is withdrawn,
+    # never offered for a signature that would be refused.
+    pending_refusal = (
+        services.requalification_refusal(lot, pending.new_last_use_on) if pending else ""
+    )
+    approvable = (
+        pending is not None
+        and not pending_refusal
+        and can(user, "quality")
+        and pending.recorded_by_id != user.pk
+    )
+    requalifiable = (
+        pending is None
+        and lot.purchased
+        and lot.state == "released"
+        and lot.used_up_at is None
+        and can(user, *services.RECORDERS)
+    )
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
         if lot.state == "received"
         and can(user, "reviewer")
         and not services.release_refusal(lot, user)
+        else None,
+        # A requalification awaiting approval is the lot's next step for whoever may sign it.
+        action(
+            "Approve requalification",
+            reverse("laboratory:requalification_approve", args=[pending.pk]),
+            True,
+        )
+        if approvable
+        else None,
+        # An expired lot's next step, where the laboratory's procedure allows it.
+        action(
+            "Record requalification",
+            reverse("laboratory:reagent_requalify", args=[lot.pk]),
+            primary=label == "Expired",
+            more=label != "Expired",
+        )
+        if requalifiable
+        else None,
+        action(
+            "Withdraw requalification",
+            reverse("laboratory:requalification_withdraw", args=[pending.pk]),
+            more=True,
+        )
+        if pending is not None
+        and can(user, *services.RECORDERS)
+        and (pending.recorded_by_id == user.pk or can(user, "quality"))
         else None,
         action(
             "Record standardization",
@@ -1704,7 +1756,10 @@ def reagent_detail(request, pk):
             "Record opening",
             reverse("laboratory:reagent_open", args=[lot.pk]),
             # The lot's next step once released, when it cannot be used before it.
-            primary=lot.state == "released" and bool(lot.in_use_days),
+            primary=lot.state == "released"
+            and bool(lot.in_use_days)
+            and label != "Expired"
+            and not approvable,
         )
         if openable and can(user, *services.RECORDERS)
         else None,
@@ -1733,10 +1788,8 @@ def reagent_detail(request, pk):
         if lot.assigned_purity is not None
         else ""
     )
-    last_use = day(lot.last_use_on)
-    if lot.in_use_ends_first:
-        last_use = f"{last_use} (end of the in-use period)"
-    elif lot.kind == ReagentLot.Kind.PREPARED:
+    last_use = last_day_text(lot)
+    if lot.kind == ReagentLot.Kind.PREPARED:
         last_use = f"{last_use} ({_preparation_limit(lot, components)})"
     return record_page(
         request,
@@ -1890,6 +1943,39 @@ def reagent_detail(request, pk):
                 if lot.volumetric
                 else []
             ),
+            *(
+                [
+                    section(
+                        "Requalifications",
+                        [
+                            ("Tested on", False),
+                            ("New last day of use", False),
+                            ("Procedure", False),
+                            ("Status", False),
+                            ("Decided", False, "medium"),
+                            ("Recorded", False, "low"),
+                            ("Evidence", False, "low"),
+                        ],
+                        [
+                            [
+                                day(r.tested_on),
+                                day(r.new_last_use_on),
+                                r.procedure,
+                                status(*REQUALIFICATION_STATUS[r.state]),
+                                _requalification_decision(r),
+                                f"{when(r.recorded_at)} by {person(r.recorded_by)}",
+                                r.evidence,
+                            ]
+                            for r in requalifications
+                        ],
+                        "No requalification is recorded. Where the laboratory's procedure "
+                        "allows it, a released lot is requalified: a quality person signs a "
+                        "later last day of use on the evidence another person records.",
+                    )
+                ]
+                if lot.purchased
+                else []
+            ),
             section(
                 "Preparations from this lot",
                 [
@@ -1936,9 +2022,63 @@ def reagent_detail(request, pk):
                 "No impact assessment names this lot as its cause.",
             ),
         ],
-        related=[lot],
-        notice=_reagent_notice(lot, label, today, first_used, assessed),
+        related=[lot, *requalifications],
+        notice=_requalification_notice(
+            _reagent_notice(lot, label, today, first_used, assessed), lot, pending, pending_refusal
+        ),
     )
+
+
+REQUALIFICATION_STATUS = {
+    Requalification.State.PROPOSED: ("Awaiting approval", "progress"),
+    Requalification.State.APPROVED: ("Approved", "success"),
+    Requalification.State.WITHDRAWN: ("Withdrawn", "neutral"),
+}
+
+
+def last_day_text(lot):
+    """The lot's last day of use now, with what set it when that is not its expiry date."""
+    text = day(lot.last_use_on)
+    match lot.last_use_set_by:
+        case "in_use":
+            return f"{text} (end of the in-use period)"
+        case "requalified":
+            return f"{text} (requalified on {day(timezone.localdate(lot.requalified_at))})"
+    return text
+
+
+def _requalification_decision(requalification):
+    if requalification.state == Requalification.State.APPROVED:
+        return (
+            f"Approved {when(requalification.approved_at)} by "
+            f"{person(requalification.approved_by)}; the last day of use was "
+            f"{day(requalification.previous_last_use_on)}"
+        )
+    if requalification.state == Requalification.State.WITHDRAWN:
+        return (
+            f"Withdrawn {when(requalification.withdrawn_at)} by "
+            f"{person(requalification.withdrawn_by)}: {requalification.withdrawal_reason}"
+        )
+    return ""
+
+
+def _requalification_notice(notice, lot, pending, refusal=""):
+    """The lot's notice, with a requalification awaiting approval said after it, or why it can
+    no longer be approved."""
+    if pending is None:
+        return notice
+    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
+        pending.recorded_by
+    )
+    text = (
+        f"{recorded}, cannot be approved: {refusal} Withdraw it."
+        if refusal
+        else f"{recorded}, awaits approval by a quality person who did not record it. Until "
+        f"then the lot's last day of use stays {day(lot.last_use_on)}."
+    )
+    if notice is None:
+        return {"tone": "info", "label": "Requalification awaiting approval", "text": text}
+    return {**notice, "text": f"{notice['text']} {text}"}
 
 
 def _quantity(component):
@@ -2048,13 +2188,17 @@ def reagent_open(request, pk):
                 request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
             )
             return redirect(detail)
+    # A requalification approved before the opening takes the place of the expiry date.
+    limit = (
+        f"its requalified last day of use ({lot.requalified_until.isoformat()})"
+        if lot.requalified_until
+        else f"its expiry date ({lot.expiry_date.isoformat()})"
+    )
     period = (
         f"It has an in-use period of {lot.in_use_days} days: its last day of use becomes the "
-        f"earlier of its expiry date ({lot.expiry_date.isoformat()}) and the period's last day, "
-        "the opening day counting as the first."
+        f"earlier of {limit} and the period's last day, the opening day counting as the first."
         if lot.in_use_days
-        else f"It has no in-use period: its last day of use stays its expiry date "
-        f"({lot.expiry_date.isoformat()})."
+        else f"It has no in-use period: its last day of use stays {limit}."
     )
     return form_page(
         request,

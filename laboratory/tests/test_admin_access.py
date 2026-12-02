@@ -1,5 +1,7 @@
 """Admin role boundary for laboratory pages: read everything, mutate nothing without a role."""
 
+from datetime import timedelta
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -17,6 +19,7 @@ from laboratory.models import (
     Qualification,
     ReagentCertificate,
     ReagentLot,
+    Requalification,
     ResourceUse,
     Standardization,
     TrainingRecord,
@@ -76,6 +79,9 @@ MUTATION_ROUTES = {
     "laboratory:reagent_open",
     "laboratory:reagent_used_up",
     "laboratory:reagent_certificate_new",
+    "laboratory:reagent_requalify",
+    "laboratory:requalification_approve",
+    "laboratory:requalification_withdraw",
     "laboratory:use_new",
     "laboratory:contract_laboratory_new",
     "laboratory:contract_approval_new",
@@ -91,6 +97,7 @@ TRACKED = [
     ReagentCertificate,
     PreparationComponent,
     Standardization,
+    Requalification,
     ResourceUse,
     TrainingRecord,
     ContractLaboratory,
@@ -151,6 +158,15 @@ def world(people, django_user_model):
         description="Synthetic certificate",
         expected_revision=released.revision,
     )
+    requalification = services.record_requalification(
+        actor=people["analyst"],
+        reagent=ReagentLot.objects.get(pk=released.pk),
+        tested_on=released.received_on,
+        procedure="SOP-SYN-RQ v1",
+        evidence="Synthetic requalification evidence",
+        new_last_use_on=released.last_use_on + timedelta(days=30),
+        expected_revision=ReagentLot.objects.get(pk=released.pk).revision,
+    )
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
     signed = approve_contract_laboratory(people, outside, "ASSAY-B")
@@ -174,6 +190,7 @@ def world(people, django_user_model):
         "released": released,
         "volumetric": volumetric,
         "certificate": certificate,
+        "requalification": requalification,
         "outside": outside,
         "waiting": waiting,
         "signed": signed,
@@ -226,6 +243,10 @@ def routes(world):
         ("laboratory:reagent_open", [world["released"].pk], "analyst"),
         ("laboratory:reagent_used_up", [world["released"].pk], "reviewer"),
         ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
+        ("laboratory:reagent_requalify", [world["released"].pk], "analyst"),
+        # Recorded by "analyst": a quality person approves it or withdraws it.
+        ("laboratory:requalification_approve", [world["requalification"].pk], "quality"),
+        ("laboratory:requalification_withdraw", [world["requalification"].pk], "quality"),
         ("laboratory:use_new", [], "analyst"),
         ("laboratory:contract_laboratory_new", [], "quality"),
         ("laboratory:contract_approval_new", [world["outside"].pk], "quality"),
