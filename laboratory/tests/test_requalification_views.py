@@ -11,7 +11,7 @@ from django.utils import timezone
 from laboratory import services
 from laboratory.models import ReagentLot, Requalification
 
-from .helpers import PIN, make_reagent, make_solution
+from .helpers import PIN, make_reagent, make_solution, qualify_analyst
 from .test_requalification import approve, expired_lot, record
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -192,3 +192,49 @@ def test_a_withdrawal_after_the_approval_is_refused(client, people):
             expected_revision=2,
             reason="Too late",
         )
+
+
+def test_a_requalification_that_can_no_longer_be_approved_is_not_offered(
+    client, people, monkeypatch
+):
+    lot = expired_lot(people)
+    requalification = record(people, lot, days=0)
+    url = reverse("laboratory:requalification_approve", args=[requalification.pk])
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    tomorrow = today() + timedelta(days=1)
+    monkeypatch.setattr(timezone, "localdate", lambda *args, **kwargs: tomorrow)
+    client.force_login(people["quality"])
+    page = client.get(detail).content.decode()
+    assert url not in page and "cannot be approved" in page
+    assert reverse("laboratory:requalification_withdraw", args=[requalification.pk]) in page
+    denied = client.get(url)
+    assert denied.status_code == 403
+    assert "This requalification cannot be approved" in denied.content.decode()
+
+
+def test_a_rejected_used_lot_offers_its_assessment_not_a_requalification(client, people):
+    lot = make_reagent(people, "RG-USED-PAGE", kind="reference_standard")
+    qualify_analyst(people, people["analyst"])
+    services.authorize_use(
+        actor=people["analyst"],
+        context_type="quality.sample",
+        context_id=3,
+        activity="HPLC-ASSAY",
+        reagents=[lot],
+        reason="Assay run",
+    )
+    requalification = record(people, lot)
+    lot = ReagentLot.objects.get(pk=lot.pk)
+    services.reject_used_reagent(
+        actor=people["quality"],
+        pin=PIN,
+        reagent=lot,
+        expected_revision=lot.revision,
+        reason="Found degraded",
+    )
+    client.force_login(people["quality2"])
+    page = client.get(reverse("laboratory:reagent_detail", args=[lot.pk])).content.decode()
+    assessment = reverse("impact:new") + f"?reagent_lot={lot.pk}"
+    assert f'<a class="btn btn-primary" href="{assessment}">Assess impact</a>' in page
+    assert reverse("laboratory:requalification_approve", args=[requalification.pk]) not in page
+    assert "Withdrawn" in page and "The lot was rejected." in page

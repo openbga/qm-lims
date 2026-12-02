@@ -86,6 +86,8 @@ def requalification_approve(request, pk):
         denial = services.SELF_REQUALIFICATION
     elif requalification.state != Requalification.State.PROPOSED:
         denial = services.REQUALIFICATION_NOT_PENDING
+    elif refusal := services.requalification_refusal(lot, requalification.new_last_use_on):
+        denial = f"This requalification cannot be approved: {refusal} Withdraw it."
     form = RequalificationSigningForm(
         request.POST or None,
         initial={"expected_revision": requalification.revision, "lot_revision": lot.revision},

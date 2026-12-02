@@ -39,7 +39,7 @@ Take back a requalification recorded in error or no longer wanted before it is a
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Withdraw requalification** | Always | Analyst or Quality (recorder or Quality on save); others receive 403 | Marks it Withdrawn and opens the lot record with "Requalification withdrawn; the lot's dates are unchanged."; refusals appear as an error summary and your entry is kept (status 422) |
+| **Withdraw requalification** | Always | The analyst or quality person who recorded it, or any Quality user; anyone else receives 403 when the page opens | Marks it Withdrawn and opens the lot record with "Requalification withdrawn; the lot's dates are unchanged."; refusals appear as an error summary and your entry is kept (status 422) |
 | **Cancel** | Always | Any | Returns to the lot record without saving |
 
 ## Fields
@@ -53,7 +53,8 @@ Take back a requalification recorded in error or no longer wanted before it is a
 
 - **Refusals**: "State why the requalification is withdrawn." (blank or only spaces); "Only the person who recorded a requalification or a quality person withdraws it."; "This requalification changed since you opened it. Review it."; "This requalification no longer awaits approval."
 - **Effect**: in one transaction the requalification becomes **Withdrawn** with the person, time and reason, its revision rises by 1 and the audit event `reagent.requalification_withdrawn` is written with the record before and after. The lot and its revision do not change. No signature.
-- Withdrawing and approving at the same moment are serialized: the one that comes second is refused because the requalification no longer awaits approval.
+- Withdrawing and approving at the same moment are serialized: the one that comes second is refused, usually because the requalification changed since its page was opened ("This requalification changed since you opened it. Review it." or "Record changed. Reload and review before signing."), otherwise because it no longer awaits approval.
+- Rejecting the lot or recording it used up withdraws a requalification awaiting approval automatically, in the name of the person who did it, with the reason "The lot was rejected." or "The lot was recorded as used up."
 
 ## Related pages
 

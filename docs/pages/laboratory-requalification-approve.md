@@ -29,7 +29,7 @@ Review the evidence against the laboratory's procedure and approve the new last 
 ## Who can use it
 
 - Sign-in required. Role: Quality; other roles receive the standard 403 page.
-- A Quality user who recorded the requalification ("You recorded this requalification, so you cannot approve it. Another quality person does.") or opens one that no longer awaits approval ("This requalification no longer awaits approval.") sees that reason, the facts and a **Back to record** link, with no PIN control.
+- A Quality user who recorded the requalification ("You recorded this requalification, so you cannot approve it. Another quality person does.") or opens one that no longer awaits approval ("This requalification no longer awaits approval.") or that the lot no longer allows ("This requalification cannot be approved:" with the reason, then "Withdraw it.", for example when its new day has passed) sees that reason, the facts and a **Back to record** link, with no PIN control.
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus Quality has exactly Quality's authority, and independence still applies.
 - The record's **Approve requalification** button is shown only to Quality users other than the recorder, while one awaits approval.
 

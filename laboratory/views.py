@@ -1694,7 +1694,17 @@ def reagent_detail(request, pk):
         else []
     )
     pending = next((r for r in requalifications if r.state == Requalification.State.PROPOSED), None)
-    approvable = pending is not None and can(user, "quality") and pending.recorded_by_id != user.pk
+    # A requalification the lot no longer allows (its new day has passed, say) is withdrawn,
+    # never offered for a signature that would be refused.
+    pending_refusal = (
+        services.requalification_refusal(lot, pending.new_last_use_on) if pending else ""
+    )
+    approvable = (
+        pending is not None
+        and not pending_refusal
+        and can(user, "quality")
+        and pending.recorded_by_id != user.pk
+    )
     requalifiable = (
         pending is None
         and lot.purchased
@@ -2014,7 +2024,7 @@ def reagent_detail(request, pk):
         ],
         related=[lot, *requalifications],
         notice=_requalification_notice(
-            _reagent_notice(lot, label, today, first_used, assessed), lot, pending
+            _reagent_notice(lot, label, today, first_used, assessed), lot, pending, pending_refusal
         ),
     )
 
@@ -2052,14 +2062,19 @@ def _requalification_decision(requalification):
     return ""
 
 
-def _requalification_notice(notice, lot, pending):
-    """The lot's notice, with a requalification awaiting approval said after it."""
+def _requalification_notice(notice, lot, pending, refusal=""):
+    """The lot's notice, with a requalification awaiting approval said after it, or why it can
+    no longer be approved."""
     if pending is None:
         return notice
+    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
+        pending.recorded_by
+    )
     text = (
-        f"A requalification to {day(pending.new_last_use_on)}, recorded by "
-        f"{person(pending.recorded_by)}, awaits approval by a quality person who did not "
-        f"record it. Until then the lot's last day of use stays {day(lot.last_use_on)}."
+        f"{recorded}, cannot be approved: {refusal} Withdraw it."
+        if refusal
+        else f"{recorded}, awaits approval by a quality person who did not record it. Until "
+        f"then the lot's last day of use stays {day(lot.last_use_on)}."
     )
     if notice is None:
         return {"tone": "info", "label": "Requalification awaiting approval", "text": text}

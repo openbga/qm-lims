@@ -305,25 +305,62 @@ def test_a_wrong_pin_or_a_stale_page_signs_nothing(people):
     assert fresh(lot).requalified_until is None
 
 
-def test_the_lot_is_checked_again_when_the_approval_is_signed(people):
+def test_a_rejection_or_used_up_record_withdraws_the_requalification_awaiting(people):
     lot = expired_lot(people)
     requalification = record(people, lot)
     services.use_up_reagent(
         actor=people["reviewer"], reagent=lot, expected_revision=fresh(lot).revision, reason="Empty"
     )
-    with pytest.raises(ValidationError, match="used-up lot"):
+    closed = fresh(requalification)
+    assert closed.state == Requalification.State.WITHDRAWN
+    assert closed.withdrawn_by == people["reviewer"]
+    assert closed.withdrawal_reason == "The lot was recorded as used up."
+    assert AuditEvent.objects.filter(
+        action="reagent.requalification_withdrawn", object_id=str(closed.pk)
+    ).exists()
+    with pytest.raises(ValidationError, match="no longer awaits approval"):
         approve(people, requalification)
     other = expired_lot(people, "STD-REJ")
     pending = record(people, other)
     services.reject_reagent(actor=people["analyst"], reagent=other, reason="Container cracked")
-    with pytest.raises(ValidationError, match="rejected lot"):
-        approve(people, pending)
+    assert fresh(pending).withdrawal_reason == "The lot was rejected."
+    # A lot that was used is rejected with quality's signature, which withdraws it too.
+    used = make_reagent(people, "RG-USED", kind="reference_standard")
+    qualify_analyst(people, people["analyst"])
+    use(people, used)
+    waiting = record(people, used)
+    services.reject_used_reagent(
+        actor=people["quality"],
+        pin=PIN,
+        reagent=fresh(used),
+        expected_revision=fresh(used).revision,
+        reason="Found degraded",
+    )
+    assert fresh(waiting).state == Requalification.State.WITHDRAWN
+    assert fresh(waiting).withdrawn_by == people["quality"]
     assert not ReagentLot.objects.filter(requalified_until__isnull=False).exists()
+
+
+def test_the_lot_is_checked_again_when_the_approval_is_signed(people, monkeypatch):
+    lot = expired_lot(people)
+    requalification = record(people, lot, days=0)
+    # Signed the next day, the new day is already past: refused, nothing changes.
+    tomorrow = today() + timedelta(days=1)
+    monkeypatch.setattr(timezone, "localdate", lambda *args, **kwargs: tomorrow)
+    refusal = services.requalification_refusal(fresh(lot), requalification.new_last_use_on)
+    assert "before today" in refusal
+    with pytest.raises(ValidationError, match="before today"):
+        approve(people, requalification)
+    monkeypatch.undo()
+    assert fresh(requalification).state == Requalification.State.PROPOSED
+    assert fresh(lot).requalified_until is None
     # An approval is signed once.
     third = expired_lot(people, "STD-ONCE")
     signed = approve(people, record(people, third))
     with pytest.raises(ValidationError, match="no longer awaits approval"):
         approve(people, signed, who="quality2")
+    with pytest.raises(PermissionDenied):
+        approve(people, record(people, expired_lot(people, "STD-ADMIN")), who="admin")
 
 
 # --- Withdrawal --------------------------------------------------------------------------------
@@ -507,10 +544,19 @@ def test_the_database_keeps_requalifications_and_the_lot_dates_they_set(people):
         lambda: Requalification.objects.filter(pk=approved.pk).delete(),
         lambda: Requalification.objects.filter(pk=approved.pk).update(
             state="withdrawn",
+            previous_last_use_on=None,
+            approved_by=None,
+            approved_at=None,
             withdrawn_by=people["analyst"],
             withdrawn_at=timezone.now(),
             withdrawal_reason="Late",
             revision=approved.revision + 1,
+        ),
+        # The requalified day moves later only with a later moment.
+        lambda: ReagentLot.objects.filter(pk=lot.pk).update(
+            requalified_until=after.requalified_until + timedelta(days=5),
+            requalified_at=after.requalified_at - timedelta(seconds=1),
+            revision=after.revision + 1,
         ),
         # A requalification is inserted awaiting approval.
         lambda: Requalification.objects.create(
@@ -555,14 +601,22 @@ def test_the_database_refuses_an_approval_the_lot_does_not_carry_or_a_self_appro
         Requalification.objects.filter(pk=pending.pk).update(
             **{**approval, "approved_by": people["analyst"]}
         )
-    # Only a released reagent or standard in use: not a prepared solution or a used-up lot.
+    # Only a released reagent or standard in use: not a prepared solution, a lot awaiting
+    # release or a used-up lot.
     solution = make_solution(people, "WS-GUARD", parent=make_reagent(people, "RG-GUARD"))
-    with pytest.raises((DatabaseError, IntegrityError)), transaction.atomic():
-        ReagentLot.objects.filter(pk=solution.pk).update(
-            requalified_until=today() + timedelta(days=500),
-            requalified_at=timezone.now(),
-            revision=solution.revision + 1,
-        )
+    waiting = make_reagent(people, "RG-WAITING", release=False)
+    used_up = make_reagent(people, "RG-EMPTY")
+    services.use_up_reagent(
+        actor=people["analyst"], reagent=used_up, expected_revision=used_up.revision, reason="Empty"
+    )
+    for target in (solution, waiting, fresh(used_up)):
+        with pytest.raises((DatabaseError, IntegrityError)), transaction.atomic():
+            ReagentLot.objects.filter(pk=target.pk).update(
+                requalified_until=today() + timedelta(days=500),
+                requalified_at=timezone.now(),
+                revision=target.revision + 1,
+            )
+        assert fresh(target).requalified_until is None
     with pytest.raises(DatabaseError), transaction.atomic():
         Requalification.objects.create(
             lot=solution,

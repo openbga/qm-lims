@@ -999,6 +999,7 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
         raise ValidationError("Only a released lot is recorded as used up; reject it instead.")
     before = _lot_snapshot(lot)
     _bump(lot, used_up_at=timezone.now(), used_up_by=actor)
+    close_pending_requalification(lot, actor, "The lot was recorded as used up.")
     record_event(
         actor=actor,
         action="reagent.used_up",
@@ -1190,6 +1191,34 @@ def withdraw_requalification(*, actor, requalification, expected_revision, reaso
     return locked
 
 
+def close_pending_requalification(lot, actor, reason):
+    """Withdraw the lot's requalification awaiting approval, if any, when the lot is rejected or
+    recorded as used up: it can no longer be approved. Runs in the caller's transaction, under
+    its lock on the lot, and records the withdrawal under the caller's name."""
+    pending = (
+        Requalification.objects.select_for_update()
+        .filter(lot_id=lot.pk, state=Requalification.State.PROPOSED)
+        .first()
+    )
+    if pending is None:
+        return None
+    before = snapshot(pending)
+    pending.state = Requalification.State.WITHDRAWN
+    pending.withdrawn_by = actor
+    pending.withdrawn_at = timezone.now()
+    pending.withdrawal_reason = reason
+    _bump(pending)
+    record_event(
+        actor=actor,
+        action="reagent.requalification_withdrawn",
+        obj=pending,
+        before=before,
+        after=snapshot(pending),
+        reason=reason,
+    )
+    return pending
+
+
 def release_refusal(lot, actor):
     """Why ``actor`` may not release the lot: they recorded it, recorded its opening, attached
     one of its certificate files or recorded one of its standardizations, whatever roles they
@@ -1261,6 +1290,7 @@ def reject_reagent(*, actor, reagent, reason):
         raise ValidationError(USED_REJECTION)
     before = _lot_snapshot(reagent)
     _bump(reagent, state=ReagentLot.State.REJECTED)
+    close_pending_requalification(reagent, actor, "The lot was rejected.")
     record_event(
         actor=actor,
         action="reagent.rejected",
@@ -1283,6 +1313,7 @@ def reject_used_reagent(*, actor, pin, reagent, expected_revision, reason):
         if locked.state == ReagentLot.State.REJECTED:
             raise ValidationError("The lot is already rejected.")
         locked.state = ReagentLot.State.REJECTED
+        close_pending_requalification(locked, actor, "The lot was rejected.")
 
     return sign_transition(
         actor=actor,
