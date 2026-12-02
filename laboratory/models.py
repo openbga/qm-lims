@@ -423,7 +423,13 @@ IN_USE_DAYS_MAX = 3650
 def last_day_of_use():
     """The lot's last day of use, computed by the database: the expiry date, or the last day of
     the in-use period when that comes first. The opening day counts as the first day of the
-    period, so a lot opened on 1 March with 30 days is last used on 30 March."""
+    period, so a lot opened on 1 March with 30 days is last used on 30 March.
+
+    An approved requalification (``requalified_until``, approved at ``requalified_at``) is the
+    new last day of use. It takes the place of the expiry date; for a lot whose opening was
+    recorded by then it also takes the place of the in-use period's end, and a lot opened after
+    it still ends its in-use period first. ``eligibility.last_day_at`` mirrors this for a past
+    moment."""
     period_end = Func(
         F("opened_on"),
         F("in_use_days"),
@@ -431,14 +437,42 @@ def last_day_of_use():
         arg_joiner=" + ",
         output_field=models.DateField(),
     )
+    opened = Q(opened_on__isnull=False, in_use_days__isnull=False)
+    requalified = Q(requalified_until__isnull=False)
     return Case(
         When(
-            Q(opened_on__isnull=False, in_use_days__isnull=False),
-            then=Func(F("expiry_date"), period_end, function="LEAST"),
+            requalified & opened & Q(opened_at__lte=F("requalified_at")),
+            then=F("requalified_until"),
         ),
+        When(
+            requalified & opened,
+            then=Func(F("requalified_until"), period_end, function="LEAST"),
+        ),
+        When(requalified, then=F("requalified_until")),
+        When(opened, then=Func(F("expiry_date"), period_end, function="LEAST")),
         default=F("expiry_date"),
         output_field=models.DateField(),
     )
+
+
+def last_day_with(lot, requalified, opened):
+    """The lot's last day of use and what sets it (``expiry``, ``in_use`` or ``requalified``),
+    as ``last_day_of_use`` computes it, for the requalification ``requalified`` (its new last
+    day and the moment it was approved, or None) and whether the lot's opening counts
+    (``opened``)."""
+    period_end = None
+    if opened and lot.in_use_days and lot.opened_on is not None:
+        period_end = lot.opened_on + timedelta(days=lot.in_use_days - 1)
+    if requalified is not None:
+        until, approved_at = requalified
+        if period_end is not None and lot.opened_at <= approved_at:
+            return until, "requalified"
+        if period_end is not None and period_end < until:
+            return period_end, "in_use"
+        return until, "requalified"
+    if period_end is not None and period_end < lot.expiry_date:
+        return period_end, "in_use"
+    return lot.expiry_date, "expiry"
 
 
 class ReagentLot(models.Model):
@@ -453,7 +487,10 @@ class ReagentLot(models.Model):
     A prepared solution lists the lots it was made from (``components``) and is used for its
     period from preparation, never beyond the earliest last day of use of its components; its
     expiry date is that last day, or an earlier one the analyst set. A volumetric solution is
-    used only once a standardization with its factor is recorded (``standardizations``)."""
+    used only once a standardization with its factor is recorded (``standardizations``).
+
+    A purchased lot can be requalified (``requalifications``): a quality person signs a new
+    last day of use on evidence another person recorded, and the lot keeps its own dates."""
 
     class Kind(models.TextChoices):
         REAGENT = "reagent", "Reagent"
@@ -511,6 +548,10 @@ class ReagentLot(models.Model):
         related_name="+",
     )
     opened_at = models.DateTimeField(null=True, blank=True)
+    # The approved requalification in force: its new last day of use and the moment it was
+    # signed. Set only with an approval (``services.approve_requalification``).
+    requalified_until = models.DateField("requalified last day of use", null=True, blank=True)
+    requalified_at = models.DateTimeField("requalification approved", null=True, blank=True)
     last_use_on = models.GeneratedField(
         expression=last_day_of_use(),
         output_field=models.DateField(),
@@ -612,6 +653,13 @@ class ReagentLot(models.Model):
                 | Q(used_up_at__isnull=False, used_up_by__isnull=False, released_at__isnull=False),
                 name="reagent_used_up_complete",
             ),
+            # A requalification is set whole, and only on a reagent or reference standard.
+            models.CheckConstraint(
+                condition=Q(requalified_until__isnull=True, requalified_at__isnull=True)
+                | Q(requalified_until__isnull=False, requalified_at__isnull=False)
+                & ~Q(kind="prepared_solution"),
+                name="reagent_requalification_complete",
+            ),
         ]
 
     def __str__(self):
@@ -622,9 +670,16 @@ class ReagentLot(models.Model):
         return self.kind != self.Kind.PREPARED
 
     @property
+    def last_use_set_by(self):
+        """What sets the lot's last day of use now: ``expiry``, ``in_use`` (the end of its
+        in-use period) or ``requalified``."""
+        requalified = (self.requalified_until, self.requalified_at) if self.requalified_at else None
+        return last_day_with(self, requalified, opened=True)[1]
+
+    @property
     def in_use_ends_first(self):
-        """Whether the in-use period, not the expiry date, sets the last day of use."""
-        return self.opened_on is not None and self.last_use_on < self.expiry_date
+        """Whether the in-use period sets the last day of use."""
+        return self.last_use_set_by == "in_use"
 
     @property
     def own_period_ends_on(self):
@@ -719,6 +774,116 @@ class Standardization(models.Model):
 
     def __str__(self):
         return f"{self.lot_id} {self.standardized_on} {self.factor}"
+
+
+class Requalification(models.Model):
+    """The requalification of a reagent or reference standard lot, where the laboratory's
+    procedure allows one: the evidence that the lot is still fit for use and the later last day
+    of use it supports. An analyst or quality person records it; a quality person who did not
+    record it approves it with a signature (meaning ``requalified``), and from that moment the
+    lot's last day of use is the new day (``ReagentLot.requalified_until``). It is a separate
+    record, not an override: the lot keeps its own dates, a check made for a moment before the
+    approval uses the dates in force then, and solutions already prepared from the lot keep
+    their own last day. One requalification of a lot awaits approval at a time; one recorded in
+    error is withdrawn with a reason. What it records never changes (trigger of migration
+    0010)."""
+
+    class State(models.TextChoices):
+        PROPOSED = "proposed", "Awaiting approval"
+        APPROVED = "approved", "Approved"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="requalifications")
+    tested_on = models.DateField(
+        "tested on", help_text="The day the lot was tested or examined for its requalification."
+    )
+    procedure = models.CharField(
+        max_length=200,
+        help_text="The laboratory's procedure that allows the lot to be requalified, with its "
+        "version.",
+    )
+    evidence = models.TextField(
+        help_text="What was tested or examined and the results against the procedure's "
+        "acceptance criteria, or the record that holds them."
+    )
+    new_last_use_on = models.DateField("new last day of use")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=12, choices=State, default=State.PROPOSED)
+    # Kept with the approval: the lot's last day of use until then.
+    previous_last_use_on = models.DateField("last day of use before", null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawal_reason = models.TextField(blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-recorded_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot"], condition=Q(state="proposed"), name="requalification_one_proposed"
+            ),
+            models.CheckConstraint(
+                condition=~Q(procedure__regex=r"^\s*$") & ~Q(evidence__regex=r"^\s*$"),
+                name="requalification_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(new_last_use_on__gte=F("tested_on")),
+                name="requalification_after_testing",
+            ),
+            # Whoever recorded the evidence never approves it.
+            models.CheckConstraint(
+                condition=Q(approved_by__isnull=True) | ~Q(approved_by=F("recorded_by")),
+                name="requalification_independent",
+            ),
+            # Each state carries exactly the marks of the step that reached it.
+            models.CheckConstraint(
+                condition=Q(
+                    state="proposed",
+                    previous_last_use_on__isnull=True,
+                    approved_by__isnull=True,
+                    approved_at__isnull=True,
+                    withdrawn_by__isnull=True,
+                    withdrawn_at__isnull=True,
+                    withdrawal_reason="",
+                )
+                | Q(
+                    state="approved",
+                    previous_last_use_on__isnull=False,
+                    approved_by__isnull=False,
+                    approved_at__isnull=False,
+                    withdrawn_by__isnull=True,
+                    withdrawn_at__isnull=True,
+                    withdrawal_reason="",
+                )
+                | Q(
+                    state="withdrawn",
+                    previous_last_use_on__isnull=True,
+                    approved_by__isnull=True,
+                    approved_at__isnull=True,
+                    withdrawn_by__isnull=False,
+                    withdrawn_at__isnull=False,
+                )
+                & ~Q(withdrawal_reason__regex=r"^\s*$"),
+                name="requalification_state_marks",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Requalification of {self.lot_id} to {self.new_last_use_on}"
+
+    @property
+    def label(self):
+        """How pages name it: "Requalification of RG-1 to 2027-06-30"."""
+        return f"of {self.lot.identifier} to {self.new_last_use_on.isoformat()}"
 
 
 class ReagentCertificate(models.Model):

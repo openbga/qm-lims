@@ -17,7 +17,9 @@ from .models import (
     PreparationComponent,
     Qualification,
     ReagentLot,
+    Requalification,
     ResourceUse,
+    last_day_with,
 )
 
 EQUIPMENT_STATES = Equipment.State
@@ -137,6 +139,46 @@ def awaits_standardization(lot, at=None):
     return lot.volumetric and standardization_at(lot, at) is None
 
 
+@dataclass(frozen=True)
+class LastDay:
+    """A lot's last day of use at a moment, what set it (``expiry``, ``in_use`` or
+    ``requalified``) and the requalification in force then, if any."""
+
+    day: object
+    set_by: str
+    requalification: object = None
+
+
+def requalification_at(lot, at=None):
+    """The approved requalification of the lot in force at ``at``: the latest approved by then,
+    or None. A requalification counts from the moment it is approved."""
+    if lot.requalified_at is None:
+        return None
+    at = at or timezone.now()
+    return (
+        Requalification.objects.filter(
+            lot_id=lot.pk, state=Requalification.State.APPROVED, approved_at__lte=at
+        )
+        .order_by("-approved_at", "-pk")
+        .first()
+    )
+
+
+def last_day_at(lot, at=None):
+    """The lot's last day of use as it stood at ``at`` (now by default): its expiry date, the
+    end of its in-use period once it was opened by that day, or the requalification approved by
+    then (``models.last_day_of_use``, read for that moment). A check made for a moment before a
+    requalification uses the dates in force then, so what was refused stays refused."""
+    at = at or timezone.now()
+    requalification = requalification_at(lot, at)
+    requalified = (
+        (requalification.new_last_use_on, requalification.approved_at) if requalification else None
+    )
+    opened = lot.opened_on is not None and lot.opened_on <= _today(at)
+    day, set_by = last_day_with(lot, requalified, opened)
+    return LastDay(day, set_by, requalification if set_by == "requalified" else None)
+
+
 def reagent_eligibility(reagent, at=None):
     """Whether the lot may be used at ``at``: released and not rejected, received and (where it
     has an in-use period) opened by that day, not recorded as used up by then, within its last
@@ -169,11 +211,17 @@ def reagent_eligibility(reagent, at=None):
             f"Lot has an in-use period of {reagent.in_use_days} days: record the day it was "
             "opened before it is used."
         )
-    if today > (reagent.last_use_on if opened else reagent.expiry_date):
-        if opened and reagent.in_use_ends_first:
+    last = last_day_at(reagent, at)
+    if today > last.day:
+        if last.set_by == "in_use":
             reasons.append(
-                f"In-use period ended after {reagent.last_use_on.isoformat()} (opened "
+                f"In-use period ended after {last.day.isoformat()} (opened "
                 f"{reagent.opened_on.isoformat()}, {reagent.in_use_days} days)."
+            )
+        elif last.set_by == "requalified":
+            reasons.append(
+                f"Lot's last day of use after its requalification, {last.day.isoformat()}, "
+                "has passed."
             )
         else:
             reasons.append(f"Lot expired after {reagent.expiry_date.isoformat()}.")
@@ -189,15 +237,16 @@ def reagent_eligibility(reagent, at=None):
             evidence["standardized_on"] = standardization.standardized_on.isoformat()
     if reagent.opened_on is not None:
         evidence["opened_on"] = reagent.opened_on.isoformat()
-    evidence["last_use_on"] = reagent.last_use_on.isoformat()
+    evidence["last_use_on"] = last.day.isoformat()
+    if last.requalification is not None:
+        evidence["requalification"] = last.requalification.pk
     ancestors = reagent_lineage(reagent)
     for source in ancestors:
         if source.state == ReagentLot.State.REJECTED:
             reasons.append(f"Source lot {source.identifier} was rejected.")
         elif source.state != ReagentLot.State.RELEASED:
             reasons.append(f"Source lot {source.identifier} is not released.")
-        source_opened = source.opened_on is not None and source.opened_on <= today
-        if today > (source.last_use_on if source_opened else source.expiry_date):
+        if today > last_day_at(source, at).day:
             reasons.append(f"Source lot {source.identifier} expired.")
     if ancestors:
         evidence["lineage"] = [source.identifier for source in ancestors]
@@ -211,11 +260,12 @@ def reagent_fitness(reagent, at):
     ``reasons`` say why it was not: it was not yet released, already recorded as used up, not
     yet received, not yet opened although it has an in-use period, past its last day of use, or
     a volumetric solution with no standardization recorded by then; or one of the lots it was
-    prepared from was not yet released or past its own last day of use. The dates of a lot
-    never change once it is recorded, so these agree with the check made when the lot was
-    used. ``rejected`` lists the lot and its source lots rejected since, the lot itself
-    first: a rejection is the one state that changes after a use (a rejected lot is refused at
-    entry, so it was rejected after the use)."""
+    prepared from was not yet released or past its own last day of use. The last day of use is
+    the one in force at ``at`` (``last_day_at``): a lot's dates never change once it is recorded
+    and a requalification counts only from its approval, so these agree with the check made
+    when the lot was used. ``rejected`` lists the lot and its source lots rejected since, the
+    lot itself first: a rejection is the one state that changes after a use (a rejected lot is
+    refused at entry, so it was rejected after the use)."""
     today = _today(at)
     reasons = []
     if reagent.released_at is None or reagent.released_at > at:
@@ -231,8 +281,8 @@ def reagent_fitness(reagent, at):
         reasons.append(
             f"It had an in-use period of {reagent.in_use_days} days and had not been opened."
         )
-    if today > (reagent.last_use_on if opened else reagent.expiry_date):
-        last = reagent.last_use_on if opened else reagent.expiry_date
+    last = last_day_at(reagent, at).day
+    if today > last:
         reasons.append(f"Its last day of use was {last.isoformat()}.")
     if reagent.volumetric and standardization_at(reagent, at) is None:
         reasons.append("It was a volumetric solution with no standardization recorded.")
@@ -240,8 +290,7 @@ def reagent_fitness(reagent, at):
     for source in ancestors:
         if source.released_at is None or source.released_at > at:
             reasons.append(f"Source lot {source.identifier} had not been released for use.")
-        source_opened = source.opened_on is not None and source.opened_on <= today
-        if today > (source.last_use_on if source_opened else source.expiry_date):
+        if today > last_day_at(source, at).day:
             reasons.append(f"Source lot {source.identifier} was past its last day of use.")
     rejected = [lot for lot in (reagent, *ancestors) if lot.state == ReagentLot.State.REJECTED]
     return reasons, rejected
@@ -461,7 +510,8 @@ def in_use(queryset=None):
 
 def reagent_filter(queryset, key, today=None):
     """SQL equivalent of ``reagent_status`` labels, for server-side filtering: received,
-    released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected."""
+    released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected;
+    and requalification: a requalification awaits approval."""
     from datetime import timedelta
 
     today = today or timezone.localdate()
@@ -478,6 +528,14 @@ def reagent_filter(queryset, key, today=None):
             )
         case "expired":
             return in_use(queryset).filter(last_use_on__lt=today)
+        case "requalification":
+            return queryset.filter(
+                Exists(
+                    Requalification.objects.filter(
+                        lot=OuterRef("pk"), state=Requalification.State.PROPOSED
+                    )
+                )
+            )
     return queryset
 
 

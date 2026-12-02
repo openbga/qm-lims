@@ -31,6 +31,7 @@ from .eligibility import (
     equipment_queryset,
     equipment_status,
     first_use,
+    last_day_at,
     latest_calibration,
     qualification_valid,
     reagent_fitness,
@@ -50,6 +51,7 @@ from .models import (
     Qualification,
     ReagentCertificate,
     ReagentLot,
+    Requalification,
     ResourceUse,
     Standardization,
     TrainingRecord,
@@ -688,15 +690,17 @@ def component_refusal(lot, prepared_on, at):
     return ""
 
 
-def calculated_last_day(prepared_on, period_days, lots):
+def calculated_last_day(prepared_on, period_days, lots, at=None):
     """The latest last day of use a solution can have: the earliest of its components' last
-    days of use and the last day of its own period, the preparation day being the first.
-    Returns ``(day, what sets it)``."""
+    days of use in force at ``at`` (the moment the preparation is checked for) and the last day
+    of its own period, the preparation day being the first. Returns ``(day, what sets it)``."""
+    at = at or preparation_moment(prepared_on)
     own = prepared_on + datetime.timedelta(days=period_days - 1)
     day, why = own, f"the end of its {period_days}-day period from preparation"
     for lot in lots:
-        if lot.last_use_on < day:
-            day, why = lot.last_use_on, f"the last day of use of lot {lot.identifier}"
+        last = last_day_at(lot, at).day
+        if last < day:
+            day, why = last, f"the last day of use of lot {lot.identifier}"
     return day, why
 
 
@@ -753,7 +757,7 @@ def prepare_solution(
     refusals = [component_refusal(lots[pk], received_on, at) for pk in ids]
     if any(refusals):
         raise ValidationError([refusal for refusal in refusals if refusal])
-    latest, why = calculated_last_day(received_on, period_days, [lots[pk] for pk in ids])
+    latest, why = calculated_last_day(received_on, period_days, [lots[pk] for pk in ids], at)
     if expiry_date is None:
         expiry_date = latest
     elif expiry_date > latest:
@@ -787,7 +791,7 @@ def prepare_solution(
             position=position,
             quantity=quantity,
             unit=unit,
-            source_last_use_on=source.last_use_on,
+            source_last_use_on=last_day_at(source, at).day,
             source_factor=standardization.factor if standardization else None,
             source_standardized_on=standardization.standardized_on if standardization else None,
         )
@@ -1004,6 +1008,186 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
         reason=reason,
     )
     return lot
+
+
+# --- Requalification -------------------------------------------------------------------------
+
+# A typing guard on the new last day of use: at most ten years from the day it is recorded.
+REQUALIFICATION_DAYS_MAX = IN_USE_DAYS_MAX
+REQUALIFICATION_PENDING = "A requalification of this lot already awaits approval."
+REQUALIFICATION_NOT_PENDING = "This requalification no longer awaits approval."
+SELF_REQUALIFICATION = (
+    "You recorded this requalification, so you cannot approve it. Another quality person does."
+)
+REQUALIFICATION_WITHDRAWERS = (
+    "Only the person who recorded a requalification or a quality person withdraws it."
+)
+
+
+def requalification_refusal(lot, new_last_use_on, today=None):
+    """Why ``lot`` cannot be requalified to ``new_last_use_on`` now. Empty when it can. Only a
+    released reagent or reference standard that is not used up is requalified, to a day later
+    than its last day of use in force and not before today; a prepared solution is prepared
+    again."""
+    today = today or timezone.localdate()
+    if not lot.purchased:
+        return "A prepared solution is not requalified: prepare it again from lots fit for use."
+    if lot.state == ReagentLot.State.REJECTED:
+        return "A rejected lot is not requalified."
+    if lot.state != ReagentLot.State.RELEASED:
+        return "Only a released lot is requalified: this one awaits release."
+    if lot.used_up_at is not None:
+        return "A used-up lot is not requalified."
+    if new_last_use_on <= lot.last_use_on:
+        return (
+            f"The lot's last day of use is {lot.last_use_on.isoformat()}: a requalification "
+            "sets a later day. To stop using the lot earlier, record it used up or reject it."
+        )
+    if new_last_use_on < today:
+        return "The new last day of use cannot be before today."
+    if new_last_use_on > today + datetime.timedelta(days=REQUALIFICATION_DAYS_MAX):
+        return "The new last day of use is at most ten years from today."
+    return ""
+
+
+@transaction.atomic
+def record_requalification(
+    *, actor, reagent, tested_on, procedure, evidence, new_last_use_on, expected_revision
+):
+    """Record the evidence that a lot is still fit for use and the later last day of use it
+    supports. It changes nothing until a quality person who did not record it approves it
+    (``approve_requalification``). One requalification of a lot awaits approval at a time."""
+    require_role(actor, *RECORDERS)
+    procedure = (procedure or "").strip()
+    evidence = (evidence or "").strip()
+    if not procedure:
+        raise ValidationError("Name the procedure that allows the lot to be requalified.")
+    if not evidence:
+        raise ValidationError("State what was tested or examined and the results.")
+    today = timezone.localdate()
+    if tested_on > today:
+        raise ValidationError("The testing cannot be dated in the future.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    if refusal := requalification_refusal(lot, new_last_use_on, today):
+        raise ValidationError(refusal)
+    if tested_on < lot.received_on:
+        raise ValidationError(
+            f"The lot was received on {lot.received_on.isoformat()}: it was not tested before."
+        )
+    if lot.requalifications.filter(state=Requalification.State.PROPOSED).exists():
+        raise ValidationError(REQUALIFICATION_PENDING)
+    requalification = Requalification(
+        lot=lot,
+        tested_on=tested_on,
+        procedure=procedure,
+        evidence=evidence,
+        new_last_use_on=new_last_use_on,
+        recorded_by=actor,
+    )
+    requalification.full_clean()
+    requalification.save()
+    record_event(
+        actor=actor,
+        action="reagent.requalification_recorded",
+        obj=requalification,
+        after={**snapshot(requalification), "last_use_on": lot.last_use_on.isoformat()},
+        reason=evidence,
+    )
+    return requalification
+
+
+@sensitive_variables("pin")
+def approve_requalification(
+    *, actor, pin, requalification, expected_revision, lot_revision, reason
+):
+    """Approve a requalification with quality's signature (meaning ``requalified``): from that
+    moment the lot's last day of use is the new day (``ReagentLot.requalified_until``). The
+    approver did not record it, whatever roles they hold. The lot is checked again as it stands
+    (``requalification_refusal``) and must be at the revision the approver reviewed; the earlier
+    last day of use is kept with the requalification and in the lot's audit event. The lot is
+    locked before the requalification, as every write to them does."""
+    locked_lot = {}
+
+    def prepare():
+        locked_lot["lot"] = _lock(ReagentLot, requalification.lot)
+
+    def apply(locked):
+        lot = locked_lot["lot"]
+        if locked.state != Requalification.State.PROPOSED:
+            raise ValidationError(REQUALIFICATION_NOT_PENDING)
+        if locked.recorded_by_id == actor.pk:
+            raise PermissionDenied(SELF_REQUALIFICATION)
+        if lot.revision != lot_revision:
+            raise ValidationError(
+                "The lot changed since you opened this page. Review it and sign again."
+            )
+        if refusal := requalification_refusal(lot, locked.new_last_use_on):
+            raise ValidationError(refusal)
+        moment = locked._signing_timestamp
+        before = _lot_snapshot(lot)
+        locked.state = Requalification.State.APPROVED
+        locked.previous_last_use_on = lot.last_use_on
+        locked.approved_by = actor
+        locked.approved_at = moment
+        _bump(lot, requalified_until=locked.new_last_use_on, requalified_at=moment)
+        lot.refresh_from_db(fields=["last_use_on"])
+        record_event(
+            actor=actor,
+            action="reagent.requalified",
+            obj=lot,
+            before=before,
+            after=_lot_snapshot(lot),
+            reason=reason,
+        )
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=requalification,
+        expected_revision=expected_revision,
+        meaning="requalified",
+        reason=reason,
+        permission="quality",
+        apply=apply,
+        prepare=prepare,
+    )
+
+
+@transaction.atomic
+def withdraw_requalification(*, actor, requalification, expected_revision, reason):
+    """Withdraw a requalification awaiting approval, with a reason: the person who recorded it
+    or a quality person. The lot's dates do not change; a new one can then be recorded."""
+    require_role(actor, *RECORDERS)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("State why the requalification is withdrawn.")
+    lock_account(actor)
+    _lock(ReagentLot, requalification.lot)
+    locked = _lock(Requalification, requalification)
+    if locked.recorded_by_id != actor.pk and not actor.groups.filter(name="quality").exists():
+        raise PermissionDenied(REQUALIFICATION_WITHDRAWERS)
+    if locked.revision != expected_revision:
+        raise ValidationError("This requalification changed since you opened it. Review it.")
+    if locked.state != Requalification.State.PROPOSED:
+        raise ValidationError(REQUALIFICATION_NOT_PENDING)
+    before = snapshot(locked)
+    locked.state = Requalification.State.WITHDRAWN
+    locked.withdrawn_by = actor
+    locked.withdrawn_at = timezone.now()
+    locked.withdrawal_reason = reason
+    _bump(locked)
+    record_event(
+        actor=actor,
+        action="reagent.requalification_withdrawn",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
 
 
 def release_refusal(lot, actor):

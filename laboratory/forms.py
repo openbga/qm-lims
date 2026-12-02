@@ -548,6 +548,39 @@ class UsedUpForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
+class RequalificationForm(forms.Form):
+    tested_on = date_field(
+        label="Tested on",
+        help_text="The day the lot was tested or examined for its requalification.",
+    )
+    procedure = forms.CharField(
+        max_length=200,
+        help_text="The laboratory's procedure that allows the lot to be requalified, with its "
+        "version.",
+    )
+    evidence = forms.CharField(
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="What was tested or examined and the results against the procedure's "
+        "acceptance criteria, or the record that holds them.",
+    )
+    new_last_use_on = date_field(
+        label="New last day of use",
+        help_text="Later than the lot's last day of use now, and not before today.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class RequalificationSigningForm(SigningForm):
+    """Approval of a requalification: the lot's revision the approver reviewed is checked too."""
+
+    lot_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class WithdrawalForm(ReasonForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
 class UseForm(forms.Form):
     sample_reference = forms.CharField(
         max_length=80, help_text="Sample the work is performed on, exactly as recorded."
