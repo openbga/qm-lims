@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from core.models import ElectronicSignature
 from quality.models import Sample
 
+from . import lots as reagent_lots
 from .contracts import (
     bench,
     canonical_hash,
@@ -188,6 +189,10 @@ def _status(lot):
                 blockers.append(
                     f"Sample {sample.reference} has no reviewed conforming {code} result."
                 )
+    # A reportable result counts only while every lot it rests on stands checked again.
+    blockers.extend(
+        reagent_lots.gate_blockers(test for found in reportable.values() for test in found)
+    )
     for code in accepted:
         if any(key[1] == code for key in reportable):
             blockers.append(

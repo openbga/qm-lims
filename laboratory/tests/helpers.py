@@ -195,6 +195,16 @@ def make_reagent(people, identifier="RG-001", *, release=True, expiry_days=120, 
     return lot
 
 
+def reject_used(people, lot, who="quality", reason="Synthetic: found defective"):
+    """Reject a lot that has been used: quality signs it."""
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.get(pk=lot.pk)
+    return services.reject_used_reagent(
+        actor=people[who], pin=PIN, reagent=lot, expected_revision=lot.revision, reason=reason
+    )
+
+
 def run_interleaved(monkeypatch, module, hook_name, first, second, *, pause=0.5):
     """Run `first` here; when it reaches `module.hook_name` (holding its locks by then), start
     `second` in another thread and give it `pause` seconds to queue on those locks before `first`

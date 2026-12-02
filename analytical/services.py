@@ -53,6 +53,7 @@ from core.services import (
 from nonconformances import services as nonconformances
 from quality.models import Lot, Sample
 
+from . import lots as reagent_lots
 from .contracts import (
     CONTRACT,
     LESS_THAN,
@@ -1233,6 +1234,9 @@ def return_refusal(actor, test):
 
 
 def review_state_refusal(actor, test):
+    """Why ``actor`` may not review the test now, or None. Every lot its result rests on is
+    checked again for the day it was used (``analytical.lots``); the signed review locks those
+    lots before it asks."""
     if test.state != AnalyticalTest.State.SUBMITTED:
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
@@ -1241,7 +1245,7 @@ def review_state_refusal(actor, test):
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":
             return "Batch QC no longer passes; this test cannot be reviewed."
-    return None
+    return reagent_lots.review_refusal(test, reagent_lots.findings([test]).get(test.pk, []))
 
 
 def review_refusal(actor, test):
@@ -1321,9 +1325,19 @@ def return_test(*, actor, test, expected_revision, reason):
 
 
 def review_test(*, actor, pin, test, expected_revision, reason):
+    """Sign the independent review of a submitted test. A review refused for the lots its
+    result rests on is audited after the rollback (``test.review_refused``)."""
+
     def apply(locked):
         subjects = _lock_subjects(locked)
-        _raise(review_state_refusal(actor, locked))
+        # The lots are locked before the reviewer's qualifications, as an entry locks them
+        # before the analyst's: a rejection signed meanwhile waits for this review, and the
+        # refusal below reads them under these locks.
+        found = reagent_lots.findings([locked], lock=True).get(locked.pk, [])
+        refusal = review_state_refusal(actor, locked)
+        if refusal and refusal == reagent_lots.review_refusal(locked, found):
+            raise reagent_lots.Refused(refusal, found)
+        _raise(refusal)
         locked.review_evidence = _locked_reviewer_evidence(actor, locked)
         # The review evaluates what was recorded against the requirement frozen on the test.
         # It does not need the lot's rule version to be in force still: that is checked when
@@ -1366,16 +1380,20 @@ def review_test(*, actor, pin, test, expected_revision, reason):
         locked.state = AnalyticalTest.State.REVIEWED
         _bump(*subjects)
 
-    return sign_transition(
-        actor=actor,
-        pin=pin,
-        obj=test,
-        expected_revision=expected_revision,
-        meaning="reviewed",
-        reason=reason,
-        permission=REVIEWER,
-        apply=apply,
-    )
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=test,
+            expected_revision=expected_revision,
+            meaning="reviewed",
+            reason=reason,
+            permission=REVIEWER,
+            apply=apply,
+        )
+    except reagent_lots.Refused as refused:
+        reagent_lots.record_refusal(actor, test, refused)
+        raise
 
 
 # A test that cannot be completed --------------------------------------------------------------

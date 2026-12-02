@@ -5,11 +5,13 @@ signature once every test it requires has a reviewed result and no investigation
 that signature freezes the outcome those results give against the acceptance criteria frozen on
 them. This module reads the tests and investigations a caller passes and judges them the same
 way for both; the caller decides which test codes are required and what else it freezes. A
-failing result that an investigation confirmed is an outcome, not an obstacle.
+failing result that an investigation confirmed is an outcome, not an obstacle. A conforming
+result does not count while a lot it rests on blocks it (``lots``).
 """
 
 from core.models import ElectronicSignature
 
+from . import lots as reagent_lots
 from .contracts import reported_source
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
@@ -78,12 +80,13 @@ def code_outcome(lineage, investigations):
     return "", reviewed, blockers
 
 
-def results(codes, tests, investigations):
+def results(codes, tests, investigations, lot_findings=None):
     """(blockers, rows, outcome) for the required test ``codes``.
 
     ``rows`` has one entry for each code: its ``outcome``, the ``tests`` whose results are
     reported and the whole ``lineage``. ``outcome`` is ``conforms`` or ``fails`` once every
-    code is decided and nothing blocks, else "".
+    code is decided and nothing blocks, else "". ``lot_findings`` are ``lots.findings`` of the
+    tests when the caller read them for several subjects at once.
     """
     blockers = [f"{inv.label} is open: {inv.trigger}." for inv in investigations if inv.is_open]
     rows = []
@@ -96,6 +99,13 @@ def results(codes, tests, investigations):
         outcome, reported, reasons = code_outcome(lineage, investigations)
         blockers.extend(reasons)
         rows.append({"test_code": code, "outcome": outcome, "tests": reported, "lineage": lineage})
+    # A conforming result counts only while every lot it rests on stands checked again.
+    blockers.extend(
+        reagent_lots.gate_blockers(
+            (test for row in rows if row["outcome"] == CONFORMS for test in row["tests"]),
+            lot_findings,
+        )
+    )
     outcomes = {row["outcome"] for row in rows}
     if "" in outcomes or blockers:
         overall = ""

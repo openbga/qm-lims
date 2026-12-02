@@ -13,6 +13,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.db.models import Q, prefetch_related_objects
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
@@ -26,9 +27,11 @@ from .eligibility import (
     check_use,
     equipment_queryset,
     equipment_status,
+    first_use,
     latest_calibration,
     qualification_valid,
     reagent_eligibility,
+    reagent_fitness,
     reagent_lineage,
     reagent_status,
     reviewer_eligibility,
@@ -791,9 +794,20 @@ def release_reagent(*, actor, pin, reagent, expected_revision, reason):
     )
 
 
+USED_REJECTION = (
+    "This lot has been used. A quality person rejects it with a signature, and the work done "
+    "with it is decided in an impact assessment."
+)
+
+
 @transaction.atomic
 def reject_reagent(*, actor, reagent, reason):
-    """Protective and irreversible: a rejected lot never returns; prepared lots follow it."""
+    """Protective and irreversible: a rejected lot never returns; prepared lots follow it.
+
+    Only a lot that was never used, directly or through a solution prepared from it, is
+    rejected this way; a lot that was used is rejected by quality with a signature
+    (``reject_used_reagent``). The lot is locked first, and every use and preparation locks it
+    too, so the check holds until the rejection commits."""
     require_role(actor, *ANY_SCIENTIFIC)
     if not reason.strip():
         raise ValidationError("State why the lot is rejected.")
@@ -801,6 +815,8 @@ def reject_reagent(*, actor, reagent, reason):
     reagent = _lock(ReagentLot, reagent)
     if reagent.state == ReagentLot.State.REJECTED:
         raise ValidationError("The lot is already rejected.")
+    if first_use(reagent) is not None:
+        raise ValidationError(USED_REJECTION)
     before = _lot_snapshot(reagent)
     _bump(reagent, state=ReagentLot.State.REJECTED)
     record_event(
@@ -812,6 +828,30 @@ def reject_reagent(*, actor, reagent, reason):
         reason=reason,
     )
     return reagent
+
+
+@sensitive_variables("pin")
+def reject_used_reagent(*, actor, pin, reagent, expected_revision, reason):
+    """Reject a lot with quality's signature (meaning ``rejected``): the way a lot that has been
+    used is rejected. Protective and irreversible, like ``reject_reagent``. The results it was
+    used for are then held until an impact assessment of the lot decides them; whoever
+    rejects it is offered that assessment from the lot's first use (``first_use``)."""
+
+    def apply(locked):
+        if locked.state == ReagentLot.State.REJECTED:
+            raise ValidationError("The lot is already rejected.")
+        locked.state = ReagentLot.State.REJECTED
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=reagent,
+        expected_revision=expected_revision,
+        meaning="rejected",
+        reason=reason,
+        permission="quality",
+        apply=apply,
+    )
 
 
 # --- Use authorization -----------------------------------------------------------------------
@@ -1075,6 +1115,34 @@ def use_in_work(
             for item, finding in zip(locked_reagents, findings[split:], strict=True)
         ],
     }
+
+
+def recheck_uses(uses, lock=False):
+    """Each lot used for a piece of work, checked again for the moment it was used
+    (``reagent_fitness``). ``uses`` is ``{key: [(reagent id, moment), ...]}``; returns
+    ``{key: [(lot, day, reasons, rejected lots)]}`` with only the lots that were not fit that day
+    or were rejected since, one entry per lot and day. With ``lock`` the lots and their source
+    lots are locked as every use locks them (newest first), so a rejection waits for the
+    caller's transaction and the check holds until it commits."""
+    ids = {reagent_id for pairs in uses.values() for reagent_id, _ in pairs}
+    if not ids:
+        return {}
+    if lock:
+        _lock_lineage(ids)
+    lots = {lot.pk: lot for lot in ReagentLot.objects.filter(pk__in=ids).select_related("parent")}
+    found = {}
+    for key, pairs in uses.items():
+        seen = set()
+        for reagent_id, moment in sorted(pairs, key=lambda pair: (pair[1], pair[0])):
+            lot = lots.get(reagent_id)
+            day = timezone.localdate(moment)
+            if lot is None or (lot.pk, day) in seen:
+                continue
+            seen.add((lot.pk, day))
+            reasons, rejected = reagent_fitness(lot, moment)
+            if reasons or rejected:
+                found.setdefault(key, []).append((lot, day, reasons, rejected))
+    return found
 
 
 # --- Choices for work entry -------------------------------------------------------------------

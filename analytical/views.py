@@ -21,6 +21,7 @@ from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
 from . import gates, imports, plates, readings, services
+from . import lots as reagent_lots
 from .contracts import (
     WorkRefused,
     batch_methods,
@@ -738,6 +739,13 @@ def test_detail(request, pk):
         obs.plate_dilutions = plates.dilutions_text(obs.inputs) if obs.is_plate_count else ""
     import_problems = imports.import_problems(test, current)
     reading_problems = readings.reading_problems(test, current)
+    # The lots the result rests on, checked again for the day each was used: a lot rejected
+    # since holds the result until an impact assessment of it decides it.
+    lot_findings = (
+        reagent_lots.findings([test]).get(test.pk, [])
+        if test.state in ("open", "submitted", "reviewed")
+        else []
+    )
     # Reported by a contract laboratory: every current replicate carries its evidence.
     contract = reported_source(current)
     batch_status = test.batch.qc_status()[0] if test.batch else None
@@ -847,6 +855,11 @@ def test_detail(request, pk):
             if spec.method.file_import
             else [],
             "import_problems": import_problems,
+            "lot_findings": lot_findings,
+            "lots_held": any(f["kind"] != "cleared" for f in lot_findings),
+            "lots_kinds": {f["kind"] for f in lot_findings},
+            "lots_tone": "danger" if any(f["kind"] != "cleared" for f in lot_findings) else "info",
+            "can_assess": "quality" in user_roles,
             "imported_files": {o.source_file_id for o in observations if o.is_imported},
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,

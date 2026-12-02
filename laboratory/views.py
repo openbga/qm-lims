@@ -24,6 +24,8 @@ from .eligibility import (
     equipment_filter,
     equipment_queryset,
     equipment_status,
+    first_use,
+    preparations,
     reagent_eligibility,
     reagent_filter,
     reagent_status,
@@ -1608,6 +1610,12 @@ def reagent_detail(request, pk):
     files = list(lot.certificates.select_related("uploaded_by").defer("content"))
     live = lot.state != ReagentLot.State.REJECTED and lot.used_up_at is None
     openable = live and lot.purchased and lot.opened_on is None
+    first_used = first_use(lot)
+    assessments = _lot_assessments(lot)
+    # A rejected lot that was used is assessed: the results it was used for wait for it. A
+    # withdrawn assessment decides nothing.
+    assessed = any(a.state != "withdrawn" for a in assessments)
+    to_assess = lot.state == "rejected" and first_used is not None and not assessed
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
         if lot.state == "received"
@@ -1628,10 +1636,17 @@ def reagent_detail(request, pk):
         action("Record used up", reverse("laboratory:reagent_used_up", args=[lot.pk]))
         if live and lot.state == "released" and can(user, *ANY_SCIENTIFIC)
         else None,
+        # A lot that was used is rejected by quality with a signature.
         action("Reject lot", reverse("laboratory:reagent_reject", args=[lot.pk]), danger=True)
-        if lot.state != "rejected" and can(user, *ANY_SCIENTIFIC)
+        if lot.state != "rejected"
+        and can(user, *(ANY_SCIENTIFIC if first_used is None else ("quality",)))
         else None,
-        action("Assess impact", reverse("impact:new") + f"?reagent_lot={lot.pk}", more=True)
+        action(
+            "Assess impact",
+            reverse("impact:new") + f"?reagent_lot={lot.pk}",
+            primary=to_assess,
+            more=not to_assess,
+        )
         if can(user, "quality")
         else None,
     ]
@@ -1749,10 +1764,36 @@ def reagent_detail(request, pk):
                 ],
                 "No use recorded.",
             ),
+            section(
+                "Impact assessments",
+                [("Assessment", False), ("Period of concern", False), ("Status", False)],
+                [
+                    [
+                        cell(a.label, reverse("impact:detail", args=[a.pk]), sub=a.title),
+                        f"{day(a.period_from)} to {day(a.period_until)}",
+                        status(*_assessment_status(a)),
+                    ]
+                    for a in assessments
+                ],
+                "No impact assessment names this lot as its cause.",
+            ),
         ],
         related=[lot],
-        notice=_reagent_notice(lot, label, today),
+        notice=_reagent_notice(lot, label, today, first_used, assessed),
     )
+
+
+def _lot_assessments(lot):
+    """The impact assessments whose cause is the lot, newest first."""
+    from impact.services import reagent_assessments
+
+    return reagent_assessments(lot)
+
+
+def _assessment_status(assessment):
+    from impact.services import status_of
+
+    return status_of(assessment)
 
 
 def _opening_text(lot):
@@ -1763,16 +1804,22 @@ def _opening_text(lot):
     return "Not recorded"
 
 
-def _reagent_notice(lot, label, today):
+def _reagent_notice(lot, label, today, first_used=None, assessed=False):
     """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
     awaiting release or awaiting its opening (info), with the reasons reagent_eligibility gives
-    when the lot is used."""
+    when the lot is used. A rejected lot that was used says that its results wait for an impact
+    assessment of it."""
     if lot.state == "rejected":
-        return {
-            "tone": "danger",
-            "label": "Rejected",
-            "text": "This lot cannot be used; prepared solutions from it are also blocked.",
-        }
+        text = "This lot cannot be used; prepared solutions from it are also blocked."
+        if first_used is not None:
+            text += (
+                f" It was used from {day(first_used)}: each result recorded with it or with a "
+                "solution prepared from it is held from review and approval until a concluded "
+                "impact assessment of this lot decides whether it was affected."
+            )
+            if not assessed:
+                text += " No assessment of this lot has been started."
+        return {"tone": "danger", "label": "Rejected", "text": text}
     if label == "Used up":
         return {
             "tone": "info",
@@ -1932,11 +1979,23 @@ def reagent_release(request, pk):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def reagent_reject(request, pk):
-    require_role(request.user, "analyst", "reviewer", "quality")
+    """Reject a lot. One that was never used is rejected with a reason; one that was used,
+    directly or through a solution prepared from it, by quality with a signature, after which
+    the impact assessment of the work done with it is offered."""
+    require_role(request.user, *ANY_SCIENTIFIC)
     lot = get_object_or_404(ReagentLot, pk=pk)
-    form = ReasonForm(request.POST or None)
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    page_crumbs = crumbs(
+        ("Reagents and standards", reverse("laboratory:reagent_list")),
+        (lot.identifier, detail),
+        ("Reject", None),
+    )
+    first_used = first_use(lot)
+    if first_used is not None:
+        return _reject_used(request, lot, first_used, detail, page_crumbs)
+    form = ReasonForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         done, _ = run_form(
             request,
@@ -1952,14 +2011,58 @@ def reagent_reject(request, pk):
         request,
         form,
         title=f"Reject {lot.identifier}",
-        crumbs=crumbs(
-            ("Reagents and standards", reverse("laboratory:reagent_list")),
-            (lot.identifier, detail),
-            ("Reject", None),
-        ),
+        crumbs=page_crumbs,
         submit="Reject lot",
         cancel_url=detail,
         intro="Rejection is permanent and blocks the lot and any solution prepared from it.",
+    )
+
+
+def _reject_used(request, lot, first_used, detail, page_crumbs):
+    denial = ""
+    if lot.state == ReagentLot.State.REJECTED:
+        denial = "The lot is already rejected."
+    elif not can(request.user, "quality"):
+        denial = services.USED_REJECTION
+    lineage = preparations(lot.pk)
+    form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
+    return sign_page(
+        request,
+        form,
+        title=f"Reject {lot.identifier}",
+        identifier=lot.identifier,
+        meaning="rejected",
+        meaning_text="You reject this lot. Rejection is permanent: the lot and every solution "
+        "prepared from it take no further use, and each result already recorded with them is "
+        "held from review and approval until a concluded impact assessment of this lot decides "
+        "whether it was affected. The assessment is offered next.",
+        button="Sign and reject",
+        facts=[
+            ("Name", lot.name),
+            ("Kind", lot.get_kind_display()),
+            ("Supplier lot", lot.lot_number),
+            ("First used", day(first_used)),
+            ("Solutions prepared from it", len(lineage) - 1),
+            (
+                "Uses of the lot and of those solutions",
+                ResourceUse.objects.filter(reagent_lot_id__in=lineage).count(),
+            ),
+            ("Released", when(lot.released_at)),
+        ],
+        revision=lot.revision,
+        cancel_url=detail,
+        run=lambda d: services.reject_used_reagent(
+            actor=request.user,
+            pin=d["pin"],
+            reagent=lot,
+            expected_revision=d["expected_revision"],
+            reason=d["reason"],
+        ),
+        success=f"Lot rejected. Start the impact assessment of the work done with it since "
+        f"{day(first_used)}.",
+        success_url=reverse("impact:new") + f"?reagent_lot={lot.pk}",
+        denial=denial,
+        crumbs=page_crumbs,
     )
 
 

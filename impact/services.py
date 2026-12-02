@@ -707,6 +707,74 @@ def withdraw(*, actor, pin, assessment, expected_revision, reason):
     )
 
 
+def reagent_decisions(test_ids, lot_ids):
+    """{(test id, lot id): record} naming each test in an assessment whose cause is one of the
+    reagent or standard lots: the record of the latest concluded assessment, or, while none is
+    concluded, of the latest open one (its decision is not final until the conclusion). A
+    withdrawn assessment decides nothing."""
+    if not test_ids or not lot_ids:
+        return {}
+    items = Item.objects.filter(
+        test_id__in=test_ids,
+        assessment__cause=CAUSE.REAGENT,
+        assessment__reagent_lot_id__in=lot_ids,
+        assessment__state__in=[STATE.OPEN, STATE.CONCLUDED],
+    ).select_related("assessment")
+
+    def rank(item):
+        assessment = item.assessment
+        concluded = assessment.state == STATE.CONCLUDED
+        moment = assessment.decided_at if concluded else assessment.started_at
+        return (concluded, moment, assessment.pk)
+
+    found = {}
+    for item in sorted(items, key=rank):
+        found[(item.test_id, item.assessment.reagent_lot_id)] = item
+    return found
+
+
+def reagent_start(lot_id):
+    """What an assessment started from a reagent or standard lot begins with: the period of
+    concern from the lot's first use (or the solutions prepared from it) and, once the lot is
+    rejected, the problem named and described by its latest rejection. {} for no such lot."""
+    from core.models import AuditEvent
+    from laboratory.eligibility import first_use
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.filter(pk=lot_id).first()
+    if lot is None:
+        return {}
+    initial = {}
+    if (first := first_use(lot)) is not None:
+        initial["period_from"] = first
+    if lot.state == ReagentLot.State.REJECTED:
+        rejection = (
+            AuditEvent.objects.filter(
+                object_type=ReagentLot._meta.label_lower,
+                object_id=str(lot.pk),
+                action__in=["reagent.rejected", "signed.rejected"],
+            )
+            .order_by("-occurred_at")
+            .first()
+        )
+        initial["title"] = f"Lot {lot.identifier} rejected"[:160]
+        if rejection is not None:
+            initial["description"] = (
+                f"Lot {lot.identifier} ({lot.name}) was rejected on "
+                f"{timezone.localdate(rejection.occurred_at).isoformat()}: {rejection.reason}"
+            )
+    return initial
+
+
+def reagent_assessments(lot):
+    """The assessments whose cause is the reagent or standard lot, newest first."""
+    return list(
+        Assessment.objects.filter(cause=CAUSE.REAGENT, reagent_lot_id=lot.pk).order_by(
+            "-started_at", "-pk"
+        )
+    )
+
+
 def for_lot(lot):
     """The assessments that name the lot, one of its tests (its own, or of a reassessment of
     it), a stability study of it or one of its certificates, each with the lot's own record in
