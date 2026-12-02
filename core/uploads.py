@@ -1,12 +1,35 @@
 """Bound file uploads: refuse an oversized request unread, and stop a file while it arrives."""
 
+import unicodedata
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.files.uploadhandler import FileUploadHandler, StopUpload
 from django.shortcuts import render
 
 # Room in an upload request for everything that is not file content: the form's other fields
 # and the multipart framing around them.
 FORM_ALLOWANCE = 1024 * 1024
+
+
+# Largest single file a person may upload (``RAW_DATA_MAX_BYTES``), by default.
+DEFAULT_MAX_BYTES = 10 * 1024 * 1024
+
+
+def max_bytes():
+    """Largest file, in bytes, any upload page stores."""
+    return getattr(settings, "RAW_DATA_MAX_BYTES", DEFAULT_MAX_BYTES)
+
+
+def clean_filename(name, max_length=200):
+    """Base name of a client file name: control characters dropped, both separators handled."""
+    name = "".join(c for c in (name or "") if not unicodedata.category(c).startswith("C"))
+    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if name in ("", ".", ".."):
+        raise ValidationError("The file name is empty after removing the folder and any controls.")
+    if len(name) > max_length:
+        raise ValidationError(f"The file name is longer than {max_length} characters.")
+    return name
 
 
 def size_text(size):
@@ -18,14 +41,19 @@ def size_text(size):
 
 
 def stored_bytes():
-    """Bytes of every file the deployment stores: raw data of tests and evidence of rehearsals.
+    """Bytes of every file the deployment stores: raw data of tests, evidence of rehearsals and
+    certificate files of reagent lots.
     ``RAW_DATA_TOTAL_MAX_BYTES`` is one ceiling for all of them."""
     from django.apps import apps
     from django.db.models import Sum
 
     return sum(
         apps.get_model(label).objects.aggregate(total=Sum("size"))["total"] or 0
-        for label in ("analytical.RawDataFile", "validation.RehearsalFile")
+        for label in (
+            "analytical.RawDataFile",
+            "validation.RehearsalFile",
+            "laboratory.ReagentCertificate",
+        )
     )
 
 

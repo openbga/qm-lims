@@ -22,6 +22,7 @@ from .eligibility import (
     AUTHORITY_MISSING,
     affected_uses,
     authority_eligibility,
+    awaits_opening,
     check_use,
     equipment_queryset,
     equipment_status,
@@ -589,15 +590,31 @@ def authority_finding(*, actor, activity, work, lock=False):
 
 @transaction.atomic
 def receive_reagent(*, actor, reason, **values):
+    """Record a lot received, or a solution prepared from a released source lot.
+
+    A purchased lot (reagent or reference standard) names its supplier from the register, whose
+    name is kept with it, and may have an in-use period after opening. A prepared solution has
+    neither: it cannot outlive its source lot's last day of use. Every lot states its storage
+    condition."""
     require_role(actor, *RECORDERS)
     parent = values.get("parent")
     kind = values["kind"]
+    values.pop("supplier", None)
+    registered = values.get("registered_supplier")
+    values["storage_condition"] = (values.get("storage_condition") or "").strip()
+    if not values["storage_condition"]:
+        raise ValidationError("State the lot's storage condition.")
     if values["received_on"] > timezone.localdate():
         raise ValidationError("Receipt or preparation cannot be dated in the future.")
     lock_account(actor)
     if kind == ReagentLot.Kind.PREPARED:
         if parent is None:
             raise ValidationError("A prepared solution needs its source lot.")
+        if registered is not None or values.get("in_use_days"):
+            raise ValidationError(
+                "A prepared solution has no supplier and no in-use period: its expiry date is "
+                "its last day of use."
+            )
         _lock_lineage([parent])
         parent = _lock(ReagentLot, parent)
         finding = reagent_eligibility(parent)
@@ -606,22 +623,119 @@ def receive_reagent(*, actor, reason, **values):
                 "The source lot must be released for use and still eligible: "
                 + " ".join(finding.reasons)
             )
-        if values["expiry_date"] > parent.expiry_date:
-            raise ValidationError("A prepared solution cannot outlive its source lot.")
+        if values["expiry_date"] > parent.last_use_on:
+            raise ValidationError(
+                "A prepared solution cannot outlive its source lot: its last day of use is "
+                f"{parent.last_use_on.isoformat()}."
+            )
         values["parent"] = parent
-    elif parent is not None:
-        raise ValidationError("Only a prepared solution has a source lot.")
+        values["supplier"] = ""
+    else:
+        if parent is not None:
+            raise ValidationError("Only a prepared solution has a source lot.")
+        if registered is None:
+            raise ValidationError("Choose the lot's supplier from the supplier register.")
+        values["supplier"] = registered.name
     reagent = ReagentLot(recorded_by=actor, **values)
     reagent.full_clean()
     reagent.save()
+    reagent.refresh_from_db(fields=["last_use_on"])
     record_event(
         actor=actor,
         action="reagent.received",
         obj=reagent,
-        after=snapshot(reagent),
+        after=_lot_snapshot(reagent),
         reason=reason,
     )
     return reagent
+
+
+def _lot_snapshot(lot):
+    """The lot's fields for the audit trail, with its last day of use (computed by the
+    database, so not an editable field)."""
+    return {**snapshot(lot), "last_use_on": lot.last_use_on.isoformat()}
+
+
+def _first_use_day(lot):
+    """The earliest day the lot was used: a recorded use or a solution prepared from it."""
+    days = [
+        timezone.localdate(moment)
+        for moment in lot.uses.order_by("used_at").values_list("used_at", flat=True)[:1]
+    ] + list(lot.preparations.order_by("received_on").values_list("received_on", flat=True)[:1])
+    return min(days, default=None)
+
+
+@transaction.atomic
+def open_reagent(*, actor, reagent, opened_on, expected_revision, note=""):
+    """Record the day a purchased lot was opened, once. Where the lot has an in-use period its
+    last day of use becomes the earlier of the expiry date and the period's last day, the
+    opening day counting as the first; a lot with one is not used before this is recorded."""
+    require_role(actor, *RECORDERS)
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    if lot.kind == ReagentLot.Kind.PREPARED:
+        raise ValidationError(
+            "A prepared solution is not opened: its preparation and expiry dates are its dates."
+        )
+    if lot.state == ReagentLot.State.REJECTED:
+        raise ValidationError("A rejected lot is not opened.")
+    if lot.used_up_at is not None:
+        raise ValidationError("A used-up lot is not opened.")
+    if lot.opened_on is not None:
+        raise ValidationError(f"The opening was already recorded: {lot.opened_on.isoformat()}.")
+    if opened_on > timezone.localdate():
+        raise ValidationError("The opening cannot be dated in the future.")
+    if opened_on < lot.received_on:
+        raise ValidationError(
+            f"The lot was received on {lot.received_on.isoformat()}: it was not opened before."
+        )
+    first_use = _first_use_day(lot)
+    if first_use is not None and opened_on > first_use:
+        raise ValidationError(
+            f"The lot was first used on {first_use.isoformat()}: it was opened that day or before."
+        )
+    before = _lot_snapshot(lot)
+    _bump(lot, opened_on=opened_on, opened_by=actor, opened_at=timezone.now())
+    lot.refresh_from_db(fields=["last_use_on"])
+    record_event(
+        actor=actor,
+        action="reagent.opened",
+        obj=lot,
+        before=before,
+        after=_lot_snapshot(lot),
+        reason=note.strip(),
+    )
+    return lot
+
+
+@transaction.atomic
+def use_up_reagent(*, actor, reagent, expected_revision, reason):
+    """Record that a released lot is used up. Irreversible: the lot takes no further use and
+    no solution is prepared from it; solutions already prepared from it are not affected."""
+    require_role(actor, *ANY_SCIENTIFIC)
+    if not reason.strip():
+        raise ValidationError("State why the lot is used up.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    if lot.used_up_at is not None:
+        raise ValidationError("The lot is already recorded as used up.")
+    if lot.state != ReagentLot.State.RELEASED:
+        raise ValidationError("Only a released lot is recorded as used up; reject it instead.")
+    before = _lot_snapshot(lot)
+    _bump(lot, used_up_at=timezone.now(), used_up_by=actor)
+    record_event(
+        actor=actor,
+        action="reagent.used_up",
+        obj=lot,
+        before=before,
+        after=_lot_snapshot(lot),
+        reason=reason,
+    )
+    return lot
 
 
 def release_reagent(*, actor, pin, reagent, expected_revision, reason):
@@ -630,7 +744,7 @@ def release_reagent(*, actor, pin, reagent, expected_revision, reason):
             raise ValidationError("This lot is not awaiting release.")
         if locked.recorded_by_id == actor.pk:
             raise PermissionDenied("You cannot release a lot you recorded.")
-        if locked.expiry_date < timezone.localdate():
+        if locked.last_use_on < timezone.localdate():
             raise ValidationError("The lot has already expired.")
         if locked.received_on > timezone.localdate():
             raise ValidationError("Receipt or preparation cannot be dated in the future.")
@@ -664,14 +778,14 @@ def reject_reagent(*, actor, reagent, reason):
     reagent = _lock(ReagentLot, reagent)
     if reagent.state == ReagentLot.State.REJECTED:
         raise ValidationError("The lot is already rejected.")
-    before = snapshot(reagent)
+    before = _lot_snapshot(reagent)
     _bump(reagent, state=ReagentLot.State.REJECTED)
     record_event(
         actor=actor,
         action="reagent.rejected",
         obj=reagent,
         before=before,
-        after=snapshot(reagent),
+        after=_lot_snapshot(reagent),
         reason=reason,
     )
     return reagent
@@ -958,11 +1072,18 @@ def bench_choices(suitable=None, activity=""):
         (
             lot.pk,
             f"{lot.identifier} · {lot.name} ({lot.get_kind_display()}) · "
-            + ("Ready" if (word := reagent_status(lot, today)[0]) == "Released" else word),
+            + _bench_word(lot, today),
         )
-        for lot in ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED).order_by(
-            "identifier", "pk"
-        )
+        for lot in ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED)
+        .filter(used_up_at__isnull=True)
+        .order_by("identifier", "pk")
     ]
     choices = {"equipment": equipment, "reagents": reagents}
     return suitability.narrow(choices, suitable, activity=activity)
+
+
+def _bench_word(lot, today):
+    word = reagent_status(lot, today)[0]
+    if word in ("Released", "Expiring soon") and awaits_opening(lot, today):
+        return "Opening not recorded"
+    return "Ready" if word == "Released" else word

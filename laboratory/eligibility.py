@@ -98,7 +98,12 @@ def reagent_lineage(reagent):
 
 
 def reagent_eligibility(reagent, at=None):
+    """Whether the lot may be used at ``at``: released and not rejected, received and (where it
+    has an in-use period) opened by that day, not recorded as used up by then, and within its
+    last day of use; its source lots released, not rejected and within theirs. A source lot used
+    up later does not stop a solution already prepared from it."""
     at = at or timezone.now()
+    today = _today(at)
     reasons = []
     evidence = {"identifier": reagent.identifier}
     if reagent.state == ReagentLot.State.REJECTED:
@@ -109,19 +114,38 @@ def reagent_eligibility(reagent, at=None):
         reasons.append("Lot has not been independently released for use.")
     else:
         evidence["released_at"] = reagent.released_at.isoformat()
-    if reagent.received_on > _today(at):
+    if reagent.used_up_at is not None and reagent.used_up_at <= at:
+        reasons.append(
+            f"Lot was recorded as used up on {timezone.localdate(reagent.used_up_at).isoformat()}."
+        )
+    if reagent.received_on > today:
         reasons.append(
             f"Receipt or preparation is dated {reagent.received_on.isoformat()}, in the future."
         )
-    if _today(at) > reagent.expiry_date:
-        reasons.append(f"Lot expired after {reagent.expiry_date.isoformat()}.")
+    opened = reagent.opened_on is not None and reagent.opened_on <= today
+    if reagent.in_use_days and not opened:
+        reasons.append(
+            f"Lot has an in-use period of {reagent.in_use_days} days: record the day it was "
+            "opened before it is used."
+        )
+    if today > (reagent.last_use_on if opened else reagent.expiry_date):
+        if opened and reagent.in_use_ends_first:
+            reasons.append(
+                f"In-use period ended after {reagent.last_use_on.isoformat()} (opened "
+                f"{reagent.opened_on.isoformat()}, {reagent.in_use_days} days)."
+            )
+        else:
+            reasons.append(f"Lot expired after {reagent.expiry_date.isoformat()}.")
+    if reagent.opened_on is not None:
+        evidence["opened_on"] = reagent.opened_on.isoformat()
+    evidence["last_use_on"] = reagent.last_use_on.isoformat()
     ancestors = reagent_lineage(reagent)
     for source in ancestors:
         if source.state == ReagentLot.State.REJECTED:
             reasons.append(f"Source lot {source.identifier} was rejected.")
         elif source.state != ReagentLot.State.RELEASED:
             reasons.append(f"Source lot {source.identifier} is not released.")
-        if _today(at) > source.expiry_date:
+        if today > source.last_use_on:
             reasons.append(f"Source lot {source.identifier} expired.")
     if ancestors:
         evidence["lineage"] = [source.identifier for source in ancestors]
@@ -276,15 +300,55 @@ def equipment_status(equipment, today=None):
 
 
 def reagent_status(lot, today):
+    """The lot's one status, (label, tone): awaiting release, released (expiring soon within
+    ``DUE_SOON_DAYS`` of its last day of use), expired, used up or rejected. Expired follows from
+    the last day of use; it is never set by hand. Agrees with ``reagent_filter``."""
     if lot.state == "rejected":
         return "Rejected", "danger"
     if lot.state == "received":
         return "Awaiting release", "progress"
-    if lot.expiry_date < today:
+    if lot.used_up_at is not None:
+        return "Used up", "neutral"
+    if lot.last_use_on < today:
         return "Expired", "danger"
-    if (lot.expiry_date - today).days <= DUE_SOON_DAYS:
+    if (lot.last_use_on - today).days <= DUE_SOON_DAYS:
         return "Expiring soon", "warning"
     return "Released", "success"
+
+
+def awaits_opening(lot, today=None):
+    """A released lot with an in-use period whose opening is not recorded: it is not used until
+    an analyst records the day it was opened."""
+    today = today or timezone.localdate()
+    return bool(lot.in_use_days) and (lot.opened_on is None or lot.opened_on > today)
+
+
+def in_use(queryset=None):
+    """Released lots not recorded as used up (whatever their dates)."""
+    queryset = ReagentLot.objects.all() if queryset is None else queryset
+    return queryset.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
+
+
+def reagent_filter(queryset, key, today=None):
+    """SQL equivalent of ``reagent_status`` labels, for server-side filtering: received,
+    released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected."""
+    from datetime import timedelta
+
+    today = today or timezone.localdate()
+    match key:
+        case "received" | "rejected":
+            return queryset.filter(state=key)
+        case "used_up":
+            return queryset.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=False)
+        case "released":
+            return in_use(queryset).filter(last_use_on__gte=today)
+        case "expiring":
+            return in_use(queryset).filter(
+                last_use_on__gte=today, last_use_on__lte=today + timedelta(days=DUE_SOON_DAYS)
+            )
+        case "expired":
+            return in_use(queryset).filter(last_use_on__lt=today)
+    return queryset
 
 
 def equipment_filter(queryset, key, today=None):

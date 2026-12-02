@@ -4,7 +4,7 @@ urls: laboratory:overview
 views: laboratory.views.overview
 templates: ops/overview.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
-reviewed: 2026-11-19
+reviewed: 2026-12-01
 summary: Work queues for laboratory fitness: equipment calibration and service, reagent lots, qualifications, training and contract laboratory approvals. Each queue opens the list that resolves it.
 ---
 
@@ -45,8 +45,8 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 | Equipment out of service | Equipment not in service | Equipment, Out of service |
 | Calibrations awaiting acceptance | Calibrations in state Awaiting acceptance | Calibrations, Awaiting acceptance |
 | Reagent lots awaiting release | Lots in state Awaiting release | Reagents, Awaiting release |
-| Released lots expiring within 30 days | Released lots expiring today to 30 days ahead | Reagents, Expiring within 30 days |
-| Released lots past expiry | Released lots past expiry | Reagents, Released but expired |
+| Released lots expiring within 30 days | Released lots not used up whose last day of use is today to 30 days ahead | Reagents, Expiring within 30 days |
+| Released lots past their last day of use | Released lots not used up and past their last day of use | Reagents, Released but expired |
 | Qualifications awaiting approval | Qualifications in state Awaiting approval | Qualifications, Awaiting approval |
 | Training awaiting acknowledgement | Training records in state Awaiting acknowledgement | Training, Awaiting acknowledgement |
 | Qualifications expiring within 30 days | Approved qualifications already in effect and ending today to 30 days ahead (future-dated approvals are not counted until they start) | Qualifications, Expiring within 30 days |

@@ -4,9 +4,11 @@ from core import device_formats
 from core.forms import SignatureIdentityForm
 from core.lookups import RemoteSelect, RemoteSelectMultiple
 from quality.models import Sample
+from suppliers.models import Supplier
 
 from .eligibility import users_with_roles
 from .models import (
+    IN_USE_DAYS_MAX,
     Calibration,
     DeviceConnection,
     Equipment,
@@ -303,8 +305,30 @@ class QualificationForm(forms.Form):
 
 
 class ReagentForm(forms.ModelForm):
+    registered_supplier = forms.ModelChoiceField(
+        label="Supplier",
+        queryset=Supplier.objects.all(),
+        widget=RemoteSelect("suppliers"),
+        required=False,
+        help_text="From the supplier register; required for a reagent or reference standard, "
+        "left empty for a prepared solution. A quality user adds suppliers to the register.",
+    )
     received_on = date_field(label="Received or prepared on")
-    expiry_date = date_field(label="Expiry date (last day of use)")
+    expiry_date = date_field(
+        label="Expiry date",
+        help_text="From the label, or set at preparation. The last day of use is this day, or "
+        "the in-use period's last day when that comes first.",
+    )
+    in_use_days = forms.IntegerField(
+        label="In-use period after opening",
+        required=False,
+        min_value=1,
+        max_value=IN_USE_DAYS_MAX,
+        widget=forms.TextInput(attrs={"unit": "days", "inputmode": "numeric"}),
+        help_text="Where your procedure sets one for a reagent or reference standard: the lot "
+        "is then used only once its opening is recorded, and for this many days counting the "
+        "opening day.",
+    )
     reason = reason_field(max_length=2000)
 
     class Meta:
@@ -313,10 +337,12 @@ class ReagentForm(forms.ModelForm):
             "identifier",
             "kind",
             "name",
-            "supplier",
+            "registered_supplier",
             "lot_number",
             "received_on",
             "expiry_date",
+            "storage_condition",
+            "in_use_days",
             "assigned_purity",
             "purity_unit",
             "parent",
@@ -325,19 +351,51 @@ class ReagentForm(forms.ModelForm):
             "certificate_url",
         ]
         widgets = {"preparation_note": forms.Textarea(attrs={"rows": 2})}
+        help_texts = {"storage_condition": "For example 2–8 °C, protected from light."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["parent"].queryset = ReagentLot.objects.filter(
-            state=ReagentLot.State.RELEASED
+            state=ReagentLot.State.RELEASED, used_up_at__isnull=True
         ).order_by("identifier")
+        self.fields["storage_condition"].required = True
 
     def clean(self):
         data = super().clean()
         purity, unit = data.get("assigned_purity"), data.get("purity_unit")
         if (purity is None) != (not unit):
             self.add_error("purity_unit", "Give the purity and its unit together.")
+        if data.get("kind") == ReagentLot.Kind.PREPARED:
+            if data.get("registered_supplier"):
+                self.add_error("registered_supplier", "A prepared solution has no supplier.")
+            if data.get("in_use_days"):
+                self.add_error(
+                    "in_use_days",
+                    "A prepared solution has no in-use period: its expiry date is its last day.",
+                )
+        elif data.get("kind") and not data.get("registered_supplier"):
+            self.add_error("registered_supplier", "Choose the supplier from the register.")
         return data
+
+
+class OpeningForm(forms.Form):
+    opened_on = date_field(
+        label="Opened on",
+        help_text="The day the container was first opened. It counts as the first day of the "
+        "in-use period.",
+    )
+    note = forms.CharField(
+        label="Note",
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Optional, for example which container of the lot.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class UsedUpForm(ReasonForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class UseForm(forms.Form):
@@ -367,7 +425,7 @@ class UseForm(forms.Form):
         self.fields["equipment"].queryset = Equipment.objects.all()
         self.fields["reagents"].queryset = ReagentLot.objects.exclude(
             state=ReagentLot.State.REJECTED
-        )
+        ).filter(used_up_at__isnull=True)
 
     def clean_sample_reference(self):
         reference = self.cleaned_data["sample_reference"].strip()

@@ -1,6 +1,7 @@
 """Admin role boundary for laboratory pages: read everything, mutate nothing without a role."""
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from core.models import AuditEvent
@@ -13,10 +14,12 @@ from laboratory.models import (
     DeviceConnection,
     Equipment,
     Qualification,
+    ReagentCertificate,
     ReagentLot,
     ResourceUse,
     TrainingRecord,
 )
+from laboratory.reagent_files import attach_certificate
 
 from .access import check_boundary, make_user, route_names
 from .helpers import (
@@ -42,6 +45,7 @@ READ_ROUTES = {
     "laboratory:training_detail",
     "laboratory:reagent_list",
     "laboratory:reagent_detail",
+    "laboratory:reagent_certificate_download",
     "laboratory:use_list",
     "laboratory:contract_laboratory_list",
     "laboratory:contract_laboratory_detail",
@@ -64,6 +68,9 @@ MUTATION_ROUTES = {
     "laboratory:reagent_new",
     "laboratory:reagent_release",
     "laboratory:reagent_reject",
+    "laboratory:reagent_open",
+    "laboratory:reagent_used_up",
+    "laboratory:reagent_certificate_new",
     "laboratory:use_new",
     "laboratory:contract_laboratory_new",
     "laboratory:contract_approval_new",
@@ -76,6 +83,7 @@ TRACKED = [
     Calibration,
     Qualification,
     ReagentLot,
+    ReagentCertificate,
     ResourceUse,
     TrainingRecord,
     ContractLaboratory,
@@ -125,6 +133,14 @@ def world(people, django_user_model):
     approved = qualify_analyst(people, people["analyst2"], "ASSAY-B")
     training = record_training(people, people["analyst2"], "ASSAY-A")
     reagent = make_reagent(people, "R-NEW", release=False)
+    released = make_reagent(people, "R-OK", in_use_days=30)
+    certificate = attach_certificate(
+        actor=people["analyst"],
+        reagent=released,
+        upload=SimpleUploadedFile("coa.txt", b"Synthetic certificate of analysis"),
+        description="Synthetic certificate",
+        expected_revision=released.revision,
+    )
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
     signed = approve_contract_laboratory(people, outside, "ASSAY-B")
@@ -145,6 +161,8 @@ def world(people, django_user_model):
         "approved": approved,
         "training": training,
         "reagent": reagent,
+        "released": released,
+        "certificate": certificate,
         "outside": outside,
         "waiting": waiting,
         "signed": signed,
@@ -165,6 +183,8 @@ def routes(world):
         ("laboratory:training_detail", [world["training"].pk], None),
         ("laboratory:reagent_list", [], None),
         ("laboratory:reagent_detail", [world["reagent"].pk], None),
+        ("laboratory:reagent_detail", [world["released"].pk], None),
+        ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
         ("laboratory:contract_laboratory_detail", [world["outside"].pk], None),
@@ -189,6 +209,9 @@ def routes(world):
         ("laboratory:reagent_new", [], "analyst"),
         ("laboratory:reagent_release", [world["reagent"].pk], "reviewer"),
         ("laboratory:reagent_reject", [world["reagent"].pk], "analyst"),
+        ("laboratory:reagent_open", [world["released"].pk], "analyst"),
+        ("laboratory:reagent_used_up", [world["released"].pk], "reviewer"),
+        ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
         ("laboratory:use_new", [], "analyst"),
         ("laboratory:contract_laboratory_new", [], "quality"),
         ("laboratory:contract_approval_new", [world["outside"].pk], "quality"),

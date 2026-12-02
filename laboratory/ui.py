@@ -8,6 +8,7 @@ import re
 
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import FieldDoesNotExist, PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import redirect, render
@@ -415,6 +416,14 @@ def _shown(model, key, value):
     field = _field(model, key)
     if field is not None and field.choices and value is not None:
         return dict(field.flatchoices).get(value, value)
+    if (
+        field is not None
+        and field.is_relation
+        and field.related_model is get_user_model()
+        and isinstance(value, int)
+    ):
+        user = get_user_model().objects.filter(pk=value).first()
+        return person(user) if user else value
     if isinstance(value, str) and ISO_MOMENT.match(value):
         return shown_when(value)
     return _brief(value)

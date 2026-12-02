@@ -4,27 +4,27 @@ urls: laboratory:reagent_release
 views: laboratory.views.reagent_release
 templates: ops/sign.html
 models: laboratory.ReagentLot, core.ElectronicSignature
-reviewed: 2026-11-17
-summary: Sign the release of a reagent, standard or prepared solution lot after reviewing its provenance, certificate and expiry. Reviewer role, not the person who recorded it.
+reviewed: 2026-12-01
+summary: Sign the release of a reagent, standard or prepared solution lot after reviewing its provenance, certificate, storage condition and dates. Reviewer role, not the person who recorded it.
 ---
 
 ## Common tasks
 ### Release the lot
-1. Check [[Name]], [[Supplier lot]], [[Expiry (last day of use)]] and [[Certificate]].
+1. Check [[Name]], [[Supplier]], [[Supplier lot]], [[Last day of use]], [[Storage condition]], [[Certificate]] and [[Certificate files]].
 2. Enter [[Signing username]], [[Reason for signing]] and [[Signature PIN]].
 3. Select [[Sign and review]]. The lot record opens, released for use.
 ### Leave without signing
 1. Select [[Cancel]]. If the page says you cannot sign, select [[Back to record]]. Nothing is signed.
 ## Good to know
 - You cannot release a lot you recorded, whatever other roles you hold.
-- An expired lot, or one dated in the future, cannot be released.
+- A lot past its last day of use, or one dated in the future, cannot be released.
 - A prepared solution is released only when every source lot up its chain is released.
-- The lot is usable from your signature time until its expiry date.
+- The lot is usable from your signature time until its last day of use. A lot with an in-use period also needs its opening recorded.
 - Re-enter your PIN for every signature. Five wrong PINs in a row lock it for 15 minutes, even though the action is refused.
 
 ## Purpose
 
-Review provenance, certificate and expiry and release a lot for use, with meaning **reviewed**.
+Review provenance, certificate, storage condition and dates and release a lot for use, with meaning **reviewed**.
 
 ## Who can use it
 
@@ -48,7 +48,8 @@ Review provenance, certificate and expiry and release a lot for use, with meanin
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Name / Supplier lot / Expiry (last day of use) / Certificate | `ReagentLot.name`, `.lot_number`, `.expiry_date`, `.certificate_ref` | Display | — | From the lot record (the certificate reference, not its link) |
+| Name / Supplier / Supplier lot / Last day of use / Storage condition / In-use period after opening / Certificate | `ReagentLot.name`, `.registered_supplier`, `.lot_number`, `.last_use_on`, `.storage_condition`, `.in_use_days`, `.certificate_ref` | Display | — | From the lot record (the certificate reference, not its link); the in-use period is shown as days, blank when none |
+| Certificate files | `ReagentCertificate` | Count | — | How many certificate files are attached to the lot |
 | Recorded by | — | Display | — | The person who recorded the lot |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Reason for signing | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the signature |
@@ -57,8 +58,8 @@ Review provenance, certificate and expiry and release a lot for use, with meanin
 
 ## Rules and hidden logic
 
-- **Preconditions**: awaiting release ("This lot is not awaiting release."); you did not record it ("You cannot release a lot you recorded."); not expired ("The lot has already expired."); receipt or preparation date not in the future ("Receipt or preparation cannot be dated in the future."); for a prepared solution, every source lot up its chain is released ("Every source lot must be released for use."). Source expiry or rejection is not rechecked at release; it is checked at each use.
-- Meaning text: "You reviewed the provenance, certificate and expiry and release this lot." Success message: "Lot released for use." The release time is the signature time.
+- **Preconditions**: awaiting release ("This lot is not awaiting release."); you did not record it ("You cannot release a lot you recorded."); last day of use not passed ("The lot has already expired."); receipt or preparation date not in the future ("Receipt or preparation cannot be dated in the future."); for a prepared solution, every source lot up its chain is released ("Every source lot must be released for use."). Source expiry or rejection is not rechecked at release; it is checked at each use. An attached certificate file raises the lot's revision, so a page opened before it is stale.
+- Meaning text: "You reviewed the provenance, certificate, storage condition and dates and release this lot." Success message: "Lot released for use." The release time is the signature time.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: if the record changed after the page opened: "Record changed. Reload and review before signing."
 - **Effect**: one transaction applies the change, raises the record revision by 1, writes the audit event `signed.<meaning>` and an immutable signature bound to the new revision.
