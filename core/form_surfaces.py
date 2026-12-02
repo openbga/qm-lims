@@ -80,6 +80,9 @@ FORM_SURFACES = {
     "analytical:plates_read": ("lg", ("analyst",)),
     "analytical:plates_set_aside": ("sm", ("analyst",)),
     "analytical:plates_correct": ("lg", ("analyst",)),
+    "analytical:isolate_new": ("md", ("analyst",)),
+    "analytical:identification_record": ("lg", ("analyst",)),
+    "analytical:identification_review": ("lg", ("reviewer",)),
     # Planning
     "planning:plan": ("lg", ("quality", "reviewer")),
     "planning:targets_change": ("md", ("quality",)),

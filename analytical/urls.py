@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import imports, plates, rawdata, readings, views
+from . import imports, isolate_views, plates, rawdata, readings, views
 
 app_name = "analytical"
 urlpatterns = [
@@ -40,4 +40,17 @@ urlpatterns = [
     path("plates/<int:pk>/read/", plates.plates_read, name="plates_read"),
     path("plates/<int:pk>/set-aside/", plates.plates_set_aside, name="plates_set_aside"),
     path("observations/<int:pk>/colonies/", plates.plates_correct, name="plates_correct"),
+    path("isolates/", isolate_views.isolate_list, name="isolate_list"),
+    path("isolates/<int:pk>/", isolate_views.isolate_detail, name="isolate_detail"),
+    path("tests/<int:pk>/isolates/new/", isolate_views.isolate_new, name="isolate_new"),
+    path(
+        "isolates/<int:pk>/identification/",
+        isolate_views.identification_record,
+        name="identification_record",
+    ),
+    path(
+        "isolates/<int:pk>/identification/review/",
+        isolate_views.identification_review,
+        name="identification_review",
+    ),
 ]

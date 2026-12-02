@@ -15,12 +15,14 @@ from django.views.decorators.http import require_http_methods
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
+from laboratory.ui import SECTION_TABS
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
-from . import gates, imports, plates, readings, services
+from . import gates, imports, isolate_views, plates, readings, services
+from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
     WorkRefused,
@@ -160,12 +162,12 @@ def signatures(*objects):
 
 def tabs(request, current):
     return [
-        {"label": label, "url": reverse(name), "current": name == current}
-        for label, name in [
-            ("Tests", "analytical:test_list"),
-            ("QC batches", "analytical:batch_list"),
-            ("Investigations", "analytical:investigation_list"),
-        ]
+        {
+            "label": label,
+            "url": reverse(f"analytical:{name}"),
+            "current": f"analytical:{name}" == current,
+        }
+        for label, name in SECTION_TABS["analytical"]
     ]
 
 
@@ -478,6 +480,8 @@ def lot_testing(request, pk):
             "supplier_results": [relied["accepted"][code] for code in sorted(relied["accepted"])],
             "samples": samples,
             "investigations": sorted(investigations.values(), key=lambda i: -i.pk),
+            "isolate_rows": isolate_views.lot_isolate_rows(lot),
+            "isolate_columns": isolate_views.LOT_ISOLATE_COLUMNS,
             "can_assign": "analyst" in roles(request.user) and lot.state == "quarantine",
         },
     )
@@ -802,6 +806,10 @@ def test_detail(request, pk):
         and not test.batch_id
         and not observations
     )
+    # Isolates picked from a count in CFU or a presence or absence test of a lot.
+    takes_isolates = lot_isolates.takes_isolates(test)
+    can_isolate = isolate_views.isolate_offer(request.user, test)
+    isolate_rows = isolate_views.test_isolate_rows(test) if test.lot_id is not None else []
     plate_rows = plates.plate_rows(test, observations) if plate_count else []
     can_plate = (
         "analyst" in user_roles and is_open and bool(plate_count)
@@ -842,6 +850,11 @@ def test_detail(request, pk):
             and not plate_count
             and current_count < spec.replicates
             and (test.batch_id or not spec.method.requires_batch),
+            "takes_isolates": takes_isolates,
+            "can_isolate": can_isolate,
+            "isolate_rows": isolate_rows,
+            "isolate_columns": isolate_views.ISOLATE_COLUMNS,
+            "isolate_empty": isolate_views.TEST_EMPTY,
             "plate_count": plate_count,
             "plate_procedure": plates.procedure_text(plate_count) if plate_count else "",
             "plate_rows": plate_rows,

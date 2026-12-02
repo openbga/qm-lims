@@ -6,14 +6,18 @@ window -> calculated count -> independent review -> QC disposition. An incubator
 calibration is refused at the bench and the refusal is audited. Synthetic data only.
 """
 
+import io
+import json
+import zipfile
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from analytical import gates, plates
+from analytical import gates, isolates, plates
 from analytical import services as analytical
 from analytical.contracts import WorkRefused
 from catalog import services as catalog
@@ -22,6 +26,7 @@ from core.services import approve_rule, save_rule, set_pin
 from laboratory import services as laboratory
 from laboratory.models import ResourceUse
 from quality import services as quality
+from reporting import lot_record
 from sampling import services as sampling
 from tests.receipts import on_site_receipt
 from tests.test_calculation_bench_journey import calibrate, qualify, receive_standard
@@ -317,3 +322,107 @@ def test_plates_read_after_their_medium_was_used_up_are_reviewed(world, monkeypa
         reason="Independent review of the plates and the count",
     )
     assert test.state == "reviewed"
+
+
+def test_an_isolate_of_the_count_is_identified_before_the_disposition(
+    world, monkeypatch, django_user_model
+):
+    """An isolate picked from the plates of a count: the count keeps its colonies, the lot waits
+    for the reviewed identification, whoever recorded the isolate does not sign the release, and
+    the release freezes the isolate with its identification."""
+    people, test = world["people"], world["test"]
+    plate_set = plates.start_plates(
+        actor=people["analyst"],
+        test=test,
+        incubator_id=world["incubator"].pk,
+        dilutions=[{"factor": "10", "volume": "1", "plates": 2}],
+        temperature=Decimal("32.0"),
+        reagent_ids=[world["medium"].pk],
+    )
+    monkeypatch.setattr(plates, "timezone", Later)
+    observation = plates.read_plates(
+        actor=people["reader"],
+        plate_set=plate_set,
+        counts=[[12, 9]],
+        temperature=Decimal("31.5"),
+        raw_reference="SYN-MB-WS-003",
+    )
+    isolate = isolates.record_isolate(
+        actor=people["reader"], test=test, colony="Synthetic: cream rough colony, 1:10 plate"
+    )
+    with pytest.raises(ValidationError, match="keeps a replicate that shows colonies"):
+        plates.correct_counts(
+            actor=people["reader"],
+            observation=observation,
+            counts=[[0, 0]],
+            raw_reference="SYN-MB-WS-003",
+            reason="Synthetic: plates read again",
+        )
+    test.refresh_from_db()
+    test, _ = analytical.submit_test(
+        actor=people["reader"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    analytical.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        reason="Independent review of the plates and the count",
+    )
+    assert gates.lot_blockers(world["lot"]) == [
+        f"{isolate.identifier} from {test.label} {test.test_code}, sample SYN-PC-S001 awaits "
+        "identification."
+    ]
+    with pytest.raises(ValidationError, match="awaits identification"):
+        dispose(world, people["approver"])
+    # A quality person who also records identifications does not sign the release.
+    dual = django_user_model.objects.create_user(username="pc_dual", password=PASSWORD)
+    dual.groups.add(*[Group.objects.get_or_create(name=r)[0] for r in ("analyst", "quality")])
+    set_pin(actor=dual, pin=PIN, password=PASSWORD)
+    identification = isolates.record_identification(
+        actor=dual,
+        isolate=isolate,
+        expected_revision=isolate.revision,
+        level="genus",
+        genus="Bacillus",
+        species="",
+        gram="positive",
+        form="spore_rods",
+        method="biochemical",
+        system="",
+        confidence="",
+        identified_on=timezone.localdate(),
+        contract_laboratory=None,
+        report_reference="",
+        note="",
+    )
+    isolates.review_identification(
+        actor=people["reviewer"],
+        pin=PIN,
+        identification=identification,
+        expected_revision=identification.revision,
+        reason="Synthetic identification review",
+    )
+    assert people["reader"].pk in gates.lot_author_ids(world["lot"])
+    with pytest.raises(ValidationError, match="your own"):
+        dispose(world, dual)
+    lot = dispose(world, people["approver"])
+    assert lot.state == "released"
+    frozen = lot.disposition_evidence["analytical"]["isolates"]
+    assert [(i["identifier"], i["identification"]["organism"]) for i in frozen] == [
+        (isolate.identifier, "Bacillus sp.")
+    ]
+    # The lot's complete record holds the isolate and its identification.
+    auditor = django_user_model.objects.create_user(username="pc_auditor", password=PASSWORD)
+    auditor.groups.add(Group.objects.get_or_create(name="auditor")[0])
+    package = lot_record.export_lot_record(
+        actor=auditor, lot_pk=lot.pk, purpose="Synthetic handover of the lot's record"
+    )
+    with zipfile.ZipFile(io.BytesIO(package.file.read())) as archive:
+        name = next(n for n in archive.namelist() if n.endswith("/record.json"))
+        record = json.loads(archive.read(name))
+    package.file.close()
+    sections = {s["key"]: s["records"] for s in record["sections"]}
+    assert [r["id"] for r in sections["plate_sets"]] == [plate_set.pk]
+    assert [r["id"] for r in sections["isolates"]] == [isolate.pk]
+    assert [r["id"] for r in sections["isolate_identifications"]] == [identification.pk]

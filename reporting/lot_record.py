@@ -181,6 +181,16 @@ LOT_SECTIONS = (
         "analytical.InstrumentReading",
         _of_tests("test"),
     ),
+    # The plates of counts read on plates, with each plate's colonies as first read.
+    Section("plate_sets", "Plates", "analytical.PlateSet", _of_tests("test")),
+    # Microorganisms picked from the lot's tests, with every identification of each.
+    Section("isolates", "Isolates", "analytical.Isolate", _of_tests("test")),
+    Section(
+        "isolate_identifications",
+        "Identifications of isolates",
+        "analytical.IsolateIdentification",
+        _in("isolate", "isolates"),
+    ),
     Section("investigations", "Investigations", "analytical.Investigation", _investigations),
     Section(
         "investigation_entries",

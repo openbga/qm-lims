@@ -5,6 +5,7 @@ from django.db import models
 from django.db.models import Q
 
 from core.device_formats import visible
+from laboratory.organisms import IdentificationRecord, identification_constraints
 
 from .contracts import (
     LESS_THAN,
@@ -888,3 +889,52 @@ class PlateSet(models.Model):
 
     def __str__(self):
         return f"Plates of replicate {self.replicate} of test {self.test_id}"
+
+
+class Isolate(models.Model):
+    """A microorganism picked from the plates or cultures of a microbiological test of a lot to
+    be identified: a count in CFU with a replicate that shows colonies, or a test for the
+    presence or absence of a microorganism (its suspect colonies are picked before the result
+    is decided). Its identifications follow (``IsolateIdentification``). Never changed, except
+    its revision, or deleted (migration 0017)."""
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="isolates")
+    colony = models.TextField(
+        "Colony",
+        help_text="What the colony looks like and where it was picked (medium, plate or "
+        "dilution, size, colour, shape, surface), so that the isolate can be told apart from "
+        "the others picked.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "isolate of a lot's test"
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(colony__regex=r"^\s*$"), name="analytical_isolate_colony_stated"
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"LI-{self.pk}"
+
+
+class IsolateIdentification(IdentificationRecord):
+    """What an isolate of a lot's test was identified as (``laboratory.organisms``). Never
+    deleted; changed only once, by its review (migration 0017)."""
+
+    isolate = models.ForeignKey(Isolate, on_delete=models.PROTECT, related_name="identifications")
+
+    class Meta:
+        verbose_name = "identification of an isolate of a lot's test"
+        ordering = ["isolate", "id"]
+        constraints = identification_constraints("analytical")

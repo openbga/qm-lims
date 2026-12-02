@@ -92,6 +92,7 @@ Correct one replicate result by adding a linked correction. The original result 
 - **Display**: the old value is struck through and marked "superseded"; the new row is marked "correction".
 - **Independence**: a corrected original still counts as that user's data, so a superseded author cannot review the test.
 - Out-of-specification submitted tests cannot be returned, so they cannot be corrected.
+- **Count with an isolate**: a correction that leaves a count in CFU with no replicate showing colonies is refused when an isolate was picked from it ("LI-n was picked from this count: it keeps a replicate that shows colonies. A count corrected to no growth would leave the isolate without the colonies it came from."); nothing is saved.
 
 ## Related pages
 

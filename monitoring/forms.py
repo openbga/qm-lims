@@ -7,13 +7,17 @@ from catalog.forms import AssessmentChoice, GroupedForm, _text, reason_field
 from core.forms import LocalDateTimeInput
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm, date_field
+from laboratory.organism_forms import (  # noqa: F401 (re-exported for the pages)
+    ContractLaboratoryChoice,
+    IdentificationForm,
+    IdentificationReviewForm,
+)
 
 from . import services
 from .models import (
     TREND_SETTINGS,
     UNITS,
     WEEKDAYS,
-    Identification,
     Investigation,
     Isolate,
     LimitLine,
@@ -666,101 +670,3 @@ class IsolateForm(GroupedForm):
 
     def clean_line(self):
         return self.lines[self.cleaned_data["line"]]
-
-
-class ContractLaboratoryChoice(forms.ModelChoiceField):
-    def label_from_instance(self, obj):
-        return f"{obj.code} · {obj.name}"
-
-
-class IdentificationForm(GroupedForm):
-    """What an isolate was identified as, by which method and when; replacing the current
-    identification asks why."""
-
-    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
-    level = forms.ChoiceField(
-        label="Identified to",
-        choices=[
-            (Identification.Level.SPECIES, "The species"),
-            (Identification.Level.GENUS, "The genus only"),
-            (Identification.Level.CHARACTERISED, "Gram stain and cell form only"),
-            (Identification.Level.NONE, "Not identified"),
-        ],
-        widget=forms.RadioSelect,
-        help_text="Species or genus when the method named the organism; Gram stain and cell form "
-        "only when that is all that was done; not identified when no result could be had.",
-    )
-    genus = forms.CharField(max_length=80, required=False, help_text=_help(Identification, "genus"))
-    species = forms.CharField(
-        max_length=80, required=False, help_text=_help(Identification, "species")
-    )
-    gram = forms.ChoiceField(
-        label="Gram stain", choices=Identification.Gram.choices, required=False
-    )
-    form = forms.ChoiceField(
-        label="Cell form",
-        choices=Identification.Form.choices,
-        required=False,
-        help_text="Required when only the Gram stain and cell form were recorded.",
-    )
-    method = forms.ChoiceField(
-        choices=Identification.Method.choices,
-        required=False,
-        help_text="Required unless the isolate was not identified.",
-    )
-    system = forms.CharField(
-        label="System and library",
-        max_length=160,
-        required=False,
-        help_text=_help(Identification, "system"),
-    )
-    confidence = forms.CharField(
-        label="Score or match",
-        max_length=80,
-        required=False,
-        help_text=_help(Identification, "confidence"),
-    )
-    identified_on = date_field(
-        label="Identified on", help_text=_help(Identification, "identified_on")
-    )
-    contract_laboratory = ContractLaboratoryChoice(
-        label="Contract laboratory",
-        queryset=None,
-        required=False,
-        widget=RemoteSelect("contract-laboratories"),
-        help_text="The contract laboratory that identified it; leave empty when identified in "
-        "house.",
-    )
-    report_reference = forms.CharField(
-        label="Report reference",
-        max_length=120,
-        required=False,
-        help_text=_help(Identification, "report_reference"),
-    )
-    note = _text("Note", required=False, help_text=_help(Identification, "note"))
-
-    def __init__(self, *args, replacing=False, **kwargs):
-        super().__init__(*args, **kwargs)
-        from laboratory.models import ContractLaboratory
-
-        self.fields["contract_laboratory"].queryset = ContractLaboratory.objects.all()
-        self.groups = [
-            ("Identification", ["level", "genus", "species", "gram", "form"]),
-            ("Method", ["method", "system", "confidence", "identified_on"]),
-            ("Where", ["contract_laboratory", "report_reference"]),
-            ("Note", ["note"]),
-        ]
-        if replacing:
-            self.fields["reason"] = reason_field("Why it replaces the earlier identification")
-            self.groups.append(("Change control", ["reason"]))
-
-    def values(self):
-        from .isolates import IDENTIFICATION_FIELDS
-
-        return {name: self.cleaned_data.get(name) for name in IDENTIFICATION_FIELDS}
-
-
-class IdentificationReviewForm(SigningForm):
-    """The identification the page showed: signing is refused if a later one replaced it."""
-
-    identification = forms.IntegerField(widget=forms.HiddenInput)

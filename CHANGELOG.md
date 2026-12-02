@@ -8,6 +8,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
+
+  On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.
+
+  In the application: **Isolates**
+
+  > **Technical notes**
+  >
+  > - Migrations `analytical.0016` (tables `Isolate` and `IsolateIdentification`) and `analytical.0017` (database guards): isolates are taken only from a lot that is not released, from a count in CFU with a current replicate above 0 or from a test whose expected result is absent or present, and never change except their revision; identifications are never deleted and change only by their review, never once replaced or once the lot is released; a count an isolate was picked from is not corrected to no growth (checked at commit); a lot is not released while an isolate of its tests has no reviewed identification (a trigger on `quality_lot`). See `docs/operations.md`.
+  > - New pages `analytical:isolate_list`, `analytical:isolate_new`, `analytical:isolate_detail`, `analytical:identification_record` and `analytical:identification_review`. New audit actions `lot_isolate.recorded` and `lot_isolate.identification_recorded`; the review is signed with the meaning `reviewed` and frozen as `oq.lot-isolate-identification/1`.
+  > - The lot's analytical evidence (`analytical.lot-evidence/1`, frozen at release) adds `isolates` when the lot has any: each isolate with its test, its current identification, that identification's hash and whether it was reviewed. Evidence of lots without isolates keeps its shape. Isolate and identification recorders join the lot's `author_ids`.
+  > - The identification levels, checks and forms of monitoring isolates move to the shared `laboratory.organisms`, `laboratory.organism_forms` and `laboratory.organism_ui`; monitoring's tables and behaviour are unchanged.
+
 - **Added**: Prepare a solution from several lots, and standardize a volumetric solution · Laboratory · 2026-12-02 · [#95](https://github.com/openbga/qm-lims/pull/95)
 
   A solution prepared in the laboratory is recorded with **New prepared solution** on the reagents list, listing each lot used with the quantity taken (**Add a lot** for more). Every lot must be fit for use on the day of preparation, and the solution's last day of use is the earliest of the lots' last days of use and the end of its own **Period from preparation**; an earlier day can be set, never a later one. A volumetric solution is not used until its factor is recorded with **Record standardization**, and each use keeps the factor in force.
@@ -179,6 +192,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Frozen content schemas move to `oq.monitoring-limits/2` (adds `trend`) and `oq.excursion-investigation/2` (adds `trend_alerts`). Content signed before keeps version 1.
   > - Audit action `monitoring_limits.trend_rules_set`; the `opened` and `excursions_added` events of an investigation list `trend_alerts`.
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
+
+### Medium impact
+
+- **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
+
+  The package from **Export record** on the lot page now includes the plates of every count read on plates (incubator, temperatures, dilutions and each plate's colonies as first read, or why they gave no count), in a section **Plates**. Earlier packages held the counts calculated from them but not the plates.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
 
