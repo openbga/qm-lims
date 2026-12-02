@@ -1750,7 +1750,8 @@ def reagent_detail(request, pk):
         facts=[
             fact
             for fact in [
-                # Last day of use first, in the status tone while the lot is expired or expiring soon.
+                # Last day of use first, in the status tone while the lot is expired or expiring
+                # soon.
                 (
                     "Last day of use",
                     critical(label, tone, last_use)

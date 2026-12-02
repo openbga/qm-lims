@@ -156,7 +156,7 @@ def test_a_volumetric_solution_is_prepared_from_two_lots_and_standardized(
             )
             dialog.get_by_role("button", name="Record standardization", exact=True).click()
             expect(page.get_by_text("Standardization recorded; factor 1.0023.")).to_be_visible()
-            expect(fact("Factor")).to_contain_text(f"1.0023, standardized on")
+            expect(fact("Factor")).to_contain_text(f"1.0023, standardized on {today.isoformat()}")
             expect(page.get_by_text("no standardization recorded")).to_have_count(0)
             shots("prepared-solution-standardized")
 
