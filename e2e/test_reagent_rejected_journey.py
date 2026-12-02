@@ -149,5 +149,7 @@ def test_a_used_lot_is_rejected_with_a_signature_and_its_result_waits(
     assert ElectronicSignature.objects.filter(
         object_type="laboratory.reagentlot", meaning="rejected", signer=people["author"]
     ).exists()
-    assert ElectronicSignature.objects.filter(object_id=str(test.pk), meaning="reviewed").exists()
+    assert ElectronicSignature.objects.filter(
+        object_type="analytical.analyticaltest", object_id=str(test.pk), meaning="reviewed"
+    ).exists()
     assert errors == []

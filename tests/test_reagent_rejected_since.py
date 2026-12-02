@@ -206,7 +206,9 @@ def test_a_rejection_waits_for_a_review_being_signed(world, monkeypatch):
     )
     assert not isinstance(outcome["first"], Exception), outcome
     assert not isinstance(outcome["second"], Exception), outcome
-    reviewed = ElectronicSignature.objects.get(object_id=str(test.pk), meaning="reviewed")
+    reviewed = ElectronicSignature.objects.get(
+        object_type="analytical.analyticaltest", object_id=str(test.pk), meaning="reviewed"
+    )
     rejection = ElectronicSignature.objects.get(
         object_type="laboratory.reagentlot", meaning="rejected"
     )
@@ -249,11 +251,13 @@ def test_a_result_recorded_with_a_lot_rejected_since_waits_for_its_assessment(wo
         review(data, test)
     assert fresh(test).state == AnalyticalTest.State.SUBMITTED
     # The refusal is kept, with the lot that held it, though the review rolled back.
-    refused = AuditEvent.objects.get(action="test.review_refused", object_id=str(test.pk))
+    refused = AuditEvent.objects.get(action="test.review_refused")
     assert refused.actor == people["reviewer"] and held in refused.reason
     assert refused.after["lots"][0]["kind"] == "pending"
     assert refused.after["lots"][0]["rejected"] == data["standard"].identifier
-    assert not ElectronicSignature.objects.filter(object_id=str(test.pk), meaning="reviewed")
+    assert not ElectronicSignature.objects.filter(
+        object_type="analytical.analyticaltest", object_id=str(test.pk), meaning="reviewed"
+    )
     # An open assessment does not decide it yet.
     assessment = assess(data, data["standard"], conclude=False)
     item = assessment.items.get(test=test)
