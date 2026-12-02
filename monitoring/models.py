@@ -20,6 +20,13 @@ A point's schedules make one sample due in each period (every so many days, week
 a period with no sample in it is missed, and someone records why. Routes list points in the
 order they are sampled. Schedules, missed samples and routes are never deleted, a schedule
 changes only when it ends and a missed sample never changes (migration 0004).
+
+An isolate is a microorganism picked from a sample's plate whose count shows growth, to be
+identified; each identification of it is reviewed with a signature by a reviewer who recorded
+neither, and a later one replaces it with a reason, the earlier one kept. An investigation is
+concluded only once the isolates of the samples it covers have a reviewed identification.
+Isolates and identifications are never deleted, and an identification changes only by its review
+(migration 0008).
 """
 
 from django.conf import settings
@@ -553,7 +560,8 @@ class Investigation(models.Model):
     identification = models.TextField(
         "Microorganisms identified",
         blank=True,
-        help_text="The isolates and their identification, where the excursion is microbial.",
+        help_text="What the identification of the isolates shows, where the excursion is "
+        "microbial. The isolates recorded on the samples are listed with the investigation.",
     )
     cause = models.TextField(
         "Cause",
@@ -901,3 +909,218 @@ class Stop(models.Model):
 
     def __str__(self):
         return f"{self.route.code} {self.position}. {self.point.code}"
+
+
+class Isolate(models.Model):
+    """A microorganism taken from the plate of a monitoring sample to be identified: the count
+    it was picked from, which shows growth, and what the colony looked like. Its identifications
+    follow (``Identification``). Never changed, except its revision, or deleted (migration
+    0008)."""
+
+    sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="isolates")
+    line = models.ForeignKey(
+        LimitLine, on_delete=models.PROTECT, related_name="+", verbose_name="Parameter"
+    )
+    colony = models.TextField(
+        "Colony",
+        help_text="What the colony looks like on the plate (size, colour, shape, surface), so "
+        "that the isolate can be told apart from the others picked.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "isolate"
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(colony__regex=r"^\s*$"), name="monitoring_isolate_colony_stated"
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"IS-{self.pk}"
+
+
+class Identification(models.Model):
+    """What an isolate was identified as, how and when, reviewed with a signature by a reviewer
+    who recorded neither the isolate nor this identification. A later identification (a more
+    discriminating method, a result from a contract laboratory, a correction) replaces it with a
+    reason; the earlier one stays. Never deleted; changed only once, by its review."""
+
+    class State(models.TextChoices):
+        AWAITING_REVIEW = "awaiting_review", "Awaiting review"
+        REVIEWED = "reviewed", "Reviewed"
+
+    class Level(models.TextChoices):
+        SPECIES = "species", "Species"
+        GENUS = "genus", "Genus"
+        CHARACTERISED = "characterised", "Gram stain and cell form only"
+        NONE = "none", "Not identified"
+
+    class Gram(models.TextChoices):
+        NOT_STAINED = "", "Not stained"
+        POSITIVE = "positive", "Gram-positive"
+        NEGATIVE = "negative", "Gram-negative"
+        VARIABLE = "variable", "Gram-variable"
+
+    class Form(models.TextChoices):
+        NOT_RECORDED = "", "Not recorded"
+        COCCI = "cocci", "Cocci"
+        RODS = "rods", "Rods"
+        SPORE_RODS = "spore_rods", "Spore-forming rods"
+        YEAST = "yeast", "Yeast"
+        MOULD = "mould", "Mould"
+        OTHER = "other", "Other"
+
+    class Method(models.TextChoices):
+        NONE = "", "None"
+        MALDI = "maldi", "MALDI-TOF mass spectrometry"
+        BIOCHEMICAL = "biochemical", "Biochemical or phenotypic panel"
+        SEQUENCING = "sequencing", "Gene sequencing (such as 16S rRNA or ITS)"
+        MICROSCOPY = "microscopy", "Gram stain and microscopy"
+        OTHER = "other", "Other (described in the note)"
+
+    isolate = models.ForeignKey(Isolate, on_delete=models.PROTECT, related_name="identifications")
+    level = models.CharField("Identified to", max_length=16, choices=Level.choices)
+    genus = models.CharField(
+        max_length=80, blank=True, help_text="The genus, for example Staphylococcus."
+    )
+    species = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text="The species epithet, for example epidermidis; left empty at genus level.",
+    )
+    gram = models.CharField(
+        "Gram stain", max_length=10, choices=Gram.choices, blank=True, default=""
+    )
+    form = models.CharField(
+        "Cell form", max_length=12, choices=Form.choices, blank=True, default=""
+    )
+    method = models.CharField(max_length=12, choices=Method.choices, blank=True, default="")
+    system = models.CharField(
+        "System and library",
+        max_length=160,
+        blank=True,
+        help_text="The instrument or kit and the version of the library or database it matched "
+        "against, where the method uses one.",
+    )
+    confidence = models.CharField(
+        "Score or match",
+        max_length=80,
+        blank=True,
+        help_text="The score, probability or match the method reports, as it reports it.",
+    )
+    identified_on = models.DateField(
+        "Identified on", help_text="The day the identification result was obtained."
+    )
+    contract_laboratory = models.ForeignKey(
+        "laboratory.ContractLaboratory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="Contract laboratory",
+    )
+    report_reference = models.CharField(
+        "Report reference",
+        max_length=120,
+        blank=True,
+        help_text="The contract laboratory's report or sample number.",
+    )
+    note = models.TextField(
+        blank=True,
+        help_text="Anything the reviewer needs; why the isolate was not identified (no growth "
+        "on subculture, lost) when it was not.",
+    )
+    replaces = models.OneToOneField(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="replaced_by",
+        verbose_name="Replaces",
+    )
+    reason = models.TextField("Why it replaces the earlier identification", blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=16, choices=State.choices, default=State.AWAITING_REVIEW)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    content = models.JSONField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "isolate identification"
+        ordering = ["isolate", "id"]
+        constraints = [
+            # One first identification of an isolate; later ones chain from it.
+            models.UniqueConstraint(
+                fields=["isolate"],
+                condition=Q(replaces__isnull=True),
+                name="monitoring_identification_one_first",
+            ),
+            models.CheckConstraint(
+                condition=Q(replaces__isnull=True, reason="")
+                | Q(replaces__isnull=False) & ~Q(reason__regex=r"^\s*$"),
+                name="monitoring_identification_replacement_reason",
+            ),
+            models.CheckConstraint(
+                condition=Q(level="species") & ~Q(genus="") & ~Q(species="") & ~Q(method="")
+                | Q(level="genus", species="") & ~Q(genus="") & ~Q(method="")
+                | Q(level="characterised", genus="", species="") & ~Q(form="") & ~Q(method="")
+                | Q(level="none", genus="", species="") & ~Q(note__regex=r"^\s*$"),
+                name="monitoring_identification_level",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    state="awaiting_review",
+                    reviewed_at__isnull=True,
+                    content__isnull=True,
+                    content_hash="",
+                )
+                | Q(
+                    ~Q(content_hash=""),
+                    state="reviewed",
+                    reviewed_at__isnull=False,
+                    content__isnull=False,
+                ),
+                name="monitoring_identification_states",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.isolate.identifier}: {self.organism}"
+
+    @property
+    def organism(self):
+        """The organism in words: the species, the genus, the Gram stain and cell form, or that
+        it was not identified."""
+        match self.level:
+            case self.Level.SPECIES:
+                return f"{self.genus} {self.species}"
+            case self.Level.GENUS:
+                return f"{self.genus} sp."
+            case self.Level.CHARACTERISED:
+                return characterised(self.gram, self.form)
+        return "Not identified"
+
+
+def characterised(gram, form):
+    """A Gram stain and cell form in words, for example "Gram-positive cocci" or "Mould"."""
+    words = []
+    if gram:
+        words.append(Identification.Gram(gram).label)
+    if form:
+        label = Identification.Form(form).label
+        words.append(label.lower() if words else label)
+    return " ".join(words) or "Not characterised"

@@ -4,7 +4,7 @@ urls: monitoring:schedule_list
 views: monitoring.plan_views.schedule_list
 templates: ops/list.html
 models: monitoring.Schedule, monitoring.Missed, monitoring.Point, monitoring.Route
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: How often each monitoring point is sampled, with the next sample awaited and any missed sample still without a reason. Find schedules that are due or missed and open one. Quality adds schedules from the point.
 ---
 
@@ -43,7 +43,7 @@ The register of sampling schedules. A schedule makes one sample of a point due i
 
 ## Layout
 
-- **Section tabs**: Points, Routes, Schedules (current), Samples, Excursions, Trend alerts and Investigations.
+- **Section tabs**: Points, Routes, Schedules (current), Samples, Isolates, Excursions, Trend alerts and Investigations.
 - **Header**: title "Sampling schedules" and an introduction ("How often each point is sampled: one sample due in each period. A period that ends with no sample is missed until someone records why.").
 - **Filter**: Search, Status, Route.
 - **Table** columns: Schedule (SCH-n link), Point (code link with the area beneath, sortable), Samples (the occupancy; gives way first on narrow screens), Frequency, Next sample, State. **Columns** chooses which columns show.

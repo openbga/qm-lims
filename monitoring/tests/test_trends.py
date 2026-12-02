@@ -475,7 +475,7 @@ def test_an_investigation_covers_a_trend_alert_once_and_freezes_what_it_found(pe
         review(people, sample)
     assert people["analyst2"].pk in services.conclusion_authors(investigation)
     concluded = conclude(people, investigation)
-    assert concluded.content["schema"] == "oq.excursion-investigation/2"
+    assert concluded.content["schema"] == "oq.excursion-investigation/3"
     assert concluded.content["excursions"] == []
     assert concluded.content["trend_alerts"][0]["findings"] == covered.findings
     assert concluded.get_outcome_display() == "Confirmed"

@@ -4,7 +4,7 @@ urls: monitoring:trend_list
 views: monitoring.views.trend_list
 templates: ops/list.html
 models: monitoring.Reading, monitoring.Sample, monitoring.Point, monitoring.Limits, monitoring.CoveredTrend, monitoring.Investigation
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Every monitoring reading that broke a trend rule of its limits version, what each rule found and the investigation that covers it. See what no investigation covers yet, or open an investigation.
 ---
 
@@ -44,7 +44,7 @@ The register of trend alerts: readings that completed the pattern of a trend rul
 
 ## Layout
 
-- **Section tabs**: Points, Routes, Schedules, Samples, Excursions, Trend alerts (current) and Investigations.
+- **Section tabs**: Points, Routes, Schedules, Samples, Isolates, Excursions, Trend alerts (current) and Investigations.
 - **Header**: title "Trend alerts", an introduction ("Every reading that broke a trend rule of its sample's limits version, with what each rule found and the investigation that covers it. Alerts are worked out from the readings as they stand; one an investigation covers keeps what it covered. Each rule is judged for each parameter separately, and for samples at rest and in operation separately, in the order the samples were taken.") and the **New investigation** button.
 - **Filter**: Search, Status, Kind.
 - **Table** columns: Sample (MS-n link), Point (code link with the area beneath, sortable), Parameter, Reading (with its level beneath), Taken (sortable), Rules broken, Samples counted (gives way first on narrow screens) and Investigation. **Columns** chooses which columns show.

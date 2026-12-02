@@ -4,7 +4,7 @@ urls: monitoring:investigation_findings
 views: monitoring.views.investigation_findings
 templates: catalog/form.html
 models: monitoring.Investigation, impact.Assessment, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Record or change what an open excursion investigation found and did: laboratory check, microorganisms, cause, products and lots affected, actions, reference and impact assessment. Quality only. Whoever records cannot conclude.
 ---
 
@@ -54,7 +54,7 @@ Records the findings and follow-up of an open investigation.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Laboratory and sampling check | `Investigation.laboratory_check` | Text | No | Whether sampling, handling, incubation, media or the count explains the result: what was checked and what it showed |
-| Microorganisms identified | `identification` | Text | No | The isolates and their identification, where the excursion is microbial |
+| Microorganisms identified | `identification` | Text | No | What the identification of the isolates shows, where the excursion is microbial. The isolates recorded on the samples are listed with the investigation |
 | Cause | `cause` | Text | No | The root cause found in the area, the utility, the people or the process, or that none was found |
 | Products and lots affected | `effect` | Text | No | Which products and lots were made or exposed from the last satisfactory result to now, and what was decided about them |
 | Actions | `actions` | Text | No | Corrective and preventive actions: cleaning, repairs, retraining, extra sampling, by whom and when |

@@ -3,8 +3,8 @@ title: Correct monitoring reading
 urls: monitoring:reading_correct
 views: monitoring.views.reading_correct
 templates: catalog/form.html
-models: monitoring.Reading, monitoring.Sample, monitoring.LimitLine, core.AuditEvent
-reviewed: 2026-12-01
+models: monitoring.Reading, monitoring.Sample, monitoring.LimitLine, monitoring.Isolate, core.AuditEvent
+reviewed: 2026-12-02
 summary: Correct a recorded reading of a monitoring sample before it is reviewed. Analyst only. A new reading replaces the old one with your reason; the original stays and the new value is judged again.
 ---
 
@@ -23,6 +23,7 @@ summary: Correct a recorded reading of a monitoring sample before it is reviewed
 
 - The original reading stays on the sample, marked Corrected. The corrected value is judged again against the limits frozen on the sample.
 - You cannot correct a reading an investigation covers, as an excursion, a trend alert or part of a covered alert's pattern. Record what was found in the investigation instead.
+- A count an isolate was taken from cannot be corrected to no growth: less than any value, or exactly 0.
 - After the sample is reviewed no reading changes.
 - Correcting a reading makes you one of the sample's data authors: you cannot review it.
 
@@ -59,9 +60,9 @@ Replaces a current reading of a sample awaiting review with a corrected one.
 
 ## Rules and hidden logic
 
-- **Checks on saving** (under the sample's lock): the sample is not reviewed; the revision is unchanged ("Record changed. Reload before saving."); the reading was not corrected already ("This reading was corrected already: correct the latest one."); no investigation covers it, as an excursion or as a trend alert ("An investigation covers this reading: record what was found in the investigation."); "Nothing was changed." when the qualifier and value equal the recorded ones; "A reason is required."
+- **Checks on saving** (under the sample's lock): the sample is not reviewed; the revision is unchanged ("Record changed. Reload before saving."); the reading was not corrected already ("This reading was corrected already: correct the latest one."); no investigation covers it, as an excursion or as a trend alert ("An investigation covers this reading: record what was found in the investigation."); "Nothing was changed." when the qualifier and value equal the recorded ones; for a correction to no growth (reported as <, or equal to 0) of a count an isolate was taken from, "IS-n was taken from this count: a correction cannot report no growth."; "A reason is required."
 - **Effect**: a new reading is stored that replaces the old one, with its level worked out against the same limits; the sample's revision rises by 1; audit event `monitoring_reading.corrected` records both readings with your reason. If the old reading was an excursion it leaves the excursion list and the new one enters it when beyond a level.
-- **Database guards**: a reading never changes or is deleted.
+- **Database guards**: a reading never changes or is deleted, and a correction to no growth of a count an isolate was taken from is refused ("A count an isolate was taken from is not corrected to no growth").
 
 ## Related pages
 

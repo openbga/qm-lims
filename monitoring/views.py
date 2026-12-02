@@ -1330,6 +1330,13 @@ def sample_detail(request, pk):
     note = ""
     if unread and not sample.no_reading:
         note = "Not read: " + ", ".join(line_title(line) for line in unread) + "."
+    from .isolate_views import ISOLATE_COLUMNS, growth_offer, sample_isolate_rows
+
+    isolate_rows = sample_isolate_rows(sample)
+    offer = growth_offer(request.user, sample)
+    actions = _sample_actions(request.user, sample, open_count, open_trends)
+    if offer:
+        actions.insert(len(actions) - 1 if any(a.get("primary") for a in actions) else 0, offer)
     return record_page(
         request,
         identifier=sample.identifier,
@@ -1338,7 +1345,7 @@ def sample_detail(request, pk):
         state=sample_state(sample),
         facts=facts,
         meta=[("Revision", sample.revision)],
-        actions=_sample_actions(request.user, sample, open_count, open_trends),
+        actions=actions,
         notice=_sample_notice(sample, current, open_trends),
         sections=[
             section(
@@ -1358,6 +1365,19 @@ def sample_detail(request, pk):
                     )
                 ]
                 if sample_trends
+                else []
+            ),
+            *(
+                [
+                    section(
+                        "Isolates",
+                        ISOLATE_COLUMNS,
+                        isolate_rows,
+                        "None.",
+                        note="Colonies picked from the plates for identification.",
+                    )
+                ]
+                if isolate_rows or offer
                 else []
             ),
         ],
@@ -1945,6 +1965,8 @@ def _investigation_notice(investigation):
 
 @login_required
 def investigation_detail(request, pk):
+    from .isolate_views import INVESTIGATION_ISOLATE_COLUMNS, investigation_isolate_rows
+
     _read(request)
     investigation = _investigation(pk)
     facts = []
@@ -1986,6 +2008,16 @@ def investigation_detail(request, pk):
                 covered_trend_rows(investigation),
                 "No trend alert.",
                 note="What each rule found when the alert was added to the investigation.",
+            ),
+            section(
+                "Isolates",
+                INVESTIGATION_ISOLATE_COLUMNS,
+                investigation_isolate_rows(investigation),
+                "No isolate recorded on the samples covered.",
+                note="The isolates of the samples covered, each with its current identification."
+                if investigation.state == Investigation.State.OPEN
+                else "The isolates as the signed conclusion froze them; an isolate recorded or "
+                "identified again since is marked.",
             ),
         ],
         related=[investigation],
@@ -2099,10 +2131,19 @@ def investigation_findings(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def investigation_conclude(request, pk):
+    from . import isolates
+    from .isolate_views import isolates_text
+
     require_role(request.user, QUALITY)
     investigation = _investigation(pk)
     detail = investigation_url(investigation)
-    form = ConcludeForm(request.POST or None, initial={"expected_revision": investigation.revision})
+    form = ConcludeForm(
+        request.POST or None,
+        initial={
+            "expected_revision": investigation.revision,
+            "isolates": isolates.seen(services.covered_samples(investigation)),
+        },
+    )
     covered = covered_rows(investigation)
     covered_trends = investigation.trend_alerts.count()
     return sign_page(
@@ -2112,12 +2153,13 @@ def investigation_conclude(request, pk):
         identifier=investigation.identifier,
         meaning="concluded",
         meaning_text="You conclude this excursion investigation with the outcome you choose. "
-        "Your signature freezes the excursions and trend alerts it covers, the findings and "
-        "your conclusion.",
+        "Your signature freezes the excursions and trend alerts it covers, the identification of "
+        "the isolates of its samples, the findings and your conclusion.",
         button="Sign and conclude",
         facts=[
             ("Excursions covered", str(len(covered))),
             ("Trend alerts covered", str(covered_trends)),
+            ("Isolates", cell(isolates_text(investigation) or "None", wrap=True)),
             *findings_facts(investigation),
         ],
         revision=investigation.revision,
@@ -2130,6 +2172,7 @@ def investigation_conclude(request, pk):
             reason=d["reason"],
             outcome=d["outcome"],
             conclusion=d["conclusion"],
+            isolates_seen=d["isolates"],
         ),
         success=f"{investigation.identifier} concluded.",
         success_url=detail,

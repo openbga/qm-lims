@@ -371,6 +371,7 @@
     "pagedocs/tests/",
 ]
 "OQ-018" = [
+    "e2e/test_monitoring_isolate_journey.py",
     "e2e/test_monitoring_journey.py",
     "e2e/test_monitoring_schedule_journey.py",
     "e2e/test_monitoring_trend_journey.py",

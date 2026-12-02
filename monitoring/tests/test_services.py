@@ -576,7 +576,7 @@ def test_the_conclusion_needs_findings_reviewed_samples_and_independence(people)
         conclude(people, investigation)
     concluded = conclude(people, investigation, outcome="not_confirmed")
     assert concluded.state == Investigation.State.CONCLUDED
-    assert concluded.content["schema"] == "oq.excursion-investigation/2"
+    assert concluded.content["schema"] == "oq.excursion-investigation/3"
     assert concluded.content["excursions"][0]["level"] == "action"
     with pytest.raises(ValidationError):
         findings(people, concluded, who="quality3", cause="Changed")

@@ -4,7 +4,7 @@ urls: monitoring:sample_list
 views: monitoring.views.sample_list
 templates: ops/list.html
 models: monitoring.Sample, monitoring.Reading, monitoring.Point
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Every sample taken at a monitoring point, with its state and any excursion among its readings. Find a sample, see what awaits readings or review, or log a new sample.
 ---
 
@@ -44,7 +44,7 @@ The register of monitoring samples, newest taken first.
 
 ## Layout
 
-- **Section tabs**: Points, Routes, Schedules, Samples (current), Excursions, Trend alerts and Investigations.
+- **Section tabs**: Points, Routes, Schedules, Samples (current), Isolates, Excursions, Trend alerts and Investigations.
 - **Header**: title "Monitoring samples", an introduction ("Each sample taken at a monitoring point: logged when taken, its readings recorded when available, then reviewed by a reviewer who did none of its work.") and the **New sample** button.
 - **Filter**: Search, Status, Excursion.
 - **Table** columns: Sample (MS-n link), Point (code link with the area beneath, sortable), Taken (sortable), Occupancy, Taken by, Excursion, State. Occupancy and Taken by give way first on narrow screens. **Columns** chooses which columns show.
