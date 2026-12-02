@@ -40,7 +40,7 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 
 - Breadcrumbs (Reagents and standards, New prepared solution), title, the introduction "List each lot used with the quantity taken. Every lot must be released and fit for use on the day of preparation. The solution's last day of use is the earliest of the lots' last days of use and the end of its own period; you can set an earlier day, never a later one. It cannot be used until a different reviewer signs its release."
 - **Solution** section: Identifier, Name, Batch number, Storage condition, Volumetric solution.
-- **Lots used**: one section per lot ("Lot used 1", "Lot used 2", ...) with Lot used, Quantity taken and Unit, followed by **Add a lot**. The first section is there to fill in; without JavaScript only the listed sections are available.
+- **Lots used**: one section per lot ("Lot used 1", "Lot used 2", ...) with Lot used, Quantity taken and Unit, followed by **Add a lot**. Two sections are there to fill in; without JavaScript only these are available.
 - **Dates** section: Prepared on, Period from preparation, Earlier last day of use.
 - **Record** section: Preparation, Reason. Then **Cancel** and **Record solution**, and the note "The server records the time and your identity."
 
@@ -72,12 +72,12 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 
 ## Rules and hidden logic
 
-- **Lots**: at least one, at most 10, each once; each with a quantity above zero and a unit. Messages: "List at least one lot used.", "A preparation lists at most 10 lots.", "List each lot once, with the whole quantity taken of it.", "The quantity taken is above zero.", "Give the unit of the quantity taken of each lot."
+- **Lots**: at least one, at most 10, each once; any filled section counts and blank ones are left out; each with a quantity above zero (at most 10 digits before the decimal point and 6 after it) and a unit. Messages: "List at least one lot used.", "A preparation lists at most 10 lots.", "List each lot once, with the whole quantity taken of it.", "The quantity taken is above zero.", "Give the unit of the quantity taken of each lot."
 - **Fitness of each lot** is checked for the day of preparation (now, for today; the end of that day for an earlier date). A lot is refused when it is rejected ("Lot X was rejected."), used up ("Lot X is recorded as used up: no solution is prepared from it."), opened after the preparation day ("Lot X was opened on YYYY-MM-DD: a solution is not prepared from it before."), or was not fit that day ("Lot X was not fit for use on YYYY-MM-DD: …" with the reasons, such as not yet released, past its last day of use or a volumetric solution not yet standardized). A lot prepared from a rejected lot is refused too. Refusals of all lots are listed together.
 - **Last day of use**: the earliest of each lot's last day of use and the last day of the solution's own period (the preparation day being the first). "A prepared solution cannot outlive the lots it was prepared from or its own period: its last day of use is at most YYYY-MM-DD, WHAT SETS IT. Leave the day empty or choose an earlier one." and "The last day of use cannot be before the preparation day." Each lot keeps its last day of use at preparation.
 - **Other refusals**: "A preparation cannot be dated in the future.", "State the solution's storage condition.", and a supplier or in-use period is never accepted for a solution.
 - **State**: the solution starts Awaiting release and cannot be used until a different reviewer signs its release. It cannot be opened (no in-use period). The record keeps the lots used, with quantities, as an unchangeable list.
-- **Audit**: event `reagent.prepared` with the solution, each lot used (identifier, quantity, unit, last day of use) and the calculated last day of use, with your reason. No signature.
+- **Audit**: event `reagent.prepared` with the solution, each lot used (identifier, quantity, unit, last day of use and, for a volumetric lot, the factor and standardization day in force) and the calculated last day of use, with your reason. No signature. Each lot used keeps the same values on the record.
 - Lots are locked in a fixed order with the solution's whole lineage, so a rejection signed at the same moment is waited for and then applies.
 
 ## Related pages

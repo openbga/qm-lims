@@ -14,8 +14,9 @@
 - ``Standardization``: the factor of a volumetric solution, with the day and how.
 
 Guards: components and standardizations are never changed or deleted; a component is added only
-to a solution still at its first revision and awaiting release (that is, while it is recorded),
-and a standardization only to a volumetric solution.
+to a solution still at its first revision and awaiting release (the service writes them in the
+transaction that records the solution, and the release shows them to the reviewer), and a
+standardization only to a volumetric solution.
 """
 
 import django.core.validators
@@ -126,6 +127,20 @@ class Migration(migrations.Migration):
                     models.DateField(
                         blank=True, null=True, verbose_name="last day of use at preparation"
                     ),
+                ),
+                (
+                    "source_factor",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=6,
+                        max_digits=12,
+                        null=True,
+                        verbose_name="factor at preparation",
+                    ),
+                ),
+                (
+                    "source_standardized_on",
+                    models.DateField(blank=True, null=True, verbose_name="standardized on"),
                 ),
             ],
             options={

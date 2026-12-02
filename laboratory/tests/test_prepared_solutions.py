@@ -5,11 +5,13 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
 from core.models import AuditEvent
+from core.services import set_pin
 from laboratory import services, suitability
 from laboratory.eligibility import (
     preparations,
@@ -20,6 +22,8 @@ from laboratory.eligibility import (
 from laboratory.models import PreparationComponent, ReagentLot, Standardization
 
 from .helpers import (
+    PASSWORD,
+    PIN,
     make_reagent,
     make_solution,
     qualify_analyst,
@@ -211,9 +215,9 @@ def test_an_analyst_or_quality_prepares_and_a_reviewer_does_not(people, lots):
         )
 
 
-def released_back_then(people, lot, day, monkeypatch):
-    """Release ``lot`` as if signed at nine on ``day``."""
-    moment = start_of(day) + timedelta(hours=9)
+def released_back_then(people, lot, day, monkeypatch, hour=9):
+    """Release ``lot`` as if signed at ``hour`` o'clock on ``day``."""
+    moment = start_of(day) + timedelta(hours=hour)
     with monkeypatch.context() as patch:
         patch.setattr(timezone, "now", lambda: moment)
         patch.setattr(timezone, "localdate", lambda *args, **kwargs: day)
@@ -408,9 +412,86 @@ def test_a_volumetric_lot_is_listed_in_a_preparation_only_once_standardized(peop
     titrant = make_solution(people, "VS-STOCK", components=[taken(lots["buffer"])], volumetric=True)
     with pytest.raises(ValidationError, match="VS-STOCK .*no standardization recorded"):
         prepare(people, "VS-DIL", [taken(titrant, "10", "mL")])
-    standardize(people, titrant)
+    standardize(people, titrant, factor="1.0023")
     diluted = prepare(people, "VS-DIL", [taken(titrant, "10", "mL")], volumetric=True)
     assert diluted.volumetric
+    # The dilution keeps the factor it relied on, whatever later standardizations find.
+    component = diluted.components.get()
+    assert component.source_factor == Decimal("1.0023")
+    assert component.source_standardized_on == today()
+    event = AuditEvent.objects.get(action="reagent.prepared", object_id=str(diluted.pk))
+    assert event.after["components"][0]["factor"] == "1.002300"
+    assert (
+        "factor"
+        not in AuditEvent.objects.get(action="reagent.prepared", object_id=str(titrant.pk)).after[
+            "components"
+        ][0]
+    )
+
+
+def test_a_standardization_is_not_dated_before_the_solutions_last_use(people, monkeypatch):
+    salt = make_reagent(people, "RG-KHP", received_on=today() - timedelta(days=20), release=False)
+    released_back_then(people, salt, today() - timedelta(days=10), monkeypatch)
+    titrant = make_solution(
+        people,
+        "VS-LAST",
+        components=[taken(salt, "4", "g")],
+        volumetric=True,
+        received_on=today() - timedelta(days=3),
+        release=False,
+    )
+    then = today() - timedelta(days=3)
+    moment = start_of(then) + timedelta(hours=15)
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: moment)
+        patch.setattr(timezone, "localdate", lambda *args, **kwargs: then)
+        standardize(people, titrant, then)
+    released_back_then(people, fresh(titrant), then, monkeypatch, hour=16)
+    prepare(
+        people, "VS-DILUTED", [taken(titrant, "10", "mL")], received_on=today() - timedelta(days=1)
+    )
+    with pytest.raises(ValidationError, match="last used on .* not dated before its last use"):
+        standardize(people, titrant, today() - timedelta(days=2))
+    assert standardize(people, titrant, today() - timedelta(days=1)).factor == Decimal("1.0023")
+
+
+def test_whoever_standardized_a_solution_does_not_release_it(people, lots, django_user_model):
+    both = django_user_model.objects.create_user("syn-both", password=PASSWORD)
+    both.groups.add(*[Group.objects.get_or_create(name=r)[0] for r in ("analyst", "reviewer")])
+    set_pin(actor=both, pin=PIN, password=PASSWORD)
+    people = {**people, "both": both}
+    titrant = make_solution(
+        people, "VS-SELF", components=[taken(lots["buffer"])], volumetric=True, release=False
+    )
+    standardize(people, titrant, who="both")
+    with pytest.raises(PermissionDenied, match="standardization of this solution"):
+        services.release_reagent(
+            actor=both,
+            pin=PIN,
+            reagent=titrant,
+            expected_revision=fresh(titrant).revision,
+            reason="Self-check",
+        )
+    # A release page opened before a standardization is stale once it is recorded.
+    opened = fresh(titrant).revision
+    standardize(people, titrant, who="analyst")
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.release_reagent(
+            actor=people["reviewer"],
+            pin=PIN,
+            reagent=titrant,
+            expected_revision=opened,
+            reason="Checked",
+        )
+    assert release_lot(people, fresh(titrant)).state == "released"
+
+
+def test_quantities_keep_the_stored_precision(people, lots):
+    with pytest.raises(ValidationError, match="at most 10 digits .* 6 after"):
+        prepare(people, "MP-FINE", [taken(lots["buffer"], "1.0000005")])
+    with pytest.raises(ValidationError, match="at most 10 digits"):
+        prepare(people, "MP-HUGE", [taken(lots["buffer"], "12345678901")])
+    assert not ReagentLot.objects.filter(identifier__in=["MP-FINE", "MP-HUGE"]).exists()
 
 
 def test_only_a_prepared_solution_is_volumetric_or_has_a_period(people):
@@ -477,9 +558,14 @@ def test_a_solution_recorded_by_the_previous_release_gets_its_component(people, 
     assert preparations(source.pk) == {source.pk, solution_id}
 
 
-def test_the_last_day_is_counted_for_the_day_of_preparation_at_its_end(people, lots):
+def test_the_last_day_is_counted_for_the_day_of_preparation_at_its_end(people, monkeypatch):
     """A preparation dated earlier is checked for the end of its day: a lot released later
     that day counts, one released the next day does not."""
+    lot = make_reagent(people, "RG-PM", received_on=today() - timedelta(days=5), release=False)
+    released_back_then(people, lot, today() - timedelta(days=2), monkeypatch, hour=15)
+    with pytest.raises(ValidationError, match="not been released"):
+        prepare(people, "MP-D3", [taken(lot)], received_on=today() - timedelta(days=3))
+    assert prepare(people, "MP-D2", [taken(lot)], received_on=today() - timedelta(days=2))
     when = services.preparation_moment(today() - timedelta(days=2))
     assert timezone.localdate(when) == today() - timedelta(days=2)
     assert when > start_of(today() - timedelta(days=2)) + timedelta(hours=23, minutes=59)

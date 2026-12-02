@@ -37,6 +37,7 @@ from .eligibility import (
     reagent_lineage,
     reagent_status,
     reviewer_eligibility,
+    standardization_at,
     unassessed_failures,
 )
 from .models import (
@@ -776,17 +777,29 @@ def prepare_solution(
     solution.full_clean()
     solution.save()
     solution.refresh_from_db(fields=["last_use_on"])
-    made = [
-        PreparationComponent.objects.create(
+    made = []
+    for position, (pk, quantity, unit) in enumerate(rows, start=1):
+        source = lots[pk]
+        standardization = standardization_at(source, at) if source.volumetric else None
+        component = PreparationComponent(
             solution=solution,
-            source=lots[pk],
+            source=source,
             position=position,
             quantity=quantity,
             unit=unit,
-            source_last_use_on=lots[pk].last_use_on,
+            source_last_use_on=source.last_use_on,
+            source_factor=standardization.factor if standardization else None,
+            source_standardized_on=standardization.standardized_on if standardization else None,
         )
-        for position, (pk, quantity, unit) in enumerate(rows, start=1)
-    ]
+        try:
+            component.full_clean(exclude=["solution", "source"])
+        except ValidationError as exc:
+            raise ValidationError(
+                f"Lot {source.identifier}: the quantity taken has at most 10 digits before the "
+                "decimal point and 6 after it."
+            ) from exc
+        component.save()
+        made.append(component)
     record_event(
         actor=actor,
         action="reagent.prepared",
@@ -800,6 +813,14 @@ def prepare_solution(
                     "quantity": str(component.quantity),
                     "unit": component.unit,
                     "last_use_on": component.source_last_use_on.isoformat(),
+                    **(
+                        {
+                            "factor": str(component.source_factor),
+                            "standardized_on": component.source_standardized_on.isoformat(),
+                        }
+                        if component.source_factor is not None
+                        else {}
+                    ),
                 }
                 for component in made
             ],
@@ -812,10 +833,11 @@ def prepare_solution(
 
 @transaction.atomic
 def record_standardization(*, actor, reagent, standardized_on, factor, note, expected_revision):
-    """Record a standardization of a volumetric solution with the factor found: from then on
-    the solution may be used (if otherwise fit), and each use keeps the factor that holds. A
-    standardization is not dated before the preparation, after today or the solution's last
-    day of use, or before the latest one already recorded."""
+    """Record a standardization of a volumetric solution with the factor found: from the moment
+    it is recorded the solution may be used (if otherwise fit), and each use keeps the factor
+    that holds. A standardization is not dated before the preparation, after today or the
+    solution's last day of use, before its last use (a use or a preparation from it), or before
+    the latest one already recorded. Whoever records one does not release the solution."""
     require_role(actor, *RECORDERS)
     note = (note or "").strip()
     if not note:
@@ -841,6 +863,12 @@ def record_standardization(*, actor, reagent, standardized_on, factor, note, exp
         raise ValidationError(
             f"The solution's last day of use is {lot.last_use_on.isoformat()}: it is not "
             "standardized after that day."
+        )
+    last_used = _last_use_day(lot)
+    if last_used is not None and standardized_on < last_used:
+        raise ValidationError(
+            f"The solution was last used on {last_used.isoformat()}: a standardization is not "
+            "dated before its last use."
         )
     latest = lot.standardizations.order_by("-standardized_on").first()
     if latest is not None and standardized_on < latest.standardized_on:
@@ -877,6 +905,19 @@ def _lot_snapshot(lot):
     """The lot's fields for the audit trail, with its last day of use (computed by the
     database, so not an editable field)."""
     return {**snapshot(lot), "last_use_on": lot.last_use_on.isoformat()}
+
+
+def _last_use_day(lot):
+    """The latest day the lot was used: a recorded use or a solution prepared from it."""
+    days = [
+        timezone.localdate(moment)
+        for moment in lot.uses.order_by("-used_at").values_list("used_at", flat=True)[:1]
+    ] + list(
+        ReagentLot.objects.filter(components__source=lot)
+        .order_by("-received_on")
+        .values_list("received_on", flat=True)[:1]
+    )
+    return max(days, default=None)
 
 
 def _first_use_day(lot):
@@ -966,14 +1007,17 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
 
 
 def release_refusal(lot, actor):
-    """Why ``actor`` may not release the lot: they recorded it, recorded its opening or attached
-    one of its certificate files, whatever roles they hold. Empty when they may."""
+    """Why ``actor`` may not release the lot: they recorded it, recorded its opening, attached
+    one of its certificate files or recorded one of its standardizations, whatever roles they
+    hold. Empty when they may."""
     if lot.recorded_by_id == actor.pk:
         return "You cannot release a lot you recorded."
     if lot.opened_by_id == actor.pk:
         return "You recorded this lot's opening, so you cannot release it."
     if ReagentCertificate.objects.filter(lot_id=lot.pk, uploaded_by=actor).exists():
         return "You attached a certificate file of this lot, so you cannot release it."
+    if Standardization.objects.filter(lot_id=lot.pk, recorded_by=actor).exists():
+        return "You recorded a standardization of this solution, so you cannot release it."
     return ""
 
 

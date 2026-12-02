@@ -95,6 +95,12 @@ def test_a_solution_is_recorded_from_its_rows_and_errors_keep_the_entries(client
     assert late.status_code == 422
     assert "last day of use of lot RG-ACN" in html and 'value="Synthetic mobile phase A"' in html
     assert not ReagentLot.objects.filter(identifier="MP-WEB").exists()
+    # Any filled row counts: the first left blank, the second filled.
+    second = rows((buffer, "5", "mL"), total=2)
+    second = {k.replace("components-0-", "components-1-"): v for k, v in second.items()}
+    alone = client.post(url, solution_fields(identifier="MP-ROW2") | second)
+    assert alone.status_code == 302, alone.content.decode()[:500]
+    assert ReagentLot.objects.get(identifier="MP-ROW2").components.get().source == buffer
     # A blank extra row is ignored.
     done = client.post(
         url, solution_fields(volumetric="on") | two | {"components-TOTAL_FORMS": "3"}

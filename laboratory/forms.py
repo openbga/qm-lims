@@ -464,14 +464,17 @@ class ComponentForm(forms.Form):
 
 
 class BaseComponentFormSet(forms.BaseFormSet):
+    """Rows of lots used. Any filled row counts, the first or another; blank rows are left out."""
+
     default_error_messages = {
-        "too_few_forms": "List at least one lot used.",
         "too_many_forms": f"A preparation lists at most {COMPONENTS_MAX} lots.",
     }
 
     def clean(self):
         if any(self.errors):
             return
+        if not any(form.cleaned_data for form in self.forms):
+            raise forms.ValidationError("List at least one lot used.")
         lots = [
             form.cleaned_data["lot"].pk
             for form in self.forms
@@ -495,9 +498,7 @@ class BaseComponentFormSet(forms.BaseFormSet):
 ComponentFormSet = forms.formset_factory(
     ComponentForm,
     formset=BaseComponentFormSet,
-    extra=1,
-    min_num=1,
-    validate_min=True,
+    extra=2,
     max_num=COMPONENTS_MAX,
     validate_max=True,
 )

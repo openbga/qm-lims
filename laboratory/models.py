@@ -644,10 +644,10 @@ COMPONENTS_MAX = 10
 
 
 class PreparationComponent(models.Model):
-    """One lot a prepared solution was made from, with the quantity taken and that lot's last
-    day of use on the day of preparation (which bounds the solution's). Rows are append-only
-    (trigger of migration 0009). Rows carried over from the single source lot of earlier
-    releases have no quantity and no last day."""
+    """One lot a prepared solution was made from, with the quantity taken, that lot's last day
+    of use on the day of preparation (which bounds the solution's) and, for a volumetric lot,
+    the factor in force then. Rows are append-only (trigger of migration 0009). Rows carried
+    over from the single source lot of earlier releases have no quantity and no last day."""
 
     solution = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="components")
     source = models.ForeignKey(
@@ -662,6 +662,11 @@ class PreparationComponent(models.Model):
     )
     unit = models.CharField(max_length=20, blank=True, help_text="For example g, mL or µL.")
     source_last_use_on = models.DateField("last day of use at preparation", null=True, blank=True)
+    # For a volumetric lot used: the standardization in force at preparation.
+    source_factor = models.DecimalField(
+        "factor at preparation", max_digits=12, decimal_places=6, null=True, blank=True
+    )
+    source_standardized_on = models.DateField("standardized on", null=True, blank=True)
 
     class Meta:
         ordering = ["solution_id", "position", "pk"]

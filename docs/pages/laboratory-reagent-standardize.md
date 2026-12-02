@@ -54,9 +54,11 @@ Record the standardization of a volumetric solution with its factor, so the solu
 
 ## Rules and hidden logic
 
-- **Refusals**: "This lot changed since you opened it. Review it and try again."; "Only a volumetric solution is standardized."; "A rejected or used-up solution is not standardized."; "A standardization cannot be dated in the future."; "The solution was prepared on YYYY-MM-DD: it was not standardized before."; "The solution's last day of use is YYYY-MM-DD: it is not standardized after that day."; "Standardizations are recorded in order: the latest is dated YYYY-MM-DD."; "Say how the solution was standardized."; "The factor is above zero."
+- **Refusals**: "This lot changed since you opened it. Review it and try again."; "Only a volumetric solution is standardized."; "A rejected or used-up solution is not standardized."; "A standardization cannot be dated in the future."; "The solution was prepared on YYYY-MM-DD: it was not standardized before."; "The solution's last day of use is YYYY-MM-DD: it is not standardized after that day."; "The solution was last used on YYYY-MM-DD: a standardization is not dated before its last use." (a use, or a solution prepared from it); "Standardizations are recorded in order: the latest is dated YYYY-MM-DD."; "Say how the solution was standardized."; "The factor is above zero."
 - **Which one holds**: at a given moment, the latest dated standardization recorded by then. The use evidence keeps that factor and its date. Review and approval refuse a result recorded with a volumetric solution that had no standardization by the moment of use ("It was a volumetric solution with no standardization recorded.").
 - **Effect**: in one transaction the standardization is stored (it cannot be edited), the lot revision rises by 1 and the audit event `reagent.standardized` is written with the date, factor and note. No signature.
+- Whoever records a standardization cannot release the solution afterwards, whatever roles they hold.
+- A standardization counts from the moment it is recorded, as a release does: a use or a preparation dated earlier does not rely on it.
 - The record button is offered on a volumetric solution that is not rejected or used up; it is the main action when the solution is released and not yet standardized.
 
 ## Related pages

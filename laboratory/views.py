@@ -1841,6 +1841,7 @@ def reagent_detail(request, pk):
                             ("Lot", False),
                             ("Quantity taken", False),
                             ("Last day of use at preparation", False, "low"),
+                            ("Factor at preparation", False, "low"),
                         ],
                         [
                             [
@@ -1851,6 +1852,10 @@ def reagent_detail(request, pk):
                                 ),
                                 _quantity(c),
                                 day(c.source_last_use_on) if c.source_last_use_on else "",
+                                f"{c.source_factor.normalize():f}, standardized on "
+                                f"{day(c.source_standardized_on)}"
+                                if c.source_factor is not None
+                                else "",
                             ]
                             for c in components
                         ],
