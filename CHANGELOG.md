@@ -21,6 +21,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
   > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
 
+- **Added**: Requalify a reagent or reference standard lot with a signed new last day of use · Laboratory · 2026-12-02
+
+  Where the laboratory's procedure allows it, an analyst or quality person records with **Record requalification** on a released reagent or reference standard the day it was tested, the procedure, the evidence and a later **New last day of use**. A quality person who did not record it approves it with a signature (**Approve requalification**); from that moment the lot is used until the new day, while work done before keeps the dates in force then and solutions already prepared from the lot keep their own last day. A requalification can be withdrawn with a reason, and the reagents list filters **Requalification awaiting approval**.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0010` adds `Requalification` and the lot's `requalified_until` and `requalified_at`, and recomputes the generated `last_use_on` with them (the column is dropped and added again in one transaction; existing lots keep their day). Database guards keep a requalification's record unchanged, let it move once from awaiting approval to approved or withdrawn, and let a lot's requalified day only move later, on a released reagent or reference standard that is not used up.
+  > - Migration `laboratory.0011` drops the single source-lot column (`parent_id`) and its trigger, kept by `laboratory.0009` for the release before it. Upgrade from the release with `laboratory.0009`, or stop every instance of an earlier release before migrating; see `docs/operations.md`.
+  > - New pages `laboratory:reagent_requalify`, `laboratory:requalification_approve` and `laboratory:requalification_withdraw`. New audit actions `reagent.requalification_recorded`, `reagent.requalified` and `reagent.requalification_withdrawn`; the approval is signed with the meaning `requalified`.
+  > - The evidence recorded with a use of a requalified lot adds `requalification` (its id). Checks for a past moment (review and approval, a preparation dated earlier) use the last day of use in force at that moment.
+
 - **Added**: Results are held when a reagent or standard lot they used is rejected · Laboratory · 2026-12-02 · [#94](https://github.com/openbga/qm-lims/pull/94)
 
   Every lot a result rests on is now checked again for the day it was used when the test is reviewed and when the result counts toward the disposition of a lot, the acceptance of a stability pull or the conclusion of a reassessment. A result recorded with a lot rejected since, or with a solution prepared from one, is not reviewed and does not count until a concluded impact assessment of that lot finds it not affected; the test page says why under **Lots checked again**. A lot that has been used is rejected only by a quality person with a signature (**Reject lot**, then **Sign and reject**), and the impact assessment is then offered from the lot's first use.
