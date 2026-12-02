@@ -174,17 +174,16 @@ def test_a_used_lot_is_rejected_only_by_quality_with_a_signature(world):
 def test_a_lot_used_only_through_a_solution_prepared_from_it_counts_as_used(world):
     data, people = world, world["people"]
     source = data["standard"]
-    laboratory.receive_reagent(
+    laboratory.prepare_solution(
         actor=people["analyst"],
         identifier="SYN-KF-DILUTION-01",
-        kind="prepared_solution",
         name="Synthetic diluted titrant",
-        registered_supplier=None,
         lot_number="PREP-1",
         storage_condition="15–25 °C",
         received_on=today(),
         expiry_date=today() + timedelta(days=30),
-        parent=source,
+        period_days=31,
+        components=[{"lot": source, "quantity": Decimal("5"), "unit": "mL"}],
         reason="Synthetic preparation",
     )
     assert first_use(source) == today()
@@ -333,17 +332,16 @@ def test_a_failing_result_found_affected_is_reviewed_for_its_investigation(world
 def test_a_solution_whose_source_lot_is_rejected_holds_its_results(world):
     data, people = world, world["people"]
     source = data["standard"]
-    solution = laboratory.receive_reagent(
+    solution = laboratory.prepare_solution(
         actor=people["analyst"],
         identifier="SYN-KF-DILUTION-02",
-        kind="prepared_solution",
         name="Synthetic diluted titrant",
-        registered_supplier=None,
         lot_number="PREP-2",
         storage_condition="15–25 °C",
         received_on=today(),
         expiry_date=today() + timedelta(days=30),
-        parent=source,
+        period_days=31,
+        components=[{"lot": source, "quantity": Decimal("5"), "unit": "mL"}],
         reason="Synthetic preparation",
     )
     laboratory.release_reagent(

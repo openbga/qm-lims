@@ -196,6 +196,15 @@ register(
 )
 register(
     Lookup(
+        "preparation-sources",
+        lambda: _training().preparation_sources(),  # laboratory.forms
+        ("identifier", "name", "lot_number"),
+        ("identifier", "pk"),
+        label=lambda item: f"{item.identifier} · {item.name}",
+    )
+)
+register(
+    Lookup(
         "training-records",
         lambda: _training().supporting_training(),
         (

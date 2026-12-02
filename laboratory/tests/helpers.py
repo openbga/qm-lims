@@ -162,37 +162,74 @@ def synthetic_supplier(people, code="synthetic-supply"):
 
 def make_reagent(people, identifier="RG-001", *, release=True, expiry_days=120, **overrides):
     """Record a lot through the service (and release it). A reagent or reference standard names
-    the synthetic supplier from the register; a prepared solution names none."""
+    the synthetic supplier from the register. A prepared solution (``kind="prepared_solution"``)
+    is prepared from ``parent`` (one lot, 10 mL taken) or from ``components``, with a long
+    period from preparation unless one is given, so its last day is the earlier of
+    ``expiry_days`` from today and its components' last days."""
     today = timezone.localdate()
-    prepared = overrides.get("kind") == "prepared_solution"
+    if overrides.get("kind") == "prepared_solution":
+        return make_solution(
+            people, identifier, release=release, expiry_days=expiry_days, **overrides
+        )
     values = {
         "identifier": identifier,
         "kind": "reagent",
         "name": "Synthetic buffer",
-        "registered_supplier": None if prepared else synthetic_supplier(people),
+        "registered_supplier": synthetic_supplier(people),
         "lot_number": "SUP-1",
         "received_on": today - timedelta(days=5),
         "expiry_date": today + timedelta(days=expiry_days),
         "storage_condition": "15–25 °C",
         "assigned_purity": None,
         "purity_unit": "",
-        "parent": None,
-        "preparation_note": "",
         "certificate_ref": "COA-SYN-1",
         "certificate_url": "",
         "reason": "Synthetic receipt",
     }
     values.update(overrides)
     lot = services.receive_reagent(actor=people["analyst"], **values)
-    if release:
-        lot = services.release_reagent(
-            actor=people["reviewer"],
-            pin=PIN,
-            reagent=lot,
-            expected_revision=lot.revision,
-            reason="Certificate and expiry checked",
-        )
-    return lot
+    return release_lot(people, lot) if release else lot
+
+
+def release_lot(people, lot):
+    return services.release_reagent(
+        actor=people["reviewer"],
+        pin=PIN,
+        reagent=lot,
+        expected_revision=lot.revision,
+        reason="Certificate and expiry checked",
+    )
+
+
+def make_solution(
+    people, identifier="PREP-1", *, release=True, expiry_days=120, parent=None, **overrides
+):
+    """Prepare a solution through the service (and release it): from ``parent`` (10 mL taken)
+    unless ``components`` are given. ``expiry_days`` sets the earlier last day of use asked
+    for; ``expiry_date`` given directly wins, and None asks for the calculated day."""
+    from decimal import Decimal
+
+    today = timezone.localdate()
+    values = {
+        "identifier": identifier,
+        "kind": "prepared_solution",
+        "name": "Synthetic solution",
+        "lot_number": "PREP-1",
+        "received_on": today,
+        "expiry_date": today + timedelta(days=expiry_days),
+        "period_days": 3650,
+        "storage_condition": "15–25 °C",
+        "preparation_note": "",
+        "reason": "Synthetic preparation",
+        "components": [{"lot": parent, "quantity": Decimal("10"), "unit": "mL"}]
+        if parent is not None
+        else [],
+    }
+    values.update(overrides)
+    for field in ("assigned_purity", "purity_unit", "certificate_ref", "certificate_url"):
+        values.pop(field, None)
+    lot = services.prepare_solution(actor=people["analyst"], **values)
+    return release_lot(people, lot) if release else lot
 
 
 def reject_used(people, lot, who="quality", reason="Synthetic: found defective"):

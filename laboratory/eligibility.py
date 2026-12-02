@@ -11,7 +11,14 @@ from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from .models import Calibration, Equipment, Qualification, ReagentLot, ResourceUse
+from .models import (
+    Calibration,
+    Equipment,
+    PreparationComponent,
+    Qualification,
+    ReagentLot,
+    ResourceUse,
+)
 
 EQUIPMENT_STATES = Equipment.State
 DUE_SOON_DAYS = 30
@@ -88,20 +95,54 @@ def equipment_eligibility(equipment, at=None):
 
 
 def reagent_lineage(reagent):
-    """Every ancestor source lot, nearest first (preparations may be nested)."""
-    chain, seen, node = [], {reagent.pk}, reagent
-    while node.parent_id and node.parent_id not in seen:
-        node = node.parent
-        seen.add(node.pk)
-        chain.append(node)
+    """Every lot the reagent was prepared from, at any depth, nearest first: a prepared
+    solution's components, then theirs (a component may itself be a prepared solution). Each
+    lot appears once, at its nearest depth."""
+    chain, seen, frontier = [], {reagent.pk}, [reagent.pk] if reagent_prepared(reagent) else []
+    while frontier:
+        rows = (
+            PreparationComponent.objects.filter(solution_id__in=frontier)
+            .select_related("source")
+            .order_by("solution_id", "position", "pk")
+        )
+        frontier = []
+        for row in rows:
+            if row.source_id in seen:
+                continue
+            seen.add(row.source_id)
+            chain.append(row.source)
+            if reagent_prepared(row.source):
+                frontier.append(row.source_id)
     return chain
+
+
+def reagent_prepared(lot):
+    return lot.kind == ReagentLot.Kind.PREPARED
+
+
+def standardization_at(lot, at=None):
+    """The standardization of a volumetric solution that holds at ``at``: the latest dated among
+    those recorded by then, or None."""
+    at = at or timezone.now()
+    recorded = [s for s in lot.standardizations.all() if s.recorded_at <= at]
+    return max(recorded, key=lambda s: (s.standardized_on, s.recorded_at, s.pk), default=None)
+
+
+def factor_text(standardization):
+    return f"{standardization.factor.normalize():f}"
+
+
+def awaits_standardization(lot, at=None):
+    """A volumetric solution with no standardization recorded: it is not used until one is."""
+    return lot.volumetric and standardization_at(lot, at) is None
 
 
 def reagent_eligibility(reagent, at=None):
     """Whether the lot may be used at ``at``: released and not rejected, received and (where it
-    has an in-use period) opened by that day, not recorded as used up by then, and within its
-    last day of use; its source lots released, not rejected and within theirs. A source lot used
-    up later does not stop a solution already prepared from it."""
+    has an in-use period) opened by that day, not recorded as used up by then, within its last
+    day of use and, for a volumetric solution, standardized; the lots it was prepared from
+    released, not rejected and within theirs. A source lot used up later does not stop a
+    solution already prepared from it."""
     at = at or timezone.now()
     today = _today(at)
     reasons = []
@@ -136,6 +177,16 @@ def reagent_eligibility(reagent, at=None):
             )
         else:
             reasons.append(f"Lot expired after {reagent.expiry_date.isoformat()}.")
+    if reagent.volumetric:
+        standardization = standardization_at(reagent, at)
+        if standardization is None:
+            reasons.append(
+                "Volumetric solution with no standardization recorded: record its "
+                "standardization and factor before it is used."
+            )
+        else:
+            evidence["factor"] = factor_text(standardization)
+            evidence["standardized_on"] = standardization.standardized_on.isoformat()
     if reagent.opened_on is not None:
         evidence["opened_on"] = reagent.opened_on.isoformat()
     evidence["last_use_on"] = reagent.last_use_on.isoformat()
@@ -158,10 +209,11 @@ def reagent_fitness(reagent, at):
     it stands now: ``(reasons, rejected)``.
 
     ``reasons`` say why it was not: it was not yet released, already recorded as used up, not
-    yet received, not yet opened although it has an in-use period, or past its last day of use;
-    or one of its source lots was not yet released or past its own last day of use. The dates
-    of a lot never change once it is recorded, so these agree with the check made when the lot
-    was used. ``rejected`` lists the lot and its source lots rejected since, the lot itself
+    yet received, not yet opened although it has an in-use period, past its last day of use, or
+    a volumetric solution with no standardization recorded by then; or one of the lots it was
+    prepared from was not yet released or past its own last day of use. The dates of a lot
+    never change once it is recorded, so these agree with the check made when the lot was
+    used. ``rejected`` lists the lot and its source lots rejected since, the lot itself
     first: a rejection is the one state that changes after a use (a rejected lot is refused at
     entry, so it was rejected after the use)."""
     today = _today(at)
@@ -182,6 +234,8 @@ def reagent_fitness(reagent, at):
     if today > (reagent.last_use_on if opened else reagent.expiry_date):
         last = reagent.last_use_on if opened else reagent.expiry_date
         reasons.append(f"Its last day of use was {last.isoformat()}.")
+    if reagent.volumetric and standardization_at(reagent, at) is None:
+        reasons.append("It was a volumetric solution with no standardization recorded.")
     ancestors = reagent_lineage(reagent)
     for source in ancestors:
         if source.released_at is None or source.released_at > at:
@@ -194,11 +248,14 @@ def reagent_fitness(reagent, at):
 
 
 def preparations(reagent_id):
-    """The ids of the lot and of every solution prepared from it, at any depth."""
+    """The ids of the lot and of every solution prepared from it, at any depth (through any of
+    their components)."""
     found, frontier = {reagent_id}, {reagent_id}
     while frontier:
         children = set(
-            ReagentLot.objects.filter(parent_id__in=frontier).values_list("pk", flat=True)
+            PreparationComponent.objects.filter(source_id__in=frontier).values_list(
+                "solution_id", flat=True
+            )
         )
         frontier = children - found
         found |= frontier

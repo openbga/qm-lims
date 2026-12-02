@@ -43,12 +43,13 @@ def test_a_lot_is_recorded_with_its_supplier_storage_and_in_use_period(client, p
     }
     missing = client.post(reverse("laboratory:reagent_new"), {**values, "registered_supplier": ""})
     assert missing.status_code == 422
-    assert "Choose the supplier from the register." in missing.content.decode()
+    assert "This field is required." in missing.content.decode()
+    # A prepared solution is recorded on its own page, with the lots it was prepared from.
     prepared = client.post(
         reverse("laboratory:reagent_new"), {**values, "kind": "prepared_solution"}
     )
     assert prepared.status_code == 422
-    assert "A prepared solution has no supplier." in prepared.content.decode()
+    assert "Select a valid choice." in prepared.content.decode()
     response = client.post(reverse("laboratory:reagent_new"), values)
     lot = ReagentLot.objects.get(identifier="RG-WEB")
     assert response.status_code == 302

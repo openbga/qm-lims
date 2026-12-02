@@ -24,8 +24,10 @@ from planning import reminders
 from .helpers import (
     PIN,
     make_reagent,
+    make_solution,
     qualify_analyst,
     reject_used,
+    release_lot,
     run_interleaved,
     synthetic_supplier,
 )
@@ -46,7 +48,7 @@ def end_of(day):
 
 
 def fresh(lot):
-    return ReagentLot.objects.select_related("parent").get(pk=lot.pk)
+    return ReagentLot.objects.get(pk=lot.pk)
 
 
 def open_lot(people, lot, opened_on=None, who="analyst"):
@@ -98,7 +100,7 @@ def test_a_prepared_solution_has_no_supplier_no_in_use_period_and_follows_its_so
     with pytest.raises(ValidationError, match="no supplier and no in-use period"):
         make_reagent(people, "PREP-IU", kind="prepared_solution", parent=source, in_use_days=5)
     # The source has an in-use period and is not opened: nothing is prepared from it.
-    with pytest.raises(ValidationError, match="record the day it was opened"):
+    with pytest.raises(ValidationError, match="had not been opened"):
         make_reagent(people, "PREP-0", kind="prepared_solution", parent=source)
     opened = open_lot(people, source, today() - timedelta(days=4))
     assert opened.last_use_on == today() + timedelta(days=5)
@@ -605,31 +607,39 @@ def test_who_opened_the_lot_or_attached_its_certificate_does_not_release_it(peop
     assert released.state == ReagentLot.State.RELEASED
 
 
-def test_a_solution_is_not_dated_before_its_source_was_received_or_opened(people):
+def released_on(people, lot, day, monkeypatch):
+    """Release ``lot`` as if signed at nine on ``day``."""
+    moment = start_of(day) + timedelta(hours=9)
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: moment)
+        return release_lot(people, lot)
+
+
+def test_a_solution_is_not_dated_before_its_lots_were_received_released_or_opened(
+    people, monkeypatch
+):
     source = make_reagent(
-        people, "STD-DATES", kind="reference_standard", received_on=today() - timedelta(days=10)
+        people,
+        "STD-DATES",
+        kind="reference_standard",
+        received_on=today() - timedelta(days=10),
+        release=False,
     )
-    with pytest.raises(ValidationError, match="before its source lot was received"):
-        make_reagent(
-            people,
-            "PREP-EARLY",
-            kind="prepared_solution",
-            parent=source,
-            received_on=today() - timedelta(days=11),
+    released_on(people, source, today() - timedelta(days=8), monkeypatch)
+    with pytest.raises(ValidationError, match="received or prepared later, on"):
+        make_solution(people, "PREP-EARLY", parent=source, received_on=today() - timedelta(days=11))
+    with pytest.raises(ValidationError, match="had not been released for use"):
+        make_solution(
+            people, "PREP-UNRELEASED", parent=source, received_on=today() - timedelta(days=9)
         )
     open_lot(people, source, today() - timedelta(days=4))
-    with pytest.raises(ValidationError, match="before its source lot was opened"):
-        make_reagent(
-            people,
-            "PREP-BEFORE-OPEN",
-            kind="prepared_solution",
-            parent=source,
-            received_on=today() - timedelta(days=5),
+    with pytest.raises(ValidationError, match="opened on .*not prepared from it before"):
+        make_solution(
+            people, "PREP-BEFORE-OPEN", parent=source, received_on=today() - timedelta(days=5)
         )
-    prep = make_reagent(
+    prep = make_solution(
         people,
         "PREP-ON-OPEN",
-        kind="prepared_solution",
         parent=source,
         received_on=today() - timedelta(days=4),
         expiry_date=today() + timedelta(days=3),
@@ -637,12 +647,14 @@ def test_a_solution_is_not_dated_before_its_source_was_received_or_opened(people
     assert prep.received_on == fresh(source).opened_on
 
 
-def test_the_opening_is_not_dated_after_a_solution_was_prepared_from_the_lot(people):
-    source = make_reagent(people, "STD-PREP", received_on=today() - timedelta(days=10))
-    make_reagent(
+def test_the_opening_is_not_dated_after_a_solution_was_prepared_from_the_lot(people, monkeypatch):
+    source = make_reagent(
+        people, "STD-PREP", received_on=today() - timedelta(days=10), release=False
+    )
+    released_on(people, source, today() - timedelta(days=8), monkeypatch)
+    make_solution(
         people,
         "PREP-FIRST",
-        kind="prepared_solution",
         parent=source,
         received_on=today() - timedelta(days=6),
         expiry_date=today() + timedelta(days=3),

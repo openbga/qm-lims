@@ -5,6 +5,8 @@ Records are append-oriented. Controlled fields are frozen by PostgreSQL triggers
 Dates named `*_date`/`valid_*` are inclusive calendar days in the deployment time zone.
 """
 
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
@@ -446,7 +448,12 @@ class ReagentLot(models.Model):
     may have an in-use period: its opening is then recorded before it is used, and its last day
     of use (``last_use_on``) becomes the earlier of the expiry date and the end of that period.
     A lot recorded as used up takes no further use. Its status follows from the state and these
-    dates (``eligibility.reagent_status``): expired is never set by hand."""
+    dates (``eligibility.reagent_status``): expired is never set by hand.
+
+    A prepared solution lists the lots it was made from (``components``) and is used for its
+    period from preparation, never beyond the earliest last day of use of its components; its
+    expiry date is that last day, or an earlier one the analyst set. A volumetric solution is
+    used only once a standardization with its factor is recorded (``standardizations``)."""
 
     class Kind(models.TextChoices):
         REAGENT = "reagent", "Reagent"
@@ -522,13 +529,23 @@ class ReagentLot(models.Model):
         max_digits=12, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)]
     )
     purity_unit = models.CharField(max_length=20, blank=True, help_text="For example % w/w.")
-    parent = models.ForeignKey(
-        "self",
+    # The lots a prepared solution was made from are its components (``PreparationComponent``).
+    # The single source-lot column of earlier releases stays in the table for the previous
+    # release while a deployment migrates (migration 0009), outside the model.
+    period_days = models.PositiveSmallIntegerField(
+        "period from preparation (days)",
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
-        related_name="preparations",
-        help_text="Source lot for a prepared solution.",
+        validators=[MinValueValidator(1), MaxValueValidator(IN_USE_DAYS_MAX)],
+        help_text="Days a prepared solution may be used, the preparation day being the first. "
+        "Empty on solutions recorded before it was asked for.",
+    )
+    volumetric = models.BooleanField(
+        "volumetric solution",
+        default=False,
+        db_default=False,
+        help_text="A solution of known concentration used for titration: it is used only once "
+        "its standardization, with its factor, is recorded.",
     )
     preparation_note = models.TextField(blank=True, help_text="Diluent, amounts and calculation.")
     certificate_ref = models.CharField(max_length=200, blank=True)
@@ -569,6 +586,17 @@ class ReagentLot(models.Model):
                 | Q(in_use_days__gte=1, in_use_days__lte=IN_USE_DAYS_MAX),
                 name="reagent_in_use_days_range",
             ),
+            # Only a prepared solution has a period from preparation or is volumetric.
+            models.CheckConstraint(
+                condition=Q(kind="prepared_solution")
+                | Q(period_days__isnull=True, volumetric=False),
+                name="reagent_preparation_fields",
+            ),
+            models.CheckConstraint(
+                condition=Q(period_days__isnull=True)
+                | Q(period_days__gte=1, period_days__lte=IN_USE_DAYS_MAX),
+                name="reagent_period_days_range",
+            ),
             models.CheckConstraint(
                 condition=Q(opened_on__isnull=True, opened_by__isnull=True, opened_at__isnull=True)
                 | Q(
@@ -599,8 +627,93 @@ class ReagentLot(models.Model):
         return self.opened_on is not None and self.last_use_on < self.expiry_date
 
     @property
+    def own_period_ends_on(self):
+        """The last day of a prepared solution's period from preparation, the preparation day
+        being the first; None without a period."""
+        if self.period_days is None:
+            return None
+        return self.received_on + timedelta(days=self.period_days - 1)
+
+    @property
     def supplier_name(self):
         return self.registered_supplier.name if self.registered_supplier_id else self.supplier
+
+
+# At most this many lots in one preparation: a typing guard only.
+COMPONENTS_MAX = 10
+
+
+class PreparationComponent(models.Model):
+    """One lot a prepared solution was made from, with the quantity taken and that lot's last
+    day of use on the day of preparation (which bounds the solution's). Rows are append-only
+    (trigger of migration 0009). Rows carried over from the single source lot of earlier
+    releases have no quantity and no last day."""
+
+    solution = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="components")
+    source = models.ForeignKey(
+        ReagentLot,
+        on_delete=models.PROTECT,
+        related_name="in_preparations",
+        verbose_name="lot used",
+    )
+    position = models.PositiveSmallIntegerField()
+    quantity = models.DecimalField(
+        max_digits=16, decimal_places=6, null=True, blank=True, help_text="Quantity taken."
+    )
+    unit = models.CharField(max_length=20, blank=True, help_text="For example g, mL or µL.")
+    source_last_use_on = models.DateField("last day of use at preparation", null=True, blank=True)
+
+    class Meta:
+        ordering = ["solution_id", "position", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solution", "source"], name="preparation_component_once"
+            ),
+            models.UniqueConstraint(
+                fields=["solution", "position"], name="preparation_component_position"
+            ),
+            models.CheckConstraint(
+                condition=~Q(solution=F("source")), name="preparation_component_not_itself"
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__isnull=True, unit="") | Q(quantity__gt=0) & ~Q(unit=""),
+                name="preparation_component_quantity",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.source_id} in {self.solution_id}"
+
+
+class Standardization(models.Model):
+    """A standardization of a volumetric solution: the day it was done, the factor found and
+    how. The latest one recorded by the time of a use gives the factor kept with that use.
+    Rows are append-only (trigger of migration 0009)."""
+
+    lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="standardizations")
+    standardized_on = models.DateField("standardized on")
+    factor = models.DecimalField(
+        max_digits=12,
+        decimal_places=6,
+        help_text="Actual concentration divided by the nominal one, for example 1.0023.",
+    )
+    note = models.TextField(
+        help_text="Primary standard and its lot, amounts, titrant volumes and calculation, or "
+        "the worksheet that holds them."
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-standardized_on", "-recorded_at", "-pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(factor__gt=0), name="standardization_factor"),
+        ]
+
+    def __str__(self):
+        return f"{self.lot_id} {self.standardized_on} {self.factor}"
 
 
 class ReagentCertificate(models.Model):

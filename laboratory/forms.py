@@ -2,12 +2,13 @@ from django import forms
 
 from core import device_formats
 from core.forms import SignatureIdentityForm
-from core.lookups import RemoteSelect, RemoteSelectMultiple
+from core.lookups import LOOKUPS, RemoteSelect, RemoteSelectMultiple
 from quality.models import Sample
 from suppliers.models import Supplier
 
 from .eligibility import users_with_roles
 from .models import (
+    COMPONENTS_MAX,
     IN_USE_DAYS_MAX,
     Calibration,
     DeviceConnection,
@@ -304,20 +305,28 @@ class QualificationForm(forms.Form):
         return data
 
 
+PURCHASED_KINDS = [
+    (ReagentLot.Kind.REAGENT.value, ReagentLot.Kind.REAGENT.label),
+    (ReagentLot.Kind.STANDARD.value, ReagentLot.Kind.STANDARD.label),
+]
+
+
 class ReagentForm(forms.ModelForm):
+    """A reagent or reference standard lot received. A prepared solution has its own form
+    (``PreparationForm``) with the lots it was prepared from."""
+
+    kind = forms.ChoiceField(choices=PURCHASED_KINDS)
     registered_supplier = forms.ModelChoiceField(
         label="Supplier",
         queryset=Supplier.objects.all(),
         widget=RemoteSelect("suppliers"),
-        required=False,
-        help_text="From the supplier register; required for a reagent or reference standard, "
-        "left empty for a prepared solution. A quality user adds suppliers to the register.",
+        help_text="From the supplier register. A quality user adds suppliers to the register.",
     )
-    received_on = date_field(label="Received or prepared on")
+    received_on = date_field(label="Received on")
     expiry_date = date_field(
         label="Expiry date",
-        help_text="From the label, or set at preparation. The last day of use is this day, or "
-        "the in-use period's last day when that comes first.",
+        help_text="From the label. The last day of use is this day, or the in-use period's "
+        "last day when that comes first.",
     )
     in_use_days = forms.IntegerField(
         label="In-use period after opening",
@@ -325,9 +334,8 @@ class ReagentForm(forms.ModelForm):
         min_value=1,
         max_value=IN_USE_DAYS_MAX,
         widget=forms.TextInput(attrs={"unit": "days", "inputmode": "numeric"}),
-        help_text="Where your procedure sets one for a reagent or reference standard: the lot "
-        "is then used only once its opening is recorded, and for this many days counting the "
-        "opening day.",
+        help_text="Where your procedure sets one: the lot is then used only once its opening is "
+        "recorded, and for this many days counting the opening day.",
     )
     reason = reason_field(max_length=2000)
 
@@ -345,19 +353,13 @@ class ReagentForm(forms.ModelForm):
             "in_use_days",
             "assigned_purity",
             "purity_unit",
-            "parent",
-            "preparation_note",
             "certificate_ref",
             "certificate_url",
         ]
-        widgets = {"preparation_note": forms.Textarea(attrs={"rows": 2})}
         help_texts = {"storage_condition": "For example 2–8 °C, protected from light."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["parent"].queryset = ReagentLot.objects.filter(
-            state=ReagentLot.State.RELEASED, used_up_at__isnull=True
-        ).order_by("identifier")
         self.fields["storage_condition"].required = True
 
     def clean(self):
@@ -365,17 +367,159 @@ class ReagentForm(forms.ModelForm):
         purity, unit = data.get("assigned_purity"), data.get("purity_unit")
         if (purity is None) != (not unit):
             self.add_error("purity_unit", "Give the purity and its unit together.")
-        if data.get("kind") == ReagentLot.Kind.PREPARED:
-            if data.get("registered_supplier"):
-                self.add_error("registered_supplier", "A prepared solution has no supplier.")
-            if data.get("in_use_days"):
-                self.add_error(
-                    "in_use_days",
-                    "A prepared solution has no in-use period: its expiry date is its last day.",
-                )
-        elif data.get("kind") and not data.get("registered_supplier"):
-            self.add_error("registered_supplier", "Choose the supplier from the register.")
         return data
+
+
+def preparation_sources():
+    """The lots a solution may be prepared from: released and not used up. Whether each was fit
+    on the day of preparation is checked when the preparation is recorded."""
+    return ReagentLot.objects.filter(
+        state=ReagentLot.State.RELEASED, used_up_at__isnull=True
+    ).order_by("identifier", "pk")
+
+
+class PreparationForm(forms.Form):
+    """A solution prepared in the laboratory; the lots used are the rows of ``ComponentFormSet``."""
+
+    identifier = forms.CharField(
+        max_length=60, help_text="The laboratory's identifier, as on the solution's label."
+    )
+    name = forms.CharField(max_length=160, help_text="For example 0.1 M hydrochloric acid.")
+    lot_number = forms.CharField(
+        label="Batch number", max_length=80, help_text="As on the solution's label."
+    )
+    received_on = date_field(label="Prepared on")
+    period_days = forms.IntegerField(
+        label="Period from preparation",
+        min_value=1,
+        max_value=IN_USE_DAYS_MAX,
+        widget=forms.TextInput(attrs={"unit": "days", "inputmode": "numeric"}),
+        help_text="How long your procedure lets the solution be used, counting the preparation "
+        "day.",
+    )
+    expiry_date = date_field(
+        label="Earlier last day of use",
+        required=False,
+        help_text="Leave empty for the calculated day: the earliest last day of use of the lots "
+        "used and the last day of the period. Only an earlier day can be set.",
+    )
+    storage_condition = forms.CharField(
+        max_length=200, help_text="For example 2–8 °C, protected from light."
+    )
+    volumetric = forms.BooleanField(
+        label="Volumetric solution",
+        required=False,
+        help_text="A solution of known concentration for titration: it is used only once its "
+        "standardization, with its factor, is recorded.",
+    )
+    preparation_note = forms.CharField(
+        label="Preparation",
+        required=False,
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Diluent, final volume and calculation.",
+    )
+    reason = reason_field(max_length=2000)
+
+    def sections(self):
+        """The fields in the page's sections: the solution, then its dates."""
+        solution = ("identifier", "name", "lot_number", "storage_condition", "volumetric")
+        dates = ("received_on", "period_days", "expiry_date")
+        rest = ("preparation_note", "reason")
+        return [
+            ("Solution", [self[name] for name in solution]),
+            ("Dates", [self[name] for name in dates]),
+            ("Record", [self[name] for name in rest]),
+        ]
+
+
+class ComponentForm(forms.Form):
+    """One lot used in a preparation, with the quantity taken."""
+
+    lot = forms.ModelChoiceField(
+        label="Lot used",
+        queryset=ReagentLot.objects.none(),
+        widget=RemoteSelect("preparation-sources"),
+        help_text="A released lot, fit for use on the day of preparation.",
+    )
+    quantity = forms.DecimalField(
+        label="Quantity taken",
+        max_digits=16,
+        decimal_places=6,
+        min_value=0,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+    unit = forms.CharField(max_length=20, help_text="For example g, mL or µL.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["lot"].queryset = preparation_sources()
+        self.fields["lot"].label_from_instance = LOOKUPS["preparation-sources"].label
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        if quantity is not None and quantity <= 0:
+            raise forms.ValidationError("The quantity taken is above zero.")
+        return quantity
+
+
+class BaseComponentFormSet(forms.BaseFormSet):
+    def clean(self):
+        if any(self.errors):
+            return
+        lots = [
+            form.cleaned_data["lot"].pk
+            for form in self.forms
+            if form.cleaned_data and not form.cleaned_data.get("DELETE")
+        ]
+        if len(lots) != len(set(lots)):
+            raise forms.ValidationError("List each lot once, with the whole quantity taken of it.")
+
+    def components(self):
+        return [
+            {
+                "lot": form.cleaned_data["lot"],
+                "quantity": form.cleaned_data["quantity"],
+                "unit": form.cleaned_data["unit"],
+            }
+            for form in self.forms
+            if form.cleaned_data
+        ]
+
+
+ComponentFormSet = forms.formset_factory(
+    ComponentForm,
+    formset=BaseComponentFormSet,
+    extra=1,
+    min_num=1,
+    validate_min=True,
+    max_num=COMPONENTS_MAX,
+    validate_max=True,
+)
+
+
+class StandardizationForm(forms.Form):
+    standardized_on = date_field(label="Standardized on")
+    factor = forms.DecimalField(
+        max_digits=12,
+        decimal_places=6,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+        help_text="Actual concentration divided by the nominal one, for example 1.0023.",
+    )
+    note = forms.CharField(
+        label="How it was standardized",
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Primary standard and its lot, amounts, titrant volumes and calculation, or "
+        "the worksheet that holds them.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def clean_factor(self):
+        factor = self.cleaned_data["factor"]
+        if factor is not None and factor <= 0:
+            raise forms.ValidationError("The factor is above zero.")
+        return factor
 
 
 class OpeningForm(forms.Form):

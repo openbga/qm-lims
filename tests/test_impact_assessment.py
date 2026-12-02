@@ -3,6 +3,7 @@ protective holds placed through it, the independent signed conclusion, withdrawa
 database guards (synthetic data only)."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group
@@ -15,7 +16,7 @@ from core.services import set_pin
 from impact import scope, services
 from impact.models import Assessment, Item
 from laboratory import services as laboratory
-from laboratory.models import ReagentLot, ResourceUse
+from laboratory.models import PreparationComponent, ReagentLot, ResourceUse
 from nonconformances.services import Reference
 from quality import services as quality
 from reporting import services as reporting
@@ -229,10 +230,12 @@ def test_a_reagent_lot_includes_the_solutions_prepared_from_it(world):
         kind=ReagentLot.Kind.PREPARED,
         name="Synthetic working solution",
         lot_number="WS-SYN-1",
-        parent=stock,
         received_on=today(),
         expiry_date=today() + timedelta(days=7),
         recorded_by=people["analyst"],
+    )
+    PreparationComponent.objects.create(
+        solution=solution, source=stock, position=1, quantity=Decimal("2"), unit="mL"
     )
     assert scope.reagent_lineage(stock.pk) == {stock.pk, solution.pk}
     used(world, world["tests"]["impurity"], reagent=solution)
