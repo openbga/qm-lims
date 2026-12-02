@@ -420,28 +420,26 @@ def assessment_detail(request, pk):
 
 
 def _nonconformance_facts(assessment, recorded):
-    """The nonconformance recorded, or what the signed conclusion kept of it."""
+    """The nonconformance recorded, as the signed conclusion kept it once concluded."""
     kept = assessment.evidence.get("nonconformance", {})
-    if recorded is not None:
-        facts = [
+    if shown := nonconformances.shown(recorded, kept):
+        row = shown["row"]
+        sub = f"Recorded by {person(row.recorded_by)} {row.get_step_display().lower()}"
+        if row.corrected_by_id:
+            sub += f"; corrected by {person(row.corrected_by)}"
+        if shown["kept"]:
+            sub += "; kept by the signed conclusion"
+        return [
             (
                 "Nonconformance",
                 cell(
-                    f"{recorded.system} · {recorded.number}",
-                    href=recorded.link or None,
-                    link_rel="noopener noreferrer" if recorded.link else None,
-                    sub=f"Recorded by {person(recorded.recorded_by)} "
-                    f"{recorded.get_step_display().lower()}"
-                    + (
-                        f"; corrected by {person(recorded.corrected_by)}"
-                        if recorded.corrected_by_id
-                        else ""
-                    )
-                    + ("; kept by the signed conclusion" if kept else ""),
+                    f"{shown['system']} · {shown['number']}",
+                    href=shown["link"] or None,
+                    link_rel="noopener noreferrer" if shown["link"] else None,
+                    sub=sub,
                 ),
             )
         ]
-        return facts
     if kept.get("kind") == nonconformances.NOT_NEEDED:
         return [
             ("Nonconformance", "None needed, as signed with the conclusion"),
@@ -677,7 +675,7 @@ def assessment_conclude(request, pk):
     )
     facts = _summary(assessment, found[0])
     if recorded is not None:
-        facts.insert(3, ("Nonconformance", f"{recorded.system} · {recorded.number}"))
+        facts.insert(3, ("Nonconformance", nonconformances.label(recorded)))
     return sign_page(
         request,
         form,
@@ -788,7 +786,7 @@ def assessment_nonconformance(request, pk):
             return redirect(detail_url(assessment))
     facts = _summary(assessment, services.review(assessment)[0])
     if recorded is not None:
-        facts.insert(3, ("Nonconformance", f"{recorded.system} · {recorded.number}"))
+        facts.insert(3, ("Nonconformance", nonconformances.label(recorded)))
     return action_page(
         request,
         form,

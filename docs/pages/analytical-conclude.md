@@ -54,7 +54,7 @@ Quality signs the conclusion that closes an investigation: the original result i
 | Assignable laboratory cause | `Investigation.assignable_cause` | Text, max 4000 | For invalidation | "Required to invalidate the original result; cite the supporting evidence." |
 | Conclusion | `Investigation.conclusion` | Text, max 2000 | Yes | Rationale |
 | Quality system | `Nonconformance.system` | Text, max 80 | With the number | Shown only while none is recorded; starts with the system of the latest reference recorded |
-| Nonconformance number | `Nonconformance.number` | Text, max 60 | With the system | Its number in that system |
+| Nonconformance number | `Nonconformance.number` | Text, max 60 | With a link; or the reason, where one is required | Its number in that system; without a number and a link nothing is recorded, whatever the system says |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 | Reason no nonconformance is needed | `Investigation.nonconformance` | Text, max 2000 | For a confirmed result without a nonconformance | Shown only while none is recorded; "Required for a confirmed result when no nonconformance is given." |
 | Signing username | — | Text | Yes | Must equal your own username |

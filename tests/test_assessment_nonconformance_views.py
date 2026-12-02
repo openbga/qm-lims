@@ -78,6 +78,7 @@ def test_quality_records_it_from_the_record_and_the_conclusion_asks_for_it(clien
     assert "NC-SYN-0400" in form and "nonconformance_number" not in form
     stale = client.post(conclude, signed(people["approver"], expected_revision=revision))
     assert stale.status_code == 422 and fresh(assessment).state == "open"
+    assert "Record changed" in stale.content.decode()  # opened before the reference
     signed_now = client.post(
         conclude, signed(people["approver"], expected_revision=fresh(assessment).revision)
     )
@@ -109,3 +110,21 @@ def test_the_reason_none_is_needed_is_shown_once_concluded(client, world):
     body = text(client.get(reverse("impact:detail", args=[assessment.pk])))
     assert "None needed, as signed with the conclusion" in body
     assert "Synthetic: covered by the site's NC-SYN-0000" in body
+
+
+def test_only_quality_records_an_assessment_s_nonconformance(client, world, django_user_model):
+    from django.contrib.auth.models import Group
+
+    assessment = begin(world)
+    record = reverse("impact:nonconformance", args=[assessment.pk])
+    data = {**FIELDS, "expected_revision": fresh(assessment).revision}
+    refused = [world["people"]["reviewer"]]
+    for name, roles in {"nc_auditor": ["auditor"], "nc_admin": ["admin"]}.items():
+        user = django_user_model.objects.create_user(username=name, password="synthetic-pass-2026")
+        user.groups.add(*[Group.objects.get_or_create(name=role)[0] for role in roles])
+        refused.append(user)
+    for user in refused:
+        client.force_login(user)
+        assert client.get(record).status_code == 403, user.username
+        assert client.post(record, data).status_code == 403, user.username
+    assert nonconformances.current(assessment) is None

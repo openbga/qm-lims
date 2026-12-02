@@ -28,7 +28,7 @@ summary: Start an impact assessment: name what failed and the period it may have
 
 ### Name the nonconformance
 1. In the [[Nonconformance]] section, enter the [[Quality system]] and [[Nonconformance number]], and the [[Link]] if it has one.
-2. Leave all three empty to record it later from the assessment.
+2. Leave the number and the link empty to record it later from the assessment; the system filled in on its own records nothing.
 
 ## Good to know
 
@@ -74,7 +74,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 | Period of concern from | `Assessment.period_from` | Date | Yes | First day the problem may have affected work |
 | Period of concern until | `Assessment.period_until` | Date, default today | Yes | Last day, inclusive; not after today |
 | Quality-system reference | `Assessment.quality_reference` | Text, max 200 | No | Another record in the quality system, such as a deviation or change record, if there is one (help: "A nonconformance has its own fields below."); also shown in the reference of any hold placed |
-| Quality system | `Nonconformance.system` | Text, max 80 | Only if any nonconformance field is filled | The system that holds the nonconformance; starts with the system of the latest reference recorded |
+| Quality system | `Nonconformance.system` | Text, max 80 | When a number or a link is given | The system that holds the nonconformance; starts with the system of the latest reference recorded |
 | Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system, for example NC-000123 |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 

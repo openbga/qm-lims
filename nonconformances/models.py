@@ -79,6 +79,10 @@ class Nonconformance(models.Model):
                 name="nonconformances_named",
             ),
             models.CheckConstraint(
+                condition=Q(link="") | Q(link__iregex=r"^https?://"),
+                name="nonconformances_web_link",
+            ),
+            models.CheckConstraint(
                 condition=Q(corrected_at__isnull=True, corrected_by__isnull=True, revision=1)
                 | Q(corrected_at__isnull=False, corrected_by__isnull=False, revision__gt=1),
                 name="nonconformances_corrected",

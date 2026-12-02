@@ -36,9 +36,9 @@
   {% if nonconformance %}<dl class="vr-facts">
     {% fact label="Quality system" value=nonconformance.system %}
     {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
-    {% fact label="Recorded" %}{{ nonconformance.recorded_by|person }} · <time datetime="{{ nonconformance.recorded_at|date:'c' }}">{{ nonconformance.recorded_at|date:"Y-m-d H:i T" }}</time> · {{ nonconformance.get_step_display|lower }}{% endfact %}
-    {% if nonconformance.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.corrected_by|person }} · <time datetime="{{ nonconformance.corrected_at|date:'c' }}">{{ nonconformance.corrected_at|date:"Y-m-d H:i T" }}</time> · revision {{ nonconformance.revision }}{% endfact %}{% endif %}
-    {% if not inv.is_open %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
+    {% fact label="Recorded" %}{{ nonconformance.row.recorded_by|person }} · <time datetime="{{ nonconformance.row.recorded_at|date:'c' }}">{{ nonconformance.row.recorded_at|date:"Y-m-d H:i T" }}</time> · {{ nonconformance.row.get_step_display|lower }}{% endfact %}
+    {% if nonconformance.row.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.row.corrected_by|person }} · <time datetime="{{ nonconformance.row.corrected_at|date:'c' }}">{{ nonconformance.row.corrected_at|date:"Y-m-d H:i T" }}</time> · revision {{ nonconformance.row.revision }}{% endfact %}{% endif %}
+    {% if nonconformance.kept %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
   </dl>
   {% elif inv.nonconformance.kind == "not_needed" %}<dl class="vr-facts">
     {% fact label="Nonconformance" value="None needed, as signed with the conclusion" %}

@@ -62,7 +62,7 @@ Signs the conclusion with meaning **impact_assessed**. The records and decisions
 | Assessment, Cause, Period of concern, Records | — | Display | — | What the signature binds |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Quality system | `Nonconformance.system` | Text, max 80 | With the number | Shown only while none is recorded; starts with the system of the latest reference recorded |
-| Nonconformance number | `Nonconformance.number` | Text, max 60 | With the system | Its number in that system |
+| Nonconformance number | `Nonconformance.number` | Text, max 60 | With a link; or the reason, where one is required | Its number in that system; without a number and a link nothing is recorded, whatever the system says |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 | Reason no nonconformance is needed | `Assessment.evidence` | Text, max 2000 | When a record is decided affected and no nonconformance is given | Shown only while none is recorded; "A record is decided affected: required when no nonconformance is given." when required |
 | Reason for signing | `Assessment.decision_reason`, audit reason | Text, max 2000 | Yes | Recorded with the signature and shown on the record |

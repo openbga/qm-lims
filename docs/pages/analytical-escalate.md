@@ -51,7 +51,7 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Reason | `InvestigationEntry.text`, `AuditEvent.reason` | Text, max 2000 | Yes | Stored as an Escalation entry |
-| Quality system | `Nonconformance.system` | Text, max 80 | Only if any nonconformance field is filled | Shown while none is recorded; starts with the system of the latest reference recorded |
+| Quality system | `Nonconformance.system` | Text, max 80 | When a number or a link is given | Shown while none is recorded; starts with the system of the latest reference recorded |
 | Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 | Expected revision (hidden) | `Investigation.revision` | Integer | Yes | Revision when the page opened |

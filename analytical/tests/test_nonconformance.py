@@ -5,6 +5,7 @@ confirmed result, and guarded in the database (synthetic data only)."""
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
+from django.utils import timezone
 
 from analytical import services
 from analytical.models import Investigation
@@ -86,6 +87,10 @@ def test_a_reference_names_a_system_and_a_number_and_an_optional_web_link():
         ("Q" * 81, "NC-1", ""): nonconformances.SYSTEM,
         ("QMS", "N" * 61, ""): nonconformances.NUMBER,
         ("QMS", "NC-1", "https://qms.example.invalid/" + "x" * 480): nonconformances.LINK,
+        ("QMS", "NC\u202e1", ""): nonconformances.NUMBER,  # reads backwards
+        ("QMS", "NC\u20281", ""): nonconformances.NUMBER,  # a line separator
+        ("Q\u200bMS", "NC-1", ""): nonconformances.SYSTEM,  # invisible
+        ("QMS", "NC-1", "https://user:pw@qms.example.invalid/nc/1"): nonconformances.LINK,
     }
     for entered, field in refused.items():
         with pytest.raises(ValidationError) as caught:
@@ -292,87 +297,174 @@ def test_an_invalidated_result_needs_no_nonconformance(people, assigned):
 # Database guards -------------------------------------------------------------------------------
 
 
-def raw(sql, params):
-    with pytest.raises(DatabaseError):
+def raw(sql, params, match):
+    with pytest.raises(DatabaseError, match=match):
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute(sql, params)
 
 
+INSERT = (
+    "INSERT INTO nonconformances_nonconformance (investigation_id, assessment_id, system, "
+    "number, link, step, recorded_by_id, recorded_at, revision) VALUES (%s, %s, %s, %s, %s, "
+    "'record', %s, now(), %s)"
+)
+
+
 def test_the_database_keeps_the_reference_and_what_the_conclusion_kept(people, assigned, make_lot):
+    from impact import services as impact
+
     investigation = investigate(people, assigned)
     other = investigate_again(people, make_lot)
+    reviewer = people["reviewer"].pk
     row = note(people, investigation)
-    raw("DELETE FROM nonconformances_nonconformance WHERE id = %s", [row.pk])
+    raw("DELETE FROM nonconformances_nonconformance WHERE id = %s", [row.pk], "never removed")
     raw(
         "UPDATE nonconformances_nonconformance SET investigation_id = %s, revision = 2, "
         "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
         [other.pk, row.pk],
+        "belongs to is immutable",
+    )
+    raw(
+        "UPDATE nonconformances_nonconformance SET step = 'conclusion', revision = 2, "
+        "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
+        [row.pk],
+        "belongs to is immutable",
     )
     raw(
         "UPDATE nonconformances_nonconformance SET number = 'NC-X', corrected_at = now(), "
         "corrected_by_id = recorded_by_id WHERE id = %s",
         [row.pk],
-    )  # the revision must advance
+        "advances its revision",
+    )
+    raw(INSERT, [investigation.pk, None, "QMS", "NC-2", "", reviewer, 1], "investigation_id_key")
+    raw(INSERT, [other.pk, None, "QMS", "NC-3", "", reviewer, 2], "recorded at revision 1")
+    raw(INSERT, [None, None, "QMS", "NC-4", "", reviewer, 1], "no longer open")
+    raw(INSERT, [other.pk, None, " ", "NC-5", "", reviewer, 1], "nonconformances_named")
     raw(
-        "UPDATE nonconformances_nonconformance SET step = 'conclusion', revision = 2, "
-        "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
-        [row.pk],
+        INSERT,
+        [other.pk, None, "QMS", "NC-6", "javascript:alert(1)", reviewer, 1],
+        "nonconformances_web_link",
+    )
+    assessment = impact.start(
+        actor=people["quality"],
+        cause="other",
+        title="Synthetic mislabelled diluent",
+        description="Synthetic: found at the weekly check.",
+        found_on=timezone.localdate(),
+        period_from=timezone.localdate(),
+        period_until=timezone.localdate(),
     )
     raw(
-        "INSERT INTO nonconformances_nonconformance (investigation_id, system, number, link, "
-        "step, recorded_by_id, recorded_at, revision) VALUES (%s, 'QMS', 'NC-2', '', 'record', "
-        "%s, now(), 1)",
-        [investigation.pk, people["reviewer"].pk],
-    )  # one per investigation
-    raw(
-        "INSERT INTO nonconformances_nonconformance (investigation_id, system, number, link, "
-        "step, recorded_by_id, recorded_at, revision) VALUES (%s, 'QMS', 'NC-3', '', 'record', "
-        "%s, now(), 2)",
-        [other.pk, people["reviewer"].pk],
-    )  # starts at revision 1
-    raw(
-        "INSERT INTO nonconformances_nonconformance (system, number, link, step, "
-        "recorded_by_id, recorded_at, revision) VALUES ('QMS', 'NC-4', '', 'record', %s, "
-        "now(), 1)",
-        [people["reviewer"].pk],
-    )  # names an investigation or an assessment
-    raw(
-        "INSERT INTO nonconformances_nonconformance (investigation_id, system, number, link, "
-        "step, recorded_by_id, recorded_at, revision) VALUES (%s, ' ', 'NC-5', '', 'record', "
-        "%s, now(), 1)",
-        [other.pk, people["reviewer"].pk],
-    )  # names its system
-    # An open investigation keeps nothing yet, and a confirmed one is not closed without it.
-    raw(
-        'UPDATE analytical_investigation SET nonconformance = \'{"kind": "not_needed"}\', '
-        "revision = revision + 1 WHERE id = %s",
-        [other.pk],
+        INSERT,
+        [other.pk, assessment.pk, "QMS", "NC-7", "", reviewer, 1],
+        "nonconformances_one_subject",
     )
+    # What a conclusion keeps: nothing while open, a reference with its number or a reason, and
+    # never nothing for a confirmed result.
     raw(
+        "UPDATE analytical_investigation SET nonconformance = %s, revision = revision + 1 "
+        "WHERE id = %s",
+        ['{"kind": "not_needed", "reason": "x"}', other.pk],
+        "analytical_investigation_nonconformance_kept",
+    )
+    close = (
         "UPDATE analytical_investigation SET phase = 'closed', outcome = 'confirmed', "
-        "closed_at = now(), conclusion = 'x', revision = revision + 1 WHERE id = %s",
-        [other.pk],
+        "closed_at = now(), conclusion = 'x', nonconformance = %s, revision = revision + 1 "
+        "WHERE id = %s"
     )
-    raw(
-        "UPDATE analytical_investigation SET phase = 'closed', outcome = 'confirmed', "
-        "closed_at = now(), conclusion = 'x', nonconformance = '{\"reason\": \"x\"}', "
-        "revision = revision + 1 WHERE id = %s",
-        [other.pk],
-    )  # what is kept states its kind
+    raw(close, ["{}", other.pk], "concluded with a nonconformance or the reason")
+    for kept in (
+        '{"reason": "x"}',
+        '{"kind": "not_needed", "reason": " "}',
+        '{"kind": "reference", "number": ""}',
+        '{"kind": "request"}',
+    ):
+        raw(close, [kept, other.pk], "a reference with its number or a reason")
     closed = conclude(people, investigation)
     # Once the investigation is closed its reference never changes, and none is added.
     raw(
         "UPDATE nonconformances_nonconformance SET number = 'NC-X', revision = 2, "
         "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
         [row.pk],
+        "no longer open",
     )
-    raw("UPDATE analytical_investigation SET nonconformance = '{}' WHERE id = %s", [closed.pk])
-    concluded = conclude(people, other, no_nonconformance_reason="Synthetic: not needed")
     raw(
-        "INSERT INTO nonconformances_nonconformance (investigation_id, system, number, link, "
-        "step, recorded_by_id, recorded_at, revision) VALUES (%s, 'QMS', 'NC-6', '', 'record', "
-        "%s, now(), 1)",
-        [concluded.pk, people["reviewer"].pk],
+        "UPDATE analytical_investigation SET nonconformance = '{}' WHERE id = %s",
+        [closed.pk],
+        "immutable",
     )
+    concluded = conclude(people, other, no_nonconformance_reason="Synthetic: not needed")
+    raw(INSERT, [concluded.pk, None, "QMS", "NC-8", "", reviewer, 1], "no longer open")
     assert Investigation.objects.get(pk=closed.pk).nonconformance["number"] == "NC-SYN-0001"
     assert nonconformances.current(closed).number == "NC-SYN-0001"
+
+
+# The services check what any caller gives them, and a page opened before a change is stale ----
+
+
+def test_the_services_check_a_reference_from_any_caller(people, assigned):
+    investigation = investigate(people, assigned)
+    for entered in (
+        Reference("QMS", "NC-1", "javascript:alert(1)"),
+        Reference("QMS", "", ""),
+        Reference("QMS", "NC\u202e1", ""),
+        "NC-1",
+    ):
+        with pytest.raises(ValidationError):
+            note(people, investigation, entered)
+        with pytest.raises(ValidationError):
+            services.escalate(
+                actor=people["reviewer"],
+                investigation=fresh(investigation),
+                expected_revision=fresh(investigation).revision,
+                reason="Full-scale investigation",
+                nonconformance=entered,
+            )
+        with pytest.raises(ValidationError):
+            conclude(people, investigation, nonconformance=entered)
+    assert not Nonconformance.objects.exists()
+    assert fresh(investigation).phase == "laboratory"
+
+
+def test_a_conclusion_or_escalation_opened_before_a_change_is_stale(people, assigned):
+    investigation = investigate(people, assigned)
+    shown = investigation.revision
+    note(people, investigation)
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.conclude(
+            actor=people["quality2"],
+            pin=PIN,
+            investigation=fresh(investigation),
+            expected_revision=shown,
+            outcome="confirmed",
+            assignable_cause="",
+            reason="Opened before the reference was recorded",
+        )
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.escalate(
+            actor=people["reviewer"],
+            investigation=fresh(investigation),
+            expected_revision=shown,
+            reason="Opened before the reference was recorded",
+        )
+    shown = fresh(investigation).revision
+    note(
+        people,
+        investigation,
+        Reference("Synthetic QMS", "NC-SYN-0002"),
+        who="quality",
+        reason="Mistyped",
+    )
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.conclude(
+            actor=people["quality2"],
+            pin=PIN,
+            investigation=fresh(investigation),
+            expected_revision=shown,
+            outcome="confirmed",
+            assignable_cause="",
+            reason="Opened before the correction",
+        )
+    assert fresh(investigation).is_open
+    assert not ElectronicSignature.objects.filter(object_type="analytical.investigation").exists()
+    assert nonconformances.current(investigation).number == "NC-SYN-0002"

@@ -15,3 +15,4 @@ An out-of-specification investigation and an impact assessment each carry the **
 - New pages `analytical:investigation_nonconformance` and `impact:nonconformance`. Audit actions `nonconformance.recorded` and `nonconformance.corrected`.
 - The lot record export has a **Nonconformances** section, and the product review data's investigation and impact-assessment tables have the columns **Nonconformance**, **Nonconformance link** and **Why no nonconformance is needed**.
 - Callers of `analytical.services.conclude` with a confirmed outcome, and of `impact.services.conclude` for an assessment with a record affected, pass `nonconformance` or `no_nonconformance_reason`.
+- Upgrade: while the migrations run and the previous release still serves, a confirmed investigation or an assessment with a record affected that is concluded on the previous release is refused by the database; sign it again once the new release serves.

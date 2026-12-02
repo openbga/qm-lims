@@ -16,6 +16,7 @@ nonconformance is needed.
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -45,8 +46,10 @@ REQUIRED_ASSESSMENT = (
     "An assessment that found a record affected is concluded with its nonconformance, or with "
     "the reason none is needed."
 )
-# Printable text on one line: no control characters (tabs, line breaks, escape sequences).
-ONE_LINE = re.compile(r"[^\x00-\x1f\x7f-\x9f]*")
+# Printable text on one line: no control characters (tabs, line breaks, escape sequences), no
+# line or paragraph separators and no bidirectional or invisible format characters, which would
+# let a number read differently from what is stored.
+ONE_LINE = re.compile(r"[^\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]*")
 STEP_REASONS = {
     STEP.RECORD: "Nonconformance recorded from the record.",
     STEP.ESCALATION: "Nonconformance recorded at the escalation.",
@@ -93,6 +96,8 @@ def reference(system="", number="", link=""):
         else:
             if len(link) > field("link").max_length:
                 errors[LINK] = "Give an address of at most 500 characters."
+            elif "@" in urlsplit(link).netloc:
+                errors[LINK] = "Give the address without a user name or password."
     if errors:
         raise ValidationError(errors)
     return Reference(system, number, link)
@@ -136,9 +141,21 @@ def content(row):
     }
 
 
+def checked(entered):
+    """``entered`` checked again as ``reference`` checks it: the services take a Reference from
+    any caller, not only from the forms."""
+    if not isinstance(entered, Reference):
+        raise ValidationError("Give the nonconformance's system and number.")
+    again = reference(entered.system, entered.number, entered.link)
+    if again is None:
+        raise ValidationError({NUMBER: "Give the nonconformance number."})
+    return again
+
+
 def write(*, actor, subject, step, entered, reason=""):
     """Record the nonconformance of ``subject`` (an investigation or an assessment, locked and
     open in the caller's transaction), or correct it from the record with a reason."""
+    entered = checked(entered)
     row = _locked(subject)
     if row is None:
         row = Nonconformance.objects.create(
@@ -202,10 +219,26 @@ def settle(*, actor, subject, required, entered=None, not_needed=""):
     return {}
 
 
-def describe(kept):
-    """A kept nonconformance (``settle``) as people read it: (text, link, reason)."""
+def label(row):
+    """The reference as a summary fact shows it: system, number and link."""
+    return " · ".join(part for part in (row.system, row.number, row.link) if part)
+
+
+def shown(row, kept):
+    """What a record page or an export shows: the row while its investigation or assessment is
+    open; once concluded, the system, number and link the signed conclusion kept (the row then
+    only says who recorded and corrected it, and the guard keeps it unchanged)."""
+    if row is None:
+        return None
+    values = {
+        "system": row.system,
+        "number": row.number,
+        "link": row.link,
+        "row": row,
+        "kept": False,
+    }
     if kept.get("kind") == REFERENCE:
-        return f"{kept['system']} · {kept['number']}", kept.get("link", ""), ""
-    if kept.get("kind") == NOT_NEEDED:
-        return "None needed", "", kept.get("reason", "")
-    return "", "", ""
+        values.update(
+            system=kept["system"], number=kept["number"], link=kept.get("link", ""), kept=True
+        )
+    return values

@@ -121,34 +121,56 @@ def test_the_database_keeps_the_reference_of_an_assessment(world):
     assessment = assessed(world)
     row = note(world, assessment)
 
-    def raw(sql, params):
-        with pytest.raises(DatabaseError):
+    def raw(sql, params, match):
+        with pytest.raises(DatabaseError, match=match):
             with transaction.atomic(), connection.cursor() as cursor:
                 cursor.execute(sql, params)
 
-    raw("DELETE FROM nonconformances_nonconformance WHERE id = %s", [row.pk])
+    raw("DELETE FROM nonconformances_nonconformance WHERE id = %s", [row.pk], "never removed")
     raw(
-        "INSERT INTO nonconformances_nonconformance (assessment_id, investigation_id, system, "
-        "number, link, step, recorded_by_id, recorded_at, revision) VALUES (%s, %s, 'QMS', "
-        "'NC-2', '', 'record', %s, now(), 1)",
-        [assessment.pk, world["tests"]["impurity"].pk, world["people"]["author"].pk],
-    )  # one subject only
-    decide_all(world, assessment, decision=DECISION.AFFECTED, follow_up="Retest")
-    # Concluded with a record affected and nothing kept: refused by the guard.
-    evidence = json.dumps({"schema": "oq.impact-assessment/1", "affected": 1, "records": []})
-    raw(
-        "UPDATE impact_assessment SET state = 'concluded', decided_at = now(), "
-        "decision_reason = 'x', evidence = %s, revision = revision + 1 WHERE id = %s",
-        [evidence, assessment.pk],
+        "UPDATE nonconformances_nonconformance SET assessment_id = %s, revision = 2, "
+        "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
+        [assessed(world, title="Another synthetic check").pk, row.pk],
+        "belongs to is immutable",
     )
+    decide_all(world, assessment, decision=DECISION.AFFECTED, follow_up="Retest")
+    # Concluded with a record affected and nothing kept, or with a kept value of the wrong shape:
+    # refused by the guard.
+    conclusion = (
+        "UPDATE impact_assessment SET state = 'concluded', decided_at = now(), "
+        "decision_reason = 'x', evidence = %s, revision = revision + 1 WHERE id = %s"
+    )
+    frozen = {"schema": "oq.impact-assessment/1", "affected": 1, "records": []}
+    raw(conclusion, [json.dumps(frozen), assessment.pk], "keeps its nonconformance")
+    for kept in (None, {}, {"kind": "not_needed", "reason": ""}, {"kind": "reference"}):
+        raw(
+            conclusion,
+            [json.dumps({**frozen, "nonconformance": kept}), assessment.pk],
+            "a reference with its number or a reason",
+        )
     done = conclude(world, assessment)
     raw(
         "UPDATE nonconformances_nonconformance SET number = 'NC-X', revision = 2, "
         "corrected_at = now(), corrected_by_id = recorded_by_id WHERE id = %s",
         [row.pk],
+        "no longer open",
     )
     assert fresh(done).evidence["nonconformance"]["number"] == "NC-SYN-0100"
     assert Nonconformance.objects.get(pk=row.pk).number == "NC-SYN-0100"
+
+
+def test_the_assessment_services_check_a_reference_from_any_caller(world):
+    bad = Reference("QMS", "NC-1", "javascript:alert(1)")
+    with pytest.raises(ValidationError):
+        assessed(world, nonconformance=bad)
+    assessment = assessed(world)
+    with pytest.raises(ValidationError):
+        note(world, assessment, bad)
+    decide_all(world, assessment, decision=DECISION.AFFECTED, follow_up="Retest")
+    with pytest.raises(ValidationError):
+        conclude(world, assessment, nonconformance=bad)
+    assert not Nonconformance.objects.exists()
+    assert fresh(assessment).state == "open"
 
 
 def test_the_lot_record_export_lists_the_nonconformances(world):

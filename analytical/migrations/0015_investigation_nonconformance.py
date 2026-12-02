@@ -2,10 +2,12 @@
 
 ``nonconformance`` holds what the conclusion froze (the reference recorded, or the reason none
 is needed) and is empty while the investigation is open (check constraint). The guard of 0002 is
-kept as it was, with the column added to what a conclusion changes and one rule more: a
-confirmed result is concluded only with a nonconformance or the reason none is needed. The
-column has a database default, so an instance still running the previous code inserts an
-investigation as before.
+kept as it was, with the column added to what a conclusion changes and two rules more: what is
+kept is a reference with its number or a reason none is needed, and a confirmed result is
+concluded only with one of them. The column has a database default, so an instance still
+running the previous code inserts an investigation as before; a confirmed conclusion signed on
+that instance during the deployment is refused (it names no nonconformance) and is signed again
+once the new release serves.
 """
 
 from django.db import migrations, models
@@ -40,8 +42,12 @@ BEGIN
      (to_jsonb(OLD) - mutable) IS DISTINCT FROM (to_jsonb(NEW) - mutable) THEN
     RAISE EXCEPTION 'Closed investigations and investigation identity are immutable';
   END IF;
-  IF NEW.nonconformance <> '{}'::jsonb AND (NEW.nonconformance ->> 'kind') IS NULL THEN
-    RAISE EXCEPTION 'A kept nonconformance states its kind';
+  IF NEW.nonconformance <> '{}'::jsonb AND NOT (
+       (COALESCE(NEW.nonconformance ->> 'kind', '') = 'reference'
+        AND btrim(COALESCE(NEW.nonconformance ->> 'number', '')) <> '')
+       OR (COALESCE(NEW.nonconformance ->> 'kind', '') = 'not_needed'
+           AND btrim(COALESCE(NEW.nonconformance ->> 'reason', '')) <> '')) THEN
+    RAISE EXCEPTION 'A kept nonconformance is a reference with its number or a reason none is needed';
   END IF;
   IF NEW.phase = 'closed' AND NEW.outcome = 'confirmed' AND NEW.nonconformance = '{}'::jsonb THEN
     RAISE EXCEPTION 'A confirmed result is concluded with a nonconformance or the reason none is needed';

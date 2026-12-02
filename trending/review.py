@@ -1206,12 +1206,15 @@ def _nonconformances(subject, ids):
 
 
 def _nonconformance(row, kept):
-    """The nonconformance recorded (never changed once concluded), or the reason the signed
-    conclusion gives that none is needed."""
+    """The nonconformance recorded (as the signed conclusion kept it, once concluded), or the
+    reason the signed conclusion gives that none is needed."""
+    from nonconformances.services import NOT_NEEDED, shown
+
+    values = shown(row, kept)
     return {
-        "nonconformance": f"{row.system} · {row.number}" if row else "",
-        "nonconformance_link": row.link if row else "",
-        "no_nonconformance": kept.get("reason", "") if kept.get("kind") == "not_needed" else "",
+        "nonconformance": f"{values['system']} · {values['number']}" if values else "",
+        "nonconformance_link": values["link"] if values else "",
+        "no_nonconformance": kept.get("reason", "") if kept.get("kind") == NOT_NEEDED else "",
     }
 
 

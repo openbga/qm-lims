@@ -1662,7 +1662,7 @@ def investigation_summary(inv, recorded=None):
         ("Trigger", inv.trigger),
     ]
     if recorded is not None:
-        summary.append(("Nonconformance", f"{recorded.system} · {recorded.number}"))
+        summary.append(("Nonconformance", nonconformances.label(recorded)))
     return [*summary, ("Record revision", inv.revision)]
 
 
@@ -1706,8 +1706,10 @@ def investigation_detail(request, pk):
             "conclude_note": conclude_note,
             "used": services.retests_used(inv),
             "allowed": original.spec.max_retests,
-            # The nonconformance recorded, and what the signed conclusion kept of it.
-            "nonconformance": nonconformances.current(inv),
+            # The nonconformance recorded, as the signed conclusion kept it once concluded.
+            "nonconformance": nonconformances.shown(
+                nonconformances.current(inv), inv.nonconformance
+            ),
             "can_record_nonconformance": bool(user_roles & {"reviewer", "quality"}) and inv.is_open,
         },
     )
