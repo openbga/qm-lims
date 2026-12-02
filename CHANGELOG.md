@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Results are held when a reagent or standard lot they used is rejected · Laboratory · 2026-12-02
+- **Added**: Results are held when a reagent or standard lot they used is rejected · Laboratory · 2026-12-02 · [#94](https://github.com/openbga/qm-lims/pull/94)
 
   Every lot a result rests on is now checked again for the day it was used when the test is reviewed and when the result counts toward the disposition of a lot, the acceptance of a stability pull or the conclusion of a reassessment. A result recorded with a lot rejected since, or with a solution prepared from one, is not reviewed and does not count until a concluded impact assessment of that lot finds it not affected; the test page says why under **Lots checked again**. A lot that has been used is rejected only by a quality person with a signature (**Reject lot**, then **Sign and reject**), and the impact assessment is then offered from the lot's first use.
 
