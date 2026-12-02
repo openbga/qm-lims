@@ -170,6 +170,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Growth-promotion results keep what was found in view beside the page help · Laboratory · 2026-12-02
+
+  On a culture medium's record, the **Found** column of **Growth-promotion results** (the colonies counted and their percentage of the inoculum, or what was observed) now stays shown and wraps when the page is narrow or the help is open; the type of check gives way instead.
+
+  In the application: **Reagents and standards**
+
 - **Fixed**: The validation pack runs the monitoring tests · Validation · 2026-12-01 · [#83](https://github.com/openbga/qm-lims/pull/83)
 
   The validation pack of each release now runs and lists the application tests of environmental and utility monitoring under requirement OQ-018; the pack of the commit that added monitoring listed only its browser journey.

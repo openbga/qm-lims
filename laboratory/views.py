@@ -2149,7 +2149,8 @@ def _growth_sections(checks):
                 ("Organism", False),
                 ("Checks", False, "medium"),
                 ("Inoculum", True, "low"),
-                ("Found", False, "medium"),
+                # What was found stays in view, wrapping, on a narrow page or beside the help.
+                ("Found", False),
                 ("Result", False),
                 ("Check read on", False, "low"),
                 ("Incubation", False, "low"),
@@ -2159,7 +2160,7 @@ def _growth_sections(checks):
                     cell(r["organism"], sub=r["strain"]),
                     growth.PROPERTY_LABELS[r["property"]],
                     cell(f"{r['inoculum']} CFU", numeric=True),
-                    growth.result_text(r),
+                    cell(growth.result_text(r), wrap=True),
                     status(*GROWTH_CHECK_STATUS[r["passed"]]),
                     f"{day(c.read_on)}" + ("" if c.in_force else " (set aside)"),
                     r["incubation"],
