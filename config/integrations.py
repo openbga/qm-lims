@@ -89,7 +89,68 @@ class LaboratoryBench:
 
     A result reported by a contract laboratory takes the other door: the laboratory needs a signed
     approval for the method that covers the date of its report.
+
+    When a result is reviewed and when it counts toward a decision, testing asks again about the
+    lots it was recorded with (``recheck_lots``).
     """
+
+    def recheck_lots(self, uses, lock=False):
+        """The lots each piece of work used, checked again for the day each was used, judged
+        on the lots' records now. ``uses`` is ``{test id: [(reagent id, moment), ...]}``;
+        returns ``{test id: [finding, ...]}`` for the tests with something to say. A finding is
+        a dict: ``kind`` ``unfit`` (the lot was not fit for use that day: ``reasons``), or, for
+        a lot or source lot rejected since (``rejected``), ``pending`` (no concluded impact
+        assessment of that lot has decided the test), ``affected`` or ``cleared`` (the latest
+        concluded one found it affected, or not affected); with ``lot`` (the lot used) and
+        ``day``, and ``assessment`` (its ``id``, ``label`` and ``state``) where one names the
+        test. ``lock`` holds the lots until the caller's transaction ends."""
+        from impact.services import reagent_decisions
+        from laboratory.services import recheck_uses
+
+        found = recheck_uses(uses, lock=lock)
+        rejected_ids = {
+            source.pk
+            for entries in found.values()
+            for *_, rejected in entries
+            for source in rejected
+        }
+        decisions = reagent_decisions(set(found), rejected_ids)
+        result = {}
+        for test_id, entries in found.items():
+            findings, said = [], set()
+            for lot, day, reasons, rejected in entries:
+                base = {"lot": lot.identifier, "lot_id": lot.pk, "day": day.isoformat()}
+                if reasons:
+                    findings.append({**base, "kind": "unfit", "reasons": list(reasons)})
+                for source in rejected:
+                    if (lot.pk, source.pk) in said:
+                        continue
+                    said.add((lot.pk, source.pk))
+                    item = decisions.get((test_id, source.pk))
+                    concluded = item is not None and item.assessment.state == "concluded"
+                    kind = (
+                        "pending"
+                        if not concluded
+                        else ("affected" if item.decision == "affected" else "cleared")
+                    )
+                    findings.append(
+                        {
+                            **base,
+                            "kind": kind,
+                            "rejected": source.identifier,
+                            "rejected_id": source.pk,
+                            "assessment": {
+                                "id": item.assessment_id,
+                                "label": item.assessment.label,
+                                "state": item.assessment.state,
+                            }
+                            if item is not None
+                            else None,
+                        }
+                    )
+            if findings:
+                result[test_id] = findings
+        return result
 
     def choices(self, method_code=None, method_revision=None):
         """What the analyst can select; only what the method version lists, when it lists any."""

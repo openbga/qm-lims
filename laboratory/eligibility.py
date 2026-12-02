@@ -153,6 +153,78 @@ def reagent_eligibility(reagent, at=None):
     return Finding(reagent.identifier, not reasons, tuple(reasons), evidence)
 
 
+def reagent_fitness(reagent, at):
+    """Whether a lot used at ``at`` was fit for use on that day, judged again on its record as
+    it stands now: ``(reasons, rejected)``.
+
+    ``reasons`` say why it was not: it was not yet released, already recorded as used up, not
+    yet received, not yet opened although it has an in-use period, or past its last day of use;
+    or one of its source lots was not yet released or past its own last day of use. The dates
+    of a lot never change once it is recorded, so these agree with the check made when the lot
+    was used. ``rejected`` lists the lot and its source lots rejected since, the lot itself
+    first: a rejection is the one state that changes after a use (a rejected lot is refused at
+    entry, so it was rejected after the use)."""
+    today = _today(at)
+    reasons = []
+    if reagent.released_at is None or reagent.released_at > at:
+        reasons.append("It had not been released for use.")
+    if reagent.used_up_at is not None and reagent.used_up_at <= at:
+        reasons.append(
+            f"It was recorded as used up on {timezone.localdate(reagent.used_up_at).isoformat()}."
+        )
+    if reagent.received_on > today:
+        reasons.append(f"It was received or prepared later, on {reagent.received_on.isoformat()}.")
+    opened = reagent.opened_on is not None and reagent.opened_on <= today
+    if reagent.in_use_days and not opened:
+        reasons.append(
+            f"It had an in-use period of {reagent.in_use_days} days and had not been opened."
+        )
+    if today > (reagent.last_use_on if opened else reagent.expiry_date):
+        last = reagent.last_use_on if opened else reagent.expiry_date
+        reasons.append(f"Its last day of use was {last.isoformat()}.")
+    ancestors = reagent_lineage(reagent)
+    for source in ancestors:
+        if source.released_at is None or source.released_at > at:
+            reasons.append(f"Source lot {source.identifier} had not been released for use.")
+        source_opened = source.opened_on is not None and source.opened_on <= today
+        if today > (source.last_use_on if source_opened else source.expiry_date):
+            reasons.append(f"Source lot {source.identifier} was past its last day of use.")
+    rejected = [lot for lot in (reagent, *ancestors) if lot.state == ReagentLot.State.REJECTED]
+    return reasons, rejected
+
+
+def preparations(reagent_id):
+    """The ids of the lot and of every solution prepared from it, at any depth."""
+    found, frontier = {reagent_id}, {reagent_id}
+    while frontier:
+        children = set(
+            ReagentLot.objects.filter(parent_id__in=frontier).values_list("pk", flat=True)
+        )
+        frontier = children - found
+        found |= frontier
+    return found
+
+
+def first_use(reagent):
+    """The first day the lot was used, directly or through a solution prepared from it (its
+    preparation counts as a use), or None when it never was."""
+    lineage = preparations(reagent.pk)
+    used = (
+        ResourceUse.objects.filter(reagent_lot_id__in=lineage)
+        .order_by("used_at")
+        .values_list("used_at", flat=True)
+        .first()
+    )
+    prepared = (
+        ReagentLot.objects.filter(pk__in=lineage - {reagent.pk})
+        .order_by("received_on")
+        .values_list("received_on", flat=True)
+        .first()
+    )
+    days = [timezone.localdate(used)] if used else []
+    return min([*days, *([prepared] if prepared else [])], default=None)
+
+
 def _person_eligibility(user, activity, work, at, missing):
     at = at or timezone.now()
     activity = (activity or "").strip()

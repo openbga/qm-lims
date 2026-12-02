@@ -59,16 +59,9 @@ def _day(moment):
 
 def reagent_lineage(reagent_id):
     """The reagent or standard lot and every solution prepared from it, at any depth."""
-    from laboratory.models import ReagentLot
+    from laboratory.eligibility import preparations
 
-    found, frontier = {reagent_id}, {reagent_id}
-    while frontier:
-        children = set(
-            ReagentLot.objects.filter(parent_id__in=frontier).values_list("pk", flat=True)
-        )
-        frontier = children - found
-        found |= frontier
-    return found
+    return preparations(reagent_id)
 
 
 def _uses(assessment):

@@ -28,6 +28,7 @@ from .helpers import (
     make_reagent,
     qualify_analyst,
     qualify_equipment,
+    reject_used,
     run_interleaved,
 )
 
@@ -387,7 +388,7 @@ def test_prepared_solution_lineage_and_rejection_cascade(people):
         preparation_note="1:10 in synthetic diluent",
     )
     assert reagent_eligibility(ReagentLot.objects.select_related("parent").get(pk=prep.pk)).ok
-    services.reject_reagent(actor=people["analyst"], reagent=parent, reason="Contaminated")
+    reject_used(people, parent, reason="Contaminated")
     prep = ReagentLot.objects.select_related("parent").get(pk=prep.pk)
     assert not reagent_eligibility(prep).ok
     with pytest.raises(ValidationError, match="already rejected"):
@@ -541,7 +542,7 @@ def test_nested_preparation_follows_the_whole_lineage(people):
         "PREP-N1",
         "STD-N",
     ]
-    services.reject_reagent(actor=people["analyst"], reagent=stock, reason="Contaminated stock")
+    reject_used(people, stock, reason="Contaminated stock")
     finding = reagent_eligibility(fresh_reagent(grandchild))
     assert not finding.ok and any("STD-N was rejected" in r for r in finding.reasons)
     analyst = people["analyst"]

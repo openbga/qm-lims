@@ -21,7 +21,14 @@ from laboratory.eligibility import (
 from laboratory.models import ReagentCertificate, ReagentLot
 from planning import reminders
 
-from .helpers import PIN, make_reagent, qualify_analyst, run_interleaved, synthetic_supplier
+from .helpers import (
+    PIN,
+    make_reagent,
+    qualify_analyst,
+    reject_used,
+    run_interleaved,
+    synthetic_supplier,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -336,7 +343,9 @@ def test_a_used_up_lot_takes_no_further_use_and_stays_used_up(people):
             actor=people["analyst"], reagent=used, expected_revision=used.revision, reason="Again"
         )
     # A used-up lot found defective is still rejected.
-    rejected = services.reject_reagent(actor=people["quality"], reagent=used, reason="Defective")
+    with pytest.raises(ValidationError, match="A quality person rejects it with a signature"):
+        services.reject_reagent(actor=people["quality"], reagent=used, reason="Defective")
+    rejected = reject_used(people, used, reason="Defective")
     assert rejected.state == ReagentLot.State.REJECTED and rejected.used_up_at is not None
     assert reagent_status(rejected, today())[0] == "Rejected"
 

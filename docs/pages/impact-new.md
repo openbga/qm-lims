@@ -4,7 +4,7 @@ urls: impact:new
 views: impact.views.assessment_new
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Start an impact assessment: name what failed and the period it may have affected. The system then lists the tests, lots, studies and certificates it can find. Quality only.
 ---
 
@@ -19,7 +19,8 @@ summary: Start an impact assessment: name what failed and the period it may have
 ### Assess a supplier, reagent or contract laboratory
 
 1. Use [[Assess impact]] on the supplier, reagent lot or contract laboratory record, or choose [[What failed]] here.
-2. Pick the record in its own field, set the period and select [[Start assessment]].
+2. From a reagent lot, the period starts on its first use and a rejected lot fills in [[Problem]] and [[What happened]]. Check them.
+3. Select [[Start assessment]].
 
 ### Assess a problem the system cannot trace
 
@@ -46,18 +47,19 @@ Starts an impact assessment. It records the problem, the period of concern and t
 
 - Sign-in required. **quality** role only; others, and an account holding only Admin, receive 403.
 - The links **Assess impact** on equipment, reagent lot, supplier and contract laboratory records show to quality users and open this form with that record chosen (`?equipment=`, `?reagent_lot=`, `?supplier=` or `?contract_laboratory=`; the first valid one counts).
+- **From a reagent or standard lot** the form is also filled in: Period of concern from is the lot's first use (or the first use of a solution prepared from it), and for a rejected lot Problem is "Lot IDENTIFIER rejected" and What happened is "Lot IDENTIFIER (NAME) was rejected on DATE: REASON", from its latest rejection. A signed rejection of a used lot opens this form.
 
 ## Layout
 
 - Breadcrumbs (Impact assessments, New impact assessment), title, an introduction saying the system finds the tests, lots, stability studies and certificates it can, and that the assessment changes none of the records it names.
-- The form in three sections: What failed, The problem and Nonconformance. Then **Cancel** (to the list) and **Start assessment**. With JavaScript it opens in the shared form dialog (large).
+- The form in three sections: What failed, The problem and Nonconformance. Then **Cancel** (to the list, or to the lot record when opened from a reagent or standard lot) and **Start assessment**. With JavaScript it opens in the shared form dialog (large).
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Start assessment** | Always | Quality | Creates IA-n, adds the records found, message "IA-n started with N record(s) found from the cause; record a decision for each." and opens the record |
-| **Cancel** | Always | Quality | Returns to the list |
+| **Cancel** | Always | Quality | Returns to the list, or to the reagent or standard lot it was opened from |
 
 ## Fields
 

@@ -168,7 +168,9 @@ def assessment_list(request):
 
 
 def _initial(request):
-    """A start opened from the record that failed names it (``?equipment=<pk>`` and so on)."""
+    """A start opened from the record that failed names it (``?equipment=<pk>`` and so on).
+    Opened from a reagent or standard lot, the period of concern begins on the lot's first use
+    and, once the lot is rejected, the problem is its rejection with the reason signed."""
     initial = {}
     for name, cause in (
         ("equipment", Assessment.Cause.EQUIPMENT),
@@ -180,7 +182,17 @@ def _initial(request):
         if scope.CANONICAL_ID.fullmatch(value):
             initial[name], initial["cause"] = int(value), cause
             break
+    if "reagent_lot" in initial:
+        initial |= services.reagent_start(initial["reagent_lot"])
     return initial
+
+
+def _cancel_url(request):
+    """Back to the reagent or standard lot the start was opened from, else to the list."""
+    value = request.GET.get("reagent_lot", "")
+    if scope.CANONICAL_ID.fullmatch(value):
+        return reverse("laboratory:reagent_detail", args=[int(value)])
+    return reverse("impact:list")
 
 
 @login_required
@@ -204,7 +216,7 @@ def assessment_new(request):
         form,
         title=title,
         crumbs=_crumbs((title, None)),
-        cancel_url=reverse("impact:list"),
+        cancel_url=_cancel_url(request),
         submit="Start assessment",
         intro="Name what failed and the period it may have affected. The system then finds the "
         "tests, lots, stability studies and certificates it can from the cause. " + WHAT_IT_IS,

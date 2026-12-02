@@ -6,8 +6,9 @@ those results give against the acceptance criteria frozen on them. A failing res
 investigation confirmed is an outcome of the study, not an obstacle to closing the pull.
 
 A pull linked to a sample of its lot (``sample_evidence``) is accepted only when the required
-tests on that sample are reviewed, conform and have no open or confirmed investigation, as
-published by the analytical module: those are the lot's own tests.
+tests on that sample are reviewed, conform and have no open or confirmed investigation, and no
+lot they rest on holds them, as published by the analytical module: those are the lot's own
+tests.
 
 Change this one module if the testing contract moves; nothing else in `stability` reads result
 tables. The foundation `quality.Result` rows are not consulted: that path is closed for new
@@ -16,6 +17,7 @@ data.
 
 from analytical import outcomes
 from analytical.gates import data_author_ids, investigation_author_ids, tests_author_ids
+from analytical.lots import gate_blockers as reagent_blockers
 from analytical.models import AnalyticalTest, Investigation
 
 RESULTS_SCHEMA = "stability.pull-results/1"
@@ -53,7 +55,9 @@ def sample_evidence(sample, test_codes, not_before=None):
                     good.append(test)
             elif test.state in (AnalyticalTest.State.OPEN, AnalyticalTest.State.SUBMITTED):
                 pending.append(test)
-        if good:
+        if good and (held := reagent_blockers(good)):
+            blockers.extend(held)
+        elif good:
             evidence.append({"test_code": code, "tests": [t.pk for t in good]})
         elif pending:
             blockers.extend(f"{code}: {t.label} is not yet reviewed." for t in pending)

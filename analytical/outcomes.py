@@ -5,11 +5,13 @@ signature once every test it requires has a reviewed result and no investigation
 that signature freezes the outcome those results give against the acceptance criteria frozen on
 them. This module reads the tests and investigations a caller passes and judges them the same
 way for both; the caller decides which test codes are required and what else it freezes. A
-failing result that an investigation confirmed is an outcome, not an obstacle.
+failing result that an investigation confirmed is an outcome, not an obstacle. A conforming
+result does not count while a lot it rests on blocks it (``lots``).
 """
 
 from core.models import ElectronicSignature
 
+from . import lots as reagent_lots
 from .contracts import reported_source
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
@@ -96,6 +98,12 @@ def results(codes, tests, investigations):
         outcome, reported, reasons = code_outcome(lineage, investigations)
         blockers.extend(reasons)
         rows.append({"test_code": code, "outcome": outcome, "tests": reported, "lineage": lineage})
+    # A conforming result counts only while every lot it rests on stands checked again.
+    blockers.extend(
+        reagent_lots.gate_blockers(
+            test for row in rows if row["outcome"] == CONFORMS for test in row["tests"]
+        )
+    )
     outcomes = {row["outcome"] for row in rows}
     if "" in outcomes or blockers:
         overall = ""

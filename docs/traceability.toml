@@ -285,6 +285,7 @@
     "tests/test_instrument_readings.py",
     "tests/test_method_resources_journey.py",
     "tests/test_plate_count_journey.py",
+    "tests/test_reagent_rejected_since.py",
 ]
 "OQ-012" = [
     "e2e/test_shelf_life_journey.py",
