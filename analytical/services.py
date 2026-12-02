@@ -53,6 +53,7 @@ from core.services import (
 from nonconformances import services as nonconformances
 from quality.models import Lot, Sample
 
+from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
     CONTRACT,
@@ -794,6 +795,8 @@ def correct_observation(
         correction.full_clean()
         correction.save()
         read = _link_readings(claimed, correction)
+        # A count an isolate was picked from keeps a replicate that shows colonies.
+        _raise(lot_isolates.correction_refusal(test))
         _touch(test)
         _bump(*subjects)
         record_event(
@@ -1050,6 +1053,8 @@ def record_contract_result(
             observation.full_clean()
             observation.save()
             observations.append(observation)
+        if current:
+            _raise(lot_isolates.correction_refusal(locked))
         _touch(locked)
         _bump(*subjects)
         record_event(

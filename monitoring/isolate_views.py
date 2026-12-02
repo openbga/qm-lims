@@ -18,10 +18,20 @@ from catalog.views import form_page
 from catalog.web import can, run
 from core.people import person
 from core.services import require_role
+from laboratory.organism_ui import (
+    FORMS,
+    IDENTIFICATION_COLUMNS,
+    STATES,
+    current_map,
+    identification_facts,
+    identification_initial,
+    identification_rows,
+    isolate_state,
+    organism_cell,
+)
 from laboratory.ui import (
     action,
     cell,
-    day,
     list_page,
     make_filter,
     paginate,
@@ -35,41 +45,21 @@ from laboratory.ui import when as stamp
 
 from . import isolates, services
 from .forms import IdentificationForm, IdentificationReviewForm, IsolateForm, line_title
-from .models import Identification, Investigation, Isolate, Point, Sample, characterised
+from .models import Identification, Investigation, Isolate, Point, Sample
 from .views import SECTION, investigation_url, point_url, reading_text, sample_url
 
 ANALYST = services.ANALYST
 REVIEWER = services.REVIEWER
 ENTRY_NOTE = "What you record is kept in the audit trail under your name."
-STATES = [
-    ("awaiting_identification", "Awaiting identification"),
-    ("awaiting_review", "Awaiting review"),
-    ("identified", "Identified"),
-]
 PERIODS = [
     ("90", "In the last 3 months"),
     ("365", "In the last 12 months"),
     ("730", "In the last 2 years"),
 ]
-FORMS = [(value, label) for value, label in Identification.Form.choices if value]
 
 
 def isolate_url(isolate):
     return reverse("monitoring:isolate_detail", args=[isolate.pk])
-
-
-def isolate_state(identification):
-    if identification is None:
-        return status("Awaiting identification", "progress")
-    if identification.state == Identification.State.AWAITING_REVIEW:
-        return status("Awaiting review", "warning")
-    return status("Identified", "success")
-
-
-def organism_cell(identification, sub=""):
-    if identification is None:
-        return cell("Not identified yet", muted=True, sub=sub)
-    return cell(identification.organism, sub=sub or identification.get_level_display())
 
 
 def _crumbs(*trail):
@@ -78,15 +68,6 @@ def _crumbs(*trail):
         ("Isolates", reverse("monitoring:isolate_list")),
         *trail,
     ]
-
-
-def _current_map(isolate_ids):
-    return {
-        i.isolate_id: i
-        for i in Identification.objects.filter(
-            isolate__in=isolate_ids, replaced_by__isnull=True
-        ).select_related("contract_laboratory")
-    }
 
 
 # Sections on the sample and investigation pages ------------------------------------------------
@@ -103,7 +84,7 @@ ISOLATE_COLUMNS = [
 
 def sample_isolate_rows(sample):
     found = list(Isolate.objects.filter(sample=sample).select_related("line").order_by("pk"))
-    current = _current_map([i.pk for i in found])
+    current = current_map(Identification, [i.pk for i in found])
     return [
         [
             cell(isolate.identifier, isolate_url(isolate)),
@@ -255,7 +236,7 @@ def isolate_list(request):
         },
         "-isolate",
     )
-    current_ids = _current_map([i.pk for i in page])
+    current_ids = current_map(Identification, [i.pk for i in page])
     rows = []
     for isolate in page:
         identification = current_ids.get(isolate.pk)
@@ -318,56 +299,6 @@ def _investigations(sample):
         .distinct()
         .order_by("pk")
     )
-
-
-IDENTIFICATION_COLUMNS = [
-    ("Organism", False),
-    ("Identified to", False),
-    ("Method", False, "low"),
-    ("Where", False, "low"),
-    ("Identified on", False),
-    ("Recorded by", False, "low"),
-    ("Review", False),
-]
-
-
-def _review_cell(identification, replaced):
-    if identification.state == Identification.State.REVIEWED:
-        return status("Reviewed", "success")
-    if replaced:
-        return status("Replaced before review", "neutral")
-    return status("Awaiting review", "warning")
-
-
-def identification_rows(found):
-    replaced = {i.replaces_id for i in found if i.replaces_id}
-    rows = []
-    for identification in reversed(found):
-        laboratory = identification.contract_laboratory
-        where = "In house"
-        if laboratory:
-            where = cell(laboratory.code, sub=identification.report_reference)
-        sub = ""
-        if identification.replaces_id:
-            sub = f"Replaces the earlier identification: {identification.reason}"
-        stain = ""
-        if identification.level != Identification.Level.CHARACTERISED and (
-            identification.gram or identification.form
-        ):
-            stain = characterised(identification.gram, identification.form)
-        result = " · ".join(v for v in (identification.system, identification.confidence) if v)
-        rows.append(
-            [
-                cell(identification.organism, sub=sub, wrap=True),
-                cell(identification.get_level_display(), sub=stain),
-                cell(identification.get_method_display(), sub=result, wrap=True),
-                where,
-                day(identification.identified_on),
-                cell(person(identification.recorded_by), sub=stamp(identification.recorded_at)),
-                _review_cell(identification, identification.pk in replaced),
-            ]
-        )
-    return rows
 
 
 def _actions(user, isolate, current):
@@ -531,16 +462,6 @@ def isolate_new(request, pk):
     )
 
 
-def _initial(current):
-    if current is None:
-        return {"identified_on": timezone.localdate()}
-    return {
-        **{name: getattr(current, name) for name in isolates.IDENTIFICATION_FIELDS},
-        "contract_laboratory": current.contract_laboratory_id,
-        "identified_on": timezone.localdate(),
-    }
-
-
 @login_required
 @require_http_methods(["GET", "POST"])
 def identification_record(request, pk):
@@ -551,7 +472,7 @@ def identification_record(request, pk):
     form = IdentificationForm(
         request.POST or None,
         replacing=current is not None,
-        initial={**_initial(current), "expected_revision": isolate.revision},
+        initial={**identification_initial(current), "expected_revision": isolate.revision},
     )
     if request.method == "POST" and form.is_valid():
         identification = run(
@@ -634,26 +555,7 @@ def identification_review(request, pk):
         ("Picked from", line_title(isolate.line)),
         ("Colony", cell(isolate.colony, wrap=True)),
     ]
-    if current is not None:
-        laboratory = current.contract_laboratory
-        facts += [
-            ("Organism", current.organism),
-            ("Identified to", current.get_level_display()),
-            ("Gram stain and cell form", characterised(current.gram, current.form)),
-            ("Method", current.get_method_display()),
-            ("System and library", current.system),
-            ("Score or match", current.confidence),
-            ("Identified on", day(current.identified_on)),
-            (
-                "Where",
-                f"{laboratory.code} · {laboratory.name}" if laboratory else "In house",
-            ),
-            ("Report reference", current.report_reference),
-            ("Note", cell(current.note, wrap=True)),
-            ("Recorded by", person(current.recorded_by)),
-        ]
-        if current.replaces_id:
-            facts.append(("Why it replaces the earlier one", cell(current.reason, wrap=True)))
+    facts += identification_facts(current)
     facts = [(label, value) for label, value in facts if value not in ("", None)]
     return sign_page(
         request,

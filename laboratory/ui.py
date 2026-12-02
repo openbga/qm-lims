@@ -50,6 +50,13 @@ SECTION_TABS = {
         ("Evaluations", "evaluation_list"),
         ("Product review", "product_review"),
     ],
+    # Testing's own pages draw them too (analytical.views.tabs).
+    "analytical": [
+        ("Tests", "test_list"),
+        ("QC batches", "batch_list"),
+        ("Investigations", "investigation_list"),
+        ("Isolates", "isolate_list"),
+    ],
     "monitoring": [
         ("Points", "point_list"),
         ("Routes", "route_list"),

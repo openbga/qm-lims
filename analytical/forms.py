@@ -1,11 +1,12 @@
 from django import forms
 from django.utils.html import escape
 
+from catalog.forms import GroupedForm, _text
 from core.forms import SignatureIdentityForm
 from nonconformances import forms as nonconformance_fields
 from nonconformances import services as nonconformances
 
-from .models import AnalyticalTest, Investigation, InvestigationEntry
+from .models import AnalyticalTest, Investigation, InvestigationEntry, Isolate
 from .readings import targets
 
 VALUE = {"max_digits": 20, "decimal_places": 8}
@@ -584,3 +585,10 @@ class ConcludeForm(SigningForm):
         if data.get("outcome") == Investigation.Outcome.CONFIRMED:
             nonconformance_fields.require_one(self, data, nonconformances.REQUIRED_INVESTIGATION)
         return data
+
+
+class IsolateForm(GroupedForm):
+    """What the colony picked from a lot's test looks like and where it was picked."""
+
+    colony = _text("Colony", help_text=Isolate._meta.get_field("colony").help_text)
+    groups = [("Isolate", ["colony"])]

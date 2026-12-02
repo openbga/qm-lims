@@ -17,6 +17,7 @@
 {% if can_contract %}<a class="btn btn-outline-secondary" href="{% url 'analytical:contract_result' test.pk %}">Record contract laboratory result</a>{% elif contract_note %}<span class="vr-action-note" data-refused="contract">{{ contract_note }}</span>{% endif %}
 {% if can_import %}<a class="btn btn-outline-secondary" href="{% url 'analytical:import_new' test.pk %}">{% icon name="file-earmark-arrow-up" %}Import results</a>{% endif %}
 {% if can_not_complete %}<a class="btn btn-outline-danger" href="{% url 'analytical:test_not_completed' test.pk %}">{% icon name="slash-circle" %}Record not completed</a>{% elif not_completed_note %}<span class="vr-action-note" data-refused="not-completed">{{ not_completed_note }}</span>{% endif %}
+{% if can_isolate %}<a class="btn btn-outline-secondary" href="{% url 'analytical:isolate_new' test.pk %}">{% icon name="plus-lg" %}Record isolate</a>{% endif %}
 {% more_actions %}{% if can_contract_correct %}<li><a class="dropdown-item" href="{% url 'analytical:contract_result' test.pk %}">Correct contract laboratory result</a></li>{% endif %}{% endmore_actions %}
 {# Review needs a submitted test, recording and batching an open one; a test needs a batch before recording when its method runs in one. #}
 {% if can_review %}<a class="btn btn-primary" href="{% url 'analytical:test_review' test.pk %}">{% icon name="vector-pen" %}Sign review</a>{% elif review_note %}<span class="vr-action-note" data-refused="review">{{ review_note }}</span>{% elif can_batch %}<a class="btn btn-primary" href="{% url 'analytical:test_batch' test.pk %}">Add to QC batch</a>{% elif batch_note %}<span class="vr-action-note" data-batch-note>{{ batch_note }}</span>{% if new_batch_url %}<a class="btn btn-primary" href="{{ new_batch_url }}">{% icon name="plus-lg" %}New QC batch</a>{% endif %}{% elif can_plate %}<a class="btn btn-primary" href="{% url 'analytical:plates_new' test.pk %}">{% icon name="thermometer-half" %}Plates into the incubator</a>{% elif can_record %}<a class="btn btn-primary" href="{% url 'analytical:observation_new' test.pk %}">{% icon name="plus-lg" %}Record observation</a>{% endif %}
@@ -152,6 +153,19 @@
   {% else %}
   {% empty_state title="No plates yet" body="Plates are recorded for each replicate as they go into the incubator." %}
   {% endif %}
+{% endpanel %}
+{% endif %}
+{% if takes_isolates or isolate_rows %}
+{% panel title="Isolates" heading_id="isolates-heading" count=isolate_rows|length table=True %}
+  {% if isolate_rows %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="isolates-heading">
+    <thead><tr>{% for column in isolate_columns %}<th scope="col"{% if column.2 %} data-vr-col-priority="{{ column.2 }}"{% endif %}>{{ column.0 }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in isolate_rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% else %}<td{% if cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  {% empty_state title="No isolate recorded" body=isolate_empty %}
+  {% endif %}
+  {% if test.lot.state == "quarantine" %}<p class="vr-form-note mt-2 mb-0">The lot is released only once every isolate of its tests has a reviewed identification.</p>{% endif %}
 {% endpanel %}
 {% endif %}
 {% include "analytical/_raw_files.html" with test=test can_correct=can_correct can_import=can_import imported_files=imported_files only %}

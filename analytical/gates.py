@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from core.models import ElectronicSignature
 from quality.models import Sample
 
+from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
     bench,
@@ -164,6 +165,8 @@ def _status(lot):
             else:
                 reportable.setdefault(key, []).append(test)
     blockers.extend(holds)
+    # An isolate picked from a test of the lot waits for its reviewed identification.
+    blockers.extend(lot_isolates.blockers(lot_isolates.isolates_of_lot(lot)))
     sampled = {t.sample_id for t in tests}
     originals = {t.sample_id for t in tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
     for sample in Sample.objects.filter(lot_id=lot.pk).order_by("pk"):
@@ -246,10 +249,15 @@ def investigation_author_ids(investigations):
 def lot_author_ids(lot):
     """Users who must not sign the lot's QC disposition: every analytical data author
     (observations including corrected originals, submitters, batch QC recorders), everyone who
-    opened an investigation and every author of investigative entries. Signers of reviews,
-    retest authorizations and conclusions are not included."""
+    opened an investigation, every author of investigative entries and everyone who recorded an
+    isolate of the lot's tests or an identification of one. Signers of reviews, retest
+    authorizations and conclusions are not included."""
     tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk))
-    return _authors(tests) | investigation_author_ids(Investigation.objects.filter(lot_id=lot.pk))
+    return (
+        _authors(tests)
+        | investigation_author_ids(Investigation.objects.filter(lot_id=lot.pk))
+        | lot_isolates.author_ids(lot)
+    )
 
 
 def lot_blockers(lot):
@@ -301,15 +309,16 @@ def lot_notices(lot):
     """What a disposition signer should know about the lot's results; never a blocker.
 
     A result reported by a contract laboratory says so when the approval it relied on has been
-    revoked since: the result stands as recorded and the decision is taken knowing it.
+    revoked since: the result stands as recorded and the decision is taken knowing it. The
+    isolates of the lot's tests are named with what each was identified as.
     """
+    notices = []
     try:
         desk = bench()
     except ValidationError:
-        return []
-    notices = []
+        desk = None
     tests = AnalyticalTest.objects.filter(lot_id=lot.pk).exclude(state__in=EXCLUDED)
-    for test in tests.order_by("pk"):
+    for test in tests.order_by("pk") if desk is not None else ():
         source = test.contract_source()
         notice = desk.contract_notice(source) if source else ""
         if notice:
@@ -317,6 +326,8 @@ def lot_notices(lot):
                 f"{test.label} {test.test_code} was reported by a contract laboratory. {notice} "
                 "This does not block the disposition."
             )
+    if isolates_notice := lot_isolates.notice(lot_isolates.isolates_of_lot(lot)):
+        notices.append(isolates_notice)
     return notices
 
 
@@ -347,6 +358,7 @@ def lot_evidence(lot):
     ``supplier_results``: they are the supplier's results, not tests of this laboratory.
     """
     blockers, reportable, tests, investigations, accepted, supplier_authors = _status(lot)
+    found = lot_isolates.isolates_of_lot(lot)
     results = []
     references = {t.sample_id: t.sample.reference for t in tests}
     for sample_id, code in sorted(reportable, key=lambda k: (references[k[0]], k[1])):
@@ -406,6 +418,9 @@ def lot_evidence(lot):
         # Present only when a supplier's result was accepted in place of a test, so evidence
         # of lots tested in full keeps the shape it always had.
         **({"supplier_results": [accepted[code] for code in sorted(accepted)]} if accepted else {}),
+        # Present only when isolates were picked from the lot's tests, with the identification
+        # each had, so evidence of other lots keeps its shape.
+        **({"isolates": lot_isolates.frozen(found)} if found else {}),
         "excluded_tests": [_excluded(t) for t in tests if t.state in EXCLUDED],
         "investigations": [
             {

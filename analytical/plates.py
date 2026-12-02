@@ -35,6 +35,7 @@ from core import plate_counts
 from core.audit import record_event
 from core.services import require_role
 
+from . import isolates as lot_isolates
 from .contracts import LESS_THAN, Reading
 from .forms import BenchForm, _raw_reference, _reason, bench_fields
 from .models import AnalyticalTest, Observation, PlateSet
@@ -547,6 +548,8 @@ def correct_counts(*, actor, observation, counts, raw_reference, reason):
         )
         correction.full_clean()
         correction.save()
+        # A count an isolate was picked from keeps a replicate that shows colonies.
+        _raise(lot_isolates.correction_refusal(test))
         _touch(test)
         _bump(*subjects)
         record_event(

@@ -16,44 +16,25 @@ decisions: nothing here judges an organism.
 """
 
 import hashlib
-import re
 
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event
 from core.services import require_role, sign_transition
+from laboratory import organisms
+from laboratory.organisms import (  # noqa: F401 (re-exported for the pages and tests)
+    IDENTIFICATION_FIELDS,
+    INDEPENDENT_IDENTIFICATION_REVIEW,
+    identification_content,
+    review_denial,
+)
 from laboratory.services import lock_account
 
 from .models import Identification, Isolate, LimitLine, Reading, Sample
 from .services import ANALYST, REVIEWER, _check_revision, current_readings, reading_content
-
-LEVEL = Identification.Level
-INDEPENDENT_IDENTIFICATION_REVIEW = (
-    "You recorded this isolate or its identification; another reviewer reviews it."
-)
-IDENTIFICATION_FIELDS = (
-    "level",
-    "genus",
-    "species",
-    "gram",
-    "form",
-    "method",
-    "system",
-    "confidence",
-    "identified_on",
-    "contract_laboratory",
-    "report_reference",
-    "note",
-)
-GENUS = re.compile(r"^[A-Za-z][A-Za-z-]*$")
-SPECIES = re.compile(r"^[A-Za-z][A-Za-z .-]*$")
-
-
-def _words(value):
-    return " ".join((value or "").split())
 
 
 def is_growth_count(line):
@@ -109,32 +90,6 @@ def isolate_content(isolate):
     }
 
 
-def identification_content(identification):
-    laboratory = identification.contract_laboratory
-    return {
-        "id": identification.pk,
-        "level": identification.level,
-        "organism": identification.organism,
-        "genus": identification.genus,
-        "species": identification.species,
-        "gram": identification.gram,
-        "form": identification.form,
-        "method": identification.method,
-        "system": identification.system,
-        "confidence": identification.confidence,
-        "identified_on": identification.identified_on.isoformat(),
-        "contract_laboratory": laboratory.code if laboratory else None,
-        "report_reference": identification.report_reference,
-        "note": identification.note,
-        "replaces": identification.replaces_id,
-        "reason": identification.reason,
-        "recorded_by": identification.recorded_by.get_username(),
-        "recorded_at": identification.recorded_at.isoformat()
-        if identification.recorded_at
-        else None,
-    }
-
-
 # Isolates -------------------------------------------------------------------------------------
 
 
@@ -172,72 +127,12 @@ def record_isolate(*, actor, sample, line, colony):
 # Identifications ------------------------------------------------------------------------------
 
 
-def _name(value, pattern, field, example):
-    value = _words(value)
-    if value and not pattern.match(value):
-        raise ValidationError({field: f"Use letters only, for example {example}."})
-    return value
-
-
 def identification_values(values, isolate):
-    """``values`` checked and tidied as an identification of ``isolate`` stores them: the genus
-    capitalised, the species in lower case, what each level needs and nothing it does not."""
-    level = values.get("level") or ""
-    if level not in LEVEL.values:
-        raise ValidationError({"level": "Choose what the isolate was identified to."})
-    genus = _name(values.get("genus"), GENUS, "genus", "Staphylococcus")
-    species = _name(values.get("species"), SPECIES, "species", "epidermidis")
-    genus = genus[:1].upper() + genus[1:].lower()
-    species = species.lower()
-    gram = values.get("gram") or ""
-    form = values.get("form") or ""
-    method = values.get("method") or ""
-    note = (values.get("note") or "").strip()
-    errors = {}
-    if gram not in Identification.Gram.values:
-        errors["gram"] = "Choose the Gram stain."
-    if form not in Identification.Form.values:
-        errors["form"] = "Choose the cell form."
-    if method not in Identification.Method.values:
-        errors["method"] = "Choose the method."
-    if level in (LEVEL.SPECIES, LEVEL.GENUS) and not genus:
-        errors["genus"] = "Enter the genus."
-    if level == LEVEL.SPECIES and not species:
-        errors["species"] = "Enter the species."
-    if level != LEVEL.SPECIES and species:
-        errors["species"] = "Leave the species empty unless the isolate was identified to species."
-    if level in (LEVEL.CHARACTERISED, LEVEL.NONE) and genus:
-        errors["genus"] = "Leave the genus empty unless the isolate was identified to genus."
-    if level == LEVEL.CHARACTERISED and not form:
-        errors["form"] = "Record the cell form seen."
-    if level != LEVEL.NONE and not method:
-        errors["method"] = "Choose the method used."
-    if level == LEVEL.NONE and not note:
-        errors["note"] = "State why the isolate was not identified."
-    identified_on = values.get("identified_on")
-    if identified_on is None:
-        errors["identified_on"] = "Enter the day of the result."
-    elif identified_on > timezone.localdate():
-        errors["identified_on"] = "The day of the result cannot be in the future."
-    elif identified_on < timezone.localtime(isolate.sample.taken_at).date():
-        errors["identified_on"] = "The day of the result cannot be before the sample was taken."
-    if errors:
-        raise ValidationError(errors)
-    laboratory = values.get("contract_laboratory")
-    return {
-        "level": level,
-        "genus": genus,
-        "species": species,
-        "gram": gram,
-        "form": form,
-        "method": method,
-        "system": _words(values.get("system")),
-        "confidence": _words(values.get("confidence")),
-        "identified_on": identified_on,
-        "contract_laboratory": laboratory,
-        "report_reference": _words(values.get("report_reference")),
-        "note": note,
-    }
+    """``values`` checked and tidied as an identification of ``isolate`` stores them
+    (``laboratory.organisms.identification_values``)."""
+    return organisms.identification_values(
+        values, timezone.localtime(isolate.sample.taken_at).date()
+    )
 
 
 @transaction.atomic
@@ -253,7 +148,7 @@ def record_identification(*, actor, isolate, expected_revision, reason="", **val
     if current and not reason:
         raise ValidationError({"reason": "State why this identification replaces the earlier one."})
     cleaned = identification_values(values, locked)
-    if current and all(getattr(current, name) == cleaned[name] for name in IDENTIFICATION_FIELDS):
+    if organisms.unchanged(current, cleaned):
         raise ValidationError("Nothing was changed.")
     identification = Identification(
         isolate=locked, replaces=current, reason=reason, recorded_by=actor, **cleaned
@@ -271,17 +166,6 @@ def record_identification(*, actor, isolate, expected_revision, reason="", **val
         reason=reason,
     )
     return identification
-
-
-def review_denial(actor, isolate, identification):
-    """Why ``actor`` cannot review ``identification`` of ``isolate`` now, or ""."""
-    if identification is None:
-        return f"{isolate.identifier} has no identification yet."
-    if identification.state == Identification.State.REVIEWED:
-        return f"The identification of {isolate.identifier} is already reviewed."
-    if actor.pk in (isolate.recorded_by_id, identification.recorded_by_id):
-        return INDEPENDENT_IDENTIFICATION_REVIEW
-    return ""
 
 
 def frozen_identification(identification):
@@ -308,17 +192,9 @@ def review_identification(*, actor, pin, identification, expected_revision, reas
         Isolate.objects.select_for_update().get(pk=identification.isolate_id)
 
     def apply(locked):
-        if locked.state != Identification.State.AWAITING_REVIEW:
-            raise ValidationError(
-                f"The identification of {locked.isolate.identifier} is already reviewed."
-            )
-        if Identification.objects.filter(replaces=locked).exists():
-            raise ValidationError(
-                "A later identification replaces this one: review the current identification."
-            )
-        isolate = locked.isolate
-        if actor.pk in (isolate.recorded_by_id, locked.recorded_by_id):
-            raise PermissionDenied(INDEPENDENT_IDENTIFICATION_REVIEW)
+        organisms.review_refusal(
+            actor, locked, Identification.objects.filter(replaces=locked).exists()
+        )
         locked.content, locked.content_hash = frozen_identification(locked)
         locked.state = Identification.State.REVIEWED
         locked.reviewed_at = locked._signing_timestamp
