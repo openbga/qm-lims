@@ -224,6 +224,8 @@ FORM_SURFACES = {
     "laboratory:reagent_requalify": ("md", ("analyst", "quality")),
     "laboratory:requalification_approve": ("md", ("quality",)),
     "laboratory:requalification_withdraw": ("md", ("analyst", "quality")),
+    "laboratory:reagent_growth_check": ("lg", ("analyst", "quality")),
+    "laboratory:growth_check_set_aside": ("md", ("quality",)),
     "laboratory:contract_laboratory_new": ("md", ("quality",)),
     "laboratory:contract_approval_new": ("md", ("quality",)),
     "laboratory:use_new": ("md", ("analyst",)),

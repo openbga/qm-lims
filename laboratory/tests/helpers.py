@@ -233,6 +233,64 @@ def make_solution(
     return release_lot(people, lot) if release else lot
 
 
+# Results of a passing growth-promotion check of a synthetic agar, as the form gives them.
+PASSING_RESULTS = [
+    {
+        "property": "counted",
+        "organism": "Staphylococcus aureus",
+        "strain": "ATCC 6538",
+        "incubation": "30–35 °C, 3 days",
+        "inoculum": "52",
+        "colonies": [44, 46],
+    },
+    {
+        "property": "counted",
+        "organism": "Candida albicans",
+        "strain": "ATCC 10231",
+        "incubation": "30–35 °C, 5 days",
+        "inoculum": "40",
+        "colonies": [31],
+    },
+]
+
+
+def make_medium(people, identifier="MED-001", *, release=False, prepared=False, **overrides):
+    """Record a culture medium awaiting release: bought ready to use, or prepared (from a
+    released synthetic powder) when ``prepared``. With ``release`` a passing check is recorded
+    by the analyst and a reviewer releases it."""
+    overrides.setdefault("name", "Synthetic casein soya bean digest agar")
+    if prepared:
+        powder = overrides.pop("parent", None) or make_reagent(people, f"{identifier}-POWDER")
+        lot = make_solution(
+            people, identifier, parent=powder, release=False, culture_medium=True, **overrides
+        )
+    else:
+        lot = make_reagent(people, identifier, release=False, culture_medium=True, **overrides)
+    if release:
+        record_growth_check(people, lot)
+        from laboratory.models import ReagentLot
+
+        lot = release_lot(people, ReagentLot.objects.get(pk=lot.pk))
+    return lot
+
+
+def record_growth_check(people, lot, results=None, *, who="analyst", **overrides):
+    """Record a growth-promotion check of a culture medium (passing unless ``results`` say
+    otherwise), read today."""
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.get(pk=lot.pk)
+    values = {
+        "read_on": timezone.localdate(),
+        "procedure": "SOP-SYN-GP v2",
+        "results": PASSING_RESULTS if results is None else results,
+        "expected_revision": lot.revision,
+        "note": "",
+    }
+    values.update(overrides)
+    return services.record_growth_check(actor=people[who], reagent=lot, **values)
+
+
 def reject_used(people, lot, who="quality", reason="Synthetic: found defective"):
     """Reject a lot that has been used: quality signs it."""
     from laboratory.models import ReagentLot

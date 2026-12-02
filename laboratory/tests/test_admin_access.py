@@ -15,6 +15,7 @@ from laboratory.models import (
     ContractUse,
     DeviceConnection,
     Equipment,
+    GrowthPromotionCheck,
     PreparationComponent,
     Qualification,
     ReagentCertificate,
@@ -32,9 +33,11 @@ from .helpers import (
     approve_contract_laboratory,
     make_contract_laboratory,
     make_equipment,
+    make_medium,
     make_reagent,
     make_solution,
     qualify_analyst,
+    record_growth_check,
     record_training,
 )
 
@@ -82,6 +85,8 @@ MUTATION_ROUTES = {
     "laboratory:reagent_requalify",
     "laboratory:requalification_approve",
     "laboratory:requalification_withdraw",
+    "laboratory:reagent_growth_check",
+    "laboratory:growth_check_set_aside",
     "laboratory:use_new",
     "laboratory:contract_laboratory_new",
     "laboratory:contract_approval_new",
@@ -98,6 +103,7 @@ TRACKED = [
     PreparationComponent,
     Standardization,
     Requalification,
+    GrowthPromotionCheck,
     ResourceUse,
     TrainingRecord,
     ContractLaboratory,
@@ -167,6 +173,8 @@ def world(people, django_user_model):
         new_last_use_on=released.last_use_on + timedelta(days=30),
         expected_revision=ReagentLot.objects.get(pk=released.pk).revision,
     )
+    medium = make_medium(people, "MED-AWAIT")
+    check = record_growth_check(people, medium)
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
     signed = approve_contract_laboratory(people, outside, "ASSAY-B")
@@ -191,6 +199,8 @@ def world(people, django_user_model):
         "volumetric": volumetric,
         "certificate": certificate,
         "requalification": requalification,
+        "medium": medium,
+        "check": check,
         "outside": outside,
         "waiting": waiting,
         "signed": signed,
@@ -213,6 +223,7 @@ def routes(world):
         ("laboratory:reagent_detail", [world["reagent"].pk], None),
         ("laboratory:reagent_detail", [world["released"].pk], None),
         ("laboratory:reagent_detail", [world["volumetric"].pk], None),
+        ("laboratory:reagent_detail", [world["medium"].pk], None),
         ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
@@ -247,6 +258,9 @@ def routes(world):
         # Recorded by "analyst": a quality person approves it or withdraws it.
         ("laboratory:requalification_approve", [world["requalification"].pk], "quality"),
         ("laboratory:requalification_withdraw", [world["requalification"].pk], "quality"),
+        ("laboratory:reagent_growth_check", [world["medium"].pk], "analyst"),
+        # Recorded by "analyst": a quality person sets it aside.
+        ("laboratory:growth_check_set_aside", [world["check"].pk], "quality"),
         ("laboratory:use_new", [], "analyst"),
         ("laboratory:contract_laboratory_new", [], "quality"),
         ("laboratory:contract_approval_new", [world["outside"].pk], "quality"),

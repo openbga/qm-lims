@@ -14,6 +14,7 @@ from django.utils import timezone
 from .models import (
     Calibration,
     Equipment,
+    GrowthPromotionCheck,
     PreparationComponent,
     Qualification,
     ReagentLot,
@@ -134,6 +135,46 @@ def factor_text(standardization):
     return f"{standardization.factor.normalize():f}"
 
 
+GROWTH_NONE = (
+    "Culture medium with no growth-promotion check: record one, read before the lot is released."
+)
+GROWTH_FAILED = (
+    "A growth-promotion check of this culture medium, read on {day}, failed: reject the lot, or "
+    "a quality person who did not record the check sets it aside when the test itself was not "
+    "valid."
+)
+
+
+def growth_checks_in_force(lot):
+    """The lot's growth-promotion checks not set aside, newest first."""
+    return list(
+        GrowthPromotionCheck.objects.filter(
+            lot_id=lot.pk, state=GrowthPromotionCheck.State.RECORDED
+        ).order_by("-recorded_at", "-pk")
+    )
+
+
+def growth_refusal(lot, checks=None):
+    """Why a culture medium cannot be released for its growth promotion: no check in force,
+    or a check in force that failed. Empty when it can, and for any other lot."""
+    if not lot.culture_medium:
+        return ""
+    checks = growth_checks_in_force(lot) if checks is None else checks
+    failed = [check for check in checks if not check.passed]
+    if failed:
+        return GROWTH_FAILED.format(day=failed[0].read_on.isoformat())
+    if not checks:
+        return GROWTH_NONE
+    return ""
+
+
+def passing_growth_check(lot, at=None):
+    """The check a culture medium was released on: the latest passing check in force recorded
+    by ``at``, or None."""
+    at = at or timezone.now()
+    return next((c for c in growth_checks_in_force(lot) if c.passed and c.recorded_at <= at), None)
+
+
 def awaits_standardization(lot, at=None):
     """A volumetric solution with no standardization recorded: it is not used until one is."""
     return lot.volumetric and standardization_at(lot, at) is None
@@ -235,6 +276,12 @@ def reagent_eligibility(reagent, at=None):
         else:
             evidence["factor"] = factor_text(standardization)
             evidence["standardized_on"] = standardization.standardized_on.isoformat()
+    if reagent.culture_medium:
+        check = passing_growth_check(reagent, at)
+        if check is None:
+            reasons.append("Culture medium with no passing growth-promotion check.")
+        else:
+            evidence["growth_promotion"] = check.pk
     if reagent.opened_on is not None:
         evidence["opened_on"] = reagent.opened_on.isoformat()
     evidence["last_use_on"] = last.day.isoformat()
@@ -511,7 +558,8 @@ def in_use(queryset=None):
 def reagent_filter(queryset, key, today=None):
     """SQL equivalent of ``reagent_status`` labels, for server-side filtering: received,
     released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected;
-    and requalification: a requalification awaits approval."""
+    requalification: a requalification awaits approval; and growth: a culture medium awaiting
+    release that cannot be released for its growth promotion (``growth_refusal``)."""
     from datetime import timedelta
 
     today = today or timezone.localdate()
@@ -528,6 +576,19 @@ def reagent_filter(queryset, key, today=None):
             )
         case "expired":
             return in_use(queryset).filter(last_use_on__lt=today)
+        case "growth":
+            return queryset.filter(culture_medium=True, state=ReagentLot.State.RECEIVED).exclude(
+                Exists(
+                    GrowthPromotionCheck.objects.filter(
+                        lot=OuterRef("pk"), state=GrowthPromotionCheck.State.RECORDED, passed=True
+                    )
+                )
+                & ~Exists(
+                    GrowthPromotionCheck.objects.filter(
+                        lot=OuterRef("pk"), state=GrowthPromotionCheck.State.RECORDED, passed=False
+                    )
+                )
+            )
         case "requalification":
             return queryset.filter(
                 Exists(

@@ -490,7 +490,10 @@ class ReagentLot(models.Model):
     used only once a standardization with its factor is recorded (``standardizations``).
 
     A purchased lot can be requalified (``requalifications``): a quality person signs a new
-    last day of use on evidence another person recorded, and the lot keeps its own dates."""
+    last day of use on evidence another person recorded, and the lot keeps its own dates.
+
+    A culture medium (a reagent bought ready to use, or a solution prepared in the laboratory)
+    is released only once a growth-promotion check of it passed (``growth_checks``)."""
 
     class Kind(models.TextChoices):
         REAGENT = "reagent", "Reagent"
@@ -588,6 +591,12 @@ class ReagentLot(models.Model):
         help_text="A solution of known concentration used for titration: it is used only once "
         "its standardization, with its factor, is recorded.",
     )
+    culture_medium = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="A microbiological culture medium: it is released only once a "
+        "growth-promotion check of it passed.",
+    )
     preparation_note = models.TextField(blank=True, help_text="Diluent, amounts and calculation.")
     certificate_ref = models.CharField(max_length=200, blank=True)
     certificate_url = evidence_url()
@@ -659,6 +668,13 @@ class ReagentLot(models.Model):
                 | Q(requalified_until__isnull=False, requalified_at__isnull=False)
                 & ~Q(kind="prepared_solution"),
                 name="reagent_requalification_complete",
+            ),
+            # A culture medium is a reagent or a prepared solution, never a reference standard
+            # or a volumetric solution.
+            models.CheckConstraint(
+                condition=Q(culture_medium=False)
+                | ~Q(kind="reference_standard") & Q(volumetric=False),
+                name="reagent_culture_medium_kind",
             ),
         ]
 
@@ -884,6 +900,88 @@ class Requalification(models.Model):
     def label(self):
         """How pages name it: "Requalification of RG-1 to 2027-06-30"."""
         return f"of {self.lot.identifier} to {self.new_last_use_on.isoformat()}"
+
+
+class GrowthPromotionCheck(models.Model):
+    """A growth-promotion check of a culture medium lot awaiting release: the procedure, the day
+    the media were read, the approved lot compared with, if any, and one result per test
+    organism and property (``results``, evaluated by ``growth.evaluate``). The check passed when
+    every result did. What it records never changes (trigger of migration 0012); a quality
+    person who did not record it may set it aside, with a signature and the reason, while the
+    lot awaits release, when the test itself was not valid."""
+
+    class State(models.TextChoices):
+        RECORDED = "recorded", "Recorded"
+        SET_ASIDE = "set_aside", "Set aside"
+
+    lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="growth_checks")
+    read_on = models.DateField("read on", help_text="The day the inoculated media were read.")
+    procedure = models.CharField(
+        max_length=200, help_text="The laboratory's procedure for the check, with its version."
+    )
+    compared_with = models.ForeignKey(
+        ReagentLot,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="approved lot compared with",
+    )
+    results = models.JSONField(help_text="One result per organism and property, as evaluated.")
+    passed = models.BooleanField()
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=12, choices=State, default=State.RECORDED)
+    set_aside_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    set_aside_at = models.DateTimeField(null=True, blank=True)
+    set_aside_reason = models.TextField(blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-recorded_at", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(procedure__regex=r"^\s*$"), name="growth_check_procedure_stated"
+            ),
+            models.CheckConstraint(
+                condition=Q(compared_with__isnull=True) | ~Q(compared_with=F("lot")),
+                name="growth_check_compared_with_another_lot",
+            ),
+            # Whoever recorded the check never sets it aside.
+            models.CheckConstraint(
+                condition=Q(set_aside_by__isnull=True) | ~Q(set_aside_by=F("recorded_by")),
+                name="growth_check_independent",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    state="recorded",
+                    set_aside_by__isnull=True,
+                    set_aside_at__isnull=True,
+                    set_aside_reason="",
+                )
+                | Q(state="set_aside", set_aside_by__isnull=False, set_aside_at__isnull=False)
+                & ~Q(set_aside_reason__regex=r"^\s*$"),
+                name="growth_check_state_marks",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Growth-promotion check of {self.lot_id} read {self.read_on}"
+
+    @property
+    def in_force(self):
+        """Not set aside: it counts for the lot's release."""
+        return self.state == self.State.RECORDED
+
+    @property
+    def label(self):
+        """How pages name it: "of MED-1 read 2026-12-02"."""
+        return f"of {self.lot.identifier} read {self.read_on.isoformat()}"
 
 
 class ReagentCertificate(models.Model):

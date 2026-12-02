@@ -20,7 +20,7 @@ from django.views.decorators.debug import sensitive_variables
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
-from . import suitability
+from . import growth, suitability
 from .eligibility import (
     AUTHORITY_MISSING,
     affected_uses,
@@ -31,6 +31,8 @@ from .eligibility import (
     equipment_queryset,
     equipment_status,
     first_use,
+    growth_checks_in_force,
+    growth_refusal,
     last_day_at,
     latest_calibration,
     qualification_valid,
@@ -47,6 +49,7 @@ from .models import (
     Calibration,
     DeviceConnection,
     Equipment,
+    GrowthPromotionCheck,
     PreparationComponent,
     Qualification,
     ReagentCertificate,
@@ -621,6 +624,8 @@ def receive_reagent(*, actor, reason, **values):
         raise ValidationError("Receipt or preparation cannot be dated in the future.")
     if registered is None:
         raise ValidationError("Choose the lot's supplier from the supplier register.")
+    if values.get("culture_medium") and values["kind"] != ReagentLot.Kind.REAGENT:
+        raise ValidationError("A reference standard is not a culture medium.")
     lock_account(actor)
     values["supplier"] = registered.name
     reagent = ReagentLot(recorded_by=actor, **values)
@@ -741,6 +746,8 @@ def prepare_solution(
         raise ValidationError(
             f"Give the solution's period from preparation, from 1 to {IN_USE_DAYS_MAX} days."
         )
+    if values.get("culture_medium") and values.get("volumetric"):
+        raise ValidationError("A volumetric solution is not a culture medium.")
     rows = _components(components)
     lock_account(actor)
     ids = [pk for pk, _, _ in rows]
@@ -1219,10 +1226,164 @@ def close_pending_requalification(lot, actor, reason):
     return pending
 
 
+GROWTH_NOT_MEDIUM = "Only a culture medium has a growth-promotion check."
+GROWTH_NOT_AWAITING = (
+    "Growth-promotion checks are recorded and set aside while the lot awaits release."
+)
+GROWTH_NOT_IN_FORCE = "This check is already set aside."
+SELF_SET_ASIDE = "You recorded this check, so you cannot set it aside. Another quality person does."
+
+
+def same_medium(lot):
+    """Lots of the same medium as ``lot``: culture media of its name, compared without regard to
+    case or surrounding spaces."""
+    return ReagentLot.objects.filter(culture_medium=True, name__iexact=lot.name.strip())
+
+
+def comparison_lots(lot):
+    """The approved lots a check of ``lot`` may compare with: other lots of the same medium,
+    released and not used up. Whether one was within its last day of use on the day read is
+    checked when the check is recorded (``compared_with_refusal``)."""
+    return (
+        same_medium(lot)
+        .filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
+        .exclude(pk=lot.pk)
+        .order_by("-released_at", "-pk")
+    )
+
+
+def compared_with_refusal(lot, compared_with, read_on):
+    """Why ``compared_with`` cannot be the approved lot a check of ``lot`` compares with: it is
+    another lot of the same medium, released, not used up and within its last day of use on the
+    day the check was read. Empty when it can."""
+    if compared_with is None:
+        return ""
+    if compared_with.pk == lot.pk:
+        return "Compare with another lot: an approved lot of the same medium."
+    if not compared_with.culture_medium or compared_with.name.strip().casefold() != (
+        lot.name.strip().casefold()
+    ):
+        return f"The lot compared with is a lot of the same medium, {lot.name}."
+    if compared_with.state != ReagentLot.State.RELEASED or compared_with.used_up_at is not None:
+        return "The lot compared with is an approved lot in use: released and not used up."
+    if compared_with.last_use_on < read_on:
+        return (
+            f"Lot {compared_with.identifier} was last used on "
+            f"{compared_with.last_use_on.isoformat()}: it was not an approved lot in use on the "
+            "day read."
+        )
+    return ""
+
+
+@transaction.atomic
+def record_growth_check(
+    *, actor, reagent, read_on, procedure, results, expected_revision, compared_with=None, note=""
+):
+    """Record a growth-promotion check of a culture medium awaiting release: the day it was
+    read, the procedure, the approved lot compared with, if any, and the results, each
+    evaluated by ``growth.evaluate``. The lot's revision advances, so a release page opened
+    before shows the change. Whoever records a check does not release the lot."""
+    require_role(actor, *RECORDERS)
+    procedure = (procedure or "").strip()
+    note = (note or "").strip()
+    if not procedure:
+        raise ValidationError("Name the procedure the check followed, with its version.")
+    if read_on > timezone.localdate():
+        raise ValidationError("The check cannot be read in the future.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    if not lot.culture_medium:
+        raise ValidationError(GROWTH_NOT_MEDIUM)
+    if lot.state != ReagentLot.State.RECEIVED:
+        raise ValidationError(GROWTH_NOT_AWAITING)
+    if read_on < lot.received_on:
+        raise ValidationError(
+            f"The lot was received or prepared on {lot.received_on.isoformat()}: it was not "
+            "read before."
+        )
+    if refusal := compared_with_refusal(lot, compared_with, read_on):
+        raise ValidationError(refusal)
+    evaluated, passed = growth.evaluate_all(results, compared_with)
+    check = GrowthPromotionCheck(
+        lot=lot,
+        read_on=read_on,
+        procedure=procedure,
+        compared_with=compared_with,
+        results=evaluated,
+        passed=passed,
+        note=note,
+        recorded_by=actor,
+    )
+    check.full_clean()
+    check.save()
+    _bump(lot)
+    record_event(
+        actor=actor,
+        action="reagent.growth_check_recorded",
+        obj=check,
+        after=snapshot(check),
+        reason=note or f"Growth-promotion check read on {read_on.isoformat()}.",
+    )
+    return check
+
+
+@sensitive_variables("pin")
+def set_aside_growth_check(*, actor, pin, check, expected_revision, lot_revision, reason):
+    """Set a growth-promotion check aside with quality's signature (meaning ``set_aside``),
+    when the test itself was not valid: it no longer counts for the lot's release, and stays in
+    its record. The signer did not record it, whatever roles they hold; the lot awaits release
+    and is at the revision the signer reviewed. The lot is locked before the check, and its
+    revision advances."""
+    locked_lot = {}
+
+    def prepare():
+        locked_lot["lot"] = _lock(ReagentLot, check.lot)
+
+    def apply(locked):
+        lot = locked_lot["lot"]
+        if locked.state != GrowthPromotionCheck.State.RECORDED:
+            raise ValidationError(GROWTH_NOT_IN_FORCE)
+        if locked.recorded_by_id == actor.pk:
+            raise PermissionDenied(SELF_SET_ASIDE)
+        if lot.state != ReagentLot.State.RECEIVED:
+            raise ValidationError(GROWTH_NOT_AWAITING)
+        if lot.revision != lot_revision:
+            raise ValidationError(
+                "The lot changed since you opened this page. Review it and sign again."
+            )
+        locked.state = GrowthPromotionCheck.State.SET_ASIDE
+        locked.set_aside_by = actor
+        locked.set_aside_at = locked._signing_timestamp
+        locked.set_aside_reason = reason.strip()
+        _bump(lot)
+        record_event(
+            actor=actor,
+            action="reagent.growth_check_set_aside",
+            obj=lot,
+            after={"check": locked.pk, "passed": locked.passed, "read_on": str(locked.read_on)},
+            reason=reason,
+        )
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=check,
+        expected_revision=expected_revision,
+        meaning="set_aside",
+        reason=reason,
+        permission="quality",
+        apply=apply,
+        prepare=prepare,
+    )
+
+
 def release_refusal(lot, actor):
     """Why ``actor`` may not release the lot: they recorded it, recorded its opening, attached
-    one of its certificate files or recorded one of its standardizations, whatever roles they
-    hold. Empty when they may."""
+    one of its certificate files, recorded one of its standardizations or one of its
+    growth-promotion checks, or set one of those checks aside, whatever roles they hold. Empty
+    when they may."""
     if lot.recorded_by_id == actor.pk:
         return "You cannot release a lot you recorded."
     if lot.opened_by_id == actor.pk:
@@ -1231,6 +1392,10 @@ def release_refusal(lot, actor):
         return "You attached a certificate file of this lot, so you cannot release it."
     if Standardization.objects.filter(lot_id=lot.pk, recorded_by=actor).exists():
         return "You recorded a standardization of this solution, so you cannot release it."
+    if GrowthPromotionCheck.objects.filter(lot_id=lot.pk, recorded_by=actor).exists():
+        return "You recorded a growth-promotion check of this lot, so you cannot release it."
+    if GrowthPromotionCheck.objects.filter(lot_id=lot.pk, set_aside_by=actor).exists():
+        return "You set aside a growth-promotion check of this lot, so you cannot release it."
     return ""
 
 
@@ -1244,6 +1409,10 @@ def release_reagent(*, actor, pin, reagent, expected_revision, reason):
             raise ValidationError("The lot has already expired.")
         if locked.received_on > timezone.localdate():
             raise ValidationError("Receipt or preparation cannot be dated in the future.")
+        # Checks are recorded and set aside under the lot's lock, so these hold until the
+        # release commits.
+        if refusal := growth_refusal(locked, growth_checks_in_force(locked)):
+            raise ValidationError(refusal)
         if locked.kind == ReagentLot.Kind.PREPARED:
             _lock_lineage([locked])
             if any(source.state != ReagentLot.State.RELEASED for source in reagent_lineage(locked)):
