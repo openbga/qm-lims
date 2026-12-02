@@ -14,11 +14,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from analytical import rawdata, services, urls
+from analytical import isolates, rawdata, services, urls
 from analytical.models import (
     AnalyticalTest,
     Investigation,
     InvestigationEntry,
+    Isolate,
+    IsolateIdentification,
     Observation,
     QCBatch,
     QCResult,
@@ -37,6 +39,8 @@ READ = {
     "test_list",
     "batch_list",
     "investigation_list",
+    "isolate_list",
+    "isolate_detail",
     "lot_testing",
     "test_detail",
     "batch_detail",
@@ -67,6 +71,9 @@ MUTATION_PAGES = {
     "plates_read",
     "plates_set_aside",
     "plates_correct",
+    "isolate_new",
+    "identification_record",
+    "identification_review",
 }
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
@@ -132,6 +139,29 @@ def world(people, assigned, batch, make_lot, django_user_model):
     (plated,), _ = services.assign_tests(actor=people["analyst"], sample=sample3, reason="Assign")
     plate_set = start(people, plated)
     blank = QCResult.objects.get(batch=batch, check_code="blank")
+    # An isolate of a presence or absence test, its identification awaiting review.
+    _, sample4 = make_lot("SYN-LOT-4", tests=("pathogen",))
+    (screened,), _ = services.assign_tests(actor=people["analyst"], sample=sample4, reason="Assign")
+    isolate = isolates.record_isolate(
+        actor=people["analyst"], test=screened, colony="Synthetic: suspect colony"
+    )
+    identification = isolates.record_identification(
+        actor=people["analyst2"],
+        isolate=isolate,
+        expected_revision=1,
+        level="genus",
+        genus="Salmonella",
+        species="",
+        gram="negative",
+        form="rods",
+        method="biochemical",
+        system="",
+        confidence="",
+        identified_on=timezone.localdate(),
+        contract_laboratory=None,
+        report_reference="",
+        note="",
+    )
     inv = investigation.pk
     w = {
         "lot": lot,
@@ -143,6 +173,8 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "batch": batch,
         "failed": failed,
         "investigation": fresh(investigation),
+        "isolate": fresh(isolate),
+        "screened": screened,
         "admin": _user(django_user_model, "admin.only", "admin"),
         "lab": _user(django_user_model, "admin.lab", "admin", "analyst", "reviewer", "quality"),
     }
@@ -155,6 +187,8 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "batch_detail": reverse("analytical:batch_detail", args=[batch.pk]),
         "investigation_detail": reverse("analytical:investigation_detail", args=[inv]),
         "raw_file_download": reverse("analytical:raw_file_download", args=[raw.pk]),
+        "isolate_list": reverse("analytical:isolate_list") + "?status=awaiting_review",
+        "isolate_detail": reverse("analytical:isolate_detail", args=[isolate.pk]),
     }
     review_post = {"signature_username": "admin.only", "pin": PIN, "reason": "Checked"}
     w["mutations"] = {
@@ -289,6 +323,29 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "expected_revision": fresh(investigation).revision,
             },
         ),
+        "isolate_new": (
+            reverse("analytical:isolate_new", args=[screened.pk]),
+            {"colony": "Admin colony"},
+        ),
+        "identification_record": (
+            reverse("analytical:identification_record", args=[isolate.pk]),
+            {
+                "level": "genus",
+                "genus": "Bacillus",
+                "method": "maldi",
+                "identified_on": timezone.localdate().isoformat(),
+                "reason": "Admin",
+                "expected_revision": fresh(isolate).revision,
+            },
+        ),
+        "identification_review": (
+            reverse("analytical:identification_review", args=[isolate.pk]),
+            {
+                **review_post,
+                "identification": identification.pk,
+                "expected_revision": identification.revision,
+            },
+        ),
     }
     w["read_posts"] = {
         "lot_testing": (w["read"]["lot_testing"], {"sample": spare.pk, "reason": "Assign"}),
@@ -309,6 +366,8 @@ def _state():
         "qc": QCResult.objects.count(),
         "entries": InvestigationEntry.objects.count(),
         "nonconformances": Nonconformance.objects.count(),
+        "isolates": sorted(Isolate.objects.values_list("pk", "revision")),
+        "identifications": sorted(IsolateIdentification.objects.values_list("pk", "state")),
         "tests": sorted(AnalyticalTest.objects.values_list("pk", "state", "revision", "batch_id")),
         "batches": sorted(QCBatch.objects.values_list("pk", "state", "revision")),
         "investigations": sorted(Investigation.objects.values_list("pk", "phase", "revision")),
@@ -337,6 +396,7 @@ def test_admin_reads_every_page_and_sees_no_scientific_actions(client, world):
         "unbatched": reverse("analytical:test_detail", args=[world["unbatched"].pk]),
         "unrecorded": reverse("analytical:test_detail", args=[world["unrecorded"].pk]),
         "failed": reverse("analytical:batch_detail", args=[world["failed"].pk]),
+        "screened": reverse("analytical:test_detail", args=[world["screened"].pk]),
     }
     for name, url in extra.items():
         response = client.get(url)
@@ -388,6 +448,11 @@ def _action_markers(w):
             reverse("analytical:batch_reject", args=[w["failed"].pk]),
             reverse("analytical:qc_record", args=[w["failed"].pk, "control"]),
         ],
+        "isolate_detail": [
+            reverse("analytical:identification_record", args=[w["isolate"].pk]),
+            reverse("analytical:identification_review", args=[w["isolate"].pk]),
+        ],
+        "screened": [reverse("analytical:isolate_new", args=[w["screened"].pk])],
         "investigation_detail": [
             reverse("analytical:entry_new", args=[inv]),
             reverse("analytical:escalate", args=[inv]),
