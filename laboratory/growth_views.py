@@ -27,16 +27,30 @@ def _lot_crumbs(lot, page):
 
 
 def latest_check_of_medium(lot):
-    """The latest check in force of another lot of the same medium (its name, compared without
-    regard to case), whose organisms, strains and incubation a new check starts from."""
+    """The latest check in force of another lot of the same medium (``services.same_medium``),
+    whose organisms, strains and incubation a new check starts from."""
     return (
         GrowthPromotionCheck.objects.filter(
-            lot__culture_medium=True,
-            lot__name__iexact=lot.name.strip(),
-            state=GrowthPromotionCheck.State.RECORDED,
+            lot__in=services.same_medium(lot), state=GrowthPromotionCheck.State.RECORDED
         )
         .exclude(lot_id=lot.pk)
         .order_by("-recorded_at", "-pk")
+        .first()
+    )
+
+
+def _prefill_source(request, lot):
+    """The check the rows were filled from: on a submitted form, the one the page named (so
+    rows left as they came still match it), otherwise the medium's latest check."""
+    if request.method != "POST":
+        return latest_check_of_medium(lot)
+    try:
+        named = int(request.POST.get("prefilled_from") or 0)
+    except ValueError:
+        return None
+    return (
+        GrowthPromotionCheck.objects.filter(pk=named, lot__in=services.same_medium(lot))
+        .exclude(lot_id=lot.pk)
         .first()
     )
 
@@ -61,14 +75,16 @@ def reagent_growth_check(request, pk):
     require_role(request.user, *services.RECORDERS)
     lot = get_object_or_404(ReagentLot, pk=pk)
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
-    previous = latest_check_of_medium(lot)
+    previous = _prefill_source(request, lot)
     data = request.POST or None
     form = GrowthCheckForm(
         data,
+        lot=lot,
         initial={
             "read_on": timezone.localdate(),
             "expected_revision": lot.revision,
             "procedure": previous.procedure if previous else "",
+            "prefilled_from": previous.pk if previous else None,
         },
     )
     formset = growth_result_formset(data, _rows_from(previous))

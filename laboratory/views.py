@@ -27,7 +27,6 @@ from .eligibility import (
     equipment_status,
     factor_text,
     first_use,
-    growth_checks_in_force,
     growth_refusal,
     preparations,
     reagent_eligibility,
@@ -2288,12 +2287,20 @@ def _reagent_notice(lot, label, today, first_used=None, assessed=False, growth_c
         }
     if label == "Awaiting release" and lot.culture_medium:
         refusal = growth_refusal(lot, growth_checks)
+        # The other reasons the lot waits (an opening to record, say) follow the check's.
+        others = [
+            reason
+            for reason in reagent_eligibility(lot).reasons
+            if not reason.startswith(("Culture medium", "Lot has not been independently"))
+        ]
+        lead = refusal or (
+            "A growth-promotion check of this culture medium passed: a reviewer who recorded "
+            "neither the lot nor its checks, and set none aside, releases it."
+        )
         return {
             "tone": "warning" if refusal.startswith("A growth") else "info",
             "label": "Growth promotion" if refusal else "Awaiting release",
-            "text": refusal
-            or "A growth-promotion check of this culture medium passed: a reviewer who "
-            "recorded neither the lot nor its checks releases it.",
+            "text": " ".join([lead, *others]),
         }
     waiting = awaits_opening(lot, today) or awaits_standardization(lot)
     if label not in ("Expired", "Awaiting release") and not waiting:
@@ -2459,7 +2466,13 @@ def reagent_release(request, pk):
     elif refusal := growth_refusal(lot):
         denial = refusal
     form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
-    passing = [c for c in growth_checks_in_force(lot) if c.passed] if lot.culture_medium else []
+    checks = (
+        list(lot.growth_checks.select_related("recorded_by", "set_aside_by"))
+        if lot.culture_medium
+        else []
+    )
+    passing = [c for c in checks if c.in_force and c.passed]
+    set_aside = [c for c in checks if not c.in_force]
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
     return sign_page(
         request,
@@ -2492,6 +2505,20 @@ def reagent_release(request, pk):
                     )
                 ]
                 if lot.culture_medium
+                else []
+            ),
+            *(
+                [
+                    (
+                        "Checks set aside",
+                        "; ".join(
+                            f"{'Passed' if c.passed else 'Failed'}, read on {day(c.read_on)}, "
+                            f"set aside by {person(c.set_aside_by)}: {c.set_aside_reason}"
+                            for c in set_aside
+                        ),
+                    )
+                ]
+                if set_aside
                 else []
             ),
             ("Recorded by", person(lot.recorded_by)),

@@ -2,15 +2,18 @@
 page's sections, notice and actions, recording a check with its results, the signed set-aside,
 the release page and the list filter (synthetic data only)."""
 
+import re
 from datetime import timedelta
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from laboratory import services
 from laboratory.models import GrowthPromotionCheck, ReagentLot
 
 from .helpers import (
+    PASSING_RESULTS,
     PIN,
     make_medium,
     make_reagent,
@@ -167,10 +170,61 @@ def test_a_new_check_starts_from_the_latest_check_of_the_same_medium(client, peo
             for r in GrowthPromotionCheck.objects.get(lot=earlier).results
         )
     ]
-    response = client.post(record, check_values(lot, rows, procedure="SOP-SYN-GP v2"))
+    source = GrowthPromotionCheck.objects.get(lot=earlier).pk
+    response = client.post(
+        record, check_values(lot, rows, procedure="SOP-SYN-GP v2", prefilled_from=source)
+    )
     assert response.status_code == 302
     check = GrowthPromotionCheck.objects.get(lot=lot)
     assert [r["strain"] for r in check.results] == ["ATCC 6538"]
+
+
+def test_the_rows_match_the_check_they_came_from_when_a_newer_one_is_recorded(client, people):
+    earlier = make_medium(people, "MED-OLD")
+    source = record_growth_check(people, earlier)
+    lot = make_medium(people, "MED-NEW")
+    record = reverse("laboratory:reagent_growth_check", args=[lot.pk])
+    client.force_login(people["analyst2"])
+    form = client.get(record).content.decode()
+    assert f'name="prefilled_from" value="{source.pk}"' in form
+    # Meanwhile another lot of the medium is checked with other organisms.
+    later = make_medium(people, "MED-MID")
+    record_growth_check(people, later, [{**PASSING_RESULTS[0], "strain": "NCTC 10788"}])
+    rows = [
+        {**prefilled, "inoculum": "50", "colonies": "48"} if n == 0 else prefilled
+        for n, prefilled in enumerate(
+            {k: r[k] for k in ("property", "organism", "strain", "incubation")}
+            for r in source.results
+        )
+    ]
+    response = client.post(
+        record, check_values(lot, rows, procedure="SOP-SYN-GP v2", prefilled_from=source.pk)
+    )
+    assert response.status_code == 302, response.content.decode()[:2000]
+    assert [r["strain"] for r in GrowthPromotionCheck.objects.get(lot=lot).results] == ["ATCC 6538"]
+
+
+def test_the_approved_lot_is_chosen_among_lots_of_the_same_medium_in_use(client, people):
+    lot = make_medium(people)
+    same = make_medium(people, "MED-SAME", release=True)
+    other = make_medium(people, "MED-OTHER", release=True, name="Synthetic MacConkey agar")
+    client.force_login(people["analyst2"])
+    record = reverse("laboratory:reagent_growth_check", args=[lot.pk])
+    form = client.get(record).content.decode()
+    assert re.search(rf'<option value="{same.pk}"\s*>MED-SAME', form)
+    assert "MED-OTHER" not in form
+    refused = client.post(record, check_values(lot, [AGAR], compared_with=str(other.pk)))
+    assert refused.status_code == 422
+    assert not GrowthPromotionCheck.objects.filter(lot=lot).exists()
+    response = client.post(
+        record,
+        check_values(
+            lot, [{**AGAR, "inoculum": "80", "reference": "60"}], compared_with=str(same.pk)
+        ),
+    )
+    assert response.status_code == 302
+    page = client.get(reverse("laboratory:reagent_detail", args=[lot.pk])).content.decode()
+    assert "MED-SAME" in page and "of the approved lot&#x27;s count (60 CFU)" in page
 
 
 def test_only_analysts_and_quality_record_a_check_of_a_medium_awaiting_release(client, people):
@@ -236,8 +290,17 @@ def test_the_recorder_and_other_roles_never_set_a_check_aside(client, people):
         assert client.get(set_aside).status_code == 403
 
 
-def test_the_release_page_shows_the_passing_check(client, people):
+def test_the_release_page_shows_the_passing_check_and_those_set_aside(client, people):
     lot = make_medium(people)
+    failed = record_growth_check(people, lot, FAILING)
+    services.set_aside_growth_check(
+        actor=people["quality"],
+        pin=PIN,
+        check=failed,
+        expected_revision=failed.revision,
+        lot_revision=fresh(lot).revision,
+        reason="Inoculum counted at 260 CFU",
+    )
     record_growth_check(people, lot)
     client.force_login(people["reviewer"])
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
@@ -246,6 +309,7 @@ def test_the_release_page_shows_the_passing_check(client, people):
     page = client.get(release).content.decode()
     assert "Growth promotion" in page and "SOP-SYN-GP v2" in page
     assert "and the growth-promotion check" in page
+    assert "Checks set aside" in page and "Inoculum counted at 260 CFU" in page
     response = client.post(
         release,
         {

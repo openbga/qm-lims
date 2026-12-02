@@ -15,6 +15,11 @@ A result is one test organism on the medium for one property:
 - ``indication``: inoculated with not more than 100 CFU: colonies comparable in appearance and
   indication reactions to those on an approved lot.
 
+The texts also ask that the growth in a liquid medium and the reactions be comparable to those
+on a previously approved batch: that comparison is the analyst's observation, and naming the
+approved lot in the system is optional (the first lots of a medium have none). An inoculum of
+less than 1 CFU is refused as a typing guard; the texts set no lower bound.
+
 The check passes when every result does. Which organisms a medium is checked with, the
 incubation and whether a lot may be released are the laboratory's procedure; nothing here
 chooses them. Other conventions (productivity ratios against a reference medium, selectivity
@@ -33,6 +38,7 @@ RESULTS_MAX = 8
 PLATES_MAX = 4
 COLONIES_MAX = 100_000
 INOCULUM_SMALL = Decimal(100)
+INOCULUM_MIN = Decimal(1)
 INOCULUM_MAX_DIGITS = 12
 FACTOR = 2
 
@@ -49,8 +55,8 @@ SEEN_GROWTH, NO_GROWTH, AS_APPROVED, DIFFERENT = "growth", "no_growth", "as_appr
 OBSERVATIONS = [
     (SEEN_GROWTH, "Clearly visible growth"),
     (NO_GROWTH, "No growth"),
-    (AS_APPROVED, "Comparable to the approved lot"),
-    (DIFFERENT, "Not comparable to the approved lot"),
+    (AS_APPROVED, "Comparable to an approved lot"),
+    (DIFFERENT, "Not comparable to an approved lot"),
 ]
 OBSERVATION_LABELS = dict(OBSERVATIONS)
 # The observations each qualitative property takes, and the one that passes.
@@ -58,13 +64,6 @@ OBSERVED = {
     GROWTH: ((SEEN_GROWTH, NO_GROWTH), SEEN_GROWTH),
     INHIBITION: ((SEEN_GROWTH, NO_GROWTH), NO_GROWTH),
     INDICATION: ((AS_APPROVED, DIFFERENT), AS_APPROVED),
-}
-
-CRITERIA = {
-    COUNTED: "Mean colonies within a factor of 2 of the expected count",
-    GROWTH: "Clearly visible growth",
-    INHIBITION: "No growth",
-    INDICATION: "Colonies and reactions comparable to the approved lot",
 }
 
 
@@ -142,6 +141,8 @@ def evaluate(row, position, compared_with=None):
     inoculum = _decimal(row.get("inoculum"), "The inoculum", prefix)
     if inoculum is None or inoculum <= 0:
         raise ValidationError(f"{prefix}give the inoculum in CFU, above zero.")
+    if inoculum < INOCULUM_MIN:
+        raise ValidationError(f"{prefix}the inoculum is at least 1 CFU.")
     if kind == INHIBITION and inoculum < INOCULUM_SMALL:
         raise ValidationError(f"{prefix}a check of inhibition is inoculated with at least 100 CFU.")
     if kind != INHIBITION and inoculum > INOCULUM_SMALL:

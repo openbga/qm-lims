@@ -205,15 +205,6 @@ register(
 )
 register(
     Lookup(
-        "culture-media",
-        lambda: _training().compared_with_choices(),  # laboratory.forms
-        ("identifier", "name", "lot_number"),
-        ("identifier", "pk"),
-        label=lambda item: f"{item.identifier} · {item.name}",
-    )
-)
-register(
-    Lookup(
         "training-records",
         lambda: _training().supporting_training(),
         (

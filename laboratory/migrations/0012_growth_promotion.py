@@ -10,7 +10,7 @@
 
 Guards:
 
-- a check is inserted in force at its first revision, for a culture medium awaiting release,
+- a check is inserted in force at its first revision (its lot read under a share lock), for a culture medium awaiting release,
   with at least one result, and passed exactly when every result passed; what it records never
   changes; it is set aside once, while its lot awaits release, advancing its revision; it is
   never deleted;
@@ -28,6 +28,9 @@ BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'Growth-promotion checks cannot be deleted';
   END IF;
+  -- The lot's state is read under a share lock, so a release (which locks the lot to update
+  -- it) waits for this check, and this check for a release under way.
+  PERFORM 1 FROM laboratory_reagentlot WHERE id = NEW.lot_id FOR SHARE;
   IF TG_OP = 'INSERT' THEN
     IF NEW.state <> 'recorded' OR NEW.revision <> 1 THEN
       RAISE EXCEPTION 'A growth-promotion check is recorded in force';

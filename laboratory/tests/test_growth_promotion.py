@@ -70,7 +70,7 @@ FAILING = [counted("50", [20])]
         ("50", [100, 101], False),  # mean 100.5: just more than a factor of 2 above
         ("30", [15, 15, 14], False),  # mean 44/3, exactly: below 15
         ("30", [15, 15, 15], True),
-        ("0.5", [1], True),
+        ("1", [2], True),
         ("100", [0, 0], False),
     ],
 )
@@ -130,6 +130,8 @@ def test_the_inoculum_is_small_for_growth_and_large_for_inhibition():
         growth.evaluate(observed("inhibition", "no_growth", "99.9"), 1)
     with pytest.raises(ValidationError, match="above zero"):
         growth.evaluate(counted("0", [1]), 1)
+    with pytest.raises(ValidationError, match="at least 1 CFU"):
+        growth.evaluate(observed("growth", "growth", "0.5"), 1)
     with pytest.raises(ValidationError, match="one decimal place"):
         growth.evaluate(counted("52.25", [50]), 1)
     assert growth.evaluate(counted("52.10", [50]), 1)["inoculum"] == "52.1"
@@ -270,14 +272,36 @@ def test_what_a_check_states_is_checked_when_it_is_recorded(people):
         record_growth_check(people, lot, expected_revision=lot.revision - 1)
     with pytest.raises(ValidationError, match="Result 1: give the inoculum"):
         record_growth_check(people, lot, [counted("", [10])])
-    # The approved lot compared with is another culture medium, released.
+    # The approved lot compared with is another lot of the same medium, released and in use on
+    # the day read.
     with pytest.raises(ValidationError, match="another lot"):
         record_growth_check(people, lot, compared_with=lot)
-    with pytest.raises(ValidationError, match="released culture medium"):
+    with pytest.raises(ValidationError, match="approved lot in use"):
         record_growth_check(people, lot, compared_with=make_medium(people, "MED-WAIT"))
-    with pytest.raises(ValidationError, match="released culture medium"):
+    with pytest.raises(ValidationError, match="same medium"):
         record_growth_check(people, lot, compared_with=make_reagent(people, "RG-REL"))
-    approved = make_medium(people, "MED-APPROVED", release=True)
+    other = make_medium(people, "MED-OTHER", release=True, name="Synthetic MacConkey agar")
+    with pytest.raises(ValidationError, match="same medium"):
+        record_growth_check(people, lot, compared_with=other)
+    used_up = make_medium(people, "MED-USED", release=True)
+    services.use_up_reagent(
+        actor=people["analyst"],
+        reagent=fresh(used_up),
+        expected_revision=fresh(used_up).revision,
+        reason="Finished",
+    )
+    with pytest.raises(ValidationError, match="approved lot in use"):
+        record_growth_check(people, lot, compared_with=fresh(used_up))
+    short = make_medium(people, "MED-SHORT", release=True, expiry_days=0)
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    assert "not an approved lot in use on the day read" in services.compared_with_refusal(
+        lot, short, tomorrow
+    )
+    assert services.compared_with_refusal(lot, short, timezone.localdate()) == ""
+    # The same medium is named without regard to case.
+    approved = make_medium(
+        people, "MED-APPROVED", release=True, name="SYNTHETIC casein soya bean digest agar"
+    )
     check = record_growth_check(
         people, lot, [counted("80", [55], reference="60")], compared_with=approved
     )
@@ -328,6 +352,33 @@ def test_whoever_recorded_a_check_does_not_release_the_lot(people):
             reason="Release",
         )
     assert services.release_refusal(fresh(lot), both)
+    assert release_lot(people, fresh(lot)).state == ReagentLot.State.RELEASED
+
+
+@on_db
+def test_whoever_set_a_check_aside_does_not_release_the_lot(people):
+    both = people["quality2"]
+    both.groups.add(Group.objects.get_or_create(name="reviewer")[0])
+    lot = make_medium(people)
+    failed = record_growth_check(people, lot, FAILING)
+    record_growth_check(people, lot, who="analyst2")
+    services.set_aside_growth_check(
+        actor=both,
+        pin=PIN,
+        check=failed,
+        expected_revision=failed.revision,
+        lot_revision=fresh(lot).revision,
+        reason="Inoculum out of range",
+    )
+    assert "set aside a growth-promotion check" in services.release_refusal(fresh(lot), both)
+    with pytest.raises(PermissionDenied, match="set aside a growth-promotion check"):
+        services.release_reagent(
+            actor=both,
+            pin=PIN,
+            reagent=fresh(lot),
+            expected_revision=fresh(lot).revision,
+            reason="Release",
+        )
     assert release_lot(people, fresh(lot)).state == ReagentLot.State.RELEASED
 
 
@@ -475,6 +526,31 @@ def test_a_check_recorded_while_the_lot_is_being_released_stops_the_release(peop
 
 
 @on_db
+def test_a_check_set_aside_while_the_lot_is_being_released_stops_the_release(people, monkeypatch):
+    lot = make_medium(people)
+    passed = record_growth_check(people, lot)
+    reviewed = fresh(lot)
+
+    def set_aside():
+        return services.set_aside_growth_check(
+            actor=people["quality"],
+            pin=PIN,
+            check=passed,
+            expected_revision=passed.revision,
+            lot_revision=reviewed.revision,
+            reason="Wrong organism plated",
+        )
+
+    def release():
+        return release_lot(people, reviewed)
+
+    outcome = run_interleaved(monkeypatch, services, "_bump", set_aside, release)
+    assert isinstance(outcome["first"], GrowthPromotionCheck)
+    assert isinstance(outcome["second"], ValidationError)
+    assert fresh(lot).state == ReagentLot.State.RECEIVED
+
+
+@on_db
 def test_the_bench_names_the_check_a_medium_was_released_on(people):
     lot = make_medium(people, release=True)
     check = GrowthPromotionCheck.objects.get(lot=lot)
@@ -545,6 +621,10 @@ def test_the_database_keeps_checks_as_recorded(people):
             lot=lot, **{**base, "results": [{"passed": False}]}
         ),
         lambda: GrowthPromotionCheck.objects.create(lot=lot, **{**base, "results": []}),
+        lambda: GrowthPromotionCheck.objects.create(lot=lot, **{**base, "passed": False}),
+        lambda: GrowthPromotionCheck.objects.create(
+            lot=lot, **{**base, "results": [{"passed": "true"}]}
+        ),
         lambda: GrowthPromotionCheck.objects.create(lot=lot, state="set_aside", **base),
     ]
     for change in changes:

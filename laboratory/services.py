@@ -1234,15 +1234,44 @@ GROWTH_NOT_IN_FORCE = "This check is already set aside."
 SELF_SET_ASIDE = "You recorded this check, so you cannot set it aside. Another quality person does."
 
 
-def compared_with_refusal(lot, compared_with):
+def same_medium(lot):
+    """Lots of the same medium as ``lot``: culture media of its name, compared without regard to
+    case or surrounding spaces."""
+    return ReagentLot.objects.filter(culture_medium=True, name__iexact=lot.name.strip())
+
+
+def comparison_lots(lot):
+    """The approved lots a check of ``lot`` may compare with: other lots of the same medium,
+    released and not used up. Whether one was within its last day of use on the day read is
+    checked when the check is recorded (``compared_with_refusal``)."""
+    return (
+        same_medium(lot)
+        .filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
+        .exclude(pk=lot.pk)
+        .order_by("-released_at", "-pk")
+    )
+
+
+def compared_with_refusal(lot, compared_with, read_on):
     """Why ``compared_with`` cannot be the approved lot a check of ``lot`` compares with: it is
-    another culture medium, released. Empty when it can."""
+    another lot of the same medium, released, not used up and within its last day of use on the
+    day the check was read. Empty when it can."""
     if compared_with is None:
         return ""
     if compared_with.pk == lot.pk:
-        return "Compare with another lot: an approved lot of the medium."
-    if not compared_with.culture_medium or compared_with.state != ReagentLot.State.RELEASED:
-        return "The lot compared with is a released culture medium: an approved lot."
+        return "Compare with another lot: an approved lot of the same medium."
+    if not compared_with.culture_medium or compared_with.name.strip().casefold() != (
+        lot.name.strip().casefold()
+    ):
+        return f"The lot compared with is a lot of the same medium, {lot.name}."
+    if compared_with.state != ReagentLot.State.RELEASED or compared_with.used_up_at is not None:
+        return "The lot compared with is an approved lot in use: released and not used up."
+    if compared_with.last_use_on < read_on:
+        return (
+            f"Lot {compared_with.identifier} was last used on "
+            f"{compared_with.last_use_on.isoformat()}: it was not an approved lot in use on the "
+            "day read."
+        )
     return ""
 
 
@@ -1274,7 +1303,7 @@ def record_growth_check(
             f"The lot was received or prepared on {lot.received_on.isoformat()}: it was not "
             "read before."
         )
-    if refusal := compared_with_refusal(lot, compared_with):
+    if refusal := compared_with_refusal(lot, compared_with, read_on):
         raise ValidationError(refusal)
     evaluated, passed = growth.evaluate_all(results, compared_with)
     check = GrowthPromotionCheck(
@@ -1353,7 +1382,8 @@ def set_aside_growth_check(*, actor, pin, check, expected_revision, lot_revision
 def release_refusal(lot, actor):
     """Why ``actor`` may not release the lot: they recorded it, recorded its opening, attached
     one of its certificate files, recorded one of its standardizations or one of its
-    growth-promotion checks, whatever roles they hold. Empty when they may."""
+    growth-promotion checks, or set one of those checks aside, whatever roles they hold. Empty
+    when they may."""
     if lot.recorded_by_id == actor.pk:
         return "You cannot release a lot you recorded."
     if lot.opened_by_id == actor.pk:
@@ -1364,6 +1394,8 @@ def release_refusal(lot, actor):
         return "You recorded a standardization of this solution, so you cannot release it."
     if GrowthPromotionCheck.objects.filter(lot_id=lot.pk, recorded_by=actor).exists():
         return "You recorded a growth-promotion check of this lot, so you cannot release it."
+    if GrowthPromotionCheck.objects.filter(lot_id=lot.pk, set_aside_by=actor).exists():
+        return "You set aside a growth-promotion check of this lot, so you cannot release it."
     return ""
 
 

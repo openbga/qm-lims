@@ -610,13 +610,6 @@ class WithdrawalForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
-def compared_with_choices():
-    """The lots a growth-promotion check may compare with: released culture media."""
-    return ReagentLot.objects.filter(culture_medium=True, state=ReagentLot.State.RELEASED).order_by(
-        "identifier", "pk"
-    )
-
-
 class GrowthCheckForm(forms.Form):
     """A growth-promotion check of a culture medium; its results are the rows of
     ``GrowthResultFormSet``."""
@@ -632,9 +625,9 @@ class GrowthCheckForm(forms.Form):
         label="Approved lot compared with",
         required=False,
         queryset=ReagentLot.objects.none(),
-        widget=RemoteSelect("culture-media"),
-        help_text="A released lot of the medium inoculated alongside, when the results are "
-        "compared with it. Required for a count on the approved lot.",
+        empty_label="None",
+        help_text="A released lot of the same medium, in use, inoculated alongside when the "
+        "results are compared with it. Required for a count on the approved lot.",
     )
     note = forms.CharField(
         required=False,
@@ -645,10 +638,18 @@ class GrowthCheckForm(forms.Form):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
-    def __init__(self, *args, **kwargs):
+    # The check whose organisms, strains and incubation filled the rows in advance, so the
+    # rows are compared with the same ones when the form comes back.
+    prefilled_from = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, lot, **kwargs):
+        from .services import comparison_lots
+
         super().__init__(*args, **kwargs)
-        self.fields["compared_with"].queryset = compared_with_choices()
-        self.fields["compared_with"].label_from_instance = LOOKUPS["culture-media"].label
+        self.fields["compared_with"].queryset = comparison_lots(lot)
+        self.fields["compared_with"].label_from_instance = lambda item: (
+            f"{item.identifier} · {item.name}, lot {item.lot_number}"
+        )
 
 
 class GrowthResultForm(forms.Form):
@@ -667,9 +668,8 @@ class GrowthResultForm(forms.Form):
     incubation = forms.CharField(
         max_length=120, help_text="Temperature and time, for example 30–35 °C for 3 days."
     )
+    # Digits and decimal places are checked by ``growth.evaluate``, with the result's number.
     inoculum = forms.DecimalField(
-        max_digits=growth.INOCULUM_MAX_DIGITS,
-        decimal_places=1,
         widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
         help_text="The calculated value of the inoculum: not more than 100 CFU to check growth "
         "or reactions, at least 100 CFU to check inhibition.",
@@ -684,8 +684,6 @@ class GrowthResultForm(forms.Form):
     reference = forms.DecimalField(
         label="Count on the approved lot",
         required=False,
-        max_digits=growth.INOCULUM_MAX_DIGITS,
-        decimal_places=1,
         widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
         help_text="Counted growth with a freshly prepared inoculum: the mean count on the "
         "approved lot inoculated alongside. Leave empty to compare with the inoculum.",
