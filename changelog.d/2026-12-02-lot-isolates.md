@@ -5,6 +5,7 @@ impact: high
 title: Identify the isolates picked from a lot's microbiological tests before its release
 area: Testing
 link: analytical:isolate_list
+pr: 100
 ---
 On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.
 

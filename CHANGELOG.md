@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02
+- **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 
   On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.
 
@@ -195,7 +195,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
-- **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02
+- **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 
   The package from **Export record** on the lot page now includes the plates of every count read on plates (incubator, temperatures, dilutions and each plate's colonies as first read, or why they gave no count), in a section **Plates**. Earlier packages held the counts calculated from them but not the plates.
 
