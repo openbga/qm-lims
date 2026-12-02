@@ -96,12 +96,15 @@ def test_a_used_lot_is_rejected_with_a_signature_and_its_result_waits(
             # The analyst who used the lot is no longer offered its rejection.
             login(people["analyst"])
             goto("laboratory:reagent_detail", standard.pk)
+            expect(page.get_by_role("link", name="Record used up")).to_be_visible()
             expect(page.get_by_role("link", name="Reject lot")).to_have_count(0)
             sign_out()
 
             # A quality person signs the rejection and is offered the assessment.
             login(people["author"])
             goto("laboratory:reagent_detail", standard.pk)
+            # Four actions apply: the rejection is under More.
+            page.locator(".vr-page-actions").get_by_role("button", name="More").click()
             page.get_by_role("link", name="Reject lot", exact=True).click()
             expect(page.get_by_role("dialog")).to_be_visible()
             expect(page.get_by_role("dialog")).to_contain_text("First used")
@@ -139,9 +142,9 @@ def test_a_used_lot_is_rejected_with_a_signature_and_its_result_waits(
             expect(page.get_by_role("dialog")).to_be_visible()
             field("Signing username").fill(people["reviewer"].username)
             field("Signature PIN").fill(PIN)
-            field("Reason for signing").fill("Independent original-data review")
-            page.get_by_role("dialog").get_by_role("button", name=re.compile("^Sign")).click()
-            expect(page.get_by_text("Reviewed", exact=True).first).to_be_visible()
+            page.get_by_label(re.compile(r"^Reason\b")).fill("Independent original-data review")
+            page.get_by_role("button", name="Sign and review", exact=True).click()
+            expect(page.get_by_text("Reviewed · conforms", exact=True)).to_be_visible()
         finally:
             browser.close()
 
