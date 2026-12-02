@@ -5,6 +5,7 @@ impact: high
 title: Investigations and impact assessments name their nonconformance, kept by the signed conclusion
 area: Testing
 link: analytical:investigation_list
+pr: 92
 ---
 An out-of-specification investigation and an impact assessment each carry the **Nonconformance** where their corrective action is followed: the quality system, its number and a link. It is offered when an investigation is escalated or concluded and when an assessment is started, and recorded or corrected from the record while it is open. A confirmed out-of-specification result, or an assessment with a record decided affected, is now concluded only with a nonconformance or the **Reason no nonconformance is needed**, and the signed conclusion keeps it.
 

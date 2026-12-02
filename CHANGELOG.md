@@ -31,7 +31,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
-- **Added**: Investigations and impact assessments name their nonconformance, kept by the signed conclusion · Testing · 2026-12-01
+- **Added**: Investigations and impact assessments name their nonconformance, kept by the signed conclusion · Testing · 2026-12-01 · [#92](https://github.com/openbga/qm-lims/pull/92)
 
   An out-of-specification investigation and an impact assessment each carry the **Nonconformance** where their corrective action is followed: the quality system, its number and a link. It is offered when an investigation is escalated or concluded and when an assessment is started, and recorded or corrected from the record while it is open. A confirmed out-of-specification result, or an assessment with a record decided affected, is now concluded only with a nonconformance or the **Reason no nonconformance is needed**, and the signed conclusion keeps it.
 
