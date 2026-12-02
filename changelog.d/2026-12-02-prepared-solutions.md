@@ -5,6 +5,7 @@ impact: high
 title: Prepare a solution from several lots, and standardize a volumetric solution
 area: Laboratory
 link: laboratory:reagent_list
+pr: 95
 ---
 A solution prepared in the laboratory is recorded with **New prepared solution** on the reagents list, listing each lot used with the quantity taken (**Add a lot** for more). Every lot must be fit for use on the day of preparation, and the solution's last day of use is the earliest of the lots' last days of use and the end of its own **Period from preparation**; an earlier day can be set, never a later one. A volumetric solution is not used until its factor is recorded with **Record standardization**, and each use keeps the factor in force.
 

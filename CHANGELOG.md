@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Prepare a solution from several lots, and standardize a volumetric solution · Laboratory · 2026-12-02
+- **Added**: Prepare a solution from several lots, and standardize a volumetric solution · Laboratory · 2026-12-02 · [#95](https://github.com/openbga/qm-lims/pull/95)
 
   A solution prepared in the laboratory is recorded with **New prepared solution** on the reagents list, listing each lot used with the quantity taken (**Add a lot** for more). Every lot must be fit for use on the day of preparation, and the solution's last day of use is the earliest of the lots' last days of use and the end of its own **Period from preparation**; an earlier day can be set, never a later one. A volumetric solution is not used until its factor is recorded with **Record standardization**, and each use keeps the factor in force.
 
