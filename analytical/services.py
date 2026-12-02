@@ -1233,10 +1233,10 @@ def return_refusal(actor, test):
     return return_state_refusal(actor, test) or reviewer_refusal(actor, test)
 
 
-def review_state_refusal(actor, test, lots=True):
+def review_state_refusal(actor, test):
     """Why ``actor`` may not review the test now, or None. Every lot its result rests on is
-    checked again for the day it was used (``analytical.lots``) unless ``lots`` is false (the
-    review checks them itself, under lock)."""
+    checked again for the day it was used (``analytical.lots``); the signed review checks them
+    once more under lock."""
     if test.state != AnalyticalTest.State.SUBMITTED:
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
@@ -1245,8 +1245,6 @@ def review_state_refusal(actor, test, lots=True):
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":
             return "Batch QC no longer passes; this test cannot be reviewed."
-    if not lots:
-        return None
     return reagent_lots.review_refusal(test, reagent_lots.findings([test]).get(test.pk, []))
 
 
@@ -1332,7 +1330,7 @@ def review_test(*, actor, pin, test, expected_revision, reason):
 
     def apply(locked):
         subjects = _lock_subjects(locked)
-        _raise(review_state_refusal(actor, locked, lots=False))
+        _raise(review_state_refusal(actor, locked))
         # The lots are locked before the reviewer's qualifications, as an entry locks them
         # before the analyst's: a rejection signed meanwhile waits for this review.
         found = reagent_lots.findings([locked], lock=True).get(locked.pk, [])
