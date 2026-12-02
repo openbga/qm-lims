@@ -21,7 +21,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
   > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
 
-- **Added**: Release a culture medium only on a passing growth-promotion check · Laboratory · 2026-12-02
+- **Added**: Release a culture medium only on a passing growth-promotion check · Laboratory · 2026-12-02 · [#97](https://github.com/openbga/qm-lims/pull/97)
 
   A reagent lot or a prepared solution can now be recorded as a **Culture medium**. While it awaits release, an analyst or quality person records its growth-promotion check with **Record growth-promotion check**: one result for each test organism, judged by the criteria of the harmonised pharmacopoeial tests (colonies within a factor of 2 of the inoculum, clearly visible growth, no growth where the medium inhibits, or reactions comparable to an approved lot). The medium is released only when a check in force passed and none failed, by a reviewer who recorded none of its checks and set none aside; a quality person sets aside a check whose test was not valid with a signature, and the reagents list filters **Culture medium awaiting a passing growth-promotion check**.
 
