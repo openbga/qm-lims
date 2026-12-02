@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}New prepared solution (laboratory.views.reagent_prepare): the solution's fields in sections (PreparationForm.sections), then the lots used, one section per row of the components formset. The "Add a lot" button (static/js/app.js, data-formset-add) copies the row template "components-empty"; without JavaScript the blank row is there to fill. Context: page_title, form, formset, crumbs, submit, cancel_url, intro.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_intro %}{% if intro %}<p class="vr-page-intro">{{ intro }}</p>{% endif %}{% endblock %}
+{% block content %}
+{% form_page form=form formset=formset formset_label="lots used" cancel_url=cancel_url submit_label=submit note="The server records the time and your identity." %}{% for legend, fields in form.sections %}{% if forloop.counter == 2 %}
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}{% notice tone="danger" label="Lots used" %}{% for error in formset.non_form_errors %}{{ error }}{% if not forloop.last %} {% endif %}{% endfor %}{% endnotice %}{% endif %}
+  <div id="components-rows">{% for row in formset %}{% include "ops/_component_row.html" with row=row number=forloop.counter only %}{% endfor %}</div>
+  <template id="components-empty">{% include "ops/_component_row.html" with row=formset.empty_form number="__num__" only %}</template>
+  <p><button type="button" class="btn btn-outline-secondary" data-formset-add="components" hidden>{% icon name="plus-lg" %}Add a lot</button></p>{% endif %}
+  <fieldset class="vr-form-section">
+    <legend>{{ legend }}</legend>
+    {% for field in fields %}{{ field.as_field_group }}{% endfor %}
+  </fieldset>{% endfor %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}{% endform_page %}
+{% endblock %}

@@ -58,7 +58,7 @@ Permanently block a lot (and anything prepared from it). A lot never used is rej
 
 - The lot must exist (404 otherwise). A lot may be rejected from Awaiting release or Released, including one recorded as used up; it then shows Rejected.
 - Messages: "State why the lot is rejected."; "The lot is already rejected."
-- Rejection is irreversible; the database refuses any other change. Solutions prepared from the lot fail the use gate ("Source lot … was rejected.") but are not themselves marked rejected. Earlier recorded uses are kept for impact assessment.
+- Rejection is irreversible; the database refuses any other change. Solutions prepared from the lot, whichever of their lots it is, fail the use gate ("Source lot … was rejected.") but are not themselves marked rejected. Earlier recorded uses are kept for impact assessment.
 - **Never used**: unsigned; event `reagent.rejected`. If the lot has been used by the time you save, it is refused with the used-lot message.
 - **Used**: signature meaning `rejected` by Quality, PIN re-entered, revision checked; event `signed.rejected`; the state change, signature and audit commit together. Everyone who recorded work with the lot may still reject it; there is no independence rule on this page.
 - Afterwards each result recorded with the lot or its solutions is held until a concluded impact assessment of this lot decides it (see Test record).

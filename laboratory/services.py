@@ -8,6 +8,8 @@ Lock order: every unsigned write locks its actor's account first (`lock_account`
 does; then records, with reagent lineages newest first, as releasing a lot does.
 """
 
+import datetime
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
@@ -24,27 +26,32 @@ from .eligibility import (
     affected_uses,
     authority_eligibility,
     awaits_opening,
+    awaits_standardization,
     check_use,
     equipment_queryset,
     equipment_status,
     first_use,
     latest_calibration,
     qualification_valid,
-    reagent_eligibility,
     reagent_fitness,
     reagent_lineage,
     reagent_status,
     reviewer_eligibility,
+    standardization_at,
     unassessed_failures,
 )
 from .models import (
+    COMPONENTS_MAX,
+    IN_USE_DAYS_MAX,
     Calibration,
     DeviceConnection,
     Equipment,
+    PreparationComponent,
     Qualification,
     ReagentCertificate,
     ReagentLot,
     ResourceUse,
+    Standardization,
     TrainingRecord,
 )
 
@@ -86,16 +93,17 @@ def _lock(model, obj):
 
 
 def _lock_lineage(reagents):
-    """Lock the reagents' whole source chains, newest first, so a rejection of any ancestor
-    serializes with use and release. Releasing a lot locks it and then its sources (always
-    older), so every lineage lock follows that order. Accepts lots or plain ids."""
+    """Lock the reagents and every lot they were prepared from, at any depth, newest first, so a
+    rejection of any of them serializes with use and release. A solution is recorded after the
+    lots it is prepared from, so its id is higher than theirs and releasing a lot (it, then its
+    sources) follows the same order. Accepts lots or plain ids."""
     ids, frontier = set(), {getattr(r, "pk", r) for r in reagents}
     while frontier:
         ids |= frontier
         frontier = (
             set(
-                ReagentLot.objects.filter(pk__in=frontier, parent__isnull=False)
-                .values_list("parent_id", flat=True)
+                PreparationComponent.objects.filter(solution_id__in=frontier)
+                .values_list("source_id", flat=True)
                 .distinct()
             )
             - ids
@@ -594,15 +602,14 @@ def authority_finding(*, actor, activity, work, lock=False):
 
 @transaction.atomic
 def receive_reagent(*, actor, reason, **values):
-    """Record a lot received, or a solution prepared from a released source lot.
+    """Record a reagent or reference standard lot received.
 
-    A purchased lot (reagent or reference standard) names its supplier from the register, whose
-    name is kept with it, and may have an in-use period after opening. A prepared solution has
-    neither: it cannot outlive its source lot's last day of use. Every lot states its storage
-    condition."""
+    It names its supplier from the register, whose name is kept with it, states its storage
+    condition and may have an in-use period after opening. A prepared solution is recorded with
+    the lots it was made from (``prepare_solution``)."""
     require_role(actor, *RECORDERS)
-    parent = values.get("parent")
-    kind = values["kind"]
+    if values["kind"] == ReagentLot.Kind.PREPARED:
+        raise ValidationError("Record a prepared solution with the lots it was prepared from.")
     values.pop("supplier", None)
     registered = values.get("registered_supplier")
     values["storage_condition"] = (values.get("storage_condition") or "").strip()
@@ -610,46 +617,10 @@ def receive_reagent(*, actor, reason, **values):
         raise ValidationError("State the lot's storage condition.")
     if values["received_on"] > timezone.localdate():
         raise ValidationError("Receipt or preparation cannot be dated in the future.")
+    if registered is None:
+        raise ValidationError("Choose the lot's supplier from the supplier register.")
     lock_account(actor)
-    if kind == ReagentLot.Kind.PREPARED:
-        if parent is None:
-            raise ValidationError("A prepared solution needs its source lot.")
-        if registered is not None or values.get("in_use_days"):
-            raise ValidationError(
-                "A prepared solution has no supplier and no in-use period: its expiry date is "
-                "its last day of use."
-            )
-        _lock_lineage([parent])
-        parent = _lock(ReagentLot, parent)
-        finding = reagent_eligibility(parent)
-        if not finding.ok:
-            raise ValidationError(
-                "The source lot must be released for use and still eligible: "
-                + " ".join(finding.reasons)
-            )
-        if values["received_on"] < parent.received_on:
-            raise ValidationError(
-                "A solution is not prepared before its source lot was received on "
-                f"{parent.received_on.isoformat()}."
-            )
-        if parent.opened_on is not None and values["received_on"] < parent.opened_on:
-            raise ValidationError(
-                "A solution is not prepared before its source lot was opened on "
-                f"{parent.opened_on.isoformat()}."
-            )
-        if values["expiry_date"] > parent.last_use_on:
-            raise ValidationError(
-                "A prepared solution cannot outlive its source lot: its last day of use is "
-                f"{parent.last_use_on.isoformat()}."
-            )
-        values["parent"] = parent
-        values["supplier"] = ""
-    else:
-        if parent is not None:
-            raise ValidationError("Only a prepared solution has a source lot.")
-        if registered is None:
-            raise ValidationError("Choose the lot's supplier from the supplier register.")
-        values["supplier"] = registered.name
+    values["supplier"] = registered.name
     reagent = ReagentLot(recorded_by=actor, **values)
     reagent.full_clean()
     reagent.save()
@@ -664,10 +635,289 @@ def receive_reagent(*, actor, reason, **values):
     return reagent
 
 
+def preparation_moment(prepared_on):
+    """The moment a preparation dated ``prepared_on`` is checked for: now when it is dated
+    today, otherwise the end of that day."""
+    if prepared_on >= timezone.localdate():
+        return timezone.now()
+    zone = timezone.get_current_timezone()
+    end = datetime.datetime.combine(prepared_on + datetime.timedelta(days=1), datetime.time.min)
+    return timezone.make_aware(end, zone) - datetime.timedelta(microseconds=1)
+
+
+def _components(components):
+    """The lots used, as ``[(lot id, quantity, unit)]`` in the order given: at least one, at
+    most ``COMPONENTS_MAX``, each lot once, each with a quantity above zero and its unit."""
+    rows = []
+    for item in components or ():
+        lot, quantity, unit = item["lot"], item["quantity"], (item.get("unit") or "").strip()
+        if quantity is None or quantity <= 0:
+            raise ValidationError("Give the quantity taken of each lot, above zero.")
+        if not unit:
+            raise ValidationError("Give the unit of the quantity taken of each lot.")
+        rows.append((getattr(lot, "pk", lot), quantity, unit))
+    if not rows:
+        raise ValidationError("List the lots the solution was prepared from.")
+    if len(rows) > COMPONENTS_MAX:
+        raise ValidationError(f"A preparation lists at most {COMPONENTS_MAX} lots.")
+    if len({pk for pk, _, _ in rows}) != len(rows):
+        raise ValidationError("List each lot once, with the whole quantity taken of it.")
+    return rows
+
+
+def component_refusal(lot, prepared_on, at):
+    """Why ``lot`` may not be listed in a solution prepared on ``prepared_on`` (checked for the
+    moment ``at``): it is rejected or used up now, was opened after that day, or was not fit
+    for use that day (``reagent_fitness``). Empty when it may."""
+    if lot.state == ReagentLot.State.REJECTED:
+        return f"Lot {lot.identifier} was rejected."
+    if lot.used_up_at is not None:
+        return f"Lot {lot.identifier} is recorded as used up: no solution is prepared from it."
+    if lot.opened_on is not None and prepared_on < lot.opened_on:
+        return (
+            f"Lot {lot.identifier} was opened on {lot.opened_on.isoformat()}: a solution is "
+            "not prepared from it before."
+        )
+    reasons, rejected = reagent_fitness(lot, at)
+    reasons += [f"Lot {other.identifier} it was prepared from was rejected." for other in rejected]
+    if reasons:
+        return (
+            f"Lot {lot.identifier} was not fit for use on {prepared_on.isoformat()}: "
+            + " ".join(reasons)
+        )
+    return ""
+
+
+def calculated_last_day(prepared_on, period_days, lots):
+    """The latest last day of use a solution can have: the earliest of its components' last
+    days of use and the last day of its own period, the preparation day being the first.
+    Returns ``(day, what sets it)``."""
+    own = prepared_on + datetime.timedelta(days=period_days - 1)
+    day, why = own, f"the end of its {period_days}-day period from preparation"
+    for lot in lots:
+        if lot.last_use_on < day:
+            day, why = lot.last_use_on, f"the last day of use of lot {lot.identifier}"
+    return day, why
+
+
+@transaction.atomic
+def prepare_solution(
+    *,
+    actor,
+    reason,
+    components,
+    received_on,
+    period_days,
+    expiry_date=None,
+    storage_condition="",
+    **values,
+):
+    """Record a solution prepared from one or more released lots, each with the quantity taken.
+
+    Every lot listed is fit for use on the day of preparation (``component_refusal``). The
+    solution's last day of use is the earliest of its components' last days of use and the end
+    of its own period from preparation (``calculated_last_day``); the analyst may set an
+    earlier day, never a later one. Each component keeps its last day of use at preparation. A
+    volumetric solution is then used only once its standardization is recorded. The solution
+    awaits release like any lot."""
+    require_role(actor, *RECORDERS)
+    for field in ("registered_supplier", "supplier", "in_use_days", "parent"):
+        if values.pop(field, None):
+            raise ValidationError(
+                "A prepared solution has no supplier and no in-use period: its last day of use "
+                "comes from the lots it was prepared from and its period from preparation."
+            )
+    storage_condition = (storage_condition or "").strip()
+    if not storage_condition:
+        raise ValidationError("State the solution's storage condition.")
+    today = timezone.localdate()
+    if received_on > today:
+        raise ValidationError("A preparation cannot be dated in the future.")
+    if period_days is None or not 1 <= period_days <= IN_USE_DAYS_MAX:
+        raise ValidationError(
+            f"Give the solution's period from preparation, from 1 to {IN_USE_DAYS_MAX} days."
+        )
+    rows = _components(components)
+    lock_account(actor)
+    ids = [pk for pk, _, _ in rows]
+    _lock_lineage(ids)
+    lots = {
+        lot.pk: lot
+        for lot in ReagentLot.objects.select_for_update(of=("self",))
+        .filter(pk__in=ids)
+        .order_by("-pk")
+    }
+    if len(lots) != len(ids):
+        raise ValidationError("A selected lot does not exist.")
+    at = preparation_moment(received_on)
+    refusals = [component_refusal(lots[pk], received_on, at) for pk in ids]
+    if any(refusals):
+        raise ValidationError([refusal for refusal in refusals if refusal])
+    latest, why = calculated_last_day(received_on, period_days, [lots[pk] for pk in ids])
+    if expiry_date is None:
+        expiry_date = latest
+    elif expiry_date > latest:
+        raise ValidationError(
+            "A prepared solution cannot outlive the lots it was prepared from or its own "
+            f"period: its last day of use is at most {latest.isoformat()}, {why}. Leave the "
+            "day empty or choose an earlier one."
+        )
+    elif expiry_date < received_on:
+        raise ValidationError("The last day of use cannot be before the preparation day.")
+    solution = ReagentLot(
+        kind=ReagentLot.Kind.PREPARED,
+        recorded_by=actor,
+        received_on=received_on,
+        expiry_date=expiry_date,
+        period_days=period_days,
+        storage_condition=storage_condition,
+        supplier="",
+        **{key: value for key, value in values.items() if key != "kind"},
+    )
+    solution.full_clean()
+    solution.save()
+    solution.refresh_from_db(fields=["last_use_on"])
+    made = []
+    for position, (pk, quantity, unit) in enumerate(rows, start=1):
+        source = lots[pk]
+        standardization = standardization_at(source, at) if source.volumetric else None
+        component = PreparationComponent(
+            solution=solution,
+            source=source,
+            position=position,
+            quantity=quantity,
+            unit=unit,
+            source_last_use_on=source.last_use_on,
+            source_factor=standardization.factor if standardization else None,
+            source_standardized_on=standardization.standardized_on if standardization else None,
+        )
+        try:
+            component.full_clean(exclude=["solution", "source"])
+        except ValidationError as exc:
+            raise ValidationError(
+                f"Lot {source.identifier}: the quantity taken has at most 10 digits before the "
+                "decimal point and 6 after it."
+            ) from exc
+        component.save()
+        made.append(component)
+    record_event(
+        actor=actor,
+        action="reagent.prepared",
+        obj=solution,
+        after={
+            **_lot_snapshot(solution),
+            "components": [
+                {
+                    "lot": component.source_id,
+                    "identifier": lots[component.source_id].identifier,
+                    "quantity": str(component.quantity),
+                    "unit": component.unit,
+                    "last_use_on": component.source_last_use_on.isoformat(),
+                    **(
+                        {
+                            "factor": str(component.source_factor),
+                            "standardized_on": component.source_standardized_on.isoformat(),
+                        }
+                        if component.source_factor is not None
+                        else {}
+                    ),
+                }
+                for component in made
+            ],
+            "calculated_last_use_on": latest.isoformat(),
+        },
+        reason=reason,
+    )
+    return solution
+
+
+@transaction.atomic
+def record_standardization(*, actor, reagent, standardized_on, factor, note, expected_revision):
+    """Record a standardization of a volumetric solution with the factor found: from the moment
+    it is recorded the solution may be used (if otherwise fit), and each use keeps the factor
+    that holds. A standardization is not dated before the preparation, after today or the
+    solution's last day of use, before its last use (a use or a preparation from it), or before
+    the latest one already recorded. Whoever records one does not release the solution."""
+    require_role(actor, *RECORDERS)
+    note = (note or "").strip()
+    if not note:
+        raise ValidationError("Say how the solution was standardized.")
+    if factor is None or factor <= 0:
+        raise ValidationError("The factor is above zero.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    if not lot.volumetric:
+        raise ValidationError("Only a volumetric solution is standardized.")
+    if lot.state == ReagentLot.State.REJECTED or lot.used_up_at is not None:
+        raise ValidationError("A rejected or used-up solution is not standardized.")
+    if standardized_on > timezone.localdate():
+        raise ValidationError("A standardization cannot be dated in the future.")
+    if standardized_on < lot.received_on:
+        raise ValidationError(
+            f"The solution was prepared on {lot.received_on.isoformat()}: it was not "
+            "standardized before."
+        )
+    if standardized_on > lot.last_use_on:
+        raise ValidationError(
+            f"The solution's last day of use is {lot.last_use_on.isoformat()}: it is not "
+            "standardized after that day."
+        )
+    last_used = _last_use_day(lot)
+    if last_used is not None and standardized_on < last_used:
+        raise ValidationError(
+            f"The solution was last used on {last_used.isoformat()}: a standardization is not "
+            "dated before its last use."
+        )
+    latest = lot.standardizations.order_by("-standardized_on").first()
+    if latest is not None and standardized_on < latest.standardized_on:
+        raise ValidationError(
+            "Standardizations are recorded in order: the latest is dated "
+            f"{latest.standardized_on.isoformat()}."
+        )
+    standardization = Standardization(
+        lot=lot,
+        standardized_on=standardized_on,
+        factor=factor,
+        note=note,
+        recorded_by=actor,
+    )
+    standardization.full_clean()
+    standardization.save()
+    _bump(lot)
+    record_event(
+        actor=actor,
+        action="reagent.standardized",
+        obj=lot,
+        after={
+            "standardization": standardization.pk,
+            "standardized_on": standardized_on.isoformat(),
+            "factor": str(standardization.factor),
+            "note": note,
+        },
+        reason=note,
+    )
+    return standardization
+
+
 def _lot_snapshot(lot):
     """The lot's fields for the audit trail, with its last day of use (computed by the
     database, so not an editable field)."""
     return {**snapshot(lot), "last_use_on": lot.last_use_on.isoformat()}
+
+
+def _last_use_day(lot):
+    """The latest day the lot was used: a recorded use or a solution prepared from it."""
+    days = [
+        timezone.localdate(moment)
+        for moment in lot.uses.order_by("-used_at").values_list("used_at", flat=True)[:1]
+    ] + list(
+        ReagentLot.objects.filter(components__source=lot)
+        .order_by("-received_on")
+        .values_list("received_on", flat=True)[:1]
+    )
+    return max(days, default=None)
 
 
 def _first_use_day(lot):
@@ -675,7 +925,11 @@ def _first_use_day(lot):
     days = [
         timezone.localdate(moment)
         for moment in lot.uses.order_by("used_at").values_list("used_at", flat=True)[:1]
-    ] + list(lot.preparations.order_by("received_on").values_list("received_on", flat=True)[:1])
+    ] + list(
+        ReagentLot.objects.filter(components__source=lot)
+        .order_by("received_on")
+        .values_list("received_on", flat=True)[:1]
+    )
     return min(days, default=None)
 
 
@@ -753,14 +1007,17 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
 
 
 def release_refusal(lot, actor):
-    """Why ``actor`` may not release the lot: they recorded it, recorded its opening or attached
-    one of its certificate files, whatever roles they hold. Empty when they may."""
+    """Why ``actor`` may not release the lot: they recorded it, recorded its opening, attached
+    one of its certificate files or recorded one of its standardizations, whatever roles they
+    hold. Empty when they may."""
     if lot.recorded_by_id == actor.pk:
         return "You cannot release a lot you recorded."
     if lot.opened_by_id == actor.pk:
         return "You recorded this lot's opening, so you cannot release it."
     if ReagentCertificate.objects.filter(lot_id=lot.pk, uploaded_by=actor).exists():
         return "You attached a certificate file of this lot, so you cannot release it."
+    if Standardization.objects.filter(lot_id=lot.pk, recorded_by=actor).exists():
+        return "You recorded a standardization of this solution, so you cannot release it."
     return ""
 
 
@@ -774,11 +1031,12 @@ def release_reagent(*, actor, pin, reagent, expected_revision, reason):
             raise ValidationError("The lot has already expired.")
         if locked.received_on > timezone.localdate():
             raise ValidationError("Receipt or preparation cannot be dated in the future.")
-        if locked.parent_id:
+        if locked.kind == ReagentLot.Kind.PREPARED:
             _lock_lineage([locked])
-            sources = reagent_lineage(ReagentLot.objects.select_related("parent").get(pk=locked.pk))
-            if any(source.state != ReagentLot.State.RELEASED for source in sources):
-                raise ValidationError("Every source lot must be released for use.")
+            if any(source.state != ReagentLot.State.RELEASED for source in reagent_lineage(locked)):
+                raise ValidationError(
+                    "Every lot the solution was prepared from must be released for use."
+                )
         locked.state = ReagentLot.State.RELEASED
         locked.released_at = timezone.now()
 
@@ -875,10 +1133,7 @@ def _lock_and_check(*, actor, activity, equipment_ids, reagent_ids, suitable=Non
     )
     _lock_lineage(reagent_ids)
     locked_reagents = list(
-        ReagentLot.objects.select_for_update(of=("self",))
-        .filter(pk__in=reagent_ids)
-        .order_by("pk")
-        .select_related("parent")
+        ReagentLot.objects.select_for_update(of=("self",)).filter(pk__in=reagent_ids).order_by("pk")
     )
     missing = (set(equipment_ids) - {e.pk for e in locked_equipment}) | (
         set(reagent_ids) - {r.pk for r in locked_reagents}
@@ -1129,7 +1384,7 @@ def recheck_uses(uses, lock=False):
         return {}
     if lock:
         _lock_lineage(ids)
-    lots = {lot.pk: lot for lot in ReagentLot.objects.filter(pk__in=ids).select_related("parent")}
+    lots = {lot.pk: lot for lot in ReagentLot.objects.filter(pk__in=ids)}
     found = {}
     for key, pairs in uses.items():
         seen = set()
@@ -1177,4 +1432,6 @@ def _bench_word(lot, today):
     word = reagent_status(lot, today)[0]
     if word in ("Released", "Expiring soon") and awaits_opening(lot, today):
         return "Opening not recorded"
+    if word in ("Released", "Expiring soon") and awaits_standardization(lot):
+        return "Standardization not recorded"
     return "Ready" if word == "Released" else word

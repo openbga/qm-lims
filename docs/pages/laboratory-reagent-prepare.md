@@ -1,0 +1,87 @@
+---
+title: New prepared solution
+urls: laboratory:reagent_prepare
+views: laboratory.views.reagent_prepare
+templates: ops/preparation_form.html, ops/_component_row.html
+models: laboratory.ReagentLot, laboratory.PreparationComponent, core.AuditEvent
+reviewed: 2026-12-02
+summary: Record a solution prepared in the laboratory from one or more released lots, with the quantity taken of each. Its last day of use follows from the lots and its period. A different reviewer must release it.
+---
+
+## Common tasks
+### Record a prepared solution
+1. Fill in the [[Solution]] section: [[Identifier]], [[Name]], [[Batch number]] and [[Storage condition]]. Tick [[Volumetric solution]] if it is used for titration.
+2. In each lot section choose the [[Lot used]], enter the [[Quantity taken]] and its [[Unit]]. Select [[Add a lot]] for another lot.
+3. In [[Dates]] enter [[Prepared on]] and [[Period from preparation]]. Leave [[Earlier last day of use]] empty unless you need an earlier day.
+4. Describe the diluent, final volume and calculation in [[Preparation]], give a [[Reason]] and select [[Record solution]].
+### Set an earlier last day of use
+1. Enter a day in [[Earlier last day of use]]. It cannot be later than the calculated day.
+2. Leave it empty to take the calculated day, which the lot record then explains.
+### Leave without recording
+1. Select [[Cancel]] to return to the list. Nothing is saved.
+## Good to know
+- Every lot listed must be released and fit for use on the day of preparation. One refused lot refuses the whole solution, and the message names it.
+- The last day of use is the earliest of the lots' last days of use and the end of the solution's own period. You can only shorten it.
+- A volumetric solution is not used until its standardization is recorded on its record.
+- The solution cannot be used until a different reviewer releases it, and only while every lot it was prepared from is released.
+- Each lot is listed once, with the whole quantity taken of it. At most 10 lots.
+
+## Purpose
+
+Record a solution prepared in the laboratory from released lots (reagents, standards or other solutions), with the quantity taken of each, so its last day of use and its lineage are traceable.
+
+## Who can use it
+
+- Sign-in required. Roles: Analyst or Quality; others receive 403.
+- An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority.
+- The page opens in the shared form dialog (large) over the reagent list; the page itself is the fallback without JavaScript.
+
+## Layout
+
+- Breadcrumbs (Reagents and standards, New prepared solution), title, the introduction "List each lot used with the quantity taken. Every lot must be released and fit for use on the day of preparation. The solution's last day of use is the earliest of the lots' last days of use and the end of its own period; you can set an earlier day, never a later one. It cannot be used until a different reviewer signs its release."
+- **Solution** section: Identifier, Name, Batch number, Storage condition, Volumetric solution.
+- **Lots used**: one section per lot ("Lot used 1", "Lot used 2", ...) with Lot used, Quantity taken and Unit, followed by **Add a lot**. Two sections are there to fill in; without JavaScript only these are available.
+- **Dates** section: Prepared on, Period from preparation, Earlier last day of use.
+- **Record** section: Preparation, Reason. Then **Cancel** and **Record solution**, and the note "The server records the time and your identity."
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Record solution** | Always | Analyst or Quality; others receive 403 | Saves the solution and its lots and opens the solution's record with "Solution recorded, last day of use YYYY-MM-DD; independent release needed before use."; refusals appear as an error summary and your entries are kept (status 422) |
+| **Add a lot** | With JavaScript | Same | Adds another lot section (at most 10) |
+| **Cancel** | Always | Any | Returns to the list without saving |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Identifier | `ReagentLot.identifier` | Text, max 60, unique | Yes | "The laboratory's identifier, as on the solution's label." |
+| Name | `ReagentLot.name` | Text, max 160 | Yes | For example 0.1 M hydrochloric acid |
+| Batch number | `ReagentLot.lot_number` | Text, max 80 | Yes | As on the solution's label |
+| Storage condition | `ReagentLot.storage_condition` | Text, max 200 | Yes | For example 2–8 °C, protected from light |
+| Volumetric solution | `ReagentLot.volumetric` | Checkbox | No | A solution of known concentration for titration: used only once its standardization, with its factor, is recorded |
+| Lot used | `PreparationComponent.source` | Search of released lots not used up | Yes, each row | A released lot, fit for use on the day of preparation |
+| Quantity taken | `PreparationComponent.quantity` | Decimal above zero, up to 16 digits with 6 decimals | Yes, each row | Quantity of that lot taken |
+| Unit | `PreparationComponent.unit` | Text, max 20 | Yes, each row | For example g, mL or µL |
+| Prepared on | `ReagentLot.received_on` | Date, starts as today | Yes | The preparation day, the first day of the period |
+| Period from preparation | `ReagentLot.period_days` | Whole days, 1 to 3650 | Yes | How long your procedure lets the solution be used, counting the preparation day |
+| Earlier last day of use | `ReagentLot.expiry_date` | Date | No | Empty takes the calculated day. Only an earlier day can be set |
+| Preparation | `ReagentLot.preparation_note` | Text, max 4000 | No | Diluent, final volume and calculation |
+| Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the event |
+
+## Rules and hidden logic
+
+- **Lots**: at least one, at most 10, each once; any filled section counts and blank ones are left out; each with a quantity above zero (at most 10 digits before the decimal point and 6 after it) and a unit. Messages: "List at least one lot used.", "A preparation lists at most 10 lots.", "List each lot once, with the whole quantity taken of it.", "The quantity taken is above zero.", "Give the unit of the quantity taken of each lot."
+- **Fitness of each lot** is checked for the day of preparation (now, for today; the end of that day for an earlier date). A lot is refused when it is rejected ("Lot X was rejected."), used up ("Lot X is recorded as used up: no solution is prepared from it."), opened after the preparation day ("Lot X was opened on YYYY-MM-DD: a solution is not prepared from it before."), or was not fit that day ("Lot X was not fit for use on YYYY-MM-DD: …" with the reasons, such as not yet released, past its last day of use or a volumetric solution not yet standardized). A lot prepared from a rejected lot is refused too. Refusals of all lots are listed together.
+- **Last day of use**: the earliest of each lot's last day of use and the last day of the solution's own period (the preparation day being the first). "A prepared solution cannot outlive the lots it was prepared from or its own period: its last day of use is at most YYYY-MM-DD, WHAT SETS IT. Leave the day empty or choose an earlier one." and "The last day of use cannot be before the preparation day." Each lot keeps its last day of use at preparation.
+- **Other refusals**: "A preparation cannot be dated in the future.", "State the solution's storage condition.", and a supplier or in-use period is never accepted for a solution.
+- **State**: the solution starts Awaiting release and cannot be used until a different reviewer signs its release. It cannot be opened (no in-use period). The record keeps the lots used, with quantities, as an unchangeable list.
+- **Audit**: event `reagent.prepared` with the solution, each lot used (identifier, quantity, unit, last day of use and, for a volumetric lot, the factor and standardization day in force) and the calculated last day of use, with your reason. No signature. Each lot used keeps the same values on the record.
+- Lots are locked in a fixed order with the solution's whole lineage, so a rejection signed at the same moment is waited for and then applies.
+
+## Related pages
+
+- [Reagents and standards](/laboratory/reagents/)
+- Reagent lot record (opens after recording; its **Lots used** section shows what was recorded)
+- Record standardization (for a volumetric solution)

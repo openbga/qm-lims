@@ -4,7 +4,7 @@ urls: laboratory:reagent_used_up
 views: laboratory.views.reagent_used_up
 templates: ops/form.html
 models: laboratory.ReagentLot, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Record that a released reagent, standard or prepared solution lot is used up, so it takes no further use. This cannot be undone.
 ---
 
@@ -52,7 +52,7 @@ Take a finished lot out of use without rejecting it.
 
 - **Refusals**: "State why the lot is used up."; "This lot changed since you opened it. Review it and try again."; "The lot is already recorded as used up."; "Only a released lot is recorded as used up; reject it instead."
 - **Effect**: in one transaction the time and the person are stored, the revision rises by 1 and the audit event `reagent.used_up` is written with the lot before and after. The database requires a used-up lot to have been released.
-- **After it**: the lot shows Used up. The use gate refuses it ("Lot was recorded as used up on YYYY-MM-DD."), it is left out of the bench choices, the Resource use form, the Parent choice for new solutions, the register on method pages and the reagent reminders, and it can no longer receive an opening or a certificate file. It can still be rejected.
+- **After it**: the lot shows Used up. The use gate refuses it ("Lot was recorded as used up on YYYY-MM-DD."), it is left out of the bench choices, the Resource use form, the lot choice for new prepared solutions, the register on method pages and the reagent reminders, and it can no longer receive an opening or a certificate file. It can still be rejected.
 - The record button is offered only on a released lot that is not used up.
 
 ## Related pages

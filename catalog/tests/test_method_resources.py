@@ -13,7 +13,7 @@ from django.utils import timezone
 from catalog import services
 from catalog.models import MAX_METHOD_RESOURCES, MethodResource
 from core.models import AuditEvent
-from laboratory.models import Calibration, Equipment, ReagentLot
+from laboratory.models import Calibration, Equipment, PreparationComponent, ReagentLot
 
 from .factories import PASSWORD, approve, method_revision
 
@@ -270,8 +270,10 @@ def test_method_page_shows_each_line_beside_the_register(people, register):
     )  # fmt: skip
     lot(analyst, "SYN-RS-OLD", "Caffeine RS", expiry_date=timezone.localdate() - timedelta(days=1),
         received_on=timezone.localdate() - timedelta(days=400))  # fmt: skip
-    lot(analyst, "SYN-WS-1", "Caffeine working solution", kind="prepared_solution",
-        parent=register["standard"])  # fmt: skip
+    working = lot(analyst, "SYN-WS-1", "Caffeine working solution", kind="prepared_solution")
+    PreparationComponent.objects.create(
+        solution=working, source=register["standard"], position=1, quantity=1, unit="mL"
+    )
     revision = method_revision(author)
     add(author, revision, method_qualified=True)
     add(author, revision, kind="reference_standard", name="Caffeine RS")

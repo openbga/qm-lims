@@ -368,7 +368,7 @@ def test_prepared_solution_lineage_and_rejection_cascade(people):
         people, "STD-1", kind="reference_standard", assigned_purity="99.500000", purity_unit="% w/w"
     )
     today = timezone.localdate()
-    with pytest.raises(ValidationError, match="source lot"):
+    with pytest.raises(ValidationError, match="List the lots"):
         make_reagent(people, "PREP-0", kind="prepared_solution", release=False)
     with pytest.raises(ValidationError, match="outlive"):
         make_reagent(
@@ -387,13 +387,13 @@ def test_prepared_solution_lineage_and_rejection_cascade(people):
         expiry_date=today + timedelta(days=3),
         preparation_note="1:10 in synthetic diluent",
     )
-    assert reagent_eligibility(ReagentLot.objects.select_related("parent").get(pk=prep.pk)).ok
+    assert reagent_eligibility(ReagentLot.objects.get(pk=prep.pk)).ok
     reject_used(people, parent, reason="Contaminated")
-    prep = ReagentLot.objects.select_related("parent").get(pk=prep.pk)
+    prep = ReagentLot.objects.get(pk=prep.pk)
     assert not reagent_eligibility(prep).ok
     with pytest.raises(ValidationError, match="already rejected"):
         services.reject_reagent(actor=people["analyst"], reagent=parent, reason="Again")
-    with pytest.raises(ValidationError, match="released"):
+    with pytest.raises(ValidationError, match="Lot STD-1 was rejected"):
         make_reagent(people, "PREP-3", kind="prepared_solution", parent=parent, release=False)
 
 
@@ -532,7 +532,7 @@ def nested_preparations(people):
 
 
 def fresh_reagent(lot):
-    return ReagentLot.objects.select_related("parent").get(pk=lot.pk)
+    return ReagentLot.objects.get(pk=lot.pk)
 
 
 def test_nested_preparation_follows_the_whole_lineage(people):
@@ -557,7 +557,7 @@ def test_nested_preparation_follows_the_whole_lineage(people):
             reason="Use grandchild",
         )
     assert not ResourceUse.objects.exists()
-    with pytest.raises(ValidationError, match="still eligible"):
+    with pytest.raises(ValidationError, match="STD-N it was prepared from was rejected"):
         make_reagent(people, "PREP-N3", kind="prepared_solution", parent=grandchild, release=False)
 
 

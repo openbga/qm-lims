@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Generic server-side list. Context from laboratory.ui.list_page: page_title, intro, noun, grid (the list's column-layout key), columns (core.grids.Column), rows, page_obj, grid_version (bumped when a column is renamed or removed), sort (the current sort value), query, filter_fields, filter_form, filtered, new, empty_body.{% endcomment %}
+{% comment %}Generic server-side list. Context from laboratory.ui.list_page: page_title, intro, noun, grid (the list's column-layout key), columns (core.grids.Column), rows, page_obj, grid_version (bumped when a column is renamed or removed), sort (the current sort value), query, filter_fields, filter_form, filtered, new, also_new (further New actions, secondary, before it), empty_body.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">{{ intro }}</p>{% endblock %}
-{% block page_actions %}{% if new %}<a class="btn btn-primary" href="{{ new.href }}">{% icon name="plus-lg" %}New {{ new.label }}</a>{% endif %}{% endblock %}
+{% block page_actions %}{% for item in also_new %}<a class="btn btn-outline-secondary" href="{{ item.href }}">{% icon name="plus-lg" %}New {{ item.label }}</a>{% endfor %}{% if new %}<a class="btn btn-primary" href="{{ new.href }}">{% icon name="plus-lg" %}New {{ new.label }}</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title=page_title heading_id="list-heading" table=True hidden_title=True %}
   {% if filter_form.fields %}{% firstof "Filter "|add:noun as filter_label %}{% grid_toolbar label=filter_label q=query inline=filter_fields active=filtered sort=request.GET.sort invalid=filter_form.errors %}{% endif %}

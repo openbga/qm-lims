@@ -21,26 +21,32 @@ from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
     awaits_opening,
+    awaits_standardization,
     equipment_filter,
     equipment_queryset,
     equipment_status,
+    factor_text,
     first_use,
     preparations,
     reagent_eligibility,
     reagent_filter,
     reagent_status,
+    standardization_at,
 )
 from .forms import (
     CalibrationForm,
+    ComponentFormSet,
     DeviceConnectionForm,
     EndConnectionForm,
     EquipmentForm,
     ImpactSigningForm,
     OpeningForm,
+    PreparationForm,
     QualificationForm,
     ReagentForm,
     ReasonForm,
     SigningForm,
+    StandardizationForm,
     TrainingForm,
     UsedUpForm,
     UseForm,
@@ -1558,7 +1564,14 @@ def reagent_list(request):
         else None,
         empty_body="Record a received reagent or standard lot, or a prepared solution.",
         # Version 2: "Expiry (last day of use)" became "Last day of use".
-        extra={"grid_version": 2},
+        extra={
+            "also_new": [
+                {"label": "prepared solution", "href": reverse("laboratory:reagent_prepare")}
+            ]
+            if can(request.user, *services.RECORDERS)
+            else [],
+            "grid_version": 2,
+        },
     )
 
 
@@ -1587,8 +1600,59 @@ def reagent_new(request):
         cancel_url=reverse("laboratory:reagent_list"),
         intro="A lot cannot be used until a different reviewer signs its release. A reagent or "
         "reference standard names its supplier from the register; with an in-use period it is "
-        "used only once its opening is recorded. A prepared solution needs a released source lot "
-        "and cannot outlive it.",
+        "used only once its opening is recorded. A solution prepared in the laboratory is "
+        "recorded with New prepared solution.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reagent_prepare(request):
+    require_role(request.user, *services.RECORDERS)
+    data = request.POST or None
+    form = PreparationForm(data, initial={"received_on": timezone.localdate()})
+    formset = ComponentFormSet(data, prefix="components")
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        values = {k: v for k, v in form.cleaned_data.items() if k != "reason"}
+        lot, _ = run_form(
+            request,
+            form,
+            lambda: services.prepare_solution(
+                actor=request.user,
+                reason=form.cleaned_data["reason"],
+                components=formset.components(),
+                **values,
+            ),
+        )
+        if lot:
+            messages.success(
+                request,
+                f"Solution recorded, last day of use {lot.last_use_on.isoformat()}; independent "
+                "release needed before use.",
+            )
+            return redirect("laboratory:reagent_detail", pk=lot.pk)
+    return render(
+        request,
+        "ops/preparation_form.html",
+        {
+            "page_title": "New prepared solution",
+            "form": form,
+            "formset": formset,
+            "crumbs": crumbs(
+                ("Reagents and standards", reverse("laboratory:reagent_list")),
+                ("New prepared solution", None),
+            ),
+            "submit": "Record solution",
+            "cancel_url": reverse("laboratory:reagent_list"),
+            "intro": "List each lot used with the quantity taken. Every lot must be released and "
+            "fit for use on the day of preparation. The solution's last day of use is the "
+            "earliest of the lots' last days of use and the end of its own period; you can set "
+            "an earlier day, never a later one. It cannot be used until a different reviewer "
+            "signs its release.",
+        },
+        status=422
+        if request.method == "POST" and (form.errors or formset.total_error_count())
+        else 200,
     )
 
 
@@ -1598,7 +1662,7 @@ def reagent_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(
         ReagentLot.objects.select_related(
-            "parent", "registered_supplier", "recorded_by", "opened_by", "used_up_by"
+            "registered_supplier", "recorded_by", "opened_by", "used_up_by"
         ),
         pk=pk,
     )
@@ -1616,11 +1680,25 @@ def reagent_detail(request, pk):
     # withdrawn assessment decides nothing.
     assessed = any(a.state != "withdrawn" for a in assessments)
     to_assess = lot.state == "rejected" and first_used is not None and not assessed
+    components = list(lot.components.select_related("source"))
+    made_from_it = list(
+        lot.in_preparations.select_related("solution").order_by("-solution__received_on", "-pk")
+    )
+    standardizations = list(lot.standardizations.select_related("recorded_by"))
+    standardization = standardization_at(lot) if lot.volumetric else None
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
         if lot.state == "received"
         and can(user, "reviewer")
         and not services.release_refusal(lot, user)
+        else None,
+        action(
+            "Record standardization",
+            reverse("laboratory:reagent_standardize", args=[lot.pk]),
+            # A released solution's next step when it cannot be used before it.
+            primary=lot.state == "released" and standardization is None,
+        )
+        if live and lot.volumetric and can(user, *services.RECORDERS)
         else None,
         action(
             "Record opening",
@@ -1658,6 +1736,8 @@ def reagent_detail(request, pk):
     last_use = day(lot.last_use_on)
     if lot.in_use_ends_first:
         last_use = f"{last_use} (end of the in-use period)"
+    elif lot.kind == ReagentLot.Kind.PREPARED:
+        last_use = f"{last_use} ({_preparation_limit(lot, components)})"
     return record_page(
         request,
         identifier=lot.identifier,
@@ -1666,54 +1746,65 @@ def reagent_detail(request, pk):
             ("Reagents and standards", reverse("laboratory:reagent_list")), (lot.identifier, None)
         ),
         state=status(label, tone),
+        # A fact with no label does not apply to this kind of lot.
         facts=[
-            # Last day of use first, in the status tone while the lot is expired or expiring soon.
-            (
-                "Last day of use",
-                critical(label, tone, last_use)
-                if label in ("Expired", "Expiring soon")
-                else last_use,
-            ),
-            ("Kind", lot.get_kind_display()),
-            (
-                "Supplier",
-                cell(
-                    lot.registered_supplier.name,
-                    reverse("suppliers:detail", args=[lot.registered_supplier_id]),
-                )
-                if lot.registered_supplier_id
-                else lot.supplier,
-            ),
-            ("Supplier lot", lot.lot_number),
-            ("Received or prepared", day(lot.received_on)),
-            ("Expiry date", day(lot.expiry_date)),
-            ("Storage condition", lot.storage_condition),
-            ("In-use period after opening", f"{lot.in_use_days} days" if lot.in_use_days else ""),
-            ("Opened", _opening_text(lot)),
-            (
-                "Used up",
-                f"{when(lot.used_up_at)} by {person(lot.used_up_by)}" if lot.used_up_at else "",
-            ),
-            ("Assigned purity", purity),
-            (
-                "Source lot",
-                cell(
-                    lot.parent.identifier,
-                    reverse("laboratory:reagent_detail", args=[lot.parent_id]),
-                )
-                if lot.parent_id
-                else "",
-            ),
-            ("Preparation", lot.preparation_note),
-            (
-                "Certificate",
-                external_link(lot.certificate_url, lot.certificate_ref or None)
-                if lot.certificate_url
-                else lot.certificate_ref,
-            ),
-            ("Recorded by", person(lot.recorded_by)),
-            ("Released", when(lot.released_at)),
-            ("Revision", lot.revision),
+            fact
+            for fact in [
+                # Last day of use first, in the status tone while the lot is expired or expiring
+                # soon.
+                (
+                    "Last day of use",
+                    critical(label, tone, last_use)
+                    if label in ("Expired", "Expiring soon")
+                    else last_use,
+                ),
+                ("Kind", lot.get_kind_display() + (", volumetric" if lot.volumetric else "")),
+                (
+                    "Factor" if lot.volumetric else "",
+                    f"{factor_text(standardization)}, standardized on "
+                    f"{day(standardization.standardized_on)}"
+                    if standardization
+                    else "Not standardized",
+                ),
+                (
+                    "Supplier" if lot.purchased else "",
+                    cell(
+                        lot.registered_supplier.name,
+                        reverse("suppliers:detail", args=[lot.registered_supplier_id]),
+                    )
+                    if lot.registered_supplier_id
+                    else lot.supplier,
+                ),
+                ("Supplier lot" if lot.purchased else "Batch number", lot.lot_number),
+                ("Received" if lot.purchased else "Prepared", day(lot.received_on)),
+                ("Expiry date" if lot.purchased else "", day(lot.expiry_date)),
+                (
+                    "" if lot.purchased else "Period from preparation",
+                    f"{lot.period_days} days" if lot.period_days else "",
+                ),
+                ("Storage condition", lot.storage_condition),
+                (
+                    "In-use period after opening" if lot.purchased else "",
+                    f"{lot.in_use_days} days" if lot.in_use_days else "",
+                ),
+                ("Opened" if lot.purchased else "", _opening_text(lot)),
+                (
+                    "Used up",
+                    f"{when(lot.used_up_at)} by {person(lot.used_up_by)}" if lot.used_up_at else "",
+                ),
+                ("Assigned purity", purity),
+                ("Preparation", lot.preparation_note),
+                (
+                    "Certificate",
+                    external_link(lot.certificate_url, lot.certificate_ref or None)
+                    if lot.certificate_url
+                    else lot.certificate_ref,
+                ),
+                ("Recorded by", person(lot.recorded_by)),
+                ("Released", when(lot.released_at)),
+                ("Revision", lot.revision),
+            ]
+            if fact[0]
         ],
         actions=actions,
         sections=[
@@ -1742,18 +1833,85 @@ def reagent_detail(request, pk):
                 "No certificate file is attached. The certificate reference above, if any, "
                 "names the document kept elsewhere.",
             ),
+            *(
+                [
+                    section(
+                        "Lots used",
+                        [
+                            ("Lot", False),
+                            ("Quantity taken", False),
+                            ("Last day of use at preparation", False, "low"),
+                            ("Factor at preparation", False, "low"),
+                        ],
+                        [
+                            [
+                                cell(
+                                    c.source.identifier,
+                                    reverse("laboratory:reagent_detail", args=[c.source_id]),
+                                    sub=c.source.name,
+                                ),
+                                _quantity(c),
+                                day(c.source_last_use_on) if c.source_last_use_on else "",
+                                f"{c.source_factor.normalize():f}, standardized on "
+                                f"{day(c.source_standardized_on)}"
+                                if c.source_factor is not None
+                                else "",
+                            ]
+                            for c in components
+                        ],
+                        "No lot is recorded for this solution.",
+                    )
+                ]
+                if lot.kind == ReagentLot.Kind.PREPARED
+                else []
+            ),
+            *(
+                [
+                    section(
+                        "Standardizations",
+                        [
+                            ("Standardized on", False),
+                            ("Factor", False),
+                            ("How", False, "low"),
+                            ("Recorded", False, "low"),
+                        ],
+                        [
+                            [
+                                day(st.standardized_on),
+                                factor_text(st),
+                                st.note,
+                                f"{when(st.recorded_at)} by {person(st.recorded_by)}",
+                            ]
+                            for st in standardizations
+                        ],
+                        "No standardization is recorded: the solution is not used until one is.",
+                    )
+                ]
+                if lot.volumetric
+                else []
+            ),
             section(
                 "Preparations from this lot",
-                [("Identifier", False), ("Name", False), ("State", False)],
+                [
+                    ("Identifier", False),
+                    ("Quantity taken", False),
+                    ("Prepared", False, "low"),
+                    ("State", False),
+                ],
                 [
                     [
-                        cell(p.identifier, reverse("laboratory:reagent_detail", args=[p.pk])),
-                        p.name,
-                        p.get_state_display(),
+                        cell(
+                            c.solution.identifier,
+                            reverse("laboratory:reagent_detail", args=[c.solution_id]),
+                            sub=c.solution.name,
+                        ),
+                        _quantity(c),
+                        day(c.solution.received_on),
+                        c.solution.get_state_display(),
                     ]
-                    for p in lot.preparations.all()
+                    for c in made_from_it
                 ],
-                "No prepared solutions record this lot as their source.",
+                "No prepared solution lists this lot among the lots used.",
             ),
             section(
                 "Uses",
@@ -1783,6 +1941,29 @@ def reagent_detail(request, pk):
     )
 
 
+def _quantity(component):
+    if component.quantity is None:
+        return "Not recorded"
+    return f"{component.quantity.normalize():f} {component.unit}"
+
+
+def _preparation_limit(lot, components):
+    """What set a prepared solution's last day of use, in words."""
+    if lot.period_days is None:
+        return "set at preparation"
+    own = lot.own_period_ends_on
+    recorded = [c for c in components if c.source_last_use_on is not None]
+    earliest = min(recorded, key=lambda c: (c.source_last_use_on, c.position), default=None)
+    latest = own
+    if earliest is not None and earliest.source_last_use_on < own:
+        latest = earliest.source_last_use_on
+    if lot.expiry_date < latest:
+        return f"set earlier than the calculated {day(latest)}"
+    if earliest is not None and earliest.source_last_use_on < own:
+        return f"last day of use of {earliest.source.identifier}"
+    return "end of its period from preparation"
+
+
 def _lot_assessments(lot):
     """The impact assessments whose cause is the lot, newest first."""
     from impact.services import reagent_assessments
@@ -1806,7 +1987,8 @@ def _opening_text(lot):
 
 def _reagent_notice(lot, label, today, first_used=None, assessed=False):
     """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
-    awaiting release or awaiting its opening (info), with the reasons reagent_eligibility gives
+    awaiting release, its opening or its standardization (info), with the reasons
+    reagent_eligibility gives
     when the lot is used. A rejected lot that was used says that its results wait for an impact
     assessment of it."""
     if lot.state == "rejected":
@@ -1827,11 +2009,14 @@ def _reagent_notice(lot, label, today, first_used=None, assessed=False):
             "text": "This lot takes no further use and no solution is prepared from it; "
             "solutions already prepared from it keep their own dates.",
         }
-    if label not in ("Expired", "Awaiting release") and not awaits_opening(lot, today):
+    waiting = awaits_opening(lot, today) or awaits_standardization(lot)
+    if label not in ("Expired", "Awaiting release") and not waiting:
         return None
+    if label in ("Released", "Expiring soon"):
+        label = "Not opened" if awaits_opening(lot, today) else "Not standardized"
     return {
         "tone": "danger" if label == "Expired" else "info",
-        "label": label if label != "Released" and label != "Expiring soon" else "Not opened",
+        "label": label,
         "text": " ".join(reagent_eligibility(lot).reasons),
     }
 
@@ -1884,6 +2069,51 @@ def reagent_open(request, pk):
         cancel_url=detail,
         intro=f"Record the day {lot.identifier} ({lot.name}, lot {lot.lot_number}) was opened. "
         f"{period} The opening is recorded once and cannot be changed.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reagent_standardize(request, pk):
+    require_role(request.user, *services.RECORDERS)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = StandardizationForm(
+        request.POST or None,
+        initial={"standardized_on": timezone.localdate(), "expected_revision": lot.revision},
+    )
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.record_standardization(
+                actor=request.user, reagent=lot, **form.cleaned_data
+            ),
+        )
+        if done:
+            messages.success(request, f"Standardization recorded; factor {factor_text(done)}.")
+            return redirect(detail)
+    latest = standardization_at(lot)
+    previous = (
+        f" The latest standardization, on {latest.standardized_on.isoformat()}, gave the factor "
+        f"{factor_text(latest)}."
+        if latest
+        else " None is recorded yet: the solution is not used until one is."
+    )
+    return form_page(
+        request,
+        form,
+        title=f"Record standardization of {lot.identifier}",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record standardization", None),
+        ),
+        submit="Record standardization",
+        cancel_url=detail,
+        intro=f"Record the factor found when {lot.identifier} ({lot.name}) was standardized."
+        f"{previous} Each use of the solution keeps the factor that holds when it is used. A "
+        "standardization cannot be changed once recorded.",
     )
 
 

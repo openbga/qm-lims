@@ -13,10 +13,12 @@ from laboratory.models import (
     ContractUse,
     DeviceConnection,
     Equipment,
+    PreparationComponent,
     Qualification,
     ReagentCertificate,
     ReagentLot,
     ResourceUse,
+    Standardization,
     TrainingRecord,
 )
 from laboratory.reagent_files import attach_certificate
@@ -28,6 +30,7 @@ from .helpers import (
     make_contract_laboratory,
     make_equipment,
     make_reagent,
+    make_solution,
     qualify_analyst,
     record_training,
 )
@@ -66,6 +69,8 @@ MUTATION_ROUTES = {
     "laboratory:training_new",
     "laboratory:training_acknowledge",
     "laboratory:reagent_new",
+    "laboratory:reagent_prepare",
+    "laboratory:reagent_standardize",
     "laboratory:reagent_release",
     "laboratory:reagent_reject",
     "laboratory:reagent_open",
@@ -84,6 +89,8 @@ TRACKED = [
     Qualification,
     ReagentLot,
     ReagentCertificate,
+    PreparationComponent,
+    Standardization,
     ResourceUse,
     TrainingRecord,
     ContractLaboratory,
@@ -134,6 +141,9 @@ def world(people, django_user_model):
     training = record_training(people, people["analyst2"], "ASSAY-A")
     reagent = make_reagent(people, "R-NEW", release=False)
     released = make_reagent(people, "R-OK", in_use_days=30)
+    volumetric = make_solution(
+        people, "VS-1", parent=make_reagent(people, "R-SRC"), volumetric=True, release=False
+    )
     certificate = attach_certificate(
         actor=people["analyst"],
         reagent=released,
@@ -162,6 +172,7 @@ def world(people, django_user_model):
         "training": training,
         "reagent": reagent,
         "released": released,
+        "volumetric": volumetric,
         "certificate": certificate,
         "outside": outside,
         "waiting": waiting,
@@ -184,6 +195,7 @@ def routes(world):
         ("laboratory:reagent_list", [], None),
         ("laboratory:reagent_detail", [world["reagent"].pk], None),
         ("laboratory:reagent_detail", [world["released"].pk], None),
+        ("laboratory:reagent_detail", [world["volumetric"].pk], None),
         ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
@@ -207,6 +219,8 @@ def routes(world):
         # Only the trainee acknowledges their training.
         ("laboratory:training_acknowledge", [world["training"].pk], "analyst2"),
         ("laboratory:reagent_new", [], "analyst"),
+        ("laboratory:reagent_prepare", [], "quality"),
+        ("laboratory:reagent_standardize", [world["volumetric"].pk], "analyst"),
         ("laboratory:reagent_release", [world["reagent"].pk], "reviewer"),
         ("laboratory:reagent_reject", [world["reagent"].pk], "analyst"),
         ("laboratory:reagent_open", [world["released"].pk], "analyst"),

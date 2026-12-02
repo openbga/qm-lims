@@ -214,6 +214,8 @@ FORM_SURFACES = {
     "laboratory:training_new": ("md", ("analyst", "quality", "reviewer")),
     "laboratory:training_acknowledge": ("md", ("analyst", "quality", "reviewer")),
     "laboratory:reagent_new": ("md", ("analyst", "quality")),
+    "laboratory:reagent_prepare": ("lg", ("analyst", "quality")),
+    "laboratory:reagent_standardize": ("md", ("analyst", "quality")),
     "laboratory:reagent_release": ("md", ("reviewer",)),
     "laboratory:reagent_reject": ("md", ("analyst", "quality", "reviewer")),
     "laboratory:reagent_open": ("md", ("analyst", "quality")),
