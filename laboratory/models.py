@@ -482,6 +482,9 @@ class ReagentLot(models.Model):
     storage_condition = models.CharField(
         max_length=200,
         blank=True,
+        # A database default, so the previous release can still insert lots while a deployment
+        # migrates (it leaves the column out).
+        db_default="",
         help_text="For example 2–8 °C, protected from light. Empty only on lots recorded before "
         "it was asked for.",
     )
@@ -602,7 +605,7 @@ class ReagentLot(models.Model):
 
 class ReagentCertificate(models.Model):
     """A file of a lot's certificate (the supplier's certificate of analysis, for example), kept
-    exactly as received with its checksum. Rows are append-only (trigger of migration 0009)."""
+    exactly as received with its checksum. Rows are append-only (trigger of migration 0008)."""
 
     lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="certificates")
     filename = models.CharField(max_length=200, help_text="Base name of the uploaded file")

@@ -10,7 +10,7 @@ summary: One reagent, standard or prepared solution lot: its provenance, storage
 
 ## Common tasks
 ### Release the lot for use
-1. Select [[Release for use]]. It shows to a reviewer, on a lot awaiting release that someone else recorded.
+1. Select [[Release for use]]. It shows to a reviewer, on a lot awaiting release that someone else recorded, opened and attached files to.
 2. Sign with your PIN on that page.
 ### Record the opening or attach a certificate
 1. Select [[Record opening]] and enter the day on that page. It shows to the analyst and quality roles on a purchased lot not yet opened.
@@ -56,7 +56,7 @@ Provenance, release state, preparations and recorded uses of one lot.
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Release for use** | Awaiting release; not recorded by you | Reviewer | Opens the release signing page |
+| **Release for use** | Awaiting release; not recorded by you, its opening not recorded by you and none of its certificate files attached by you | Reviewer | Opens the release signing page |
 | **Record opening** | Lot not rejected or used up, not a prepared solution, opening not recorded; it is the primary button on a released lot with an in-use period | Analyst, Quality | Opens the Record opening form |
 | **Attach certificate** | Lot not rejected or used up | Analyst, Quality | Opens the Attach certificate form |
 | **Record used up** | Released lot, not used up | Analyst, Reviewer, Quality | Opens the reason form |
@@ -85,7 +85,7 @@ Provenance, release state, preparations and recorded uses of one lot.
 
 ## Rules and hidden logic
 
-- **Buttons**: Release for use shows to Reviewers other than the recorder on lots awaiting release; Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected, including released and used-up ones. The server re-checks on open and save.
+- **Buttons**: Release for use shows to Reviewers other than the recorder, the person who recorded the opening and anyone who attached a certificate file, on lots awaiting release; Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected, including released and used-up ones. The server re-checks on open and save.
 - **State label** (one, in this order): Rejected, Awaiting release, Used up, Expired (last day of use passed), Expiring soon (within 30 days), Released. The label looks at this lot only.
 - **Used**: a lot is refused for work when it is used up, has an in-use period and no opening recorded (or dated in the future), is past its last day of use, or has a source lot past its last day of use.
 - Signatures and history are those of this lot only. An unknown ID returns 404.

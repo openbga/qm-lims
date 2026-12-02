@@ -16,7 +16,7 @@ summary: Sign the release of a reagent, standard or prepared solution lot after 
 ### Leave without signing
 1. Select [[Cancel]]. If the page says you cannot sign, select [[Back to record]]. Nothing is signed.
 ## Good to know
-- You cannot release a lot you recorded, whatever other roles you hold.
+- You cannot release a lot you recorded, whose opening you recorded or to which you attached a certificate file, whatever other roles you hold.
 - A lot past its last day of use, or one dated in the future, cannot be released.
 - A prepared solution is released only when every source lot up its chain is released.
 - The lot is usable from your signature time until its last day of use. A lot with an in-use period also needs its opening recorded.
@@ -30,7 +30,7 @@ Review provenance, certificate, storage condition and dates and release a lot fo
 
 - Sign-in required. Role: Reviewer.
 - Other roles receive the standard 403 page.
-- A Reviewer who recorded the lot ("You recorded this lot, so you cannot release it.") or opens a lot that is not awaiting release ("This lot is not awaiting release.") sees that reason, the facts and a **Back to record** link, with no PIN control (403).
+- A Reviewer who recorded the lot ("You recorded this lot, so you cannot release it."), recorded its opening ("You recorded this lot's opening, so you cannot release it."), attached one of its certificate files ("You attached a certificate file of this lot, so you cannot release it.") or opens a lot that is not awaiting release ("This lot is not awaiting release.") sees that reason, the facts and a **Back to record** link, with no PIN control (403).
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority, and independence rules (no self-review) still apply.
 
 ## Layout
@@ -58,7 +58,7 @@ Review provenance, certificate, storage condition and dates and release a lot fo
 
 ## Rules and hidden logic
 
-- **Preconditions**: awaiting release ("This lot is not awaiting release."); you did not record it ("You cannot release a lot you recorded."); last day of use not passed ("The lot has already expired."); receipt or preparation date not in the future ("Receipt or preparation cannot be dated in the future."); for a prepared solution, every source lot up its chain is released ("Every source lot must be released for use."). Source expiry or rejection is not rechecked at release; it is checked at each use. An attached certificate file raises the lot's revision, so a page opened before it is stale.
+- **Preconditions**: awaiting release ("This lot is not awaiting release."); you did not record it ("You cannot release a lot you recorded."), record its opening or attach one of its certificate files (the messages above); last day of use not passed ("The lot has already expired."); receipt or preparation date not in the future ("Receipt or preparation cannot be dated in the future."); for a prepared solution, every source lot up its chain is released ("Every source lot must be released for use."). Source expiry or rejection is not rechecked at release; it is checked at each use. An attached certificate file raises the lot's revision, so a page opened before it is stale.
 - Meaning text: "You reviewed the provenance, certificate, storage condition and dates and release this lot." Success message: "Lot released for use." The release time is the signature time.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: if the record changed after the page opened: "Record changed. Reload and review before signing."

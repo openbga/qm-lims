@@ -184,3 +184,41 @@ def test_a_rejected_lot_takes_no_further_files(client, people):
     response = client.get(url, follow=True)
     assert "A rejected or used-up lot takes no further files." in response.content.decode()
     assert url not in response.content.decode()
+
+
+def test_a_file_failing_its_integrity_check_is_not_sent(client, people, monkeypatch):
+    lot = make_reagent(people, "RG-BAD")
+    stored = reagent_files.attach_certificate(
+        actor=people["analyst"],
+        reagent=lot,
+        upload=SimpleUploadedFile("coa.pdf", b"original"),
+        description="CoA",
+        expected_revision=lot.revision,
+    )
+
+    def tampered(_):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError("The stored file failed its integrity check.")
+
+    monkeypatch.setattr(reagent_files, "verified_content", tampered)
+    client.force_login(people["auditor"])
+    response = client.get(
+        reverse("laboratory:reagent_certificate_download", args=[stored.pk]), follow=True
+    )
+    assert response.redirect_chain[-1][0] == reverse("laboratory:reagent_detail", args=[lot.pk])
+    assert "The stored file failed its integrity check." in response.content.decode()
+
+
+def test_the_history_names_the_person_who_opened_the_lot(client, people):
+    from laboratory import services
+
+    lot = make_reagent(people, "RG-HIST", in_use_days=5)
+    services.open_reagent(
+        actor=people["quality"], reagent=lot, opened_on=today(), expected_revision=lot.revision
+    )
+    client.force_login(people["auditor"])
+    page = client.get(reverse("laboratory:reagent_detail", args=[lot.pk])).content.decode()
+    history = page[page.index("Reagent opened") :]
+    assert "quality" in history[:1200]
+    assert f"→ {people['quality'].pk}<" not in history[:1200]

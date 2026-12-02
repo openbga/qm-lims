@@ -21,7 +21,7 @@ summary: Record a received reagent or reference standard lot, with its supplier 
 1. Select [[Cancel]] to return to the list. Nothing is saved.
 ## Good to know
 - Only released lots that are not used up are offered in Parent, and the source and its own sources must still be eligible for use.
-- A prepared solution cannot outlive its source lot's last day of use, and has no supplier and no in-use period.
+- A prepared solution is not dated before its source lot was received or opened, cannot outlive its last day of use, and has no supplier and no in-use period.
 - A reagent or reference standard with an in-use period is not used until someone records its opening. Its last day of use is then the earlier of the expiry date and the period's end.
 - Give the purity and its unit together, or neither. The received or prepared date cannot be in the future.
 - Provenance cannot be edited after recording. Only release, opening, certificate files, used up or rejection change the lot.
@@ -66,7 +66,7 @@ Record a received reagent or standard lot, or a prepared solution, with its prov
 
 ## Rules and hidden logic
 
-- Messages: "A prepared solution needs its source lot."; "The source lot must be released for use and still eligible: …" followed by the reasons; "A prepared solution cannot outlive its source lot: its last day of use is YYYY-MM-DD."; "Only a prepared solution has a source lot."; "Receipt or preparation cannot be dated in the future."; "State the lot's storage condition."; "Choose the lot's supplier from the supplier register."; "A prepared solution has no supplier and no in-use period: its expiry date is its last day of use."; on the fields "Choose the supplier from the register.", "A prepared solution has no supplier." and "A prepared solution has no in-use period: its expiry date is its last day.".
+- Messages: "A prepared solution needs its source lot."; "The source lot must be released for use and still eligible: …" followed by the reasons; "A solution is not prepared before its source lot was received on YYYY-MM-DD."; "A solution is not prepared before its source lot was opened on YYYY-MM-DD."; "A prepared solution cannot outlive its source lot: its last day of use is YYYY-MM-DD."; "Only a prepared solution has a source lot."; "Receipt or preparation cannot be dated in the future."; "State the lot's storage condition."; "Choose the lot's supplier from the supplier register."; "A prepared solution has no supplier and no in-use period: its expiry date is its last day of use."; on the fields "Choose the supplier from the register.", "A prepared solution has no supplier." and "A prepared solution has no in-use period: its expiry date is its last day.".
 - The source lot and every lot it was prepared from must be released and eligible (not rejected, not past its last day of use).
 - The page opens in the shared form dialog over the list; the page itself is the fallback without JavaScript.
 - The lot starts Awaiting release and cannot be used until a different reviewer signs its release. Provenance fields cannot be edited. Event `reagent.received`.

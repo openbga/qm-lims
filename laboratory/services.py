@@ -39,6 +39,7 @@ from .models import (
     DeviceConnection,
     Equipment,
     Qualification,
+    ReagentCertificate,
     ReagentLot,
     ResourceUse,
     TrainingRecord,
@@ -623,6 +624,16 @@ def receive_reagent(*, actor, reason, **values):
                 "The source lot must be released for use and still eligible: "
                 + " ".join(finding.reasons)
             )
+        if values["received_on"] < parent.received_on:
+            raise ValidationError(
+                "A solution is not prepared before its source lot was received on "
+                f"{parent.received_on.isoformat()}."
+            )
+        if parent.opened_on is not None and values["received_on"] < parent.opened_on:
+            raise ValidationError(
+                "A solution is not prepared before its source lot was opened on "
+                f"{parent.opened_on.isoformat()}."
+            )
         if values["expiry_date"] > parent.last_use_on:
             raise ValidationError(
                 "A prepared solution cannot outlive its source lot: its last day of use is "
@@ -738,12 +749,24 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
     return lot
 
 
+def release_refusal(lot, actor):
+    """Why ``actor`` may not release the lot: they recorded it, recorded its opening or attached
+    one of its certificate files, whatever roles they hold. Empty when they may."""
+    if lot.recorded_by_id == actor.pk:
+        return "You cannot release a lot you recorded."
+    if lot.opened_by_id == actor.pk:
+        return "You recorded this lot's opening, so you cannot release it."
+    if ReagentCertificate.objects.filter(lot_id=lot.pk, uploaded_by=actor).exists():
+        return "You attached a certificate file of this lot, so you cannot release it."
+    return ""
+
+
 def release_reagent(*, actor, pin, reagent, expected_revision, reason):
     def apply(locked):
         if locked.state != ReagentLot.State.RECEIVED:
             raise ValidationError("This lot is not awaiting release.")
-        if locked.recorded_by_id == actor.pk:
-            raise PermissionDenied("You cannot release a lot you recorded.")
+        if refusal := release_refusal(locked, actor):
+            raise PermissionDenied(refusal)
         if locked.last_use_on < timezone.localdate():
             raise ValidationError("The lot has already expired.")
         if locked.received_on > timezone.localdate():

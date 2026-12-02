@@ -145,7 +145,8 @@ def reagent_eligibility(reagent, at=None):
             reasons.append(f"Source lot {source.identifier} was rejected.")
         elif source.state != ReagentLot.State.RELEASED:
             reasons.append(f"Source lot {source.identifier} is not released.")
-        if today > source.last_use_on:
+        source_opened = source.opened_on is not None and source.opened_on <= today
+        if today > (source.last_use_on if source_opened else source.expiry_date):
             reasons.append(f"Source lot {source.identifier} expired.")
     if ancestors:
         evidence["lineage"] = [source.identifier for source in ancestors]

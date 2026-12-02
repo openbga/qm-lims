@@ -21,7 +21,7 @@ from laboratory.eligibility import (
 from laboratory.models import ReagentCertificate, ReagentLot
 from planning import reminders
 
-from .helpers import PIN, make_reagent, qualify_analyst, synthetic_supplier
+from .helpers import PIN, make_reagent, qualify_analyst, run_interleaved, synthetic_supplier
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -102,6 +102,7 @@ def test_a_prepared_solution_has_no_supplier_no_in_use_period_and_follows_its_so
             "PREP-LONG",
             kind="prepared_solution",
             parent=source,
+            received_on=today(),
             expiry_date=today() + timedelta(days=6),
         )
     prep = make_reagent(
@@ -109,6 +110,7 @@ def test_a_prepared_solution_has_no_supplier_no_in_use_period_and_follows_its_so
         "PREP-OK",
         kind="prepared_solution",
         parent=source,
+        received_on=today(),
         expiry_date=today() + timedelta(days=5),
     )
     assert prep.registered_supplier is None and prep.supplier == ""
@@ -552,3 +554,117 @@ def test_certificate_files_are_append_only(people):
             rows.update(**change)
     with pytest.raises(DatabaseError), transaction.atomic():
         rows.delete()
+
+
+# --- Independence, dates of a preparation, concurrency -----------------------------------------
+
+
+def test_who_opened_the_lot_or_attached_its_certificate_does_not_release_it(people):
+    # One person holding the analyst and reviewer roles.
+    both = people["analyst2"]
+    both.groups.add(people["reviewer"].groups.get())
+    opened = make_reagent(people, "RG-OPENER", release=False, in_use_days=10)
+    open_lot(people, opened, who="analyst2")
+    with pytest.raises(PermissionDenied, match="recorded this lot's opening"):
+        services.release_reagent(
+            actor=both,
+            pin=PIN,
+            reagent=opened,
+            expected_revision=fresh(opened).revision,
+            reason="x",
+        )
+    filed = make_reagent(people, "RG-FILER", release=False)
+    reagent_files.attach_certificate(
+        actor=both,
+        reagent=filed,
+        upload=upload(),
+        description="CoA",
+        expected_revision=filed.revision,
+    )
+    with pytest.raises(PermissionDenied, match="attached a certificate file"):
+        services.release_reagent(
+            actor=both, pin=PIN, reagent=filed, expected_revision=fresh(filed).revision, reason="x"
+        )
+    assert services.release_refusal(fresh(filed), people["reviewer"]) == ""
+    released = services.release_reagent(
+        actor=people["reviewer"],
+        pin=PIN,
+        reagent=filed,
+        expected_revision=fresh(filed).revision,
+        reason="Independent review",
+    )
+    assert released.state == ReagentLot.State.RELEASED
+
+
+def test_a_solution_is_not_dated_before_its_source_was_received_or_opened(people):
+    source = make_reagent(
+        people, "STD-DATES", kind="reference_standard", received_on=today() - timedelta(days=10)
+    )
+    with pytest.raises(ValidationError, match="before its source lot was received"):
+        make_reagent(
+            people,
+            "PREP-EARLY",
+            kind="prepared_solution",
+            parent=source,
+            received_on=today() - timedelta(days=11),
+        )
+    open_lot(people, source, today() - timedelta(days=4))
+    with pytest.raises(ValidationError, match="before its source lot was opened"):
+        make_reagent(
+            people,
+            "PREP-BEFORE-OPEN",
+            kind="prepared_solution",
+            parent=source,
+            received_on=today() - timedelta(days=5),
+        )
+    prep = make_reagent(
+        people,
+        "PREP-ON-OPEN",
+        kind="prepared_solution",
+        parent=source,
+        received_on=today() - timedelta(days=4),
+        expiry_date=today() + timedelta(days=3),
+    )
+    assert prep.received_on == fresh(source).opened_on
+
+
+def test_the_opening_is_not_dated_after_a_solution_was_prepared_from_the_lot(people):
+    source = make_reagent(people, "STD-PREP", received_on=today() - timedelta(days=10))
+    make_reagent(
+        people,
+        "PREP-FIRST",
+        kind="prepared_solution",
+        parent=source,
+        received_on=today() - timedelta(days=6),
+        expiry_date=today() + timedelta(days=3),
+    )
+    with pytest.raises(ValidationError, match="first used on"):
+        open_lot(people, source, today() - timedelta(days=5))
+    assert open_lot(people, source, today() - timedelta(days=6)).opened_on == today() - timedelta(
+        days=6
+    )
+
+
+def test_a_use_waiting_on_the_lot_is_refused_once_it_is_recorded_used_up(people, monkeypatch):
+    lot = make_reagent(people, "RG-RACE")
+    qualify_analyst(people, people["analyst"])
+    outcome = run_interleaved(
+        monkeypatch,
+        services,
+        "record_event",
+        lambda: services.use_up_reagent(
+            actor=people["reviewer"], reagent=lot, expected_revision=lot.revision, reason="Empty"
+        ),
+        lambda: services.authorize_use(
+            actor=people["analyst"],
+            context_type="quality.sample",
+            context_id=9,
+            activity="HPLC-ASSAY",
+            reagents=[lot],
+            reason="Assay run",
+        ),
+    )
+    assert isinstance(outcome["first"], ReagentLot), outcome
+    assert isinstance(outcome["second"], services.UseBlocked), outcome
+    assert "used up" in str(outcome["second"])
+    assert not fresh(lot).uses.exists()

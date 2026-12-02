@@ -4,7 +4,7 @@ views.
 A file is untrusted data. It is never rendered, read or executed: the bytes are stored as
 received with their SHA-256 checksum, and a download re-verifies that checksum and returns the
 bytes as an opaque attachment. Files are added while the lot can still be used (not rejected or
-used up), never changed or removed (trigger of migration 0009), and each one advances the lot's
+used up), never changed or removed (trigger of migration 0008), and each one advances the lot's
 revision, so a release signed over an earlier set of files is refused as stale.
 """
 

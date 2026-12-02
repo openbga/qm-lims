@@ -1610,7 +1610,9 @@ def reagent_detail(request, pk):
     openable = live and lot.purchased and lot.opened_on is None
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
-        if lot.state == "received" and lot.recorded_by_id != user.pk and can(user, "reviewer")
+        if lot.state == "received"
+        and can(user, "reviewer")
+        and not services.release_refusal(lot, user)
         else None,
         action(
             "Record opening",
@@ -1883,6 +1885,8 @@ def reagent_release(request, pk):
     denial = ""
     if lot.recorded_by_id == request.user.pk:
         denial = "You recorded this lot, so you cannot release it."
+    elif refusal := services.release_refusal(lot, request.user):
+        denial = refusal
     elif lot.state != ReagentLot.State.RECEIVED:
         denial = "This lot is not awaiting release."
     form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
