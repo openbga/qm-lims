@@ -838,7 +838,10 @@ def record_standardization(*, actor, reagent, standardized_on, factor, note, exp
             "standardized before."
         )
     if standardized_on > lot.last_use_on:
-        raise ValidationError(f"The solution's last day of use was {lot.last_use_on.isoformat()}.")
+        raise ValidationError(
+            f"The solution's last day of use is {lot.last_use_on.isoformat()}: it is not "
+            "standardized after that day."
+        )
     latest = lot.standardizations.order_by("-standardized_on").first()
     if latest is not None and standardized_on < latest.standardized_on:
         raise ValidationError(
