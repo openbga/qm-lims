@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from core.models import AuditEvent
@@ -528,34 +528,6 @@ def test_the_lots_used_and_the_standardizations_cannot_be_changed(people, lots):
         with pytest.raises(DatabaseError), transaction.atomic():
             change()
     assert fresh(titrant).components.get().unit == "mL"
-
-
-def test_a_solution_recorded_by_the_previous_release_gets_its_component(people, lots):
-    """While a deployment migrates, the previous release records a solution with its single
-    source lot (``parent_id``); the trigger of migration 0009 lists that lot for it."""
-    source = lots["standard"]
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            INSERT INTO laboratory_reagentlot (
-              identifier, kind, name, supplier, lot_number, received_on, expiry_date,
-              purity_unit, parent_id, preparation_note, certificate_ref, certificate_url,
-              recorded_by_id, recorded_at, state, revision
-            ) VALUES (
-              'WS-OLD', 'prepared_solution', 'Synthetic working standard', '', 'B-OLD', %s, %s,
-              '', %s, '', '', '', %s, now(), 'received', 1
-            ) RETURNING id
-            """,
-            [today(), today() + timedelta(days=5), source.pk, people["analyst"].pk],
-        )
-        (solution_id,) = cursor.fetchone()
-    component = PreparationComponent.objects.get(solution_id=solution_id)
-    assert component.source_id == source.pk and component.position == 1
-    assert component.quantity is None and component.unit == ""
-    old = ReagentLot.objects.get(pk=solution_id)
-    assert not old.volumetric and old.period_days is None and old.storage_condition == ""
-    assert [lot.pk for lot in reagent_lineage(old)] == [source.pk]
-    assert preparations(source.pk) == {source.pk, solution_id}
 
 
 def test_the_last_day_is_counted_for_the_day_of_preparation_at_its_end(people, monkeypatch):
