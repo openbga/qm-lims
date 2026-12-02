@@ -4,7 +4,7 @@ urls: analytical:investigation_list
 views: analytical.views.investigation_list
 templates: analytical/investigation_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_investigation_status.html
 models: analytical.Investigation
-reviewed: 2026-11-17
+reviewed: 2026-12-02
 summary: Out-of-specification investigations, open ones by default. An open investigation holds its lot, its stability pull or its reassessment until quality signs a conclusion.
 ---
 
@@ -33,7 +33,7 @@ List out-of-specification investigations. An open investigation holds its lot, f
 
 ## Layout
 
-- **Section tabs**: **Tests**, **QC batches**, **Investigations**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
+- **Section tabs**: **Tests**, **QC batches**, **Investigations**, **Isolates**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Testing", followed by the introduction.
 - **Filter bar**: **Find**, **Status** (default **Open**), **Apply**, and **Clear all** when a search is entered or Status is not Open; it returns to the open investigations.
 - **Table**: Investigation, Status, Lot (with the test and its code under it, and "stability pull <pull>" or "reassessment RA-n" for the tests of those), Trigger, Opened. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit. Footer: "Showing X–Y of N investigations", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
@@ -67,4 +67,5 @@ List out-of-specification investigations. An open investigation holds its lot, f
 
 - [Testing: tests](/testing/)
 - [Testing: QC batches](/testing/batches/)
+- [Isolates](/testing/isolates/)
 - Investigation record, lot testing page.

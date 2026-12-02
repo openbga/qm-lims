@@ -4,7 +4,7 @@ urls: analytical:contract_result
 views: analytical.views.contract_result
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, quality.Lot, quality.Sample, laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse
-reviewed: 2026-11-17
+reviewed: 2026-12-02
 summary: Record what a contract laboratory's report states for a test, every replicate at once, or correct that result as a whole. The laboratory needs an approval covering the report date.
 ---
 
@@ -95,6 +95,7 @@ Records what an outside contract laboratory's report states for a test, as the t
 - **Not enforced by this page**: that the entry matches the report (the reviewer checks it against the report); the Scope text of the approval, for example the materials it covers (it is shown with the result on the test record for a person to check); the unit the report used.
 - **Assumption**: relying on a contract laboratory's result under a signed approval for the method, matching that approval to the date of the report, and letting a correction of the same report keep the approval already relied on are design defaults of this product. They are not a statement of what any regulation requires or permits.
 - Validation errors show on the form with status 422; your entries are kept and nothing is saved. Unknown test: 404.
+- **Count with an isolate**: a correction that leaves a count in CFU with no replicate showing colonies is refused when an isolate was picked from it ("LI-n was picked from this count: it keeps a replicate that shows colonies. A count corrected to no growth would leave the isolate without the colonies it came from."); nothing is saved.
 
 ## Related pages
 

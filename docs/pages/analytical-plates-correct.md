@@ -4,7 +4,7 @@ urls: analytical:plates_correct
 views: analytical.plates.plates_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: Correct the colonies of a replicate counted on plates. The system calculates a new linked count from them; the plates as first read and the original count stay on the record.
 ---
 
@@ -61,6 +61,7 @@ Corrects the colonies of a replicate that was counted on plates, while the test 
 - **Bench check**: your qualification for the method is checked at the bench (a refusal shows as "Refused: ..." and saves nothing); the incubator and lots stay those relied on when the plates went in.
 - **Effect**: in one transaction the correction is stored with the same replicate number, the test and lot or pull revisions rise by 1 and `observation.corrected` is audited with the earlier and the new value and colonies. The first reading of the plates is never changed.
 - Submission and review calculate every count again from its plates and refuse a count that no longer agrees with them.
+- **Count with an isolate**: a correction that leaves a count in CFU with no replicate showing colonies is refused when an isolate was picked from it ("LI-n was picked from this count: it keeps a replicate that shows colonies. A count corrected to no growth would leave the isolate without the colonies it came from."); nothing is saved.
 
 ## Related pages
 

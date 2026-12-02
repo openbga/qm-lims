@@ -4,7 +4,7 @@ urls: analytical:batch_list
 views: analytical.views.batch_list
 templates: analytical/batch_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_qc_status.html
 models: analytical.QCBatch
-reviewed: 2026-11-17
+reviewed: 2026-12-02
 summary: QC batches: analytical runs of one method revision with their QC checks. Find a batch and see its QC status, or start a new batch.
 ---
 
@@ -35,7 +35,7 @@ List QC batches: analytical runs for one method revision with their QC checks. T
 
 ## Layout
 
-- **Section tabs**: **Tests**, **QC batches**, **Investigations**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
+- **Section tabs**: **Tests**, **QC batches**, **Investigations**, **Isolates**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Testing" and the **New QC batch** button for analysts, with the introduction below.
 - **Filter bar**: **Find**, **Status** (default "All batches"), **Apply**, **Clear all** when filtered.
 - **Table**: Batch (with the method code and revision under it), QC status, Created, Created by. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit. Footer: "Showing X–Y of N batches", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
@@ -69,4 +69,5 @@ List QC batches: analytical runs for one method revision with their QC checks. T
 
 - [Testing: tests](/testing/)
 - [Investigations](/testing/investigations/)
+- [Isolates](/testing/isolates/)
 - New QC batch, QC batch record.
