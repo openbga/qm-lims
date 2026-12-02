@@ -5,6 +5,7 @@ impact: high
 title: Reagent and standard lots record their opening, in-use period, storage and certificate files
 area: Laboratory
 link: laboratory:reagent_list
+pr: 93
 ---
 A reagent or reference standard lot now names its supplier from the supplier register and every new lot states its storage condition. Where your procedure sets an in-use period after opening, the lot is used only once an analyst or quality person records the day it was opened with **Record opening**; its last day of use is then the earlier of the expiry date and the end of the period, the opening day counting as the first. **Record used up** ends a released lot's use for good, and **Attach certificate** keeps the supplier's certificate as a file, unchanged and checked at every download. Each lot shows one status (awaiting release, released, expired, used up or rejected), and result entry, the bench, the lists, the overview and the reminders follow the last day of use.
 
