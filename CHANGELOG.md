@@ -21,7 +21,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
   > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
 
-- **Added**: Record and review the identification of isolates from monitoring samples · Monitoring · 2026-12-02
+- **Added**: Record and review the identification of isolates from monitoring samples · Monitoring · 2026-12-02 · [#99](https://github.com/openbga/qm-lims/pull/99)
 
   On a monitoring sample whose count shows growth, an analyst now records each colony picked for identification with **Record isolate**, then what it was identified as with **Record identification**: the species, the genus only, the Gram stain and cell form only, or not identified with the reason, with the method, the day of the result and the contract laboratory where one identified it. A reviewer who recorded neither the isolate nor the identification signs **Review identification**; a later identification replaces the current one with a reason and the earlier one is kept. The new **Isolates** list under **Monitoring** filters by state, level, cell form, area and period and finds an organism, and an excursion investigation is concluded only once the isolates of its samples have a reviewed identification.
 

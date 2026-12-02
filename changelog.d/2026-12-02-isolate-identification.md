@@ -5,6 +5,7 @@ impact: high
 title: Record and review the identification of isolates from monitoring samples
 area: Monitoring
 link: monitoring:isolate_list
+pr: 99
 ---
 On a monitoring sample whose count shows growth, an analyst now records each colony picked for identification with **Record isolate**, then what it was identified as with **Record identification**: the species, the genus only, the Gram stain and cell form only, or not identified with the reason, with the method, the day of the result and the contract laboratory where one identified it. A reviewer who recorded neither the isolate nor the identification signs **Review identification**; a later identification replaces the current one with a reason and the earlier one is kept. The new **Isolates** list under **Monitoring** filters by state, level, cell form, area and period and finds an organism, and an excursion investigation is concluded only once the isolates of its samples have a reviewed identification.
 
