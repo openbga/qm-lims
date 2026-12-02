@@ -64,6 +64,7 @@ Downloads the data of the product review for one material and period as a single
 ## Rules and hidden logic
 
 - **Package**: a ZIP with one folder holding lots.csv, results.csv, results-by-test.csv, supplier-results.csv, investigations.csv, stability-results.csv, trend-alerts.csv, shelf-life.csv, changes.csv, certificates.csv, impact-assessments.csv and reassessments.csv, then README.txt, manifest.json and SHA256SUMS. The folder is named from the material code and the period.
+- **Nonconformance columns**: investigations.csv and impact-assessments.csv end with Nonconformance (quality system and number), Nonconformance link and Why no nonconformance is needed (the reason the signed conclusion gives). They are references typed by hand; empty when none was recorded.
 - **Contents and counts**: the lots, periods and statistics are those of Product review. CSV is UTF-8 with a byte order mark, comma separated with one header row, dates and times local to the deployment time zone (times to the minute), results, limits and values with every digit, and less-than results keeping their sign (for example <10).
 - **Read once**: the data is read in one read-only snapshot. A change saved while the package is built is not in it.
 - **Redirect**: a missing or unknown material, or an invalid or too long period, redirects to Product review with the error "Choose a material and a period of at most 1,096 days before exporting." and nothing is recorded.

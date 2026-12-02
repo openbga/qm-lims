@@ -2,6 +2,8 @@ from django import forms
 from django.utils.html import escape
 
 from core.forms import SignatureIdentityForm
+from nonconformances import forms as nonconformance_fields
+from nonconformances import services as nonconformances
 
 from .models import AnalyticalTest, Investigation, InvestigationEntry
 from .readings import targets
@@ -32,6 +34,18 @@ class ReasonForm(forms.Form):
 
 class RevisionReasonForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class EscalateForm(RevisionReasonForm):
+    """The escalation offers the nonconformance raised with it while none is recorded."""
+
+    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if offer_nonconformance:
+            nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+
+    def clean(self):
+        return nonconformance_fields.clean_offered(self, super().clean())
 
 
 def bench_fields(choices, method):
@@ -552,3 +566,21 @@ class ConcludeForm(SigningForm):
         "pin",
         "expected_revision",
     ]
+
+    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+        """While no nonconformance is recorded, the conclusion offers one, or the reason none is
+        needed; a confirmed result needs one of them."""
+        super().__init__(*args, **kwargs)
+        if offer_nonconformance:
+            nonconformance_fields.offer(
+                self, not_needed=True, last_system=nonconformance_fields.last_system()
+            )
+            self.fields[
+                nonconformances.NONE_NEEDED
+            ].help_text = "Required for a confirmed result when no nonconformance is given."
+
+    def clean(self):
+        data = nonconformance_fields.clean_offered(self, super().clean())
+        if data.get("outcome") == Investigation.Outcome.CONFIRMED:
+            nonconformance_fields.require_one(self, data, nonconformances.REQUIRED_INVESTIGATION)
+        return data

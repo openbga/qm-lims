@@ -588,6 +588,10 @@ class Investigation(models.Model):
     opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     opened_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+    # The nonconformance as the signed conclusion keeps it (nonconformances.services.settle):
+    # the reference recorded, or the reason none is needed; empty until then, and when none was
+    # given for a result that was not confirmed.
+    nonconformance = models.JSONField(default=dict, db_default={}, blank=True)
     revision = models.PositiveIntegerField(default=1)
 
     class Meta:
@@ -597,6 +601,10 @@ class Investigation(models.Model):
                 condition=(Q(phase="closed") & ~Q(outcome="") & Q(closed_at__isnull=False))
                 | (~Q(phase="closed") & Q(outcome="") & Q(closed_at__isnull=True)),
                 name="analytical_investigation_closure",
+            ),
+            models.CheckConstraint(
+                condition=Q(phase="closed") | Q(nonconformance={}),
+                name="analytical_investigation_nonconformance_kept",
             ),
         ]
 

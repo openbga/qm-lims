@@ -223,6 +223,7 @@ def test_a_failure_cannot_be_withdrawn_and_ends_the_lot_s_use(client, world):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Confirmed",
     )

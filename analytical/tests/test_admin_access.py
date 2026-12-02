@@ -25,6 +25,7 @@ from analytical.models import (
 )
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import set_pin
+from nonconformances.models import Nonconformance
 from quality.models import Lot
 from quality.services import add_sample
 
@@ -58,6 +59,7 @@ MUTATION_PAGES = {
     "escalate",
     "authorize",
     "conclude",
+    "investigation_nonconformance",
     "raw_file_new",
     "import_new",
     "import_file",
@@ -279,6 +281,14 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "expected_revision": fresh(investigation).revision,
             },
         ),
+        "investigation_nonconformance": (
+            reverse("analytical:investigation_nonconformance", args=[inv]),
+            {
+                "nonconformance_system": "Synthetic QMS",
+                "nonconformance_number": "NC-ADMIN-1",
+                "expected_revision": fresh(investigation).revision,
+            },
+        ),
     }
     w["read_posts"] = {
         "lot_testing": (w["read"]["lot_testing"], {"sample": spare.pk, "reason": "Assign"}),
@@ -298,6 +308,7 @@ def _state():
         "observations": Observation.objects.count(),
         "qc": QCResult.objects.count(),
         "entries": InvestigationEntry.objects.count(),
+        "nonconformances": Nonconformance.objects.count(),
         "tests": sorted(AnalyticalTest.objects.values_list("pk", "state", "revision", "batch_id")),
         "batches": sorted(QCBatch.objects.values_list("pk", "state", "revision")),
         "investigations": sorted(Investigation.objects.values_list("pk", "phase", "revision")),
@@ -382,6 +393,7 @@ def _action_markers(w):
             reverse("analytical:escalate", args=[inv]),
             reverse("analytical:authorize", args=[inv]),
             reverse("analytical:conclude", args=[inv]),
+            reverse("analytical:investigation_nonconformance", args=[inv]),
         ],
     }
     REFUSAL_NOTES.update(

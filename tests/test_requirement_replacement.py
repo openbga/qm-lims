@@ -423,6 +423,7 @@ def conclude_confirmed(data, investigation):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Synthetic conclusion: result confirmed",
     )

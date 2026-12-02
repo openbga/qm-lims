@@ -72,6 +72,7 @@ FORM_SURFACES = {
     "analytical:escalate": ("md", ("quality", "reviewer")),
     "analytical:authorize": ("md", ("quality",)),
     "analytical:conclude": ("md", ("quality",)),
+    "analytical:investigation_nonconformance": ("md", ("quality", "reviewer")),
     "analytical:raw_file_new": ("md", ("analyst",)),
     "analytical:import_new": ("md", ("analyst",)),
     "analytical:import_file": ("lg", ("analyst",)),
@@ -241,6 +242,7 @@ FORM_SURFACES = {
     "impact:hold": ("sm", ("quality",)),
     "impact:conclude": ("lg", ("quality",)),
     "impact:withdraw": ("md", ("quality",)),
+    "impact:nonconformance": ("md", ("quality",)),
     # Certificates of analysis
     "reporting:new": ("lg", ("quality",)),
     # A lookup: the answer shows in the dialog above the form, which stays open for the next file.

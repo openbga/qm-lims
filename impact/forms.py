@@ -4,6 +4,8 @@ from django.utils import timezone
 from core.lookups import LOOKUPS, RemoteSelect
 from laboratory.forms import SigningForm, reason_field
 from laboratory.models import ContractLaboratory, Equipment, ReagentLot
+from nonconformances import forms as nonconformance_fields
+from nonconformances.services import LINK, NONE_NEEDED, NUMBER, REQUIRED_ASSESSMENT, SYSTEM
 from suppliers.models import Supplier
 
 from .models import Assessment, Item
@@ -75,8 +77,38 @@ class StartForm(forms.Form):
         label="Quality-system reference",
         max_length=200,
         required=False,
-        help_text="The deviation, CAPA or change record in the quality system, if there is one.",
+        help_text="Another record in the quality system, such as a deviation or change record, "
+        "if there is one. A nonconformance has its own fields below.",
     )
+
+    groups = (
+        (
+            "What failed",
+            ["cause", "equipment", "reagent_lot", "supplier", "contract_laboratory"],
+        ),
+        (
+            "The problem",
+            [
+                "title",
+                "description",
+                "found_on",
+                "period_from",
+                "period_until",
+                "quality_reference",
+            ],
+        ),
+        ("Nonconformance", [SYSTEM, NUMBER, LINK]),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+
+    def grouped(self):
+        return [(legend, [self[name] for name in names]) for legend, names in self.groups]
+
+    def clean(self):
+        return nonconformance_fields.clean_offered(self, super().clean())
 
 
 class FindForm(forms.Form):
@@ -129,3 +161,28 @@ class HoldForm(forms.Form):
 
 class AssessmentSigningForm(SigningForm):
     """Conclusion and withdrawal: the revision shown, the reason and the PIN."""
+
+
+class ConclusionForm(AssessmentSigningForm):
+    """The conclusion offers the assessment's nonconformance while none is recorded, or the
+    reason none is needed; an assessment that found a record affected needs one of them."""
+
+    def __init__(self, *args, offer_nonconformance=False, required=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.required = required
+        if offer_nonconformance:
+            nonconformance_fields.offer(
+                self, not_needed=True, last_system=nonconformance_fields.last_system()
+            )
+            if required:
+                self.fields[
+                    NONE_NEEDED
+                ].help_text = (
+                    "A record is decided affected: required when no nonconformance is given."
+                )
+
+    def clean(self):
+        data = nonconformance_fields.clean_offered(self, super().clean())
+        if self.required:
+            nonconformance_fields.require_one(self, data, REQUIRED_ASSESSMENT)
+        return data
