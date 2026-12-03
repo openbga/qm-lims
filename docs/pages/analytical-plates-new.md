@@ -4,7 +4,7 @@ urls: analytical:plates_new
 views: analytical.plates.plates_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-03
 summary: Record the agar plates of the next replicate of a test counted on plates as they go into the incubator: the dilutions plated, the incubator and its temperature, and the equipment and lots used.
 ---
 
@@ -37,7 +37,7 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 ## Layout
 
 - **Breadcrumbs**: Testing, the lot or other subject, the test number, "Plates into the incubator". Title: "Plates of replicate N into the incubator ·" and the test number.
-- **Record card**: Test, lot and sample, Specification, Acceptance, the record revision and **Plate count**: the approved procedure as one line (medium; at least N plates at each dilution; a plate is counted with fewer than L colonies; incubation temperature range; reading hours after the plates go in).
+- **Record card**: Test, lot and sample, Specification, Acceptance, the record revision and **Plate count**: the approved procedure as one line (medium; at least N plates at each dilution; the counted clause and the rule in brackets, for example "plates with 15 to 300 colonies are counted (weighted mean of the plates in a counting range)" or "a plate is counted with fewer than 250 colonies (harmonised pharmacopoeial rule)"; incubation temperature range; reading hours after the plates go in).
 - **Form sections**: "Incubation: <medium>" (Incubator, Incubator temperature, Other equipment used, Reagent and standard lots used), "Dilution 1 (least diluted)", "Dilution 2 (optional)" to "Dilution 6 (optional)", "Note".
 - **Buttons**: **Cancel** and **Record plates in the incubator**.
 
