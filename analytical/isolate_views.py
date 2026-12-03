@@ -1,12 +1,16 @@
-"""Pages of the isolates of a lot's tests: the list, an isolate's record, recording an isolate
-and its identification, and signing the review of an identification (HTTP only; the rules are
-in ``analytical.isolates`` and ``laboratory.organisms``)."""
+"""Pages of the isolates of the tests of lots, stability pulls and reassessments: the list, an
+isolate's record, recording an isolate and its identification, and signing the review of an
+identification (HTTP only; the rules are in ``analytical.isolates`` and
+``laboratory.organisms``)."""
+
+import re
+from dataclasses import dataclass
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import OuterRef, Q, Subquery
-from django.db.models.functions import Lower
+from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -30,6 +34,7 @@ from laboratory.organism_ui import (
 from laboratory.ui import (
     action,
     cell,
+    day,
     list_page,
     make_filter,
     paginate,
@@ -52,6 +57,30 @@ REVIEWER = isolates.REVIEWER
 SECTION = "Testing"
 ENTRY_NOTE = "What you record is kept in the audit trail under your name."
 LOT_STATES = [(value, label) for value, label in LotState.choices]
+LOT_TEST, STABILITY, REASSESSMENT = "lot", "stability", "reassessment"
+TESTED_FOR = [
+    (LOT_TEST, "Lot testing"),
+    (STABILITY, "Stability pulls"),
+    (REASSESSMENT, "Reassessments"),
+]
+LOT_NUMBER = Coalesce(
+    "test__lot__number", "test__pull__study__lot__number", "test__reassessment__lot__number"
+)
+LOT_MATERIAL = Coalesce(
+    "test__lot__material", "test__pull__study__lot__material", "test__reassessment__lot__material"
+)
+LOT_STATE = Coalesce(
+    "test__lot__state", "test__pull__study__lot__state", "test__reassessment__lot__state"
+)
+PULL_LABEL = re.compile(r"-P(\d+)$", re.IGNORECASE)
+REASSESSMENT_LABEL = re.compile(r"^RA-(\d+)$", re.IGNORECASE)
+SUBJECT_RELATED = (
+    "test__lot",
+    "test__sample",
+    "test__pull__study__lot",
+    "test__pull__timepoint__condition",
+    "test__reassessment__lot",
+)
 
 
 def isolate_url(isolate):
@@ -64,6 +93,88 @@ def test_url(test):
 
 def lot_url(lot_id):
     return reverse("analytical:lot_testing", args=[lot_id])
+
+
+@dataclass(frozen=True)
+class TestedFor:
+    """What the test an isolate is picked from belongs to, as the pages name it: the testing of
+    a lot, a stability pull of one of its studies, or a reassessment of it."""
+
+    key: str  # LOT_TEST, STABILITY or REASSESSMENT
+    kind: str  # in words: Lot test, Stability pull, Reassessment
+    label: str  # the lot's number, the pull's identifier, the reassessment's label
+    url: str
+    lot: object  # the lot whose material the test examines
+    lot_url: str
+    sample: str  # the sample the test examines, in words
+    sampled: str  # when it was taken, in words
+    source: str  # the sample with what it was taken for, as a list's second line
+    waits: str  # what waits for every isolate's reviewed identification, as a sentence
+    is_open: bool  # whether that decision is still to take
+
+
+def tested_for(test):
+    """The TestedFor of ``test`` (with its lot, sample, pull or reassessment loaded)."""
+    if test.lot_id is not None:
+        lot = test.lot
+        url = lot_url(lot.pk)
+        return TestedFor(
+            LOT_TEST,
+            "Lot test",
+            lot.number,
+            url,
+            lot,
+            url,
+            f"Sample {test.sample.reference}",
+            stamp(test.sample.collected_at),
+            f"Sample {test.sample.reference}",
+            "The lot is not released until every isolate of its tests has a reviewed "
+            "identification.",
+            lot.state == LotState.QUARANTINE,
+        )
+    if test.pull_id is not None:
+        pull = test.pull
+        study = pull.study
+        label = f"{study.identifier}-P{pull.pk}"
+        return TestedFor(
+            STABILITY,
+            "Stability pull",
+            label,
+            reverse("stability:pull_detail", args=[pull.pk]),
+            study.lot,
+            reverse("quality:lot_detail", args=[study.lot_id]),
+            f"Time point {pull.timepoint}",
+            f"Pulled {day(pull.pulled_on)}",
+            f"Stability pull {label}",
+            "The pull is not accepted until every isolate of its tests has a reviewed "
+            "identification.",
+            pull.state == "pulled" and study.state == "active",
+        )
+    item = test.reassessment
+    return TestedFor(
+        REASSESSMENT,
+        "Reassessment",
+        item.label,
+        reverse("quality:reassessment_detail", args=[item.pk]),
+        item.lot,
+        reverse("quality:lot_detail", args=[item.lot_id]),
+        f"Sample {item.sample_reference}",
+        f"Sampled {day(item.sampled_on)}",
+        f"Reassessment {item.label}, sample {item.sample_reference}",
+        "The reassessment is not concluded until every isolate of its tests has a reviewed "
+        "identification.",
+        item.state == "open",
+    )
+
+
+def subject_fact(subject):
+    """The fact that names what the test belongs to, linked to it."""
+    if subject.key == LOT_TEST:
+        return ("Lot", cell(subject.label, subject.url, sub=subject.lot.material))
+    return (
+        subject.kind,
+        cell(subject.label, subject.url, sub=f"Lot {subject.lot.number} · {subject.lot.material}"),
+    )
 
 
 def _crumbs(*trail):
@@ -106,6 +217,8 @@ LOT_ISOLATE_COLUMNS = [
     ("Organism", False),
     ("State", False),
 ]
+# The Isolates section of a stability pull's or a reassessment's record page.
+SUBJECT_ISOLATE_COLUMNS = LOT_ISOLATE_COLUMNS
 
 
 TEST_EMPTY = (
@@ -132,26 +245,50 @@ def test_isolate_rows(test):
 
 def lot_isolate_rows(lot):
     """The isolates of ``lot``'s tests, oldest first, as the rows of LOT_ISOLATE_COLUMNS."""
+    return isolate_rows(isolates.isolates_of_lot(lot))
+
+
+def isolate_rows(found):
+    """The isolates ``found`` (``isolates.isolates_of``) as the rows of LOT_ISOLATE_COLUMNS."""
     return [
         [
             cell(isolate.identifier, isolate_url(isolate)),
             cell(
                 f"{isolate.test.label} {isolate.test.test_code}",
                 test_url(isolate.test),
-                sub=f"Sample {isolate.test.sample.reference}",
+                sub=f"Sample {isolate.test.sample.reference}"
+                if isolate.test.sample_id
+                else isolate.test.spec.name,
             ),
             cell(isolate.colony, wrap=True),
             organism_cell(isolate.current),
             isolate_state(isolate.current),
         ]
-        for isolate in isolates.isolates_of_lot(lot)
+        for isolate in found
     ]
+
+
+def subject_section(found, tests, waits):
+    """The Isolates section of a stability pull's or a reassessment's record page, or None when
+    none of ``tests`` takes isolates and none was picked. ``waits`` says what waits for them,
+    "" once it was decided."""
+    if not found and not any(isolates.takes_isolates(test) for test in tests):
+        return None
+    return section(
+        "Isolates",
+        SUBJECT_ISOLATE_COLUMNS,
+        isolate_rows(found),
+        "No isolate recorded. An analyst records each colony picked for identification on the "
+        "test's page.",
+        note=f"Microorganisms picked from the counts in CFU and the presence or absence tests. "
+        f"{waits}".rstrip(),
+    )
 
 
 def isolate_offer(user, test):
     """Whether a test's page offers Record isolate: to an analyst, when recording would be
     accepted. A count with no colonies yet offers nothing; its Isolates panel says when it
-    will."""
+    will. Supplier results never stand in for a test of a pull or a reassessment."""
     if not can(user, ANALYST) or not isolates.takes_isolates(test):
         return False
     return not isolates.isolate_refusal(test)
@@ -169,12 +306,14 @@ def isolate_list(request):
         extra={
             "level": ("Identified to", IsolateIdentification.Level.choices),
             "form": ("Cell form", FORMS),
+            "tested_for": ("Tested for", TESTED_FOR),
             "lot_state": ("Lot state", LOT_STATES),
         },
     )
     current = IsolateIdentification.objects.filter(isolate=OuterRef("pk"), replaced_by__isnull=True)
     queryset = (
-        Isolate.objects.select_related("test__lot", "test__sample")
+        Isolate.objects.select_related(*SUBJECT_RELATED)
+        .annotate(lot_number=LOT_NUMBER, lot_material=LOT_MATERIAL, lot_state=LOT_STATE)
         .annotate(
             current_state=Subquery(current.values("state")[:1]),
             current_level=Subquery(current.values("level")[:1]),
@@ -189,11 +328,17 @@ def isolate_list(request):
         query = (
             Q(genus__icontains=q)
             | Q(species__icontains=q)
-            | Q(test__lot__number__icontains=q)
-            | Q(test__lot__material__icontains=q)
+            | Q(lot_number__icontains=q)
+            | Q(lot_material__icontains=q)
+            | Q(test__pull__study__identifier__icontains=q)
+            | Q(test__reassessment__sample_reference__icontains=q)
             | Q(test__test_code__icontains=q)
             | Q(colony__icontains=q)
         )
+        if found := PULL_LABEL.search(q.strip()):
+            query |= Q(test__pull_id=int(found[1]))
+        if found := REASSESSMENT_LABEL.match(q.strip()):
+            query |= Q(test__reassessment_id=int(found[1]))
         words = q.split()
         if len(words) == 2:
             query |= Q(genus__iexact=words[0], species__iexact=words[1])
@@ -214,15 +359,22 @@ def isolate_list(request):
         queryset = queryset.filter(current_level=data["level"])
     if data.get("form"):
         queryset = queryset.filter(current_form=data["form"])
+    match data.get("tested_for"):
+        case "lot":
+            queryset = queryset.filter(test__lot__isnull=False)
+        case "stability":
+            queryset = queryset.filter(test__pull__isnull=False)
+        case "reassessment":
+            queryset = queryset.filter(test__reassessment__isnull=False)
     if data.get("lot_state"):
-        queryset = queryset.filter(test__lot__state=data["lot_state"])
+        queryset = queryset.filter(lot_state=data["lot_state"])
     page, sort, descending = paginate(
         request,
         queryset,
         {
             "isolate": ["id"],
             "organism": ["genus_key", "species_key", "id"],
-            "lot": ["test__lot__number", "id"],
+            "lot": ["lot_number", "id"],
             "recorded": ["recorded_at", "id"],
         },
         "-isolate",
@@ -232,16 +384,13 @@ def isolate_list(request):
     for isolate in page:
         identification = current_ids.get(isolate.pk)
         test = isolate.test
+        subject = tested_for(test)
         rows.append(
             [
                 cell(isolate.identifier, isolate_url(isolate)),
                 organism_cell(identification),
-                cell(test.lot.number, lot_url(test.lot_id), sub=test.lot.material),
-                cell(
-                    f"{test.label} {test.test_code}",
-                    test_url(test),
-                    sub=f"Sample {test.sample.reference}",
-                ),
+                cell(subject.lot.number, subject.lot_url, sub=subject.lot.material),
+                cell(f"{test.label} {test.test_code}", test_url(test), sub=subject.source),
                 stamp(isolate.recorded_at),
                 identification.get_method_display() if identification else "",
                 isolate_state(identification),
@@ -250,8 +399,9 @@ def isolate_list(request):
     return list_page(
         request,
         title="Isolates",
-        intro="Microorganisms picked from the counts and the presence or absence tests of lots "
-        "and what each was identified as. A lot is released only once every isolate of its "
+        intro="Microorganisms picked from the counts and the presence or absence tests of lots, "
+        "stability pulls and reassessments, and what each was identified as. A lot is "
+        "released, a pull accepted and a reassessment concluded only once every isolate of its "
         "tests has a reviewed identification.",
         noun="isolates",
         columns=[
@@ -268,8 +418,8 @@ def isolate_list(request):
         sort=sort,
         descending=descending,
         filter_form=form,
-        empty_body="An analyst records an isolate from a lot's count in CFU that shows colonies, "
-        "or from a test for the presence or absence of a microorganism, on the test's page.",
+        empty_body="An analyst records an isolate from a count in CFU that shows colonies, or "
+        "from a test for the presence or absence of a microorganism, on the test's page.",
     )
 
 
@@ -277,13 +427,11 @@ def isolate_list(request):
 
 
 def _isolate(pk):
-    return get_object_or_404(
-        Isolate.objects.select_related("test__lot", "test__sample", "recorded_by"), pk=pk
-    )
+    return get_object_or_404(Isolate.objects.select_related(*SUBJECT_RELATED, "recorded_by"), pk=pk)
 
 
 def _actions(user, isolate, current):
-    if refusal := isolates.lot_refusal(isolate.test.lot):
+    if refusal := isolates.isolates_closed(isolate.test):
         return [refused(refusal)] if can(user, ANALYST, REVIEWER) else []
     actions = []
     record = reverse("analytical:identification_record", args=[isolate.pk])
@@ -313,16 +461,37 @@ def _actions(user, isolate, current):
     return actions
 
 
+DECIDED = {
+    LOT_TEST: ("Lot released", "Lot {} was released"),
+    STABILITY: ("Pull accepted", "Pull {} was accepted"),
+    REASSESSMENT: ("Reassessment concluded", "{} was concluded"),
+}
+WAITS = {
+    LOT_TEST: " The lot is not released until then.",
+    STABILITY: " The pull is not accepted until then.",
+    REASSESSMENT: " The reassessment is not concluded until then.",
+}
+
+
 def _notice(isolate, current):
-    lot = isolate.test.lot
-    if lot.state == LotState.RELEASED:
+    test = isolate.test
+    subject = tested_for(test)
+    if refusal := isolates.isolates_closed(test):
+        decided = {
+            LOT_TEST: test.lot_id and test.lot.state == LotState.RELEASED,
+            STABILITY: test.pull_id and test.pull.state == "accepted",
+            REASSESSMENT: test.reassessment_id and test.reassessment.state == "concluded",
+        }[subject.key]
+        if not decided:
+            return {"tone": "info", "label": "No longer changes", "text": refusal}
+        label, text = DECIDED[subject.key]
         return {
             "tone": "info",
-            "label": "Lot released",
-            "text": f"Lot {lot.number} was released with this isolate as identified here. Its "
+            "label": label,
+            "text": f"{text.format(subject.label)} with this isolate as identified here. Its "
             "isolates and their identifications no longer change.",
         }
-    waits = " The lot is not released until then." if lot.state == LotState.QUARANTINE else ""
+    waits = WAITS[subject.key] if subject.is_open else ""
     if current is None:
         return {
             "tone": "warning",
@@ -352,11 +521,12 @@ def isolate_detail(request, pk):
     )
     replaced = {i.replaces_id for i in found if i.replaces_id}
     current = next((i for i in found if i.pk not in replaced), None)
+    subject = tested_for(test)
     facts = [
         ("Organism", organism_cell(current)),
         *filter(None, [same_organism_fact(LOTS, isolate, current)]),
-        ("Lot", cell(test.lot.number, lot_url(test.lot_id), sub=test.lot.material)),
-        ("Sample", cell(test.sample.reference, sub=stamp(test.sample.collected_at))),
+        subject_fact(subject),
+        ("Sample", cell(subject.sample, sub=subject.sampled)),
         (
             "Picked from",
             cell(
@@ -373,7 +543,7 @@ def isolate_detail(request, pk):
     return record_page(
         request,
         identifier=isolate.identifier,
-        title=f"Isolate {isolate.identifier} · {test.lot.number}",
+        title=f"Isolate {isolate.identifier} · {subject.label}",
         crumbs=_crumbs((isolate.identifier, None)),
         state=isolate_state(current),
         facts=facts,
@@ -398,11 +568,17 @@ def isolate_detail(request, pk):
 @require_http_methods(["GET", "POST"])
 def isolate_new(request, pk):
     require_role(request.user, ANALYST)
-    test = get_object_or_404(AnalyticalTest.objects.select_related("lot", "sample"), pk=pk)
+    test = get_object_or_404(
+        AnalyticalTest.objects.select_related(
+            "lot", "sample", "pull__study__lot", "pull__timepoint__condition", "reassessment__lot"
+        ),
+        pk=pk,
+    )
     detail = test_url(test)
     if refusal := isolates.isolate_refusal(test):
         messages.error(request, refusal)
         return redirect(detail)
+    subject = tested_for(test)
     form = IsolateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         isolate = run(
@@ -422,7 +598,7 @@ def isolate_new(request, pk):
         title=f"Record isolate · {test.label}",
         crumbs=[
             (SECTION, reverse("analytical:test_list")),
-            (test.lot.number, lot_url(test.lot_id)),
+            (subject.label, subject.url),
             (test.label, detail),
             ("Record isolate", None),
         ],
@@ -431,15 +607,10 @@ def isolate_new(request, pk):
         audit_note=ENTRY_NOTE,
         intro="Record each colony picked for identification, one isolate at a time. Record what "
         "it was identified as from the isolate's page once the result is in."
-        + (
-            " The lot is not released until every isolate of its tests has a reviewed "
-            "identification."
-            if test.lot.state == LotState.QUARANTINE
-            else ""
-        ),
+        + (f" {subject.waits}" if subject.is_open else ""),
         facts=[
-            ("Lot", f"{test.lot.number} · {test.lot.material}"),
-            ("Sample", test.sample.reference),
+            subject_fact(subject),
+            ("Sample", f"{subject.sample} · {subject.sampled}"),
             ("Test", f"{test.label} {picked_from(test)}"),
             ("Acceptance", test.spec.acceptance),
             ("Result", result_text(test)),
@@ -449,9 +620,10 @@ def isolate_new(request, pk):
 
 def _isolate_facts(isolate):
     test = isolate.test
+    subject = tested_for(test)
     return [
         ("Isolate", isolate.identifier),
-        ("Lot", f"{test.lot.number} · sample {test.sample.reference}"),
+        ("Lot" if subject.key == LOT_TEST else subject.kind, f"{subject.label} · {subject.sample}"),
         ("Picked from", f"{test.label} {picked_from(test)}"),
         ("Colony", cell(isolate.colony, wrap=True)),
     ]
@@ -463,7 +635,7 @@ def identification_record(request, pk):
     require_role(request.user, ANALYST)
     isolate = _isolate(pk)
     detail = isolate_url(isolate)
-    if refusal := isolates.lot_refusal(isolate.test.lot):
+    if refusal := isolates.isolates_closed(isolate.test):
         messages.error(request, refusal)
         return redirect(detail)
     current = isolates.current_identification(isolate)

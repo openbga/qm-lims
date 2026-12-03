@@ -1,20 +1,22 @@
 """Seam to the testing/review spine for stability pulls.
 
 A pull tested in the system has its own tests (``pull_results``): it is accepted once every
-test of its time point has a reviewed result and no investigation is open, with the outcome
-those results give against the acceptance criteria frozen on them. A failing result that an
-investigation confirmed is an outcome of the study, not an obstacle to closing the pull.
+test of its time point has a reviewed result, no investigation is open and every isolate picked
+from its tests has a reviewed identification, with the outcome those results give against the
+acceptance criteria frozen on them. A failing result that an investigation confirmed is an
+outcome of the study, not an obstacle to closing the pull.
 
 A pull linked to a sample of its lot (``sample_evidence``) is accepted only when the required
-tests on that sample are reviewed, conform and have no open or confirmed investigation, and no
-lot they rest on holds them, as published by the analytical module: those are the lot's own
-tests.
+tests on that sample are reviewed, conform and have no open or confirmed investigation, no lot
+they rest on holds them and every isolate picked from the sample's tests has a reviewed
+identification, as published by the analytical module: those are the lot's own tests.
 
 Change this one module if the testing contract moves; nothing else in `stability` reads result
 tables. The foundation `quality.Result` rows are not consulted: that path is closed for new
 data.
 """
 
+from analytical import isolates as test_isolates
 from analytical import outcomes
 from analytical.gates import data_author_ids, investigation_author_ids, tests_author_ids
 from analytical.lots import findings as reagent_findings
@@ -67,14 +69,18 @@ def sample_evidence(sample, test_codes, not_before=None):
             blockers.extend(f"{code}: {t.label} is not yet reviewed." for t in pending)
         elif not any(code in b for b in blockers):
             blockers.append(f"{code}: no reviewed conforming result.")
+    # Every isolate picked from the sample's tests has a reviewed identification first.
+    blockers.extend(test_isolates.blockers(test_isolates.isolates_of(test__sample=sample)))
     return blockers, evidence
 
 
 # --- Pulls tested in the system ----------------------------------------------------------------
 
 
-def _results(pull, tests, investigations, lot_findings=None):
-    return outcomes.results(pull.timepoint.test_codes, tests, investigations, lot_findings)
+def _results(pull, tests, investigations, lot_findings=None, isolates=None):
+    return outcomes.results(
+        pull.timepoint.test_codes, tests, investigations, lot_findings, isolates
+    )
 
 
 def pull_results(pull):
@@ -91,8 +97,8 @@ def pull_results(pull):
 
 def study_results(pulls):
     """{pull pk: (blockers, rows, outcome)} for the pulls of a study that have tests of their
-    own: the tests and investigations read with two queries, and the lots their reviewed
-    conforming results rest on checked once for all of them."""
+    own: the tests, investigations and isolates read once for all of them, and the lots their
+    reviewed conforming results rest on checked once for all of them."""
     by_pull, by_pull_inv = {}, {}
     ids = [pull.pk for pull in pulls]
     tests = list(AnalyticalTest.objects.filter(pull_id__in=ids).order_by("test_code", "pk"))
@@ -103,8 +109,17 @@ def study_results(pulls):
         by_pull_inv.setdefault(inv.test.pull_id, []).append(inv)
     reviewed = [t for t in tests if t.state == AnalyticalTest.State.REVIEWED and t.conforms]
     lot_findings = reagent_findings(reviewed)
+    by_pull_isolates = {}
+    for isolate in test_isolates.isolates_of(test__pull_id__in=ids):
+        by_pull_isolates.setdefault(isolate.test.pull_id, []).append(isolate)
     return {
-        pull.pk: _results(pull, by_pull[pull.pk], by_pull_inv.get(pull.pk, []), lot_findings)
+        pull.pk: _results(
+            pull,
+            by_pull[pull.pk],
+            by_pull_inv.get(pull.pk, []),
+            lot_findings,
+            by_pull_isolates.get(pull.pk, []),
+        )
         for pull in pulls
         if pull.pk in by_pull
     }
@@ -115,11 +130,12 @@ def has_tests(pull):
 
 
 def test_author_ids(pull):
-    """Users who produced data for the pull's own tests or investigated them: none of them
-    accepts the pull."""
+    """Users who produced data for the pull's own tests, investigated them, or recorded an
+    isolate picked from them or an identification of one: none of them accepts the pull."""
     ids = set()
     for test in AnalyticalTest.objects.filter(pull=pull):
         ids |= data_author_ids(test)
+    ids |= test_isolates.authors_of(test__pull_id=pull.pk)
     return ids | investigation_author_ids(Investigation.objects.filter(test__pull=pull))
 
 
@@ -130,6 +146,7 @@ def frozen_results(pull, results):
     _, rows, outcome = results
     investigations = Investigation.objects.filter(test__pull=pull).order_by("pk")
     timepoint = pull.timepoint
+    found = test_isolates.isolates_of(test__pull_id=pull.pk)
     return {
         "schema": RESULTS_SCHEMA,
         "study": pull.study.identifier,
@@ -140,6 +157,9 @@ def frozen_results(pull, results):
         "outcome": outcome,
         "results": outcomes.frozen_rows(rows),
         "investigations": outcomes.frozen_investigations(investigations),
+        # Present only when isolates were picked from the pull's tests, each with the
+        # identification its review froze.
+        **({"isolates": test_isolates.frozen(found)} if found else {}),
         "author_ids": sorted(test_author_ids(pull)),
     }
 

@@ -6,11 +6,13 @@ that signature freezes the outcome those results give against the acceptance cri
 them. This module reads the tests and investigations a caller passes and judges them the same
 way for both; the caller decides which test codes are required and what else it freezes. A
 failing result that an investigation confirmed is an outcome, not an obstacle. A conforming
-result does not count while a lot it rests on blocks it (``lots``).
+result does not count while a lot it rests on blocks it (``lots``), and an isolate picked from a
+test that has no reviewed current identification is work still to do (``isolates``).
 """
 
 from core.models import ElectronicSignature
 
+from . import isolates as test_isolates
 from . import lots as reagent_lots
 from .contracts import reported_source
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
@@ -80,13 +82,14 @@ def code_outcome(lineage, investigations):
     return "", reviewed, blockers
 
 
-def results(codes, tests, investigations, lot_findings=None):
+def results(codes, tests, investigations, lot_findings=None, isolates=None):
     """(blockers, rows, outcome) for the required test ``codes``.
 
     ``rows`` has one entry for each code: its ``outcome``, the ``tests`` whose results are
     reported and the whole ``lineage``. ``outcome`` is ``conforms`` or ``fails`` once every
-    code is decided and nothing blocks, else "". ``lot_findings`` are ``lots.findings`` of the
-    tests when the caller read them for several subjects at once.
+    code is decided and nothing blocks, else "". ``lot_findings`` are ``lots.findings`` and
+    ``isolates`` the ``isolates.isolates_of`` of the tests when the caller read them for several
+    subjects at once.
     """
     blockers = [f"{inv.label} is open: {inv.trigger}." for inv in investigations if inv.is_open]
     rows = []
@@ -106,6 +109,10 @@ def results(codes, tests, investigations, lot_findings=None):
             lot_findings,
         )
     )
+    # Every isolate picked from the tests has a reviewed identification first.
+    if isolates is None:
+        isolates = test_isolates.isolates_of_tests(tests)
+    blockers.extend(test_isolates.blockers(isolates))
     outcomes = {row["outcome"] for row in rows}
     if "" in outcomes or blockers:
         overall = ""
@@ -193,9 +200,10 @@ def frozen_investigations(investigations):
 
 def work_in_progress(tests, investigations):
     """Why the tests' evidence is still in progress, one reason each, or []: a test awaits
-    review, an open one already holds an observation, plates or a raw-data file, or an
-    investigation is open. An open test that holds nothing is not work in progress, also when it
-    has a place in a QC batch: batch rejection leaves such a test of a closed subject as it is."""
+    review, an open one already holds an observation, plates or a raw-data file, an
+    investigation is open, or an isolate picked from a test awaits identification or its review.
+    An open test that holds nothing is not work in progress, also when it has a place in a QC
+    batch: batch rejection leaves such a test of a closed subject as it is."""
     tests = list(tests.order_by("pk"))
     worked = (
         set(Observation.objects.filter(test__in=tests).values_list("test_id", flat=True))
@@ -213,7 +221,8 @@ def work_in_progress(tests, investigations):
     open_investigations = investigations.filter(
         phase__in=[Investigation.Phase.LABORATORY, Investigation.Phase.FULL]
     ).order_by("pk")
-    return reasons + [f"{inv.label} is open: {inv.trigger}." for inv in open_investigations]
+    reasons += [f"{inv.label} is open: {inv.trigger}." for inv in open_investigations]
+    return reasons + test_isolates.blockers(test_isolates.isolates_of_tests(tests))
 
 
 def failed(rows):

@@ -10,8 +10,10 @@ and investigated like any test; a failing result is retested on the same sample,
 resampled. The lot's record, its dates as frozen at release and its disposition are not
 changed.
 
-A quality person who started the reassessment, produced none of its test data and investigated
-none of it concludes it with a signature (meaning ``reassessed``). The material is suitable for
+A quality person who did not start the reassessment, produced none of its test data,
+investigated none of it and recorded no isolate of its tests nor an identification of one
+concludes it with a signature (meaning ``reassessed``), once every isolate picked from its tests
+has a reviewed identification. The material is suitable for
 use until a new retest date, which is after the day of signing and never after the lot's expiry
 date, only when every required test has a reviewed result that conforms and nothing is in
 progress; that date is then the lot's retest date in force (``dates.in_force``). Otherwise its
@@ -45,8 +47,9 @@ OUTCOME = Reassessment.Outcome
 
 ONE_OPEN = "A reassessment of this lot is already open."
 SELF_CONCLUSION = (
-    "You started this reassessment, produced test data for it or investigated one of its "
-    "results. Another quality person concludes it."
+    "You started this reassessment, produced test data for it, investigated one of its "
+    "results or recorded an isolate of its tests or an identification of one. Another quality "
+    "person concludes it."
 )
 NOT_OPEN = "This reassessment is no longer open."
 
@@ -266,13 +269,16 @@ def investigations_of(reassessment):
 
 def author_ids(reassessment):
     """Who may not conclude the reassessment: whoever started it, produced data for any of its
-    tests or investigated any of its results. Assigning tests, reviewing, authorizing a retest
-    or concluding an investigation is not authorship."""
+    tests, investigated any of its results, or recorded an isolate picked from its tests or an
+    identification of one. Assigning tests, reviewing, authorizing a retest or concluding an
+    investigation is not authorship."""
     from analytical.gates import data_author_ids, investigation_author_ids
+    from analytical.isolates import authors_of
 
     ids = {reassessment.started_by_id}
     for test in tests_of(reassessment):
         ids |= data_author_ids(test)
+    ids |= authors_of(test__reassessment_id=reassessment.pk)
     return ids | investigation_author_ids(investigations_of(reassessment))
 
 
@@ -361,7 +367,9 @@ def review(reassessment):
 
 def _frozen(item, found, authors):
     from analytical import outcomes
+    from analytical.isolates import frozen, isolates_of
 
+    isolates = isolates_of(test__reassessment_id=item.pk)
     return {
         "schema": RESULTS_SCHEMA,
         "lot": {"id": item.lot_id, "number": item.lot.number},
@@ -373,6 +381,9 @@ def _frozen(item, found, authors):
         "blockers": found.blockers,
         "results": outcomes.frozen_rows(found.rows),
         "investigations": outcomes.frozen_investigations(found.investigations),
+        # Present only when isolates were picked from the reassessment's tests, each with the
+        # identification its review froze.
+        **({"isolates": frozen(isolates)} if isolates else {}),
         "author_ids": sorted(authors),
     }
 

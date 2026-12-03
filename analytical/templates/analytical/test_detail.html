@@ -165,7 +165,7 @@
   {% else %}
   {% empty_state title="No isolate recorded" body=isolate_empty %}
   {% endif %}
-  {% if test.lot.state == "quarantine" %}<p class="vr-form-note mt-2 mb-0">The lot is released only once every isolate of its tests has a reviewed identification.</p>{% endif %}
+  {% if isolate_waits %}<p class="vr-form-note mt-2 mb-0">{{ isolate_waits }}</p>{% endif %}
 {% endpanel %}
 {% endif %}
 {% include "analytical/_raw_files.html" with test=test can_correct=can_correct can_import=can_import imported_files=imported_files only %}
