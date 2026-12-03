@@ -5,22 +5,37 @@ Shared by the catalog, which checks a plate count before a method version is app
 testing, which records the plates of each replicate, checks the incubation against the plate
 count frozen on the test and calculates the replicate from the colonies counted.
 
-A plate count (``oq.plate-count/1``, frozen as the method's ``plate_count``) names the medium,
-the fewest plates poured or spread at each dilution, the colony count from which a plate is too
-crowded to be counted, and the incubation: a temperature range in °C and the earliest and latest
-hour after the plates go in at which they are read.
+A plate count, frozen as the method's ``plate_count``, names the medium, the fewest plates poured
+or spread at each dilution, how the count is calculated and the incubation: a temperature range in
+°C and the earliest and latest hour after the plates go in at which they are read. There are two
+calculations.
 
-The count follows the harmonised pharmacopoeial plate-count rule (Ph. Eur. 2.6.12, USP <61>,
-JP 4.05): of the dilutions whose plates can all be counted, the one showing the most colonies is
-used, and the arithmetic mean of its plates is multiplied by its dilution factor and divided by
-the volume plated, giving colony-forming units per gram or millilitre of product. The result is
-rounded half up to a whole number. Choices of this product, not of the sources: a dilution is used
-only when every one of its plates shows fewer colonies than the limit; when no plate of any
-dilution shows a colony, the result is reported as less than what one colony on a plate of the
-dilution holding the most product (the smallest factor per volume plated) would give, rounded up;
-no result is calculated when no dilution can be counted, or when the plates that can be counted
-show no colony while others are too crowded to count. A count below what a more crowded dilution
-shows at least (``lower_bound``) is kept, as the rule selects it, and said beside the count.
+The harmonised rule (``oq.plate-count/1``, with the colony count from which a plate is too crowded
+to be counted) follows the pharmacopoeial plate-count rule (Ph. Eur. 2.6.12, USP <61>, JP 4.05):
+of the dilutions whose plates can all be counted, the one showing the most colonies is used, and
+the arithmetic mean of its plates is multiplied by its dilution factor and divided by the volume
+plated, giving colony-forming units per gram or millilitre of product. The result is rounded half
+up to a whole number. Choices of this product, not of the sources: a dilution is used only when
+every one of its plates shows fewer colonies than the limit; when no plate of any dilution shows a
+colony, the result is reported as less than what one colony on a plate of the dilution holding the
+most product (the smallest factor per volume plated) would give, rounded up; no result is
+calculated when no dilution can be counted, or when the plates that can be counted show no colony
+while others are too crowded to count. A count below what a more crowded dilution shows at least
+(``lower_bound``) is kept, as the rule selects it, and said beside the count.
+
+The weighted mean of food methods (``oq.plate-count/2``, rule ``weighted``, with a counting range
+of colonies on a plate, both ends included) follows the aerobic plate count of the FDA
+Bacteriological Analytical Manual, chapter 3 (January 2026): the colonies of every plate in the
+counting range, of any dilution, are added and divided by the product those plates received (the
+volume on each plate divided by its factor), which weights each plate by the product it holds;
+the result is rounded to two significant figures by the third digit (6 to 9 up, 1 to 4 down, 5 up
+when the second digit is odd and down when it is even). Choices of this product: plates outside
+the range are kept on record and not used while any plate is in it; when none is, the plates below
+the range give the count, marked as estimated; when every plate shows no colony the result is less
+than one colony on a plate of the dilution holding the most product, as above; no result is
+calculated when every plate is above the range or too crowded, or when the plates below the range
+show no colony while others are too crowded (the manual estimates those through maximum
+likelihood software). A count is whole: below 100 the rounding stops at units.
 """
 
 import math
@@ -29,7 +44,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
-SCHEMA = "oq.plate-count/1"
+SCHEMA = "oq.plate-count/1"  # the harmonised rule
 KEYS = {
     "schema",
     "medium",
@@ -40,6 +55,15 @@ KEYS = {
     "min_hours",
     "max_hours",
 }
+SCHEMA_V2 = "oq.plate-count/2"  # a named rule with a counting range
+KEYS_V2 = (KEYS - {"count_limit"}) | {"rule", "count_low", "count_high"}
+HARMONISED = "harmonised"
+WEIGHTED = "weighted"
+RULES = {
+    HARMONISED: "Harmonised pharmacopoeial rule",
+    WEIGHTED: "Weighted mean of the plates in a counting range",
+}
+ESTIMATED = "est. "  # written before a count estimated from plates outside the counting range
 MAX_MEDIUM = 120
 MAX_PLATES = 10  # plates at one dilution
 MAX_DILUTIONS = 6
@@ -95,7 +119,9 @@ def plain(value):
 @dataclass(frozen=True)
 class PlateCount:
     """An approved plate count. Temperatures are inclusive; the hours count from the moment the
-    plates are recorded as going into the incubator."""
+    plates are recorded as going into the incubator. ``count_limit`` is the colony count from
+    which a plate is too crowded to be counted under either rule: under the weighted mean it is
+    one more than the top of the counting range (``count_low`` to ``count_high``)."""
 
     medium: str
     plates: int
@@ -104,6 +130,50 @@ class PlateCount:
     temperature_high: Decimal
     min_hours: int
     max_hours: int
+    rule: str = HARMONISED
+    count_low: int | None = None
+
+    @property
+    def weighted(self):
+        return self.rule == WEIGHTED
+
+    @property
+    def count_high(self):
+        """The most colonies of a plate in the counting range of the weighted mean, or None."""
+        return self.count_limit - 1 if self.weighted else None
+
+    @property
+    def rule_text(self):
+        return RULES[self.rule]
+
+    @property
+    def range_text(self):
+        """ "15 to 300 colonies" under the weighted mean; "" under the harmonised rule."""
+        return f"{self.count_low} to {self.count_high} colonies" if self.weighted else ""
+
+    @property
+    def counted_text(self):
+        """Which plates count, as a clause: "a plate is counted with fewer than 250 colonies"."""
+        if self.weighted:
+            return f"plates with {self.range_text} are counted"
+        return f"a plate is counted with fewer than {self.count_limit} colonies"
+
+    @property
+    def method_text(self):
+        """How the count is calculated, in one sentence."""
+        if self.weighted:
+            return (
+                f"The colonies of every plate with {self.range_text}, of any dilution, divided "
+                "by the product those plates received (the volume on each plate divided by its "
+                "factor); rounded to two significant figures by the third digit, 5 rounding to "
+                "an even second digit. Without a plate in that range, the plates below it give "
+                "an estimated count."
+            )
+        return (
+            f"The dilution whose plates all show fewer than {self.count_limit} colonies and the "
+            "most colonies is used: the mean of its plates × its factor ÷ its volume, rounded "
+            "half up to a whole number."
+        )
 
     @property
     def temperature_text(self):
@@ -122,7 +192,9 @@ class PlateCount:
             )
 
     def as_data(self):
-        return {
+        """The plate count as frozen: the harmonised rule keeps ``oq.plate-count/1`` exactly, so
+        what earlier versions froze reads back unchanged."""
+        data = {
             "schema": SCHEMA,
             "medium": self.medium,
             "plates": self.plates,
@@ -132,19 +204,47 @@ class PlateCount:
             "min_hours": self.min_hours,
             "max_hours": self.max_hours,
         }
+        if self.weighted:
+            del data["count_limit"]
+            data.update(
+                schema=SCHEMA_V2,
+                rule=self.rule,
+                count_low=self.count_low,
+                count_high=self.count_high,
+            )
+        return data
+
+
+def _rule(data):
+    """(rule, count_low, count_limit) of a version 1 or 2 plate count."""
+    if isinstance(data, dict) and data.get("schema") == SCHEMA and set(data) == KEYS:
+        limit = _integer(data, "count_limit", "Colony limit of a plate", 1, MAX_COUNT_LIMIT)
+        return HARMONISED, None, limit
+    if isinstance(data, dict) and data.get("schema") == SCHEMA_V2 and set(data) == KEYS_V2:
+        if data["rule"] != WEIGHTED:
+            raise PlateCountError("Choose how the count is calculated.")
+        low = _integer(data, "count_low", "Fewest colonies of the counting range", 1, 999)
+        high = _integer(
+            data, "count_high", "Most colonies of the counting range", 2, MAX_COUNT_LIMIT
+        )
+        if high <= low:
+            raise PlateCountError(
+                "The counting range runs from its fewest to its most colonies, the most being "
+                "higher."
+            )
+        return WEIGHTED, low, high + 1
+    raise PlateCountError("The plate count is not a valid oq.plate-count/1 or /2 definition.")
 
 
 def parse(data):
     """The PlateCount of a frozen or proposed plate count; PlateCountError if it is not one."""
-    if not isinstance(data, dict) or set(data) != KEYS or data.get("schema") != SCHEMA:
-        raise PlateCountError("The plate count is not a valid oq.plate-count/1 definition.")
+    rule, count_low, limit = _rule(data)
     medium = data["medium"]
     if not isinstance(medium, str) or not medium.strip() or len(medium) > MAX_MEDIUM:
         raise PlateCountError(f"Name the medium in at most {MAX_MEDIUM} characters.")
     if medium != medium.strip():
         raise PlateCountError("The medium is written without surrounding spaces.")
     plates = _integer(data, "plates", "Plates at each dilution", 1, MAX_PLATES)
-    limit = _integer(data, "count_limit", "Colony limit of a plate", 1, MAX_COUNT_LIMIT)
     low = number(data["temperature_low"], "Lowest temperature", places=1)
     high = number(data["temperature_high"], "Highest temperature", places=1)
     lowest, highest = TEMPERATURE_RANGE
@@ -157,7 +257,7 @@ def parse(data):
     max_hours = _integer(data, "max_hours", "Latest reading", 1, MAX_HOURS)
     if max_hours < min_hours:
         raise PlateCountError("The latest reading cannot come before the earliest.")
-    return PlateCount(medium, plates, limit, low, high, min_hours, max_hours)
+    return PlateCount(medium, plates, limit, low, high, min_hours, max_hours, rule, count_low)
 
 
 def problems(data):
@@ -332,14 +432,153 @@ def _half_up(value):
     return whole + (1 if 2 * rest >= value.denominator else 0)
 
 
-def calculate(procedure, dilutions):
-    """The Count of read dilutions (from ``read``), or NotCountable with the reason.
+def two_figures(value):
+    """A non-negative Fraction rounded to two significant figures by its third digit, as the
+    Bacteriological Analytical Manual rounds an aerobic plate count: 6 to 9 raise the second
+    digit, 0 to 4 leave it, and 5 raises it when it is odd and leaves it when it is even; the
+    digits after the third are not looked at. A count stays whole: below 100 the second figure is
+    the units (or the only figure below 10) and the third is the first decimal."""
+    whole = value.numerator // value.denominator
+    step = 10 ** max(len(str(whole)) - 2, 0)
+    kept = whole // step
+    if step > 1:
+        third = (whole // (step // 10)) % 10
+    else:
+        third = (value.numerator * 10 // value.denominator) % 10
+    if third >= 6 or (third == 5 and kept % 2 == 1):
+        kept += 1
+    return kept * step
 
-    A dilution can be counted when each of its plates shows fewer colonies than the limit. Of
-    those, the one whose plates show the most colonies is used (the least diluted when two show
-    the same); its mean is multiplied by its factor and divided by its volume."""
+
+def _decimal_text(value):
+    """A Fraction as a decimal: exact when it ends, else six significant figures and "…"."""
+    quotient = Decimal(value.numerator) / Decimal(value.denominator)
+    if Fraction(quotient) == value:
+        return plain(quotient)
+    shown = quotient.quantize(Decimal(1).scaleb(min(quotient.adjusted() - 5, -1)))
+    return f"{plain(shown)}…"
+
+
+@dataclass(frozen=True)
+class WeightedCount:
+    """A count by the weighted mean of food methods: the value (whole, CFU per g or mL), whether
+    it is reported as less than the value or estimated from plates below the counting range, the
+    plates used with their colonies by dilution, the colonies added and the product those plates
+    received (g or mL), and the counting range."""
+
+    value: Decimal
+    less_than: bool
+    estimated: bool
+    used: tuple  # ((Dilution, (colonies of each plate used, ...)), ...)
+    colonies: int
+    product: Fraction
+    low: int
+    high: int
+
+    @property
+    def text(self):
+        return f"{'<' if self.less_than else ''}{ESTIMATED if self.estimated else ''}{self.value}"
+
+    @property
+    def exact(self):
+        return Fraction(self.colonies) / self.product
+
+    def explanation(self, unit):
+        if self.less_than:
+            d = self.used[0][0]
+            return (
+                f"No colony on any plate. Less than one colony on a plate of the {d.label} "
+                f"dilution: 1 × {plain(d.factor)} ÷ {plain(d.volume)} mL, rounded up: "
+                f"{self.text} {unit}."
+            )
+        per = unit.partition("/")[2] or "g"
+        plates = "; ".join(
+            f"{d.label}: {', '.join(str(c) for c in counts)}" for d, counts in self.used
+        )
+        lead = (
+            f"No plate shows {self.low} to {self.high} colonies, so the count is estimated from "
+            f"the plates below that range ({plates})"
+            if self.estimated
+            else f"Plates with {self.low} to {self.high} colonies used ({plates})"
+        )
+        return (
+            f"{lead}. {self.colonies} colon{'y' if self.colonies == 1 else 'ies'} ÷ "
+            f"{_decimal_text(self.product)} {per} of product on those plates = "
+            f"{_decimal_text(self.exact)} {unit}, rounded to two significant figures: "
+            f"{self.text} {unit}."
+        )
+
+    def record(self):
+        """What the calculation used, as frozen on the replicate."""
+        return {
+            "rule": WEIGHTED,
+            "plates": [
+                {"dilution": plain(d.factor), "volume": plain(d.volume), "counts": list(counts)}
+                for d, counts in self.used
+            ],
+            "colonies": self.colonies,
+            "product": f"{self.product.numerator}/{self.product.denominator}",
+            "estimated": self.estimated,
+            "less_than": self.less_than,
+        }
+
+
+def _holding_most(dilutions):
+    """The dilution holding the most product on a plate: the smallest factor per volume."""
+    return min(dilutions, key=lambda d: (Fraction(d.factor) / Fraction(d.volume), d.factor))
+
+
+def _weighted(procedure, dilutions):
+    low, high = procedure.count_low, procedure.count_high
+
+    def plates(keep):
+        found = []
+        for d in dilutions:
+            counts = tuple(c for c in d.counts if c is not None and keep(c))
+            if counts:
+                found.append((d, counts))
+        return tuple(found)
+
+    used, estimated = plates(lambda c: low <= c <= high), False
+    if not used:
+        below = plates(lambda c: c < low)
+        if not below:
+            raise NotCountable(
+                f"No plate can be counted: each shows more than {high} colonies or is too "
+                "numerous to count."
+            )
+        if not any(sum(counts) for _, counts in below):
+            if any(c is None or c > high for d in dilutions for c in d.counts):
+                raise NotCountable(
+                    "The plates below the counting range show no colony while other plates are "
+                    "too crowded to count; the count cannot be calculated."
+                )
+            least = _holding_most(dilutions)
+            product = Fraction(least.volume) / Fraction(least.factor)
+            return WeightedCount(
+                Decimal(math.ceil(1 / product)), True, False, ((least, ()),), 0, product, low, high
+            )
+        used, estimated = below, True
+    colonies = sum(sum(counts) for _, counts in used)
+    product = sum(
+        (len(counts) * Fraction(d.volume) / Fraction(d.factor) for d, counts in used), Fraction(0)
+    )
+    value = two_figures(Fraction(colonies) / product)
+    return WeightedCount(Decimal(value), False, estimated, used, colonies, product, low, high)
+
+
+def calculate(procedure, dilutions):
+    """The count of read dilutions (from ``read``) under the procedure's rule, or NotCountable
+    with the reason.
+
+    Harmonised rule (a Count): a dilution can be counted when each of its plates shows fewer
+    colonies than the limit. Of those, the one whose plates show the most colonies is used (the
+    least diluted when two show the same); its mean is multiplied by its factor and divided by
+    its volume. Weighted mean (a WeightedCount): see the module's description."""
     if not dilutions or any(not d.counts for d in dilutions):
         raise PlateCountError("Count the plates of every dilution.")
+    if procedure.weighted:
+        return _weighted(procedure, dilutions)
     limit = procedure.count_limit
     countable = [d for d in dilutions if d.countable and all(c < limit for c in d.counts)]
     if not countable:
@@ -356,7 +595,7 @@ def calculate(procedure, dilutions):
             )
         # Less than one colony on a plate of the dilution that holds the most product (the
         # smallest factor per volume plated), rounded up so that the bound stays true.
-        least = min(dilutions, key=lambda d: (Fraction(d.factor) / Fraction(d.volume), d.factor))
+        least = _holding_most(dilutions)
         bound = Fraction(least.factor) / Fraction(least.volume)
         return Count(Decimal(math.ceil(bound)), True, least, Fraction(0))
     value = best.mean * Fraction(best.factor) / Fraction(best.volume)

@@ -545,12 +545,47 @@ class PlateCountForm(GroupedForm):
         max_value=plate_counts.MAX_PLATES,
         help_text="The fewest plates poured or spread at each dilution.",
     )
+    rule = forms.ChoiceField(
+        label="How the count is calculated",
+        choices=[
+            (
+                plate_counts.HARMONISED,
+                "Harmonised pharmacopoeial rule: the mean of the plates of the dilution showing "
+                "the most colonies below the colony limit, rounded half up",
+            ),
+            (
+                plate_counts.WEIGHTED,
+                "Weighted mean of food methods: the colonies of every plate in the counting "
+                "range over the product they received, rounded to two significant figures",
+            ),
+        ],
+        initial=plate_counts.HARMONISED,
+        widget=forms.RadioSelect,
+    )
     count_limit = forms.IntegerField(
         label="Colony limit of a plate",
+        required=False,
         min_value=1,
         max_value=plate_counts.MAX_COUNT_LIMIT,
         help_text="A dilution is counted only when each of its plates shows fewer colonies than "
         "this, for example 250 for bacteria or 50 for yeasts and moulds.",
+    )
+    count_low = forms.IntegerField(
+        label="Fewest colonies counted",
+        required=False,
+        min_value=1,
+        max_value=plate_counts.MAX_COUNT_LIMIT - 1,
+        help_text="The lower end of the counting range, included: 15 in the aerobic plate count "
+        "of the FDA Bacteriological Analytical Manual (2026), 25 or 30 in other methods. A count "
+        "from plates below it is estimated.",
+    )
+    count_high = forms.IntegerField(
+        label="Most colonies counted",
+        required=False,
+        min_value=2,
+        max_value=plate_counts.MAX_COUNT_LIMIT,
+        help_text="The upper end of the counting range, included, for example 300 or 250. A "
+        "plate with more is too crowded to count.",
     )
     temperature_low = forms.DecimalField(
         label="Lowest temperature (°C)", max_digits=4, decimal_places=1
@@ -572,10 +607,17 @@ class PlateCountForm(GroupedForm):
     )
     reason = reason_field()
     groups = [
-        ("Plates", ["medium", "plates", "count_limit"]),
+        ("Plates", ["medium", "plates"]),
+        ("Calculation", ["rule"]),
+        ("Harmonised rule", ["count_limit"]),
+        ("Weighted mean of food methods", ["count_low", "count_high"]),
         ("Incubation", ["temperature_low", "temperature_high", "min_hours", "max_hours"]),
         ("Change control", ["reason"]),
     ]
+    RULE_FIELDS = {
+        plate_counts.HARMONISED: ("count_limit",),
+        plate_counts.WEIGHTED: ("count_low", "count_high"),
+    }
 
     def __init__(self, *args, revision, **kwargs):
         super().__init__(*args, **kwargs)
@@ -584,9 +626,22 @@ class PlateCountForm(GroupedForm):
             for key in self.fields:
                 if key in current:
                     self.initial.setdefault(key, current[key])
+            self.initial.setdefault("rule", current.get("rule", plate_counts.HARMONISED))
 
     def clean(self):
         data = super().clean()
+        rule = data.get("rule")
+        for name in self.RULE_FIELDS.get(rule, ()):
+            if data.get(name) is None and name not in self.errors:
+                self.add_error(name, "Required by this calculation.")
+        # The fields of the other calculation are left out: they are not saved.
+        for other, names in self.RULE_FIELDS.items():
+            if other != rule:
+                for name in names:
+                    data[name] = None
+        fewest, most = data.get("count_low"), data.get("count_high")
+        if fewest is not None and most is not None and most <= fewest:
+            self.add_error("count_high", "The most colonies counted must be above the fewest.")
         low, high = data.get("temperature_low"), data.get("temperature_high")
         if low is not None and high is not None and high < low:
             self.add_error(

@@ -601,34 +601,44 @@ def set_plate_count(
     reason,
     medium,
     plates,
-    count_limit,
     temperature_low,
     temperature_high,
     min_hours,
     max_hours,
+    rule=plate_counts.HARMONISED,
+    count_limit=None,
+    count_low=None,
+    count_high=None,
 ):
     """Set or replace the plate count of a draft: its results are then counted on agar plates
-    after incubation and calculated from the colonies of each plate (``core.plate_counts``)."""
+    after incubation and calculated from the colonies of each plate (``core.plate_counts``),
+    by the harmonised rule with a colony limit or by the weighted mean with a counting range."""
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
     locked = _locked_draft(revision)
+    proposed = {
+        "schema": plate_counts.SCHEMA,
+        "medium": (medium or "").strip(),
+        "plates": plates,
+        "count_limit": count_limit,
+        "temperature_low": plate_counts.plain(temperature_low)
+        if isinstance(temperature_low, Decimal)
+        else temperature_low,
+        "temperature_high": plate_counts.plain(temperature_high)
+        if isinstance(temperature_high, Decimal)
+        else temperature_high,
+        "min_hours": min_hours,
+        "max_hours": max_hours,
+    }
+    if rule == plate_counts.WEIGHTED:
+        del proposed["count_limit"]
+        proposed.update(
+            schema=plate_counts.SCHEMA_V2, rule=rule, count_low=count_low, count_high=count_high
+        )
+    elif rule != plate_counts.HARMONISED:
+        raise ValidationError("Choose how the count is calculated.")
     try:
-        data = plate_counts.parse(
-            {
-                "schema": plate_counts.SCHEMA,
-                "medium": (medium or "").strip(),
-                "plates": plates,
-                "count_limit": count_limit,
-                "temperature_low": plate_counts.plain(temperature_low)
-                if isinstance(temperature_low, Decimal)
-                else temperature_low,
-                "temperature_high": plate_counts.plain(temperature_high)
-                if isinstance(temperature_high, Decimal)
-                else temperature_high,
-                "min_hours": min_hours,
-                "max_hours": max_hours,
-            }
-        ).as_data()
+        data = plate_counts.parse(proposed).as_data()
     except plate_counts.PlateCountError as exc:
         raise ValidationError(str(exc)) from exc
     before = locked.plate_count

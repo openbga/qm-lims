@@ -857,9 +857,9 @@ def dilutions_text(rows):
 def procedure_text(procedure):
     return (
         f"{procedure.medium}; at least {procedure.plates} plate"
-        f"{'s' if procedure.plates != 1 else ''} at each dilution; a plate is counted with fewer "
-        f"than {procedure.count_limit} colonies; incubated at {procedure.temperature_text}, "
-        f"read {procedure.hours_text} after the plates go in"
+        f"{'s' if procedure.plates != 1 else ''} at each dilution; {procedure.counted_text} "
+        f"({procedure.rule_text.lower()}); incubated at {procedure.temperature_text}, read "
+        f"{procedure.hours_text} after the plates go in"
     )
 
 
@@ -973,12 +973,7 @@ def plates_read(request, pk):
         summary=[
             *views.test_summary(test),
             *plate_summary(plate_set, procedure),
-            (
-                "How it is counted",
-                f"The dilution whose plates all show fewer than {procedure.count_limit} "
-                "colonies and the most colonies is used: the mean of its plates × its factor "
-                f"÷ its volume, in {test.spec.unit}, rounded half up.",
-            ),
+            ("How it is counted", f"{procedure.method_text} In {test.spec.unit}."),
         ],
     )
 
@@ -1106,18 +1101,26 @@ def calculation_text(observation, unit):
     try:
         read = plate_counts.from_data(observation.inputs)
         record = observation.calculation
-        used = next(d for d in read if plate_counts.plain(d.factor) == record.get("dilution"))
-        numerator, _, denominator = str(record.get("mean", "0/1")).partition("/")
-        count = plate_counts.Count(
-            observation.value.to_integral_value(),
-            bool(record.get("less_than")),
-            used,
-            Fraction(int(numerator), int(denominator or 1)),
-        )
+        procedure = plate_counts.parse(record["plate_count"])
+        if procedure.weighted:
+            # The weighted mean is calculated again from the colonies with the rule frozen on
+            # the replicate: its record lists the plates used, which the explanation names.
+            count = plate_counts.calculate(procedure, read)
+            if count.record()["plates"] != record.get("plates"):
+                raise ValueError("The plates used differ from the record.")
+        else:
+            used = next(d for d in read if plate_counts.plain(d.factor) == record.get("dilution"))
+            numerator, _, denominator = str(record.get("mean", "0/1")).partition("/")
+            count = plate_counts.Count(
+                observation.value.to_integral_value(),
+                bool(record.get("less_than")),
+                used,
+                Fraction(int(numerator), int(denominator or 1)),
+            )
         text = count.explanation(unit)
-        # The rule keeps the count of the dilution it selects; when the plates of a dilution too
+        # The rule keeps the count of the plates it selects; when the plates of a dilution too
         # crowded to count show more, the reviewer is told so beside it.
-        bound = plate_counts.lower_bound(observation.test.spec.plate_count, read)
+        bound = plate_counts.lower_bound(procedure, read)
         if bound is not None and bound > Fraction(observation.value):
             text += (
                 f" Plates of another dilution, too crowded to count, show at least "
