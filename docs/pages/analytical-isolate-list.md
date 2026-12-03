@@ -31,6 +31,7 @@ summary: Every microorganism picked from a count or a presence or absence test o
 - A lot is released only once every isolate of its tests has a reviewed identification.
 - A row shows the current identification. A later identification replaces the earlier one, which stays on the isolate's record.
 - Isolates are never deleted. Isolates of rejected lots stay listed.
+- Trends › Flora counts the isolates by organism across monitoring samples and lots' tests.
 
 ## Purpose
 

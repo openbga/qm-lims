@@ -40,6 +40,7 @@ from laboratory.ui import (
 from laboratory.ui import sign_page as signing_page
 from laboratory.ui import when as stamp
 from quality.models import LotState
+from trending.flora import LOTS, same_organism_fact
 
 from . import isolates
 from .forms import IsolateForm
@@ -353,6 +354,7 @@ def isolate_detail(request, pk):
     current = next((i for i in found if i.pk not in replaced), None)
     facts = [
         ("Organism", organism_cell(current)),
+        *filter(None, [same_organism_fact(LOTS, isolate, current)]),
         ("Lot", cell(test.lot.number, lot_url(test.lot_id), sub=test.lot.material)),
         ("Sample", cell(test.sample.reference, sub=stamp(test.sample.collected_at))),
         (

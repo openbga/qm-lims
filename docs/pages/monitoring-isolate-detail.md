@@ -45,7 +45,7 @@ Shows one isolate with its identifications and leads to recording, replacing and
 
 - **Header**: "Isolate IS-n · MS-n", the state (Awaiting identification, Awaiting review, Identified), the identifier, "Revision N" and the action buttons.
 - **Notice**: "Awaiting identification" (amber; "Record what the isolate was identified as once the result is in.") or "Awaiting review" (amber; "A reviewer who recorded neither the isolate nor this identification reviews it."). None once the current identification is reviewed.
-- **Details**: Organism (with how far it was identified beneath), Sample (link, with the time taken), Point (link, with its name), Area, Classification, Picked from (the count, with its current reading beneath), Colony, Recorded by, Recorded, and Investigation (the investigations covering the sample's excursions or trend alerts, or with a trend alert that counted the sample; a link when there is one).
+- **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Sample (link, with the time taken), Point (link, with its name), Area, Classification, Picked from (the count, with its current reading beneath), Colony, Recorded by, Recorded, and Investigation (the investigations covering the sample's excursions or trend alerts, or with a trend alert that counted the sample; a link when there is one).
 - **Identifications** (the latest first, with the note "The latest first. A later identification replaces the one before it; the earlier one is kept."): Organism (with, for a replacement, "Replaces the earlier identification: <reason>" beneath), Identified to (with the Gram stain and cell form beneath when also recorded), Method (with the system and score beneath), Where ("In house", or the contract laboratory code with the report reference), Identified on, Recorded by, Review (Reviewed, Awaiting review or Replaced before review). Method, Where and Recorded by give way first on narrow screens. Empty: "No identification yet."
 - **Signatures** and **History**: the review signatures and the audit events of the isolate and its identifications.
 
@@ -81,6 +81,7 @@ Shows one isolate with its identifications and leads to recording, replacing and
 - **State shown**: Awaiting identification until the first identification is recorded; Awaiting review while the current one is unsigned; Identified once it is reviewed.
 - **Current identification**: the one no later identification replaces. Each replacement links to the one it replaces; the earlier ones stay as recorded.
 - **Who cannot review**: whoever recorded the isolate or that identification, even with the reviewer role. Whoever recorded an identification can still record a later one; a different reviewer reviews it.
+- **Same organism**: shown only when the current identification names a species, genus, or Gram stain and cell form. It counts the other isolates of that organism found in the twelve months ending today, in monitoring samples and in lots' tests, and links to the organism's page on Flora with the default period. It reads "No other isolate in the last 12 months" when there is none.
 - **Immutability**: an isolate and its identifications are never deleted; an identification changes only once, when it is reviewed.
 
 ## Related pages
