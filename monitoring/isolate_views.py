@@ -42,6 +42,7 @@ from laboratory.ui import (
     status,
 )
 from laboratory.ui import when as stamp
+from trending.flora import MONITORING, same_organism_fact
 
 from . import isolates, services
 from .forms import IdentificationForm, IdentificationReviewForm, IsolateForm, line_title
@@ -362,6 +363,7 @@ def isolate_detail(request, pk):
     reading = services.current_readings(sample).filter(line=isolate.line).first()
     facts = [
         ("Organism", organism_cell(current)),
+        *filter(None, [same_organism_fact(MONITORING, isolate, current)]),
         (
             "Sample",
             cell(sample.identifier, sample_url(sample), sub=stamp(sample.taken_at)),

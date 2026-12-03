@@ -48,6 +48,7 @@ SECTION_TABS = {
     "trending": [
         ("Charts", "chart_list"),
         ("Evaluations", "evaluation_list"),
+        ("Flora", "flora"),
         ("Product review", "product_review"),
     ],
     # Testing's own pages draw them too (analytical.views.tabs).
