@@ -184,11 +184,13 @@ def test_a_selective_agar_is_checked_against_a_reference_medium(
             shots("media-performance-form")
             dialog.get_by_role("button", name="Record check", exact=True).click()
             expect(page.get_by_text("Growth-promotion check recorded: it passed.")).to_be_visible()
+            # In the record, not in the page help, which can quote the same words.
+            record = page.locator("#main")
             expect(
-                page.get_by_text("Ratio 0.86: 175 colonies on the medium", exact=False)
+                record.get_by_text("Ratio 0.86: 175 colonies on the medium", exact=False)
             ).to_be_visible()
             expect(
-                page.get_by_text("Factor at least 5: growth on the reference medium to 10⁻⁵")
+                record.get_by_text("Factor at least 5: growth on the reference medium to 10⁻⁵")
             ).to_be_visible()
             # Beside the page help, what was found stays in view.
             help_panel = page.get_by_role("complementary", name="Page documentation", exact=True)
@@ -196,7 +198,7 @@ def test_a_selective_agar_is_checked_against_a_reference_medium(
                 page.get_by_role("button", name="Page documentation", exact=True).click()
             expect(help_panel).to_be_visible()
             page.reload()
-            expect(page.get_by_text("Score 1, weak growth")).to_be_visible()
+            expect(page.get_by_role("cell", name="Score 1, weak growth")).to_be_visible()
             shots("media-performance-recorded-with-help")
             page.get_by_role("button", name="Page documentation", exact=True).click()
             page.get_by_role("button", name="Sign out", exact=True).click()
