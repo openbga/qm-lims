@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from core import file_imports, formulas, plate_counts
+from core import file_imports, formulas, plate_counts, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
@@ -259,6 +259,16 @@ class TestLineForm(GroupedForm):
         help_text="Qualitative tests only: the approved wording, e.g. White crystalline powder "
         "or Not detected in 25 g.",
     )
+    stage_table = forms.ChoiceField(
+        label="Acceptance table in stages",
+        choices=[("", "None: judged on its replicates")] + list(stage_tests.PRESETS.items()),
+        required=False,
+        help_text="Numeric tests in % or % of label claim, such as dissolution, judged by the "
+        "harmonised table: Q as the lower limit only; a stated range as the limits; the "
+        "acid-stage limit as the upper limit only. Stage 1 tests 6 units, stage 2 6 more and "
+        "stage 3 12 more, each judged on all units tested; the table sets the replicates to 6 "
+        "and the decimals are required.",
+    )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
     replicates = forms.IntegerField(
         min_value=1,
@@ -294,6 +304,7 @@ class TestLineForm(GroupedForm):
                 "upper_limit",
                 "upper_inclusive",
                 "reporting_decimals",
+                "stage_table",
                 "expected_result",
                 "expected_text",
             ],
@@ -307,6 +318,24 @@ class TestLineForm(GroupedForm):
             # Bound and replicate options do not apply to a qualitative test; they are stored as
             # set so the line keeps the one shape the analytical contract accepts.
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
+        kind = data.pop("stage_table", "")
+        data["stages"] = None
+        if kind and not self.errors:
+            if data.get("result_type") != ResultType.NUMERIC:
+                self.add_error("stage_table", "Only a numeric test is judged in stages.")
+                return data
+            try:
+                table = stage_tests.preset(
+                    kind, data.get("lower_limit"), data.get("upper_limit"), data.get("unit")
+                )
+            except stage_tests.StageTableError as exc:
+                self.add_error("stage_table", str(exc))
+                return data
+            # The table states the units of each stage; its first stage's units are the
+            # replicates, judged by the table rather than each against the limits.
+            data.update(
+                stages=table, replicates=table["stages"][0]["units"], replicate_limits=False
+            )
         return data
 
 

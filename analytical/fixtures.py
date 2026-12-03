@@ -14,7 +14,17 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.utils import timezone
 
-from .contracts import SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, WorkRefused
+from core import stage_tests
+
+from .contracts import (
+    SCHEMA,
+    SCHEMA_V2,
+    SCHEMA_V3,
+    SCHEMA_V4,
+    SCHEMA_V5,
+    SCHEMA_V6,
+    WorkRefused,
+)
 
 UNIT = "% label claim"
 METHODS = {
@@ -186,6 +196,13 @@ METHODS = {
             "min_hours": 46,
             "max_hours": 50,
         },
+    },
+    "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DISS-ER": {
+        "code": "SYN-DISS-ER",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
     },
     "SYN-KF-FILE": {
         "code": "SYN-KF-FILE",
@@ -467,8 +484,77 @@ SPECIFICATIONS_V5 = {
 }
 
 
+def _staged(code, name, kind, lower, upper, method="SYN-DISS"):
+    """A dissolution line judged by a harmonised acceptance table, in percent."""
+    from decimal import Decimal
+
+    table = stage_tests.preset(
+        kind,
+        None if lower is None else Decimal(lower),
+        None if upper is None else Decimal(upper),
+        "%",
+    )
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": "%",
+        "lower_limit": lower,
+        "upper_limit": upper,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 6,
+        "reporting_decimals": 0,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": table,
+    }
+
+
+# oq.test-requirement/6 shapes: the /2 keys with an acceptance table in stages.
+SPECIFICATIONS_V6 = {
+    "dissolution": _staged(
+        "dissolution", "Dissolution, 30 minutes", stage_tests.IMMEDIATE, "80", None
+    ),
+    # Two time points of one extended-release test, on the same dosage units (one method).
+    "dissolution_er": _staged(
+        "dissolution_er",
+        "Dissolution, 4 hours",
+        stage_tests.EXTENDED,
+        "20",
+        "40",
+        method="SYN-DISS-ER",
+    ),
+    "dissolution_er_8h": _staged(
+        "dissolution_er_8h",
+        "Dissolution, 8 hours",
+        stage_tests.EXTENDED,
+        "80",
+        None,
+        method="SYN-DISS-ER",
+    ),
+    "dissolution_file": {
+        **_staged(
+            "dissolution_file",
+            "Dissolution, imported",
+            stage_tests.IMMEDIATE,
+            "80",
+            None,
+            method="SYN-KF-FILE",
+        ),
+    },
+}
+
+
 def requirement_payload(code):
-    if code in SPECIFICATIONS_V5:
+    if code in SPECIFICATIONS_V6:
+        spec = SPECIFICATIONS_V6[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V6}
+    elif code in SPECIFICATIONS_V5:
         spec = SPECIFICATIONS_V5[code]
         payload = {**copy.deepcopy(spec), "schema": SCHEMA_V5}
     elif code in SPECIFICATIONS_V4:

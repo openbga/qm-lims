@@ -405,6 +405,8 @@ def lot_evidence(lot):
                     # Present only for a result a contract laboratory reported, so evidence
                     # of results made at this bench keeps the shape it always had.
                     **_reported_by(observations),
+                    # Present only for a result judged in stages: the stage it was decided at.
+                    **({"stage": stage} if (stage := test.stage_record(observations)) else {}),
                 }
             )
     return {

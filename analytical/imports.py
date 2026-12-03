@@ -45,6 +45,9 @@ from .services import (
 
 VALUE = file_imports.VALUE
 NOT_ACCEPTING = "This test is not accepting observations."
+ALL_RECORDED_STAGES = (
+    "Every unit of the acceptance table's stages is recorded. Correct a value instead."
+)
 ALREADY = "Results from this file are already recorded on this test."
 
 
@@ -67,7 +70,15 @@ def import_refusal(test):
         return REPORTED
     if spec.method.requires_batch and test.batch_id is None:
         return "Assign this test to a QC batch before recording results."
-    if test.current_observations().count() >= spec.replicates:
+    current = list(test.current_observations())
+    if len(current) >= test.units_due(current):
+        if spec.is_staged and len(current) >= spec.most_units:
+            return ALL_RECORDED_STAGES
+        if spec.is_staged:
+            return (
+                "The units of this stage are recorded. Units of a further stage are recorded "
+                "by hand."
+            )
         return "All replicates are recorded. Correct a value instead."
     return None
 
@@ -103,16 +114,17 @@ def selection_refusal(test, extract, recorded):
             f"No row of the file names {test.label} in column “{mapping.id_column}”. Enter the "
             "test's number as the sample name on the instrument, or record the results by hand."
         )
-    remaining = test.spec.replicates - recorded
+    remaining = test.units_due() - recorded
     if len(extract.rows) > remaining:
         selected = f"names the test in “{mapping.id_column}”"
         if mapping.filter_column:
             selected += f" and has “{mapping.filter_value}” in “{mapping.filter_column}”"
         return (
             f"The file holds {len(extract.rows)} rows for {test.label} and the test takes "
-            f"{remaining} more replicate{'s' if remaining != 1 else ''}. Every row that "
-            f"{selected} is read, so none is left out. Record the replicates by hand, with the "
-            "reason the other rows do not count."
+            f"{remaining} more {'unit' if test.spec.is_staged else 'replicate'}"
+            f"{'s' if remaining != 1 else ''}{' at this stage' if test.spec.is_staged else ''}. "
+            f"Every row that {selected} is read, so none is left out. Record the replicates by "
+            "hand, with the reason the other rows do not count."
         )
     return None
 
@@ -575,7 +587,7 @@ def import_file(request, pk, file_pk):
                 (test.subject_heading, test.subject_text),
                 ("File", f"{stored.filename} · SHA-256 {stored.sha256[:12]}"),
                 *mapping_facts(mapping),
-                ("Replicates", f"{recorded} of {spec.replicates} recorded"),
+                ("Replicates", f"{recorded} of {test.units_due()} recorded"),
             ],
         },
         status=422 if request.method == "POST" else 200,

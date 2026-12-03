@@ -56,6 +56,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Migration `analytical.0018` replaces the database check of the isolate and identification guards so that tests of a pulled pull in an active study and of an open reassessment take isolates, and adds triggers on `stability_pull`, `stability_study` and `quality_reassessment` that refuse leaving `pulled`, `active` or `open` while an isolate of their tests has no reviewed current identification. It adds no table and rewrites none.
   > - A pull's acceptance evidence (`stability.pull-results/1`) and a reassessment's conclusion evidence (`oq.reassessment-results/1`) gain an `isolates` list only when isolates were picked; the audit events keep the `lot_isolate.*` actions, with the test's stability pull or reassessment in place of its lot and sample.
 
+- **Added**: Judge a dissolution test in stages by the harmonised acceptance tables · Testing · 2026-12-03 · [#107](https://github.com/openbga/qm-lims/pull/107)
+
+  A numeric test in % or % of label claim can now carry an **Acceptance table in stages** when it is added to a draft specification: the harmonised table of a quantity Q (immediate release, or the buffer stage of delayed release), of a range stated at one time point (extended release) or of the acid stage (delayed release), built from the test's limits. Analysts record the units one by one; when a stage is not met, the test record names the next stage's units to test, and the result is out of specification only when the last stage is not met. The time points of the same dosage units go on to a stage together. The test record shows each stage's criteria and outcome, and the certificate prints the table and the stage the result was decided at.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Catalog migration 0014 adds `SpecificationTest.stages` (an `oq.stage-table/1` table, null for every other line). A line with a table is frozen as `oq.test-requirement/6`: the `/2` keys plus `stages`, with any method that counts no plates. Lines without a table keep their content, hash and payload unchanged.
+  > - The lot's release evidence, and the result evidence of a stability pull or a reassessment, carry `stage` (`reached`, `of`, `units`) for a result judged in stages only. The printed `acceptance` text of such a result is the whole table.
+  > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
+  > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
+
 - **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 
   On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.

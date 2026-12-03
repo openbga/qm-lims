@@ -1,0 +1,213 @@
+"""Acceptance tables in stages on specification lines: built by the add-test form from a harmonised
+table and the line's limits, checked by the services and again at approval, frozen into the
+oq.test-requirement/6 payload, and shown on the specification's pages."""
+
+from decimal import Decimal
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, transaction
+from django.urls import reverse
+
+from analytical.contracts import parse_requirement
+from catalog import forms as catalog_forms
+from catalog import services
+from catalog.models import SpecificationTest
+from core import stage_tests
+from core.models import AuditEvent
+
+from .factories import PASSWORD, approve, material, method_revision, numeric_line, specification
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+def table(kind=stage_tests.IMMEDIATE, lower=Decimal("80"), upper=None, unit="%"):
+    return stage_tests.preset(kind, lower, upper, unit)
+
+
+def staged_line(actor, revision, method, code="dissolution", low="80", high=None, **extra):
+    fields = {
+        "unit": "%",
+        "reporting_decimals": 0,
+        "replicates": 6,
+        "replicate_limits": False,
+        "stages": table(lower=None if low is None else Decimal(low)),
+        **extra,
+    }
+    return numeric_line(actor, revision, method, code=code, low=low, high=high, **fields)
+
+
+@pytest.fixture
+def draft(people):
+    method = method_revision(people["author"], code="diss-uv")
+    approved = approve(method, people["approver"])
+    mat = material(people["author"], code="syn-tablet-001", kind="finished_product")
+    _, revision = specification(people["author"], mat, code="spec-tablet", stage="finished")
+    return mat, revision, approved.method
+
+
+def form_data(method, **changes):
+    data = {
+        "code": "dissolution",
+        "name": "Dissolution, 30 minutes",
+        "method": str(method.pk),
+        "position": "1",
+        "result_type": "numeric",
+        "unit": "%",
+        "lower_limit": "80",
+        "lower_inclusive": "on",
+        "upper_limit": "",
+        "upper_inclusive": "on",
+        "reporting_decimals": "0",
+        "stage_table": stage_tests.IMMEDIATE,
+        "required": "on",
+        "replicates": "1",
+        "replicate_limits": "on",
+        "max_retests": "1",
+        "reason": "Dissolution of the tablet",
+    }
+    data.update(changes)
+    return data
+
+
+def test_the_form_builds_the_table_and_sets_the_replicates(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(form_data(method))
+    assert form.is_valid(), form.errors
+    data = form.cleaned_data
+    assert "stage_table" not in data
+    assert data["stages"] == table()
+    assert (data["replicates"], data["replicate_limits"]) == (6, False)
+    plain = catalog_forms.TestLineForm(form_data(method, stage_table=""))
+    assert plain.is_valid(), plain.errors
+    assert plain.cleaned_data["stages"] is None and plain.cleaned_data["replicates"] == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"unit": "mg/g"}, "percent of the labelled content"),
+        ({"upper_limit": "100"}, "Q as the lower limit"),
+        ({"stage_table": stage_tests.ACID}, "acid-stage limit as the upper limit"),
+        (
+            {"result_type": "count", "unit": "count"},
+            "Only a numeric test is judged in stages",
+        ),
+    ],
+)
+def test_the_form_refuses_a_table_the_limits_do_not_fit(draft, changes, message):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(form_data(method, **changes))
+    assert not form.is_valid()
+    assert message in " ".join(form.errors["stage_table"])
+
+
+def test_a_staged_line_is_added_audited_approved_and_frozen(people, draft):
+    mat, revision, method = draft
+    line = staged_line(people["author"], revision, method)
+    event = AuditEvent.objects.filter(action="specification_revision.test_added").latest(
+        "occurred_at"
+    )
+    assert event.after["stages"] == table()
+    assert line.content()["stages"] == table()
+    assert line.stage_lines[0] == ("Stage 1", "6 units: each unit ≥ 85 %")
+    assert line.limit_text == "Quantity Q = 80 % (acceptance table in stages)"
+    approved = approve(revision, people["approver"])
+    assert approved.approved_content["tests"][0]["stages"] == table()
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    payload = services.test_requirement(frozen, "catalog:spec-tablet@v1")
+    assert payload["schema"] == "oq.test-requirement/6"
+    spec = parse_requirement(payload)
+    assert spec.is_staged and spec.stages.totals == (6, 12, 24)
+    assert spec.units_text == "6, up to 24 in stages"
+    assert spec.acceptance.startswith("Quantity Q = 80 %. Stage 1, 6 units: each unit ≥ 85 %.")
+    # An approved line, and its table, cannot change.
+    with pytest.raises(DatabaseError), transaction.atomic():
+        SpecificationTest.objects.filter(pk=line.pk).update(stages=None)
+
+
+def test_a_line_without_a_table_keeps_its_content_and_payload(people, draft):
+    _, revision, method = draft
+    line = numeric_line(people["author"], revision, method, code="assay")
+    assert "stages" not in line.content()
+    approve(revision, people["approver"])
+    payload = services.test_requirement(
+        line.content()
+        | {"method": {"code": method.code, "version": 1, "requires_batch": False, "qc_checks": []}},
+        "x",
+    )
+    assert payload["schema"] == "oq.test-requirement/1" and "stages" not in payload
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"reporting_decimals": None}, "reporting_decimals", "enter the decimals"),
+        ({"replicates": 2}, "replicates", "6 units of its first stage"),
+        ({"replicate_limits": True}, "replicates", "judged by the table only"),
+        ({"upper_limit": Decimal("100")}, "lower_limit", "mean at its last stage"),
+        ({"lower_inclusive": False}, "lower_limit", "both inclusive"),
+        ({"stages": {"schema": "x"}}, "stages", "not one this product can judge"),
+    ],
+)
+def test_the_services_refuse_a_line_that_does_not_fit_its_table(
+    people, draft, changes, field, message
+):
+    _, revision, method = draft
+    with pytest.raises(ValidationError) as caught:
+        staged_line(people["author"], revision, method, **changes)
+    assert message in " ".join(caught.value.message_dict[field])
+    assert not revision.tests.exists()
+
+
+def test_a_method_that_counts_plates_is_not_judged_in_stages(people, draft):
+    _, revision, _ = draft
+    counting = method_revision(people["author"], code="tamc-plates")
+    services.set_plate_count(
+        actor=people["author"],
+        revision=counting,
+        reason="Plates",
+        medium="Synthetic agar",
+        plates=2,
+        rule="harmonised",
+        count_limit=250,
+        temperature_low=Decimal("30"),
+        temperature_high=Decimal("35"),
+        min_hours=72,
+        max_hours=120,
+    )
+    approved = approve(counting, people["approver"])
+    with pytest.raises(ValidationError) as caught:
+        staged_line(people["author"], revision, approved.method)
+    assert "not judged in stages" in " ".join(caught.value.message_dict["method"])
+
+
+def test_statements_that_differ_in_their_table_say_so(people, draft):
+    _, revision, method = draft
+    staged_line(people["author"], revision, method)
+    approve(revision, people["approver"])
+    line = revision.tests.get().content() | {
+        "method": {"code": method.code, "version": 1, "requires_batch": False, "qc_checks": []},
+        "required": True,
+    }
+    other = {**line, "stages": table(lower=Decimal("75")), "lower_limit": "75"}
+    assert "acceptance table in stages" in services._differences([line, other])
+    assert services.same_requirement(line, line)
+    assert not services.same_requirement(line, other)
+
+
+def test_the_add_test_page_adds_a_staged_line_and_the_version_page_shows_it(client, people, draft):
+    _, revision, method = draft
+    client.login(username=people["author"].username, password=PASSWORD)
+    url = reverse("catalog:test_new", args=[revision.pk])
+    page = client.get(url)
+    assert page.status_code == 200 and "Acceptance table in stages" in page.content.decode()
+    response = client.post(url, form_data(method))
+    assert response.status_code == 302, response.content.decode()[:2000]
+    line = revision.tests.get()
+    assert line.replicates == 6 and line.stages == table()
+    page = client.get(reverse("catalog:specification_revision", args=[revision.pk])).content
+    text = page.decode()
+    assert "Quantity Q = 80 % (acceptance table in stages)" in text
+    assert "6 more units: mean of 12 units ≥ 80 %; no unit &lt; 65 %" in text
+    assert "6 units, more in stages" in text

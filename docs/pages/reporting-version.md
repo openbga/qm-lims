@@ -4,7 +4,7 @@ urls: reporting:version, reporting:pdf, reporting:data
 views: reporting.views.version_detail, reporting.views.version_pdf, reporting.views.version_data
 templates: reporting/version.html, reporting/_certificate.html, reporting/pdf/certificate.html
 models: reporting.ReportVersion, reporting.Report, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-03
 summary: One issued version of a certificate, shown exactly as stored, with its signature, checksums, the stored PDF and its certificate data to download, also after the certificate is withdrawn.
 ---
 

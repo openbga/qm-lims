@@ -4,7 +4,7 @@ urls: quality:reassessment_tests
 views: quality.reassessment_views.reassessment_tests
 templates: quality/reassessment_tests.html
 models: quality.Reassessment, analytical.AnalyticalTest, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-03
 summary: Assign the tests of an open reassessment, one for each required test of the specifications in force for the lot. Each test freezes the acceptance criterion and method version shown. Analysts only.
 ---
 
@@ -56,7 +56,7 @@ Create the tests of an open reassessment, one for each required test of the spec
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Test, Acceptance criterion, Method, Replicates, Specification, Assigned | — | Display | — | The criteria in force now for each required test; assigned tests freeze them |
+| Test, Acceptance criterion, Method, Replicates, Specification, Assigned | — | Display | — | The criteria in force now for each required test; assigned tests freeze them. A test judged in stages shows its acceptance table as the criterion and "6, up to 24 in stages" as its replicates |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with each `test.assigned` event |
 | Criteria (hidden) | — | Token | Yes | Identifies the criteria the page showed (specification and method versions); a difference is refused |
 

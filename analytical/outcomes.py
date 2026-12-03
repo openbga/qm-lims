@@ -166,6 +166,8 @@ def reported(test):
             if source
             else {}
         ),
+        # Present only for a result judged in stages: the stage it was decided at.
+        **({"stage": stage} if (stage := test.stage_record()) else {}),
     }
 
 

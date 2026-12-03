@@ -1562,7 +1562,7 @@ def pull_tests(request, pk):
                 "name": spec.name,
                 "acceptance": spec.acceptance,
                 "method": f"{spec.method.code} revision {spec.method.revision}",
-                "replicates": spec.replicates,
+                "replicates": spec.units_text,
                 "assigned": code in existing,
             }
         )

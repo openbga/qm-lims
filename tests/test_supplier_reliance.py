@@ -1528,3 +1528,37 @@ def test_a_proposal_and_an_observation_at_once(world, monkeypatch, first):
     proposals = SupplierResultAcceptance.objects.count()
     observations = Observation.objects.filter(test=assay).count()
     assert (proposals, observations) == ((1, 0) if first == "proposal" else (0, 1))
+
+
+def test_a_requirement_judged_in_stages_is_never_answered_by_a_supplier(world, monkeypatch):
+    """A supplier's single stated value cannot stand in for units judged by an acceptance
+    table: the proposal is refused, with nothing proposed."""
+    import dataclasses
+
+    from core import stage_tests
+
+    qualify(world)
+    certificate = certify(world, fully_stated(), lot=world["lot"])
+    found = certificates.lot_requirements
+
+    def staged(lot):
+        required, holds = found(lot)
+        payload, spec = required["assay"]
+        table = stage_tests.parse(
+            stage_tests.preset(stage_tests.EXTENDED, spec.lower, spec.upper, "%")
+        )
+        required["assay"] = (payload, dataclasses.replace(spec, stages=table))
+        return required, holds
+
+    monkeypatch.setattr(certificates, "lot_requirements", staged)
+    result = line(certificate, "assay")
+    assert reliance.proposal_refusal(world["lot"], result) == reliance.STAGED
+    with pytest.raises(ValidationError) as refused:
+        reliance.propose_acceptance(
+            actor=world["people"]["analyst"],
+            result=result,
+            basis="anything",
+            reason="Supplier qualified for this test",
+        )
+    assert reliance.STAGED in refused.value.messages
+    assert not SupplierResultAcceptance.objects.exists()

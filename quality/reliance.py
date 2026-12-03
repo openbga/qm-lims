@@ -70,6 +70,10 @@ DOES_NOT_MEET = (
     "The supplier's stated result does not meet the specification, so it cannot stand in for a "
     "test. Test the requirement in the laboratory."
 )
+STAGED = (
+    "This test is judged in stages by an acceptance table, on units tested in the laboratory. A "
+    "supplier's stated result cannot stand in for it. Test the requirement in the laboratory."
+)
 NOT_STATED = (
     "The certificate record states no method or no limits for this result. A result is relied "
     "on only when the certificate states how it was obtained and against which limits."
@@ -280,6 +284,8 @@ def _record_checks(lot, result):
     code = result.test_code
     if code not in required or canonical_hash(required[code][0]) != result.requirement_hash:
         raise ValidationError(REQUIREMENT_CHANGED)
+    if required[code][1].is_staged:
+        raise ValidationError(STAGED)
     if not result.conforms:
         raise ValidationError(DOES_NOT_MEET)
     if not result.method.strip() or not result.limits.strip():

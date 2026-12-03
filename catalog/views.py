@@ -327,7 +327,8 @@ def test_new(request, pk):
         submit_label="Add test",
         intro="Numeric and count tests need a unit and at least one limit; count limits are "
         "whole numbers. Qualitative tests need the expected outcome and the criterion wording. "
-        "Values are stored exactly as entered decimals.",
+        "A numeric test such as dissolution can be judged in stages by a harmonised acceptance "
+        "table. Values are stored exactly as entered decimals.",
     )
 
 
