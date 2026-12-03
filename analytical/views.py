@@ -1111,15 +1111,12 @@ def observation_new(request, pk):
         return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    current = list(test.current_observations())
-    if len(current) >= test.spec.most_units:
+    if test.current_observations().count() >= test.spec.most_units:
         return unavailable(
             request,
             services.ALL_RECORDED_STAGES if test.spec.is_staged else services.ALL_RECORDED,
             back,
         )
-    if met := services.stage_met_refusal(test.spec, current):
-        return unavailable(request, met, back)
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)

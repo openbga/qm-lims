@@ -388,7 +388,7 @@ def test_the_acceptance_value_of_ten_units():
     progress = CU.progress(values(*[98] * 5, *[102] * 5), 1, LABEL)
     assert progress.complete and progress.conforms is True and progress.reached == 1
     assert (progress.value, progress.mean, progress.due) == (D("5.1"), D("100.0"), 10)
-    assert not progress.optional  # a table of the acceptance value is judged on its own
+    assert progress.optional  # units of stage 2 may still be recorded, judged by it
     assert progress.stages[0].figures == (
         "mean 100.000, s 2.108, M 100.000: acceptance value |M − mean| + 2.4 s = 5.1",
     )
@@ -478,7 +478,8 @@ def test_units_after_a_met_first_stage_are_judged_by_the_second():
     [
         (D("85"), D("15.0"), LABEL, {}, "L1, the largest acceptance value allowed"),
         (None, None, LABEL, {}, "L1, the largest acceptance value allowed"),
-        (None, D("0"), LABEL, {}, "L1 must be greater than zero"),
+        (None, D("0"), LABEL, {}, "L1 must be greater than 0 and at most 100"),
+        (None, D("100.1"), LABEL, {}, "L1 must be greater than 0 and at most 100"),
         (None, D("15.0"), "mg", {}, "percent of the labelled content"),
         (None, D("15.0"), LABEL, {"target": D("0")}, "greater than 0 and at most 200"),
         (None, D("15.0"), LABEL, {"target": D("200.1")}, "greater than 0 and at most 200"),
@@ -543,7 +544,7 @@ MEAN_STAGE = {"units": 20, "criteria": [{"of": "mean", "lower": "1", "upper": No
                     AV_STAGE,
                 ]
             ),
-            "constant k and an L1 greater than zero",
+            "constant k greater than 0 and at most 10",
         ),
         (
             _uniformity_data(
@@ -566,10 +567,35 @@ MEAN_STAGE = {"units": 20, "criteria": [{"of": "mean", "lower": "1", "upper": No
             ),
             "incomplete",
         ),
-        # A table of the mean has no reference value.
+        # A table of the mean has no reference value, and is written in the first shape only.
         (
             {**st.preset(st.IMMEDIATE, D("80"), None, "%"), "schema": "oq.stage-table/2"},
             "not one this product can judge",
+        ),
+        (
+            {
+                **st.preset(st.IMMEDIATE, D("80"), None, "%"),
+                "schema": "oq.stage-table/2",
+                "reference": None,
+            },
+            "written as oq.stage-table/1",
+        ),
+        ({**_uniformity_data(), "schema": ["oq.stage-table/2"]}, "not one this product can judge"),
+        (
+            _uniformity_data(reference={"target": "100", "lower": "98.5", "upper": "1E+30"}),
+            "at most 200",
+        ),
+        (
+            _uniformity_data(
+                stages=[
+                    {
+                        "units": 10,
+                        "criteria": [{"of": "acceptance_value", "k": "2.4", "upper": "1E+30"}],
+                    },
+                    AV_STAGE,
+                ]
+            ),
+            "L1 greater than 0 and at most 100",
         ),
         (
             {
@@ -589,3 +615,16 @@ MEAN_STAGE = {"units": 20, "criteria": [{"of": "mean", "lower": "1", "upper": No
 def test_tables_of_the_acceptance_value_that_cannot_be_judged_are_refused(data, message):
     with pytest.raises(st.StageTableError, match=message):
         st.parse(data)
+
+
+def test_l1_states_the_decimals_the_acceptance_value_needs():
+    assert CU.least_decimals == 1 and Q80.least_decimals == 0
+    two = st.parse(st.preset(st.UNIFORMITY, None, D("15.00"), LABEL))
+    assert two.least_decimals == 2 and two.final.upper == D("15.00")
+    assert st.parse(st.preset(st.UNIFORMITY, None, D("15"), LABEL)).least_decimals == 1
+
+
+def test_negative_terms_are_shown_rounded_away_from_zero():
+    assert st._fraction_half_up(-st.Fraction(100005, 100000), 4) == D("-1.0001")
+    assert st._fraction_half_up(st.Fraction(100005, 100000), 4) == D("1.0001")
+    assert st._fraction_half_up(st.Fraction(-1, 3), 2) == D("-0.33")

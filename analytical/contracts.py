@@ -606,6 +606,12 @@ class Requirement:
         mean = total / len(values)
         stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
         reportable = progress.value
+        if not _fits(reportable):
+            # An acceptance value can exceed its units (k s); it must still fit the stored column.
+            raise ValidationError(
+                f"The {self.stages.quantity} of these units is too large to be stored; check "
+                "the values recorded."
+            )
         return stored_mean, reportable, self.format_value(reportable), progress.conforms
 
 

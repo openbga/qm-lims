@@ -39,7 +39,6 @@ from .services import (
     _resource_ids,
     _touch,
     _with_bench,
-    stage_met_refusal,
     subject_refusal,
     supplier_refusal,
 )
@@ -75,8 +74,6 @@ def import_refusal(test):
     if len(current) >= test.units_due(current):
         if spec.is_staged and len(current) >= spec.most_units:
             return ALL_RECORDED_STAGES
-        if met := stage_met_refusal(spec, current):
-            return met
         if spec.is_staged:
             return (
                 "The units of this stage are recorded. Units of a further stage are recorded "

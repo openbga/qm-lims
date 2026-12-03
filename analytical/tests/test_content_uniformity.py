@@ -1,8 +1,8 @@
 """Uniformity of dosage units by content uniformity (an acceptance table of the acceptance value,
 oq.stage-table/2) on PostgreSQL: ten units decided by their acceptance value, twenty more when it
-exceeds L1, a unit outside the L2 bounds at the last stage opening an investigation, no unit
-recorded after a met stage, lines of the same units judged on their own, the frozen evidence and
-the test's pages."""
+exceeds L1, a unit outside the L2 bounds at the last stage opening an investigation, units
+recorded after a met stage judged by the next, corrections deciding the stage again, lines of the
+same units judged on their own, the frozen evidence and the test's pages."""
 
 import copy
 from decimal import Decimal
@@ -84,20 +84,59 @@ def test_ten_units_within_l1_are_submitted_with_their_acceptance_value(people, u
     assert result["stage"]["quantity"] == "acceptance_value" and result["reportable"] == "5.1"
 
 
-def test_no_unit_is_recorded_after_a_met_stage(client, people, uniformity):
+def test_units_recorded_after_a_met_stage_are_judged_by_the_second(client, people, uniformity):
     _, tests = uniformity
     test = record(people, tests["content_uniformity"], *STAGE_1_MET)
-    with pytest.raises(ValidationError, match="Stage 1 of the acceptance table is met"):
-        services.record_observation(
-            actor=people["analyst"], test=test, value=Decimal("100"), raw_reference="x"
-        )
     login(client, people["analyst"])
-    url = reverse("analytical:observation_new", args=[test.pk])
-    page = client.get(url, follow=True).content.decode()
-    assert "Stage 1 of the acceptance table is met with these units" in page
     detail = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
-    assert "Record a unit of stage 2" not in detail and "Stage met" not in detail
-    assert "Submit for review" in detail
+    assert "Stage 1 of the acceptance table is met" in detail and "Submit for review" in detail
+    assert "for another drug substance assayed in them" in detail
+    assert "Record a unit of stage 2" in detail
+    # A unit recorded is never left out: the test is then judged on 30 units.
+    test = record(people, test, "100.0")
+    assert test.units_due() == 30
+    with pytest.raises(ValidationError, match="30 units are required: stage 2"):
+        submit(people, test)
+    test = record(people, test, *(("100.0",) * 19))
+    submitted, _ = submit(people, test)
+    # 30 units: mean 100, s = sqrt(40 / 29) = 1.174, AV = 2.0 s = 2.3.
+    assert submitted.conforms is True and submitted.reportable_value == Decimal("2.3")
+    assert submitted.stage_record()["reached"] == 2
+
+
+def test_a_correction_decides_the_stage_again(people, uniformity):
+    _, tests = uniformity
+    test = record(people, tests["content_uniformity"], *STAGE_1_MET)
+    assert test.units_due() == 10
+    services.correct_observation(
+        actor=people["analyst"],
+        observation=test.current_observations().get(replicate=1),
+        raw_reference="NB-CU-1 p1",
+        reason="Transcription error: 58.0 read as 98.0",
+        value=Decimal("58.0"),
+    )
+    test = fresh(test)
+    assert test.units_due() == 30  # the acceptance value of 10 now exceeds L1
+    with pytest.raises(ValidationError, match="Stage 1 of the acceptance table is not met"):
+        submit(people, test)
+    services.correct_observation(
+        actor=people["analyst"],
+        observation=test.current_observations().get(replicate=1),
+        raw_reference="NB-CU-1 p1",
+        reason="Back to the value on the worksheet",
+        value=Decimal("98.0"),
+    )
+    assert fresh(test).units_due() == 10
+
+
+def test_an_acceptance_value_too_large_to_store_is_refused(people, uniformity):
+    _, tests = uniformity
+    huge = ("999999999990.0",) * 5 + ("-999999999990.0",) * 5
+    test = record(people, tests["content_uniformity"], *huge)
+    test = record(people, test, *(("0.0",) * 20))
+    with pytest.raises(ValidationError, match="too large to be stored"):
+        submit(people, test)
+    assert fresh(test).state == "open"
 
 
 def test_an_acceptance_value_above_l1_asks_for_twenty_more_units(client, people, uniformity):
@@ -151,15 +190,19 @@ def test_lines_of_the_same_units_are_judged_on_their_own(people, uniformity):
     assert services.stage_siblings(a) == [] and services.stage_siblings(b) == []
     record(people, b, *STAGE_1_NOT_MET)  # B goes on to 30 units
     a = record(people, a, *STAGE_1_MET)
+    assert services.stage_refusal(a) is None
     submitted, _ = submit(people, a)  # A is decided at 10 units whatever B needs
     assert submitted.conforms is True and submitted.stage_record()["units"] == 10
 
 
-def test_an_instrument_file_cannot_add_units_after_a_met_stage(people, make_lot):
+def test_an_instrument_file_imports_only_the_units_due(people, make_lot):
     _, sample = make_lot("SYN-CU-F", tests=("content_uniformity_file",))
     (test,), _ = services.assign_tests(actor=people["analyst"], sample=sample, reason="Assign")
+    assert imports.import_refusal(test) is None
     test = record(people, test, *STAGE_1_MET)
-    assert "Stage 1 of the acceptance table is met" in imports.import_refusal(fresh(test))
+    assert "units of this stage are recorded" in imports.import_refusal(fresh(test))
+    record(people, test, *STAGE_1_NOT_MET[:1])
+    assert imports.import_refusal(fresh(test)) is None  # stage 2's units are due
 
 
 def test_the_test_page_explains_the_acceptance_value(client, people, uniformity):

@@ -79,7 +79,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - The table is stored in the existing `SpecificationTest.stages` as `oq.stage-table/2`: `reference` (target T and the 98.5 – 101.5 window of M) and the criteria `acceptance_value` (k, L1) and `deviation` (L2). Dissolution tables stay `oq.stage-table/1`; no migration.
   > - The lot's release evidence and the certificate data add `quantity: acceptance_value` to a result's `stage` when its reportable value is the acceptance value. The printed decision rule mentions content-uniformity results.
-  > - The acceptance value is rounded half up to the line's decimals (at least one) from exact arithmetic; the line must state at least one decimal place. No unit can be recorded or imported once a stage is met, and lines tested on the same units are judged on their own.
+  > - The acceptance value is rounded half up to the line's decimals (at least one) from exact arithmetic; the line must state at least one decimal place. Units recorded after a met stage are judged by the next stage, as for dissolution, and lines tested on the same units (several drug substances) are judged on their own.
   > - A release before this one cannot parse an `oq.stage-table/2` table (the test is held there): add content-uniformity lines once every server of the deployment runs this release, and do not roll back after a lot froze one.
 
 - **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)

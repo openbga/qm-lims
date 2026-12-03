@@ -37,8 +37,9 @@ limits are those of the acceptance value at the last stage. The mean, the standa
 M are not rounded (exact rational arithmetic; s is the exact square root, compared without a
 floating point); the acceptance value is rounded half up to the line's reporting precision and each
 unit too before its deviation is compared with the exact bounds. A table of the acceptance value
-is judged on its own: lines tested on the same units are not held to one stage, and no unit is
-recorded after a stage is met.
+is judged on its own: lines tested on the same units (several drug substances) are not held to
+one stage, though units of the next stage recorded after a met stage are judged by it, as for a
+table of the mean.
 """
 
 from dataclasses import dataclass, field
@@ -85,6 +86,7 @@ TARGET, L2, REFERENCE_LOW, REFERENCE_HIGH = (
     Decimal("101.5"),
 )
 MAX_TARGET = Decimal(200)
+MAX_L1, MAX_K = Decimal(100), Decimal(10)
 ROOT_PRECISION = 60  # significant digits of the first estimate of a square root
 
 MET, NOT_MET, IN_PROGRESS, NOT_REACHED = "met", "not_met", "in_progress", "not_reached"
@@ -135,11 +137,11 @@ def _stated(value):
 
 
 def _fraction_half_up(value, places):
-    """A non-negative Fraction rounded half up to ``places`` decimals, as an exact Decimal."""
-    scaled = value * 10**places
+    """A Fraction rounded half up (away from zero) to ``places`` decimals, as an exact Decimal."""
+    scaled = abs(value) * 10**places
     whole, rest = divmod(scaled.numerator, scaled.denominator)
     whole += 1 if 2 * rest >= scaled.denominator else 0
-    return Decimal(whole).scaleb(-places)
+    return Decimal(-whole if value < 0 else whole).scaleb(-places)
 
 
 def _at_most_root(c, b, v):
@@ -376,7 +378,7 @@ class Progress:
     True when it can be submitted (a stage is met, or the last stage is judged); ``conforms`` is
     whether it meets the table then (None until complete); ``reached`` is the number of the
     stage the units recorded belong to; ``optional`` is True when a stage is met and units of a
-    next stage may still be recorded (never for a table of the acceptance value); ``mean`` is the
+    next stage may still be recorded; ``mean`` is the
     rounded mean of the units of the stage decided and ``value`` its result: the mean, or the
     acceptance value."""
 
@@ -511,7 +513,7 @@ class Table:
             if met or last:
                 reached, due, complete, conforms = current + 1, count, True, met
                 mean, value = stage_mean, stage_value
-                optional = met and not last and self.couples
+                optional = met and not last
             else:
                 reached, due = current + 2, totals[current + 1]
         else:
@@ -598,8 +600,11 @@ def _uniformity_criterion(data, label):
             raise StageTableError(f"{label} is incomplete.")
         k = _number(data["k"], f"{label} constant k")
         upper = _number(data["upper"], f"{label} L1")
-        if k <= 0 or upper <= 0:
-            raise StageTableError(f"{label} needs a constant k and an L1 greater than zero.")
+        if not (0 < k <= MAX_K and 0 < upper <= MAX_L1):
+            raise StageTableError(
+                f"{label} needs a constant k greater than 0 and at most {plain(MAX_K)}, and an L1 "
+                f"greater than 0 and at most {plain(MAX_L1)}."
+            )
         return Criterion(AV, None, upper, 0, k=k)
     if set(data) != DEVIATION_KEYS:
         raise StageTableError(f"{label} is incomplete.")
@@ -622,9 +627,10 @@ def _reference(data):
         raise StageTableError(
             f"The target content T must be greater than 0 and at most {plain(MAX_TARGET)}."
         )
-    if not 0 < lower <= upper:
+    if not 0 < lower <= upper <= MAX_TARGET:
         raise StageTableError(
-            "The bounds of M must be greater than 0, the lower not above the upper."
+            f"The bounds of M must be greater than 0 and at most {plain(MAX_TARGET)}, the lower "
+            "not above the upper."
         )
     return Reference(target, lower, upper)
 
@@ -632,7 +638,7 @@ def _reference(data):
 def parse(data):
     """A table as frozen, checked; raises StageTableError when it cannot be judged exactly."""
     schema = data.get("schema") if isinstance(data, dict) else None
-    keys = {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2}.get(schema)
+    keys = {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2}.get(schema) if isinstance(schema, str) else None
     if keys is None or set(data) != keys:
         raise StageTableError("The acceptance table is not one this product can judge.")
     name = data["name"]
@@ -677,6 +683,9 @@ def parse(data):
         c.of == DEVIATION for stage in table.stages for c in stage.criteria
     ):
         raise StageTableError("A reference value M belongs to a table of the acceptance value.")
+    elif schema == SCHEMA_V2:
+        # One table, one shape: a table of the mean is written as the first shape.
+        raise StageTableError("A table of the mean is written as oq.stage-table/1.")
     return table
 
 
@@ -827,8 +836,8 @@ def _uniformity(limit, lower, unit, target, deviation):
             "State L1, the largest acceptance value allowed (15.0 unless stated otherwise), as "
             "the upper limit, with no lower limit."
         )
-    if limit <= 0:
-        raise StageTableError("L1 must be greater than zero.")
+    if not 0 < limit <= MAX_L1:
+        raise StageTableError(f"L1 must be greater than 0 and at most {plain(MAX_L1)}.")
     target = TARGET if target is None else target
     deviation = L2 if deviation is None else deviation
     if not 0 < target <= MAX_TARGET:

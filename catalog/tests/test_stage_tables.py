@@ -252,8 +252,9 @@ def test_the_form_builds_the_content_uniformity_table_with_t_and_l2(draft):
     [
         ({"lower_limit": "85"}, "stage_table", "L1, the largest acceptance value allowed"),
         ({"upper_limit": ""}, "stage_table", "L1, the largest acceptance value allowed"),
-        ({"stage_target": "0"}, "stage_table", "greater than 0 and at most 200"),
-        ({"stage_deviation": "100"}, "stage_table", "L2 must be greater than 0"),
+        ({"stage_target": "0"}, "stage_target", "greater than 0 and at most 200"),
+        ({"stage_deviation": "100"}, "stage_deviation", "L2 must be greater than 0"),
+        ({"upper_limit": "150"}, "stage_table", "L1 must be greater than 0 and at most 100"),
         (
             {"stage_table": stage_tests.IMMEDIATE, "stage_target": "100"},
             "stage_target",
@@ -325,3 +326,68 @@ def test_a_content_uniformity_line_is_approved_frozen_and_shown(client, people, 
     spec = parse_requirement(services.test_requirement(frozen, "catalog:spec-tablet@v1"))
     assert spec.stages.by_acceptance_value and spec.stages.totals == (10, 30)
     assert (spec.lower, spec.upper, spec.reporting_decimals) == (None, Decimal("15.0"), 1)
+
+
+def test_l1_with_two_decimals_needs_two(people, draft):
+    _, revision, method = draft
+    stages = stage_tests.preset(stage_tests.UNIFORMITY, None, Decimal("15.00"), LABEL)
+    with pytest.raises(ValidationError) as caught:
+        numeric_line(
+            people["author"],
+            revision,
+            method,
+            code="uniformity",
+            low=None,
+            high="15.00",
+            unit=LABEL,
+            reporting_decimals=1,
+            replicates=10,
+            replicate_limits=False,
+            stages=stages,
+        )
+    assert "at least 2 decimal places" in " ".join(caught.value.message_dict["reporting_decimals"])
+    payload = {
+        **services.test_requirement(
+            {
+                "code": "uniformity",
+                "name": "Uniformity",
+                "result_type": "numeric",
+                "unit": LABEL,
+                "lower_limit": None,
+                "upper_limit": "15.00",
+                "lower_inclusive": True,
+                "upper_inclusive": True,
+                "expected_text": "",
+                "replicates": 10,
+                "reporting_decimals": 1,
+                "replicate_limits": False,
+                "max_retests": 0,
+                "stages": stages,
+                "method": {
+                    "code": method.code,
+                    "version": 1,
+                    "requires_batch": False,
+                    "qc_checks": [],
+                },
+            },
+            "x",
+        )
+    }
+    with pytest.raises(ValidationError, match="at least 2 decimal places"):
+        parse_requirement(payload)
+
+
+def test_a_stated_target_is_frozen_with_the_line(client, people, draft):
+    mat, revision, method = draft
+    client.login(username=people["author"].username, password=PASSWORD)
+    data = uniformity_data(method, stage_target="103.0", stage_deviation="20.0")
+    response = client.post(reverse("catalog:test_new", args=[revision.pk]), data)
+    assert response.status_code == 302, response.content.decode()[:2000]
+    approve(revision, people["approver"])
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    spec = parse_requirement(services.test_requirement(frozen, "catalog:spec-tablet@v1"))
+    assert spec.stages.reference.target == Decimal("103.0")
+    assert spec.stages.lines(LABEL)[1][1].endswith("no unit below 0.8 M or above 1.2 M")
+    # Ten units at 103: M = 103 when T is 103, so the acceptance value is 0.0.
+    progress = spec.progress([Decimal("103.0")] * 10)
+    assert progress.value == Decimal("0.0") and progress.conforms is True

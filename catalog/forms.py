@@ -357,7 +357,15 @@ class TestLineForm(GroupedForm):
                     deviation=deviation,
                 )
             except stage_tests.StageTableError as exc:
-                self.add_error("stage_table", str(exc))
+                message = str(exc)
+                field = (
+                    "stage_target"
+                    if message.startswith("The target content T")
+                    else "stage_deviation"
+                    if message.startswith("L2 ")
+                    else "stage_table"
+                )
+                self.add_error(field, message)
                 return data
             # The table states the units of each stage; its first stage's units are the
             # replicates, judged by the table rather than each against the limits.
