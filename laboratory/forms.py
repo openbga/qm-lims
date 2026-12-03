@@ -629,6 +629,15 @@ class GrowthCheckForm(forms.Form):
         help_text="A released lot of the same medium, in use, inoculated alongside when the "
         "results are compared with it. Required for a count on the approved lot.",
     )
+    reference_medium = forms.ModelChoiceField(
+        label="Reference medium",
+        required=False,
+        queryset=ReagentLot.objects.none(),
+        widget=RemoteSelect("reference-media"),
+        help_text="A released culture medium in use, inoculated alongside with the same "
+        "organisms: a non-selective reference medium or an approved lot of this medium. "
+        "Required for a productivity ratio or a selectivity factor.",
+    )
     note = forms.CharField(
         required=False,
         max_length=4000,
@@ -643,23 +652,26 @@ class GrowthCheckForm(forms.Form):
     prefilled_from = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, lot, **kwargs):
-        from .services import comparison_lots
+        from .services import comparison_lots, reference_media
 
         super().__init__(*args, **kwargs)
         self.fields["compared_with"].queryset = comparison_lots(lot)
         self.fields["compared_with"].label_from_instance = lambda item: (
             f"{item.identifier} · {item.name}, lot {item.lot_number}"
         )
+        self.fields["reference_medium"].queryset = reference_media()
+        self.fields["reference_medium"].label_from_instance = LOOKUPS["reference-media"].label
 
 
 class GrowthResultForm(forms.Form):
-    """One test organism on the medium for one property, and what was found."""
+    """One test organism on the medium for one property, and what was found. Each property
+    takes only its own fields (``growth.FIELDS``); the others stay empty."""
 
     property = forms.ChoiceField(
         label="Checks",
         choices=[("", "Choose what it checks")] + growth.PROPERTIES,
-        help_text="Growth counted on a solid medium, growth in a liquid medium, inhibition or "
-        "indicative reactions.",
+        help_text="What the organism checks: the harmonised pharmacopoeial growth, inhibition "
+        "and reactions, or a ratio, factor, score or specificity your procedure states.",
     )
     organism = forms.CharField(max_length=120, help_text="For example Staphylococcus aureus.")
     strain = forms.CharField(
@@ -671,15 +683,23 @@ class GrowthResultForm(forms.Form):
     # Digits and decimal places are checked by ``growth.evaluate``, with the result's number.
     inoculum = forms.DecimalField(
         widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
-        help_text="The calculated value of the inoculum: not more than 100 CFU to check growth "
-        "or reactions, at least 100 CFU to check inhibition.",
+        help_text="The calculated value of the inoculum: not more than 100 CFU for counted "
+        "growth, growth in a liquid medium or reactions; at least 100 CFU for a non-target "
+        "organism (inhibition, selectivity, specificity).",
     )
     colonies = forms.CharField(
         label="Colonies on each plate",
         required=False,
         max_length=60,
-        help_text=f"Counted growth only: the colonies on each plate, separated by commas, up to "
-        f"{growth.PLATES_MAX} plates.",
+        help_text=f"Counted growth or a productivity ratio: the colonies on each plate of this "
+        f"medium, separated by commas, up to {growth.PLATES_MAX} plates.",
+    )
+    reference_colonies = forms.CharField(
+        label="Colonies on each plate of the reference medium",
+        required=False,
+        max_length=60,
+        help_text="A productivity ratio only: the colonies on as many plates of the reference "
+        "medium, separated by commas.",
     )
     reference = forms.DecimalField(
         label="Count on the approved lot",
@@ -688,16 +708,52 @@ class GrowthResultForm(forms.Form):
         help_text="Counted growth with a freshly prepared inoculum: the mean count on the "
         "approved lot inoculated alongside. Leave empty to compare with the inoculum.",
     )
+    reference_dilution = forms.ChoiceField(
+        label="Highest dilution with growth on the reference medium",
+        required=False,
+        choices=[("", "Not for this result")] + growth.DILUTIONS,
+        help_text="A selectivity factor only: the highest dilution of the non-target organism "
+        "that grew on the reference medium, as your procedure counts it.",
+    )
+    medium_dilution = forms.ChoiceField(
+        label="Highest dilution with comparable growth on this medium",
+        required=False,
+        choices=[
+            ("", "Not for this result"),
+            (growth.NO_DILUTION, "No growth at any dilution"),
+            *growth.DILUTIONS,
+        ],
+        help_text="A selectivity factor only: the factor is the difference of the two powers "
+        "of ten.",
+    )
+    lowest_dilution = forms.ChoiceField(
+        label="Lowest dilution tested on this medium",
+        required=False,
+        choices=[("", "Not for this result")] + growth.DILUTIONS,
+        help_text="Only when no dilution grew on this medium: the factor is then at least the "
+        "reference medium's power of ten less this one, plus one.",
+    )
+    minimum = forms.DecimalField(
+        label="Minimum your procedure states",
+        required=False,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+        help_text="A productivity ratio (for example 0.5, at most two decimal places) or a "
+        "selectivity factor (for example 2): the result passes at or above it.",
+    )
     observation = forms.ChoiceField(
         label="Observed",
         required=False,
-        choices=[("", "Not for counted growth")] + growth.OBSERVATIONS,
+        choices=[("", "Not for this result")] + growth.OBSERVATIONS,
         help_text="Growth in a liquid medium or inhibition: growth or no growth. Indicative "
-        "reactions: comparable to the approved lot or not.",
+        "reactions: comparable to the approved lot or not. A score: 0, 1 or 2. Specificity: "
+        "whether the colonies are typical of the target.",
     )
 
     def clean_colonies(self):
         return growth.colonies_from_text(self.cleaned_data["colonies"])
+
+    def clean_reference_colonies(self):
+        return growth.colonies_from_text(self.cleaned_data["reference_colonies"])
 
 
 class BaseGrowthResultFormSet(forms.BaseFormSet):

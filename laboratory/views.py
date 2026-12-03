@@ -1699,7 +1699,11 @@ def reagent_detail(request, pk):
     )
     pending = next((r for r in requalifications if r.state == Requalification.State.PROPOSED), None)
     growth_checks = (
-        list(lot.growth_checks.select_related("recorded_by", "set_aside_by", "compared_with"))
+        list(
+            lot.growth_checks.select_related(
+                "recorded_by", "set_aside_by", "compared_with", "reference_medium"
+            )
+        )
         if lot.culture_medium
         else []
     )
@@ -2118,6 +2122,7 @@ def _growth_sections(checks):
                 ("Procedure", False, "medium"),
                 ("Outcome", False),
                 ("Approved lot compared with", False, "low"),
+                ("Reference medium", False, "low"),
                 ("Recorded", False, "low"),
                 ("Set aside", False, "low"),
                 ("Note", False, "low"),
@@ -2133,6 +2138,13 @@ def _growth_sections(checks):
                         sub=c.compared_with.name,
                     )
                     if c.compared_with_id
+                    else "",
+                    cell(
+                        c.reference_medium.identifier,
+                        reverse("laboratory:reagent_detail", args=[c.reference_medium_id]),
+                        sub=c.reference_medium.name,
+                    )
+                    if c.reference_medium_id
                     else "",
                     f"{when(c.recorded_at)} by {person(c.recorded_by)}",
                     _check_decision(c),

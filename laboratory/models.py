@@ -904,11 +904,11 @@ class Requalification(models.Model):
 
 class GrowthPromotionCheck(models.Model):
     """A growth-promotion check of a culture medium lot awaiting release: the procedure, the day
-    the media were read, the approved lot compared with, if any, and one result per test
-    organism and property (``results``, evaluated by ``growth.evaluate``). The check passed when
-    every result did. What it records never changes (trigger of migration 0012); a quality
-    person who did not record it may set it aside, with a signature and the reason, while the
-    lot awaits release, when the test itself was not valid."""
+    the media were read, the approved lot compared with and the reference medium, if any, and
+    one result per test organism and property (``results``, evaluated by ``growth.evaluate``).
+    The check passed when every result did. What it records never changes (trigger of migration
+    0012); a quality person who did not record it may set it aside, with a signature and the
+    reason, while the lot awaits release, when the test itself was not valid."""
 
     class State(models.TextChoices):
         RECORDED = "recorded", "Recorded"
@@ -926,6 +926,15 @@ class GrowthPromotionCheck(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
         verbose_name="approved lot compared with",
+    )
+    reference_medium = models.ForeignKey(
+        ReagentLot,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="The culture medium inoculated alongside that a productivity ratio or a "
+        "selectivity factor is calculated against.",
     )
     results = models.JSONField(help_text="One result per organism and property, as evaluated.")
     passed = models.BooleanField()
@@ -951,6 +960,10 @@ class GrowthPromotionCheck(models.Model):
             models.CheckConstraint(
                 condition=Q(compared_with__isnull=True) | ~Q(compared_with=F("lot")),
                 name="growth_check_compared_with_another_lot",
+            ),
+            models.CheckConstraint(
+                condition=Q(reference_medium__isnull=True) | ~Q(reference_medium=F("lot")),
+                name="growth_check_reference_another_lot",
             ),
             # Whoever recorded the check never sets it aside.
             models.CheckConstraint(
