@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import mpn, plate_counts
+from core import mpn, plate_counts, stage_tests
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -664,9 +664,11 @@ def record_observation(
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
             raise ValidationError("Assign this test to a QC batch before recording results.")
-        count = locked.current_observations().count()
+        current = list(locked.current_observations())
+        count = len(current)
         if count >= spec.most_units:
             raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
+        _raise(stage_decided_refusal(spec, current))
         fields = _entry(
             spec,
             value=value,
@@ -839,6 +841,25 @@ ALL_RECORDED = "All replicates are recorded. Correct a value instead."
 ALL_RECORDED_STAGES = (
     "Every unit of the acceptance table's stages is recorded. Correct a value instead."
 )
+
+
+def stage_decided_refusal(spec, current):
+    """Why no further unit is recorded on a test judged in stages, or None: its table decided it
+    before the last stage, because the units of a stage leave no later stage open (a table of
+    units that conform, such as three of the first six units of a disintegration test). Shared
+    by the page and the locked service."""
+    if not spec.is_staged:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    if progress.complete and not progress.optional and progress.reached < len(spec.stages.stages):
+        return (
+            f"The acceptance table decided this test at stage {progress.reached}: no later stage "
+            "can be met. Submit the result; correct a value only if it was recorded wrongly."
+        )
+    return None
 
 
 STAGED_CONTRACT = (

@@ -299,7 +299,7 @@ class TestLineForm(GroupedForm):
         required=False,
         initial=True,
         help_text="Numeric and count tests. Every replicate of a qualitative test must match "
-        "the expected outcome.",
+        "the expected outcome, unless the disintegration table judges its units.",
     )
     max_retests = forms.IntegerField(
         label="Maximum retests",

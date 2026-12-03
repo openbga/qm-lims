@@ -173,7 +173,7 @@ def test_fewer_than_sixteen_of_eighteen_is_out_of_specification(people, disinteg
     assert investigation.lot_id == lot.pk and investigation.test_id == test.pk
 
 
-def test_three_of_the_first_six_fail_without_twelve_more(people, disintegration):
+def test_three_of_the_first_six_fail_without_twelve_more(client, people, disintegration):
     _, test = disintegration
     test = units(people, test, OK, NO, NO)
     # Two units that do not conform fail no stage on their own: stage 2 allows them.
@@ -184,6 +184,15 @@ def test_three_of_the_first_six_fail_without_twelve_more(people, disintegration)
         submit(people, test)
     test = units(people, test, OK, OK)
     assert test.units_due() == 6
+    # Decided at stage 1: no seventh unit, by the service or the page.
+    with pytest.raises(ValidationError, match="decided this test at stage 1"):
+        units(people, test, OK)
+    login(client, people["analyst"])
+    response = client.get(reverse("analytical:observation_new", args=[test.pk]), follow=True)
+    assert "decided this test at stage 1" in response.content.decode()
+    page = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
+    assert "decided at stage 1" in page and "Next stage" not in page
+    assert fresh(test).current_observations().count() == 6
     submitted, investigation = submit(people, test)
     assert (submitted.conforms, submitted.reportable_text) == (False, "Does not conform")
     assert investigation.trigger == (
@@ -279,7 +288,8 @@ def test_lines_of_one_method_are_judged_on_their_own(client, people, fluids):
     assert services.stage_refusal(first) is None
     login(client, people["analyst"])
     page = client.get(reverse("analytical:test_detail", args=[first.pk])).content.decode()
-    assert "only when more units were tested" in page and "Record a unit of stage 2" in page
+    assert "No more units are needed" in page and "Record a unit of stage 2" not in page
+    assert "Record observation" not in page
     submitted, _ = submit(people, first)  # decided at 6 units whatever the 2nd fluid needs
     assert submitted.conforms is True and submitted.stage_record()["units"] == 6
     second = units(people, second, *[OK] * 12)
@@ -304,3 +314,17 @@ def test_a_statement_is_judged_against_units_of_the_same_table_only():
     assert conformity._kind_mismatch(staged, staged) == ""
     assert "judges the result in stages" in conformity._kind_mismatch(staged, plain)
     assert "does not judge the result in stages" in conformity._kind_mismatch(plain, staged)
+
+
+def test_a_unit_recorded_after_a_met_first_stage_is_judged_by_the_second(people, disintegration):
+    _, test = disintegration
+    test = units(people, test, *[OK] * 6)
+    assert test.units_due() == 6
+    # Not offered on the page, but a unit recorded is never left out: all 18 are then judged.
+    test = units(people, test, NO)
+    assert test.units_due() == 18
+    with pytest.raises(ValidationError, match="18 units are required: stage 2"):
+        submit(people, test)
+    test = units(people, test, *[OK] * 11)
+    submitted, _ = submit(people, test)
+    assert submitted.conforms is True and submitted.stage_record()["conforming"] == 17

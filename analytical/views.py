@@ -853,9 +853,11 @@ def test_detail(request, pk):
             "current_count": current_count,
             "units_due": units_due,
             "stages": stages,
+            # A disintegration test met at stage 1 needs no more units: they are not offered.
             "can_continue": bool(
                 stages
                 and stages["progress"].optional
+                and not spec.stages.by_outcome
                 and "analyst" in user_roles
                 and is_open
                 and current_count < spec.most_units
@@ -1117,6 +1119,8 @@ def observation_new(request, pk):
             services.ALL_RECORDED_STAGES if test.spec.is_staged else services.ALL_RECORDED,
             back,
         )
+    if refusal := services.stage_decided_refusal(test.spec, test.current_observations()):
+        return unavailable(request, refusal, back)
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
