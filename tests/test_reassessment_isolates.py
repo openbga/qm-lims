@@ -50,7 +50,7 @@ def world(django_user_model):
 
 
 @pytest.fixture
-def tested(world):
+def ready(world):
     """An open reassessment whose tests are all reviewed and conform, with a count of 40 CFU/g."""
     item = begin(world)
     submitted = submit_all(world, item, tamc="40")
@@ -93,8 +93,8 @@ def guarded(sql, params=(), match=None):
             cursor.execute(sql, params)
 
 
-def test_the_conclusion_waits_for_reviewed_identifications_and_freezes_them(world, tested):
-    item, tests = tested
+def test_the_conclusion_waits_for_reviewed_identifications_and_freezes_them(world, ready):
+    item, tests = ready
     revision = item.revision
     isolate = pick(world, tests["tamc"])
     assert fresh(item).revision == revision + 1  # a conclusion page opened before is stale
@@ -144,14 +144,14 @@ def test_the_conclusion_waits_for_reviewed_identifications_and_freezes_them(worl
         identify(world, isolate, reason="Synthetic: sequenced", species="hominis")
 
 
-def test_a_conclusion_without_isolates_keeps_the_shape_of_its_evidence(world, tested):
-    item, _ = tested
+def test_a_conclusion_without_isolates_keeps_the_shape_of_its_evidence(world, ready):
+    item, _ = ready
     concluded = conclude(world, item, SUITABLE, today() + timedelta(days=180))
     assert "isolates" not in concluded.result_evidence
 
 
-def test_a_pending_isolate_keeps_the_reassessment_from_being_withdrawn(world, tested):
-    item, tests = tested
+def test_a_pending_isolate_keeps_the_reassessment_from_being_withdrawn(world, ready):
+    item, tests = ready
     isolate = pick(world, tests["salmonella"])
     assert reassessment.review(fresh(item)).withdraw_refusal.startswith("Testing is in progress")
     with pytest.raises(ValidationError, match=isolate.identifier):
@@ -164,8 +164,8 @@ def test_a_pending_isolate_keeps_the_reassessment_from_being_withdrawn(world, te
         )
 
 
-def test_whoever_recorded_an_isolate_does_not_conclude(world, tested):
-    item, tests = tested
+def test_whoever_recorded_an_isolate_does_not_conclude(world, ready):
+    item, tests = ready
     approver = world["people"]["approver"]
     approver.groups.add(Group.objects.get(name="analyst"))
     isolate = pick(world, tests["tamc"], who="approver")
@@ -176,8 +176,8 @@ def test_whoever_recorded_an_isolate_does_not_conclude(world, tested):
     assert conclude(world, item, SUITABLE, today() + timedelta(days=180)).outcome == SUITABLE
 
 
-def test_the_database_guards_the_isolates_of_a_reassessment(world, tested):
-    item, tests = tested
+def test_the_database_guards_the_isolates_of_a_reassessment(world, ready):
+    item, tests = ready
     isolate = pick(world, tests["tamc"])
     guarded(
         "UPDATE quality_reassessment SET state = 'withdrawn', decided_at = now() WHERE id = %s",
@@ -194,10 +194,10 @@ def test_the_database_guards_the_isolates_of_a_reassessment(world, tested):
     )
 
 
-def test_an_isolate_of_a_reassessment_test_is_found_on_its_sampling_day(world, tested):
+def test_an_isolate_of_a_reassessment_test_is_found_on_its_sampling_day(world, ready):
     from trending import flora
 
-    item, tests = tested
+    item, tests = ready
     isolate = pick(world, tests["tamc"])
     sign(world, identify(world, isolate))
     start, end = today() - timedelta(days=30), today()
@@ -212,7 +212,7 @@ def test_an_isolate_of_a_reassessment_test_is_found_on_its_sampling_day(world, t
 # Pages ----------------------------------------------------------------------------------------
 
 
-def test_the_pages_name_the_reassessment_and_wait_for_its_isolates(client, world, tested):
+def test_the_pages_name_the_reassessment_and_wait_for_its_isolates(client, world, ready):
     import html
 
     from django.urls import reverse
@@ -222,7 +222,7 @@ def test_the_pages_name_the_reassessment_and_wait_for_its_isolates(client, world
         assert response.status_code == 200
         return " ".join(html.unescape(strip_tags(response.content.decode())).split())
 
-    item, tests = tested
+    item, tests = ready
     people = world["people"]
     client.force_login(people["analyst"])
     test_page = text(client.get(reverse("analytical:test_detail", args=[tests["tamc"].pk])))
