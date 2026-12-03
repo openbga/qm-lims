@@ -743,12 +743,15 @@ class InstrumentReading(models.Model):
 
 class PlateSet(models.Model):
     """The agar plates of one replicate of a test counted on plates, from the moment they go
-    into the incubator until they are read (``analytical.plates``).
+    into the incubator until they are read (``analytical.plates``); for a most probable number,
+    the tubes of the replicate.
 
     ``dilutions`` are the dilutions as plated (factor, volume on each plate in mL, number of
-    plates), from the least to the most diluted. ``incubator`` and ``eligibility`` are the bench
-    evidence relied on when the plates went in: the incubator, the other equipment and the lots
-    (such as the medium) used, and the analyst's qualification. Times are the server's.
+    plates), from the least to the most diluted; tubes keep ``tubes`` in place of ``plates``,
+    with the volume in each tube, and ``counts`` then holds the positive tubes of each dilution.
+    ``incubator`` and ``eligibility`` are the bench evidence relied on when the plates went in:
+    the incubator, the other equipment and the lots (such as the medium) used, and the analyst's
+    qualification. Times are the server's.
 
     A plate set ends once (migration 0014 guards it): it is read (an observation of the same
     replicate is calculated from its colonies), found not countable (the colonies are kept, no
@@ -872,10 +875,11 @@ class PlateSet(models.Model):
     @property
     def counted_dilutions(self):
         """The dilutions as plated with each plate's colonies as first read (``counts`` holds
-        them by dilution, in the same order); without counts before the plates are read."""
+        them by dilution, in the same order); without counts before the plates are read. Tubes
+        take their positive tubes as ``positive``."""
         rows = [dict(row) for row in self.dilutions]
         for row, counts in zip(rows, self.counts or [], strict=False):
-            row["counts"] = counts
+            row["positive" if "tubes" in row else "counts"] = counts
         return rows
 
     @property

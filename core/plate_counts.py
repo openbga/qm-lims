@@ -36,6 +36,14 @@ than one colony on a plate of the dilution holding the most product, as above; n
 calculated when no plate is in the range and any plate is above it or too crowded to count (the
 manual estimates those through maximum likelihood software). A count is whole: below 100 the
 rounding stops at units, and plates that show colonies give at least 1.
+
+The most probable number (``oq.plate-count/2``, rule ``mpn``) counts tubes instead of plates: the
+tubes inoculated at each dilution are incubated and each is read as positive or negative, and the
+count is the most probable number of the outcome (``core.mpn``), per g or mL, to two significant
+figures. With no positive tube it is reported as less than the lowest MPN of an outcome with one
+positive tube; with every tube positive no result is calculated, and the highest MPN of an outcome
+with one negative tube is what the tubes show at least. The record keeps approximate 95 %
+confidence limits and the rarity index of the outcome.
 """
 
 import math
@@ -43,6 +51,8 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+
+from core import mpn
 
 SCHEMA = "oq.plate-count/1"  # the harmonised rule
 KEYS = {
@@ -57,11 +67,14 @@ KEYS = {
 }
 SCHEMA_V2 = "oq.plate-count/2"  # a named rule with a counting range
 KEYS_V2 = (KEYS - {"count_limit"}) | {"rule", "count_low", "count_high"}
+KEYS_MPN = (KEYS - {"count_limit"}) | {"rule"}
 HARMONISED = "harmonised"
 WEIGHTED = "weighted"
+MPN = "mpn"
 RULES = {
     HARMONISED: "Harmonised pharmacopoeial rule",
     WEIGHTED: "Weighted mean of the plates in a counting range",
+    MPN: "Most probable number from tubes at serial dilutions",
 }
 ESTIMATED = "est. "  # written before a count estimated from plates outside the counting range
 MAX_MEDIUM = 120
@@ -76,6 +89,7 @@ MAX_VOLUME = Decimal(1000)
 TOO_MANY = "TNTC"  # a plate too numerous to count
 DIGITS = re.compile(r"[0-9]{1,6}")  # ASCII digits only: "²" or "٣" is not a count
 UNITS = ("CFU/g", "CFU/mL")
+MPN_UNITS = ("MPN/g", "MPN/mL")
 
 
 class PlateCountError(ValueError):
@@ -119,13 +133,15 @@ def plain(value):
 @dataclass(frozen=True)
 class PlateCount:
     """An approved plate count. Temperatures are inclusive; the hours count from the moment the
-    plates are recorded as going into the incubator. ``count_limit`` is the colony count from
-    which a plate is too crowded to be counted under either rule: under the weighted mean it is
-    one more than the top of the counting range (``count_low`` to ``count_high``)."""
+    plates (or tubes) are recorded as going into the incubator. ``count_limit`` is the colony
+    count from which a plate is too crowded to be counted under either rule on plates: under the
+    weighted mean it is one more than the top of the counting range (``count_low`` to
+    ``count_high``). The most probable number counts tubes: ``plates`` is then the fewest tubes
+    inoculated at each dilution and ``count_limit`` is None."""
 
     medium: str
     plates: int
-    count_limit: int
+    count_limit: int | None
     temperature_low: Decimal
     temperature_high: Decimal
     min_hours: int
@@ -136,6 +152,21 @@ class PlateCount:
     @property
     def weighted(self):
         return self.rule == WEIGHTED
+
+    @property
+    def mpn(self):
+        return self.rule == MPN
+
+    @property
+    def vessels(self):
+        """What the method incubates and reads: "plates", or "tubes" for a most probable
+        number."""
+        return "tubes" if self.mpn else "plates"
+
+    @property
+    def units(self):
+        """The units a test of this method reports its count in."""
+        return MPN_UNITS if self.mpn else UNITS
 
     @property
     def count_high(self):
@@ -154,6 +185,8 @@ class PlateCount:
     @property
     def counted_text(self):
         """Which plates count, as a clause: "a plate is counted with fewer than 250 colonies"."""
+        if self.mpn:
+            return "each tube is read as positive or negative"
         if self.weighted:
             return f"plates with {self.range_text} are counted"
         return f"a plate is counted with fewer than {self.count_limit} colonies"
@@ -161,6 +194,13 @@ class PlateCount:
     @property
     def method_text(self):
         """How the count is calculated, in one sentence."""
+        if self.mpn:
+            return (
+                "The most probable number: the concentration that makes the positive tubes seen "
+                "at each dilution most likely, rounded to two significant figures. With no "
+                "positive tube, less than the MPN of one positive tube; with every tube positive, "
+                "no count is calculated."
+            )
         if self.weighted:
             return (
                 f"The colonies of every plate with {self.range_text}, of any dilution, divided "
@@ -204,7 +244,10 @@ class PlateCount:
             "min_hours": self.min_hours,
             "max_hours": self.max_hours,
         }
-        if self.weighted:
+        if self.mpn:
+            del data["count_limit"]
+            data.update(schema=SCHEMA_V2, rule=self.rule)
+        elif self.weighted:
             del data["count_limit"]
             data.update(
                 schema=SCHEMA_V2,
@@ -217,6 +260,10 @@ class PlateCount:
 
 def _rule(data):
     """(rule, count_low, count_limit) of a version 1 or 2 plate count."""
+    if isinstance(data, dict) and data.get("schema") == SCHEMA_V2 and set(data) == KEYS_MPN:
+        if data["rule"] != MPN:
+            raise PlateCountError("Choose how the count is calculated.")
+        return MPN, None, None
     if isinstance(data, dict) and data.get("schema") == SCHEMA and set(data) == KEYS:
         limit = _integer(data, "count_limit", "Colony limit of a plate", 1, MAX_COUNT_LIMIT)
         return HARMONISED, None, limit
@@ -244,7 +291,8 @@ def parse(data):
         raise PlateCountError(f"Name the medium in at most {MAX_MEDIUM} characters.")
     if medium != medium.strip():
         raise PlateCountError("The medium is written without surrounding spaces.")
-    plates = _integer(data, "plates", "Plates at each dilution", 1, MAX_PLATES)
+    label = "Tubes at each dilution" if rule == MPN else "Plates at each dilution"
+    plates = _integer(data, "plates", label, 1, MAX_PLATES)
     low = number(data["temperature_low"], "Lowest temperature", places=1)
     high = number(data["temperature_high"], "Highest temperature", places=1)
     lowest, highest = TEMPERATURE_RANGE
@@ -278,12 +326,25 @@ def problems(data):
 class Dilution:
     """One dilution of the product as plated: its factor (10 for a 1 in 10 dilution, 1 for the
     product itself), the volume of it on each plate in mL and, once read, each plate's colonies
-    (``None`` for a plate too numerous to count)."""
+    (``None`` for a plate too numerous to count). For a most probable number (``tubes``) it is
+    the dilution as inoculated into tubes: ``plates`` is the number of tubes, the volume is in
+    each tube and, once read, ``counts`` holds one entry, the number of positive tubes."""
 
     factor: Decimal
     volume: Decimal
     plates: int
     counts: tuple = ()
+    tubes: bool = False
+
+    @property
+    def amount(self):
+        """The product on each plate or in each tube, in g or mL: volume ÷ factor, exact."""
+        return Fraction(self.volume) / Fraction(self.factor)
+
+    @property
+    def positive(self):
+        """Positive tubes once read, or None."""
+        return self.counts[0] if self.tubes and self.counts else None
 
     @property
     def countable(self):
@@ -294,6 +355,15 @@ class Dilution:
         return Fraction(sum(self.counts), len(self.counts))
 
     def as_data(self):
+        if self.tubes:
+            data = {
+                "factor": plain(self.factor),
+                "volume": plain(self.volume),
+                "tubes": self.plates,
+            }
+            if self.counts:
+                data["positive"] = self.counts[0]
+            return data
         data = {"factor": plain(self.factor), "volume": plain(self.volume), "plates": self.plates}
         if self.counts:
             data["counts"] = [TOO_MANY if c is None else c for c in self.counts]
@@ -305,10 +375,14 @@ class Dilution:
 
 
 def plated(procedure, rows):
-    """Dilutions as plated, from ``[{"factor", "volume", "plates"}]``: checked against the plate
-    count and sorted from the least to the most diluted. PlateCountError if not valid."""
+    """Dilutions as plated, from ``[{"factor", "volume", "plates"}]`` (``"tubes"`` in place of
+    ``"plates"`` for a most probable number): checked against the plate count and sorted from the
+    least to the most diluted. PlateCountError if not valid."""
+    tubes = procedure.mpn
+    key, vessel = ("tubes", "tube") if tubes else ("plates", "plate")
     if not isinstance(rows, list | tuple) or not 1 <= len(rows) <= MAX_DILUTIONS:
-        raise PlateCountError(f"Plate 1 to {MAX_DILUTIONS} dilutions.")
+        verb = "Inoculate" if tubes else "Plate"
+        raise PlateCountError(f"{verb} 1 to {MAX_DILUTIONS} dilutions.")
     dilutions = []
     for row in rows:
         if not isinstance(row, dict):
@@ -318,24 +392,27 @@ def plated(procedure, rows):
             raise PlateCountError(
                 "A dilution factor is 1 (the product itself) or more, such as 10 for 1 in 10."
             )
-        volume = number(row.get("volume"), "Volume on each plate", places=4)
+        where = "in each tube" if tubes else "on each plate"
+        volume = number(row.get("volume"), f"Volume {where}", places=4)
         if not 0 < volume <= MAX_VOLUME:
-            raise PlateCountError(
-                f"The volume on each plate is more than 0 and at most {MAX_VOLUME} mL."
-            )
-        plates = row.get("plates")
+            raise PlateCountError(f"The volume {where} is more than 0 and at most {MAX_VOLUME} mL.")
+        plates = row.get(key)
         if not isinstance(plates, int) or isinstance(plates, bool):
-            raise PlateCountError("Give the number of plates of each dilution.")
+            raise PlateCountError(f"Give the number of {key} of each dilution.")
         if not procedure.plates <= plates <= MAX_PLATES:
+            verb = "inoculates" if tubes else "plates"
             raise PlateCountError(
-                f"The method plates at least {procedure.plates} plate"
+                f"The method {verb} at least {procedure.plates} {vessel}"
                 f"{'s' if procedure.plates != 1 else ''} at each dilution "
                 f"(at most {MAX_PLATES})."
             )
-        dilutions.append(Dilution(factor, volume, plates))
+        dilutions.append(Dilution(factor, volume, plates, tubes=tubes))
     factors = [d.factor for d in dilutions]
     if len(set(factors)) != len(factors):
-        raise PlateCountError("Each dilution is plated once; two have the same factor.")
+        verb = "inoculated" if tubes else "plated"
+        raise PlateCountError(f"Each dilution is {verb} once; two have the same factor.")
+    if tubes and sum(d.plates for d in dilutions) < 2:
+        raise PlateCountError("Inoculate at least two tubes in all: one tube gives no MPN.")
     return sorted(dilutions, key=lambda d: d.factor)
 
 
@@ -356,11 +433,32 @@ def _colonies(value, label):
     return count
 
 
+def _positive(value, dilution):
+    label = f"Dilution {dilution.label}"
+    if isinstance(value, int) and not isinstance(value, bool):
+        positive = value
+    elif isinstance(value, str) and DIGITS.fullmatch(value.strip()):
+        positive = int(value.strip())
+    else:
+        raise PlateCountError(f"{label}: enter the number of positive tubes.")
+    if not 0 <= positive <= dilution.plates:
+        raise PlateCountError(f"{label}: 0 to {dilution.plates} tubes are positive.")
+    return positive
+
+
 def read(dilutions, counts):
     """The dilutions with each plate's colonies: ``counts`` lists, for each dilution in order,
-    one entry per plate (a whole number, or TNTC / None when too crowded to count)."""
+    one entry per plate (a whole number, or TNTC / None when too crowded to count). Dilutions
+    inoculated into tubes take, for each dilution, the number of positive tubes instead."""
     if not isinstance(counts, list | tuple) or len(counts) != len(dilutions):
+        if dilutions and dilutions[0].tubes:
+            raise PlateCountError("Read the tubes of every dilution.")
         raise PlateCountError("Count the plates of every dilution.")
+    if dilutions and all(d.tubes for d in dilutions):
+        return [
+            Dilution(d.factor, d.volume, d.plates, counts=(_positive(value, d),), tubes=True)
+            for d, value in zip(dilutions, counts, strict=True)
+        ]
     read_ = []
     for dilution, plate_counts in zip(dilutions, counts, strict=True):
         if not isinstance(plate_counts, list | tuple) or len(plate_counts) != dilution.plates:
@@ -524,6 +622,103 @@ class WeightedCount:
         }
 
 
+RARITY = {
+    1: "an outcome expected often at this MPN",
+    2: "an outcome expected only rarely at this MPN",
+    3: "an outcome expected extremely rarely at this MPN: check the dilutions and the reading",
+}
+
+
+def _figures(value, digits=6):
+    """A Decimal to ``digits`` significant figures, with "…" when that shortens it."""
+    shown = value.quantize(Decimal(1).scaleb(value.adjusted() - digits + 1))
+    text = format(shown, "f")
+    return text if shown == value else f"{text}…"
+
+
+@dataclass(frozen=True)
+class MpnCount:
+    """A most probable number (``core.mpn``): the value per g or mL to two significant figures,
+    whether it is reported as less than the value, the dilutions as read (tubes and positive
+    tubes), and, when a tube is positive, the unrounded MPN, approximate 95 % confidence limits
+    and the rarity index of the outcome with its category."""
+
+    value: Decimal
+    less_than: bool
+    dilutions: tuple
+    estimate: Decimal | None = None
+    limits: tuple | None = None
+    rarity: Decimal | None = None
+    category: int | None = None
+
+    @property
+    def text(self):
+        return f"{'<' if self.less_than else ''}{format(self.value, 'f')}"
+
+    def explanation(self, unit):
+        per = unit.partition("/")[2] or "g"
+        tubes = "; ".join(
+            f"{d.label} ({_decimal_text(d.amount)} {per} in each tube): {d.positive} of {d.plates}"
+            for d in self.dilutions
+        )
+        if self.less_than:
+            return (
+                f"No tube is positive ({tubes}). Less than the most probable number of one "
+                f"positive tube: {self.text} {unit}."
+            )
+        low, high = self.limits
+        return (
+            f"Positive tubes: {tubes}. The most probable number, the concentration that makes "
+            f"this outcome most likely, is {_figures(self.estimate)} {unit}, rounded to two "
+            f"significant figures: {self.text} {unit}. Approximate 95 % confidence limits "
+            f"{format(low, 'f')} to {format(high, 'f')} {unit}. Rarity index "
+            f"{format(mpn.two_figures(self.rarity), 'f')}, category {self.category}: "
+            f"{RARITY[self.category]}."
+        )
+
+    def record(self):
+        """What the calculation used, as frozen on the replicate."""
+        return {
+            "rule": MPN,
+            "tubes": [d.as_data() for d in self.dilutions],
+            "mpn": None if self.estimate is None else _figures(self.estimate),
+            "limits": None if self.limits is None else [format(v, "f") for v in self.limits],
+            "rarity": None if self.rarity is None else format(mpn.two_figures(self.rarity), "f"),
+            "category": self.category,
+            "less_than": self.less_than,
+        }
+
+
+def _levels(dilutions):
+    return [mpn.Tubes(d.amount, d.plates, d.positive) for d in dilutions]
+
+
+def _mpn(dilutions):
+    levels = _levels(dilutions)
+    try:
+        if not any(level.positive for level in levels):
+            return MpnCount(mpn.less_than(levels), True, tuple(dilutions))
+        if all(level.positive == level.tubes for level in levels):
+            raise NotCountable(
+                "Every tube is positive, so the most probable number has no upper bound: the "
+                f"tubes show more than {format(mpn.more_than(levels), 'f')} per g or mL, the "
+                "MPN with one tube negative. Inoculate further dilutions."
+            )
+        estimate = mpn.estimate(levels)
+    except mpn.MpnError as exc:
+        raise PlateCountError(str(exc)) from exc
+    rarity = mpn.rarity(levels, estimate)
+    return MpnCount(
+        mpn.two_figures(estimate),
+        False,
+        tuple(dilutions),
+        estimate,
+        mpn.limits(levels, estimate),
+        rarity,
+        mpn.category(rarity),
+    )
+
+
 def _holding_most(dilutions):
     """The dilution holding the most product on a plate: the smallest factor per volume."""
     return min(dilutions, key=lambda d: (Fraction(d.factor) / Fraction(d.volume), d.factor))
@@ -578,8 +773,13 @@ def calculate(procedure, dilutions):
     Harmonised rule (a Count): a dilution can be counted when each of its plates shows fewer
     colonies than the limit. Of those, the one whose plates show the most colonies is used (the
     least diluted when two show the same); its mean is multiplied by its factor and divided by
-    its volume. Weighted mean (a WeightedCount): see the module's description."""
-    if not dilutions or any(not d.counts for d in dilutions):
+    its volume. Weighted mean (a WeightedCount) and most probable number (an MpnCount): see the
+    module's description."""
+    if procedure.mpn:
+        if not dilutions or any(not d.tubes or not d.counts for d in dilutions):
+            raise PlateCountError("Read the tubes of every dilution.")
+        return _mpn(dilutions)
+    if not dilutions or any(not d.counts or d.tubes for d in dilutions):
         raise PlateCountError("Count the plates of every dilution.")
     if procedure.weighted:
         return _weighted(procedure, dilutions)
@@ -610,6 +810,14 @@ def from_data(rows):
     """Dilutions as stored (``Dilution.as_data``), with their counts when read."""
     dilutions = []
     for row in rows:
+        if "tubes" in row:
+            positive = (row["positive"],) if "positive" in row else ()
+            dilutions.append(
+                Dilution(
+                    Decimal(row["factor"]), Decimal(row["volume"]), row["tubes"], positive, True
+                )
+            )
+            continue
         counts = tuple(None if c == TOO_MANY else c for c in row.get("counts", ()))
         dilutions.append(
             Dilution(Decimal(row["factor"]), Decimal(row["volume"]), row["plates"], counts)
@@ -617,12 +825,26 @@ def from_data(rows):
     return dilutions
 
 
+def readings(dilutions):
+    """What the reading recorded for each dilution, as plate sets keep it: each plate's colonies
+    (TNTC when too crowded) or, for tubes, the number of positive tubes."""
+    return [d.positive if d.tubes else d.as_data()["counts"] for d in dilutions]
+
+
 def lower_bound(procedure, dilutions):
     """What plates that could not be counted show at least, in CFU per g or mL, as an exact
     Fraction (round it down to show it), or None: for each dilution with no plate below the
     limit, its least crowded plate (a plate too numerous to count read as the limit) times its
     factor divided by its volume; the highest of these. Plates that cannot be counted still show
-    a failure when this exceeds a limit."""
+    a failure when this exceeds a limit.
+
+    For a most probable number: when every tube is positive, the highest MPN of an outcome with
+    one tube negative, which the tubes show more than (an exact Fraction of the rounded value);
+    otherwise None."""
+    if procedure.mpn:
+        if dilutions and all(d.counts and d.positive == d.plates for d in dilutions):
+            return Fraction(mpn.more_than(_levels(dilutions)))
+        return None
     limit = procedure.count_limit
     bounds = []
     for d in dilutions:

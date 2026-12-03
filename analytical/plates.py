@@ -13,6 +13,11 @@ with the reason. Either way that replicate gives no result, and quality records 
 cannot be completed (plates not countable that show more than the upper limit open an
 investigation). A count is corrected by correcting the colonies: the plates, as first read, and
 the original count stay. Submission and review calculate every count again from its plates.
+
+A method whose plate count is a most probable number incubates tubes instead: the dilutions are
+inoculated into tubes, each dilution is read as the number of its tubes that are positive, and
+the replicate is the most probable number of that outcome. Every step above is the same, worded
+for tubes; tubes that are all positive give no count and are kept as not countable.
 """
 
 import json
@@ -58,7 +63,9 @@ CONTEXT = "analytical.analyticaltest"
 NOT_ACCEPTING = "This test is not accepting observations."
 NOT_PLATES = "This test is not counted on plates."
 ALL_PLATED = "Plates are recorded for every replicate of this test."
+ALL_TUBES = "Tubes are recorded for every replicate of this test."
 ENDED = "These plates were already read, found not countable or set aside."
+TUBES_ENDED = "These tubes were already read, found not countable or set aside."
 IN_BATCH = "Add this test to a QC batch before recording results."
 RECHECK = "A count no longer agrees with its plates; "
 
@@ -72,6 +79,15 @@ def _temperature(value, label):
         return plate_counts.number(value, label, places=1)
     except plate_counts.PlateCountError as exc:
         raise ValidationError(str(exc)) from exc
+
+
+def _vessels(procedure):
+    """("plates", "Plates") or, for a most probable number, ("tubes", "Tubes")."""
+    return procedure.vessels, procedure.vessels.capitalize()
+
+
+def _ended(procedure):
+    return TUBES_ENDED if procedure.mpn else ENDED
 
 
 def _plates(call):
@@ -105,7 +121,7 @@ def start_refusal(test):
     if test.spec.method.requires_batch and test.batch_id is None:
         return IN_BATCH
     if test.plate_sets.count() >= test.spec.replicates:
-        return ALL_PLATED
+        return ALL_TUBES if test.spec.plate_count.mpn else ALL_PLATED
     return None
 
 
@@ -123,14 +139,15 @@ def window_refusal(plate_set, procedure, now=None):
     """Why the plates cannot be read at ``now`` (the server's time by default), or None."""
     now = now or timezone.now()
     opens, closes = window(plate_set, procedure)
+    vessels = procedure.vessels
     if now < opens:
         return (
-            f"These plates are read from {_when(opens)}, after {procedure.min_hours} hours of "
+            f"These {vessels} are read from {_when(opens)}, after {procedure.min_hours} hours of "
             "incubation."
         )
     if now > closes:
         return (
-            f"The reading window of these plates closed at {_when(closes)}, "
+            f"The reading window of these {vessels} closed at {_when(closes)}, "
             f"{procedure.max_hours} hours after they went in. Set them aside, giving the reason."
         )
     return None
@@ -142,7 +159,7 @@ def read_refusal(plate_set, test=None, now=None):
     if refusal := test_refusal(test):
         return refusal
     if not plate_set.is_open:
-        return ENDED
+        return _ended(test.spec.plate_count)
     return window_refusal(plate_set, test.spec.plate_count, now)
 
 
@@ -153,7 +170,7 @@ def set_aside_refusal(plate_set, test=None):
     if refusal := test_refusal(test):
         return refusal
     if not plate_set.is_open:
-        return ENDED
+        return _ended(test.spec.plate_count)
     return None
 
 
@@ -161,7 +178,7 @@ def correction_refusal(observation, test=None):
     """Why the colonies of this replicate cannot be corrected now, or None."""
     test = test or observation.test
     if not observation.is_plate_count:
-        return "This replicate was not counted on plates."
+        return "This replicate was not counted on plates or in tubes."
     if refusal := test_refusal(test):
         return refusal
     if Observation.objects.filter(supersedes=observation).exists():
@@ -190,8 +207,9 @@ def start_plates(
 ):
     """Record the plates of the next replicate as they go into the incubator.
 
-    ``dilutions`` lists ``{"factor", "volume", "plates"}``; the incubator and any other
-    equipment and lots used (such as the medium) are checked at the bench, as for any result."""
+    ``dilutions`` lists ``{"factor", "volume", "plates"}`` (``"tubes"`` for a most probable
+    number); the incubator and any other equipment and lots used (such as the medium) are
+    checked at the bench, as for any result."""
     require_role(actor, ANALYST)
     temperature = _temperature(temperature, "The incubator's temperature")
     try:
@@ -206,8 +224,9 @@ def start_plates(
         _raise(start_refusal(locked))
         spec = locked.spec
         procedure = spec.plate_count
+        vessels, title = _vessels(procedure)
         plated = _plates(lambda: plate_counts.plated(procedure, dilutions))
-        _plates(lambda: procedure.check_temperature(temperature, "as the plates went in"))
+        _plates(lambda: procedure.check_temperature(temperature, f"as the {vessels} went in"))
         replicate = locked.plate_sets.count() + 1
         eligibility = _authorize(
             desk,
@@ -218,7 +237,7 @@ def start_plates(
             context=(CONTEXT, locked.pk),
             equipment_ids=sorted({incubator_id, *equipment_ids}),
             reagent_ids=reagent_ids,
-            reason=reason or f"Plates of replicate {replicate} of {locked.label}",
+            reason=reason or f"{title} of replicate {replicate} of {locked.label}",
         )
         incubator = next(
             (
@@ -257,7 +276,7 @@ def start_plates(
                 "started_at": plate_set.started_at.isoformat(),
                 "eligibility": eligibility,
             },
-            reason=reason or "Plates went into the incubator.",
+            reason=reason or f"{title} went into the incubator.",
         )
         return plate_set
 
@@ -376,17 +395,19 @@ def read_plates(
         _raise(read_refusal(locked, test, now))
         spec = test.spec
         procedure = spec.plate_count
-        _plates(lambda: procedure.check_temperature(temperature, "when the plates were read"))
+        vessels, title = _vessels(procedure)
+        _plates(lambda: procedure.check_temperature(temperature, f"when the {vessels} were read"))
         read = _plates(lambda: plate_counts.read(plate_counts.from_data(locked.dilutions), counts))
-        colonies = [d.as_data()["counts"] for d in read]
+        colonies = plate_counts.readings(read)
         try:
             count = plate_counts.calculate(procedure, read)
         except plate_counts.NotCountable as exc:
             if not not_countable:
+                what = "positive tubes" if procedure.mpn else "colonies"
                 raise ValidationError(
                     {
-                        "not_countable": f"{exc} Check the colonies. If they are right, keep "
-                        "the plates as not countable, giving the reason."
+                        "not_countable": f"{exc} Check the {what}. If they are right, keep "
+                        f"the {vessels} as not countable, giving the reason."
                     }
                 ) from exc
             count = None
@@ -394,7 +415,10 @@ def read_plates(
             raise ValidationError(str(exc)) from exc
         if count is not None and not_countable:
             raise ValidationError(
-                {"not_countable": "These plates give a count; they are not kept as not countable."}
+                {
+                    "not_countable": f"These {vessels} give a count; they are not kept as not "
+                    "countable."
+                }
             )
         fields = _count_fields(spec, count, read) if count is not None else None
         evidence = _qualification(
@@ -403,7 +427,7 @@ def read_plates(
             actor=actor,
             spec=spec,
             test=test,
-            reason=reason or f"Plates of replicate {locked.replicate} of {test.label} read",
+            reason=reason or f"{title} of replicate {locked.replicate} of {test.label} read",
         )
         _end(
             locked,
@@ -457,7 +481,7 @@ def read_plates(
                 "calculation": observation.calculation,
                 "eligibility": eligibility,
             },
-            reason=reason or "Plates read.",
+            reason=reason or f"{title} read.",
         )
         return observation
 
@@ -526,8 +550,9 @@ def correct_counts(*, actor, observation, counts, raw_reference, reason):
             count = plate_counts.calculate(spec.plate_count, read)
         except plate_counts.PlateCountError as exc:
             raise ValidationError(
-                f"{exc} A replicate that was counted keeps a count; if the plates cannot be "
-                "counted, quality records that the test cannot be completed."
+                f"{exc} A replicate that was counted keeps a count; if the "
+                f"{spec.plate_count.vessels} cannot be counted, quality records that the test "
+                "cannot be completed."
             ) from exc
         fields = _count_fields(spec, count, read)
         eligibility = _count_evidence(
@@ -626,8 +651,9 @@ def temperature_field(label):
 
 
 class PlatesForm(forms.Form):
-    """Plates going into the incubator: the dilutions (rows left blank are not plated), the
-    incubator and its temperature, and the other equipment and lots used."""
+    """Plates (or the tubes of a most probable number) going into the incubator: the dilutions
+    (rows left blank are not plated), the incubator and its temperature, and the other equipment
+    and lots used."""
 
     ROWS = plate_counts.MAX_DILUTIONS
     bench_field = BenchForm.bench_field
@@ -659,6 +685,7 @@ class PlatesForm(forms.Form):
                 "equipment_ids"
             ].help_text = "The incubator is recorded already; select any other instrument used."
         self.fields.update(extra)
+        vessels, title = _vessels(procedure)
         for row in range(1, self.ROWS + 1):
             first = row == 1
             self.fields[f"factor_{row}"] = forms.DecimalField(
@@ -670,30 +697,29 @@ class PlatesForm(forms.Form):
                 help_text="10 for 1 in 10; 1 for the product itself." if first else "",
             )
             self.fields[f"volume_{row}"] = forms.DecimalField(
-                label="Volume on each plate (mL)",
+                label="Volume in each tube (mL)" if procedure.mpn else "Volume on each plate (mL)",
                 required=first,
                 min_value=Decimal("0.0001"),
                 max_digits=8,
                 decimal_places=4,
             )
             self.fields[f"plates_{row}"] = forms.IntegerField(
-                label="Plates",
+                label=title,
                 required=first,
                 min_value=procedure.plates,
                 max_value=plate_counts.MAX_PLATES,
                 help_text=f"At least {procedure.plates}." if first else "",
             )
         if not self.is_bound:
-            self.initial.update(
-                {
-                    "factor_1": 10,
-                    "volume_1": 1,
-                    "plates_1": procedure.plates,
-                    "factor_2": 100,
-                    "volume_2": 1,
-                    "plates_2": procedure.plates,
-                }
-            )
+            rows = 3 if procedure.mpn else 2  # a most probable number reads three dilutions
+            for row in range(1, rows + 1):
+                self.initial.update(
+                    {
+                        f"factor_{row}": 10**row,
+                        f"volume_{row}": 1,
+                        f"plates_{row}": procedure.plates,
+                    }
+                )
 
     def grouped(self):
         bench = [self[name] for name in ("equipment_ids", "reagent_ids") if name in self.fields]
@@ -725,11 +751,16 @@ class PlatesForm(forms.Form):
                     else f"plates_{row}"
                     if values[2] is None
                     else f"volume_{row}",
-                    "Give the factor, the volume and the plates of this dilution, or none.",
+                    f"Give the factor, the volume and the {self.procedure.vessels} of this "
+                    "dilution, or none.",
                 )
                 continue
             dilutions.append(
-                {"factor": str(values[0]), "volume": str(values[1]), "plates": values[2]}
+                {
+                    "factor": str(values[0]),
+                    "volume": str(values[1]),
+                    self.procedure.vessels: values[2],
+                }
             )
         data["dilutions"] = dilutions
         return data
@@ -747,21 +778,44 @@ class PlatesForm(forms.Form):
 
 
 class CountsForm(forms.Form):
-    """Colonies of each plate, by dilution as plated."""
+    """Colonies of each plate, by dilution as plated; or, for tubes, the positive tubes of each
+    dilution."""
 
     raw_reference = _raw_reference()
 
     def __init__(self, *args, dilutions, **kwargs):
         super().__init__(*args, **kwargs)
         self.dilutions = dilutions
-        self.fields[
-            "raw_reference"
-        ].help_text = "Worksheet or plate photographs holding the original count."
+        self.tubes = bool(dilutions) and dilutions[0].tubes
+        self.vessels = "tubes" if self.tubes else "plates"
+        self.fields["raw_reference"].help_text = (
+            "Worksheet or tube photographs holding the original reading."
+            if self.tubes
+            else "Worksheet or plate photographs holding the original count."
+        )
         for index, dilution in enumerate(dilutions, start=1):
+            if self.tubes:
+                self.fields[f"positive_{index}"] = forms.IntegerField(
+                    label="Positive tubes",
+                    min_value=0,
+                    max_value=dilution.plates,
+                    help_text=f"0 to {dilution.plates}: the tubes showing what the method "
+                    "looks for.",
+                )
+                continue
             for plate in range(1, dilution.plates + 1):
                 self.fields[f"count_{index}_{plate}"] = count_field(f"Plate {plate}")
 
     def dilution_groups(self):
+        if self.tubes:
+            return [
+                (
+                    f"Dilution {d.label} · {plate_counts.plain(d.volume)} mL in each of "
+                    f"{d.plates} tubes",
+                    [self[f"positive_{index}"]],
+                )
+                for index, d in enumerate(self.dilutions, start=1)
+            ]
         return [
             (
                 f"Dilution {d.label} · {plate_counts.plain(d.volume)} mL on each plate",
@@ -771,6 +825,11 @@ class CountsForm(forms.Form):
         ]
 
     def counts(self):
+        if self.tubes:
+            return [
+                self.cleaned_data.get(f"positive_{index}")
+                for index in range(1, len(self.dilutions) + 1)
+            ]
         return [
             [
                 self.cleaned_data.get(f"count_{index}_{plate}", "")
@@ -787,6 +846,17 @@ class ReadPlatesForm(CountsForm):
         required=False,
         help_text="Only when the colonies give no count. The replicate then gives no result.",
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.tubes:
+            self.fields["not_countable"].label = "Keep the tubes as not countable"
+            self.fields["not_countable"].help_text = (
+                "Only when every tube is positive, which gives no count. The replicate then "
+                "gives no result."
+            )
+            self.fields["reason"].help_text = "Required when the tubes are kept as not countable."
+
     reason = forms.CharField(
         label="Reason or note",
         required=False,
@@ -805,7 +875,9 @@ class ReadPlatesForm(CountsForm):
     def clean(self):
         data = super().clean()
         if data.get("not_countable") and not (data.get("reason") or "").strip():
-            self.add_error("reason", "Give the reason the plates are kept as not countable.")
+            self.add_error(
+                "reason", f"Give the reason the {self.vessels} are kept as not countable."
+            )
         return data
 
 
@@ -823,6 +895,14 @@ class SetAsideForm(forms.Form):
         "missed.",
     )
 
+    def __init__(self, *args, vessels="plates", **kwargs):
+        super().__init__(*args, **kwargs)
+        if vessels != "plates":
+            self.fields["reason"].help_text = (
+                f"For example {vessels} dropped or contaminated, an incubator failure, the "
+                "reading window missed."
+            )
+
 
 def plate_summary(plate_set, procedure):
     """Facts of a plate set for the action pages."""
@@ -830,20 +910,30 @@ def plate_summary(plate_set, procedure):
     return [
         ("Replicate", plate_set.replicate),
         ("Medium", procedure.medium),
-        ("Dilutions plated", dilutions_text(plate_set.dilutions)),
+        (
+            "Dilutions inoculated" if procedure.mpn else "Dilutions plated",
+            dilutions_text(plate_set.dilutions),
+        ),
         (
             "Incubator",
             f"{plate_set.incubator_label} at {plate_counts.plain(plate_set.temperature_in)} °C "
-            f"as the plates went in, {_when(plate_set.started_at)}",
+            f"as the {procedure.vessels} went in, {_when(plate_set.started_at)}",
         ),
         ("Read between", f"{_when(opens)} and {_when(closes)}"),
     ]
 
 
 def dilutions_text(rows):
-    """ "1 in 10, 1 mL × 2 plates; 1 in 100, 1 mL × 2 plates"."""
+    """ "1 in 10, 1 mL × 2 plates; 1 in 100, 1 mL × 2 plates"; for tubes "1 in 10, 1 mL × 3
+    tubes: 2 positive"."""
     parts = []
     for d in plate_counts.from_data(rows):
+        if d.tubes:
+            text = f"{d.label}, {plate_counts.plain(d.volume)} mL × {d.plates} tubes"
+            if d.counts:
+                text += f": {d.positive} positive"
+            parts.append(text)
+            continue
         text = f"{d.label}, {plate_counts.plain(d.volume)} mL × {d.plates} plate"
         text += "s" if d.plates != 1 else ""
         if d.counts:
@@ -855,12 +945,18 @@ def dilutions_text(rows):
 
 
 def procedure_text(procedure):
+    vessel = procedure.vessels[:-1]
     return (
-        f"{procedure.medium}; at least {procedure.plates} plate"
+        f"{procedure.medium}; at least {procedure.plates} {vessel}"
         f"{'s' if procedure.plates != 1 else ''} at each dilution; {procedure.counted_text} "
         f"({procedure.rule_text.lower()}); incubated at {procedure.temperature_text}, read "
-        f"{procedure.hours_text} after the plates go in"
+        f"{procedure.hours_text} after the {procedure.vessels} go in"
     )
+
+
+def procedure_label(procedure):
+    """What a method's plate count is called on the action pages."""
+    return "Most probable number" if procedure.mpn else "Plate count"
 
 
 def _views():
@@ -887,6 +983,7 @@ def plates_new(request, pk):
     if hold:
         return views.unavailable(request, hold, back)
     procedure = test.spec.plate_count
+    vessels, title = _vessels(procedure)
     form = PlatesForm(
         request.POST or None, procedure=procedure, choices=choices, method=test.spec.method
     )
@@ -899,21 +996,21 @@ def plates_new(request, pk):
             opens, closes = window(plate_set, procedure)
             messages.success(
                 request,
-                f"Plates of replicate {plate_set.replicate} recorded in the incubator. Read them "
-                f"between {_when(opens)} and {_when(closes)}.",
+                f"{title} of replicate {plate_set.replicate} recorded in the incubator. Read "
+                f"them between {_when(opens)} and {_when(closes)}.",
             )
             return redirect(back)
     replicate = test.plate_sets.count() + 1
     return views.action_page(
         request,
         form,
-        title=f"Plates of replicate {replicate} into the incubator · {test.label}",
-        submit="Record plates in the incubator",
-        crumbs=views.test_crumbs(test, "Plates into the incubator"),
+        title=f"{title} of replicate {replicate} into the incubator · {test.label}",
+        submit=f"Record {vessels} in the incubator",
+        crumbs=views.test_crumbs(test, f"{title} into the incubator"),
         cancel_url=back,
         summary=[
             *views.test_summary(test),
-            ("Plate count", procedure_text(procedure)),
+            (procedure_label(procedure), procedure_text(procedure)),
         ],
     )
 
@@ -933,6 +1030,7 @@ def plates_read(request, pk):
     if refusal := read_refusal(plate_set, test):
         return views.unavailable(request, refusal, back)
     procedure = test.spec.plate_count
+    vessels, title = _vessels(procedure)
     form = ReadPlatesForm(
         request.POST or None, dilutions=plate_counts.from_data(plate_set.dilutions)
     )
@@ -953,22 +1051,29 @@ def plates_read(request, pk):
         if isinstance(result, Observation):
             messages.success(
                 request,
-                f"Plates read: replicate {result.replicate} is {result.value_text} {result.unit}.",
+                f"{title} read: replicate {result.replicate} is {result.value_text} {result.unit}.",
             )
+            if (result.calculation or {}).get("category") == 3:
+                messages.warning(
+                    request,
+                    f"The positive tubes of replicate {result.replicate} are an outcome expected "
+                    "extremely rarely at its MPN (rarity category 3). Check the dilutions and "
+                    "the reading; the reviewer sees the rarity with the count.",
+                )
             return redirect(back)
         if isinstance(result, PlateSet):
             messages.warning(
                 request,
-                f"Plates of replicate {result.replicate} kept as not countable. That replicate "
+                f"{title} of replicate {result.replicate} kept as not countable. That replicate "
                 "gives no result; quality records that the test cannot be completed.",
             )
             return redirect(back)
     return views.action_page(
         request,
         form,
-        title=f"Read the plates of replicate {plate_set.replicate} · {test.label}",
+        title=f"Read the {vessels} of replicate {plate_set.replicate} · {test.label}",
         submit="Record the reading",
-        crumbs=views.test_crumbs(test, "Read plates"),
+        crumbs=views.test_crumbs(test, f"Read {vessels}"),
         cancel_url=back,
         summary=[
             *views.test_summary(test),
@@ -988,7 +1093,8 @@ def plates_set_aside(request, pk):
     back = reverse("analytical:test_detail", args=[test.pk])
     if refusal := set_aside_refusal(plate_set, test):
         return views.unavailable(request, refusal, back)
-    form = SetAsideForm(request.POST or None)
+    vessels, title = _vessels(test.spec.plate_count)
+    form = SetAsideForm(request.POST or None, vessels=vessels)
     if request.method == "POST" and form.is_valid():
         if views.perform(
             form,
@@ -998,16 +1104,16 @@ def plates_set_aside(request, pk):
         ):
             messages.success(
                 request,
-                f"Plates of replicate {plate_set.replicate} set aside. That replicate gives no "
+                f"{title} of replicate {plate_set.replicate} set aside. That replicate gives no "
                 "result; quality records that the test cannot be completed.",
             )
             return redirect(back)
     return views.action_page(
         request,
         form,
-        title=f"Set aside the plates of replicate {plate_set.replicate} · {test.label}",
-        submit="Set the plates aside",
-        crumbs=views.test_crumbs(test, "Set plates aside"),
+        title=f"Set aside the {vessels} of replicate {plate_set.replicate} · {test.label}",
+        submit=f"Set the {vessels} aside",
+        crumbs=views.test_crumbs(test, f"Set {vessels} aside"),
         cancel_url=back,
         summary=[*views.test_summary(test), *plate_summary(plate_set, test.spec.plate_count)],
     )
@@ -1024,12 +1130,17 @@ def plates_correct(request, pk):
     if refusal := correction_refusal(observation, test):
         return views.unavailable(request, refusal, back)
     read = plate_counts.from_data(observation.inputs)
-    initial = {
-        f"count_{index}_{plate}": plate_counts.TOO_MANY if c is None else c
-        for index, d in enumerate(read, start=1)
-        for plate, c in enumerate(d.counts, start=1)
-    }
+    tubes = bool(read) and read[0].tubes
+    if tubes:
+        initial = {f"positive_{index}": d.positive for index, d in enumerate(read, start=1)}
+    else:
+        initial = {
+            f"count_{index}_{plate}": plate_counts.TOO_MANY if c is None else c
+            for index, d in enumerate(read, start=1)
+            for plate, c in enumerate(d.counts, start=1)
+        }
     initial["raw_reference"] = observation.raw_reference
+    what = "positive tubes" if tubes else "colonies"
     form = CorrectCountsForm(request.POST or None, dilutions=read, initial=initial)
     if request.method == "POST" and form.is_valid():
         if views.perform(
@@ -1047,14 +1158,14 @@ def plates_correct(request, pk):
     return views.action_page(
         request,
         form,
-        title=f"Correct the colonies of replicate {observation.replicate} · {test.label}",
+        title=f"Correct the {what} of replicate {observation.replicate} · {test.label}",
         submit="Correct the count",
-        crumbs=views.test_crumbs(test, "Correct colonies"),
+        crumbs=views.test_crumbs(test, f"Correct {what}"),
         cancel_url=back,
         summary=[
             *views.test_summary(test),
             ("Count being corrected", f"{observation.value_text} {observation.unit}"),
-            ("Colonies being corrected", dilutions_text(observation.inputs)),
+            (f"{what.capitalize()} being corrected", dilutions_text(observation.inputs)),
             ("Original record", observation.raw_reference),
         ],
     )
@@ -1102,6 +1213,13 @@ def calculation_text(observation, unit):
         read = plate_counts.from_data(observation.inputs)
         record = observation.calculation
         procedure = plate_counts.parse(record["plate_count"])
+        if procedure.mpn:
+            # Calculated again from the positive tubes with the frozen rule: the record keeps
+            # the outcome, its limits and rarity, which the explanation states.
+            count = plate_counts.calculate(procedure, read)
+            if any(record.get(key) != value for key, value in count.record().items()):
+                raise ValueError("The calculation differs from the record.")
+            return count.explanation(unit)
         if procedure.weighted:
             # The weighted mean is calculated again from the colonies with the rule frozen on
             # the replicate: its record lists the plates used, which the explanation names.
