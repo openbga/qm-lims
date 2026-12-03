@@ -5,6 +5,7 @@ impact: high
 title: Count food samples by the weighted mean of the plates in a counting range
 area: Specifications
 link: catalog:methods
+pr: 103
 ---
 A method's plate count can now be calculated by the weighted mean of food methods instead of the harmonised pharmacopoeial rule. Choose it under **How the count is calculated** when you set the plate count of a draft method version, and give the counting range in **Fewest colonies counted** and **Most colonies counted**, for example 15 to 300. The count adds the colonies of every plate in the range and divides them by the product those plates received, rounded to two significant figures as in the FDA Bacteriological Analytical Manual. When no plate is in the range, the plates below it give a count marked **est.**, for example est. 100 CFU/g, on the test, its reportable result and the certificate.
 
