@@ -2,6 +2,8 @@
 one aside with a signature. The rules are in ``growth`` (each result) and ``services``
 (``record_growth_check``, ``set_aside_growth_check``); these pages only show them."""
 
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
@@ -56,17 +58,23 @@ def _prefill_source(request, lot):
 
 
 def _rows_from(check):
+    """The rows a new check starts from: each result's property, organism, strain and
+    incubation, and the minimum a ratio or factor was judged against."""
     if check is None:
         return []
-    return [
-        {
+    rows = []
+    for result in check.results:
+        row = {
             "property": result["property"],
             "organism": result["organism"],
             "strain": result["strain"],
             "incubation": result["incubation"],
         }
-        for result in check.results
-    ]
+        if result.get("minimum"):
+            # A Decimal, as the field cleans it: a row left as it came is then unchanged.
+            row["minimum"] = Decimal(result["minimum"])
+        rows.append(row)
+    return rows
 
 
 @login_required
@@ -107,6 +115,7 @@ def reagent_growth_check(request, pk):
                 read_on=values["read_on"],
                 procedure=values["procedure"],
                 compared_with=values["compared_with"],
+                reference_medium=values["reference_medium"],
                 note=values["note"],
                 results=formset.results(),
                 expected_revision=values["expected_revision"],
@@ -127,15 +136,17 @@ def reagent_growth_check(request, pk):
     intro = (
         f"Record the growth-promotion check of {lot.identifier} ({lot.name}, "
         f"{'batch' if lot.kind == ReagentLot.Kind.PREPARED else 'lot'} {lot.lot_number}): one "
-        "result for each test organism and property your procedure lists. Each result is "
-        "judged as the harmonised pharmacopoeial tests do: counted growth within a factor of 2 "
-        "of the expected count, clearly visible growth, no growth for inhibition, and "
-        "reactions comparable to an approved lot. The check passes when every result does. "
-        "Whoever records it does not release the lot."
+        "result for each test organism and property your procedure lists. The harmonised "
+        "pharmacopoeial checks are judged as those texts do: counted growth within a factor of "
+        "2 of the expected count, clearly visible growth, no growth for inhibition, and "
+        "reactions comparable to an approved lot. A productivity ratio or a selectivity factor "
+        "is calculated against the reference medium and passes at the minimum your procedure "
+        "states; a score passes at 2 for growth and at 0 or 1 for inhibition. The check passes "
+        "when every result does. Whoever records it does not release the lot."
     )
     if previous is not None:
         intro += (
-            f" The organisms, strains and incubation come from the latest check of "
+            f" The organisms, strains, incubation and minimums come from the latest check of "
             f"{previous.lot.identifier}; a row you leave as it is is not recorded."
         )
     return render(
@@ -170,7 +181,9 @@ def results_text(check):
 def growth_check_set_aside(request, pk):
     require_role(request.user, "quality")
     check = get_object_or_404(
-        GrowthPromotionCheck.objects.select_related("lot", "recorded_by", "compared_with"),
+        GrowthPromotionCheck.objects.select_related(
+            "lot", "recorded_by", "compared_with", "reference_medium"
+        ),
         pk=pk,
     )
     lot = check.lot
@@ -204,6 +217,12 @@ def growth_check_set_aside(request, pk):
             (
                 "Approved lot compared with",
                 check.compared_with.identifier if check.compared_with else "",
+            ),
+            (
+                "Reference medium",
+                f"{check.reference_medium.identifier} · {check.reference_medium.name}"
+                if check.reference_medium
+                else "",
             ),
             ("Results", results_text(check)),
             ("Note", check.note),

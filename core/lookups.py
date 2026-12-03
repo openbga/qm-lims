@@ -98,6 +98,12 @@ def _training():
     return forms
 
 
+def _laboratory_services():
+    from laboratory import services
+
+    return services
+
+
 def _trending():
     from trending import services
 
@@ -201,6 +207,17 @@ register(
         ("identifier", "name", "lot_number"),
         ("identifier", "pk"),
         label=lambda item: f"{item.identifier} · {item.name}",
+    )
+)
+register(
+    Lookup(
+        "reference-media",
+        lambda: _laboratory_services().reference_media(),
+        ("identifier", "name", "lot_number"),
+        ("identifier", "pk"),
+        label=lambda item: (
+            f"{item.identifier} · {item.name}" + (" (used up)" if item.used_up_at else "")
+        ),
     )
 )
 register(

@@ -140,9 +140,13 @@ def test_the_inoculum_is_small_for_growth_and_large_for_inhibition():
 
 
 def test_each_property_takes_its_own_findings():
-    with pytest.raises(ValidationError, match="Result 2: a counted result has colonies"):
+    with pytest.raises(
+        ValidationError, match="Result 2: .Growth on a solid medium, counted. takes no"
+    ):
         growth.evaluate(counted("50", [50], observation="growth"), 2)
-    with pytest.raises(ValidationError, match="only a counted result has colonies"):
+    with pytest.raises(
+        ValidationError, match="Growth in a liquid medium. takes no colonies on the medium"
+    ):
         growth.evaluate({**observed("growth", "growth"), "colonies": [5]}, 1)
     with pytest.raises(ValidationError, match="record what was observed"):
         growth.evaluate(observed("growth", "as_approved"), 1)

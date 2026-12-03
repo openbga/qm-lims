@@ -20,10 +20,33 @@ on a previously approved batch: that comparison is the analyst's observation, an
 approved lot in the system is optional (the first lots of a medium have none). An inoculum of
 less than 1 CFU is refused as a typing guard; the texts set no lower bound.
 
+Beside those, the performance tests that food and water microbiology describes (ISO 11133,
+whose criteria are in the licensed text and in the specific standards, and whose second edition
+is being published): the medium and a reference medium named on the check (a non-selective
+reference medium or an approved lot of the medium) are inoculated alongside, and
+
+- ``productivity``: the productivity ratio PR = Ns / No, the total colonies on the medium's plates
+  over those on as many plates of the reference medium, rounded half up to two decimal places
+  and judged against the minimum the laboratory's procedure states;
+- ``selectivity``: the selectivity factor SF = DO - DS in log10 units, DO the highest dilution of
+  the non-target organism showing growth on the reference medium and DS the highest showing
+  comparable growth on the medium, both powers of ten; with no growth on the medium at any
+  dilution, from the lowest tested (L), the factor is at least DO - L + 1 in a tenfold series;
+  judged against the minimum the procedure states;
+- ``scored_growth`` and ``scored_inhibition``: growth scored 0 (none), 1 (weak) or 2 (good);
+  a target organism passes on 2, a non-target organism on 0 or 1 (partly or completely
+  inhibited);
+- ``specificity``: the colonies of a non-target organism are not typical of the target.
+
+The minimum of a ratio or factor is never a default of the software: the laboratory states it
+from its procedure with each result (a new check carries the minimums of the laboratory's own
+latest check of the medium, to be checked against the procedure). An inoculum of a non-target
+organism (inhibition, selectivity, specificity) is at least 100 CFU, as the pharmacopoeial
+inhibition is; productivity and scored growth take the inoculum the procedure sets.
+
 The check passes when every result does. Which organisms a medium is checked with, the
-incubation and whether a lot may be released are the laboratory's procedure; nothing here
-chooses them. Other conventions (productivity ratios against a reference medium, selectivity
-factors) are not implemented.
+incubation, the minimum of each ratio or factor and whether a lot may be released are the
+laboratory's procedure; nothing here chooses them.
 """
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -42,29 +65,88 @@ INOCULUM_MIN = Decimal(1)
 INOCULUM_MAX_DIGITS = 12
 FACTOR = 2
 
+# A ratio's minimum, a factor's minimum and a dilution: typing guards, not criteria.
+RATIO_MINIMUM_MAX = Decimal(2)
+FACTOR_MINIMUM_MAX = Decimal(10)
+DILUTION_MAX = 10
+
 COUNTED, GROWTH, INHIBITION, INDICATION = "counted", "growth", "inhibition", "indication"
+PRODUCTIVITY, SELECTIVITY = "productivity", "selectivity"
+SCORED_GROWTH, SCORED_INHIBITION, SPECIFICITY = "scored_growth", "scored_inhibition", "specificity"
 PROPERTIES = [
     (COUNTED, "Growth on a solid medium, counted"),
     (GROWTH, "Growth in a liquid medium"),
     (INHIBITION, "Inhibition"),
     (INDICATION, "Indicative reactions"),
+    (PRODUCTIVITY, "Productivity ratio against the reference medium"),
+    (SELECTIVITY, "Selectivity factor against the reference medium"),
+    (SCORED_GROWTH, "Growth scored 0 to 2 (2 passes)"),
+    (SCORED_INHIBITION, "Inhibition scored 0 to 2 (0 or 1 passes)"),
+    (SPECIFICITY, "Specificity (colonies not typical of the target)"),
 ]
 PROPERTY_LABELS = dict(PROPERTIES)
+# The pharmacopoeial checks of growth take not more than 100 CFU; a non-target organism is
+# challenged with at least 100 CFU.
+SMALL_INOCULUM = {COUNTED, GROWTH, INDICATION}
+CHALLENGE = {INHIBITION, SELECTIVITY, SCORED_INHIBITION, SPECIFICITY}
+# Compared with the reference medium the check names.
+AGAINST_REFERENCE = {PRODUCTIVITY, SELECTIVITY}
 
 SEEN_GROWTH, NO_GROWTH, AS_APPROVED, DIFFERENT = "growth", "no_growth", "as_approved", "different"
+SCORE_0, SCORE_1, SCORE_2 = "score_0", "score_1", "score_2"
+TYPICAL, NOT_TYPICAL = "typical", "not_typical"
 OBSERVATIONS = [
     (SEEN_GROWTH, "Clearly visible growth"),
     (NO_GROWTH, "No growth"),
     (AS_APPROVED, "Comparable to an approved lot"),
     (DIFFERENT, "Not comparable to an approved lot"),
+    (SCORE_0, "Score 0, no growth"),
+    (SCORE_1, "Score 1, weak growth"),
+    (SCORE_2, "Score 2, good growth"),
+    (TYPICAL, "Colonies typical of the target"),
+    (NOT_TYPICAL, "Colonies not typical of the target"),
 ]
 OBSERVATION_LABELS = dict(OBSERVATIONS)
-# The observations each qualitative property takes, and the one that passes.
+SCORES = (SCORE_0, SCORE_1, SCORE_2)
+# The observations each qualitative property takes, and those that pass.
 OBSERVED = {
-    GROWTH: ((SEEN_GROWTH, NO_GROWTH), SEEN_GROWTH),
-    INHIBITION: ((SEEN_GROWTH, NO_GROWTH), NO_GROWTH),
-    INDICATION: ((AS_APPROVED, DIFFERENT), AS_APPROVED),
+    GROWTH: ((SEEN_GROWTH, NO_GROWTH), {SEEN_GROWTH}),
+    INHIBITION: ((SEEN_GROWTH, NO_GROWTH), {NO_GROWTH}),
+    INDICATION: ((AS_APPROVED, DIFFERENT), {AS_APPROVED}),
+    SCORED_GROWTH: (SCORES, {SCORE_2}),
+    SCORED_INHIBITION: (SCORES, {SCORE_0, SCORE_1}),
+    SPECIFICITY: ((TYPICAL, NOT_TYPICAL), {NOT_TYPICAL}),
 }
+# What each property records beside the organism, strain, incubation and inoculum. Anything else
+# given for it is refused, so a value typed in the wrong row's field is never silently dropped.
+FIELDS = {
+    COUNTED: {"colonies", "reference"},
+    PRODUCTIVITY: {"colonies", "reference_colonies", "minimum"},
+    SELECTIVITY: {"reference_dilution", "medium_dilution", "lowest_dilution", "minimum"},
+    **{kind: {"observation"} for kind in OBSERVED},
+}
+FIELD_LABELS = {
+    "colonies": "colonies on the medium",
+    "reference": "count on the approved lot",
+    "reference_colonies": "colonies on the reference medium",
+    "minimum": "minimum",
+    "reference_dilution": "dilution on the reference medium",
+    "medium_dilution": "dilution on the medium",
+    "lowest_dilution": "lowest dilution tested",
+    "observation": "observation",
+}
+NO_DILUTION = "none"  # the form's value for "no growth on the medium at any dilution"
+SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def power_of_ten(exponent):
+    """A dilution as written: 0 gives "10⁰", 4 gives "10⁻⁴"."""
+    return "10" + (f"-{exponent}" if exponent else "0").translate(SUPERSCRIPT)
+
+
+DILUTIONS = [
+    (str(n), power_of_ten(n) + (" (undiluted)" if n == 0 else "")) for n in range(DILUTION_MAX + 1)
+]
 
 
 def _decimal(value, label, prefix):
@@ -87,12 +169,12 @@ def _decimal(value, label, prefix):
 def colonies_from_text(text):
     """The colonies on each plate, typed as whole numbers separated by commas or spaces."""
     parts = [part for part in str(text or "").replace(",", " ").split() if part]
-    try:
-        return [int(part) for part in parts]
-    except ValueError as exc:
+    # Digits 0-9 only: int() alone would also read "1_000" or other scripts' digits.
+    if not all(part.isascii() and part.isdigit() for part in parts):
         raise ValidationError(
             "Type the colonies on each plate as whole numbers, separated by commas."
-        ) from exc
+        )
+    return [int(part) for part in parts]
 
 
 def _mean(colonies):
@@ -117,12 +199,147 @@ def recovery_percent(result):
     )
 
 
-def evaluate(row, position, compared_with=None):
-    """Check one result as typed and return it as stored: its fields, the mean and the
-    expected count of a counted result, and whether it passed. ``row`` holds ``property``,
-    ``organism``, ``strain``, ``incubation``, ``inoculum`` and, as the property needs, the
-    ``colonies`` on each plate (a list of whole numbers) and the ``reference`` count on the
-    approved lot, or the ``observation``. Raises ValidationError naming the result."""
+def _minimum(value, prefix, places, maximum, what):
+    """The minimum the procedure states for a ratio or a factor: above zero, at most ``places``
+    decimal places and not more than ``maximum``."""
+    if value is None or value == "":
+        raise ValidationError(f"{prefix}give the minimum {what} your procedure states.")
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise ValidationError(f"{prefix}the minimum {what} is a number.") from exc
+    if not number.is_finite() or number <= 0 or number > maximum:
+        raise ValidationError(
+            f"{prefix}the minimum {what} is above zero and not more than {plain(maximum)}."
+        )
+    if number != number.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP):
+        raise ValidationError(
+            f"{prefix}the minimum {what} has at most {places} decimal place"
+            f"{'s' if places > 1 else ''}."
+        )
+    return number
+
+
+def _dilution(value, prefix, what, required=True):
+    """A dilution as the power of ten it is: 0 (undiluted) to ``DILUTION_MAX``."""
+    if value is None or value == "":
+        if required:
+            raise ValidationError(f"{prefix}give {what}.")
+        return None
+    try:
+        number = int(str(value).strip())
+    except ValueError as exc:
+        raise ValidationError(
+            f"{prefix}{what} is a power of ten from 0 to {DILUTION_MAX}."
+        ) from exc
+    if not 0 <= number <= DILUTION_MAX:
+        raise ValidationError(f"{prefix}{what} is a power of ten from 0 to {DILUTION_MAX}.")
+    return number
+
+
+def _plates(colonies, prefix, where=""):
+    if not 1 <= len(colonies) <= PLATES_MAX:
+        raise ValidationError(
+            f"{prefix}give the colonies on each plate{where}, from 1 to {PLATES_MAX} plates."
+        )
+    if any(
+        not isinstance(c, int) or isinstance(c, bool) or c < 0 or c > COLONIES_MAX for c in colonies
+    ):
+        raise ValidationError(
+            f"{prefix}the colonies on a plate are a whole number from 0 to {COLONIES_MAX:,}."
+        )
+    return list(colonies)
+
+
+def _given(row, key):
+    value = row.get(key)
+    return value not in (None, "", [])
+
+
+def ratio(medium, reference):
+    """The productivity ratio of two lists of colonies, rounded half up to two decimal places:
+    the total on the medium's plates over the total on the reference medium's."""
+    exact = Fraction(sum(medium), sum(reference))
+    value = Decimal(exact.numerator) / Decimal(exact.denominator)
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _productivity(row, prefix):
+    colonies = _plates(row.get("colonies") or [], prefix, " of the medium")
+    reference = _plates(row.get("reference_colonies") or [], prefix, " of the reference medium")
+    if len(colonies) != len(reference):
+        raise ValidationError(
+            f"{prefix}count as many plates of the reference medium as of the medium."
+        )
+    if not sum(reference):
+        raise ValidationError(
+            f"{prefix}the reference medium shows no colonies, so no ratio can be calculated: "
+            "the test is not valid. Repeat it."
+        )
+    minimum = _minimum(row.get("minimum"), prefix, 2, RATIO_MINIMUM_MAX, "ratio")
+    value = ratio(colonies, reference)
+    return {
+        "colonies": colonies,
+        "reference_colonies": reference,
+        "ratio": plain(value),
+        "minimum": plain(minimum),
+        "passed": value >= minimum,
+    }
+
+
+def _selectivity(row, prefix):
+    reference = _dilution(
+        row.get("reference_dilution"),
+        prefix,
+        "the highest dilution with growth on the reference medium",
+    )
+    grown = row.get("medium_dilution")
+    if grown in (None, ""):
+        raise ValidationError(
+            f"{prefix}give the highest dilution with comparable growth on the medium, or that "
+            "none grew."
+        )
+    lowest = row.get("lowest_dilution")
+    if grown == NO_DILUTION:
+        lowest = _dilution(lowest, prefix, "the lowest dilution tested on the medium")
+        if lowest > reference:
+            raise ValidationError(
+                f"{prefix}the medium was not tested at the dilutions that grew on the reference "
+                "medium, so no factor can be given: the test is not valid. Repeat it."
+            )
+        medium = None
+        # In a tenfold series, no growth from 10^-L on means growth, if any, at 10^-(L-1) or
+        # less diluted: the factor is at least DO - L + 1.
+        factor = reference - lowest + 1
+    else:
+        if lowest not in (None, ""):
+            raise ValidationError(
+                f"{prefix}the lowest dilution tested is given only when no dilution grew on the "
+                "medium."
+            )
+        medium = _dilution(grown, prefix, "the highest dilution with growth on the medium")
+        lowest = None
+        factor = reference - medium
+    minimum = _minimum(row.get("minimum"), prefix, 1, FACTOR_MINIMUM_MAX, "factor")
+    return {
+        "reference_dilution": reference,
+        "medium_dilution": medium,
+        "lowest_dilution": lowest,
+        "factor": str(factor),
+        "at_least": medium is None,
+        "minimum": plain(minimum),
+        "passed": factor >= minimum,
+    }
+
+
+def evaluate(row, position, compared_with=None, reference_medium=None):
+    """Check one result as typed and return it as stored: its fields, what was calculated and
+    whether it passed. ``row`` holds ``property``, ``organism``, ``strain``, ``incubation``,
+    ``inoculum`` and, as the property needs (``FIELDS``), the ``colonies`` on each plate (a list
+    of whole numbers) and the ``reference`` count on the approved lot, the
+    ``reference_colonies`` and the ``minimum`` ratio, the dilutions and the ``minimum`` factor,
+    or the ``observation``. ``compared_with`` and ``reference_medium`` are the lots the check
+    names. Raises ValidationError naming the result."""
     prefix = f"Result {position}: "
     kind = row.get("property")
     if kind not in PROPERTY_LABELS:
@@ -143,12 +360,25 @@ def evaluate(row, position, compared_with=None):
         raise ValidationError(f"{prefix}give the inoculum in CFU, above zero.")
     if inoculum < INOCULUM_MIN:
         raise ValidationError(f"{prefix}the inoculum is at least 1 CFU.")
-    if kind == INHIBITION and inoculum < INOCULUM_SMALL:
-        raise ValidationError(f"{prefix}a check of inhibition is inoculated with at least 100 CFU.")
-    if kind != INHIBITION and inoculum > INOCULUM_SMALL:
+    if kind in CHALLENGE and inoculum < INOCULUM_SMALL:
+        raise ValidationError(
+            f"{prefix}a non-target organism (inhibition, selectivity or specificity) is "
+            "inoculated with at least 100 CFU."
+        )
+    if kind in SMALL_INOCULUM and inoculum > INOCULUM_SMALL:
         raise ValidationError(
             f"{prefix}a check of growth or of indicative reactions is inoculated with not "
             "more than 100 CFU."
+        )
+    for key in sorted(set(FIELD_LABELS) - FIELDS[kind]):
+        if _given(row, key):
+            raise ValidationError(
+                f'{prefix}"{PROPERTY_LABELS[kind]}" takes no {FIELD_LABELS[key]}: clear it.'
+            )
+    if kind in AGAINST_REFERENCE and reference_medium is None:
+        raise ValidationError(
+            f"{prefix}name the reference medium inoculated alongside to give a "
+            f"{'ratio' if kind == PRODUCTIVITY else 'factor'}."
         )
     result = {
         "property": kind,
@@ -157,20 +387,15 @@ def evaluate(row, position, compared_with=None):
         "incubation": incubation,
         "inoculum": plain(inoculum),
     }
+    if kind == PRODUCTIVITY:
+        return {**result, **_productivity(row, prefix)}
+    if kind == SELECTIVITY:
+        return {**result, **_selectivity(row, prefix)}
     colonies = row.get("colonies") or []
     reference = _decimal(row.get("reference"), "The count on the approved lot", prefix)
     observation = row.get("observation") or ""
     if kind == COUNTED:
-        if observation:
-            raise ValidationError(f"{prefix}a counted result has colonies, not an observation.")
-        if not 1 <= len(colonies) <= PLATES_MAX:
-            raise ValidationError(
-                f"{prefix}give the colonies on each plate, from 1 to {PLATES_MAX} plates."
-            )
-        if any(not isinstance(c, int) or c < 0 or c > COLONIES_MAX for c in colonies):
-            raise ValidationError(
-                f"{prefix}the colonies on a plate are a whole number from 0 to {COLONIES_MAX:,}."
-            )
+        _plates(colonies, prefix)
         if reference is not None:
             if reference <= 0:
                 raise ValidationError(f"{prefix}the count on the approved lot is above zero.")
@@ -191,38 +416,58 @@ def evaluate(row, position, compared_with=None):
             passed=passed,
         )
         return result
-    if colonies or reference is not None:
-        raise ValidationError(
-            f"{prefix}only a counted result has colonies and a count on the approved lot."
-        )
     allowed, passing = OBSERVED[kind]
     if observation not in allowed:
         raise ValidationError(f"{prefix}record what was observed.")
-    result.update(observation=observation, passed=observation == passing)
+    result.update(observation=observation, passed=observation in passing)
     return result
 
 
-def evaluate_all(rows, compared_with=None):
+def evaluate_all(rows, compared_with=None, reference_medium=None):
     """Every result of a check, evaluated; and whether the check passed."""
     if not rows:
         raise ValidationError("Record at least one result.")
     if len(rows) > RESULTS_MAX:
         raise ValidationError(f"A check has at most {RESULTS_MAX} results.")
-    results = [evaluate(row, n, compared_with) for n, row in enumerate(rows, start=1)]
+    results = [
+        evaluate(row, n, compared_with, reference_medium) for n, row in enumerate(rows, start=1)
+    ]
     keys = [(r["property"], r["organism"].casefold(), r["strain"].casefold()) for r in results]
     if len(keys) != len(set(keys)):
         raise ValidationError("Each organism and strain is checked once for each property.")
     return results, all(r["passed"] for r in results)
 
 
+def _plates_text(colonies):
+    return ("plates " if len(colonies) > 1 else "plate ") + ", ".join(str(c) for c in colonies)
+
+
 def result_text(result):
     """What a stored result found, in words."""
-    if result["property"] == COUNTED:
-        plates = ", ".join(str(c) for c in result["colonies"])
-        noun = "plates" if len(result["colonies"]) > 1 else "plate"
+    kind = result["property"]
+    if kind == COUNTED:
         basis = "the approved lot's count" if result.get("reference") else "the inoculum"
         return (
-            f"{result['mean']} CFU ({noun} {plates}), {recovery_percent(result)} % of "
-            f"{basis} ({result['expected']} CFU)"
+            f"{result['mean']} CFU ({_plates_text(result['colonies'])}), "
+            f"{recovery_percent(result)} % of {basis} ({result['expected']} CFU)"
+        )
+    if kind == PRODUCTIVITY:
+        return (
+            f"Ratio {result['ratio']}: {sum(result['colonies'])} colonies on the medium "
+            f"({_plates_text(result['colonies'])}), {sum(result['reference_colonies'])} on the "
+            f"reference medium ({_plates_text(result['reference_colonies'])}); minimum "
+            f"{result['minimum']}"
+        )
+    if kind == SELECTIVITY:
+        reference = power_of_ten(result["reference_dilution"])
+        if result["at_least"]:
+            medium = f"no growth on the medium from {power_of_ten(result['lowest_dilution'])}"
+            factor = f"at least {result['factor']}"
+        else:
+            medium = f"growth on the medium to {power_of_ten(result['medium_dilution'])}"
+            factor = result["factor"]
+        return (
+            f"Factor {factor}: growth on the reference medium to {reference}, {medium}; "
+            f"minimum {result['minimum']}"
         )
     return OBSERVATION_LABELS[result["observation"]]

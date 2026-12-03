@@ -4,7 +4,7 @@ urls: laboratory:growth_check_set_aside
 views: laboratory.growth_views.growth_check_set_aside
 templates: ops/sign.html
 models: laboratory.GrowthPromotionCheck, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-03
 summary: Sign that a growth-promotion check was not a valid test, so it no longer counts for the lot's release. The check stays in the lot's record. Quality role, not the person who recorded the check.
 ---
 
@@ -51,7 +51,8 @@ Take a growth-promotion check out of force when the test was not valid, with mea
 | Name | `ReagentLot.name` | Display | — | The medium |
 | Read on / Outcome / Procedure | `GrowthPromotionCheck.read_on`, `.passed`, `.procedure` | Display | — | Outcome reads Passed or Failed |
 | Approved lot compared with | `GrowthPromotionCheck.compared_with` | Display | — | Identifier of the lot; blank when none |
-| Results | `GrowthPromotionCheck.results` | Display | — | One entry for each result: organism, strain, what it checks, what was found and Passed or Failed |
+| Reference medium | `GrowthPromotionCheck.reference_medium` | Display | — | Identifier and name of the culture medium a ratio or factor was calculated against; blank when none |
+| Results | `GrowthPromotionCheck.results` | Display | — | One entry for each result: organism, strain, what it checks, what was found (a ratio or factor with its minimum, a score or an observation) and Passed or Failed |
 | Note | `GrowthPromotionCheck.note` | Display | — | Blank when none |
 | Recorded | `GrowthPromotionCheck.recorded_at`, `.recorded_by` | Time and person | — | Who recorded the check and when |
 | Signing username | — | Text | Yes | Must equal your own username |
