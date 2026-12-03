@@ -222,6 +222,17 @@ def tamc(people, make_lot):
     return test
 
 
+@pytest.fixture
+def apc(people, make_lot):
+    """A test counted on plates by the weighted mean of food methods (SYN-APC)."""
+    _, sample = make_lot(number="SYN-MICRO-APC", tests=("plate_apc",))
+    (test,), holds = services.assign_tests(
+        actor=people["analyst"], sample=sample, reason="Required tests"
+    )
+    assert holds == []
+    return test
+
+
 def start(people, test, who="analyst", **changes):
     kwargs = {
         "actor": people[who],

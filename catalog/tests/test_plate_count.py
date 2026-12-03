@@ -1,6 +1,7 @@
 """The plate count of a method version: set on a draft, checked and frozen at approval, and
 frozen into the test requirement as oq.test-requirement/5."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -165,6 +166,7 @@ def test_pages_set_show_and_clear_the_plate_count(client, people):
     body = {
         "medium": "Synthetic Sabouraud dextrose agar",
         "plates": "2",
+        "rule": "harmonised",
         "count_limit": "50",
         "temperature_low": "20",
         "temperature_high": "25",
@@ -189,3 +191,112 @@ def test_pages_set_show_and_clear_the_plate_count(client, people):
     assert client.get(reverse("catalog:plate_count_set", args=[approved.pk])).status_code == 302
     client.force_login(people["analyst"])
     assert client.get(setter).status_code == 403
+
+
+# The weighted mean of food methods ---------------------------------------------------------------
+
+APC = {
+    "medium": "Synthetic plate count agar",
+    "plates": 2,
+    "rule": "weighted",
+    "count_low": 15,
+    "count_high": 300,
+    "temperature_low": Decimal("34"),
+    "temperature_high": Decimal("36"),
+    "min_hours": 46,
+    "max_hours": 50,
+}
+
+
+def set_weighted(actor, revision, **changes):
+    return services.set_plate_count(
+        actor=actor, revision=revision, reason="Food aerobic plate count", **{**APC, **changes}
+    )
+
+
+def test_a_weighted_plate_count_is_frozen_as_version_2(people):
+    revision = set_count(people["author"], method_revision(people["author"], code="apc"))
+    locked = set_weighted(people["author"], revision, count_limit=250)  # ignored by the rule
+    assert locked.plate_count == {
+        "schema": "oq.plate-count/2",
+        "rule": "weighted",
+        "medium": "Synthetic plate count agar",
+        "plates": 2,
+        "count_low": 15,
+        "count_high": 300,
+        "temperature_low": "34",
+        "temperature_high": "36",
+        "min_hours": 46,
+        "max_hours": 50,
+    }
+    event = AuditEvent.objects.filter(action="method_revision.plate_count_set").latest(
+        "occurred_at"
+    )
+    assert event.before["schema"] == "oq.plate-count/1" and event.after == locked.plate_count
+    approved = approve(locked, people["approver"])
+    assert approved.approved_content["plate_count"] == locked.plate_count
+    mat = material(people["author"])
+    _, spec_revision = specification(people["author"], mat)
+    count_line(people["author"], spec_revision, approved.method, high="10000")
+    approve(spec_revision, people["approver"])
+    (line,) = services.resolve_requirements(material=mat, stage="incoming")["tests"]
+    payload = services.test_requirement(line, "catalog:x@v1")
+    assert payload["schema"] == "oq.test-requirement/5"
+    spec = parse_requirement(payload)
+    assert (spec.plate_count.rule, spec.plate_count.count_low) == ("weighted", 15)
+    assert spec.plate_count.count_high == 300
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"count_low": 300}, "most being higher"),
+        ({"count_low": None}, "Fewest colonies"),
+        ({"count_high": 1001}, "Most colonies"),
+        ({"rule": "iso"}, "Choose how the count is calculated"),
+        ({"rule": "harmonised"}, "Colony limit"),  # the harmonised rule needs its limit
+    ],
+)
+def test_invalid_weighted_plate_counts_are_refused(people, changes, message):
+    revision = method_revision(people["author"], code="apc")
+    with pytest.raises(ValidationError, match=message):
+        set_weighted(people["author"], revision, **changes)
+    assert MethodRevision.objects.get(pk=revision.pk).plate_count is None
+    assert not AuditEvent.objects.filter(action="method_revision.plate_count_set").exists()
+
+
+def test_the_page_sets_and_shows_the_weighted_mean(client, people):
+    revision = method_revision(people["author"], code="web-apc")
+    client.force_login(people["author"])
+    setter = reverse("catalog:plate_count_set", args=[revision.pk])
+    page = client.get(setter).content.decode()
+    assert "How the count is calculated" in page and "Weighted mean of food methods" in page
+    body = {
+        "medium": "Synthetic plate count agar",
+        "plates": "2",
+        "rule": "weighted",
+        "count_limit": "250",  # left from the harmonised rule: not saved
+        "temperature_low": "34",
+        "temperature_high": "36",
+        "min_hours": "46",
+        "max_hours": "50",
+        "reason": "Food aerobic plate count",
+    }
+    response = client.post(setter, body)
+    assert response.status_code == 422
+    assert response.content.decode().count("Required by this calculation.") == 2
+    response = client.post(setter, {**body, "count_low": "300", "count_high": "300"})
+    assert response.status_code == 422
+    assert "most colonies counted must be above the fewest" in response.content.decode()
+    response = client.post(setter, {**body, "count_low": "15", "count_high": "300"})
+    assert response.status_code == 302
+    assert MethodRevision.objects.get(pk=revision.pk).plate_count["count_high"] == 300
+    detail = client.get(reverse("catalog:method", args=[revision.method_id])).content.decode()
+    assert "plates with 15 to 300 colonies are counted" in detail
+    assert "Weighted mean of food methods" in detail and "estimated (est.)" in detail
+    # The page opens on the rule saved, and the harmonised rule needs its colony limit.
+    reopened = client.get(setter).content.decode()
+    assert re.search(r'value="weighted"[^>]*checked', reopened)
+    assert not re.search(r'value="harmonised"[^>]*checked', reopened)
+    response = client.post(setter, {**body, "rule": "harmonised", "count_limit": ""})
+    assert response.status_code == 422
