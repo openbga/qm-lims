@@ -116,6 +116,9 @@ def _laboratory_result(result, statement=None):
         },
         "review": _review(result.get("review")),
     }
+    # Only a result judged in stages carries the stage its units reached.
+    if result.get("stage"):
+        item["stage"] = _pick(result["stage"], "reached", "of", "units")
     if statement is not None:
         item["conformity"] = _statement(statement, scoped=True)
     return item

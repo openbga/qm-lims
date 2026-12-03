@@ -45,6 +45,9 @@ from .services import (
 
 VALUE = file_imports.VALUE
 NOT_ACCEPTING = "This test is not accepting observations."
+ALL_RECORDED_STAGES = (
+    "Every unit of the acceptance table's stages is recorded. Correct a value instead."
+)
 ALREADY = "Results from this file are already recorded on this test."
 
 
@@ -69,6 +72,8 @@ def import_refusal(test):
         return "Assign this test to a QC batch before recording results."
     current = list(test.current_observations())
     if len(current) >= test.units_due(current):
+        if spec.is_staged and len(current) >= spec.most_units:
+            return ALL_RECORDED_STAGES
         if spec.is_staged:
             return (
                 "The units of this stage are recorded. Units of a further stage are recorded "

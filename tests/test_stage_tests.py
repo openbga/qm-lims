@@ -318,3 +318,21 @@ def test_tables_that_cannot_be_judged_are_refused(data, message):
     with pytest.raises(st.StageTableError, match=message):
         st.parse(data)
     assert st.problems(data)
+
+
+def test_units_that_no_open_stage_can_accept_cannot_conform():
+    # Three of six units below Q - 15: stage 2 allows none, stage 3 at most two.
+    assert Q80.cannot_conform(values(60, 60, 60, 90, 90, 90), 0)
+    assert not Q80.cannot_conform(values(60, 60, 90, 90, 90, 90), 0)
+    # A unit below Q - 25 fails stage 3 with any count.
+    assert Q80.cannot_conform(values(54), 0)
+    # Stage 1 not met is not a failure: stages 2 and 3 can still accept these units.
+    assert not Q80.cannot_conform(values(84, 90, 88, 91, 86, 87), 0)
+    # Once 12 units are recorded, only stage 3 is still open to them.
+    twelve = values(84, 90, 88, 91, 86, 87, 60, 64, 80, 80, 80, 80)
+    assert not Q80.cannot_conform(twelve, 0)
+    assert Q80.cannot_conform(twelve[:-1] + values(63), 0)
+    assert RANGE.cannot_conform(values(5, 5, 5), 0)
+    assert not RANGE.cannot_conform(values(5, 5), 0)
+    assert not ACID.cannot_conform(values(20, 20, 20), 0)
+    assert ACID.cannot_conform(values(26), 0)

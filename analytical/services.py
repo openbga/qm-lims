@@ -90,6 +90,7 @@ ANALYST = "analyst"
 REVIEWER = "reviewer"
 QUALITY = "quality"
 OPEN_STATES = {AnalyticalTest.State.OPEN, AnalyticalTest.State.SUBMITTED}
+COUNTING_STATES = OPEN_STATES | {AnalyticalTest.State.REVIEWED}
 # Closed by a signed record of their own, keeping what they held: never invalidated or rerun.
 CLOSED_BY_RECORD = {AnalyticalTest.State.SUPERSEDED, AnalyticalTest.State.NOT_COMPLETED}
 BATCH_NUMBER_CONSTRAINT = "analytical_qcbatch_number_key"
@@ -867,6 +868,66 @@ CONTRACT_READING = ("value", "qualifier", "outcome", "observed_text")
 REPORT_NUMBER_LENGTH = 120
 
 
+def stage_siblings(test):
+    """The other tests judged in stages on the same dosage units as ``test``: tests of the same
+    sample (or stability pull or reassessment), frozen to the same method version, in the same
+    investigation (none for the lot's own tests), that still count. The time points of an
+    extended-release test, and the acid and buffer stages of a delayed-release one, are separate
+    lines of the specification tested on the same units."""
+    spec = test.spec
+    if not spec.is_staged:
+        return []
+    method = (spec.method.code, spec.method.revision)
+    candidates = (
+        AnalyticalTest.objects.filter(
+            lot_id=test.lot_id,
+            sample_id=test.sample_id,
+            pull_id=test.pull_id,
+            reassessment_id=test.reassessment_id,
+            investigation_id=test.investigation_id,
+            state__in=COUNTING_STATES,
+        )
+        .exclude(pk=test.pk)
+        .order_by("pk")
+    )
+    siblings = []
+    for other in candidates:
+        other_spec = other.spec
+        if other_spec.is_staged and (other_spec.method.code, other_spec.method.revision) == method:
+            siblings.append(other)
+    return siblings
+
+
+def stage_refusal(test, current=None):
+    """Why a test judged in stages cannot be submitted or reviewed yet because of another test
+    of the same dosage units (``stage_siblings``), or None. The stages apply to every time point
+    of the same units together: each is judged on as many units as the others have recorded
+    and as the stage any of them reached asks for. A sibling already reviewed is final and is
+    not waited for."""
+    if not test.spec.is_staged:
+        return None
+    count = len(current) if current is not None else test.current_observations().count()
+    for other in stage_siblings(test):
+        other_current = list(other.current_observations())
+        recorded = len(other_current)
+        if recorded < count and other.state != AnalyticalTest.State.REVIEWED:
+            returned = " (return it first)" if other.state == AnalyticalTest.State.SUBMITTED else ""
+            return (
+                f"{other.label} {other.test_code}, tested on the same dosage units, has "
+                f"{recorded} units recorded, fewer than the {count} of this test. The stages apply "
+                f"to every time point of the same units together: record its units up to "
+                f"{count}{returned}."
+            )
+        due = other.units_due(other_current)
+        if due > count:
+            return (
+                f"{other.label} {other.test_code}, tested on the same dosage units, goes on to "
+                f"{due} units. The stages apply to every time point of the same units together: "
+                f"record the units of this test up to {due}."
+            )
+    return None
+
+
 def contract_refusal(test, current=None):
     """Why a contract laboratory's result cannot be recorded or corrected on this test, or None.
 
@@ -1105,6 +1166,14 @@ def _oos_trigger(test, readings):
             f"Out-of-specification {test.test_code}: {test.reportable_with_unit} cannot be "
             f"shown to meet {spec.acceptance}"
         )
+    elif spec.is_staged:
+        progress = spec.progress(readings)
+        last = progress.stages[progress.reached - 1]
+        missed = "; ".join(text for text, held in last.criteria if held is False)
+        text = (
+            f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
+            f"table not met ({missed}); mean of {last.total} units {test.reportable_with_unit}"
+        )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
     return investigation_trigger(text)
@@ -1182,6 +1251,8 @@ def submit_test(*, actor, test, expected_revision, reason):
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(
             readings
         )
+        # Another time point of the same units may ask for more units first (rolled back).
+        _raise(stage_refusal(test, current))
         test.evaluated_at = timezone.now()
         test.submitted_by = actor
         test.state = AnalyticalTest.State.SUBMITTED
@@ -1272,6 +1343,8 @@ def review_state_refusal(actor, test):
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
         return "You cannot review your own test."
+    if refusal := stage_refusal(test):
+        return refusal
     if test.batch_id:
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":
@@ -1463,13 +1536,17 @@ def corrections(test):
 
 def outside_limits(test):
     """The current readings of a test that was not submitted that show a failure: each one that
-    fails the frozen requirement on its own (``fails_alone``) or, when every replicate is
-    recorded, all of them if the result submission would calculate fails. Batch rejection, lot
-    rejection and the record that a test cannot be completed all judge unsubmitted readings
-    with it."""
+    fails the frozen requirement on its own (``fails_alone``), all the units of a test judged in
+    stages that no stage still open to them can accept (``cannot_conform``) or, when every
+    replicate is recorded, all of them if the result submission would calculate fails. Batch
+    rejection, lot rejection and the record that a test cannot be completed all judge unsubmitted
+    readings with it."""
     spec = test.spec
     current = list(test.current_observations())
     outside = [o.value_text for o in current if spec.fails_alone(o.reading)]
+    if not outside and current and spec.cannot_conform([o.reading for o in current]):
+        # Units judged in stages that no stage still open to them can accept.
+        outside = [o.value_text for o in current]
     if not outside and current and spec.complete([o.reading for o in current]):
         try:
             conforms = spec.evaluate([o.reading for o in current])[3]

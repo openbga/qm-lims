@@ -20,7 +20,7 @@ summary: Add one test to a draft specification version: its method, acceptance c
 3. Give the [[Reason for change]] and select [[Add test]].
 ### Add a dissolution test judged in stages
 1. Choose Numeric with limits in [[Result type]], the unit % or % of label claim, and enter [[Round to decimals before comparison]].
-2. Enter Q as the [[Lower limit]] only, a stated range as both limits, or the acid-stage limit as the [[Upper limit]] only.
+2. Enter Q as the [[Lower limit]] only, a stated range as one or both limits, or the acid-stage limit as the [[Upper limit]] only.
 3. Choose the matching table in [[Acceptance table in stages]], give the [[Reason for change]] and select [[Add test]].
 ### Make a test information only
 1. Clear [[Required for QC disposition]] before you add the test.

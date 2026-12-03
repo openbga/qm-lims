@@ -198,6 +198,12 @@ METHODS = {
         },
     },
     "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DISS-ER": {
+        "code": "SYN-DISS-ER",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+    },
     "SYN-KF-FILE": {
         "code": "SYN-KF-FILE",
         "revision": 1,
@@ -514,8 +520,22 @@ SPECIFICATIONS_V6 = {
     "dissolution": _staged(
         "dissolution", "Dissolution, 30 minutes", stage_tests.IMMEDIATE, "80", None
     ),
+    # Two time points of one extended-release test, on the same dosage units (one method).
     "dissolution_er": _staged(
-        "dissolution_er", "Dissolution, 4 hours", stage_tests.EXTENDED, "20", "40"
+        "dissolution_er",
+        "Dissolution, 4 hours",
+        stage_tests.EXTENDED,
+        "20",
+        "40",
+        method="SYN-DISS-ER",
+    ),
+    "dissolution_er_8h": _staged(
+        "dissolution_er_8h",
+        "Dissolution, 8 hours",
+        stage_tests.EXTENDED,
+        "80",
+        None,
+        method="SYN-DISS-ER",
     ),
     "dissolution_file": {
         **_staged(

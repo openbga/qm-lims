@@ -21,8 +21,9 @@ they are then judged by that stage's criteria; a test cannot be submitted part w
 The three tables offered (``preset``) are those of the harmonised dissolution test (JP 6.10,
 Ph. Eur. 2.9.3, USP <711>), in percent of the labelled content: the table of a quantity Q
 (immediate-release dosage forms, and the buffer stage of delayed-release forms), the table of a
-stated range at one time point (extended-release forms; each time point is its own line) and the
-table of the acid stage (delayed-release forms). The line's limits are those of the mean at the last
+stated range at one time point (extended-release forms; each time point is its own line, and
+testing holds the lines of the same units to one stage) and the table of the acid stage
+(delayed-release forms). The line's limits are those of the mean at the last
 stage.
 """
 
@@ -296,6 +297,23 @@ class Table:
             mean=mean,
             stages=tuple(results),
         )
+
+    def cannot_conform(self, values, decimals):
+        """Whether the units recorded already show that no stage still open to them can be met:
+        at every stage that judges them all (its units reach as far as those recorded), a
+        criterion on the units has more of them outside its bounds than it allows. Units tested
+        later only add to those counts; a mean can still move, so it proves nothing here."""
+        count = len(values)
+        rounded = [_rounded(v, decimals) for v in values]
+        for stage, total in zip(self.stages, self.totals, strict=True):
+            if total < count:
+                continue
+            if not any(
+                c.of == UNITS and sum(1 for v in rounded if not c.within(v)) > c.outside
+                for c in stage.criteria
+            ):
+                return False
+        return True
 
     def fails_alone(self, value, decimals):
         """Whether one unit shows a failure on its own: at every stage it lies outside bounds

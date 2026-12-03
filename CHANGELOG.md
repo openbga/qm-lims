@@ -58,7 +58,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: Judge a dissolution test in stages by the harmonised acceptance tables · Testing · 2026-12-03
 
-  A numeric test in % or % of label claim can now carry an **Acceptance table in stages** when it is added to a draft specification: the harmonised table of a quantity Q (immediate release, or the buffer stage of delayed release), of a range stated at one time point (extended release) or of the acid stage (delayed release), built from the test's limits. Analysts record the units one by one; when a stage is not met, the test record names the next stage's units to test, and the result is out of specification only when the last stage is not met. The test record shows each stage's criteria and outcome, and the certificate prints the table and the stage the result was decided at.
+  A numeric test in % or % of label claim can now carry an **Acceptance table in stages** when it is added to a draft specification: the harmonised table of a quantity Q (immediate release, or the buffer stage of delayed release), of a range stated at one time point (extended release) or of the acid stage (delayed release), built from the test's limits. Analysts record the units one by one; when a stage is not met, the test record names the next stage's units to test, and the result is out of specification only when the last stage is not met. The time points of the same dosage units go on to a stage together. The test record shows each stage's criteria and outcome, and the certificate prints the table and the stage the result was decided at.
 
   In the application: **Specifications and methods: Specifications**
 

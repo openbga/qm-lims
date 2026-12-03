@@ -739,6 +739,12 @@ def test_detail(request, pk):
     current = [o for o in observations if o.is_current]
     current_count = len(current)
     stages = stage_view(spec, current, observations)
+    # Another time point of the same dosage units that asks for more units first.
+    stage_note = (
+        services.stage_refusal(test, current)
+        if stages and test.state == "open" and spec.complete([o.reading for o in current])
+        else None
+    ) or ""
     units_due = stages["progress"].due if stages else spec.replicates
     plate_count = spec.plate_count
     for obs in observations:
@@ -908,7 +914,9 @@ def test_detail(request, pk):
             "can_submit": "analyst" in user_roles
             and is_open
             and spec.complete([o.reading for o in current])
-            and qc_ready,
+            and qc_ready
+            and not stage_note,
+            "stage_note": stage_note,
             "complete": spec.complete([o.reading for o in current]),
             "qc_ready": qc_ready,
             "can_review": can_review,

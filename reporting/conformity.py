@@ -54,6 +54,9 @@ DECISION_RULE = (
     "compared exactly when it states none), each replicate is also compared where the "
     "specification judges replicates, a result recorded as less than a value conforms only to "
     "an upper limit it does not exceed, and a supplier's result is compared exactly as stated. "
+    "A result judged by an acceptance table in stages, such as dissolution, is the mean of every "
+    "unit tested and conforms when the stage its units reached meets the table's criteria, each "
+    "unit and the mean rounded in the same way. "
     "Measurement uncertainty is not taken into account: the acceptance limit is the "
     "specification's limit (simple acceptance, no guard band)."
 )

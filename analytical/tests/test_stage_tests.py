@@ -270,3 +270,89 @@ def test_a_statement_is_judged_against_units_of_the_same_table_only():
     )
     assert "judges the result in stages" in conformity._kind_mismatch(staged, plain)
     assert "does not judge the result in stages" in conformity._kind_mismatch(plain, staged)
+
+
+def test_units_no_open_stage_can_accept_show_a_failure_when_not_completed(people, staged):
+    _, tests = staged
+    test = record(people, tests["dissolution"], "60", "60", "60", "90", "90", "90")
+    assert services.outside_limits(fresh(test)) == ["60", "60", "60", "90", "90", "90"]
+    services.record_not_completed(
+        actor=people["quality2"],
+        pin=PIN,
+        test=fresh(test),
+        expected_revision=fresh(test).revision,
+        cause="equipment",
+        reason="Synthetic: the bath temperature failed",
+    )
+    assert Investigation.objects.filter(test=test).exists()
+    assert not AnalyticalTest.objects.filter(parent=test).exists()
+
+
+def test_the_trigger_of_a_last_stage_not_met_names_the_criteria(people, staged):
+    _, tests = staged
+    test = record(people, tests["dissolution"], *STAGE_1_NOT_MET)
+    test = record(people, test, "60", "78", "80", "82", "81", "79")
+    test = record(people, test, *(["80"] * 9), "64", "63", "80")
+    _, investigation = submit(people, test)
+    assert investigation.trigger == (
+        "Out-of-specification dissolution: stage 3 of the acceptance table not met (at most 2 "
+        "of 24 units < 65 %); mean of 24 units 80 %"
+    )
+
+
+@pytest.fixture
+def time_points(people, make_lot):
+    lot, sample = make_lot("SYN-DISS-ER", tests=("dissolution_er", "dissolution_er_8h"))
+    created, holds = services.assign_tests(
+        actor=people["analyst"], sample=sample, reason="Required tests"
+    )
+    assert holds == []
+    tests = {t.test_code: t for t in created}
+    assert services.stage_siblings(tests["dissolution_er"]) == [tests["dissolution_er_8h"]]
+    return tests
+
+
+def test_time_points_of_the_same_units_go_on_to_a_stage_together(people, time_points):
+    four, eight = time_points["dissolution_er"], time_points["dissolution_er_8h"]
+    four = record(people, four, "20", "40", "30", "30", "30", "30")  # 4 h: stage 1 met
+    with pytest.raises(ValidationError, match="has 0 units recorded, fewer than the 6"):
+        submit(people, four)
+    eight = record(people, eight, "79", "85", "90", "90", "90", "90")  # 8 h: stage 1 not met
+    assert eight.units_due() == 12
+    with pytest.raises(ValidationError, match="goes on to 12 units"):
+        submit(people, four)
+    four = record(people, four, "30", "30", "30", "30", "30", "30")
+    with pytest.raises(ValidationError, match="has 6 units recorded, fewer than the 12"):
+        submit(people, four)
+    eight = record(people, eight, "88", "88", "88", "88", "88", "88")
+    submitted, _ = submit(people, four)
+    assert submitted.conforms is True and submitted.stage_record()["reached"] == 2
+    other, _ = submit(people, eight)
+    assert other.conforms is True
+    review(people, four)
+    review(people, eight)
+
+
+def test_a_time_point_submitted_too_early_is_held_from_review(client, people, time_points):
+    four, eight = time_points["dissolution_er"], time_points["dissolution_er_8h"]
+    four = record(people, four, "20", "40", "30", "30", "30", "30")
+    eight = record(people, eight, "80", "85", "90", "90", "90", "90")
+    submit(people, four)
+    # The 8 h units are corrected after the 4 h time point was submitted: stage 1 not met.
+    services.correct_observation(
+        actor=people["analyst"],
+        observation=fresh(eight).current_observations().get(replicate=1),
+        raw_reference="NB-1 p1",
+        reason="Transcription error",
+        value=Decimal("79"),
+    )
+    refusal = services.review_state_refusal(people["reviewer"], fresh(four))
+    assert "goes on to 12 units" in refusal
+    with pytest.raises(ValidationError, match="goes on to 12 units"):
+        review(people, four)
+    login(client, people["analyst"])
+    page = client.get(reverse("analytical:test_detail", args=[eight.pk])).content.decode()
+    assert "Submit for review" not in page
+    eight = record(people, eight, "88", "88", "88", "88", "88", "88")
+    page = client.get(reverse("analytical:test_detail", args=[eight.pk])).content.decode()
+    assert "fewer than the 12 of this test" in page and "(return it first)" in page

@@ -409,6 +409,16 @@ class Requirement:
         except stage_tests.StageTableError:
             return False
 
+    def cannot_conform(self, readings):
+        """For a line judged in stages, whether the units recorded already show that the table
+        cannot be met at any stage still open to them (False for any other line)."""
+        if not self.is_staged:
+            return False
+        readings = [_as_reading(r) for r in readings]
+        if any(r.value is None or r.qualifier for r in readings):
+            return False
+        return self.stages.cannot_conform([r.value for r in readings], self.reporting_decimals)
+
     @property
     def units_text(self):
         """The replicates in words, e.g. "2" or "6, up to 24 in stages"."""

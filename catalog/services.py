@@ -1231,7 +1231,9 @@ def requirement_text(line):
     parts = [describe_limits(line)]
     if line["result_type"] != "qualitative" and line["reporting_decimals"] is not None:
         parts.append(f"rounded to {line['reporting_decimals']} decimals")
-    if line["replicates"] != 1:
+    if line.get("stages"):
+        parts.append("in stages")
+    elif line["replicates"] != 1:
         parts.append(f"{line['replicates']} replicates")
     parts.append(f"method {line['method']['code']} v{line['method']['version']}")
     return " · ".join(parts)
@@ -1244,7 +1246,8 @@ def statement_text(line):
     parts = [requirement_text(line)]
     if line["result_type"] == "count":
         parts.append("whole-number count")
-    if line["replicates"] != 1 and not line.get("replicate_limits", True):
+    judged_by_mean = line["replicates"] != 1 and not line.get("replicate_limits", True)
+    if judged_by_mean and not line.get("stages"):
         parts.append("replicates judged by their mean only")
     if retests := line.get("max_retests", 0):
         parts.append(f"up to {retests} retest{'' if retests == 1 else 's'}")

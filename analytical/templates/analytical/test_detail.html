@@ -112,6 +112,8 @@
     {% if can_submit %}
     {% url 'analytical:test_detail' test.pk as submit_url %}
     {% form_page form=submit_form action=submit_url submit_label="Submit for review" dialog="Submit for review" dialog_size="sm" class="mt-3" %}{% fill note %}Submitting freezes the calculation. An out-of-specification result opens an investigation and holds the {{ test.holder_word }}.{% endfill %}{% endform_page %}
+    {% elif stage_note %}
+    <p class="vr-form-note mt-3" data-refused="stages">{{ stage_note }}</p>
     {% elif test.state == "open" and complete and not qc_ready %}
     <p class="vr-form-note mt-3">Results cannot be submitted until the test's QC batch is open and its QC passes.</p>
     {% elif test.state == "submitted" and not qc_ready %}
