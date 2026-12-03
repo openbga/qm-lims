@@ -634,9 +634,9 @@ class GrowthCheckForm(forms.Form):
         required=False,
         queryset=ReagentLot.objects.none(),
         widget=RemoteSelect("reference-media"),
-        help_text="A released culture medium in use, inoculated alongside with the same "
-        "organisms: a non-selective reference medium or an approved lot of this medium. "
-        "Required for a productivity ratio or a selectivity factor.",
+        help_text="A released culture medium in use on the day read, inoculated alongside with "
+        "the same organisms: a non-selective reference medium or an approved lot of this "
+        "medium. Required for a productivity ratio or a selectivity factor.",
     )
     note = forms.CharField(
         required=False,
@@ -737,8 +737,9 @@ class GrowthResultForm(forms.Form):
         label="Minimum your procedure states",
         required=False,
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
-        help_text="A productivity ratio (for example 0.5, at most two decimal places) or a "
-        "selectivity factor (for example 2): the result passes at or above it.",
+        help_text="A productivity ratio (at most two decimal places) or a selectivity factor "
+        "(at most one): the result passes at or above it. A new check starts with the minimum "
+        "of the latest check of this medium; check it against your procedure.",
     )
     observation = forms.ChoiceField(
         label="Observed",

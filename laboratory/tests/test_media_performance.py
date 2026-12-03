@@ -170,6 +170,8 @@ def test_a_selectivity_factor_takes_its_dilutions_and_minimum():
     refused(selectivity("4", "-1"), "power of ten from 0 to 10")
     refused(selectivity("4", "x"), "power of ten from 0 to 10")
     refused(selectivity("4", "none"), "the lowest dilution tested on the medium")
+    # Not tested where the reference medium grew: no factor at all, not a failure.
+    refused(selectivity("4", "none", lowest="5"), "not tested at the dilutions that grew")
     refused(selectivity("4", "2", lowest="1"), "only when no dilution grew")
     refused(selectivity("4", "2", minimum=""), "give the minimum factor")
     refused(selectivity("4", "2", minimum="2.25"), "at most 1 decimal place")
@@ -264,6 +266,13 @@ def test_a_check_mixes_pharmacopoeial_and_reference_medium_results():
         growth.evaluate_all(rows)
 
 
+def test_colonies_are_ascii_digits_only():
+    assert growth.colonies_from_text("100, 104") == [100, 104]
+    for typed in ("1_000", "١٢", "+5", "-1", "1e2"):
+        with pytest.raises(ValidationError, match="whole numbers"):
+            growth.colonies_from_text(typed)
+
+
 def test_dilutions_are_written_as_powers_of_ten():
     assert growth.power_of_ten(0) == "10⁰" and growth.power_of_ten(10) == "10⁻¹⁰"
     assert growth.DILUTIONS[0] == ("0", "10⁰ (undiluted)")
@@ -334,8 +343,7 @@ def test_the_reference_medium_is_another_culture_medium_in_use(people):
         (None, "name the reference medium"),
         (lot, "another lot"),
         (buffer, "is not a culture medium"),
-        (waiting, "released and not used up"),
-        (used_up, "released and not used up"),
+        (waiting, "is a released lot"),
     ):
         with pytest.raises(ValidationError, match=message):
             record_growth_check(people, lot, ISO_RESULTS, reference_medium=candidate)
@@ -355,8 +363,12 @@ def test_the_reference_medium_is_another_culture_medium_in_use(people):
             read_on=timezone.localdate() - timedelta(days=10),
         )
     assert not GrowthPromotionCheck.objects.filter(lot__in=[lot, early]).exists()
+    # Its last plates may have gone into this check: used up on the day read, it is named.
+    check = record_growth_check(people, lot, ISO_RESULTS, reference_medium=used_up)
+    assert check.passed and check.reference_medium_id == used_up.pk
     # A check of the pharmacopoeial properties needs no reference medium.
-    assert record_growth_check(people, lot).reference_medium is None
+    other = make_medium(people, "XLD-3", name="Synthetic XLD agar")
+    assert record_growth_check(people, other).reference_medium is None
 
 
 @on_db
@@ -368,6 +380,14 @@ def test_a_reference_medium_out_of_use_on_the_day_read_is_refused(people):
         lot, reference, timezone.localdate()
     )
     assert services.reference_medium_refusal(lot, reference, reference.last_use_on) == ""
+    # Recorded used up before the day read: it was not in use then; on that day or later, it was.
+    reference = fresh(reference)
+    yesterday = timezone.localdate() - timedelta(days=1)
+    reference.used_up_at = timezone.now() - timedelta(days=1)
+    assert f"was recorded used up on {yesterday.isoformat()}" in (
+        services.reference_medium_refusal(lot, reference, timezone.localdate())
+    )
+    assert services.reference_medium_refusal(lot, reference, yesterday) == ""
 
 
 @on_db
@@ -506,11 +526,60 @@ def test_a_new_check_starts_with_the_minimums_of_the_latest_check(client, people
 
 
 @on_db
+def test_rows_left_as_they_came_from_the_latest_check_are_not_recorded(client, people):
+    reference = make_medium(people, "TSA-REF", release=True)
+    earlier = make_medium(people, "XLD-1", name="Synthetic XLD agar")
+    previous = record_growth_check(people, earlier, ISO_RESULTS, reference_medium=reference)
+    lot = make_medium(people, "XLD-2", name="Synthetic XLD agar")
+    record = reverse("laboratory:reagent_growth_check", args=[lot.pk])
+    client.force_login(people["analyst"])
+    form = client.get(record).content.decode()
+    # The rows as the page renders them, the minimums included; only the third is filled in.
+    started = [
+        {
+            "property": result["property"],
+            "organism": result["organism"],
+            "strain": result["strain"],
+            "incubation": result["incubation"],
+            **({"minimum": result["minimum"]} if result.get("minimum") else {}),
+        }
+        for result in previous.results
+    ]
+    assert f'name="results-0-minimum" value="{started[0]["minimum"]}"' in form
+    started[2] |= {"inoculum": "10000", "observation": "score_0"}
+    values = {
+        "read_on": timezone.localdate().isoformat(),
+        "procedure": previous.procedure,
+        "compared_with": "",
+        "reference_medium": "",
+        "note": "",
+        "expected_revision": fresh(lot).revision,
+        "prefilled_from": str(previous.pk),
+        **_post_rows(started),
+        "results-TOTAL_FORMS": "4",
+    }
+    response = client.post(record, values)
+    assert response.status_code == 302, response.content.decode()[:3000]
+    check = GrowthPromotionCheck.objects.get(lot=lot)
+    assert [r["property"] for r in check.results] == ["scored_inhibition"]
+    assert check.reference_medium is None and check.passed
+
+
+@on_db
 def test_the_reference_media_lookup_offers_released_culture_media(client, people):
     reference = make_medium(people, "TSA-REF", release=True)
+    used_up = make_medium(people, "TSA-USED", release=True)
+    services.use_up_reagent(
+        actor=people["analyst"],
+        reagent=used_up,
+        expected_revision=fresh(used_up).revision,
+        reason="Synthetic: last plates used",
+    )
     make_medium(people, "TSA-WAIT")
     make_reagent(people, "BUF-1")
     client.force_login(people["analyst"])
     response = client.get(reverse("core:lookup", args=["reference-media"]))
-    assert [r["value"] for r in response.json()["results"]] == [str(reference.pk)]
-    assert response.json()["results"][0]["text"] == f"TSA-REF · {reference.name}"
+    assert [r["text"] for r in response.json()["results"]] == [
+        f"TSA-REF · {reference.name}",
+        f"TSA-USED · {used_up.name} (used up)",
+    ]

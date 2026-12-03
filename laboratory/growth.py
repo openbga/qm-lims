@@ -38,10 +38,11 @@ reference medium or an approved lot of the medium) are inoculated alongside, and
   inhibited);
 - ``specificity``: the colonies of a non-target organism are not typical of the target.
 
-The minimum of a ratio or factor is never filled in by the software: the laboratory states it
-from its procedure with each result. An inoculum of a non-target organism (inhibition,
-selectivity, specificity) is at least 100 CFU, as the pharmacopoeial inhibition is; productivity
-and scored growth take the inoculum the procedure sets.
+The minimum of a ratio or factor is never a default of the software: the laboratory states it
+from its procedure with each result (a new check carries the minimums of the laboratory's own
+latest check of the medium, to be checked against the procedure). An inoculum of a non-target
+organism (inhibition, selectivity, specificity) is at least 100 CFU, as the pharmacopoeial
+inhibition is; productivity and scored growth take the inoculum the procedure sets.
 
 The check passes when every result does. Which organisms a medium is checked with, the
 incubation, the minimum of each ratio or factor and whether a lot may be released are the
@@ -168,12 +169,12 @@ def _decimal(value, label, prefix):
 def colonies_from_text(text):
     """The colonies on each plate, typed as whole numbers separated by commas or spaces."""
     parts = [part for part in str(text or "").replace(",", " ").split() if part]
-    try:
-        return [int(part) for part in parts]
-    except ValueError as exc:
+    # Digits 0-9 only: int() alone would also read "1_000" or other scripts' digits.
+    if not all(part.isascii() and part.isdigit() for part in parts):
         raise ValidationError(
             "Type the colonies on each plate as whole numbers, separated by commas."
-        ) from exc
+        )
+    return [int(part) for part in parts]
 
 
 def _mean(colonies):
@@ -301,6 +302,11 @@ def _selectivity(row, prefix):
     lowest = row.get("lowest_dilution")
     if grown == NO_DILUTION:
         lowest = _dilution(lowest, prefix, "the lowest dilution tested on the medium")
+        if lowest > reference:
+            raise ValidationError(
+                f"{prefix}the medium was not tested at the dilutions that grew on the reference "
+                "medium, so no factor can be given: the test is not valid. Repeat it."
+            )
         medium = None
         # In a tenfold series, no growth from 10^-L on means growth, if any, at 10^-(L-1) or
         # less diluted: the factor is at least DO - L + 1.

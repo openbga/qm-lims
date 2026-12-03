@@ -1276,30 +1276,35 @@ def compared_with_refusal(lot, compared_with, read_on):
 
 
 def reference_media():
-    """The lots a check may name as its reference medium: culture media released and not used
-    up, of any medium (a non-selective reference medium or an approved lot of the medium
-    checked). Whether one was in use on the day read is checked when the check is recorded
+    """The lots a check may name as its reference medium: released culture media of any medium
+    (a non-selective reference medium or an approved lot of the medium checked), those recorded
+    used up too, since the last plates may have gone into the check being recorded. Whether one
+    was in use on the day read is checked when the check is recorded
     (``reference_medium_refusal``); the lot checked awaits release, so it is never offered."""
-    return ReagentLot.objects.filter(
-        culture_medium=True, state=ReagentLot.State.RELEASED, used_up_at__isnull=True
-    )
+    return ReagentLot.objects.filter(culture_medium=True, state=ReagentLot.State.RELEASED)
 
 
 def reference_medium_refusal(lot, reference_medium, read_on):
     """Why ``reference_medium`` cannot be the reference medium of a check of ``lot`` read on
-    ``read_on``: it is another culture medium, released, not used up, received by the day read
-    and within its last day of use on it. Empty when it can."""
+    ``read_on``: it is another culture medium, released, received by the day read, within its
+    last day of use on it and not recorded used up before it. Empty when it can."""
     if reference_medium is None:
         return ""
     if reference_medium.pk == lot.pk:
         return "The reference medium is another lot, inoculated alongside the medium checked."
     if not reference_medium.culture_medium:
         return f"Lot {reference_medium.identifier} is not a culture medium."
+    if reference_medium.state != ReagentLot.State.RELEASED:
+        return "The reference medium is a released lot."
     if (
-        reference_medium.state != ReagentLot.State.RELEASED
-        or reference_medium.used_up_at is not None
+        reference_medium.used_up_at is not None
+        and timezone.localdate(reference_medium.used_up_at) < read_on
     ):
-        return "The reference medium is a lot in use: released and not used up."
+        return (
+            f"Lot {reference_medium.identifier} was recorded used up on "
+            f"{timezone.localdate(reference_medium.used_up_at).isoformat()}: it was not in use "
+            "on the day read."
+        )
     if reference_medium.received_on > read_on:
         return (
             f"Lot {reference_medium.identifier} was received on "

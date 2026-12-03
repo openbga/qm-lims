@@ -215,7 +215,9 @@ register(
         lambda: _laboratory_services().reference_media(),
         ("identifier", "name", "lot_number"),
         ("identifier", "pk"),
-        label=lambda item: f"{item.identifier} · {item.name}",
+        label=lambda item: (
+            f"{item.identifier} · {item.name}" + (" (used up)" if item.used_up_at else "")
+        ),
     )
 )
 register(

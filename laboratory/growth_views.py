@@ -2,6 +2,8 @@
 one aside with a signature. The rules are in ``growth`` (each result) and ``services``
 (``record_growth_check``, ``set_aside_growth_check``); these pages only show them."""
 
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
@@ -69,7 +71,8 @@ def _rows_from(check):
             "incubation": result["incubation"],
         }
         if result.get("minimum"):
-            row["minimum"] = result["minimum"]
+            # A Decimal, as the field cleans it: a row left as it came is then unchanged.
+            row["minimum"] = Decimal(result["minimum"])
         rows.append(row)
     return rows
 
