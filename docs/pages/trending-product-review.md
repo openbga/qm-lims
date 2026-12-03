@@ -4,7 +4,7 @@ urls: trending:product_review
 views: trending.views.product_review
 templates: trending/product_review.html
 models: catalog.Material, quality.Lot, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation, trending.Chart, trending.Evaluation, stability.ShelfLifeEvaluation, impact.Assessment, quality.Reassessment, reporting.ReportVersion
-reviewed: 2026-12-01
+reviewed: 2026-12-02
 summary: The data the laboratory holds for the periodic review of one material over a period: lots, results and statistics by test, investigations, stability results, alerts, changes and certificates. For quality, auditor and admin.
 ---
 
@@ -49,7 +49,7 @@ Collects, for one material and one period, what the laboratory's records hold th
 
 ## Layout
 
-- **Section tabs**: Charts, Evaluations and Product review (current). In the sidebar the page sits under Trends.
+- **Section tabs**: Charts, Evaluations, Flora and Product review (current). In the sidebar the page sits under Trends.
 - **Header**: title "Product review", the introduction ("What the laboratory's records hold for the periodic review of one material: ... Showing it changes nothing.") and **Export data**, once a material with data is shown.
 - **Material and period** panel: the filter row Material, From, To with **Show data** and, when a material is chosen or the period is not the default, **Clear all**. The note reads "The review covers the material at every stage. Dates are local days in the deployment time zone; a period is at most 1,096 days, three years." Below it:
   - no material: "Choose a material";

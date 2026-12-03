@@ -32,6 +32,7 @@ summary: Every microorganism picked from the plate of a monitoring sample and wh
 - A row shows the current identification. A later identification replaces the earlier one, which stays on the isolate's record.
 - [[Identified]] means the current identification is reviewed. Filters on organism level and cell form look at the current identification only.
 - Isolates are never deleted.
+- Trends › Flora counts the isolates by organism across monitoring samples and lots' tests.
 
 ## Purpose
 
