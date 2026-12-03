@@ -5,6 +5,7 @@ impact: high
 title: Check culture media by productivity ratio and selectivity factor against a reference medium
 area: Laboratory
 link: laboratory:reagent_list
+pr: 106
 ---
 A growth-promotion check of a culture medium can now record the performance tests of food and water microbiology. Name the **Reference medium** inoculated alongside, then choose **Productivity ratio against the reference medium** (the colonies on the medium's plates over those on as many plates of the reference medium, for example 0.86 for 175 and 204 colonies) or **Selectivity factor against the reference medium** (the difference of the highest dilutions with growth, at least a value when nothing grew on the medium), with the **Minimum your procedure states**; the result passes at or above it. Growth and inhibition can also be scored 0 to 2 (2 passes for growth, 0 or 1 for inhibition), and specificity records whether a non-target organism's colonies are typical of the target. The software suggests no minimum: each comes from the laboratory's procedure, and a new check starts with the minimums of the latest one of the same medium.
 
