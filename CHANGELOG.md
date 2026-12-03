@@ -69,7 +69,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
   > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
 
-- **Added**: Judge disintegration in stages, 6 units then 12 more · Testing · 2026-12-03
+- **Added**: Judge disintegration in stages, 6 units then 12 more · Testing · 2026-12-03 · [#109](https://github.com/openbga/qm-lims/pull/109)
 
   A qualitative test expected to conform can now carry the disintegration table in **Acceptance table in stages**; its criterion states the time and the medium, such as "Disintegrates within 15 minutes in water at 37 °C". Analysts record each unit as Conforms or Does not conform with what they saw. When 1 or 2 of the first 6 units do not conform, the test record asks for 12 more, and the test conforms when at least 16 of the 18 do. When 3 or more of the first 6 do not conform, the test is out of specification without 12 more units. The certificate prints "N of M units conform".
 

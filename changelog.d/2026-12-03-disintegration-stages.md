@@ -5,6 +5,7 @@ impact: high
 title: Judge disintegration in stages, 6 units then 12 more
 area: Testing
 link: catalog:specifications
+pr: 109
 ---
 A qualitative test expected to conform can now carry the disintegration table in **Acceptance table in stages**; its criterion states the time and the medium, such as "Disintegrates within 15 minutes in water at 37 °C". Analysts record each unit as Conforms or Does not conform with what they saw. When 1 or 2 of the first 6 units do not conform, the test record asks for 12 more, and the test conforms when at least 16 of the 18 do. When 3 or more of the first 6 do not conform, the test is out of specification without 12 more units. The certificate prints "N of M units conform".
 
