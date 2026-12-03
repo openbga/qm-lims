@@ -11,3 +11,4 @@ A method's plate count can now be calculated by the weighted mean of food method
 ## Technical notes
 - New plate-count schema `oq.plate-count/2` (`rule: weighted`, `count_low`, `count_high`); the harmonised rule is still frozen as `oq.plate-count/1`, unchanged, so existing methods and tests keep their content and hashes. No migration.
 - The calculation record of a replicate counted by the weighted mean holds `rule`, the `plates` used, `colonies`, `product` (a fraction of g or mL) and `estimated`. An estimated replicate's value text and the test's reportable text start with `est. `.
+- A release before this one refuses `oq.plate-count/2`: approve a weighted plate count only once every server of the deployment runs this release.

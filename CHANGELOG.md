@@ -18,6 +18,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New plate-count schema `oq.plate-count/2` (`rule: weighted`, `count_low`, `count_high`); the harmonised rule is still frozen as `oq.plate-count/1`, unchanged, so existing methods and tests keep their content and hashes. No migration.
   > - The calculation record of a replicate counted by the weighted mean holds `rule`, the `plates` used, `colonies`, `product` (a fraction of g or mL) and `estimated`. An estimated replicate's value text and the test's reportable text start with `est. `.
+  > - A release before this one refuses `oq.plate-count/2`: approve a weighted plate count only once every server of the deployment runs this release.
 
 - **Added**: Identify the isolates of stability pulls and reassessments · Testing · 2026-12-03 · [#102](https://github.com/openbga/qm-lims/pull/102)
 

@@ -33,9 +33,9 @@ when the second digit is odd and down when it is even). Choices of this product:
 the range are kept on record and not used while any plate is in it; when none is, the plates below
 the range give the count, marked as estimated; when every plate shows no colony the result is less
 than one colony on a plate of the dilution holding the most product, as above; no result is
-calculated when every plate is above the range or too crowded, or when the plates below the range
-show no colony while others are too crowded (the manual estimates those through maximum
-likelihood software). A count is whole: below 100 the rounding stops at units.
+calculated when no plate is in the range and any plate is above it or too crowded to count (the
+manual estimates those through maximum likelihood software). A count is whole: below 100 the
+rounding stops at units, and plates that show colonies give at least 1.
 """
 
 import math
@@ -167,7 +167,7 @@ class PlateCount:
                 "by the product those plates received (the volume on each plate divided by its "
                 "factor); rounded to two significant figures by the third digit, 5 rounding to "
                 "an even second digit. Without a plate in that range, the plates below it give "
-                "an estimated count."
+                "an estimated count, unless other plates are too crowded to count."
             )
         return (
             f"The dilution whose plates all show fewer than {self.count_limit} colonies and the "
@@ -451,7 +451,8 @@ def two_figures(value):
 
 
 def _decimal_text(value):
-    """A Fraction as a decimal: exact when it ends, else six significant figures and "…"."""
+    """A Fraction as a decimal: exact when it ends, else six significant figures (at least one
+    decimal place) and "…"."""
     quotient = Decimal(value.numerator) / Decimal(value.denominator)
     if Fraction(quotient) == value:
         return plain(quotient)
@@ -547,12 +548,14 @@ def _weighted(procedure, dilutions):
                 f"No plate can be counted: each shows more than {high} colonies or is too "
                 "numerous to count."
             )
+        if any(c is None or c > high for d in dilutions for c in d.counts):
+            # Plates too crowded to count say the count is higher than the plates below the
+            # range show: the manual then estimates by maximum likelihood, not by their mean.
+            raise NotCountable(
+                f"No plate shows {low} to {high} colonies and some are too crowded to count, so "
+                "the plates below the counting range cannot estimate the count."
+            )
         if not any(sum(counts) for _, counts in below):
-            if any(c is None or c > high for d in dilutions for c in d.counts):
-                raise NotCountable(
-                    "The plates below the counting range show no colony while other plates are "
-                    "too crowded to count; the count cannot be calculated."
-                )
             least = _holding_most(dilutions)
             product = Fraction(least.volume) / Fraction(least.factor)
             return WeightedCount(
@@ -563,7 +566,8 @@ def _weighted(procedure, dilutions):
     product = sum(
         (len(counts) * Fraction(d.volume) / Fraction(d.factor) for d, counts in used), Fraction(0)
     )
-    value = two_figures(Fraction(colonies) / product)
+    # Plates that show colonies never give a count of 0: at least 1.
+    value = max(two_figures(Fraction(colonies) / product), 1)
     return WeightedCount(Decimal(value), False, estimated, used, colonies, product, low, high)
 
 

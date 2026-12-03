@@ -19,7 +19,7 @@ summary: Describe how a method version counts colonies on agar plates: the mediu
 2. Change what is needed, give the reason and select [[Save plate count]].
 ## Good to know
 - The harmonised rule uses one dilution; the weighted mean adds the plates in range of every dilution. Fields of the rule not chosen are not saved.
-- The weighted mean follows the FDA manual (BAM ch. 3, 2026). With no plate in range the count is estimated and reads "est. N" on to review and certificates.
+- The weighted mean follows the FDA manual (BAM ch. 3, 2026). With no plate in range and none too crowded, the count is estimated: "est. N" through review and certificates.
 - The test lines that use this version must be counts in CFU/g or CFU/mL. Approval of the specification refuses others.
 - A version with a plate count cannot also have a calculation or a file import; approval refuses it until one is cleared.
 - Saving makes you an editor of the draft, so you can no longer approve it.

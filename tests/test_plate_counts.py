@@ -339,8 +339,11 @@ def test_without_a_plate_in_the_range_the_plates_below_give_an_estimated_count()
         "range (1 in 10: 12, 9; 1 in 100: 1, 0). 22 colonies ÷ 0.22 g of product on those plates "
         "= 100 CFU/g, rounded to two significant figures: est. 100 CFU/g."
     )
-    # Too crowded plates of another dilution do not stop an estimate from plates with colonies.
-    assert weighted(["TNTC", "TNTC"], [12, 14]).text == "est. 13000"  # 26 over 0.002 mL
+    # Plates that show colonies never give 0, however much product they held.
+    one_ml = [{"factor": "1", "volume": "1", "plates": 2}]
+    assert weighted([1, 0], rows=one_ml).text == "est. 1"  # 0.5, whose rounding would give 0
+    membrane = [{"factor": "1", "volume": "100", "plates": 1}]
+    assert weighted([1], rows=membrane, procedure=ONE_PLATE).text == "est. 1"  # 0.01
 
 
 def test_no_colony_on_any_plate_is_less_than_one_colony_at_the_least_dilution_too():
@@ -358,8 +361,13 @@ def test_no_colony_on_any_plate_is_less_than_one_colony_at_the_least_dilution_to
 def test_weighted_plates_that_cannot_be_counted_give_no_count():
     with pytest.raises(pc.NotCountable, match="each shows more than 300 colonies"):
         weighted(["TNTC", 400], [310, "TNTC"])
-    with pytest.raises(pc.NotCountable, match="below the counting range show no colony"):
-        weighted(["TNTC", "TNTC"], [0, 0])
+    # Plates too crowded to count show more than the plates below the range would estimate
+    # (here at least 30100 against an estimate of 13000 or 500): no estimate is made.
+    for below in ([12, 14], [1, 0], [0, 0]):
+        with pytest.raises(pc.NotCountable, match="cannot estimate the count"):
+            weighted(["TNTC", "TNTC"], below)
+    with pytest.raises(pc.NotCountable, match="cannot estimate the count"):
+        weighted([12, 310], [1, 0])
     # What the too crowded plates show at least is read against the top of the range.
     rows = [
         {"factor": "10", "volume": "1", "plates": 2},

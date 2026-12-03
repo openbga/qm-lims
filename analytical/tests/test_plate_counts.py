@@ -572,15 +572,28 @@ def test_an_estimated_count_is_marked_through_to_the_reportable_result(people, a
 
 def test_an_estimated_count_above_the_limit_opens_an_investigation(people, apc, later):
     rows = [
-        {"factor": "10", "volume": "1", "plates": 2},
         {"factor": "1000", "volume": "1", "plates": 2},
+        {"factor": "10000", "volume": "1", "plates": 2},
     ]
     plate_set = start(people, apc, dilutions=rows)
     later.hours = 47
-    read(people, plate_set, [["TNTC", "TNTC"], [13, 11]])  # 24 colonies over 0.002 g
+    read(people, plate_set, [[13, 11], [1, 0]])  # 25 colonies over 0.0022 g: 11363.6...
     test, investigation = submit(people, apc)
-    assert (test.reportable_text, test.conforms) == ("est. 12000", False)
+    assert (test.reportable_text, test.conforms) == ("est. 11000", False)
     assert investigation is not None
+
+
+def test_plates_below_the_range_beside_crowded_plates_give_no_estimate(people, apc, later):
+    """Crowded plates of 1 in 10 show at least 3010 CFU/g: the plates of 1 in 100 below the
+    range cannot estimate the count. Kept as not countable, the replicate gives no result."""
+    plate_set = start(people, apc)
+    later.hours = 48
+    counts = [["TNTC", "TNTC"], [12, 14]]
+    with pytest.raises(ValidationError, match="cannot estimate the count"):
+        read(people, plate_set, counts)
+    kept = read(people, plate_set, counts, not_countable=True, reason="Overgrown at 1 in 10")
+    assert kept.outcome == "not_countable"
+    assert not Observation.objects.filter(test=apc).exists()
 
 
 def test_no_colony_by_the_weighted_mean_is_less_than_and_not_estimated(people, apc, later):
@@ -633,3 +646,9 @@ def test_a_reading_marked_estimated_marks_the_reportable_result():
     # The mark never changes what is compared or whether two readings are the same.
     assert estimated == Reading(value=Decimal(1300))
     assert spec.conforms(estimated) and not spec.conforms(Reading(value=Decimal(10001)))
+    # Two replicates: one estimate marks their mean; beside a less-than, each is listed as read.
+    duplicate = parse_requirement({**fixtures.requirement_payload("plate_apc"), "replicates": 2})
+    counted = Reading(value=Decimal(1000), text="1000")
+    assert duplicate.evaluate([estimated, counted])[1:3] == (Decimal(1150), "est. 1150")
+    below = Reading(value=Decimal(10), qualifier="<", text="<10")
+    assert duplicate.evaluate([below, estimated])[2:] == ("<10; est. 1300", True)
