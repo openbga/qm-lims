@@ -46,6 +46,7 @@ with one negative tube is what the tubes show at least. The record keeps approxi
 confidence limits and the rarity index of the outcome.
 """
 
+import itertools
 import math
 import re
 from dataclasses import dataclass
@@ -86,6 +87,7 @@ MAX_COUNT = 100_000  # colonies on one plate
 TEMPERATURE_RANGE = (Decimal(-20), Decimal(100))
 MAX_FACTOR = Decimal(10) ** 12
 MAX_VOLUME = Decimal(1000)
+MAX_TUBE_GAP = 1000  # product per tube, from one dilution of a most probable number to the next
 TOO_MANY = "TNTC"  # a plate too numerous to count
 DIGITS = re.compile(r"[0-9]{1,6}")  # ASCII digits only: "²" or "٣" is not a count
 UNITS = ("CFU/g", "CFU/mL")
@@ -413,6 +415,13 @@ def plated(procedure, rows):
         raise PlateCountError(f"Each dilution is {verb} once; two have the same factor.")
     if tubes and sum(d.plates for d in dilutions) < 2:
         raise PlateCountError("Inoculate at least two tubes in all: one tube gives no MPN.")
+    if tubes:
+        amounts = sorted(d.amount for d in dilutions)
+        if any(more > less * MAX_TUBE_GAP for less, more in itertools.pairwise(amounts)):
+            raise PlateCountError(
+                f"The product in the tubes of one dilution is at most {MAX_TUBE_GAP} times that "
+                "of the next: a wider gap leaves the most probable number between them undecided."
+            )
     return sorted(dilutions, key=lambda d: d.factor)
 
 
@@ -629,13 +638,6 @@ RARITY = {
 }
 
 
-def _figures(value, digits=6):
-    """A Decimal to ``digits`` significant figures, with "…" when that shortens it."""
-    shown = value.quantize(Decimal(1).scaleb(value.adjusted() - digits + 1))
-    text = format(shown, "f")
-    return text if shown == value else f"{text}…"
-
-
 @dataclass(frozen=True)
 class MpnCount:
     """A most probable number (``core.mpn``): the value per g or mL to two significant figures,
@@ -669,7 +671,7 @@ class MpnCount:
         low, high = self.limits
         return (
             f"Positive tubes: {tubes}. The most probable number, the concentration that makes "
-            f"this outcome most likely, is {_figures(self.estimate)} {unit}, rounded to two "
+            f"this outcome most likely, is {mpn.figures(self.estimate)} {unit}, rounded to two "
             f"significant figures: {self.text} {unit}. Approximate 95 % confidence limits "
             f"{format(low, 'f')} to {format(high, 'f')} {unit}. Rarity index "
             f"{format(mpn.two_figures(self.rarity), 'f')}, category {self.category}: "
@@ -681,7 +683,7 @@ class MpnCount:
         return {
             "rule": MPN,
             "tubes": [d.as_data() for d in self.dilutions],
-            "mpn": None if self.estimate is None else _figures(self.estimate),
+            "mpn": None if self.estimate is None else mpn.figures(self.estimate),
             "limits": None if self.limits is None else [format(v, "f") for v in self.limits],
             "rarity": None if self.rarity is None else format(mpn.two_figures(self.rarity), "f"),
             "category": self.category,
@@ -705,18 +707,23 @@ def _mpn(dilutions):
                 "MPN with one tube negative. Inoculate further dilutions."
             )
         estimate = mpn.estimate(levels)
+        rarity = mpn.rarity(levels, estimate)
+        return MpnCount(
+            mpn.two_figures(estimate),
+            False,
+            tuple(dilutions),
+            estimate,
+            mpn.limits(levels, estimate),
+            rarity,
+            mpn.category(rarity),
+        )
     except mpn.MpnError as exc:
         raise PlateCountError(str(exc)) from exc
-    rarity = mpn.rarity(levels, estimate)
-    return MpnCount(
-        mpn.two_figures(estimate),
-        False,
-        tuple(dilutions),
-        estimate,
-        mpn.limits(levels, estimate),
-        rarity,
-        mpn.category(rarity),
-    )
+    except ArithmeticError as exc:  # beyond what the tubes can tell: a refusal, never a crash
+        raise PlateCountError(
+            "These tubes give no most probable number that can be calculated; check the "
+            "dilutions and the reading."
+        ) from exc
 
 
 def _holding_most(dilutions):
@@ -839,11 +846,11 @@ def lower_bound(procedure, dilutions):
     a failure when this exceeds a limit.
 
     For a most probable number: when every tube is positive, the highest MPN of an outcome with
-    one tube negative, which the tubes show more than (an exact Fraction of the rounded value);
-    otherwise None."""
+    one tube negative, which the tubes show more than, unrounded (an exact Fraction of its 40
+    digits), so that rounding never hides a failure; otherwise None."""
     if procedure.mpn:
         if dilutions and all(d.counts and d.positive == d.plates for d in dilutions):
-            return Fraction(mpn.more_than(_levels(dilutions)))
+            return Fraction(mpn.highest(_levels(dilutions)))
         return None
     limit = procedure.count_limit
     bounds = []

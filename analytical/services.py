@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import plate_counts
+from core import mpn, plate_counts
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -1479,7 +1479,7 @@ def _plates_outside(test, spec):
     if spec.plate_count is None:
         return []
     vessels = spec.plate_count.vessels
-    mpn = spec.plate_count.mpn
+    tubes = spec.plate_count.mpn
     outside = []
     for plate_set in test.plate_sets.exclude(outcome__in=["", PlateSet.Outcome.READ]):
         if plate_set.outcome == PlateSet.Outcome.SET_ASIDE:
@@ -1496,13 +1496,13 @@ def _plates_outside(test, spec):
         upper = None if spec.upper is None else Fraction(spec.upper)
         if bound is None or upper is None:
             continue
-        if mpn and bound >= upper:
+        if tubes and bound >= upper:
             outside.append(
                 f"tubes of replicate {plate_set.replicate}: every tube positive, more than "
-                f"{plate_counts.plain(Decimal(bound.numerator) / bound.denominator)} "
+                f"{format(mpn.two_figures(Decimal(bound.numerator) / bound.denominator), 'f')} "
                 f"{spec.unit}, not countable"
             )
-        elif not mpn and (bound > upper or (bound == upper and not spec.upper_inclusive)):
+        elif not tubes and (bound > upper or (bound == upper and not spec.upper_inclusive)):
             outside.append(
                 f"plates of replicate {plate_set.replicate}: at least {math.floor(bound)} "
                 f"{spec.unit}, not countable"

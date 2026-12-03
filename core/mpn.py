@@ -106,6 +106,8 @@ def two_figures(value):
     0.94, 43, 1100."""
     with localcontext() as ctx:
         _context(ctx)
+        # Writing a large value out in full needs as many digits as it has.
+        ctx.prec = max(DIGITS, value.adjusted() + 3)
         exponent = value.adjusted() - 1
         rounded = value.quantize(Decimal(1).scaleb(exponent))
         if rounded.adjusted() > value.adjusted():  # 9.96 → 10.0 → 10
@@ -113,6 +115,16 @@ def two_figures(value):
         if rounded.as_tuple().exponent > 0:
             rounded = rounded.quantize(Decimal(1))  # 1.1E+3 → 1100
         return rounded
+
+
+def figures(value, digits=6):
+    """A Decimal to ``digits`` significant figures, half up, with "…" when that shortens it."""
+    with localcontext() as ctx:
+        _context(ctx)
+        ctx.prec = max(DIGITS, value.adjusted() + 3)
+        shown = value.quantize(Decimal(1).scaleb(value.adjusted() - digits + 1))
+        text = format(shown, "f")
+        return text if shown == value else f"{text}…"
 
 
 def _outcomes_with_one_changed(levels, positive):
@@ -137,12 +149,18 @@ def less_than(levels):
     return two_figures(min(estimate(o) for o in _outcomes_with_one_changed(levels, True)))
 
 
-def more_than(levels):
-    """What an outcome with every tube positive is more than: the highest MPN of an outcome with
-    one negative tube, rounded to two significant figures."""
+def highest(levels):
+    """The highest MPN of an outcome with one negative tube, unrounded: what an outcome with every
+    tube positive is more than."""
     if sum(level.tubes for level in levels) < 2:
         raise MpnError("An MPN needs at least two tubes.")
-    return two_figures(max(estimate(o) for o in _outcomes_with_one_changed(levels, False)))
+    return max(estimate(o) for o in _outcomes_with_one_changed(levels, False))
+
+
+def more_than(levels):
+    """What an outcome with every tube positive is reported as more than: ``highest`` rounded to
+    two significant figures."""
+    return two_figures(highest(levels))
 
 
 def limits(levels, mpn):
@@ -159,6 +177,12 @@ def limits(levels, mpn):
         return two_figures(mpn / spread), two_figures(mpn * spread)
 
 
+def _power(base, exponent):
+    """``base`` to a whole ``exponent``; anything to the power 0 is 1, even 0 (an underflowed
+    probability whose outcome count is the most likely one)."""
+    return Decimal(1) if exponent == 0 else base**exponent
+
+
 def rarity(levels, mpn):
     """The rarity index of the outcome at its unrounded MPN, unrounded."""
     with localcontext() as ctx:
@@ -171,8 +195,8 @@ def rarity(levels, mpn):
             index *= (
                 Decimal(math.comb(t, g))
                 / Decimal(math.comb(t, likely))
-                * positive ** (g - likely)
-                * negative ** (likely - g)
+                * _power(positive, g - likely)
+                * _power(negative, likely - g)
             )
         return index
 

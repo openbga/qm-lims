@@ -319,7 +319,8 @@ def test_every_tube_positive_gives_no_count_and_shows_more_than():
     read = pc.read(pc.plated(PROCEDURE, INOCULATED), [3, 3, 3])
     with pytest.raises(pc.NotCountable, match="more than 1100 per g or mL"):
         pc.calculate(PROCEDURE, read)
-    assert pc.lower_bound(PROCEDURE, read) == Fraction(1100)
+    bound = pc.lower_bound(PROCEDURE, read)  # unrounded, reported as >1100
+    assert Fraction(1098) < bound < Fraction(1100)
     assert pc.lower_bound(PROCEDURE, pc.read(pc.plated(PROCEDURE, INOCULATED), [3, 3, 2])) is None
 
 
@@ -353,3 +354,48 @@ def test_tubes_and_plates_are_not_mixed():
     dishes = pc.read(pc.plated(plates, [{"factor": "10", "volume": "1", "plates": 2}]), [[1, 2]])
     with pytest.raises(pc.PlateCountError, match="Read the tubes"):
         pc.calculate(PROCEDURE, dishes)
+
+
+def test_dilutions_too_far_apart_are_refused():
+    # 1 in 1 and 1 in 10^8 leave the MPN between them undecided: refused when inoculated.
+    with pytest.raises(pc.PlateCountError, match="at most 1000 times"):
+        pc.plated(
+            PROCEDURE,
+            [
+                {"factor": "1", "volume": "1", "tubes": 3},
+                {"factor": "100000000", "volume": "1", "tubes": 3},
+            ],
+        )
+    # 1000-fold apart is still a design.
+    wide = pc.plated(
+        PROCEDURE,
+        [{"factor": "1", "volume": "1", "tubes": 3}, {"factor": "1000", "volume": "1", "tubes": 3}],
+    )
+    count = pc.calculate(PROCEDURE, pc.read(wide, [3, 0]))
+    assert count.limits[0] < count.value < count.limits[1]
+
+
+def test_extreme_arithmetic_is_a_refusal_never_a_crash():
+    # Beyond what the design guard allows, the arithmetic still never escapes as an error.
+    levels = [mpn.Tubes(Fraction(1), 3, 3), mpn.Tubes(Fraction(1, 10**8), 3, 0)]
+    estimate = mpn.estimate(levels)
+    low, high = mpn.limits(levels, estimate)  # an upper limit of 40 digits and more
+    assert high > Decimal(10) ** 30 and format(high, "f").isdigit()
+    assert mpn.rarity(levels, estimate) > 0
+    # A probability that underflows to 0 at its most likely count is 0 to the power 0, 1.
+    assert mpn._power(Decimal(0), 0) == 1
+    assert mpn.two_figures(Decimal("123456789012345678901234567890123456789012345")) == Decimal(
+        "120000000000000000000000000000000000000000000"
+    )
+    assert mpn.figures(Decimal("42.72881")) == "42.7288…"
+    assert mpn.figures(Decimal("93.0")) == "93.0000"
+
+
+def test_every_tube_positive_shows_more_than_the_unrounded_bound():
+    five = pc.parse({**MPN_COUNT, "plates": 5})
+    rows = [{**row, "tubes": 5} for row in INOCULATED]
+    read = pc.read(pc.plated(five, rows), [5, 5, 5])
+    bound = pc.lower_bound(five, read)
+    # Reported as >1600, the tubes show more than 1609.4…: a limit of 1605 is not met.
+    assert mpn.two_figures(Decimal(bound.numerator) / bound.denominator) == Decimal(1600)
+    assert Fraction(1605) < bound < Fraction(1610)

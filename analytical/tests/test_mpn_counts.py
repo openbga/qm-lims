@@ -18,6 +18,23 @@ from .conftest import INCUBATOR, MEDIUM, PIN, TUBES, fresh, login, read, review,
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("plain_static")]
 
 
+def fresh_mpn(people, make_lot, upper):
+    """A test of SYN-MPN whose upper limit is ``upper`` MPN/g."""
+    from analytical import fixtures
+
+    spec = {**fixtures.SPECIFICATIONS_V5["mpn_coliform"], "upper_limit": upper}
+    code = f"mpn_coliform_{upper}"
+    fixtures.SPECIFICATIONS_V5[code] = {**spec, "test_code": code}
+    try:
+        _, sample = make_lot(number=f"SYN-MICRO-MPN-{upper}", tests=(code,))
+        (test,), _ = services.assign_tests(
+            actor=people["analyst"], sample=sample, reason="Required tests"
+        )
+    finally:
+        del fixtures.SPECIFICATIONS_V5[code]
+    return test
+
+
 def start_tubes(people, test, **changes):
     return start(people, test, **{"dilutions": TUBES, "temperature": Decimal("35.0"), **changes})
 
@@ -318,3 +335,30 @@ def test_tubes_are_set_aside_through_the_page(client, people, mpn):
     response = client.post(url, {"reason": "Tubes broken in the incubator"})
     assert response.status_code == 302
     assert fresh(tube_set).outcome == "set_aside"
+
+
+def test_tubes_all_positive_below_the_limit_lead_to_a_repeat(people, make_lot, later, settings):
+    """A bound below the upper limit does not show a failure: the test is repeated."""
+    tube_set = start_tubes(people, fresh_mpn(people, make_lot, "5000"))
+    later.hours = 48
+    read_tubes(people, tube_set, [3, 3, 3], not_countable=True, reason="All tubes positive")
+    test = fresh(tube_set.test)
+    assert services.outside_limits(test) == []
+    assert services.not_completed_follow_up(test) == services.REPEATED
+
+
+def test_a_forged_rarity_or_limit_is_refused_at_submission(people, mpn, later):
+    tube_set = start_tubes(people, mpn)
+    later.hours = 47
+    observation = read_tubes(people, tube_set, [3, 1, 0])
+    for key, value in (("limits", ["1", "1000"]), ("rarity", "0.5"), ("category", 2)):
+        forged = Observation(
+            **{
+                f.attname: getattr(observation, f.attname)
+                for f in Observation._meta.concrete_fields
+                if f.attname != "id"
+            }
+        )
+        forged.calculation = {**observation.calculation, key: value}
+        with pytest.raises(ValidationError, match="no longer agrees"):
+            plates.recheck(fresh(mpn), [forged], "A count no longer agrees with its tubes")
