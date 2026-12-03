@@ -69,7 +69,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
   > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
 
-- **Added**: Judge uniformity of dosage units by the acceptance value of content uniformity · Testing · 2026-12-03
+- **Added**: Judge uniformity of dosage units by the acceptance value of content uniformity · Testing · 2026-12-03 · [#108](https://github.com/openbga/qm-lims/pull/108)
 
   A numeric test in % of label claim can now carry the content-uniformity table in **Acceptance table in stages**, with L1 (15.0 unless stated otherwise) as its upper limit and, when the specification states others, the **Target content T** and **L2**. Analysts record the content of 10 units; when their acceptance value exceeds L1 the test record asks for 20 more, and 30 units conform when their acceptance value is within L1 and no unit lies outside the L2 bounds around M. The result is the acceptance value, the test record shows its terms (mean, standard deviation, M) for each stage, and the certificate prints "Acceptance value of N units".
 

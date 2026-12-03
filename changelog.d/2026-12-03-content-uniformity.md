@@ -5,6 +5,7 @@ impact: high
 title: Judge uniformity of dosage units by the acceptance value of content uniformity
 area: Testing
 link: catalog:specifications
+pr: 108
 ---
 A numeric test in % of label claim can now carry the content-uniformity table in **Acceptance table in stages**, with L1 (15.0 unless stated otherwise) as its upper limit and, when the specification states others, the **Target content T** and **L2**. Analysts record the content of 10 units; when their acceptance value exceeds L1 the test record asks for 20 more, and 30 units conform when their acceptance value is within L1 and no unit lies outside the L2 bounds around M. The result is the acceptance value, the test record shows its terms (mean, standard deviation, M) for each stage, and the certificate prints "Acceptance value of N units".
 
