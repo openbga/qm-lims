@@ -4,7 +4,7 @@ urls: catalog:specification_revision
 views: catalog.views.specification_revision
 templates: catalog/specification_revision.html
 models: catalog.SpecificationRevision, catalog.SpecificationTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-03
 summary: One version of a specification: its facts, tests and acceptance criteria, signatures and history. Quality users build the draft here and send it for independent approval.
 ---
 
@@ -70,9 +70,9 @@ One version of a specification: its facts, the tests and acceptance criteria, si
 | Reason for version | `SpecificationRevision.change_reason` | Text | — | Reason given when the version was created. |
 | # | `SpecificationTest.position` | Integer | — | Display order. |
 | Test | `SpecificationTest.code`, `name` | Text | — | Test code and name. |
-| Acceptance criterion | limits, or `expected_result` and `expected_text` | Decimal range with unit, or outcome and criterion | — | Numeric and count: "98 – 102 %" when both bounds are inclusive; otherwise each bound with its symbol, e.g. "> 5 and ≤ 10 mg/g", "< 10 CFU/g", "≤ 200 CFU/g". Qualitative: outcome and criterion, e.g. "Absent: Not detected in 25 g"; a line approved before outcomes were recorded shows the criterion alone. The result type ("Numeric with limits", "Count (whole number)", "Qualitative (expected outcome)") is shown below. |
+| Acceptance criterion | limits, or `expected_result` and `expected_text` | Decimal range with unit, or outcome and criterion | — | Numeric and count: "98 – 102 %" when both bounds are inclusive; otherwise each bound with its symbol, e.g. "> 5 and ≤ 10 mg/g", "< 10 CFU/g", "≤ 200 CFU/g". Qualitative: outcome and criterion, e.g. "Absent: Not detected in 25 g"; a line approved before outcomes were recorded shows the criterion alone. The result type ("Numeric with limits", "Count (whole number)", "Qualitative (expected outcome)") is shown below. A test judged in stages reads, for example, "Quantity Q = 80 % (acceptance table in stages)", with each stage below it: "Stage 1: 6 units: each unit ≥ 85 %", "Stage 2: 6 more units: mean of 12 units ≥ 80 %; no unit < 65 %" and so on. |
 | Rounding | `SpecificationTest.reporting_decimals` | Integer | — | "N decimals" or "Exact"; "Not applicable" for qualitative tests. |
-| Replication | `replicates`, `replicate_limits`, `max_retests` | Integers | — | "N replicates", ", each within limits" when more than one and enforced, then "up to N retests" or "no retests". |
+| Replication | `replicates`, `replicate_limits`, `max_retests`, `stages` | Integers | — | "N replicates", ", each within limits" when more than one and enforced, then "up to N retests" or "no retests". A test judged in stages reads "6 units, more in stages". |
 | Required | `SpecificationTest.required` | Yes/No | — | "Required" or "Information only". |
 
 ## Rules and hidden logic

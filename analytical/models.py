@@ -392,6 +392,34 @@ class AnalyticalTest(models.Model):
     def current_observations(self):
         return self.observations.filter(correction__isnull=True).select_related("recorded_by")
 
+    def units_due(self, current=None):
+        """How many replicates the test needs before it can be submitted: the approved
+        replicates or, for a test judged in stages, the units of the stage reached."""
+        spec = self.spec
+        if not spec.is_staged:
+            return spec.replicates
+        current = self.current_observations() if current is None else current
+        return spec.units_due([o.reading for o in current])
+
+    def stage_record(self, current=None):
+        """For a test judged in stages, the stage its units reached, as frozen evidence:
+        {"reached", "of", "units"}. None for any other test, or units the table cannot judge."""
+        from core.stage_tests import StageTableError
+
+        spec = self.spec
+        if not spec.is_staged:
+            return None
+        current = self.current_observations() if current is None else current
+        try:
+            progress = spec.progress([o.reading for o in current])
+        except StageTableError:
+            return None
+        return {
+            "reached": progress.reached,
+            "of": len(spec.stages.stages),
+            "units": progress.recorded,
+        }
+
     def contract_source(self):
         """The contract laboratory evidence when every current observation was reported by a
         contract laboratory, otherwise None. A test never mixes the two origins."""

@@ -4,7 +4,7 @@ urls: stability:pull_tests
 views: stability.views.pull_tests
 templates: stability/pull_tests.html
 models: stability.Pull, stability.Protocol, analytical.AnalyticalTest, catalog.Specification, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-03
 summary: Assign the tests of a pulled stability pull, one for each test of its time point. Each test freezes the acceptance criterion and method version shown. Analysts only.
 ---
 
@@ -48,7 +48,7 @@ Create the tests of a pulled stability pull in the system, one for each test of 
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Test, Acceptance criterion, Method, Replicates, Assigned | — | Display | — | The criteria in force now for each test of the time point; assigned tests freeze them |
+| Test, Acceptance criterion, Method, Replicates, Assigned | — | Display | — | The criteria in force now for each test of the time point; assigned tests freeze them. A test judged in stages shows its acceptance table as the criterion and "6, up to 24 in stages" as its replicates |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with each `test.assigned` event |
 | (hidden) Criteria | — | Token | Yes | Identifies the criteria the page showed (specification and method versions); a difference is refused |
 

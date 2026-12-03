@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
+from core import stage_tests
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
@@ -737,6 +738,8 @@ def test_detail(request, pk):
         )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    stages = stage_view(spec, current, observations)
+    units_due = stages["progress"].due if stages else spec.replicates
     plate_count = spec.plate_count
     for obs in observations:
         obs.plate_text = plates.calculation_text(obs, spec.unit) if obs.is_plate_count else ""
@@ -842,6 +845,16 @@ def test_detail(request, pk):
             "subject_closed": subject_closed,
             "observations": observations,
             "current_count": current_count,
+            "units_due": units_due,
+            "stages": stages,
+            "can_continue": bool(
+                stages
+                and stages["progress"].optional
+                and "analyst" in user_roles
+                and is_open
+                and current_count < spec.most_units
+                and (test.batch_id or not spec.method.requires_batch)
+            ),
             "batch_status": batch_status,
             "children": children,
             "triggered": Investigation.objects.filter(test=test).first(),
@@ -850,7 +863,7 @@ def test_detail(request, pk):
             "can_record": "analyst" in user_roles
             and is_open
             and not plate_count
-            and current_count < spec.replicates
+            and current_count < units_due
             and (test.batch_id or not spec.method.requires_batch),
             "takes_isolates": takes_isolates,
             "can_isolate": can_isolate,
@@ -894,8 +907,9 @@ def test_detail(request, pk):
             "new_batch_url": new_batch_url,
             "can_submit": "analyst" in user_roles
             and is_open
-            and current_count == spec.replicates
+            and spec.complete([o.reading for o in current])
             and qc_ready,
+            "complete": spec.complete([o.reading for o in current]),
             "qc_ready": qc_ready,
             "can_review": can_review,
             "review_note": review_note,
@@ -911,6 +925,33 @@ def test_detail(request, pk):
             ),
         },
     )
+
+
+def stage_view(spec, current, observations):
+    """What the units of a test judged in stages show, for its page: the progress against the
+    acceptance table and, on each observation, the stage it belongs to and whether it fails
+    every stage on its own. None for any other test, or units the table cannot judge."""
+    if not spec.is_staged:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    totals = spec.stages.totals
+    for obs in observations:
+        obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
+        obs.in_limits = not spec.fails_alone(obs.reading)
+    first = progress.recorded + 1
+    before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
+    return {
+        "progress": progress,
+        "lines": spec.stages.lines(spec.unit),
+        "next_units": (first, progress.due) if progress.due > progress.recorded else None,
+        # The stage that was not met, while the units of the next one are being recorded.
+        "escalated": before.number
+        if before is not None and before.status == stage_tests.NOT_MET and not progress.complete
+        else None,
+    }
 
 
 FOLLOW_UP_TEXT = {
@@ -1062,8 +1103,12 @@ def observation_new(request, pk):
         return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    if test.current_observations().count() >= test.spec.replicates:
-        return unavailable(request, "All replicates are recorded. Correct a value instead.", back)
+    if test.current_observations().count() >= test.spec.most_units:
+        return unavailable(
+            request,
+            services.ALL_RECORDED_STAGES if test.spec.is_staged else services.ALL_RECORDED,
+            back,
+        )
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
@@ -1077,17 +1122,34 @@ def observation_new(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
         readings.drop_refused(form, test.spec)
     replicate = test.current_observations().count() + 1
+    spec = test.spec
+    stage = (
+        next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
+        if spec.is_staged
+        else None
+    )
     return action_page(
         request,
         form,
-        title=f"Record replicate {replicate} · {test.label}",
+        title=f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}",
         submit="Record observation",
         crumbs=test_crumbs(test, "Record observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
-            *([("Unit", test.spec.unit)] if test.spec.unit else []),
-            *calculation_summary(test.spec),
+            *([("Unit", spec.unit)] if spec.unit else []),
+            *(
+                [
+                    (
+                        "Stage",
+                        f"{stage} of {len(spec.stages.stages)}: "
+                        + spec.stages.lines(spec.unit)[stage - 1][1],
+                    )
+                ]
+                if stage
+                else []
+            ),
+            *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
     )

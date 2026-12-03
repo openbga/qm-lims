@@ -135,7 +135,7 @@ def _kind_mismatch(line, frozen):
                 f"it states the result in {line['unit'] or 'no unit'}; the result is in "
                 f"{frozen['unit'] or 'no unit'}"
             )
-        return ""
+        return _stage_mismatch(line, frozen)
     (stated, stated_words), (recorded, recorded_words) = _pair(line), _pair(frozen)
     if stated is None:
         return "its statement has no approved expected outcome"
@@ -148,6 +148,21 @@ def _kind_mismatch(line, frozen):
             f'"{(frozen.get("expected_text") or "").strip()}"'
         )
     return ""
+
+
+def _stage_mismatch(line, frozen):
+    """Why a statement cannot be compared with a result over how they are judged in stages, or
+    "": units tested by one acceptance table are judged only against that same table."""
+    stated, recorded = line.get("stages") or None, frozen.get("stages") or None
+    if stated == recorded:
+        return ""
+    if recorded is None:
+        return "it judges the result in stages by an acceptance table; the result was not"
+    if stated is None:
+        return (
+            "it does not judge the result in stages; the result was judged by an acceptance table"
+        )
+    return f"it states another acceptance table ({stated.get('name', '')})"
 
 
 def _retest_mismatch(test, line):
@@ -197,7 +212,9 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
     else:
         requirement, reason = None, _kind_mismatch(line, frozen)
         stated = line.get("replicates", 1)
-        if not reason and stated != len(readings):
+        # Units judged in stages are as many as the stage reached asks for; the table, equal
+        # to the result's own (``_kind_mismatch``), says how many.
+        if not reason and not line.get("stages") and stated != len(readings):
             reason = (
                 f"it states {stated} replicate{'' if stated == 1 else 's'}; "
                 f"{len(readings)} {'was' if len(readings) == 1 else 'were'} recorded"
@@ -242,7 +259,11 @@ def _judge_stated(stated, frozen, statement, line, spec, applied):
             "outcome": CONFORMS if stated.conforms else FAILS,
             "reason": "",
         }
-    reason = _kind_mismatch(line, frozen)
+    reason = _kind_mismatch(line, frozen) or (
+        "a supplier's stated value is not judged by an acceptance table in stages"
+        if line.get("stages")
+        else ""
+    )
     if not reason:
         requirement, reason = _requirement(line, frozen, spec, any_method=True)
         if requirement is not None:

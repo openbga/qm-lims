@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import file_imports, formulas, plate_counts
+from core import file_imports, formulas, plate_counts, stage_tests
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -827,8 +827,47 @@ def validate_test_line(line):
         errors["replicates"] = "Use 1 to 10 replicates."
     if not 0 <= (line.max_retests or 0) <= 3:
         errors["max_retests"] = "Use 0 to 3 retests."
+    if line.stages and not errors:
+        _validate_stages(line, errors)
     if errors:
         raise ValidationError(errors)
+
+
+def _validate_stages(line, errors):
+    """A line judged in stages: a numeric line with rounding whose limits are the table's mean at
+    its last stage and whose replicates are its first stage's units; its method counts no
+    plates. The same rules hold the frozen requirement (``analytical.contracts``)."""
+    try:
+        table = stage_tests.parse(line.stages)
+    except stage_tests.StageTableError as exc:
+        errors["stages"] = str(exc)
+        return
+    if line.result_type != "numeric":
+        errors["result_type"] = "Only a numeric test is judged in stages."
+        return
+    if line.reporting_decimals is None:
+        errors["reporting_decimals"] = (
+            "A test judged in stages rounds each unit and the mean before comparison; enter the "
+            "decimals."
+        )
+    final = table.final_mean
+    if (line.lower_limit, line.upper_limit) != (final.lower, final.upper) or not (
+        line.lower_inclusive and line.upper_inclusive
+    ):
+        errors["lower_limit"] = (
+            "The limits of a test judged in stages are those of the mean at its last stage, "
+            "both inclusive."
+        )
+    if line.replicates != table.stages[0].units or line.replicate_limits:
+        errors["replicates"] = (
+            f"A test judged in stages takes the {table.stages[0].units} units of its first stage "
+            "as its replicates, judged by the table only."
+        )
+    method = line.method if line.method_id else None
+    if method is not None and any(
+        revision.plate_count for revision in method.revisions.filter(status="approved")
+    ):
+        errors["method"] = "A test counted on plates or in tubes is not judged in stages."
 
 
 @transaction.atomic
@@ -1232,6 +1271,7 @@ DIFFERENCES = {
     "max_retests": "retests allowed",
     "method": "method version",
     "required": "required or information only",
+    "stages": "acceptance table in stages",
 }
 
 
@@ -1601,6 +1641,7 @@ TEST_REQUIREMENT_SCHEMA_V2 = "oq.test-requirement/2"
 TEST_REQUIREMENT_SCHEMA_V3 = "oq.test-requirement/3"
 TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
 TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
+TEST_REQUIREMENT_SCHEMA_V6 = "oq.test-requirement/6"
 
 
 def method_requirement(method):
@@ -1658,6 +1699,28 @@ def test_requirement(test, source):
     """
     method = method_requirement(test["method"])
     extended = "calculation" in method
+    if test.get("stages"):
+        # A line judged in stages: the /2 keys and its acceptance table.
+        return {
+            "schema": TEST_REQUIREMENT_SCHEMA_V6,
+            "source": source,
+            "test_code": test["code"],
+            "name": test["name"],
+            "result_type": test["result_type"],
+            "unit": test["unit"],
+            "lower_limit": test["lower_limit"],
+            "upper_limit": test["upper_limit"],
+            "lower_inclusive": test["lower_inclusive"],
+            "upper_inclusive": test["upper_inclusive"],
+            "expected_result": test.get("expected_result") or None,
+            "criterion": test["expected_text"],
+            "replicates": test["replicates"],
+            "reporting_decimals": test["reporting_decimals"],
+            "replicate_limits": test["replicate_limits"],
+            "max_retests": test["max_retests"],
+            "method": method,
+            "stages": copy.deepcopy(test["stages"]),
+        }
     if (
         test["result_type"] == "numeric"
         and test["lower_inclusive"]
@@ -1735,11 +1798,17 @@ def describe_limits(test):
     upper = f"{'≤' if test['upper_inclusive'] else '<'} {high}"
     if low is not None and high is not None:
         if test["lower_inclusive"] and test["upper_inclusive"]:
-            return f"{low} – {high}{unit}"
-        return f"{lower} and {upper}{unit}"
-    if low is not None:
-        return f"{lower}{unit}"
-    return f"{upper}{unit}"
+            text = f"{low} – {high}{unit}"
+        else:
+            text = f"{lower} and {upper}{unit}"
+    elif low is not None:
+        text = f"{lower}{unit}"
+    else:
+        text = f"{upper}{unit}"
+    if test.get("stages"):
+        name = test["stages"].get("name", "") if isinstance(test["stages"], dict) else ""
+        return f"{name or text} (acceptance table in stages)"
+    return text
 
 
 def conforms(test, value):

@@ -863,6 +863,10 @@ class SpecificationTest(models.Model):
         default=0,
         help_text="Retests allowed only under an approved investigation; 0 allows none.",
     )
+    # An optional acceptance table in stages (``core.stage_tests``), such as dissolution: the
+    # units of each stage and the criteria judged on them. Set when the line is added; its limits
+    # are then the table's mean at the last stage and its replicates the first stage's units.
+    stages = models.JSONField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -907,7 +911,7 @@ class SpecificationTest(models.Model):
         return f"{self.code} · {self.name}"
 
     def content(self):
-        return {
+        content = {
             "code": self.code,
             "name": self.name,
             "position": self.position,
@@ -926,12 +930,29 @@ class SpecificationTest(models.Model):
             "replicate_limits": self.replicate_limits,
             "max_retests": self.max_retests,
         }
+        # Only a line judged in stages carries the key, so the content (and the hash) of every
+        # other line stays as it was.
+        if self.stages:
+            content["stages"] = self.stages
+        return content
 
     @property
     def limit_text(self):
         from .services import describe_limits
 
         return describe_limits(self.content())
+
+    @property
+    def stage_lines(self):
+        """The acceptance table in stages, as [(label, text)], or [] for a line without one."""
+        from core import stage_tests
+
+        if not self.stages:
+            return []
+        try:
+            return stage_tests.parse(self.stages).lines(self.unit)
+        except stage_tests.StageTableError as exc:
+            return [("Table", f"Not one this product can judge: {exc}")]
 
 
 # Proficiency testing and interlaboratory comparisons -----------------------------------------

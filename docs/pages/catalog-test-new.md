@@ -4,8 +4,8 @@ urls: catalog:test_new
 views: catalog.views.test_new
 templates: catalog/form.html
 models: catalog.SpecificationTest, catalog.SpecificationRevision, catalog.Method
-reviewed: 2026-11-17
-summary: Add one test to a draft specification version: its method, acceptance criterion and replication. Numeric and count tests need a unit and a limit; qualitative tests need an outcome.
+reviewed: 2026-12-03
+summary: Add one test to a draft specification version: its method, acceptance criterion and replication. Numeric and count tests need a unit and a limit; a dissolution test can be judged in stages.
 ---
 
 ## Common tasks
@@ -18,14 +18,18 @@ summary: Add one test to a draft specification version: its method, acceptance c
 1. Enter the [[Code]], [[Name]] and [[Method]], and choose Qualitative (expected outcome) in [[Result type]].
 2. Choose the [[Expected outcome]] and enter the approved wording in [[Criterion]].
 3. Give the [[Reason for change]] and select [[Add test]].
+### Add a dissolution test judged in stages
+1. Choose Numeric with limits in [[Result type]], the unit % or % of label claim, and enter [[Round to decimals before comparison]].
+2. Enter Q as the [[Lower limit]] only, a stated range as both limits, or the acid-stage limit as the [[Upper limit]] only.
+3. Choose the matching table in [[Acceptance table in stages]], give the [[Reason for change]] and select [[Add test]].
 ### Make a test information only
 1. Clear [[Required for QC disposition]] before you add the test.
 ## Good to know
 - The method list offers every method. Approval needs an approved version of it that applies when the specification takes effect.
-- For a method that calculates its result, the test must be numeric, in the same unit as the calculation.
+- A method that calculates its result needs a numeric test in its unit. A method that counts plates or tubes cannot be judged in stages.
 - Limits are stored exactly as entered. Leave [[Round to decimals before comparison]] blank to compare the exact recorded value.
-- A test cannot be edited after it is added. To change it, remove it and add it again.
-- Adding a test makes you an editor of the draft, so you can no longer approve it.
+- A table in stages sets the replicates to 6, the units of stage 1, and judges the units by the table only. The limits are those of the mean at the last stage.
+- A test cannot be edited: remove it and add it again. Adding a test makes you an editor of the draft, so you can no longer approve it.
 
 ## Purpose
 
@@ -40,7 +44,7 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 ## Layout
 
 - **Breadcrumbs**: Specifications and methods, specification code, "Version N", Add test. Title: "Add test ·" and the version.
-- **Intro**: "Numeric and count tests need a unit and at least one limit; count limits are whole numbers. Qualitative tests need the expected outcome and the criterion wording. Values are stored exactly as entered decimals."
+- **Intro**: "Numeric and count tests need a unit and at least one limit; count limits are whole numbers. Qualitative tests need the expected outcome and the criterion wording. A numeric test such as dissolution can be judged in stages by a harmonised acceptance table. Values are stored exactly as entered decimals."
 - **Form sections**: Test, Replication, Acceptance criterion, Change control.
 - **Buttons**: **Cancel** and **Add test**.
 
@@ -69,7 +73,8 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 | Lower limit is inclusive (≥) | `SpecificationTest.lower_inclusive` | Checkbox, default on | No | Help: "Clear for a strict limit (>)." |
 | Upper limit | `SpecificationTest.upper_limit` | Decimal, same format | Numeric and count: one limit at least | Upper acceptance bound. |
 | Upper limit is inclusive (≤) | `SpecificationTest.upper_inclusive` | Checkbox, default on | No | Help: "Clear for a strict limit (<)." |
-| Round to decimals before comparison | `SpecificationTest.reporting_decimals` | Integer 0 to 8 | No | Help: "Numeric and count tests only. Leave blank to compare the exact recorded value." |
+| Round to decimals before comparison | `SpecificationTest.reporting_decimals` | Integer 0 to 8 | No; yes with a table in stages | Help: "Numeric and count tests only. Leave blank to compare the exact recorded value." With a table in stages each unit and the mean of the units are rounded half up to it. |
+| Acceptance table in stages | `SpecificationTest.stages` | "None: judged on its replicates"; "Quantity Q: immediate release, or the buffer stage of delayed release"; "Stated range at one time point: extended release"; "Acid stage: delayed release" | No | Builds the harmonised table (JP 6.10, Ph. Eur. 2.9.3, USP <711>) from the line's limits and stores it with the line. See Rules. |
 | Expected outcome | `SpecificationTest.expected_result` | Conforms, Absent or Present; "—" for none | Qualitative: yes | The outcome that conforms. Analysts record Conforms or Does not conform (expected Conforms), or Absent or Present (expected Absent or Present). |
 | Criterion | `SpecificationTest.expected_text` | Text, max 160 | Qualitative: yes | The approved wording, e.g. "White crystalline powder" or "Not detected in 25 g". Shown with the outcome, e.g. "Absent: Not detected in 25 g". |
 | Reason for change | audit event reason | Text, max 2000 | Yes | Stored in the audit event. |
@@ -79,8 +84,9 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 - **Numeric and count tests**: "A numeric test needs a unit." (or "A count test needs a unit."), "Enter at least one limit.", "The criterion text applies only to qualitative tests.", "The expected outcome applies only to qualitative tests.", "The upper limit must not be below the lower limit.", and for equal limits "Equal lower and upper limits must both be inclusive; otherwise no result can conform."
 - **Count tests**: "Count limits must be whole numbers of 0 or more." Results are recorded as whole numbers, or as less than a value (for example "<10") on the testing pages.
 - **Qualitative tests**: "Choose the expected outcome.", "Enter the criterion, e.g. Absent in 25 g.", "Qualitative tests have no numeric limits.", "Rounding applies only to numeric and count tests." The two inclusive boxes and "Each replicate must meet the limits" do not apply: the form stores them as set whatever you tick.
+- **Acceptance table in stages**: numeric tests in % or % of label claim only ("Only a numeric test is judged in stages."; "The tables in stages are stated in percent of the labelled content; use the unit % or % of label claim."). Q: "State Q as the lower limit, with no upper limit." Stage 1, 6 units, each ≥ Q + 5; stage 2, 6 more, mean of 12 ≥ Q and no unit < Q − 15; stage 3, 12 more, mean of 24 ≥ Q, at most 2 units < Q − 15, no unit < Q − 25. Stated range: "State the range as the limits." Stage 1 each unit within it; stage 2 mean of 12 within it and no unit more than 10 outside it; stage 3 mean of 24 within it, at most 2 units more than 10 outside it and none more than 20 outside it. Acid stage: "State the acid-stage limit as the upper limit, with no lower limit." and "The acid-stage limit must be below 25 %." Stage 1 no unit above the limit; stages 2 and 3 mean of 12 or 24 not above it and no unit above 25. Every bound includes its boundary. The form sets **Replicates** to 6 and clears **Each replicate must meet the limits**; the server then refuses a line whose rounding, limits or replicates do not fit the table ("A test judged in stages rounds each unit and the mean before comparison; enter the decimals.", "The limits of a test judged in stages are those of the mean at its last stage, both inclusive.", "A test judged in stages takes the 6 units of its first stage as its replicates, judged by the table only.") and a method with an approved plate count ("A test counted on plates or in tubes is not judged in stages."). The same checks run again at approval and when testing freezes the requirement.
 - **Other**: "This test code is already on the revision." "Use 1 to 10 replicates." "Use 0 to 3 retests." "Only draft revisions can be changed." (if the version stopped being a draft meanwhile). The database repeats the basic shape (unit and a limit for numeric and count; criterion and no limits for qualitative) as constraints; the outcome, equal-limit and whole-number rules are checked by the server here and again at approval.
-- **Effect**: the record revision of the version increases by 1; audit event `specification_revision.test_added` with the line content and your reason.
+- **Effect**: the record revision of the version increases by 1; audit event `specification_revision.test_added` with the line content (with its table in stages, when it has one) and your reason.
 - **Not enforced by this page**: the Method list offers every method, approved or not. Approval later requires an approved method version effective at the specification's start.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 

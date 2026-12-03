@@ -13,7 +13,10 @@ with a seven-key method (resource requirements and an optional calculation); ``/
 carry the four-key method they froze. ``oq.test-requirement/4`` is ``/3`` with an eight-key
 method: the seven keys and the approved mapping its instrument's export file is read with
 (``file_import``, see ``core.file_imports``), whose fields are the calculation's inputs or the
-directly entered value. Anything this contract cannot represent exactly (unknown or
+directly entered value. ``oq.test-requirement/6`` is ``/2`` with an acceptance table in stages
+(``stages``, see ``core.stage_tests``) on a numeric line, with a four-, seven- or eight-key method
+that counts no plates; the line's limits are the table's mean at the last stage, its replicates the
+units of the first stage. Anything this contract cannot represent exactly (unknown or
 missing keys, unsupported result types, inconsistent limits, a qualitative line without an
 expected result, an invalid calculation or a calculated line that is not numeric in the
 calculation's unit) is a hold, never coerced. Batch QC checks stay numeric with inclusive limits;
@@ -67,13 +70,14 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils.module_loading import import_string
 
-from core import file_imports, formulas, plate_counts
+from core import file_imports, formulas, plate_counts, stage_tests
 
 SCHEMA = "oq.test-requirement/1"
 SCHEMA_V2 = "oq.test-requirement/2"
 SCHEMA_V3 = "oq.test-requirement/3"
 SCHEMA_V4 = "oq.test-requirement/4"
 SCHEMA_V5 = "oq.test-requirement/5"
+SCHEMA_V6 = "oq.test-requirement/6"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -96,6 +100,7 @@ REQUIREMENT_KEYS_V2 = (REQUIREMENT_KEYS - {"bounds"}) | {
     "expected_result",
     "criterion",
 }
+REQUIREMENT_KEYS_V6 = REQUIREMENT_KEYS_V2 | {"stages"}
 METHOD_KEYS = {"code", "revision", "requires_batch", "qc_checks"}
 METHOD_KEYS_V3 = METHOD_KEYS | {"requires_equipment", "requires_reagent", "calculation"}
 METHOD_KEYS_V4 = METHOD_KEYS_V3 | {"file_import"}
@@ -366,10 +371,50 @@ class Requirement:
     upper_inclusive: bool = True
     expected_result: str = ""  # qualitative only: conforms, absent or present
     criterion: str = ""  # qualitative only: the approved criterion wording
+    stages: stage_tests.Table | None = None  # an acceptance table in stages (numeric only)
 
     @property
     def is_qualitative(self):
         return self.result_type == QUALITATIVE
+
+    @property
+    def is_staged(self):
+        return self.stages is not None
+
+    def progress(self, readings):
+        """What the units recorded show against the acceptance table (staged lines only)."""
+        values = [_as_reading(r).value for r in readings]
+        return self.stages.progress(values, self.reporting_decimals, self.unit)
+
+    def units_due(self, readings):
+        """How many replicates the test needs before it can be submitted, given those recorded:
+        the approved replicates, or for a line judged in stages the units of the stage reached."""
+        if not self.is_staged:
+            return self.replicates
+        return self.progress(readings).due
+
+    @property
+    def most_units(self):
+        """The most replicates the test can hold: every stage's units for a staged line."""
+        return self.stages.total if self.is_staged else self.replicates
+
+    def complete(self, readings):
+        """Whether these replicates can be submitted: all of them recorded, or a stage that is
+        met or the last stage judged."""
+        readings = list(readings)
+        if not self.is_staged:
+            return len(readings) == self.replicates
+        try:
+            return self.progress(readings).complete
+        except stage_tests.StageTableError:
+            return False
+
+    @property
+    def units_text(self):
+        """The replicates in words, e.g. "2" or "6, up to 24 in stages"."""
+        if self.is_staged:
+            return f"{self.replicates}, up to {self.stages.total} in stages"
+        return str(self.replicates)
 
     @property
     def calculation(self):
@@ -396,6 +441,8 @@ class Requirement:
         """Human-readable acceptance criterion, e.g. "95.0 to 105.0 %" or "less than 10 CFU/g"."""
         if self.is_qualitative:
             return f"{self.criterion} (expected: {self.expected_label})"
+        if self.is_staged:
+            return self.stages.text(self.unit)
         lower, upper = self.lower, self.upper
         inclusive = self.lower_inclusive and self.upper_inclusive
         if lower is not None and upper is not None and inclusive:
@@ -433,6 +480,11 @@ class Requirement:
             raise ValidationError("The observed value must be finite.")
         if reading.qualifier == LESS_THAN and reading.value <= 0:
             raise ValidationError("A less-than result needs a value greater than zero.")
+        if reading.qualifier == LESS_THAN and self.is_staged:
+            raise ValidationError(
+                "A unit of a test judged in stages is a number; it cannot be reported as less "
+                "than a value."
+            )
         if self.result_type == COUNT and not _whole(reading.value):
             raise ValidationError("A count must be a whole number of zero or more.")
 
@@ -458,6 +510,8 @@ class Requirement:
         not completed judge unsubmitted readings with it, so rounding never hides a failure
         that submission would have found."""
         reading = _as_reading(reading)
+        if self.is_staged and not reading.qualifier and reading.value is not None:
+            return self.stages.fails_alone(reading.value, self.reporting_decimals)
         if not self.conforms(reading):
             return True
         if self.is_qualitative or reading.qualifier == LESS_THAN or self.reporting_decimals is None:
@@ -477,6 +531,8 @@ class Requirement:
         count reads "est. " before the number.
         """
         readings = [_as_reading(r) for r in readings]
+        if self.is_staged:
+            return self._evaluate_stages(readings)
         if len(readings) != self.replicates:
             raise ValidationError(f"{self.replicates} replicate value(s) are required.")
         for reading in readings:
@@ -514,6 +570,32 @@ class Requirement:
         if any(r.estimated for r in readings):
             text = plate_counts.ESTIMATED + text
         return stored_mean, reportable, text, conforms
+
+    def _evaluate_stages(self, readings):
+        """``evaluate`` for a line judged in stages: the units recorded must complete a stage that
+        is met or the last stage; the reportable value is the mean of every unit recorded, rounded
+        half up to the reporting precision, and conforms when that stage is met."""
+        for reading in readings:
+            self.check_reading(reading)
+        try:
+            progress = self.progress(readings)
+        except stage_tests.StageTableError as exc:
+            raise ValidationError(str(exc)) from exc
+        if not progress.complete:
+            stage = progress.reached
+            raise ValidationError(
+                f"{progress.due} units are required: stage {stage} of the acceptance table is not "
+                "complete."
+                if stage == 1 or progress.recorded > self.stages.totals[stage - 2]
+                else f"Stage {stage - 1} of the acceptance table is not met: test the units of "
+                f"stage {stage} ({progress.due} units in all)."
+            )
+        values = [r.value for r in readings]
+        total = sum(values, Decimal(0))
+        mean = total / len(values)
+        stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
+        reportable = progress.mean
+        return stored_mean, reportable, self.format_value(reportable), progress.conforms
 
 
 def _exact_keys(data, keys, label):
@@ -702,12 +784,42 @@ def _shape_v2(data):
     }
 
 
+def _stages(data, shape):
+    """The acceptance table of an ``oq.test-requirement/6`` line, checked against the line."""
+    try:
+        table = stage_tests.parse(data["stages"])
+    except stage_tests.StageTableError as exc:
+        raise ValidationError(f"The acceptance table is invalid: {exc}") from exc
+    if shape["result_type"] != NUMERIC:
+        raise ValidationError("Only a numeric result is judged in stages.")
+    if data["reporting_decimals"] is None:
+        raise ValidationError("A result judged in stages needs a reporting precision.")
+    if data["replicates"] != table.stages[0].units or data["replicate_limits"] is not False:
+        raise ValidationError(
+            "A result judged in stages takes the units of its first stage as its replicates, "
+            "judged by the table only."
+        )
+    final = table.final_mean
+    if not (shape["lower_inclusive"] and shape["upper_inclusive"]) or (
+        shape["lower"],
+        shape["upper"],
+    ) != (final.lower, final.upper):
+        raise ValidationError(
+            "The limits of a result judged in stages are those of the mean at its last stage."
+        )
+    return table
+
+
 def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
+    stages = None
     if schema == SCHEMA:
         shape = _shape_v1(data)
     elif schema in (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
         shape = _shape_v2(data)
+    elif schema == SCHEMA_V6:
+        _exact_keys(data, REQUIREMENT_KEYS_V6, "Requirement")
+        shape = _shape_v2({key: value for key, value in data.items() if key != "stages"})
     else:
         raise ValidationError("Unsupported test-requirement payload.")
     method_keys = {
@@ -716,7 +828,14 @@ def parse_requirement(data):
         SCHEMA_V5: METHOD_KEYS_V5,
     }.get(schema, METHOD_KEYS)
     if isinstance(data.get("method"), dict):
-        _exact_keys(data["method"], method_keys, f"Method of {schema}")
+        if schema == SCHEMA_V6:
+            # A line judged in stages takes any method shape but one that counts plates.
+            if set(data["method"]) not in (METHOD_KEYS, METHOD_KEYS_V3, METHOD_KEYS_V4):
+                raise ValidationError(
+                    "A result judged in stages is not counted on plates or in tubes."
+                )
+        else:
+            _exact_keys(data["method"], method_keys, f"Method of {schema}")
     integers = {}
     for key, low, high in [
         ("replicates", 1, 10),
@@ -752,7 +871,10 @@ def parse_requirement(data):
         raise ValidationError(
             "A result counted on plates must be a count in " + " or ".join(plate_counts.UNITS) + "."
         )
+    if schema == SCHEMA_V6:
+        stages = _stages(data, shape)
     return Requirement(
+        stages=stages,
         source=_text(data, "source", "Specification source", 160),
         test_code=_text(data, "test_code", "Test code", 80),
         name=_text(data, "name", "Test name"),

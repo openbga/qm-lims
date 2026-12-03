@@ -664,8 +664,8 @@ def record_observation(
         if spec.method.requires_batch and locked.batch_id is None:
             raise ValidationError("Assign this test to a QC batch before recording results.")
         count = locked.current_observations().count()
-        if count >= spec.replicates:
-            raise ValidationError("All replicates are recorded. Correct a value instead.")
+        if count >= spec.most_units:
+            raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
         fields = _entry(
             spec,
             value=value,
@@ -834,6 +834,14 @@ def correct_observation(
 # Results reported by a contract laboratory ---------------------------------------------------
 
 NOT_ACCEPTING = "This test is not accepting results."
+ALL_RECORDED = "All replicates are recorded. Correct a value instead."
+ALL_RECORDED_STAGES = (
+    "Every unit of the acceptance table's stages is recorded. Correct a value instead."
+)
+STAGED_CONTRACT = (
+    "A test judged in stages by an acceptance table is recorded unit by unit in this "
+    "laboratory; a contract laboratory's report of it cannot be recorded here."
+)
 IN_BATCH = (
     "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's "
     "result cannot be recorded on it."
@@ -874,6 +882,8 @@ def contract_refusal(test, current=None):
         return OWN_OBSERVATIONS
     if test.plate_sets.exists():
         return OWN_PLATES
+    if test.spec.is_staged:
+        return STAGED_CONTRACT
     return None
 
 
@@ -1460,7 +1470,7 @@ def outside_limits(test):
     spec = test.spec
     current = list(test.current_observations())
     outside = [o.value_text for o in current if spec.fails_alone(o.reading)]
-    if not outside and current and len(current) == spec.replicates:
+    if not outside and current and spec.complete([o.reading for o in current]):
         try:
             conforms = spec.evaluate([o.reading for o in current])[3]
         except ValidationError:
