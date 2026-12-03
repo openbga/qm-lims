@@ -4,20 +4,22 @@ urls: catalog:plate_count_set
 views: catalog.views.plate_count_set
 templates: catalog/form.html
 models: catalog.MethodRevision, core.AuditEvent
-reviewed: 2026-12-01
-summary: Describe how a method version counts colonies on agar plates: the medium, plates at each dilution, colony limit and the incubation temperature and reading window. Only a draft method version can be changed.
+reviewed: 2026-12-03
+summary: Describe how a method version counts colonies on agar plates: the medium, plates at each dilution, how the count is calculated (harmonised rule or weighted mean), and the incubation and reading window. Drafts only.
 ---
 
 ## Common tasks
 ### Set the plate count of a draft
-1. Name the [[Medium]], the [[Plates at each dilution]] and the [[Colony limit of a plate]].
-2. Enter the [[Lowest temperature (°C)]], [[Highest temperature (°C)]], [[Earliest reading (hours)]] and [[Latest reading (hours)]].
-3. Give the [[Reason for change]] and select [[Save plate count]]. The method record opens.
+1. Name the [[Medium]] and the [[Plates at each dilution]], then choose [[How the count is calculated]].
+2. Enter the [[Colony limit of a plate]] (harmonised rule) or the [[Fewest colonies counted]] and [[Most colonies counted]] (weighted mean).
+3. Enter the [[Lowest temperature (°C)]], [[Highest temperature (°C)]], [[Earliest reading (hours)]] and [[Latest reading (hours)]].
+4. Give the [[Reason for change]] and select [[Save plate count]]. The method record opens.
 ### Change an existing plate count
 1. Open the page with [[Change plate count]] on the draft. The fields start with the current values.
 2. Change what is needed, give the reason and select [[Save plate count]].
 ## Good to know
-- Analysts then record no typed result for tests of this version: they record plates going into the incubator, read them and the system calculates the count.
+- The harmonised rule uses one dilution; the weighted mean adds the plates in range of every dilution. Fields of the rule not chosen are not saved.
+- The weighted mean follows the FDA manual (BAM ch. 3, 2026). With no plate in range and none too crowded, the count is estimated: "est. N" through review and certificates.
 - The test lines that use this version must be counts in CFU/g or CFU/mL. Approval of the specification refuses others.
 - A version with a plate count cannot also have a calculation or a file import; approval refuses it until one is cleared.
 - Saving makes you an editor of the draft, so you can no longer approve it.
@@ -34,8 +36,8 @@ Sets or replaces the plate count of a draft method version. It is approved and f
 ## Layout
 
 - **Breadcrumbs**: Specifications and methods, Methods, method code, "Version N · Plate count". Title: "Plate count ·" and the version.
-- **Intro**: "Analysts then record the plates of each result as they go into the incubator, read them within the incubation window and enter each plate's colonies; the system calculates the count. The test lines that use this version must be counts in CFU/g or CFU/mL. Approval checks that the version has no calculation or file import beside it."
-- **Form sections**: Plates, Incubation, Change control.
+- **Intro**: "Analysts then record the plates of each result as they go into the incubator, read them within the incubation window and enter each plate's colonies; the system calculates the count by the rule chosen here. The test lines that use this version must be counts in CFU/g or CFU/mL. Approval checks that the version has no calculation or file import beside it."
+- **Form sections**: Plates, Calculation, Harmonised rule, Weighted mean of food methods, Incubation, Change control.
 - **Buttons**: **Cancel** and **Save plate count**.
 
 ## Actions
@@ -51,7 +53,10 @@ Sets or replaces the plate count of a draft method version. It is approved and f
 |---|---|---|---|---|
 | Medium | `MethodRevision.plate_count` (`medium`) | Text, max 120, no surrounding spaces | Yes | "The agar the colonies grow on, for example casein soya bean digest agar." Shown to analysts with the procedure. |
 | Plates at each dilution | `plate_count.plates` | Whole number, 1 to 10 | Yes | "The fewest plates poured or spread at each dilution." |
-| Colony limit of a plate | `plate_count.count_limit` | Whole number, 1 to 1000 | Yes | "A dilution is counted only when each of its plates shows fewer colonies than this, for example 250 for bacteria or 50 for yeasts and moulds." |
+| How the count is calculated | `plate_count.rule` | Choice | Yes | "Harmonised pharmacopoeial rule: the mean of the plates of the dilution showing the most colonies below the colony limit, rounded half up" (default; stored as `oq.plate-count/1`) or "Weighted mean of food methods: the colonies of every plate in the counting range over the product they received, rounded to two significant figures" (`oq.plate-count/2`). |
+| Colony limit of a plate | `plate_count.count_limit` | Whole number, 1 to 1000 | With the harmonised rule | "A dilution is counted only when each of its plates shows fewer colonies than this, for example 250 for bacteria or 50 for yeasts and moulds." |
+| Fewest colonies counted | `plate_count.count_low` | Whole number, 1 to 999 | With the weighted mean | "The lower end of the counting range, included: 15 in the aerobic plate count of the FDA Bacteriological Analytical Manual (2026), 25 or 30 in other methods. A count from plates below it is estimated." |
+| Most colonies counted | `plate_count.count_high` | Whole number, 2 to 1000 | With the weighted mean | "The upper end of the counting range, included, for example 300 or 250. A plate with more is too crowded to count." |
 | Lowest temperature (°C) | `plate_count.temperature_low` | Decimal, 1 decimal place, -20 to 100 | Yes | Lower end of the incubator range, inclusive. |
 | Highest temperature (°C) | `plate_count.temperature_high` | Decimal, 1 decimal place, -20 to 100 | Yes | Upper end of the range, inclusive. |
 | Earliest reading (hours) | `plate_count.min_hours` | Whole number, 1 to 720 | Yes | "Hours after the plates go into the incubator, for example 72 for 3 days." |
@@ -60,8 +65,9 @@ Sets or replaces the plate count of a draft method version. It is approved and f
 
 ## Rules and hidden logic
 
-- **Validations** (status 422, nothing saved): "The highest temperature cannot be below the lowest."; "The latest reading cannot come before the earliest."; from the server, "The temperature range runs from its lowest to its highest value, within -20 to 100 °C." and the limits of the whole numbers above; "Only draft revisions can be changed." if the version stopped being a draft meanwhile. This form has no stale-revision check.
+- **Validations** (status 422, nothing saved): "Required by this calculation." on the field the chosen rule needs and left empty; "The most colonies counted must be above the fewest."; "The highest temperature cannot be below the lowest."; "The latest reading cannot come before the earliest."; from the server, "The temperature range runs from its lowest to its highest value, within -20 to 100 °C." and the limits of the whole numbers above; "Only draft revisions can be changed." if the version stopped being a draft meanwhile. This form has no stale-revision check.
 - **Approval checks** (method): refusals start with "Plate count:", and include "A version with a plate count has no calculation: the count is calculated from the plates. Clear the calculation or the plate count." and "A version with a plate count has no file import: ... Clear the file import or the plate count." The specification approval refuses a test line of this version that is not a count in CFU/g or CFU/mL.
+- **Calculations**: the harmonised rule counts a dilution when each plate shows fewer colonies than the limit and uses the one with the most colonies. The weighted mean adds the colonies of every plate in the counting range, of any dilution, and divides by the product those plates received (volume on each plate ÷ its factor), rounded to two significant figures by the third digit; below 100 the count stays whole. Plates outside the range are kept but unused while any plate is in range.
 - **Effect**: the record revision rises by 1 and audit event `method_revision.plate_count_set` keeps the plate count before and after, with your reason. A new version of the method starts with a copy of the latest version's plate count.
 - **Immutability**: approval freezes the plate count with the version; tests assigned under it carry it. Results are calculated from the colonies with this count, and submission and review calculate them again.
 - Not enforced by this page: whether the medium, limit and window suit the organism counted; they come from the method's procedure.

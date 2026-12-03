@@ -11,7 +11,7 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 
 from analytical import fixtures, plates, services
-from analytical.contracts import WorkRefused
+from analytical.contracts import Reading, WorkRefused, parse_requirement
 from analytical.models import AnalyticalTest, Investigation, Observation, PlateSet
 from core.models import AuditEvent
 
@@ -515,3 +515,140 @@ def test_plates_are_laboratory_work_for_every_gate(people, tamc):
     ]
     assert "already holds laboratory work" in gates.tested_here(fresh(tamc).lot, "plate_tamc")
     assert f"{tamc.label} plate_tamc is incomplete." in gates.lot_blockers(fresh(tamc).lot)
+
+
+# The weighted mean of food methods (SYN-APC: plates with 15 to 300 colonies, read 46 to 50
+# hours after they go in; the line allows at most 10000 CFU/g) ---------------------------------
+
+
+def test_the_weighted_mean_counts_every_plate_in_the_range(people, apc, later):
+    plate_set = start(people, apc)
+    later.hours = 48
+    observation = read(people, plate_set, [[250, 232], [31, 22]], who="analyst2")
+    # 535 colonies over 0.22 g of product: 2431.8..., rounded to two significant figures.
+    assert (observation.value, observation.value_text, observation.qualifier) == (
+        Decimal(2400),
+        "2400",
+        "",
+    )
+    record = observation.calculation
+    assert record["plate_count"]["schema"] == "oq.plate-count/2"
+    assert (record["rule"], record["colonies"], record["product"]) == ("weighted", 535, "11/50")
+    assert (record["estimated"], record["less_than"]) == (False, False)
+    assert "dilution" not in record and "mean" not in record
+    assert plates.calculation_text(observation, "CFU/g") == (
+        "Plates with 15 to 300 colonies used (1 in 10: 250, 232; 1 in 100: 31, 22). 535 colonies "
+        "÷ 0.22 g of product on those plates = 2431.82… CFU/g, rounded to two significant "
+        "figures: 2400 CFU/g."
+    )
+    assert AuditEvent.objects.get(action="plates.read").after["calculation"] == record
+    test, investigation = submit(people, apc)
+    assert (test.reportable_text, test.conforms, investigation) == ("2400", True, None)
+    assert review(people, apc).state == "reviewed"
+
+
+def test_an_estimated_count_is_marked_through_to_the_reportable_result(people, apc, later):
+    plate_set = start(people, apc)
+    later.hours = 46
+    observation = read(people, plate_set, [[12, 9], [1, 0]])
+    assert (observation.value, observation.value_text, observation.qualifier) == (
+        Decimal(100),
+        "est. 100",
+        "",
+    )
+    assert observation.calculation["estimated"] is True
+    assert observation.reading.estimated
+    assert "so the count is estimated" in plates.calculation_text(observation, "CFU/g")
+    test, investigation = submit(people, apc)
+    assert (test.reportable_text, test.reportable_value, test.conforms) == (
+        "est. 100",
+        Decimal(100),
+        True,
+    )
+    assert test.reportable_with_unit == "est. 100 CFU/g" and investigation is None
+    # Review calculates the count again from the plates, with the mark.
+    assert review(people, apc).reportable_text == "est. 100"
+
+
+def test_an_estimated_count_above_the_limit_opens_an_investigation(people, apc, later):
+    rows = [
+        {"factor": "1000", "volume": "1", "plates": 2},
+        {"factor": "10000", "volume": "1", "plates": 2},
+    ]
+    plate_set = start(people, apc, dilutions=rows)
+    later.hours = 47
+    read(people, plate_set, [[13, 11], [1, 0]])  # 25 colonies over 0.0022 g: 11363.6...
+    test, investigation = submit(people, apc)
+    assert (test.reportable_text, test.conforms) == ("est. 11000", False)
+    assert investigation is not None
+
+
+def test_plates_below_the_range_beside_crowded_plates_give_no_estimate(people, apc, later):
+    """Crowded plates of 1 in 10 show at least 3010 CFU/g: the plates of 1 in 100 below the
+    range cannot estimate the count. Kept as not countable, the replicate gives no result."""
+    plate_set = start(people, apc)
+    later.hours = 48
+    counts = [["TNTC", "TNTC"], [12, 14]]
+    with pytest.raises(ValidationError, match="cannot estimate the count"):
+        read(people, plate_set, counts)
+    kept = read(people, plate_set, counts, not_countable=True, reason="Overgrown at 1 in 10")
+    assert kept.outcome == "not_countable"
+    assert not Observation.objects.filter(test=apc).exists()
+
+
+def test_no_colony_by_the_weighted_mean_is_less_than_and_not_estimated(people, apc, later):
+    plate_set = start(people, apc)
+    later.hours = 48
+    observation = read(people, plate_set, [[0, 0], [0, 0]])
+    assert (observation.value_text, observation.qualifier) == ("<10", "<")
+    assert observation.calculation["estimated"] is False
+    test, _ = submit(people, apc)
+    assert (test.reportable_text, test.conforms) == ("<10", True)
+
+
+def test_weighted_plates_with_no_count_are_kept_as_not_countable(people, apc, later):
+    plate_set = start(people, apc)
+    later.hours = 48
+    counts = [["TNTC", 400], [310, "TNTC"]]
+    with pytest.raises(ValidationError, match="each shows more than 300 colonies"):
+        read(people, plate_set, counts)
+    kept = read(people, plate_set, counts, not_countable=True, reason="Overgrown")
+    assert (kept.outcome, kept.counts) == ("not_countable", [["TNTC", 400], [310, "TNTC"]])
+    assert not Observation.objects.filter(test=apc).exists()
+
+
+def test_correcting_the_colonies_of_an_estimate_recalculates_it(people, apc, later):
+    plate_set = start(people, apc)
+    later.hours = 48
+    first = read(people, plate_set, [[12, 9], [1, 0]])
+    corrected = plates.correct_counts(
+        actor=people["analyst2"],
+        observation=first,
+        counts=[[120, 90], [12, 9]],
+        raw_reference="MB-WS-1 recounted",
+        reason="Plates of 1 in 10 recounted",
+    )
+    # 210 colonies over 0.2 g (the plates of 1 in 100 are below the range and left out): 1050,
+    # whose third digit 5 follows an even second digit, so 1000.
+    assert (corrected.value_text, corrected.supersedes_id) == ("1000", first.pk)
+    assert corrected.calculation["estimated"] is False
+    event = AuditEvent.objects.get(action="observation.corrected")
+    assert (event.before["value"], event.after["value"]) == ("est. 100", "1000")
+    test, _ = submit(people, apc)
+    assert test.reportable_text == "1000"
+
+
+def test_a_reading_marked_estimated_marks_the_reportable_result():
+    spec = parse_requirement(fixtures.requirement_payload("plate_apc"))
+    estimated = Reading(value=Decimal(1300), text="est. 1300", estimated=True)
+    assert spec.evaluate([estimated])[2] == "est. 1300"
+    assert spec.evaluate([Reading(value=Decimal(1300))])[2] == "1300"
+    # The mark never changes what is compared or whether two readings are the same.
+    assert estimated == Reading(value=Decimal(1300))
+    assert spec.conforms(estimated) and not spec.conforms(Reading(value=Decimal(10001)))
+    # Two replicates: one estimate marks their mean; beside a less-than, each is listed as read.
+    duplicate = parse_requirement({**fixtures.requirement_payload("plate_apc"), "replicates": 2})
+    counted = Reading(value=Decimal(1000), text="1000")
+    assert duplicate.evaluate([estimated, counted])[1:3] == (Decimal(1150), "est. 1150")
+    below = Reading(value=Decimal(10), qualifier="<", text="<10")
+    assert duplicate.evaluate([below, estimated])[2:] == ("<10; est. 1300", True)

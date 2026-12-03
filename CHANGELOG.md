@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Count food samples by the weighted mean of the plates in a counting range · Specifications · 2026-12-03 · [#103](https://github.com/openbga/qm-lims/pull/103)
+
+  A method's plate count can now be calculated by the weighted mean of food methods instead of the harmonised pharmacopoeial rule. Choose it under **How the count is calculated** when you set the plate count of a draft method version, and give the counting range in **Fewest colonies counted** and **Most colonies counted**, for example 15 to 300. The count adds the colonies of every plate in the range and divides them by the product those plates received, rounded to two significant figures as in the FDA Bacteriological Analytical Manual. When no plate is in the range, the plates below it give a count marked **est.**, for example est. 100 CFU/g, on the test, its reportable result and the certificate.
+
+  In the application: **Specifications and methods: Methods**
+
+  > **Technical notes**
+  >
+  > - New plate-count schema `oq.plate-count/2` (`rule: weighted`, `count_low`, `count_high`); the harmonised rule is still frozen as `oq.plate-count/1`, unchanged, so existing methods and tests keep their content and hashes. No migration.
+  > - The calculation record of a replicate counted by the weighted mean holds `rule`, the `plates` used, `colonies`, `product` (a fraction of g or mL) and `estimated`. An estimated replicate's value text and the test's reportable text start with `est. `.
+  > - A release before this one refuses `oq.plate-count/2`: approve a weighted plate count only once every server of the deployment runs this release.
+
 - **Added**: Identify the isolates of stability pulls and reassessments · Testing · 2026-12-03 · [#102](https://github.com/openbga/qm-lims/pull/102)
 
   Colonies picked from a count in CFU or a presence or absence test of a stability pull or of a reassessment are now recorded with **Record isolate** on the test's page and identified and reviewed like the isolates of a lot's tests. The pull's and the reassessment's pages list them. A pull is accepted, recorded as missed or its study closed, and a reassessment concluded or withdrawn, only once every isolate of their tests has a reviewed identification; whoever recorded an isolate or an identification of one does not accept the pull or conclude the reassessment, and the signature freezes the isolates with their identifications. **Testing › Isolates** has a **Tested for** filter, and **Trends › Flora** counts these isolates with lots' tests on the day the pull was pulled or the reassessment's sample taken.

@@ -2,10 +2,13 @@
 
 Pure rules, no database: the harmonised pharmacopoeial selection of the dilution showing the most
 colonies below the limit, the arithmetic mean times the factor divided by the volume, half-up
-rounding, and this product's choices for plates with no colony and plates that cannot be counted.
+rounding, and this product's choices for plates with no colony and plates that cannot be counted;
+and the weighted mean of food methods with its counting range, two significant figures and
+estimated counts.
 """
 
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
@@ -194,3 +197,190 @@ def test_the_lower_bound_is_exact():
     read = pc.read(pc.plated(PROCEDURE, rows), [["TNTC", "TNTC"]])
     bound = pc.lower_bound(PROCEDURE, read)
     assert bound == pc.Fraction(25000, 3)  # 8333.33..., not rounded before any comparison
+
+
+# The weighted mean of food methods (oq.plate-count/2) -----------------------------------------
+# Worked examples and rounding from the FDA Bacteriological Analytical Manual, chapter 3,
+# Aerobic Plate Count, January 2026 edition (sections C.2 and C.3.3).
+
+APC = {
+    "schema": pc.SCHEMA_V2,
+    "rule": pc.WEIGHTED,
+    "medium": "Synthetic plate count agar",
+    "plates": 2,
+    "count_low": 15,
+    "count_high": 300,
+    "temperature_low": "34",
+    "temperature_high": "36",
+    "min_hours": 46,
+    "max_hours": 50,
+}
+WEIGHTED = pc.parse(APC)
+ONE_PLATE = pc.parse({**APC, "plates": 1})
+FOOD = [
+    {"factor": "100", "volume": "1", "plates": 2},
+    {"factor": "1000", "volume": "1", "plates": 2},
+]
+
+
+def weighted(*counts, rows=FOOD, procedure=WEIGHTED):
+    return count(*counts, rows=rows, procedure=procedure)
+
+
+def test_a_weighted_plate_count_parses_and_round_trips():
+    assert WEIGHTED.as_data() == APC
+    assert (WEIGHTED.rule, WEIGHTED.count_low, WEIGHTED.count_high) == ("weighted", 15, 300)
+    assert WEIGHTED.count_limit == 301  # a plate with 301 colonies or more is too crowded
+    assert WEIGHTED.range_text == "15 to 300 colonies"
+    assert "Weighted mean" in WEIGHTED.rule_text
+    assert pc.problems(APC) == []
+    # The harmonised rule still reads and writes version 1 exactly.
+    assert PROCEDURE.rule == "harmonised" and PROCEDURE.as_data()["schema"] == pc.SCHEMA
+    assert "rule" not in PROCEDURE.as_data()
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"count_low": 300}, "most being higher"),
+        ({"count_low": 0}, "Fewest colonies"),
+        ({"count_high": 1001}, "Most colonies"),
+        ({"count_low": "15"}, "Fewest colonies"),
+        ({"rule": "harmonised"}, "Choose how the count is calculated"),
+        ({"count_limit": 250}, "not a valid"),
+        ({"schema": pc.SCHEMA}, "not a valid"),
+    ],
+)
+def test_an_invalid_weighted_plate_count_is_refused(change, message):
+    with pytest.raises(pc.PlateCountError, match=message):
+        pc.parse({**APC, **change})
+
+
+def test_the_manual_s_worked_examples():
+    # 2.1a: four plates and two dilutions, 308 colonies over 0.022 mL.
+    four = weighted([144, 118], [26, 20])
+    assert (four.text, four.colonies, four.product, four.estimated) == (
+        "14000",
+        308,
+        Fraction(22, 1000),
+        False,
+    )
+    # 2.1b: two plates of the same dilution.
+    assert weighted([27, 51], rows=FOOD[:1]).text == "3900"
+    # 2.1c: one plate at each of two dilutions, 143 colonies over 0.011 mL.
+    one_each = [{"factor": "100", "volume": "1", "plates": 1}, FOOD[1] | {"plates": 1}]
+    assert weighted([120], [23], rows=one_each, procedure=ONE_PLATE).text == "13000"
+    # 2.2a: one plate.
+    assert weighted([27], rows=one_each[:1], procedure=ONE_PLATE).text == "2700"
+
+
+@pytest.mark.parametrize(
+    "value, rounded",
+    [
+        (12700, 13000),  # the manual's rounding table
+        (12400, 12000),
+        (15500, 16000),
+        (14500, 14000),
+        (Fraction(14590), 14000),  # only the third digit is looked at
+        (995, 1000),
+        (24363, 24000),
+        (Fraction(455, 10), 46),  # below 100 the third digit is the first decimal
+        (Fraction(445, 10), 44),
+        (Fraction(45, 10), 4),  # below 10 the count stays whole
+        (Fraction(55, 10), 6),
+        (Fraction(6, 10), 1),
+        (7, 7),
+        (0, 0),
+    ],
+)
+def test_counts_are_rounded_to_two_significant_figures_by_the_third_digit(value, rounded):
+    assert pc.two_figures(Fraction(value)) == rounded
+
+
+def test_plates_outside_the_range_are_not_used_while_one_is_in_it():
+    # 1 in 100: 290 in range, 310 above; 1 in 1000: 30 and 28. 348 colonies over 0.012 mL.
+    found = weighted([290, 310], [30, 28])
+    assert (found.text, found.colonies, found.product) == ("29000", 348, Fraction(12, 1000))
+    assert found.record()["plates"] == [
+        {"dilution": "100", "volume": "1", "counts": [290]},
+        {"dilution": "1000", "volume": "1", "counts": [30, 28]},
+    ]
+    # A plate of 3 at 1 in 1000 is below the range and left out.
+    assert weighted([150, 160], [3, 0]).text == "16000"
+    # 15 and 300 are in the range.
+    assert weighted([300, 300], [15, 15]).colonies == 630
+
+
+def test_without_a_plate_in_the_range_the_plates_below_give_an_estimated_count():
+    rows = [
+        {"factor": "10", "volume": "1", "plates": 2},
+        {"factor": "100", "volume": "1", "plates": 2},
+    ]
+    found = weighted([12, 9], [1, 0], rows=rows)
+    assert (found.value, found.text, found.estimated, found.less_than) == (
+        Decimal(100),
+        "est. 100",
+        True,
+        False,
+    )
+    assert found.record() == {
+        "rule": "weighted",
+        "plates": [
+            {"dilution": "10", "volume": "1", "counts": [12, 9]},
+            {"dilution": "100", "volume": "1", "counts": [1, 0]},
+        ],
+        "colonies": 22,
+        "product": "11/50",
+        "estimated": True,
+        "less_than": False,
+    }
+    assert found.explanation("CFU/g") == (
+        "No plate shows 15 to 300 colonies, so the count is estimated from the plates below that "
+        "range (1 in 10: 12, 9; 1 in 100: 1, 0). 22 colonies ÷ 0.22 g of product on those plates "
+        "= 100 CFU/g, rounded to two significant figures: est. 100 CFU/g."
+    )
+    # Plates that show colonies never give 0, however much product they held.
+    one_ml = [{"factor": "1", "volume": "1", "plates": 2}]
+    assert weighted([1, 0], rows=one_ml).text == "est. 1"  # 0.5, whose rounding would give 0
+    membrane = [{"factor": "1", "volume": "100", "plates": 1}]
+    assert weighted([1], rows=membrane, procedure=ONE_PLATE).text == "est. 1"  # 0.01
+
+
+def test_no_colony_on_any_plate_is_less_than_one_colony_at_the_least_dilution_too():
+    found = weighted([0, 0], [0, 0])
+    assert (found.text, found.less_than, found.estimated) == ("<100", True, False)
+    assert found.record()["plates"] == [{"dilution": "100", "volume": "1", "counts": []}]
+    assert "Less than one colony on a plate of the 1 in 100 dilution" in found.explanation("CFU/g")
+    spread = [
+        {"factor": "10", "volume": "0.1", "plates": 2},
+        {"factor": "1", "volume": "1", "plates": 2},
+    ]
+    assert weighted([0, 0], [0, 0], rows=spread).text == "<1"
+
+
+def test_weighted_plates_that_cannot_be_counted_give_no_count():
+    with pytest.raises(pc.NotCountable, match="each shows more than 300 colonies"):
+        weighted(["TNTC", 400], [310, "TNTC"])
+    # Plates too crowded to count show more than the plates below the range would estimate
+    # (here at least 30100 against an estimate of 13000 or 500): no estimate is made.
+    for below in ([12, 14], [1, 0], [0, 0]):
+        with pytest.raises(pc.NotCountable, match="cannot estimate the count"):
+            weighted(["TNTC", "TNTC"], below)
+    with pytest.raises(pc.NotCountable, match="cannot estimate the count"):
+        weighted([12, 310], [1, 0])
+    # What the too crowded plates show at least is read against the top of the range.
+    rows = [
+        {"factor": "10", "volume": "1", "plates": 2},
+        {"factor": "100", "volume": "1", "plates": 2},
+    ]
+    read_ = pc.read(pc.plated(WEIGHTED, rows), [[320, "TNTC"], [25, 28]])
+    assert pc.calculate(WEIGHTED, read_).text == "2600"  # 53 colonies over 0.02 g: 2650
+    assert pc.lower_bound(WEIGHTED, read_) == 3010  # 301 colonies a plate, times 10
+
+
+def test_an_inexact_quotient_is_shown_to_six_figures():
+    found = weighted([247, 238], [26, 25])
+    assert found.text == "24000"
+    assert "536 colonies ÷ 0.022 g of product on those plates = 24363.6… CFU/g" in (
+        found.explanation("CFU/g")
+    )

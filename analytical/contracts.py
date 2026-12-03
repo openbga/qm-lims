@@ -239,13 +239,16 @@ class Reading:
     """One replicate as recorded: a number, a number reported as less than it, or an outcome.
 
     ``text`` is the reading exactly as recorded ("99.80", "<10", "Conforms"); it never takes part
-    in comparisons, so "<10" and "<10.0" are the same reading.
+    in comparisons, so "<10" and "<10.0" are the same reading. ``estimated`` marks a count
+    estimated from plates outside the counting range of its method ("est. 1200"); the value is
+    judged as any other, and the reportable result of a test with one is marked the same way.
     """
 
     value: Decimal | None = None
     qualifier: str = ""
     outcome: str = ""
     text: str = field(default="", compare=False)
+    estimated: bool = field(default=False, compare=False)
 
     def __str__(self):
         if self.text:
@@ -470,7 +473,8 @@ class Requirement:
         represented exactly in 8 decimal places is refused rather than silently rounded.
         If any replicate is a less-than reading there is no mean and no reportable value: the test
         conforms only if every replicate conforms on its own. Qualitative: no mean; conforms only
-        if every replicate shows the expected outcome.
+        if every replicate shows the expected outcome. A reportable value resting on an estimated
+        count reads "est. " before the number.
         """
         readings = [_as_reading(r) for r in readings]
         if len(readings) != self.replicates:
@@ -506,7 +510,10 @@ class Requirement:
             not self.replicate_limits or all(self.conforms(v) for v in values)
         )
         stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
-        return stored_mean, reportable, self.format_value(reportable), conforms
+        text = self.format_value(reportable)
+        if any(r.estimated for r in readings):
+            text = plate_counts.ESTIMATED + text
+        return stored_mean, reportable, text, conforms
 
 
 def _exact_keys(data, keys, label):

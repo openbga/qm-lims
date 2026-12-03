@@ -45,8 +45,45 @@ class Later:
         return timezone.now() + timedelta(hours=80)
 
 
+HARMONISED = {
+    "reason": "Harmonised plate count",
+    "medium": "Synthetic casein soya bean digest agar",
+    "plates": 2,
+    "count_limit": 250,
+    "temperature_low": Decimal("30"),
+    "temperature_high": Decimal("35"),
+    "min_hours": 72,
+    "max_hours": 120,
+}
+# The aerobic plate count of a food method: the weighted mean of the plates with 15 to 300
+# colonies, read 46 to 50 hours after the plates go in.
+WEIGHTED = {
+    "reason": "Food aerobic plate count",
+    "medium": "Synthetic plate count agar",
+    "plates": 2,
+    "rule": "weighted",
+    "count_low": 15,
+    "count_high": 300,
+    "temperature_low": Decimal("30"),
+    "temperature_high": Decimal("35"),
+    "min_hours": 46,
+    "max_hours": 50,
+}
+
+
 @pytest.fixture
 def world(django_user_model):
+    return build_world(django_user_model, HARMONISED)
+
+
+@pytest.fixture
+def food_world(django_user_model):
+    return build_world(django_user_model, WEIGHTED)
+
+
+def build_world(django_user_model, plate_count):
+    """An approved method counted on plates by ``plate_count``, its specification and plan, a
+    calibrated incubator, a released medium and a lot whose test is ready for its plates."""
     people = {}
     for name, roles in {
         "author": ["quality"],
@@ -102,18 +139,7 @@ def world(django_user_model):
         reason="Synthetic microbiology method",
         **window,
     )
-    catalog.set_plate_count(
-        actor=author,
-        revision=revision,
-        reason="Harmonised plate count",
-        medium="Synthetic casein soya bean digest agar",
-        plates=2,
-        count_limit=250,
-        temperature_low=Decimal("30"),
-        temperature_high=Decimal("35"),
-        min_hours=72,
-        max_hours=120,
-    )
+    catalog.set_plate_count(actor=author, revision=revision, **plate_count)
     approve(revision, approver)
     _, spec = catalog.create_specification(
         actor=author,
@@ -219,6 +245,7 @@ def world(django_user_model):
         "incubator": incubator,
         "idle": idle,
         "medium": medium,
+        "method": method,
     }
 
 
@@ -426,3 +453,81 @@ def test_an_isolate_of_the_count_is_identified_before_the_disposition(
     assert [r["id"] for r in sections["plate_sets"]] == [plate_set.pk]
     assert [r["id"] for r in sections["isolates"]] == [isolate.pk]
     assert [r["id"] for r in sections["isolate_identifications"]] == [identification.pk]
+
+
+class FoodLater:
+    """django.utils.timezone for analytical.plates, 48 hours from now."""
+
+    localtime = staticmethod(timezone.localtime)
+
+    @staticmethod
+    def now():
+        return timezone.now() + timedelta(hours=48)
+
+
+def test_a_food_count_by_the_weighted_mean_is_estimated_reviewed_and_disposed(
+    food_world, monkeypatch, django_user_model
+):
+    """The weighted mean approved with the method is frozen into the requirement, the plates are
+    read 48 hours later and give an estimated count, marked as such through submission, review,
+    the disposition and the lot record export."""
+    people, test = food_world["people"], food_world["test"]
+    frozen = test.requirement["method"]["plate_count"]
+    assert (frozen["schema"], frozen["rule"], frozen["count_low"], frozen["count_high"]) == (
+        "oq.plate-count/2",
+        "weighted",
+        15,
+        300,
+    )
+    plate_set = plates.start_plates(
+        actor=people["analyst"],
+        test=test,
+        incubator_id=food_world["incubator"].pk,
+        dilutions=[
+            {"factor": "10", "volume": "1", "plates": 2},
+            {"factor": "100", "volume": "1", "plates": 2},
+        ],
+        temperature=Decimal("32.0"),
+        reagent_ids=[food_world["medium"].pk],
+    )
+    # 48 hours is before the harmonised method's 72; the food method reads its plates now.
+    monkeypatch.setattr(plates, "timezone", FoodLater)
+    observation = plates.read_plates(
+        actor=people["reader"],
+        plate_set=plate_set,
+        counts=[[12, 9], [1, 0]],
+        temperature=Decimal("31.5"),
+        raw_reference="SYN-MB-WS-101 with plate photographs",
+    )
+    # The harmonised rule gives 105 from these plates; the weighted mean an estimate of 100.
+    assert (observation.value_text, observation.unit) == ("est. 100", "CFU/g")
+    test.refresh_from_db()
+    test, investigation = analytical.submit_test(
+        actor=people["reader"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    assert investigation is None and test.reportable_text == "est. 100"
+    test = analytical.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        reason="Independent review of the plates and the estimate",
+    )
+    assert test.state == "reviewed"
+    assert gates.lot_blockers(food_world["lot"]) == []
+    lot = dispose(food_world, people["approver"])
+    assert lot.state == "released"
+    # The lot's complete record keeps the estimate as recorded and what it was calculated from.
+    auditor = django_user_model.objects.create_user(username="pc_food_auditor", password=PASSWORD)
+    auditor.groups.add(Group.objects.get_or_create(name="auditor")[0])
+    package = lot_record.export_lot_record(
+        actor=auditor, lot_pk=lot.pk, purpose="Synthetic handover of the lot's record"
+    )
+    with zipfile.ZipFile(io.BytesIO(package.file.read())) as archive:
+        name = next(n for n in archive.namelist() if n.endswith("/record.json"))
+        record = json.loads(archive.read(name))
+    package.file.close()
+    sections = {s["key"]: s["records"] for s in record["sections"]}
+    (exported,) = [r for r in sections["observations"] if r["id"] == observation.pk]
+    assert exported["fields"]["value_text"] == "est. 100"
+    assert exported["fields"]["calculation"]["estimated"] is True

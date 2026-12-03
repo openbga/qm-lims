@@ -534,7 +534,11 @@ class Observation(models.Model):
     @property
     def reading(self):
         return Reading(
-            value=self.value, qualifier=self.qualifier, outcome=self.outcome, text=self.value_text
+            value=self.value,
+            qualifier=self.qualifier,
+            outcome=self.outcome,
+            text=self.value_text,
+            estimated=self.is_plate_count and bool((self.calculation or {}).get("estimated")),
         )
 
     @property
