@@ -1,4 +1,5 @@
-"""A test counted on plates across apps, through the production requirement adapter and bench.
+"""A test counted on plates across apps, through the production requirement adapter and bench;
+and a most probable number counted in tubes the same way.
 
 Approved method with a plate count -> frozen oq.test-requirement/5 -> plates into a calibrated
 incubator with a released medium lot (resource uses recorded) -> read within the incubation
@@ -71,6 +72,21 @@ WEIGHTED = {
 }
 
 
+# Coliforms by most probable number: 3 tubes of broth at each dilution, read 46 to 50 hours
+# after the tubes go in; the test line is numeric in MPN/g.
+MPN = {
+    "reason": "Coliforms by most probable number",
+    "medium": "Synthetic lauryl sulfate tryptose broth",
+    "plates": 3,
+    "rule": "mpn",
+    "temperature_low": Decimal("30"),
+    "temperature_high": Decimal("35"),
+    "min_hours": 46,
+    "max_hours": 50,
+}
+MPN_LINE = {"result_type": "numeric", "unit": "MPN/g", "upper_limit": Decimal("100")}
+
+
 @pytest.fixture
 def world(django_user_model):
     return build_world(django_user_model, HARMONISED)
@@ -81,9 +97,15 @@ def food_world(django_user_model):
     return build_world(django_user_model, WEIGHTED)
 
 
-def build_world(django_user_model, plate_count):
+@pytest.fixture
+def mpn_world(django_user_model):
+    return build_world(django_user_model, MPN, line=MPN_LINE)
+
+
+def build_world(django_user_model, plate_count, line=None):
     """An approved method counted on plates by ``plate_count``, its specification and plan, a
-    calibrated incubator, a released medium and a lot whose test is ready for its plates."""
+    calibrated incubator, a released medium and a lot whose test is ready for its plates.
+    ``line`` changes the test line (a most probable number is numeric in MPN/g)."""
     people = {}
     for name, roles in {
         "author": ["quality"],
@@ -162,10 +184,13 @@ def build_world(django_user_model, plate_count):
         max_retests=0,
         code="tamc",
         name="Total aerobic microbial count",
-        result_type="count",
-        unit="CFU/g",
-        upper_limit=Decimal("2000"),
-        upper_inclusive=True,
+        **{
+            "result_type": "count",
+            "unit": "CFU/g",
+            "upper_limit": Decimal("2000"),
+            "upper_inclusive": True,
+            **(line or {}),
+        },
     )
     approve(spec, approver)
     _, plan = sampling.create_plan(
@@ -531,3 +556,69 @@ def test_a_food_count_by_the_weighted_mean_is_estimated_reviewed_and_disposed(
     (exported,) = [r for r in sections["observations"] if r["id"] == observation.pk]
     assert exported["fields"]["value_text"] == "est. 100"
     assert exported["fields"]["calculation"]["estimated"] is True
+
+
+def test_a_most_probable_number_is_counted_reviewed_and_disposed(
+    mpn_world, monkeypatch, django_user_model
+):
+    """The most probable number approved with the method is frozen into the requirement, the
+    tubes are read 48 hours later and the MPN is calculated with its limits and rarity, through
+    submission, review, the disposition and the lot record export."""
+    people, test = mpn_world["people"], mpn_world["test"]
+    frozen = test.requirement["method"]["plate_count"]
+    assert (frozen["schema"], frozen["rule"], frozen["plates"]) == ("oq.plate-count/2", "mpn", 3)
+    assert (test.requirement["result_type"], test.requirement["unit"]) == ("numeric", "MPN/g")
+    tubes = plates.start_plates(
+        actor=people["analyst"],
+        test=test,
+        incubator_id=mpn_world["incubator"].pk,
+        dilutions=[
+            {"factor": "10", "volume": "1", "tubes": 3},
+            {"factor": "100", "volume": "1", "tubes": 3},
+            {"factor": "1000", "volume": "1", "tubes": 3},
+        ],
+        temperature=Decimal("32.0"),
+        reagent_ids=[mpn_world["medium"].pk],
+    )
+    monkeypatch.setattr(plates, "timezone", FoodLater)
+    observation = plates.read_plates(
+        actor=people["reader"],
+        plate_set=tubes,
+        counts=[3, 2, 0],
+        temperature=Decimal("31.5"),
+        raw_reference="SYN-MB-WS-201 tube reading sheet",
+    )
+    # BAM Appendix 2, Table 1: 3-2-0 at 0.1, 0.01 and 0.001 g is 93 MPN/g.
+    assert (observation.value_text, observation.unit) == ("93", "MPN/g")
+    assert observation.calculation["limits"] == ["22", "390"]
+    test.refresh_from_db()
+    test, investigation = analytical.submit_test(
+        actor=people["reader"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    assert investigation is None and test.reportable_text == "93"
+    assert people["analyst"].pk in gates.lot_author_ids(mpn_world["lot"])
+    test = analytical.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        reason="Independent review of the tubes and the MPN",
+    )
+    assert test.state == "reviewed"
+    assert gates.lot_blockers(mpn_world["lot"]) == []
+    lot = dispose(mpn_world, people["approver"])
+    assert lot.state == "released"
+    auditor = django_user_model.objects.create_user(username="pc_mpn_auditor", password=PASSWORD)
+    auditor.groups.add(Group.objects.get_or_create(name="auditor")[0])
+    package = lot_record.export_lot_record(
+        actor=auditor, lot_pk=lot.pk, purpose="Synthetic handover of the lot's record"
+    )
+    with zipfile.ZipFile(io.BytesIO(package.file.read())) as archive:
+        name = next(n for n in archive.namelist() if n.endswith("/record.json"))
+        record = json.loads(archive.read(name))
+    package.file.close()
+    sections = {s["key"]: s["records"] for s in record["sections"]}
+    (exported,) = [r for r in sections["observations"] if r["id"] == observation.pk]
+    assert exported["fields"]["calculation"]["mpn"] == "93.2803…"
+    (tube_set,) = [r for r in sections["plate_sets"] if r["id"] == tubes.pk]
+    assert tube_set["fields"]["counts"] == [3, 2, 0]

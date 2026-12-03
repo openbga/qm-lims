@@ -862,6 +862,9 @@ def test_detail(request, pk):
             else "",
             "plate_count": plate_count,
             "plate_procedure": plates.procedure_text(plate_count) if plate_count else "",
+            "plate_label": plates.procedure_label(plate_count) if plate_count else "",
+            "tubes": bool(plate_count and plate_count.mpn),
+            "plate_title": plate_count.vessels.capitalize() if plate_count else "",
             "plate_rows": plate_rows,
             "can_plate": can_plate,
             "can_correct": "analyst" in user_roles and is_open,
@@ -1056,7 +1059,7 @@ def observation_new(request, pk):
     if test.contract_source() is not None:
         return unavailable(request, services.REPORTED, back)
     if test.spec.plate_count is not None:
-        return unavailable(request, services.PLATES_ONLY, back)
+        return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
     if test.current_observations().count() >= test.spec.replicates:
@@ -1110,7 +1113,9 @@ def observation_correct(request, pk):
         )
     if test.spec.plate_count is not None:
         return unavailable(
-            request, services.PLATES_ONLY, reverse("analytical:test_detail", args=[test.pk])
+            request,
+            services.counted_only(test.spec),
+            reverse("analytical:test_detail", args=[test.pk]),
         )
     choices, hold = bench_choices(test.spec.method)
     if hold:

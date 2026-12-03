@@ -533,17 +533,20 @@ class FileImportForm(GroupedForm):
 
 
 class PlateCountForm(GroupedForm):
-    """How a version's results are counted on agar plates (``core.plate_counts``)."""
+    """How a version's results are counted on agar plates, or in tubes for a most probable
+    number (``core.plate_counts``)."""
 
     medium = forms.CharField(
         max_length=plate_counts.MAX_MEDIUM,
-        help_text="The agar the colonies grow on, for example casein soya bean digest agar.",
+        help_text="The agar the colonies grow on, for example casein soya bean digest agar, or "
+        "the broth of the tubes of a most probable number.",
     )
     plates = forms.IntegerField(
-        label="Plates at each dilution",
+        label="Plates or tubes at each dilution",
         min_value=1,
         max_value=plate_counts.MAX_PLATES,
-        help_text="The fewest plates poured or spread at each dilution.",
+        help_text="The fewest plates poured or spread at each dilution or, for a most probable "
+        "number, the fewest tubes inoculated (3, 5 or 10 in the published tables).",
     )
     rule = forms.ChoiceField(
         label="How the count is calculated",
@@ -557,6 +560,12 @@ class PlateCountForm(GroupedForm):
                 plate_counts.WEIGHTED,
                 "Weighted mean of food methods: the colonies of every plate in the counting "
                 "range over the product they received, rounded to two significant figures",
+            ),
+            (
+                plate_counts.MPN,
+                "Most probable number: tubes at serial dilutions, each read as positive or "
+                "negative, and the concentration that makes that outcome most likely, rounded to "
+                "two significant figures",
             ),
         ],
         initial=plate_counts.HARMONISED,
@@ -597,17 +606,18 @@ class PlateCountForm(GroupedForm):
         label="Earliest reading (hours)",
         min_value=1,
         max_value=plate_counts.MAX_HOURS,
-        help_text="Hours after the plates go into the incubator, for example 72 for 3 days.",
+        help_text="Hours after the plates or tubes go into the incubator, for example 72 for 3 "
+        "days.",
     )
     max_hours = forms.IntegerField(
         label="Latest reading (hours)",
         min_value=1,
         max_value=plate_counts.MAX_HOURS,
-        help_text="Plates not read by then are set aside, for example 120 for 5 days.",
+        help_text="Plates or tubes not read by then are set aside, for example 120 for 5 days.",
     )
     reason = reason_field()
     groups = [
-        ("Plates", ["medium", "plates"]),
+        ("Plates or tubes", ["medium", "plates"]),
         ("Calculation", ["rule"]),
         ("Harmonised rule", ["count_limit"]),
         ("Weighted mean of food methods", ["count_low", "count_high"]),
@@ -617,6 +627,7 @@ class PlateCountForm(GroupedForm):
     RULE_FIELDS = {
         plate_counts.HARMONISED: ("count_limit",),
         plate_counts.WEIGHTED: ("count_low", "count_high"),
+        plate_counts.MPN: (),
     }
 
     def __init__(self, *args, revision, **kwargs):

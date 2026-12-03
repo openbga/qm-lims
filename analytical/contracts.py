@@ -738,7 +738,15 @@ def parse_requirement(data):
         raise ValidationError(
             f"A calculated result must be numeric in the calculation's unit ({calculation.unit})."
         )
-    if method.plate_count is not None and (
+    procedure = method.plate_count
+    if procedure is not None and procedure.mpn:
+        if shape["result_type"] != NUMERIC or unit not in plate_counts.MPN_UNITS:
+            raise ValidationError(
+                "A most probable number must be numeric in "
+                + " or ".join(plate_counts.MPN_UNITS)
+                + "."
+            )
+    elif procedure is not None and (
         shape["result_type"] != COUNT or unit not in plate_counts.UNITS
     ):
         raise ValidationError(

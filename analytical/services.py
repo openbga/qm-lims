@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import plate_counts
+from core import mpn, plate_counts
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -419,12 +419,21 @@ PLATES_ONLY = (
     "This result is counted on plates: record the plates as they go into the incubator, then "
     "read them. Correct a count by correcting the plates' colonies."
 )
+TUBES_ONLY = (
+    "This result is a most probable number: record the tubes as they go into the incubator, "
+    "then read them. Correct a count by correcting the positive tubes."
+)
+
+
+def counted_only(spec):
+    """Why a result of this requirement is not entered: it is counted on plates or in tubes."""
+    return TUBES_ONLY if spec.plate_count.mpn else PLATES_ONLY
 
 
 def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     """Observation fields for an entered or a calculated result, validated against the spec."""
     if spec.plate_count is not None:
-        raise ValidationError(PLATES_ONLY)
+        raise ValidationError(counted_only(spec))
     calculation = spec.calculation
     if calculation is None:
         if inputs:
@@ -838,8 +847,8 @@ REPORTED = (
     "in this laboratory; correct the contract laboratory result instead."
 )
 OWN_PLATES = (
-    "This test holds plates incubated in this laboratory. A test is tested here or reported by "
-    "a contract laboratory, never both."
+    "This test holds plates or tubes incubated in this laboratory. A test is tested here or "
+    "reported by a contract laboratory, never both."
 )
 CONTRACT_REPLICATE = (
     "This replicate was reported by a contract laboratory. Correct the contract laboratory "
@@ -1138,7 +1147,14 @@ def submit_test(*, actor, test, expected_revision, reason):
         recheck_plates(
             test,
             _bench_observations(current),
-            "A count no longer agrees with its plates; correct the colonies before submitting.",
+            (
+                "A count no longer agrees with its tubes; correct the positive tubes before "
+                "submitting."
+            )
+            if spec.plate_count is not None and spec.plate_count.mpn
+            else (
+                "A count no longer agrees with its plates; correct the colonies before submitting."
+            ),
         )
         _recheck_imports(
             test,
@@ -1362,7 +1378,9 @@ def review_test(*, actor, pin, test, expected_revision, reason):
         recheck_plates(
             locked,
             _bench_observations(current),
-            "A count no longer agrees with its plates; return the test for resubmission.",
+            "A count no longer agrees with its tubes; return the test for resubmission."
+            if locked.spec.plate_count is not None and locked.spec.plate_count.mpn
+            else "A count no longer agrees with its plates; return the test for resubmission.",
         )
         _recheck_imports(
             locked,
@@ -1455,16 +1473,20 @@ def outside_limits(test):
 def _plates_outside(test, spec):
     """Plates without a count that cannot be shown to meet the limits: plates found not
     countable whose least crowded plates already show more than the upper limit, and plates set
-    aside unread once they could be read (what they showed is not on the record)."""
+    aside unread once they could be read (what they showed is not on the record). Tubes of a
+    most probable number that are all positive show more than the highest MPN with one tube
+    negative: they are outside the limits when that reaches the upper limit."""
     if spec.plate_count is None:
         return []
+    vessels = spec.plate_count.vessels
+    tubes = spec.plate_count.mpn
     outside = []
     for plate_set in test.plate_sets.exclude(outcome__in=["", PlateSet.Outcome.READ]):
         if plate_set.outcome == PlateSet.Outcome.SET_ASIDE:
             opens = plate_set.started_at + datetime.timedelta(hours=spec.plate_count.min_hours)
             if plate_set.ended_at >= opens:
                 outside.append(
-                    f"plates of replicate {plate_set.replicate}: set aside unread once they "
+                    f"{vessels} of replicate {plate_set.replicate}: set aside unread once they "
                     "could be read, not shown to meet the limits"
                 )
             continue
@@ -1472,11 +1494,15 @@ def _plates_outside(test, spec):
             spec.plate_count, plate_counts.from_data(plate_set.counted_dilutions)
         )
         upper = None if spec.upper is None else Fraction(spec.upper)
-        if (
-            bound is not None
-            and upper is not None
-            and (bound > upper or (bound == upper and not spec.upper_inclusive))
-        ):
+        if bound is None or upper is None:
+            continue
+        if tubes and bound >= upper:
+            outside.append(
+                f"tubes of replicate {plate_set.replicate}: every tube positive, more than "
+                f"{format(mpn.two_figures(Decimal(bound.numerator) / bound.denominator), 'f')} "
+                f"{spec.unit}, not countable"
+            )
+        elif not tubes and (bound > upper or (bound == upper and not spec.upper_inclusive)):
             outside.append(
                 f"plates of replicate {plate_set.replicate}: at least {math.floor(bound)} "
                 f"{spec.unit}, not countable"
@@ -1516,8 +1542,9 @@ def not_completed_refusal(actor, test):
             "replicate", flat=True
         )
     ):
+        vessels = test.spec.plate_count.vessels if test.spec.plate_count else "plates"
         return (
-            "Plates of replicate "
+            f"{vessels.capitalize()} of replicate "
             + ", ".join(str(n) for n in incubating)
             + " are still in the incubator. An analyst reads them or sets them aside first, so "
             "that what they show is on the record."

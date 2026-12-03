@@ -1,7 +1,9 @@
 """A test counted on plates through the pages, in Chromium: the analyst puts the plates of a
 replicate into the incubator, another analyst reads them inside the incubation window, and the
 count calculated from the colonies is shown with how it was calculated; on a phone too. A food
-method counts by the weighted mean, set on the method's page, and marks an estimated count."""
+method counts by the weighted mean, set on the method's page, and marks an estimated count. A most
+probable number is counted in tubes: they go in, their positive tubes are read and the MPN is
+shown with its limits and rarity."""
 
 import re
 from datetime import timedelta
@@ -18,6 +20,7 @@ from analytical.models import Observation, PlateSet
 from catalog import services as catalog
 from tests.test_integrated_journey import PASSWORD
 from tests.test_plate_count_journey import food_world as food_world  # noqa: F401  (shared)
+from tests.test_plate_count_journey import mpn_world as mpn_world  # noqa: F401  (shared)
 from tests.test_plate_count_journey import world as world  # noqa: F401  (shared fixture)
 
 
@@ -215,6 +218,85 @@ def test_a_food_method_counts_by_the_weighted_mean(live_server, food_world, arti
             reader.screenshot(path=str(artifacts / "food-plate-count-test.png"), full_page=True)
             counted = db_call(lambda: Observation.objects.get(plate_set=plate_set))
             assert counted.value_text == "est. 100"
+        finally:
+            browser.close()
+    assert errors == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_tubes_go_in_and_give_the_most_probable_number(
+    live_server, mpn_world, artifacts, monkeypatch
+):
+    people, test = mpn_world["people"], mpn_world["test"]
+    base = live_server.url
+    test_url = base + reverse("analytical:test_detail", args=[test.pk])
+    errors = []
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+
+        def session(person, width=1440, height=1000):
+            page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(base + reverse("login"))
+            page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
+            page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
+            page.get_by_role("button", name="Sign in", exact=True).click()
+            expect(page).to_have_url(base + "/")
+            return page
+
+        try:
+            page = session(people["analyst"])
+            page.goto(test_url)
+            expect(page.get_by_text("No tubes yet")).to_be_visible()
+            page.get_by_role("link", name="Tubes into the incubator", exact=True).click()
+            expect_form(page, reverse("analytical:plates_new", args=[test.pk]))
+            pick(field(page, "Incubator"), str(mpn_world["incubator"].pk))
+            field(page, "Incubator temperature").fill("32.0")
+            page.get_by_label(re.compile(r"SYN-TSA-0042")).check()
+            # Three dilutions open filled in: 1 in 10, 100 and 1000, 1 mL in each of 3 tubes.
+            third = page.get_by_role("group", name="Dilution 3 (optional)")
+            expect(third.get_by_label(re.compile(r"^Dilution factor"))).to_have_value("1000")
+            expect(third.get_by_label(re.compile(r"^Volume in each tube"))).to_have_value("1")
+            page.screenshot(path=str(artifacts / "mpn-into-incubator.png"), full_page=True)
+            page.get_by_role("button", name="Record tubes in the incubator", exact=True).click()
+            expect(page).to_have_url(test_url)
+            tubes_panel = page.get_by_role("region", name=re.compile("^Tubes"))
+            expect(tubes_panel.get_by_text("Incubating")).to_be_visible()
+            tube_set = db_call(lambda: PlateSet.objects.get(test=test))
+            assert tube_set.dilutions[2] == {"factor": "1000", "volume": "1", "tubes": 3}
+
+            monkeypatch.setattr(plates, "timezone", FoodLater)
+            reader = session(people["reader"])
+            reader.goto(test_url)
+            expect(reader.get_by_text("Ready to read")).to_be_visible()
+            reader.get_by_role("link", name="Read the tubes of replicate 1", exact=True).click()
+            expect_form(reader, reverse("analytical:plates_read", args=[tube_set.pk]))
+            for factor, positive in (("10", "3"), ("100", "1"), ("1000", "0")):
+                group = reader.get_by_role(
+                    "group", name=f"Dilution 1 in {factor} · 1 mL in each of 3 tubes"
+                )
+                group.get_by_label(re.compile(r"^Positive tubes")).fill(positive)
+            field(reader, "Incubator temperature").fill("31.5")
+            field(reader, "Original record").fill("SYN-MB-WS-201 tube reading sheet")
+            reader.screenshot(path=str(artifacts / "mpn-read.png"), full_page=True)
+            reader.get_by_role("button", name="Record the reading", exact=True).click()
+            expect(reader).to_have_url(test_url)
+            expect(
+                reader.get_by_text(re.compile(r"rounded to two significant figures: 43 MPN/g"))
+            ).to_be_visible()
+            expect(
+                reader.get_by_role("link", name="Correct positive tubes of replicate 1")
+            ).to_be_visible()
+            reader.screenshot(path=str(artifacts / "mpn-test.png"), full_page=True)
+            counted = db_call(lambda: Observation.objects.get(plate_set=tube_set))
+            assert (counted.value_text, counted.calculation["limits"]) == ("43", ["9.8", "190"])
+
+            phone = session(people["reader"], width=390, height=844)
+            phone.goto(test_url)
+            expect(phone.get_by_role("region", name=re.compile("^Tubes"))).to_be_visible()
+            assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            phone.screenshot(path=str(artifacts / "mpn-phone.png"), full_page=True)
         finally:
             browser.close()
     assert errors == []

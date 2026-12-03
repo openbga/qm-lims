@@ -612,7 +612,9 @@ def set_plate_count(
 ):
     """Set or replace the plate count of a draft: its results are then counted on agar plates
     after incubation and calculated from the colonies of each plate (``core.plate_counts``),
-    by the harmonised rule with a colony limit or by the weighted mean with a counting range."""
+    by the harmonised rule with a colony limit or by the weighted mean with a counting range, or
+    calculated as the most probable number of tubes read as positive or negative (``plates`` is
+    then the fewest tubes at each dilution)."""
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
     locked = _locked_draft(revision)
@@ -635,6 +637,9 @@ def set_plate_count(
         proposed.update(
             schema=plate_counts.SCHEMA_V2, rule=rule, count_low=count_low, count_high=count_high
         )
+    elif rule == plate_counts.MPN:
+        del proposed["count_limit"]
+        proposed.update(schema=plate_counts.SCHEMA_V2, rule=rule)
     elif rule != plate_counts.HARMONISED:
         raise ValidationError("Choose how the count is calculated.")
     try:
@@ -959,15 +964,24 @@ def _check_specification_revision(revision):
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "
                 f"with the unit {calculation['unit']}."
             )
-        if method_revision.approved_content.get("plate_count") and (
-            line.result_type != "count" or line.unit not in plate_counts.UNITS
-        ):
-            raise ValidationError(
-                f"Test {line.code}: method {line.method.code} version {method_revision.version} "
-                "counts colonies on plates, so the test must be a count in "
-                + " or ".join(plate_counts.UNITS)
-                + "."
-            )
+        if plate_count := method_revision.approved_content.get("plate_count"):
+            procedure = plate_counts.parse(plate_count)
+            if procedure.mpn and (
+                line.result_type != "numeric" or line.unit not in plate_counts.MPN_UNITS
+            ):
+                raise ValidationError(
+                    f"Test {line.code}: method {line.method.code} version "
+                    f"{method_revision.version} gives a most probable number, so the test must "
+                    "be numeric in " + " or ".join(plate_counts.MPN_UNITS) + "."
+                )
+            if not procedure.mpn and (
+                line.result_type != "count" or line.unit not in plate_counts.UNITS
+            ):
+                raise ValidationError(
+                    f"Test {line.code}: method {line.method.code} version "
+                    f"{method_revision.version} counts colonies on plates, so the test must be a "
+                    "count in " + " or ".join(plate_counts.UNITS) + "."
+                )
     if missing:
         raise ValidationError(
             "No approved method revision applies when this specification takes effect: "

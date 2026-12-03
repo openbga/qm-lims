@@ -1056,9 +1056,11 @@ def plate_count_set(request, pk):
         submit_label="Save plate count",
         intro="Analysts then record the plates of each result as they go into the incubator, "
         "read them within the incubation window and enter each plate's colonies; the system "
-        "calculates the count by the rule chosen here. The test lines that use this version must "
-        "be counts in CFU/g or CFU/mL. Approval checks that the version has no calculation or "
-        "file import beside it.",
+        "calculates the count by the rule chosen here. For a most probable number they record "
+        "tubes instead and enter the positive tubes of each dilution. The test lines that use "
+        "this version must be counts in CFU/g or CFU/mL, or numeric in MPN/g or MPN/mL for a most "
+        "probable number. Approval checks that the version has no calculation or file import "
+        "beside it.",
     )
 
 

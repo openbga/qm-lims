@@ -23,6 +23,7 @@ RESULT_UNITS = [
     ("CFU/g", "CFU/g"),
     ("CFU/mL", "CFU/mL"),
     ("MPN/g", "MPN/g"),
+    ("MPN/mL", "MPN/mL"),
     ("EU/mL", "EU/mL"),
     ("pH", "pH"),
     ("°C", "°C"),
