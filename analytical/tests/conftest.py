@@ -233,6 +233,24 @@ def apc(people, make_lot):
     return test
 
 
+TUBES = [
+    {"factor": "10", "volume": "1", "tubes": 3},
+    {"factor": "100", "volume": "1", "tubes": 3},
+    {"factor": "1000", "volume": "1", "tubes": 3},
+]
+
+
+@pytest.fixture
+def mpn(people, make_lot):
+    """A test whose result is a most probable number of tubes (SYN-MPN), at most 100 MPN/g."""
+    _, sample = make_lot(number="SYN-MICRO-MPN", tests=("mpn_coliform",))
+    (test,), holds = services.assign_tests(
+        actor=people["analyst"], sample=sample, reason="Required tests"
+    )
+    assert holds == []
+    return test
+
+
 def start(people, test, who="analyst", **changes):
     kwargs = {
         "actor": people[who],
