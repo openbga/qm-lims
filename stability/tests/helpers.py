@@ -188,9 +188,12 @@ def add_line(people, revision, code="assay", **overrides):
     )
 
 
-def shelf_life(people, *, codes=("assay",), requires_batch=False, code="syn-shelf-life"):
+def shelf_life(
+    people, *, codes=("assay",), requires_batch=False, code="syn-shelf-life", lines=None
+):
     """An approved synthetic shelf-life specification (stage stability) with its material and
-    method, and ``analyst2`` qualified for the method. Returns a dict of the records."""
+    method, and ``analyst2`` qualified for the method. ``lines`` overrides the fields of a line
+    by code. Returns a dict of the records."""
     author = people["quality"]
     start, end = timezone.now() - timedelta(days=1), timezone.now() + timedelta(days=365)
     material = catalog.create_material(
@@ -238,7 +241,7 @@ def shelf_life(people, *, codes=("assay",), requires_batch=False, code="syn-shel
         reason="Synthetic specification",
     )
     for line in codes:
-        add_line(people, revision, line, method=method)
+        add_line(people, revision, line, method=method, **(lines or {}).get(line, {}))
     revision = approve_revision(people, revision)
     qualify_analyst(people, people["analyst2"], SHELF_LIFE_METHOD)
     return {
