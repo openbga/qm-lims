@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import mpn, plate_counts
+from core import mpn, plate_counts, stage_tests
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -664,9 +664,11 @@ def record_observation(
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
             raise ValidationError("Assign this test to a QC batch before recording results.")
-        count = locked.current_observations().count()
+        current = list(locked.current_observations())
+        count = len(current)
         if count >= spec.most_units:
             raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
+        _raise(stage_decided_refusal(spec, current))
         fields = _entry(
             spec,
             value=value,
@@ -841,6 +843,25 @@ ALL_RECORDED_STAGES = (
 )
 
 
+def stage_decided_refusal(spec, current):
+    """Why no further unit is recorded on a test judged in stages, or None: its table decided it
+    before the last stage, because the units of a stage leave no later stage open (a table of
+    units that conform, such as three of the first six units of a disintegration test). Shared
+    by the page and the locked service."""
+    if not spec.is_staged:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    if progress.complete and not progress.optional and progress.reached < len(spec.stages.stages):
+        return (
+            f"The acceptance table decided this test at stage {progress.reached}: no later stage "
+            "can be met. Submit the result; correct a value only if it was recorded wrongly."
+        )
+    return None
+
+
 STAGED_CONTRACT = (
     "A test judged in stages by an acceptance table is recorded unit by unit in this "
     "laboratory; a contract laboratory's report of it cannot be recorded here."
@@ -875,8 +896,8 @@ def stage_siblings(test):
     sample (or stability pull or reassessment), frozen to the same method version, in the same
     investigation (none for the lot's own tests), that still count. The time points of an
     extended-release test, and the acid and buffer stages of a delayed-release one, are separate
-    lines of the specification tested on the same units. A table of the acceptance value is
-    judged on its own and has none."""
+    lines of the specification tested on the same units. A table of the acceptance value or of
+    units that conform is judged on its own and has none."""
     spec = test.spec
     if not spec.is_staged or not spec.stages.couples:
         return []
@@ -1163,7 +1184,16 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
     spec = test.spec
-    if spec.is_qualitative:
+    if spec.is_staged and spec.stages.by_outcome:
+        progress = spec.progress(readings)
+        last = progress.stages[progress.reached - 1]
+        missed = "; ".join(text for text, held in last.criteria if held is False)
+        deviating = sum(1 for r in readings if r.outcome != spec.expected_result)
+        text = (
+            f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
+            f"table not met ({missed}); {deviating} of {last.total} units do not conform"
+        )
+    elif spec.is_qualitative:
         text = (
             f"Out-of-specification {test.test_code}: observed {test.reportable_display}, "
             f"expected {spec.expected_label}"

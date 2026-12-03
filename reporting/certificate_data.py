@@ -119,9 +119,12 @@ def _laboratory_result(result, statement=None):
     # Only a result judged in stages carries the stage its units reached.
     if result.get("stage"):
         item["stage"] = _pick(result["stage"], "reached", "of", "units")
-        # Present only when the result is the acceptance value rather than the mean.
+        # Present only when the result is the acceptance value or an outcome rather than the
+        # mean; an outcome also states how many of the units conform.
         if result["stage"].get("quantity"):
             item["stage"]["quantity"] = result["stage"]["quantity"]
+        if "conforming" in result["stage"]:
+            item["stage"]["conforming"] = result["stage"]["conforming"]
     if statement is not None:
         item["conformity"] = _statement(statement, scoped=True)
     return item

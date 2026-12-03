@@ -409,6 +409,19 @@ def test_a_result_judged_in_stages_prints_what_its_value_is():
     assert stages == [stage_av, {"reached": 2, "of": 3, "units": 12}]
 
 
+def test_a_disintegration_result_prints_the_units_that_conform():
+    """A result judged by the table of units that conform states how many of its units conform;
+    the certificate data carries the quantity and that count."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage = {"reached": 2, "of": 2, "units": 18, "quantity": "outcome", "conforming": 16}
+    results[1] = {**results[1], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "16 of 18 units conform, stage 2 of 2" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    assert [r["stage"] for r in data["results"] if r.get("stage")] == [stage]
+
+
 def test_every_page_carries_identity_and_no_result_row_splits():
     payload = foundation_full()
     row = payload["samples"][0]["results"][0]

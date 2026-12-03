@@ -199,6 +199,8 @@ METHODS = {
     },
     "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-CU": {"code": "SYN-CU", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DT": {"code": "SYN-DT", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DT-EC": {"code": "SYN-DT-EC", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DISS-ER": {
         "code": "SYN-DISS-ER",
         "revision": 1,
@@ -542,6 +544,30 @@ def _uniformity(code, name, method="SYN-CU"):
     }
 
 
+def _disintegration(code, name, criterion, method="SYN-DT"):
+    """A disintegration line: a qualitative result expected to conform, judged by the harmonised
+    table of units that conform (6 units, then 12 more, at least 16 of 18)."""
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "qualitative",
+        "unit": "",
+        "lower_limit": None,
+        "upper_limit": None,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": "conforms",
+        "criterion": criterion,
+        "replicates": 6,
+        "reporting_decimals": None,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": stage_tests.preset(stage_tests.DISINTEGRATION, None, None, ""),
+    }
+
+
 # oq.test-requirement/6 shapes: the /2 keys with an acceptance table in stages.
 SPECIFICATIONS_V6 = {
     # Two drug substances of one product, assayed in the same units by the same method: each
@@ -550,6 +576,23 @@ SPECIFICATIONS_V6 = {
     "content_uniformity_b": _uniformity("content_uniformity_b", "Uniformity of dosage units, B"),
     "content_uniformity_file": _uniformity(
         "content_uniformity_file", "Uniformity of dosage units, imported", method="SYN-KF-FILE"
+    ),
+    "disintegration": _disintegration(
+        "disintegration", "Disintegration", "Disintegrates within 15 minutes in water at 37 °C"
+    ),
+    # The two fluids of an enteric-coated test by one method, each on its own units: none
+    # disintegrates in the first fluid, then each disintegrates in the second.
+    "disintegration_fluid_1": _disintegration(
+        "disintegration_fluid_1",
+        "Disintegration, 1st fluid",
+        "Not disintegrated after 120 minutes in the 1st fluid",
+        method="SYN-DT-EC",
+    ),
+    "disintegration_fluid_2": _disintegration(
+        "disintegration_fluid_2",
+        "Disintegration, 2nd fluid",
+        "Disintegrates within 60 minutes in the 2nd fluid",
+        method="SYN-DT-EC",
     ),
     "dissolution": _staged(
         "dissolution", "Dissolution, 30 minutes", stage_tests.IMMEDIATE, "80", None
