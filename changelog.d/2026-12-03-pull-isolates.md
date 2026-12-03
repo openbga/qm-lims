@@ -5,6 +5,7 @@ impact: high
 title: Identify the isolates of stability pulls and reassessments
 area: Testing
 link: analytical:isolate_list
+pr: 102
 ---
 Colonies picked from a count in CFU or a presence or absence test of a stability pull or of a reassessment are now recorded with **Record isolate** on the test's page and identified and reviewed like the isolates of a lot's tests. The pull's and the reassessment's pages list them. A pull is accepted, recorded as missed or its study closed, and a reassessment concluded or withdrawn, only once every isolate of their tests has a reviewed identification; whoever recorded an isolate or an identification of one does not accept the pull or conclude the reassessment, and the signature freezes the isolates with their identifications. **Testing › Isolates** has a **Tested for** filter, and **Trends › Flora** counts these isolates with lots' tests on the day the pull was pulled or the reassessment's sample taken.
 
