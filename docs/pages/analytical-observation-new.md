@@ -4,7 +4,7 @@ urls: analytical:observation_new
 views: analytical.views.observation_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-02
+reviewed: 2026-12-03
 summary: Record the next replicate of an open test, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -27,7 +27,7 @@ summary: Record the next replicate of an open test, with the equipment and lots 
 - Every reading is kept on the test as the device sent it, even one you do not record.
 - Never enter a nondetect as zero. A less-than result is stored as recorded and never converted to zero or to the number.
 - The bench checks your qualification for the method and every instrument and lot you tick. Suitable resources the method version lists narrow the choices. A refusal saves nothing.
-- When the method runs in a QC batch, add the test to a batch first. A test whose method counts plates takes no typed result; use Plates into the incubator.
+- When the method runs in a QC batch, add the test to a batch first. A test counted on plates or tubes takes no typed result; use Plates or Tubes into the incubator.
 - Recording makes you an author of the test's data, so you cannot review it.
 
 ## Purpose
@@ -98,7 +98,7 @@ Record the next replicate observation of a test, with the location of its origin
 - **Recording a reading**: when you record, each reading named is checked under the record's locks. Refusals, on the field, store nothing: "This reading was not taken for this value of this test."; "A reading is recorded by the person who took it."; "This reading is already recorded in a replicate. Read again."; "This value was read from ASSET; select ASSET under Equipment used."; "The data connection of ASSET changed after this reading. Read again."; "The value differs from the reading … taken from ASSET. Read again, or clear the reading and type the value." After any of these but the equipment refusal, the form shows again with that value and its reading emptied: read it again or type it. The value recorded is the device's number as it wrote it. `observation.recorded` lists the readings recorded.
 - **Blank record**: "Record where the original observation is kept." when the original record is only spaces.
 - **Effect**: in one transaction the observation is stored with the next replicate number, the test revision and the revision of the lot (or, for a stability test, of the pull) rise by 1, and `observation.recorded` is audited with your identity, the reading as recorded (value text, qualifier, outcome, what was observed, inputs and calculation) and the bench evidence. The server sets time and recorder.
-- **Tests counted on plates**: when the frozen method has a plate count, opening the page redirects to the test record with the warning "This result is counted on plates: record the plates as they go into the incubator, then read them. Correct a count by correcting the plates' colonies."; a submission that reaches the server anyway is refused with the same message and nothing is saved. The test record does not offer **Record observation** for such a test; it offers **Plates into the incubator**.
+- **Tests counted on plates or tubes**: when the frozen method has a plate count, opening the page redirects to the test record with the warning "This result is counted on plates: record the plates as they go into the incubator, then read them. Correct a count by correcting the plates' colonies." or, for a most probable number, "This result is a most probable number: record the tubes as they go into the incubator, then read them. Correct a count by correcting the positive tubes."; a submission that reaches the server anyway is refused with the same message and nothing is saved. The test record does not offer **Record observation** for such a test; it offers **Plates into the incubator** or **Tubes into the incubator**.
 - **Validation errors** show on the form with status 422; nothing is saved.
 - Out-of-limit values are recorded as entered and marked "No" under Within limits ("Cannot be shown" for a less-than result that cannot be shown to conform; "No" under As expected for a deviating qualitative outcome).
 

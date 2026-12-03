@@ -2,9 +2,10 @@
 (core.plate_counts, rule mpn).
 
 Pure rules, no database. The MPNs are checked against the tables of the FDA Bacteriological
-Analytical Manual, Appendix 2 (August 2023), and the rarity indexes against Jarvis, Wilrich and
-Wilrich (J. Appl. Microbiol. 109:1660, 2010), Table 1. The confidence limits are this product's
-normal approximation to log MPN (the manual's formula), not the manual's tabled limits.
+Analytical Manual, Appendix 2 (August 2023), whose Table 1 gives the same MPNs as the harmonised
+Table 4.05-I-3 of the Japanese Pharmacopoeia XVIII, and the rarity indexes against Jarvis,
+Wilrich and Wilrich (J. Appl. Microbiol. 109:1660, 2010), Table 1. The confidence limits are this
+product's normal approximation to log MPN (the manual's formula), not the manual's tabled limits.
 """
 
 import math

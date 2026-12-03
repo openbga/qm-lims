@@ -20,6 +20,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The calculation record of a replicate counted by the weighted mean holds `rule`, the `plates` used, `colonies`, `product` (a fraction of g or mL) and `estimated`. An estimated replicate's value text and the test's reportable text start with `est. `.
   > - A release before this one refuses `oq.plate-count/2`: approve a weighted plate count only once every server of the deployment runs this release.
 
+- **Added**: Count in tubes by the most probable number · Specifications · 2026-12-03
+
+  A method's plate count can now be a most probable number (MPN). Choose **Most probable number** under **How the count is calculated** when you set the plate count of a draft method version, with the broth and the fewest tubes at each dilution; its test lines are numeric in MPN/g or the new unit MPN/mL. Analysts then record tubes instead of plates: **Tubes into the incubator** with each dilution's factor, volume and tubes, and, within the incubation window, the **Positive tubes** of each dilution. The MPN is calculated as in Appendix 2 of the FDA Bacteriological Analytical Manual and its tables, for example 43 MPN/g for 3, 1 and 0 positive tubes of 0.1, 0.01 and 0.001 g, and the test page shows approximate 95 % confidence limits and how rare the outcome is. No positive tube gives a result below the MPN of one positive tube; tubes that are all positive give no result and are kept as not countable.
+
+  In the application: **Specifications and methods: Methods**
+
+  > **Technical notes**
+  >
+  > - A plate count with `schema: oq.plate-count/2` and `rule: mpn` (no count fields); tube dilution rows hold `tubes` and, once read, `positive`, and a plate set of tubes keeps the positive tubes of each dilution in `counts`. The calculation record holds `rule`, the `tubes` read, `mpn` (six figures), `limits`, `rarity`, `category` and `less_than`.
+  > - New result unit `MPN/mL` (catalog migration 0013 changes field choices only).
+  > - A release before this one refuses rule `mpn`: approve a most-probable-number plate count only once every server of the deployment runs this release.
+
 - **Added**: Identify the isolates of stability pulls and reassessments · Testing · 2026-12-03 · [#102](https://github.com/openbga/qm-lims/pull/102)
 
   Colonies picked from a count in CFU or a presence or absence test of a stability pull or of a reassessment are now recorded with **Record isolate** on the test's page and identified and reviewed like the isolates of a lot's tests. The pull's and the reassessment's pages list them. A pull is accepted, recorded as missed or its study closed, and a reassessment concluded or withdrawn, only once every isolate of their tests has a reviewed identification; whoever recorded an isolate or an identification of one does not accept the pull or conclude the reassessment, and the signature freezes the isolates with their identifications. **Testing › Isolates** has a **Tested for** filter, and **Trends › Flora** counts these isolates with lots' tests on the day the pull was pulled or the reassessment's sample taken.
