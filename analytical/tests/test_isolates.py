@@ -441,14 +441,6 @@ def test_a_contract_laboratory_correction_keeps_the_colonies(people, micro):
     report(people, tamc, "10", "40", reason="Synthetic: replicates were swapped")
 
 
-def test_a_stability_or_reassessment_test_takes_no_isolate():
-    from analytical.models import AnalyticalTest
-
-    assert "not of a stability pull or a reassessment" in isolates.isolate_refusal(
-        AnalyticalTest(lot=None)
-    )
-
-
 def test_a_page_without_a_revision_replaces_nothing(people, micro):
     _, tests = micro
     isolate = pick(people, tests["pathogen"])

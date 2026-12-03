@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
+from analytical.isolate_views import tested_for
 from analytical.models import Isolate as LotIsolate
 from analytical.models import IsolateIdentification
 from core import grids
@@ -56,9 +57,11 @@ ORGANISM_COLUMNS = [
 SUMMARY_MORE = ("area", "classification", "material", "level", "form", "status")
 ORGANISM_MORE = ("area", "classification", "material", "form", "status")
 NOTE = (
-    "An isolate is found on the day its sample was taken or collected, in the deployment time "
-    f"zone; a period is at most {flora.MAX_PERIOD_DAYS:,} days. An area or classification "
-    "finds isolates of monitoring samples only, a material isolates of lots only."
+    "An isolate is found on the day its sample was taken or collected, or its stability pull "
+    "pulled, in the deployment time zone; a period is at most "
+    f"{flora.MAX_PERIOD_DAYS:,} days. Lot tests include the tests of a lot's stability pulls "
+    "and reassessments. An area or classification finds isolates of monitoring samples only, a "
+    "material isolates of lots only."
 )
 
 
@@ -87,7 +90,12 @@ def _form(request, today):
         set(Limits.objects.values_list("classification", flat=True)) - {""}, key=str.lower
     )
     materials = sorted(
-        set(LotIsolate.objects.order_by().values_list("test__lot__material", flat=True).distinct())
+        set(
+            LotIsolate.objects.order_by()
+            .annotate(material=flora.LOT_SOURCE.material_of())
+            .values_list("material", flat=True)
+            .distinct()
+        )
         - {"", None},
         key=str.lower,
     )
@@ -370,7 +378,18 @@ def _fetch(found):
             MonitoringIdentification,
             ("sample__point", "sample__limits", "line"),
         ),
-        (LOTS, LotIsolate, IsolateIdentification, ("test__lot", "test__sample")),
+        (
+            LOTS,
+            LotIsolate,
+            IsolateIdentification,
+            (
+                "test__lot",
+                "test__sample",
+                "test__pull__study__lot",
+                "test__pull__timepoint__condition",
+                "test__reassessment__lot",
+            ),
+        ),
     ):
         if not ids[source]:
             continue
@@ -410,16 +429,13 @@ def _organism_rows(found):
         else:
             test = isolate.test
             url = reverse("analytical:isolate_detail", args=[pk])
-            origin = "Lot test"
-            where = cell(
-                test.lot.number,
-                reverse("analytical:lot_testing", args=[test.lot_id]),
-                sub=test.lot.material,
-            )
+            subject = tested_for(test)
+            origin = subject.kind
+            where = cell(subject.lot.number, subject.lot_url, sub=subject.lot.material)
             taken = cell(
                 f"{test.label} {test.test_code}",
                 reverse("analytical:test_detail", args=[test.pk]),
-                sub=f"Sample {test.sample.reference}",
+                sub=subject.source,
             )
         rows.append(
             [
@@ -474,6 +490,7 @@ def _organism_lines(found, organism):
         for moment, source, pk in chunk:
             isolate = isolates[(source, pk)]
             identification = current.get((source, pk))
+            found_in = "monitoring sample"
             if source == MONITORING:
                 sample = isolate.sample
                 place = [
@@ -485,11 +502,13 @@ def _organism_lines(found, organism):
                 ]
             else:
                 test = isolate.test
+                subject = tested_for(test)
+                found_in = subject.kind.lower()
                 place = [
-                    test.lot.number,
-                    test.lot.material,
+                    subject.lot.number,
+                    subject.lot.material,
                     "",
-                    test.sample.reference,
+                    subject.source,
                     f"{test.label} {test.test_code}",
                 ]
             state = identification.state if identification else None
@@ -497,7 +516,7 @@ def _organism_lines(found, organism):
             yield [
                 isolate.identifier,
                 _local_day(moment),
-                "monitoring sample" if source == MONITORING else "lot test",
+                found_in,
                 *place,
                 identification.organism if identification else organism.name,
                 identification.get_level_display() if identification else "",

@@ -8,6 +8,8 @@ from django.views.decorators.http import require_http_methods
 
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_reassessment
+from analytical.isolate_views import subject_section
+from analytical.isolates import isolates_of, named
 from catalog.web import run
 from core.people import person
 from core.services import require_role
@@ -206,7 +208,8 @@ def reassessment_detail(request, pk):
         if request.user.pk in reassessment.author_ids(item):
             actions.append(
                 refused(
-                    "You started, tested or investigated it: another quality person concludes it."
+                    "You started, tested or investigated it or recorded one of its isolates: "
+                    "another quality person concludes it."
                 )
             )
         else:
@@ -258,7 +261,22 @@ def reassessment_detail(request, pk):
             ("Revision", item.revision),
         ],
         actions=actions,
-        sections=[_tests_section(item, found)],
+        sections=[
+            _tests_section(item, found),
+            *filter(
+                None,
+                [
+                    subject_section(
+                        isolates_of(test__reassessment_id=item.pk),
+                        reassessment.tests_of(item),
+                        "The reassessment is concluded only once every isolate has a reviewed "
+                        "identification."
+                        if is_open
+                        else "",
+                    )
+                ],
+            ),
+        ],
         related=[item],
         notice=_notice(item, found),
     )
@@ -354,6 +372,8 @@ def _summary(item, found):
         reported = ", ".join(test.reportable_with_unit for test in row["tests"]) or "no result"
         name = row["lineage"][0].spec.name if row["lineage"] else row["test_code"]
         facts.append((name, f"{reported} · {labels[row['outcome']]}"))
+    if isolates := isolates_of(test__reassessment_id=item.pk):
+        facts.append(("Isolates", named(isolates)))
     if found.blockers:
         facts.append(("Not complete", " ".join(found.blockers)))
     return facts

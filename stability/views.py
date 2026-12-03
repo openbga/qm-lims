@@ -19,8 +19,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
+from analytical import isolate_views
+from analytical import isolates as test_isolates
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_pull
+from analytical.models import AnalyticalTest
 from core.services import require_role
 from laboratory.ui import (
     access,
@@ -1227,6 +1230,15 @@ def pull_detail(request, pk):
     notice = None
     if tested:
         sections.append(_tests_section(p, rows, blockers, outcome))
+        isolates = isolate_views.subject_section(
+            test_isolates.isolates_of(test__pull_id=p.pk),
+            AnalyticalTest.objects.filter(pull=p),
+            "The pull is accepted only once every isolate has a reviewed identification."
+            if p.state == "pulled"
+            else "",
+        )
+        if isolates:
+            sections.append(isolates)
         from trending.notices import alerts_text
         from trending.studies import study_alerts
 
@@ -1610,7 +1622,8 @@ def pull_accept(request, pk):
     denial = ""
     if request.user.pk in services.pull_author_ids(pull):
         denial = (
-            "You pulled, documented or produced test data for this pull, so you cannot accept it."
+            "You pulled, documented, produced test data or recorded an isolate for this pull, "
+            "so you cannot accept it."
         )
     elif pull.state != Pull.State.PULLED:
         denial = "This pull is not awaiting acceptance."
@@ -1633,6 +1646,8 @@ def pull_accept(request, pk):
                         ),
                     )
                 )
+        if found := test_isolates.isolates_of(test__pull_id=pull.pk):
+            results.append(("Isolates", test_isolates.named(found)))
         if outcome:
             results.append(
                 (

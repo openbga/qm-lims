@@ -4,8 +4,8 @@ urls: trending:flora
 views: trending.flora_views.flora_summary
 templates: trending/flora.html
 models: monitoring.Isolate, monitoring.Identification, analytical.Isolate, analytical.IsolateIdentification, monitoring.Point, monitoring.Limits, quality.Lot
-reviewed: 2026-12-02
-summary: The microorganisms found in a period, in monitoring samples and in the tests of lots, counted by what each isolate's current identification names. Compare with the period before and see what is new.
+reviewed: 2026-12-03
+summary: The microorganisms found in a period, in monitoring samples and in the tests of lots, their stability pulls and reassessments, counted by what each isolate's current identification names. Compare with the period before and see what is new.
 ---
 
 ## Common tasks
@@ -39,7 +39,7 @@ summary: The microorganisms found in a period, in monitoring samples and in the 
 
 - An area or classification finds isolates of monitoring samples only, and a material finds isolates of lots' tests only. Choosing both finds nothing.
 - Isolates are grouped by the current identification, without regard to case. An isolate with no identification yet is listed as "Not identified yet".
-- An isolate is found on the day its monitoring sample was taken or its lot sample was collected, not the day it was identified.
+- An isolate is found on the day its monitoring sample was taken, its lot sample collected, its stability pull pulled or its reassessment sampled, not the day it was identified.
 - Find looks at genus and species only and leaves out isolates awaiting identification.
 - The page only reads the record. It does not judge an organism, and showing or exporting it writes no audit event.
 
@@ -58,7 +58,7 @@ Counts the isolates of monitoring samples and of lots' tests by organism for a p
 - **Header**: title "Flora" and an introduction giving the period, the number of isolates and organisms, how many were first found in the period and how many days Previous period counts.
 - **Toolbar**: Find (search), From, To, Found in, **More filters** (Area, Classification, Material, Identified to, Cell form, Status), **Apply**, **Export filtered CSV** and **Columns**. A note under it explains the days and the filters.
 - **Table** columns: Organism (name link, with how far it was identified beneath), Isolates, Previous period, First found (with "New in this period" when it applies), Last found, Areas, Materials, Monitoring, Lot tests, Gram stain and cell form, Awaiting review. Last found, Monitoring, Lot tests, Gram stain and cell form and Awaiting review give way first on narrow screens; Areas and Materials next. **Columns** chooses which columns show.
-- **Empty states**: "No isolate was found in this period" ("Isolates appear here once an analyst records them from a monitoring sample or a lot's test. Choose a longer or earlier period.") and "No organisms match these filters" ("Search covers the genus and species of the current identifications.").
+- **Empty states**: "No isolate was found in this period" ("Isolates appear here once an analyst records them from a monitoring sample or a test of a lot, a stability pull or a reassessment. Choose a longer or earlier period.") and "No organisms match these filters" ("Search covers the genus and species of the current identifications.").
 - **Error state**: a filter that is not valid shows the error and no rows.
 
 ## Actions
@@ -99,7 +99,8 @@ Counts the isolates of monitoring samples and of lots' tests by organism for a p
 
 - **Period**: with neither date, the twelve months ending today. From alone runs a year from it, at most to today. To alone ends a year's period. Dates are local days in the deployment time zone; a date must be from 1900-01-01 to 2999-12-31. With neither date the fields show the twelve months used; the introduction always states the period.
 - **Period limits**: "The period ends before it starts." when To is before From; "Choose a period of at most 1,096 days." when it is longer.
-- **Found on**: the day the monitoring sample was taken, or the lot's sample was collected.
+- **Found on**: the day the monitoring sample was taken, the lot's sample was collected, the stability pull was pulled or the reassessment's sample was taken.
+- **Lot tests**: the tests of a lot's release testing, of its stability pulls and of its reassessments; a material filter covers all three.
 - **Organism**: the current identification, the one no later identification replaces. Only species, genus ("Genus sp."), and Gram stain and cell form are named. "Not identified" is an identification saying it was not identified; "Not identified yet" is an isolate with no identification. Names group without regard to case.
 - **Previous period**: the same number of days just before From, with the same filters.
 - **First found and new**: the earliest isolate under the same filters. "New in this period" shows when it falls in the period, and only for rows naming a species, genus, or Gram stain and cell form.

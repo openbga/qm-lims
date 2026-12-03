@@ -806,10 +806,12 @@ def test_detail(request, pk):
         and not test.batch_id
         and not observations
     )
-    # Isolates picked from a count in CFU or a presence or absence test of a lot.
+    # Isolates picked from a count in CFU or a presence or absence test of a lot, a stability
+    # pull or a reassessment.
     takes_isolates = lot_isolates.takes_isolates(test)
     can_isolate = isolate_views.isolate_offer(request.user, test)
-    isolate_rows = isolate_views.test_isolate_rows(test) if test.lot_id is not None else []
+    isolate_rows = isolate_views.test_isolate_rows(test)
+    isolate_subject = isolate_views.tested_for(test) if takes_isolates or isolate_rows else None
     plate_rows = plates.plate_rows(test, observations) if plate_count else []
     can_plate = (
         "analyst" in user_roles and is_open and bool(plate_count)
@@ -855,6 +857,9 @@ def test_detail(request, pk):
             "isolate_rows": isolate_rows,
             "isolate_columns": isolate_views.ISOLATE_COLUMNS,
             "isolate_empty": isolate_views.TEST_EMPTY,
+            "isolate_waits": isolate_subject.waits
+            if isolate_subject and isolate_subject.is_open
+            else "",
             "plate_count": plate_count,
             "plate_procedure": plates.procedure_text(plate_count) if plate_count else "",
             "plate_rows": plate_rows,

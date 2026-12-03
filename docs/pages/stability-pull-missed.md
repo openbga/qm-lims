@@ -4,7 +4,7 @@ urls: stability:pull_missed
 views: stability.views.pull_missed
 templates: ops/form.html
 models: stability.Pull, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-03
 summary: Record that a stability pull was missed: not taken before its window closed, or taken but not testable. The missed pull stays on the study for good.
 ---
 
@@ -16,7 +16,7 @@ summary: Record that a stability pull was missed: not taken before its window cl
 1. Select [[Cancel]]. Nothing is saved.
 ## Good to know
 - A scheduled pull can be marked missed only after its window has closed.
-- A taken pull is refused while its testing is in progress, once every test is decided, or when a result failed. A reviewer accepts it instead.
+- A taken pull is refused while its testing is in progress (an isolate awaiting identification or review included), once every test is decided, or when a result failed. A reviewer accepts it instead.
 - Missed is final. The pull cannot be rescheduled, and its reviewed results stay in the record.
 - Only a pull of an active study can be marked missed.
 
@@ -31,7 +31,7 @@ Record that a pull was not collected before its window closed, or that a pull th
 
 ## Layout
 
-- Breadcrumbs (Studies, study, pull), title "Mark missed" with the timepoint, the introduction (a missed pull stays on the study record and cannot be rescheduled silently; a pull taken but not testable is recorded as missed too, once nothing of its testing is in progress; its reviewed results stay in the record and its untouched tests take no more work), the form in one panel, and a **Cancel** / submit row.
+- Breadcrumbs (Studies, study, pull), title "Mark missed" with the timepoint, the introduction (a missed pull stays on the study record and cannot be rescheduled silently; a pull taken but not testable is recorded as missed too, once nothing of its testing is in progress (isolates included); its reviewed results stay in the record and its untouched tests take no more work), the form in one panel, and a **Cancel** / submit row.
 
 ## Actions
 
@@ -49,7 +49,7 @@ Record that a pull was not collected before its window closed, or that a pull th
 ## Rules and hidden logic
 
 - Messages: "Only a pull of an active study can be marked missed."; "The pull window has not closed yet."; "Testing of this pull is in progress; finish it first: …"; "Only a scheduled or pulled pull can be marked missed."
-- The study must be Active. A **Scheduled** pull is missed once today (local date) is after the window's last day. A **Pulled** pull can be missed at any time, provided nothing of its testing is in progress (no test of it awaits review, no open test holds results, plates or raw-data files, and no investigation of its tests is open; a place in a QC batch does not count), it is not ready for acceptance ("Every test of this pull has a decided result: a reviewer accepts the pull with its outcome instead.") and no result of it failed ("A result of this pull did not meet the acceptance criteria (T-n); it is not recorded as missed. Complete its tests and have a reviewer accept the pull, or terminate the study."). Its reviewed results stay in the record; its untouched tests then take no more work ("This pull is missed; its tests take no more work."). The pull page shows **Mark missed** only when these hold; the server checks them again under the pull and study locks.
+- The study must be Active. A **Scheduled** pull is missed once today (local date) is after the window's last day. A **Pulled** pull can be missed at any time, provided nothing of its testing is in progress (no test of it awaits review, no open test holds results, plates or raw-data files, no investigation of its tests is open, and no isolate picked from them lacks a reviewed identification; a place in a QC batch does not count), it is not ready for acceptance ("Every test of this pull has a decided result: a reviewer accepts the pull with its outcome instead.") and no result of it failed ("A result of this pull did not meet the acceptance criteria (T-n); it is not recorded as missed. Complete its tests and have a reviewer accept the pull, or terminate the study."). Its reviewed results stay in the record; its untouched tests then take no more work ("This pull is missed; its tests take no more work."). The pull page shows **Mark missed** only when these hold; the server checks them again under the pull and study locks.
 - Sets the pull to Missed and raises the revision by 1. Missed pulls are final and cannot be rescheduled. Event `pull.missed`.
 - A missed pull counts as finished when a study is closed as Completed.
 

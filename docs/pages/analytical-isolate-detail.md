@@ -4,8 +4,8 @@ urls: analytical:isolate_detail
 views: analytical.isolate_views.isolate_detail
 templates: ops/record.html
 models: analytical.Isolate, analytical.IsolateIdentification, analytical.AnalyticalTest, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
-summary: One isolate picked from a test of a lot: what it was identified as, where it was picked from, its identifications with their review, signatures and history. Analysts record the identification; a reviewer signs its review.
+reviewed: 2026-12-03
+summary: One isolate picked from a test of a lot, stability pull or reassessment: what it was identified as, where it came from, its identifications with their review, signatures and history. Analysts identify it; a reviewer signs.
 ---
 
 ## Common tasks
@@ -27,14 +27,14 @@ summary: One isolate picked from a test of a lot: what it was identified as, whe
 
 ## Good to know
 
-- The lot is not released until every isolate of its tests has a reviewed identification.
+- The lot is not released, the pull not accepted and the reassessment not concluded until every isolate of its tests has a reviewed identification.
 - A reviewer who recorded the isolate or the identification cannot review it. The page shows the reason in place of the button.
-- Once the lot is released, the isolate and its identifications no longer change. A rejected lot still takes identifications.
+- Once the lot is released, the pull accepted or missed or the reassessment concluded or withdrawn, the isolate no longer changes. A rejected lot still takes identifications.
 - An earlier identification replaced before its review shows "Replaced before review". Nothing is deleted.
 
 ## Purpose
 
-Shows one isolate of a lot's test with its identifications and leads to recording, replacing and reviewing an identification.
+Shows one isolate of a test of a lot, a stability pull or a reassessment with its identifications and leads to recording, replacing and reviewing an identification.
 
 ## Who can use it
 
@@ -43,9 +43,9 @@ Shows one isolate of a lot's test with its identifications and leads to recordin
 
 ## Layout
 
-- **Header**: "Isolate LI-n · LOT", the state (Awaiting identification, Awaiting review, Identified), the identifier, "Revision N" and the action buttons. Breadcrumbs (Testing, Isolates, LI-n).
-- **Notice**: "Lot released" (info; the lot was released with this isolate as identified here and its isolates no longer change), else "Awaiting identification" (amber; "Record what the isolate was identified as once the result is in, then a reviewer reviews it.") or "Awaiting review" (amber; "A reviewer who recorded neither the isolate nor this identification reviews it."), each followed by "The lot is not released until then." while the lot is in quarantine. None once the current identification is reviewed on a lot that is not released.
-- **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Lot (link to the lot's testing page, with the material), Sample (reference, with the time collected), Picked from (the test, as a link, with its replicates as recorded, its reportable result once evaluated, or "No result yet"), Acceptance, Colony, Recorded by, Recorded.
+- **Header**: "Isolate LI-n · " and the lot number, the pull identifier (STUDY-Pn) or the reassessment label (RA-n), the state (Awaiting identification, Awaiting review, Identified), the identifier, "Revision N" and the action buttons. Breadcrumbs (Testing, Isolates, LI-n).
+- **Notice**: "Lot released", "Pull accepted" or "Reassessment concluded" (info; it was decided with this isolate as identified here and its isolates no longer change), "No longer changes" (info; a missed pull, a closed study or a withdrawn reassessment, with the reason), else "Awaiting identification" (amber; "Record what the isolate was identified as once the result is in, then a reviewer reviews it.") or "Awaiting review" (amber; "A reviewer who recorded neither the isolate nor this identification reviews it."), each followed by "The lot is not released until then.", "The pull is not accepted until then." or "The reassessment is not concluded until then." while that decision is still to take (a lot in quarantine, a pulled pull of an active study, an open reassessment). None once the current identification is reviewed and nothing is decided.
+- **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Lot (a lot's tests: link to the lot's testing page, with the material) or Stability pull or Reassessment (link, with the lot and material beneath), Sample (a lot sample's reference with the time collected; for a pull "Time point …" with "Pulled <date>"; for a reassessment its sample with "Sampled <date>"), Picked from (the test, as a link, with its replicates as recorded, its reportable result once evaluated, or "No result yet"), Acceptance, Colony, Recorded by, Recorded.
 - **Identifications** (the latest first, with the note "The latest first. A later identification replaces the one before it; the earlier one is kept."): Organism (with, for a replacement, "Replaces the earlier identification: <reason>" beneath), Identified to, Method (with the system and score beneath), Where ("In house", or the contract laboratory code with the report reference), Identified on, Recorded by, Review (Reviewed, Awaiting review or Replaced before review). Method, Where and Recorded by give way first on narrow screens. Empty: "No identification yet."
 - **Signatures** and **History**: the review signatures and the audit events of the isolate and its identifications.
 
@@ -53,11 +53,11 @@ Shows one isolate of a lot's test with its identifications and leads to recordin
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record identification** | No identification yet and the lot is not released | Analyst | Opens the Record identification form; primary button |
-| **Replace identification** | An identification exists and the lot is not released | Analyst | Opens the Replace identification form; under More when the current one is reviewed |
-| **Review identification** | The current identification awaits review, the lot is not released, and you recorded neither the isolate nor it | Reviewer | Opens the signed review page; primary button |
+| **Record identification** | No identification yet and the isolate still changes (see Rules) | Analyst | Opens the Record identification form; primary button |
+| **Replace identification** | An identification exists and the isolate still changes | Analyst | Opens the Replace identification form; under More when the current one is reviewed |
+| **Review identification** | The current identification awaits review, the isolate still changes, and you recorded neither the isolate nor it | Reviewer | Opens the signed review page; primary button |
 | The reason "You recorded this isolate or its identification; another reviewer reviews it." | Awaiting review, reviewer, review refused | Reviewer | Shown in place of the review button |
-| The reason "Lot LOT is released: the isolates of its tests and their identifications no longer change." | Lot released | Analyst, reviewer | Shown in place of every button |
+| The reason "Lot LOT is released: the isolates of its tests and their identifications no longer change." or the pull's or reassessment's reason (for example "This pull is accepted; its tests take no more work.") | Decision taken or testing ended | Analyst, reviewer | Shown in place of every button |
 | Lot, test links | Each | Any viewer | Open that record |
 
 ## Fields
@@ -65,7 +65,7 @@ Shows one isolate of a lot's test with its identifications and leads to recordin
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Organism | `IsolateIdentification.organism` | "Genus species", "Genus sp.", Gram stain and cell form in words, "Not identified" or "Not identified yet" | — | The current identification |
-| Lot, Sample | `AnalyticalTest.lot`, `sample` | Number with material; reference with time | — | Where the colony comes from |
+| Lot, Stability pull, Reassessment, Sample | `AnalyticalTest.lot`, `pull`, `reassessment`, `sample` | Number with material; pull or reassessment with its lot; reference with time or date | — | Where the colony comes from |
 | Picked from | `Isolate.test` | Test label, name and code | — | The count or presence or absence test the colony was picked from |
 | Acceptance | `AnalyticalTest.spec` | Text | — | The test's frozen acceptance criterion |
 | Colony | `Isolate.colony` | Text | — | What the colony looked like |
@@ -82,8 +82,8 @@ Shows one isolate of a lot's test with its identifications and leads to recordin
 - **State shown**: Awaiting identification until the first identification is recorded; Awaiting review while the current one is unsigned; Identified once it is reviewed.
 - **Current identification**: the one no later identification replaces. Each replacement links to the one it replaces; the earlier ones stay as recorded.
 - **Who cannot review**: whoever recorded the isolate or that identification, even with the reviewer role. Whoever recorded an identification can still record a later one; a different reviewer reviews it.
-- **Effect on the lot**: the lot cannot be released while an isolate of its tests has no identification or no reviewed current one. Whoever recorded an isolate or an identification cannot sign the lot's QC disposition.
-- **Lot state**: a lot in Quarantine or Rejected takes identifications and reviews; a Released lot takes none (a cancelled lot has no tests).
+- **Effect on the decision**: the lot cannot be released, the pull accepted or recorded as missed, its study closed, nor the reassessment concluded or withdrawn while an isolate of its tests has no reviewed current identification. Whoever recorded an isolate or an identification cannot sign the lot's QC disposition, accept the pull or conclude the reassessment.
+- **When it changes**: a lot in Quarantine or Rejected takes identifications and reviews; a Released lot takes none (a cancelled lot has no tests). A pull's tests take them only while the pull is pulled, awaiting acceptance, in an active study; a reassessment's only while it is open. Each change raises the pull's or reassessment's revision.
 - **Same organism**: shown only when the current identification names a species, genus, or Gram stain and cell form. It counts the other isolates of that organism found in the twelve months ending today, in monitoring samples and in lots' tests, and links to the organism's page on Flora with the default period. It reads "No other isolate in the last 12 months" when there is none.
 - **Immutability**: an isolate and its identifications are never deleted; an identification changes only once, when it is reviewed.
 

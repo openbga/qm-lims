@@ -565,8 +565,10 @@ def pull_author_ids(pull):
     """Users who may not accept the pull: its puller, everyone who ever linked its evidence,
     for a linked sample the sample's creator and every data or investigation author of its
     tests, and for a pull tested in the system every data or investigation author of the
-    pull's own tests."""
+    pull's own tests; for both, whoever recorded an isolate of those tests or an identification
+    of one."""
     from analytical.gates import data_author_ids, investigation_author_ids
+    from analytical.isolates import authors_of as isolate_authors
     from analytical.models import AnalyticalTest, Investigation
 
     ids = {pull.pulled_by_id, pull.evidence_recorded_by_id}
@@ -584,6 +586,7 @@ def pull_author_ids(pull):
         for test in AnalyticalTest.objects.filter(sample_id=pull.sample_id):
             ids |= data_author_ids(test)
         ids |= investigation_author_ids(Investigation.objects.filter(test__sample=pull.sample_id))
+        ids |= isolate_authors(test__sample_id=pull.sample_id)
     ids |= test_author_ids(pull)
     ids.discard(None)
     return ids
@@ -596,7 +599,8 @@ def accept_pull(*, actor, pin, pull, expected_revision, reason):
             raise ValidationError("This pull is not awaiting acceptance.")
         if actor.pk in pull_author_ids(locked):
             raise PermissionDenied(
-                "You cannot accept a pull you pulled, documented or produced test data for."
+                "You cannot accept a pull you pulled, documented, produced test data for or "
+                "recorded an isolate or an identification of an isolate for."
             )
         if has_tests(locked):
             # Tested in the system. Every evidence change of the pull's tests advanced this

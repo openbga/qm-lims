@@ -1,9 +1,10 @@
-"""Isolates of a lot's microbiological tests and their identifications: every change, with its
-locks, and what the lot's QC disposition reads of them.
+"""Isolates of microbiological tests and their identifications: every change, with its locks,
+and what the decisions on the tests' lot, stability pull or reassessment read of them.
 
-An analyst records an isolate picked from a test of a lot: a count in CFU once a current
-replicate shows colonies, or a test for the presence or absence of a microorganism at any time,
-since its suspect colonies are confirmed by identification before its result is decided. Once
+An analyst records an isolate picked from a test of a lot, of a stability pull or of the
+reassessment of a released lot: a count in CFU once a current replicate shows colonies, or a test
+for the presence or absence of a microorganism at any time, since its suspect colonies are
+confirmed by identification before its result is decided. Once
 the identification is done (in house or by a contract laboratory) an analyst records it; a
 reviewer who recorded neither the isolate nor that identification signs its review, which
 freezes it. A later identification replaces the current one with a reason; the earlier one
@@ -17,11 +18,20 @@ for the investigation that follows. The test's own state does not matter: an iso
 later found invalid, superseded or not completed still waits for its identification, which the
 laboratory chose to make and an investigation may need.
 
+A stability pull or a reassessment stands where the lot stands (``analytical.outcomes``): its
+isolates change while its tests take work (a pull pulled in an active study, an open
+reassessment), an isolate without a reviewed current identification is work in progress that
+keeps the pull from being accepted or recorded as missed, its study from closing and the
+reassessment from being concluded or withdrawn, and whoever recorded an isolate or an
+identification of its tests neither accepts the pull nor concludes the reassessment.
+
 Locks, in order: the actor's account (``lock_account``, or the signer's in
-``sign_transition``), the test, the lot (as recording and correcting replicates hold them), the
-isolate, then the identification. Every change advances the revision of a lot in quarantine, so a
-disposition page opened before it is refused. Nothing here judges an organism: what it means for the
-material is the laboratory's decision, taken at the disposition.
+``sign_transition``), the test, what it belongs to (the lot, or the pull then its study, or the
+reassessment, as recording and correcting replicates hold them), the isolate, then the
+identification. Every change advances the revision of a lot in quarantine, of the pull or of the
+reassessment, so a disposition, acceptance or conclusion page opened before it is refused.
+Nothing here judges an organism: what it means for the material is the laboratory's decision,
+taken at the disposition, the pull's acceptance or the reassessment's conclusion.
 """
 
 from django.core.exceptions import ValidationError
@@ -37,7 +47,7 @@ from laboratory.organisms import identification_content
 from laboratory.services import lock_account
 from quality.models import Lot, LotState
 
-from .contracts import COUNT, QUALITATIVE
+from .contracts import COUNT, QUALITATIVE, reassessments, stability_pulls
 from .models import AnalyticalTest, Isolate, IsolateIdentification
 
 ANALYST = "analyst"
@@ -61,9 +71,9 @@ def is_detection(spec):
 
 
 def takes_isolates(test):
-    """Whether isolates can be picked from ``test``: a test of a lot that is a count in CFU or
-    a test for the presence or absence of a microorganism."""
-    return test.lot_id is not None and (is_growth_count(test.spec) or is_detection(test.spec))
+    """Whether isolates can be picked from ``test``: a count in CFU or a test for the presence
+    or absence of a microorganism, of a lot, a stability pull or a reassessment."""
+    return is_growth_count(test.spec) or is_detection(test.spec)
 
 
 def shows_colonies(observation):
@@ -85,20 +95,34 @@ def lot_refusal(lot):
     return ""
 
 
+def isolates_closed(test):
+    """Why the isolates of ``test`` and their identifications no longer change, or "": its lot
+    was released, or its stability pull or reassessment takes no more testing (a pull accepted
+    or missed, or of a closed study; a reassessment concluded or withdrawn). A pull or a
+    reassessment that ``_lock`` holds carries ``closed``, read under its lock. Unlike
+    ``services.subject_refusal`` (whether a test's results still change), a rejected lot's
+    isolates still change, for the investigation that follows."""
+    if test.lot_id is not None:
+        return lot_refusal(test.lot)
+    subject = test.pull if test.pull_id is not None else test.reassessment
+    if hasattr(subject, "closed"):
+        return subject.closed or ""
+    try:
+        source = stability_pulls() if test.pull_id is not None else reassessments()
+        return source.refusal(subject) or ""
+    except ValidationError as exc:
+        return " ".join(exc.messages)
+
+
 def isolate_refusal(test):
     """Why no isolate can be recorded from ``test`` now, or ""."""
-    if test.lot_id is None:
-        return (
-            "Isolates are recorded from the tests of a lot, not of a stability pull or a "
-            "reassessment."
-        )
     spec = test.spec
     if not (is_growth_count(spec) or is_detection(spec)):
         return (
             f"{test.label} {test.test_code} is neither a count in CFU nor a test for the "
             "presence or absence of a microorganism: no isolate is taken from it."
         )
-    if refusal := lot_refusal(test.lot):
+    if refusal := isolates_closed(test):
         return refusal
     if is_growth_count(spec) and not growth_replicates(test):
         return (
@@ -121,9 +145,21 @@ def is_identified(identification):
     return identification is not None and identification.is_reviewed
 
 
+def found_on(test):
+    """The local day the material ``test`` examines was sampled: its lot sample's collection,
+    its stability pull's or its reassessment's sampling."""
+    if test.lot_id is not None:
+        return timezone.localdate(test.sample.collected_at)
+    if test.pull_id is not None:
+        return test.pull.pulled_on
+    return test.reassessment.sampled_on
+
+
 def test_content(test):
+    """The test an isolate was picked from, as frozen: with its lot and sample, or with the
+    stability pull (study, condition and time point) or the reassessment it belongs to."""
     spec = test.spec
-    return {
+    content = {
         "id": test.pk,
         "label": test.label,
         "test_code": test.test_code,
@@ -131,8 +167,32 @@ def test_content(test):
         "result_type": spec.result_type,
         "unit": spec.unit,
         "acceptance": spec.acceptance,
-        "lot": test.lot.number,
-        "sample": test.sample.reference,
+    }
+    if test.lot_id is not None:
+        return {**content, "lot": test.lot.number, "sample": test.sample.reference}
+    if test.pull_id is not None:
+        pull = test.pull
+        return {
+            **content,
+            "stability_pull": {
+                "id": pull.pk,
+                "study": pull.study.identifier,
+                "lot": pull.study.lot.number,
+                "condition": pull.timepoint.condition.label,
+                "timepoint": pull.timepoint.label,
+                "pulled_on": pull.pulled_on.isoformat() if pull.pulled_on else None,
+            },
+        }
+    item = test.reassessment
+    return {
+        **content,
+        "reassessment": {
+            "id": item.pk,
+            "label": item.label,
+            "lot": item.lot.number,
+            "sample": item.sample_reference,
+            "sampled_on": item.sampled_on.isoformat(),
+        },
     }
 
 
@@ -152,24 +212,33 @@ def _replicates(observations):
 
 
 def _lock(test_id):
-    """Lock the test, then its lot; return both."""
+    """Lock the test, then what it belongs to: its lot, its stability pull and the pull's study
+    or its reassessment (``closed`` on a pull or reassessment says why it takes no more
+    testing). Return both."""
     test = (
         AnalyticalTest.objects.select_for_update(of=("self",))
         .select_related("sample")
         .get(pk=test_id)
     )
-    if test.lot_id is None:
-        return test, None
-    test.lot = Lot.objects.select_for_update().get(pk=test.lot_id)
-    return test, test.lot
+    if test.lot_id is not None:
+        test.lot = Lot.objects.select_for_update().get(pk=test.lot_id)
+        return test, test.lot
+    if test.pull_id is not None:
+        [test.pull] = stability_pulls().lock([test.pull_id], refuse=False)
+        return test, test.pull
+    [test.reassessment] = reassessments().lock([test.reassessment_id], refuse=False)
+    return test, test.reassessment
 
 
-def _bump(lot):
-    """Advance the revision of the locked lot in quarantine, so that a disposition page opened
-    before this change is refused. A rejected lot never changes again."""
-    if lot.state == LotState.QUARANTINE:
-        lot.revision += 1
-        lot.save(update_fields=["revision"])
+def _bump(subject):
+    """Advance the revision of the locked lot in quarantine, stability pull or reassessment, so
+    that a disposition, acceptance or conclusion page opened before this change is refused. A
+    rejected lot never changes again; a pull or a reassessment is changed only while it takes
+    testing."""
+    if isinstance(subject, Lot) and subject.state != LotState.QUARANTINE:
+        return
+    subject.revision += 1
+    subject.save(update_fields=["revision"])
 
 
 # Isolates -------------------------------------------------------------------------------------
@@ -177,19 +246,20 @@ def _bump(lot):
 
 @transaction.atomic
 def record_isolate(*, actor, test, colony):
-    """Record an isolate picked from ``test``, a microbiological test of a lot."""
+    """Record an isolate picked from ``test``, a microbiological test of a lot, a stability
+    pull or a reassessment."""
     require_role(actor, ANALYST)
     colony = (colony or "").strip()
     if not colony:
         raise ValidationError({"colony": "Describe the colony."})
     lock_account(actor)
-    locked, lot = _lock(test.pk)
+    locked, subject = _lock(test.pk)
     if refusal := isolate_refusal(locked):
         raise ValidationError(refusal)
     isolate = Isolate(test=locked, colony=colony, recorded_by=actor)
     isolate.full_clean()
     isolate.save()
-    _bump(lot)
+    _bump(subject)
     after = isolate_content(isolate)
     if is_growth_count(locked.spec):
         after["replicates"] = _replicates(growth_replicates(locked))
@@ -203,9 +273,8 @@ def record_isolate(*, actor, test, colony):
 def identification_values(values, isolate):
     """``values`` checked and tidied as an identification of ``isolate`` stores them
     (``laboratory.organisms.identification_values``): the day of the result is not before the
-    day the sample was collected."""
-    sample = isolate.test.sample
-    return organisms.identification_values(values, timezone.localtime(sample.collected_at).date())
+    day the material was sampled (``found_on``)."""
+    return organisms.identification_values(values, found_on(isolate.test))
 
 
 @transaction.atomic
@@ -215,12 +284,12 @@ def record_identification(*, actor, isolate, expected_revision, reason="", **val
     require_role(actor, ANALYST)
     lock_account(actor)
     test_id = Isolate.objects.values_list("test_id", flat=True).get(pk=isolate.pk)
-    test, lot = _lock(test_id)
+    test, subject = _lock(test_id)
     locked = Isolate.objects.select_for_update().get(pk=isolate.pk)
     locked.test = test
     if locked.revision != expected_revision:
         raise ValidationError(STALE)
-    if refusal := lot_refusal(lot):
+    if refusal := isolates_closed(test):
         raise ValidationError(refusal)
     current = current_identification(locked)
     reason = (reason or "").strip() if current else ""
@@ -236,7 +305,7 @@ def record_identification(*, actor, isolate, expected_revision, reason="", **val
     identification.save()
     locked.revision += 1
     locked.save(update_fields=["revision"])
-    _bump(lot)
+    _bump(subject)
     record_event(
         actor=actor,
         action="lot_isolate.identification_recorded",
@@ -250,7 +319,7 @@ def record_identification(*, actor, isolate, expected_revision, reason="", **val
 
 def review_denial(actor, isolate, identification):
     """Why ``actor`` cannot review ``identification`` of ``isolate`` now, or ""."""
-    if refusal := lot_refusal(isolate.test.lot):
+    if refusal := isolates_closed(isolate.test):
         return refusal
     return organisms.review_denial(actor, isolate, identification)
 
@@ -279,20 +348,20 @@ def review_identification(*, actor, pin, identification, expected_revision, reas
             .values_list("test_id", flat=True)
             .get()
         )
-        held["test"], held["lot"] = _lock(test_id)
+        held["test"], held["subject"] = _lock(test_id)
         Isolate.objects.select_for_update().get(pk=identification.isolate_id)
 
     def apply(locked):
         organisms.review_refusal(
             actor, locked, IsolateIdentification.objects.filter(replaces=locked).exists()
         )
-        if refusal := lot_refusal(held["lot"]):
+        if refusal := isolates_closed(held["test"]):
             raise ValidationError(refusal)
         locked.isolate.test = held["test"]
         locked.content, locked.content_hash = frozen_identification(locked)
         locked.state = IsolateIdentification.State.REVIEWED
         locked.reviewed_at = locked._signing_timestamp
-        _bump(held["lot"])
+        _bump(held["subject"])
 
     return sign_transition(
         actor=actor,
@@ -326,14 +395,23 @@ def correction_refusal(test):
     )
 
 
-# What the lot's QC disposition reads ----------------------------------------------------------
+# What the decisions read: the lot's QC disposition, a pull's acceptance, a reassessment's ------
+# conclusion ------------------------------------------------------------------------------------
 
 
-def isolates_of_lot(lot):
-    """The isolates of ``lot``'s tests, with each one's current identification as ``current``."""
+def isolates_of(**lookup):
+    """The isolates of the tests ``lookup`` selects (``test__lot_id=...``, ``test__in=...``),
+    oldest first, each with its current identification as ``current``; two queries."""
     found = list(
-        Isolate.objects.filter(test__lot_id=lot.pk)
-        .select_related("test__sample", "test__lot", "recorded_by")
+        Isolate.objects.filter(**lookup)
+        .select_related(
+            "test__sample",
+            "test__lot",
+            "test__pull__study__lot",
+            "test__pull__timepoint__condition",
+            "test__reassessment__lot",
+            "recorded_by",
+        )
         .order_by("pk")
     )
     current = {
@@ -347,13 +425,30 @@ def isolates_of_lot(lot):
     return found
 
 
+def isolates_of_lot(lot):
+    """The isolates of ``lot``'s tests, with each one's current identification as ``current``."""
+    return isolates_of(test__lot_id=lot.pk)
+
+
+def isolates_of_tests(tests):
+    """The isolates of ``tests`` (test records or ids), each with its current identification as
+    ``current``."""
+    return isolates_of(test__in=[getattr(test, "pk", test) for test in tests])
+
+
 def _source(isolate):
     test = isolate.test
+    if test.pull_id is not None:
+        return f"{test.label} {test.test_code} of pull {test.pull.study.identifier}-P{test.pull_id}"
+    if test.reassessment_id is not None:
+        return f"{test.label} {test.test_code} of {test.reassessment.label}"
     return f"{test.label} {test.test_code}, sample {test.sample.reference}"
 
 
 def blockers(found):
-    """What the isolates ``found`` (``isolates_of_lot``) leave to do before the disposition."""
+    """What the isolates ``found`` (``isolates_of``) leave to do before the lot's disposition,
+    the pull's acceptance or the reassessment's conclusion: one reason for each isolate without
+    a reviewed current identification."""
     messages = []
     for isolate in found:
         if isolate.current is None:
@@ -368,7 +463,13 @@ def blockers(found):
 
 def author_ids(lot):
     """Who recorded an isolate of ``lot``'s tests or an identification of one."""
-    isolates = Isolate.objects.filter(test__lot_id=lot.pk)
+    return authors_of(test__lot_id=lot.pk)
+
+
+def authors_of(**lookup):
+    """Who recorded an isolate of the tests ``lookup`` selects, or an identification of one:
+    authors of the lot's data, of the pull's or of the reassessment's."""
+    isolates = Isolate.objects.filter(**lookup)
     ids = set(isolates.values_list("recorded_by_id", flat=True))
     ids.update(
         IsolateIdentification.objects.filter(isolate__in=isolates).values_list(
@@ -387,12 +488,17 @@ def _named(isolate):
     return f"{isolate.identifier} {isolate.current.organism} ({test})"
 
 
+def named(found):
+    """The isolates ``found`` with what each was identified as, in words, for a signing page."""
+    return "; ".join(_named(i) for i in found)
+
+
 def notice(found):
     """The isolates as the disposition signer sees them, or "" when there are none. Those not
     yet identified and reviewed also block (``blockers``)."""
     if not found:
         return ""
-    names = "; ".join(_named(i) for i in found)
+    names = named(found)
     return (
         f"Isolates from the lot's tests: {names}. What each organism means for the material is "
         "the laboratory's judgement; an identified organism does not block the disposition by "
@@ -401,8 +507,8 @@ def notice(found):
 
 
 def frozen(found):
-    """The isolates of a lot with the identification each has, as the disposition freezes
-    them."""
+    """The isolates ``found`` with the identification each has, as the lot's disposition, the
+    pull's acceptance or the reassessment's conclusion freezes them."""
     return [
         {
             **isolate_content(isolate),

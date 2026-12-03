@@ -1,10 +1,12 @@
 """The flora by organism: the isolates of monitoring samples and of a lot's tests found in a
 period, grouped by what each one's current identification (the one no later identification
-replaces) names, and every isolate of one organism. It reads only: nothing here changes a record
-or judges an organism.
+replaces) names, and every isolate of one organism. A lot's tests are those of its release
+testing, of its stability pulls and of its reassessments. It reads only: nothing here changes a
+record or judges an organism.
 
 An isolate is found on the day its sample was taken (a monitoring sample) or collected (the
-sample of a lot its test examines), in the deployment's local days. Its organism is the species,
+sample of a lot its test examines), or the day its stability pull was pulled or its
+reassessment's sample taken, in the deployment's local days. Its organism is the species,
 the genus, or the Gram stain and cell form its current identification names, or that it was not
 identified; an isolate with no identification yet is awaiting identification. Names group
 without regard to case. A count in the period before is of the same number of days just before
@@ -17,8 +19,8 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.contrib.postgres.aggregates import ArrayAgg
-from django.db.models import Case, Count, F, Max, Min, Q, Value, When
-from django.db.models.functions import Concat, Lower
+from django.db.models import Case, Count, DateTimeField, F, Func, Max, Min, Q, Value, When
+from django.db.models.functions import Coalesce, Concat, Lower
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -41,31 +43,62 @@ MAX_PERIOD_DAYS = 1096  # three years
 CARRIED = ("start", "end", "source", "area", "classification", "material", "form", "status")
 
 
+class StartOfDay(Func):
+    """The moment a local day (a date column) starts in the deployment's time zone:
+    PostgreSQL's ``timezone(zone, day::timestamp)``."""
+
+    template = "timezone(%(expressions)s)"
+    output_field = DateTimeField()
+
+    def __init__(self, day):
+        midnight = Func(F(day), template="(%(expressions)s)::timestamp")
+        super().__init__(Value(timezone.get_current_timezone_name()), midnight)
+
+
 @dataclass(frozen=True)
 class Source:
     key: str
     isolates: type
     identifications: type
-    found: str  # the isolate's path to the moment its sample was taken or collected
+    # The isolate's paths to the moment its sample was taken or collected, or to the day it was
+    # sampled (``days``), the first one set.
+    found: tuple
+    days: tuple = ()
     area: str = ""  # monitoring only
     classification: str = ""
-    material: str = ""  # lot tests only
+    material: tuple = ()  # lot tests only: the isolate's paths to the material, the first set
+
+    def found_at(self, prefix=""):
+        """The moment the isolate was found, from the isolate (``prefix`` "isolate__" from its
+        identifications)."""
+        parts = [F(prefix + path) for path in self.found]
+        parts += [StartOfDay(prefix + path) for path in self.days]
+        return parts[0] if len(parts) == 1 else Coalesce(*parts)
+
+    def material_of(self, prefix=""):
+        return Coalesce(*(F(prefix + path) for path in self.material))
 
 
 MONITORING_SOURCE = Source(
     MONITORING,
     MonitoringIsolate,
     MonitoringIdentification,
-    "sample__taken_at",
+    ("sample__taken_at",),
     area="sample__point__area",
     classification="sample__limits__classification",
 )
+# A test of a lot's release testing, of one of its stability pulls or of a reassessment of it.
 LOT_SOURCE = Source(
     LOTS,
     LotIsolate,
     IsolateIdentification,
-    "test__sample__collected_at",
-    material="test__lot__material",
+    ("test__sample__collected_at",),
+    days=("test__pull__pulled_on", "test__reassessment__sampled_on"),
+    material=(
+        "test__lot__material",
+        "test__pull__study__lot__material",
+        "test__reassessment__lot__material",
+    ),
 )
 
 
@@ -205,7 +238,9 @@ def _where(source, filters, prefix=""):
     if filters.classification:
         query &= Q(**{prefix + source.classification: filters.classification})
     if filters.material:
-        query &= Q(**{prefix + source.material: filters.material})
+        query &= Q(
+            *(Q(**{prefix + path: filters.material}) for path in source.material), _connector=Q.OR
+        )
     return query
 
 
@@ -233,14 +268,14 @@ def _current(source, filters):
     """The current identifications of ``source`` under ``filters``, with the moment found."""
     return source.identifications.objects.filter(
         _identification_where(filters), _where(source, filters, "isolate__")
-    ).annotate(found=F(f"isolate__{source.found}"))
+    ).annotate(found=source.found_at("isolate__"))
 
 
 def _pending(source, filters):
     """The isolates of ``source`` with no identification yet, under ``filters``."""
     return source.isolates.objects.filter(
         _where(source, filters), identifications__isnull=True
-    ).annotate(found=F(source.found))
+    ).annotate(found=source.found_at())
 
 
 # --- The summary -----------------------------------------------------------------------------
@@ -347,7 +382,7 @@ def summarize(filters, start, end):
                 places["places"] = ArrayAgg(_place(source), distinct=True, filter=in_period)
             else:
                 places["places"] = ArrayAgg(
-                    f"isolate__{source.material}", distinct=True, filter=in_period
+                    source.material_of("isolate__"), distinct=True, filter=in_period
                 )
             groups = (
                 _current(source, filters)

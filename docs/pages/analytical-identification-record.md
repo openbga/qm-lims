@@ -4,8 +4,8 @@ urls: analytical:identification_record
 views: analytical.isolate_views.identification_record
 templates: catalog/form.html
 models: analytical.IsolateIdentification, analytical.Isolate, laboratory.ContractLaboratory, core.AuditEvent
-reviewed: 2026-12-02
-summary: Record what an isolate of a lot's test was identified as, by which method, when and where, or replace the current identification with a reason. Analyst only. A reviewer who recorded neither signs its review.
+reviewed: 2026-12-03
+summary: Record what an isolate picked from a test of a lot, stability pull or reassessment was identified as, by which method, when and where, or replace it with a reason. Analyst only. A reviewer who recorded neither signs its review.
 ---
 
 ## Common tasks
@@ -28,24 +28,24 @@ summary: Record what an isolate of a lot's test was identified as, by which meth
 
 ## Good to know
 
-- The earlier identification is kept, reviewed or not, and the new one is reviewed in its turn. A lot in quarantine waits for that review.
-- The day of the result cannot be before the day the sample was collected.
+- The earlier identification is kept, reviewed or not, and the new one is reviewed in its turn. The lot, pull or reassessment waits for that review.
+- The day of the result cannot be before the day the material was sampled: the lot sample's collection, the pull's pulled-on day or the reassessment's sampled-on day.
 - "Nothing was changed." refuses a replacement identical to the current one in every field, the day included.
-- A released lot takes no identification. A rejected lot still does, for the investigation that follows.
+- A released lot, a pull that is accepted or missed and a reassessment that is concluded or withdrawn take no identification. A rejected lot still does, for the investigation that follows.
 
 ## Purpose
 
-Records the identification of an isolate of a lot's test, or replaces the current one.
+Records the identification of an isolate of a test of a lot, a stability pull or a reassessment, or replaces the current one.
 
 ## Who can use it
 
 - Sign-in required. **analyst** role only; others, including admin alone, receive 403. An unknown isolate gives 404.
-- When the lot is released, you return to the isolate with the error "Lot LOT is released: the isolates of its tests and their identifications no longer change."
+- When the lot is released, or the pull or reassessment takes no more testing, you return to the isolate with the error (for a lot "Lot LOT is released: the isolates of its tests and their identifications no longer change."; for a pull for example "This pull is accepted; its tests take no more work.").
 
 ## Layout
 
 - A form dialog (a plain page without JavaScript), titled "Record identification · LI-n" or, when one exists, "Replace identification · LI-n". Introduction when recording: "Record what the isolate was identified as, by which method and when. A reviewer who recorded neither the isolate nor this identification reviews it." When replacing: "The new identification replaces the current one, which is kept; a reviewer reviews it in its turn."
-- **Record** panel: Isolate, Lot (with the sample), Picked from, Colony, and when replacing Current identification (organism and state).
+- **Record** panel: Isolate, Lot, Stability pull or Reassessment (with the sample), Picked from, Colony, and when replacing Current identification (organism and state).
 - **Form sections**: Identification (Identified to, Genus, Species, Gram stain, Cell form), Method (Method, System and library, Score or match, Identified on), Where (Contract laboratory, Report reference), Note, and when replacing Change control (Why it replaces the earlier identification), with a hidden expected revision. The note "What you record is kept in the audit trail under your name." Buttons **Cancel** (to the isolate) and **Record identification** or **Replace identification**.
 
 ## Actions
@@ -77,8 +77,8 @@ Records the identification of an isolate of a lot's test, or replaces the curren
 ## Rules and hidden logic
 
 - **Prefill when replacing**: every field comes from the current identification, but Identified on is today.
-- **Checks on saving** (under the account, test, lot and isolate locks): "Record changed. Reload and review before continuing." for a stale revision; the lot's released refusal; "State why this identification replaces the earlier one." without a reason; "Nothing was changed." when a replacement equals the current identification in every field. The shared identification checks apply as for isolates of monitoring samples: "Choose what the isolate was identified to."; "Enter the genus."; "Enter the species."; "Leave the species empty unless the isolate was identified to species."; "Leave the genus empty unless the isolate was identified to genus."; "Record the cell form seen."; "Choose the method used."; "State why the isolate was not identified."; "Enter the day of the result."; "The day of the result cannot be in the future."; "The day of the result cannot be before the sample was taken."; "Use letters only, for example Staphylococcus." and "Use letters only, for example epidermidis."
-- **Effect**: one transaction stores the identification awaiting review at revision 1 with nothing frozen, raises the isolate's revision, raises the revision of a lot in Quarantine (so a disposition page opened earlier is refused as stale) and writes audit event `lot_isolate.identification_recorded` with the new identification, the replaced one and the reason. The recorder is an author of the lot's data and cannot sign its QC disposition.
+- **Checks on saving** (under the account, test, lot and isolate locks): "Record changed. Reload and review before continuing." for a stale revision; the lot's, pull's or reassessment's refusal; "State why this identification replaces the earlier one." without a reason; "Nothing was changed." when a replacement equals the current identification in every field. The shared identification checks apply as for isolates of monitoring samples: "Choose what the isolate was identified to."; "Enter the genus."; "Enter the species."; "Leave the species empty unless the isolate was identified to species."; "Leave the genus empty unless the isolate was identified to genus."; "Record the cell form seen."; "Choose the method used."; "State why the isolate was not identified."; "Enter the day of the result."; "The day of the result cannot be in the future."; "The day of the result cannot be before the sample was taken." (the day the material was sampled); "Use letters only, for example Staphylococcus." and "Use letters only, for example epidermidis."
+- **Effect**: one transaction stores the identification awaiting review at revision 1 with nothing frozen, raises the isolate's revision, raises the revision of a lot in Quarantine, of the pull or of the reassessment (so a disposition, acceptance or conclusion page opened earlier is refused as stale) and writes audit event `lot_isolate.identification_recorded` with the new identification, the replaced one and the reason. The recorder cannot sign the lot's QC disposition, accept the pull or conclude the reassessment.
 - **Database guards**: an identification is never deleted and changes only once, when reviewed; it must fit its level; a replacement needs a reason and must replace an identification of the same isolate.
 
 ## Related pages
