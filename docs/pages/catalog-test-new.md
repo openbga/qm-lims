@@ -14,10 +14,11 @@ summary: Add one test to a draft specification version: its method, acceptance c
 2. Choose the [[Result type]] and the [[Unit]], and enter a [[Lower limit]], an [[Upper limit]] or both.
 3. For a strict limit, clear [[Lower limit is inclusive (≥)]] or [[Upper limit is inclusive (≤)]].
 4. Give the [[Reason for change]] and select [[Add test]]. The version page opens.
-### Add a qualitative test
+### Add a qualitative test, such as disintegration judged in stages
 1. Enter the [[Code]], [[Name]] and [[Method]], and choose Qualitative (expected outcome) in [[Result type]].
 2. Choose the [[Expected outcome]] and enter the approved wording in [[Criterion]].
-3. Give the [[Reason for change]] and select [[Add test]].
+3. For disintegration, choose Conforms, state the time and medium in [[Criterion]] and choose the disintegration table in [[Acceptance table in stages]].
+4. Give the [[Reason for change]] and select [[Add test]].
 ### Add a dissolution test judged in stages
 1. Choose Numeric with limits in [[Result type]], the unit % or % of label claim, and enter [[Round to decimals before comparison]].
 2. Enter Q as the [[Lower limit]] only, a stated range as one or both limits, or the acid-stage limit as the [[Upper limit]] only.
@@ -27,10 +28,6 @@ summary: Add one test to a draft specification version: its method, acceptance c
 2. Enter L1 (15.0 unless the monograph states otherwise) as the [[Upper limit]] only.
 3. Choose the content-uniformity table in [[Acceptance table in stages]]. Fill [[Target content T]] or [[L2, largest deviation of a unit from M]] only to change 100.0 or 25.0.
 4. Give the [[Reason for change]] and select [[Add test]].
-### Add a disintegration test judged in stages
-1. Choose Qualitative (expected outcome) in [[Result type]] and Conforms in [[Expected outcome]].
-2. In [[Criterion]], state the time and medium, e.g. Disintegrates within 15 minutes in water at 37 °C.
-3. Choose the disintegration table in [[Acceptance table in stages]], give the [[Reason for change]] and select [[Add test]].
 ### Make a test information only
 1. Clear [[Required for QC disposition]] before you add the test.
 ## Good to know

@@ -268,7 +268,8 @@ def test_disintegration_goes_on_to_eighteen_units_when_one_does_not_conform(
             analyst.screenshot(path=str(artifacts / "disintegration-decided.png"), full_page=True)
             submitted = db_call(lambda: AnalyticalTest.objects.get(pk=test.pk))
             assert (submitted.state, submitted.conforms) == ("submitted", True)
-            assert submitted.stage_record()["conforming"] == 16
+            stage = db_call(lambda: AnalyticalTest.objects.get(pk=test.pk).stage_record())
+            assert stage["conforming"] == 16
 
             # On a phone the page fits its width.
             phone = session(people["analyst"], width=390, height=844)

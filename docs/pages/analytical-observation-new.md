@@ -25,7 +25,7 @@ summary: Record the next replicate of an open test, with the equipment and lots 
 3. Fill in the rest and select [[Record observation]]. The instrument is ticked under [[Equipment used]].
 ## Good to know
 - Every reading is kept on the test as the device sent it, even one you do not record.
-- Never enter a nondetect as zero. A less-than result is stored as recorded and never converted to zero or to the number. A unit of a numeric test judged in stages is always a number; a disintegration unit is an outcome.
+- Never enter a nondetect as zero: a less-than result is stored as recorded. A unit of a numeric test judged in stages is always a number; a disintegration unit is an outcome.
 - The bench checks your qualification for the method and every instrument and lot you tick. Suitable resources the method version lists narrow the choices. A refusal saves nothing.
 - When the method runs in a QC batch, add the test to a batch first. A test counted on plates or tubes takes no typed result; use Plates or Tubes into the incubator.
 - Recording makes you an author of the test's data, so you cannot review it.
