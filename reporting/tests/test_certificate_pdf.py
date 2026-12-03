@@ -393,6 +393,22 @@ def test_every_regulated_element_prints(payload, phrases):
     assert "None" not in spoken and "{'" not in text
 
 
+def test_a_result_judged_in_stages_prints_what_its_value_is():
+    """A content-uniformity result is the acceptance value of its units; a dissolution result
+    the mean. The certificate data carries the quantity only for the acceptance value."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage_av = {"reached": 1, "of": 2, "units": 10, "quantity": "acceptance_value"}
+    results[0] = {**results[0], "stage": stage_av}
+    results[2] = {**results[2], "stage": {"reached": 2, "of": 3, "units": 12}}
+    spoken = normalized(rendered(payload))
+    assert "Acceptance value of 10 units, stage 1 of 2" in spoken
+    assert "Mean of 12 units, stage 2 of 3" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    stages = [r["stage"] for r in data["results"] if r.get("stage")]
+    assert stages == [stage_av, {"reached": 2, "of": 3, "units": 12}]
+
+
 def test_every_page_carries_identity_and_no_result_row_splits():
     payload = foundation_full()
     row = payload["samples"][0]["results"][0]

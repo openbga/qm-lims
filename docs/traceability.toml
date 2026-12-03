@@ -137,6 +137,7 @@
 ]
 "OQ-007" = [
     "analytical/tests/test_calculations_bench.py",
+    "analytical/tests/test_content_uniformity.py",
     "analytical/tests/test_contracts.py",
     "analytical/tests/test_imports.py",
     "analytical/tests/test_isolate_views.py",
@@ -155,6 +156,7 @@
     "catalog/tests/test_plate_count.py",
     "catalog/tests/test_stage_tables.py",
     "e2e/test_calculation_bench_journey.py",
+    "e2e/test_content_uniformity_journey.py",
     "e2e/test_instrument_import_journey.py",
     "e2e/test_instrument_reading_journey.py",
     "e2e/test_lot_isolate_journey.py",
@@ -181,6 +183,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "analytical/tests/test_content_uniformity.py",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_nonconformance.py",
     "analytical/tests/test_nonconformance_views.py",

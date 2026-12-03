@@ -43,7 +43,7 @@ Record the next replicate observation of a test, with the location of its origin
 ## Layout
 
 - Heading "Record replicate N · T-n" ("Record unit N · T-n" for a test judged in stages) and breadcrumbs.
-- Summary card: Test (number, name and code), Lot and sample (sample under the lot), Specification (code and version, hash under it), Acceptance, Record revision, Unit (numeric and count tests only), and for a test judged in stages **Stage** (for example "2 of 3: 6 more units: mean of 12 units ≥ 80 %; no unit < 65 %").
+- Summary card: Test (number, name and code), Lot and sample (sample under the lot), Specification (code and version, hash under it), Acceptance, Record revision, Unit (numeric and count tests only), and for a test judged in stages **Stage** (for example "2 of 3: 6 more units: mean of 12 units ≥ 80 %; no unit < 65 %", or for content uniformity "2 of 2: 20 more units: acceptance value of 30 units ≤ 15.0 (k = 2.0); no unit below 0.75 M or above 1.25 M").
 - Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record**.
 - Form, qualitative tests: **Observed result** (radio pair), **What was observed**, **Original record**.
 - Form, calculated methods: one field per approved input (labelled with its name and unit), **Original record**. No value or less-than field.

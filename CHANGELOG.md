@@ -69,6 +69,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
   > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
 
+- **Added**: Judge uniformity of dosage units by the acceptance value of content uniformity · Testing · 2026-12-03 · [#108](https://github.com/openbga/qm-lims/pull/108)
+
+  A numeric test in % of label claim can now carry the content-uniformity table in **Acceptance table in stages**, with L1 (15.0 unless stated otherwise) as its upper limit and, when the specification states others, the **Target content T** and **L2**. Analysts record the content of 10 units; when their acceptance value exceeds L1 the test record asks for 20 more, and 30 units conform when their acceptance value is within L1 and no unit lies outside the L2 bounds around M. The result is the acceptance value, the test record shows its terms (mean, standard deviation, M) for each stage, and the certificate prints "Acceptance value of N units".
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The table is stored in the existing `SpecificationTest.stages` as `oq.stage-table/2`: `reference` (target T and the 98.5 – 101.5 window of M) and the criteria `acceptance_value` (k, L1) and `deviation` (L2). Dissolution tables stay `oq.stage-table/1`; no migration.
+  > - The lot's release evidence and the certificate data add `quantity: acceptance_value` to a result's `stage` when its reportable value is the acceptance value. The printed decision rule mentions content-uniformity results.
+  > - The acceptance value is rounded half up to the line's decimals (at least one) from exact arithmetic; the line must state at least one decimal place. Units recorded after a met stage are judged by the next stage, as for dissolution, and lines tested on the same units (several drug substances) are judged on their own.
+  > - A release before this one cannot parse an `oq.stage-table/2` table (the test is held there): add content-uniformity lines once every server of the deployment runs this release, and do not roll back after a lot froze one.
+
 - **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 
   On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.

@@ -839,6 +839,8 @@ ALL_RECORDED = "All replicates are recorded. Correct a value instead."
 ALL_RECORDED_STAGES = (
     "Every unit of the acceptance table's stages is recorded. Correct a value instead."
 )
+
+
 STAGED_CONTRACT = (
     "A test judged in stages by an acceptance table is recorded unit by unit in this "
     "laboratory; a contract laboratory's report of it cannot be recorded here."
@@ -873,9 +875,10 @@ def stage_siblings(test):
     sample (or stability pull or reassessment), frozen to the same method version, in the same
     investigation (none for the lot's own tests), that still count. The time points of an
     extended-release test, and the acid and buffer stages of a delayed-release one, are separate
-    lines of the specification tested on the same units."""
+    lines of the specification tested on the same units. A table of the acceptance value is
+    judged on its own and has none."""
     spec = test.spec
-    if not spec.is_staged:
+    if not spec.is_staged or not spec.stages.couples:
         return []
     method = (spec.method.code, spec.method.revision)
     candidates = (
@@ -893,7 +896,11 @@ def stage_siblings(test):
     siblings = []
     for other in candidates:
         other_spec = other.spec
-        if other_spec.is_staged and (other_spec.method.code, other_spec.method.revision) == method:
+        if (
+            other_spec.is_staged
+            and other_spec.stages.couples
+            and (other_spec.method.code, other_spec.method.revision) == method
+        ):
             siblings.append(other)
     return siblings
 
@@ -1172,7 +1179,8 @@ def _oos_trigger(test, readings):
         missed = "; ".join(text for text, held in last.criteria if held is False)
         text = (
             f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
-            f"table not met ({missed}); mean of {last.total} units {test.reportable_with_unit}"
+            f"table not met ({missed}); {spec.stages.quantity} of {last.total} units "
+            f"{test.reportable_with_unit}"
         )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
