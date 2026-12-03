@@ -85,7 +85,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The bench contract gains `recheck_lots(uses, lock=False)` (`config.integrations.LaboratoryBench`); a bench without it checks nothing again.
   > - Opened with `?reagent_lot=<id>`, **New impact assessment** starts its period of concern on the lot's first use and, for a rejected lot, names the problem with the rejection's reason; **Cancel** returns to the lot.
 
-- **Added**: See the flora by organism across monitoring samples and lots' tests · Trends · 2026-12-02
+- **Added**: See the flora by organism across monitoring samples and lots' tests · Trends · 2026-12-02 · [#101](https://github.com/openbga/qm-lims/pull/101)
 
   The new **Flora** tab under **Trends** counts the isolates of monitoring samples and of lots' tests found in a period by what each one's current identification names, with the count of the period before, the day each organism was first found (marked **New in this period**), the areas and materials it was found in and how many identifications await review. Filter by source, area, classification, material, level, cell form or status, export the table as CSV, and open an organism to see every isolate of it. An isolate's page now shows **Same organism**: how many other isolates of its organism were found in the last 12 months, linked to them.
 
