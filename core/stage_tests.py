@@ -40,6 +40,16 @@ unit too before its deviation is compared with the exact bounds. A table of the 
 is judged on its own: lines tested on the same units (several drug substances) are not held to
 one stage, though units of the next stage recorded after a met stage are judged by it, as for a
 table of the mean.
+
+A third shape (``oq.stage-table/3``) judges a qualitative result whose units each conform or not
+to the line's criterion, as the harmonised disintegration test does (JP 6.09, Ph. Eur. 2.9.1,
+USP <701>): each stage states one criterion on the units that do not conform (``of: outcome``: at
+most ``outside`` of the units tested so far do not conform). The units judged are booleans (the
+unit conforms), nothing is rounded, and the result is the line's outcome: it conforms when the
+stage decided is met. Such a table is also decided at the end of a stage whose units leave no later
+stage open (three of the first six units that do not conform fail without twelve more, as the
+harmonised text asks for twelve more only when one or two fail). It is judged on its own: the
+harmonised text has no lines of the same units held to one stage.
 """
 
 from dataclasses import dataclass, field
@@ -48,6 +58,7 @@ from fractions import Fraction
 
 SCHEMA = "oq.stage-table/1"
 SCHEMA_V2 = "oq.stage-table/2"
+SCHEMA_V3 = "oq.stage-table/3"
 KEYS = {"schema", "name", "stages"}
 KEYS_V2 = KEYS | {"reference"}
 REFERENCE_KEYS = {"target", "lower", "upper"}
@@ -55,9 +66,13 @@ STAGE_KEYS = {"units", "criteria"}
 CRITERION_KEYS = {"of", "lower", "upper", "outside"}
 AV_KEYS = {"of", "k", "upper"}
 DEVIATION_KEYS = {"of", "percent", "outside"}
+OUTCOME_KEYS = {"of", "outside"}
 MEAN, UNITS = "mean", "units"
 AV, DEVIATION = "acceptance_value", "deviation"
-REPORTED = (MEAN, AV)  # what a stage's result is: the mean of its units or their acceptance value
+OUTCOME = "outcome"
+# What a stage's result is: the mean of its units, their acceptance value, or whether as many of
+# them conform as it asks.
+REPORTED = (MEAN, AV, OUTCOME)
 MIN_STAGES, MAX_STAGES = 2, 3
 MAX_FIRST = 10  # the units of the first stage are the line's replicates
 MAX_UNITS = 24  # units added by one stage
@@ -72,12 +87,16 @@ PERCENT_UNITS = ("%", "% of label claim")
 
 IMMEDIATE, EXTENDED, ACID = "immediate", "extended", "acid"
 UNIFORMITY = "uniformity"
+DISINTEGRATION = "disintegration"
 PRESETS = {
     IMMEDIATE: "Quantity Q: immediate release, or the buffer stage of delayed release",
     EXTENDED: "Stated range at one time point: extended release",
     ACID: "Acid stage: delayed release",
     UNIFORMITY: "Uniformity of dosage units by content uniformity: acceptance value",
+    DISINTEGRATION: "Disintegration: 6 units, then 12 more, at least 16 of 18 conforming",
 }
+# The presets judged on a qualitative result (whether each unit conforms); the others on a number.
+QUALITATIVE_PRESETS = (DISINTEGRATION,)
 # The harmonised content-uniformity values, applied unless the specification states others.
 TARGET, L2, REFERENCE_LOW, REFERENCE_HIGH = (
     Decimal("100.0"),
@@ -210,7 +229,9 @@ class Criterion:
         return self.upper is None or value <= self.upper
 
     def met(self, sample):
-        """Whether the criterion holds for these units (``_Sample``)."""
+        """Whether the criterion holds for these units (``_Sample`` or ``_Outcomes``)."""
+        if self.of == OUTCOME:
+            return sample.deviating <= self.outside
         if self.of == MEAN:
             return self.within(sample.mean)
         if self.of == AV:
@@ -229,6 +250,10 @@ class Criterion:
         (``negative``), "no unit ..." as the harmonised tables word it."""
         if self.of == MEAN:
             return f"mean of {tested} units {_bounds_text(self.lower, self.upper, unit)}"
+        if self.of == OUTCOME:
+            if self.outside == 0:
+                return "each unit conforms"
+            return f"at least {tested - self.outside} of {tested} units conform"
         if self.of == AV:
             limit, k = _stated(self.upper), _stated(self.k)
             return f"acceptance value of {tested} units ≤ {limit} (k = {k})"
@@ -248,6 +273,8 @@ class Criterion:
         )
 
     def data(self):
+        if self.of == OUTCOME:
+            return {"of": OUTCOME, "outside": self.outside}
         if self.of == AV:
             return {"of": AV, "k": _stated(self.k), "upper": _stated(self.upper)}
         if self.of == DEVIATION:
@@ -343,6 +370,20 @@ class _Sample:
         return tuple(texts)
 
 
+class _Outcomes:
+    """The units tested so far by a table of units that conform: ``values`` are booleans (the
+    unit conforms). There is no mean and nothing is rounded."""
+
+    mean = None
+
+    def __init__(self, values):
+        self.values = values
+        self.deviating = sum(1 for value in values if not value)
+
+    def figures(self, criteria):
+        return ()
+
+
 @dataclass(frozen=True)
 class Stage:
     units: int
@@ -375,7 +416,8 @@ class Progress:
     """What the units recorded so far show.
 
     ``due`` is the number of units the test needs before it can be submitted; ``complete`` is
-    True when it can be submitted (a stage is met, or the last stage is judged); ``conforms`` is
+    True when it can be submitted (a stage is met, the last stage is judged or, for a table of
+    units that conform, a stage leaves no later stage open); ``conforms`` is
     whether it meets the table then (None until complete); ``reached`` is the number of the
     stage the units recorded belong to; ``optional`` is True when a stage is met and units of a
     next stage may still be recorded; ``mean`` is the
@@ -428,9 +470,14 @@ class Table:
         return self.reports == AV
 
     @property
+    def by_outcome(self):
+        """Whether the table judges a qualitative result: the units that conform."""
+        return self.reports == OUTCOME
+
+    @property
     def quantity(self):
-        """The result in words: "mean" or "acceptance value"."""
-        return "acceptance value" if self.by_acceptance_value else "mean"
+        """The result in words: "mean", "acceptance value" or "outcome"."""
+        return {AV: "acceptance value", OUTCOME: "outcome"}.get(self.reports, "mean")
 
     @property
     def least_decimals(self):
@@ -444,10 +491,16 @@ class Table:
     def couples(self):
         """Whether the lines tested on the same dosage units with the same method are held to
         one stage, as the time points of a dissolution test are. A table of the acceptance value
-        is judged on its own."""
-        return not self.by_acceptance_value
+        or of units that conform is judged on its own."""
+        return self.reports == MEAN
 
     def data(self):
+        if self.by_outcome:
+            return {
+                "schema": SCHEMA_V3,
+                "name": self.name,
+                "stages": [stage.data() for stage in self.stages],
+            }
         if self.reference is None and not self.by_acceptance_value:
             return {
                 "schema": SCHEMA,
@@ -482,7 +535,8 @@ class Table:
         return f"{self.name}. {stages}."
 
     def progress(self, values, decimals, unit=""):
-        """Judge the units recorded (Decimals, in the order recorded) against the table."""
+        """Judge the units recorded (in the order recorded) against the table: Decimals, or for
+        a table of units that conform booleans (the unit conforms) and no ``decimals``."""
         values = list(values)
         count = len(values)
         totals = self.totals
@@ -495,7 +549,11 @@ class Table:
         judged = {}
         for index, (stage, total) in enumerate(zip(self.stages, totals, strict=True)):
             if count >= total:
-                sample = _Sample(values[:total], decimals, self.reference)
+                sample = (
+                    _Outcomes(values[:total])
+                    if self.by_outcome
+                    else _Sample(values[:total], decimals, self.reference)
+                )
                 held = tuple(c.met(sample) for c in stage.criteria)
                 reported = next((c for c in stage.criteria if c.reported), None)
                 value = (
@@ -510,7 +568,11 @@ class Table:
         if count == totals[current] and current in judged:
             _, met, stage_mean, stage_value, _ = judged[current]
             last = current == len(totals) - 1
-            if met or last:
+            # Units that conform: a stage whose units leave no later stage open decides the test.
+            early = (
+                not met and not last and self.by_outcome and self.cannot_conform(values, decimals)
+            )
+            if met or last or early:
                 reached, due, complete, conforms = current + 1, count, True, met
                 mean, value = stage_mean, stage_value
                 optional = met and not last
@@ -547,6 +609,13 @@ class Table:
         criterion on the units has more of them outside its bounds than it allows. Units tested
         later only add to those counts; a mean can still move, so it proves nothing here."""
         count = len(values)
+        if self.by_outcome:
+            deviating = sum(1 for v in values if not v)
+            return all(
+                any(c.of == OUTCOME and deviating > c.outside for c in stage.criteria)
+                for stage, total in zip(self.stages, self.totals, strict=True)
+                if total >= count
+            )
         rounded = [_rounded(v, decimals) for v in values]
         for stage, total in zip(self.stages, self.totals, strict=True):
             if total < count:
@@ -560,7 +629,14 @@ class Table:
 
     def fails_alone(self, value, decimals):
         """Whether one unit shows a failure on its own: at every stage it lies outside bounds
-        no unit may lie outside, so no stage can be met with it."""
+        no unit may lie outside, so no stage can be met with it. For a table of units that
+        conform ``value`` is whether the unit conforms: one that does not fails alone when no
+        stage allows a unit that does not."""
+        if self.by_outcome:
+            return not value and all(
+                any(c.of == OUTCOME and c.outside == 0 for c in stage.criteria)
+                for stage in self.stages
+            )
         value = _rounded(value, decimals)
         for stage in self.stages:
             if not any(
@@ -571,6 +647,8 @@ class Table:
 
 
 def _criterion(data, label, schema=SCHEMA):
+    if schema == SCHEMA_V3:
+        return _outcome_criterion(data, label)
     if isinstance(data, dict) and schema == SCHEMA_V2 and data.get("of") in (AV, DEVIATION):
         return _uniformity_criterion(data, label)
     if not isinstance(data, dict) or set(data) != CRITERION_KEYS:
@@ -591,6 +669,16 @@ def _criterion(data, label, schema=SCHEMA):
     else:
         outside = _integer(data["outside"], f"{label} units outside", 0, MAX_TOTAL - 1)
     return Criterion(of, lower, upper, outside)
+
+
+def _outcome_criterion(data, label):
+    """A criterion on the units that do not conform (a table of units that conform)."""
+    if not isinstance(data, dict) or set(data) != OUTCOME_KEYS:
+        raise StageTableError(f"{label} is incomplete.")
+    if data["of"] != OUTCOME:
+        raise StageTableError(f"{label} applies to the units that do not conform.")
+    outside = _integer(data["outside"], f"{label} units that do not conform", 0, MAX_TOTAL - 1)
+    return Criterion(OUTCOME, None, None, outside)
 
 
 def _uniformity_criterion(data, label):
@@ -638,7 +726,11 @@ def _reference(data):
 def parse(data):
     """A table as frozen, checked; raises StageTableError when it cannot be judged exactly."""
     schema = data.get("schema") if isinstance(data, dict) else None
-    keys = {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2}.get(schema) if isinstance(schema, str) else None
+    keys = (
+        {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2, SCHEMA_V3: KEYS}.get(schema)
+        if isinstance(schema, str)
+        else None
+    )
     if keys is None or set(data) != keys:
         raise StageTableError("The acceptance table is not one this product can judge.")
     name = data["name"]
@@ -665,6 +757,9 @@ def parse(data):
     table = Table(name.strip(), tuple(stages), reference)
     if table.total > MAX_TOTAL:
         raise StageTableError(f"A table tests at most {MAX_TOTAL} units.")
+    if schema == SCHEMA_V3:
+        _check_outcomes(table)
+        return table
     last = [c for c in table.stages[-1].criteria if c.reported]
     if len(last) != 1:
         raise StageTableError(
@@ -687,6 +782,27 @@ def parse(data):
         # One table, one shape: a table of the mean is written as the first shape.
         raise StageTableError("A table of the mean is written as oq.stage-table/1.")
     return table
+
+
+def _check_outcomes(table):
+    """A table of units that conform states one criterion on every stage, allowing fewer units
+    that do not conform than the units tested by then, and never fewer than an earlier stage."""
+    allowed = -1
+    for number, (stage, total) in enumerate(zip(table.stages, table.totals, strict=True), 1):
+        if len(stage.criteria) != 1:
+            raise StageTableError(
+                f"Stage {number} states one criterion on the units that do not conform."
+            )
+        outside = stage.criteria[0].outside
+        if outside >= total:
+            raise StageTableError(
+                f"Stage {number} allows as many units that do not conform as it tests."
+            )
+        if outside < allowed:
+            raise StageTableError(
+                f"Stage {number} allows fewer units that do not conform than the stage before."
+            )
+        allowed = outside
 
 
 def _check_acceptance_value(table):
@@ -753,6 +869,10 @@ def preset(kind, lower, upper, unit, target=None, deviation=None):
     k = 2.4; stage 2, 20 more, the acceptance value of 30 at most L1 with k = 2.0 and no unit
     below (1 - L2 x 0.01) M or above (1 + L2 x 0.01) M. M is the mean held between 98.5 and the
     greater of 101.5 and T.
+
+    Disintegration: a qualitative line (no unit, no limits) whose criterion states the time,
+    the medium and what a unit that conforms shows. Stage 1, 6 units, each conforming; stage 2,
+    12 more, at least 16 of the 18 conforming.
     """
     if kind not in PRESETS:
         raise StageTableError("Choose an acceptance table.")
@@ -760,6 +880,20 @@ def preset(kind, lower, upper, unit, target=None, deviation=None):
         raise StageTableError(
             "A target content T and an L2 belong to the table of uniformity of dosage units."
         )
+    if kind == DISINTEGRATION:
+        if lower is not None or upper is not None or unit:
+            raise StageTableError(
+                "The disintegration table judges a qualitative test whose units each conform or "
+                "not: it has no unit and no limits."
+            )
+        outcome = Criterion(OUTCOME, None, None, 0)
+        table = Table(
+            "Disintegration: 6 units, then 12 more",
+            (Stage(6, (outcome,)), Stage(12, (Criterion(OUTCOME, None, None, 2),))),
+        )
+        data = table.data()
+        parse(data)
+        return data
     if unit not in PERCENT_UNITS:
         raise StageTableError(
             "The tables in stages are stated in percent of the labelled content; use the unit "

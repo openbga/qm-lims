@@ -57,7 +57,8 @@ DECISION_RULE = (
     "A result judged by an acceptance table in stages, such as dissolution, is the mean of every "
     "unit tested and conforms when the stage its units reached meets the table's criteria, each "
     "unit and the mean rounded in the same way; a content-uniformity result is the acceptance "
-    "value of the units tested, rounded in the same way. "
+    "value of the units tested, rounded in the same way; a disintegration result conforms "
+    "when as many of its units conform as the stage they reached asks for. "
     "Measurement uncertainty is not taken into account: the acceptance limit is the "
     "specification's limit (simple acceptance, no guard band)."
 )
@@ -151,7 +152,7 @@ def _kind_mismatch(line, frozen):
             f'it states the criterion "{criterion}"; the result was obtained against '
             f'"{(frozen.get("expected_text") or "").strip()}"'
         )
-    return ""
+    return _stage_mismatch(line, frozen)
 
 
 def _stage_mismatch(line, frozen):

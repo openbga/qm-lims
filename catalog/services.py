@@ -818,7 +818,9 @@ def validate_test_line(line):
             errors["lower_limit"] = "Qualitative tests have no numeric limits."
         if line.reporting_decimals is not None:
             errors["reporting_decimals"] = "Rounding applies only to numeric and count tests."
-        if not (line.lower_inclusive and line.upper_inclusive and line.replicate_limits):
+        # A line judged in stages leaves its replicates to the table (``_validate_stages``).
+        each = line.replicate_limits or bool(line.stages)
+        if not (line.lower_inclusive and line.upper_inclusive and each):
             errors["replicate_limits"] = (
                 "Qualitative tests have no limits and every replicate must match the expected "
                 "outcome; leave the inclusive and each-replicate options set."
@@ -835,16 +837,41 @@ def validate_test_line(line):
 
 def _validate_stages(line, errors):
     """A line judged in stages: a numeric line with rounding whose limits are those of the
-    table's result (the mean, or the acceptance value) at its last stage and whose replicates are
-    its first stage's units; its method counts no plates. The same rules hold the frozen
-    requirement (``analytical.contracts``)."""
+    table's result (the mean, or the acceptance value) at its last stage, or a qualitative line
+    expected to conform judged by a table of units that conform; its replicates are its first
+    stage's units and its method counts no plates. The same rules hold the frozen requirement
+    (``analytical.contracts``)."""
     try:
         table = stage_tests.parse(line.stages)
     except stage_tests.StageTableError as exc:
         errors["stages"] = str(exc)
         return
-    if line.result_type != "numeric":
-        errors["result_type"] = "Only a numeric test is judged in stages."
+    if table.by_outcome:
+        if line.result_type != "qualitative" or line.expected_result != "conforms":
+            errors["result_type"] = (
+                "The disintegration table judges a qualitative test whose expected outcome is "
+                "Conforms."
+            )
+            return
+    elif line.result_type != "numeric":
+        errors["result_type"] = "Only a numeric test is judged in stages by this table."
+        return
+    _validate_table_line(line, table, errors)
+
+
+def _validate_table_line(line, table, errors):
+    """The replicates, rounding, limits and method of a line judged by ``table``."""
+    if line.replicates != table.stages[0].units or line.replicate_limits:
+        errors["replicates"] = (
+            f"A test judged in stages takes the {table.stages[0].units} units of its first stage "
+            "as its replicates, judged by the table only."
+        )
+    method = line.method if line.method_id else None
+    if method is not None and any(
+        revision.plate_count for revision in method.revisions.filter(status="approved")
+    ):
+        errors["method"] = "A test counted on plates or in tubes is not judged in stages."
+    if table.by_outcome:
         return
     if line.reporting_decimals is None:
         errors["reporting_decimals"] = (
@@ -864,16 +891,6 @@ def _validate_stages(line, errors):
             f"The limits of a test judged in stages are those of the {table.quantity} at its "
             "last stage, both inclusive."
         )
-    if line.replicates != table.stages[0].units or line.replicate_limits:
-        errors["replicates"] = (
-            f"A test judged in stages takes the {table.stages[0].units} units of its first stage "
-            "as its replicates, judged by the table only."
-        )
-    method = line.method if line.method_id else None
-    if method is not None and any(
-        revision.plate_count for revision in method.revisions.filter(status="approved")
-    ):
-        errors["method"] = "A test counted on plates or in tubes is not judged in stages."
 
 
 @transaction.atomic
@@ -1795,12 +1812,17 @@ def describe_limits(test):
     "Absent: Not detected in 25 g".
 
     Accepts lines frozen before ``expected_result`` existed: their criterion is shown alone.
+    A line judged in stages adds the name of its table, e.g. "Conforms: Disintegrates within
+    15 min · Disintegration: 6 units, then 12 more (acceptance table in stages)".
     """
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
         if not expected:
             return test["expected_text"]
-        return f"{ExpectedResult(expected).label}: {test['expected_text']}"
+        text = f"{ExpectedResult(expected).label}: {test['expected_text']}"
+        if isinstance(test.get("stages"), dict):
+            text = f"{text} · {test['stages'].get('name', '')} (acceptance table in stages)"
+        return text
     unit = f" {test['unit']}" if test["unit"] else ""
     low, high = test["lower_limit"], test["upper_limit"]
     lower = f"{'≥' if test['lower_inclusive'] else '>'} {low}"

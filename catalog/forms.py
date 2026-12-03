@@ -263,11 +263,13 @@ class TestLineForm(GroupedForm):
         label="Acceptance table in stages",
         choices=[("", "None: judged on its replicates")] + list(stage_tests.PRESETS.items()),
         required=False,
-        help_text="Numeric tests in % or % of label claim judged by a harmonised table. "
-        "Dissolution: Q as the lower limit only, a stated range as the limits, or the acid-stage "
-        "limit as the upper limit only; 6 units, then 6 and 12 more, replicates set to 6. "
-        "Content uniformity: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 "
-        "more, replicates set to 10, at least 1 decimal. The decimals are required.",
+        help_text="Judged by a harmonised table. Dissolution, numeric in % or % of label claim: "
+        "Q as the lower limit only, a stated range as the limits, or the acid-stage limit as the "
+        "upper limit only; 6 units, then 6 and 12 more, replicates set to 6. Content uniformity, "
+        "numeric: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 more, "
+        "replicates set to 10, at least 1 decimal. Both need the decimals. Disintegration, "
+        "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
+        "then 12 more, replicates set to 6.",
     )
     stage_target = forms.DecimalField(
         label="Target content T",
@@ -344,15 +346,28 @@ class TestLineForm(GroupedForm):
             self.add_error(field, "Applies only to the table of content uniformity.")
             return data
         if kind and not self.errors:
-            if data.get("result_type") != ResultType.NUMERIC:
-                self.add_error("stage_table", "Only a numeric test is judged in stages.")
+            if kind in stage_tests.QUALITATIVE_PRESETS:
+                if (
+                    data.get("result_type") != ResultType.QUALITATIVE
+                    or data.get("expected_result") != ExpectedResult.CONFORMS
+                ):
+                    self.add_error(
+                        "stage_table",
+                        "The disintegration table judges a qualitative test whose expected "
+                        "outcome is Conforms.",
+                    )
+                    return data
+            elif data.get("result_type") != ResultType.NUMERIC:
+                self.add_error(
+                    "stage_table", "Only a numeric test is judged in stages by this table."
+                )
                 return data
             try:
                 table = stage_tests.preset(
                     kind,
                     data.get("lower_limit"),
                     data.get("upper_limit"),
-                    data.get("unit"),
+                    data.get("unit") or "",
                     target=target,
                     deviation=deviation,
                 )

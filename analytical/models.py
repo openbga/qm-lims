@@ -404,7 +404,9 @@ class AnalyticalTest(models.Model):
     def stage_record(self, current=None):
         """For a test judged in stages, the stage its units reached, as frozen evidence:
         {"reached", "of", "units"}, and "quantity": "acceptance_value" when the result is the
-        acceptance value. None for any other test, or units the table cannot judge."""
+        acceptance value, or "quantity": "outcome" with the units that conform ("conforming")
+        when it is a qualitative outcome. None for any other test, or units the table cannot
+        judge."""
         from core import stage_tests
         from core.stage_tests import StageTableError
 
@@ -412,17 +414,24 @@ class AnalyticalTest(models.Model):
         if not spec.is_staged:
             return None
         current = self.current_observations() if current is None else current
+        readings = [o.reading for o in current]
         try:
-            progress = spec.progress([o.reading for o in current])
+            progress = spec.progress(readings)
         except StageTableError:
             return None
+        quantity = {}
+        # Present only when the result is the acceptance value or an outcome rather than the
+        # mean, so the evidence of a dissolution result keeps its shape.
+        if spec.stages.by_acceptance_value:
+            quantity = {"quantity": stage_tests.AV}
+        elif spec.stages.by_outcome:
+            conforming = sum(1 for r in readings if r.outcome == spec.expected_result)
+            quantity = {"quantity": stage_tests.OUTCOME, "conforming": conforming}
         return {
             "reached": progress.reached,
             "of": len(spec.stages.stages),
             "units": progress.recorded,
-            # Present only when the result is the acceptance value rather than the mean, so the
-            # evidence of a dissolution result keeps its shape.
-            **({"quantity": stage_tests.AV} if spec.stages.by_acceptance_value else {}),
+            **quantity,
         }
 
     def contract_source(self):

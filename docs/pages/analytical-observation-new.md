@@ -25,7 +25,7 @@ summary: Record the next replicate of an open test, with the equipment and lots 
 3. Fill in the rest and select [[Record observation]]. The instrument is ticked under [[Equipment used]].
 ## Good to know
 - Every reading is kept on the test as the device sent it, even one you do not record.
-- Never enter a nondetect as zero. A less-than result is stored as recorded and never converted to zero or to the number. A unit of a test judged in stages is always a number.
+- Never enter a nondetect as zero. A less-than result is stored as recorded and never converted to zero or to the number. A unit of a numeric test judged in stages is always a number; a disintegration unit is an outcome.
 - The bench checks your qualification for the method and every instrument and lot you tick. Suitable resources the method version lists narrow the choices. A refusal saves nothing.
 - When the method runs in a QC batch, add the test to a batch first. A test counted on plates or tubes takes no typed result; use Plates or Tubes into the incubator.
 - Recording makes you an author of the test's data, so you cannot review it.
@@ -43,7 +43,7 @@ Record the next replicate observation of a test, with the location of its origin
 ## Layout
 
 - Heading "Record replicate N · T-n" ("Record unit N · T-n" for a test judged in stages) and breadcrumbs.
-- Summary card: Test (number, name and code), Lot and sample (sample under the lot), Specification (code and version, hash under it), Acceptance, Record revision, Unit (numeric and count tests only), and for a test judged in stages **Stage** (for example "2 of 3: 6 more units: mean of 12 units ≥ 80 %; no unit < 65 %", or for content uniformity "2 of 2: 20 more units: acceptance value of 30 units ≤ 15.0 (k = 2.0); no unit below 0.75 M or above 1.25 M").
+- Summary card: Test (number, name and code), Lot and sample (sample under the lot), Specification (code and version, hash under it), Acceptance, Record revision, Unit (numeric and count tests only), and for a test judged in stages **Stage** (for example "2 of 3: 6 more units: mean of 12 units ≥ 80 %; no unit < 65 %", or for content uniformity "2 of 2: 20 more units: acceptance value of 30 units ≤ 15.0 (k = 2.0); no unit below 0.75 M or above 1.25 M", or for disintegration "2 of 2: 12 more units: at least 16 of 18 units conform").
 - Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record**.
 - Form, qualitative tests: **Observed result** (radio pair), **What was observed**, **Original record**.
 - Form, calculated methods: one field per approved input (labelled with its name and unit), **Original record**. No value or less-than field.

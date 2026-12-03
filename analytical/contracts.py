@@ -372,7 +372,9 @@ class Requirement:
     upper_inclusive: bool = True
     expected_result: str = ""  # qualitative only: conforms, absent or present
     criterion: str = ""  # qualitative only: the approved criterion wording
-    stages: stage_tests.Table | None = None  # an acceptance table in stages (numeric only)
+    # An acceptance table in stages: of a numeric result, or of a qualitative result expected to
+    # conform whose units each conform or not (``stages.by_outcome``).
+    stages: stage_tests.Table | None = None
 
     @property
     def is_qualitative(self):
@@ -382,9 +384,17 @@ class Requirement:
     def is_staged(self):
         return self.stages is not None
 
+    def _judged(self, reading):
+        """A unit as the acceptance table judges it: its value or, for a table of units that
+        conform, whether it shows the expected outcome."""
+        reading = _as_reading(reading)
+        if self.stages.by_outcome:
+            return reading.outcome == self.expected_result
+        return reading.value
+
     def progress(self, readings):
         """What the units recorded show against the acceptance table (staged lines only)."""
-        values = [_as_reading(r).value for r in readings]
+        values = [self._judged(r) for r in readings]
         return self.stages.progress(values, self.reporting_decimals, self.unit)
 
     def units_due(self, readings):
@@ -416,6 +426,8 @@ class Requirement:
         if not self.is_staged:
             return False
         readings = [_as_reading(r) for r in readings]
+        if self.stages.by_outcome:
+            return self.stages.cannot_conform([self._judged(r) for r in readings], None)
         if any(r.value is None or r.qualifier for r in readings):
             return False
         return self.stages.cannot_conform([r.value for r in readings], self.reporting_decimals)
@@ -451,7 +463,8 @@ class Requirement:
     def acceptance(self):
         """Human-readable acceptance criterion, e.g. "95.0 to 105.0 %" or "less than 10 CFU/g"."""
         if self.is_qualitative:
-            return f"{self.criterion} (expected: {self.expected_label})"
+            expected = f"{self.criterion} (expected: {self.expected_label})"
+            return f"{expected}. {self.stages.text(self.unit)}" if self.is_staged else expected
         if self.is_staged:
             return self.stages.text(self.unit)
         lower, upper = self.lower, self.upper
@@ -521,6 +534,8 @@ class Requirement:
         not completed judge unsubmitted readings with it, so rounding never hides a failure
         that submission would have found."""
         reading = _as_reading(reading)
+        if self.is_staged and self.stages.by_outcome:
+            return self.stages.fails_alone(self._judged(reading), None)
         if self.is_staged and not reading.qualifier and reading.value is not None:
             return self.stages.fails_alone(reading.value, self.reporting_decimals)
         if not self.conforms(reading):
@@ -529,6 +544,12 @@ class Requirement:
             return False
         step = Decimal(1).scaleb(-self.reporting_decimals)
         return not self.conforms(reading.value.quantize(step, ROUND_HALF_UP))
+
+    def _outcome_label(self, conforms):
+        """The label of the expected outcome, or of the one deviating from it."""
+        if conforms:
+            return self.expected_label
+        return OUTCOMES[next(code for code, _ in self.outcomes if code != self.expected_result)]
 
     def evaluate(self, readings):
         """Return (mean, reportable value, reportable text, conforms) for the current replicates.
@@ -550,10 +571,7 @@ class Requirement:
             self.check_reading(reading)
         if self.is_qualitative:
             conforms = all(r.outcome == self.expected_result for r in readings)
-            if conforms:
-                return None, None, self.expected_label, True
-            deviating = next(code for code, _ in self.outcomes if code != self.expected_result)
-            return None, None, OUTCOMES[deviating], False
+            return None, None, self._outcome_label(conforms), conforms
         if any(r.qualifier == LESS_THAN for r in readings):
             conforms = all(self.conforms(r) for r in readings)
             first = readings[0]
@@ -584,8 +602,10 @@ class Requirement:
 
     def _evaluate_stages(self, readings):
         """``evaluate`` for a line judged in stages: the units recorded must complete a stage that
-        is met or the last stage; the reportable value is the mean of every unit recorded, rounded
-        half up to the reporting precision, and conforms when that stage is met."""
+        is met or the last stage; the reportable value is the table's result for that stage (the
+        mean of its units or their acceptance value), rounded half up to the reporting precision,
+        and conforms when that stage is met. A qualitative result has no value: it reads the
+        expected outcome when that stage is met and the deviating one otherwise."""
         for reading in readings:
             self.check_reading(reading)
         try:
@@ -601,6 +621,9 @@ class Requirement:
                 else f"Stage {stage - 1} of the acceptance table is not met: test the units of "
                 f"stage {stage} ({progress.due} units in all)."
             )
+        if self.stages.by_outcome:
+            # The result is the line's outcome: the expected one when the stage decided is met.
+            return None, None, self._outcome_label(progress.conforms), progress.conforms
         values = [r.value for r in readings]
         total = sum(values, Decimal(0))
         mean = total / len(values)
@@ -755,7 +778,9 @@ def _shape_v1(data):
     return {"result_type": NUMERIC, "lower": lower, "upper": upper}
 
 
-def _shape_v2(data):
+def _shape_v2(data, staged=False):
+    """The result type, limits and expected outcome of a requirement. ``staged``: the line is
+    judged by an acceptance table, which judges its replicates (``_stages``)."""
     _exact_keys(data, REQUIREMENT_KEYS_V2, "Requirement")
     result_type = data["result_type"]
     lower_inclusive = _bool(data, "lower_inclusive")
@@ -782,7 +807,9 @@ def _shape_v2(data):
             raise ValidationError("A qualitative requirement has no exclusive limits.")
         if not isinstance(expected, str) or expected not in OUTCOME_PAIRS:
             raise ValidationError("A qualitative requirement needs an approved expected result.")
-        if data["reporting_decimals"] is not None or data["replicate_limits"] is not True:
+        if data["reporting_decimals"] is not None or (
+            data["replicate_limits"] is not True and not staged
+        ):
             raise ValidationError(
                 "A qualitative requirement has no rounding and judges every replicate."
             )
@@ -807,8 +834,19 @@ def _stages(data, shape):
         table = stage_tests.parse(data["stages"])
     except stage_tests.StageTableError as exc:
         raise ValidationError(f"The acceptance table is invalid: {exc}") from exc
+    if table.by_outcome:
+        if shape["result_type"] != QUALITATIVE or shape["expected_result"] != "conforms":
+            raise ValidationError(
+                "A table of units that conform judges a qualitative result expected to conform."
+            )
+        if data["replicates"] != table.stages[0].units or data["replicate_limits"] is not False:
+            raise ValidationError(
+                "A result judged in stages takes the units of its first stage as its "
+                "replicates, judged by the table only."
+            )
+        return table
     if shape["result_type"] != NUMERIC:
-        raise ValidationError("Only a numeric result is judged in stages.")
+        raise ValidationError("Only a numeric result is judged in stages by this table.")
     if data["reporting_decimals"] is None:
         raise ValidationError("A result judged in stages needs a reporting precision.")
     if data["replicates"] != table.stages[0].units or data["replicate_limits"] is not False:
@@ -842,7 +880,9 @@ def parse_requirement(data):
         shape = _shape_v2(data)
     elif schema == SCHEMA_V6:
         _exact_keys(data, REQUIREMENT_KEYS_V6, "Requirement")
-        shape = _shape_v2({key: value for key, value in data.items() if key != "stages"})
+        shape = _shape_v2(
+            {key: value for key, value in data.items() if key != "stages"}, staged=True
+        )
     else:
         raise ValidationError("Unsupported test-requirement payload.")
     method_keys = {

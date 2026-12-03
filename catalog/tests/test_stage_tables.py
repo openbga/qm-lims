@@ -391,3 +391,145 @@ def test_a_stated_target_is_frozen_with_the_line(client, people, draft):
     # Ten units at 103: M = 103 when T is 103, so the acceptance value is 0.0.
     progress = spec.progress([Decimal("103.0")] * 10)
     assert progress.value == Decimal("0.0") and progress.conforms is True
+
+
+# Disintegration: a qualitative line judged by the table of units that conform.
+
+CRITERION = "Disintegrates within 15 minutes in water at 37 °C"
+
+
+def disintegration_data(method, **changes):
+    defaults = {
+        "code": "disintegration",
+        "name": "Disintegration",
+        "result_type": "qualitative",
+        "unit": "",
+        "lower_limit": "",
+        "upper_limit": "",
+        "reporting_decimals": "",
+        "expected_result": "conforms",
+        "expected_text": CRITERION,
+        "stage_table": stage_tests.DISINTEGRATION,
+    }
+    return form_data(method, **(defaults | changes))
+
+
+def disintegration_line(actor, revision, method, **extra):
+    fields = {
+        "code": "disintegration",
+        "name": "Disintegration",
+        "method": method,
+        "result_type": "qualitative",
+        "expected_result": "conforms",
+        "expected_text": CRITERION,
+        "replicates": 6,
+        "replicate_limits": False,
+        "stages": stage_tests.preset(stage_tests.DISINTEGRATION, None, None, ""),
+        **extra,
+    }
+    return services.add_test_line(actor=actor, revision=revision, reason="Add test", **fields)
+
+
+def test_the_form_builds_the_disintegration_table(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(disintegration_data(method))
+    assert form.is_valid(), form.errors
+    data = form.cleaned_data
+    assert data["stages"] == stage_tests.preset(stage_tests.DISINTEGRATION, None, None, "")
+    assert (data["replicates"], data["replicate_limits"]) == (6, False)
+    assert data["result_type"] == "qualitative" and data["expected_result"] == "conforms"
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"expected_result": "absent"}, "expected outcome is Conforms"),
+        (
+            {"result_type": "numeric", "unit": "%", "lower_limit": "80", "expected_text": ""},
+            "expected outcome is Conforms",
+        ),
+        ({"stage_table": stage_tests.IMMEDIATE}, "Only a numeric test is judged in stages"),
+    ],
+)
+def test_the_form_refuses_a_disintegration_table_the_line_does_not_fit(draft, changes, message):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(disintegration_data(method, **changes))
+    assert not form.is_valid()
+    assert message in " ".join(form.errors["stage_table"])
+
+
+def test_a_disintegration_line_is_added_audited_approved_and_frozen(people, draft):
+    mat, revision, method = draft
+    line = disintegration_line(people["author"], revision, method)
+    event = AuditEvent.objects.filter(action="specification_revision.test_added").latest(
+        "occurred_at"
+    )
+    assert event.after["stages"]["schema"] == "oq.stage-table/3"
+    assert line.stage_lines == [
+        ("Stage 1", "6 units: each unit conforms"),
+        ("Stage 2", "12 more units: at least 16 of 18 units conform"),
+    ]
+    assert line.limit_text == (
+        f"Conforms: {CRITERION} · Disintegration: 6 units, then 12 more "
+        "(acceptance table in stages)"
+    )
+    approve(revision, people["approver"])
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    payload = services.test_requirement(frozen, "catalog:spec-tablet@v1")
+    assert payload["schema"] == "oq.test-requirement/6"
+    assert (payload["expected_result"], payload["criterion"]) == ("conforms", CRITERION)
+    spec = parse_requirement(payload)
+    assert (
+        spec.is_qualitative
+        and spec.stages.by_outcome
+        and spec.units_text == ("6, up to 18 in stages")
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"replicates": 1}, "replicates", "6 units of its first stage"),
+        ({"replicate_limits": True}, "replicates", "judged by the table only"),
+        ({"expected_result": "absent"}, "result_type", "expected outcome is Conforms"),
+        (
+            {
+                "result_type": "numeric",
+                "unit": "%",
+                "lower_limit": Decimal("80"),
+                "expected_result": "",
+                "expected_text": "",
+                "reporting_decimals": 0,
+            },
+            "result_type",
+            "expected outcome is Conforms",
+        ),
+    ],
+)
+def test_the_services_refuse_a_disintegration_line_that_does_not_fit(
+    people, draft, changes, field, message
+):
+    _, revision, method = draft
+    with pytest.raises(ValidationError) as caught:
+        disintegration_line(people["author"], revision, method, **changes)
+    assert message in " ".join(caught.value.message_dict[field])
+    assert not revision.tests.exists()
+
+
+def test_the_add_test_page_adds_a_disintegration_line(client, people, draft):
+    _, revision, method = draft
+    client.login(username=people["author"].username, password=PASSWORD)
+    url = reverse("catalog:test_new", args=[revision.pk])
+    assert "a qualitative disintegration test" in client.get(url).content.decode()
+    response = client.post(url, disintegration_data(method))
+    assert response.status_code == 302, response.content.decode()[:2000]
+    line = revision.tests.get()
+    assert (line.replicates, line.replicate_limits, line.stages["schema"]) == (
+        6,
+        False,
+        "oq.stage-table/3",
+    )
+    text = client.get(reverse("catalog:specification_revision", args=[revision.pk])).content
+    text = text.decode()
+    assert "Disintegration: 6 units, then 12 more (acceptance table in stages)" in text
+    assert "12 more units: at least 16 of 18 units conform" in text

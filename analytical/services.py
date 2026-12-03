@@ -875,8 +875,8 @@ def stage_siblings(test):
     sample (or stability pull or reassessment), frozen to the same method version, in the same
     investigation (none for the lot's own tests), that still count. The time points of an
     extended-release test, and the acid and buffer stages of a delayed-release one, are separate
-    lines of the specification tested on the same units. A table of the acceptance value is
-    judged on its own and has none."""
+    lines of the specification tested on the same units. A table of the acceptance value or of
+    units that conform is judged on its own and has none."""
     spec = test.spec
     if not spec.is_staged or not spec.stages.couples:
         return []
@@ -1163,7 +1163,16 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
     spec = test.spec
-    if spec.is_qualitative:
+    if spec.is_staged and spec.stages.by_outcome:
+        progress = spec.progress(readings)
+        last = progress.stages[progress.reached - 1]
+        missed = "; ".join(text for text, held in last.criteria if held is False)
+        deviating = sum(1 for r in readings if r.outcome != spec.expected_result)
+        text = (
+            f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
+            f"table not met ({missed}); {deviating} of {last.total} units do not conform"
+        )
+    elif spec.is_qualitative:
         text = (
             f"Out-of-specification {test.test_code}: observed {test.reportable_display}, "
             f"expected {spec.expected_label}"
