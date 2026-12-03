@@ -125,7 +125,9 @@ jobs:
     # Not on main: the same tree passed on develop before the release merge.
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The journeys took 16 to 18 minutes on the runner in December 2026 and passed the 20-minute
+    # cap twice at 94 % (runs 47078345041, 47085219299); the cap still stops a hung run.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
