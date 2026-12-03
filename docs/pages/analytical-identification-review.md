@@ -4,8 +4,8 @@ urls: analytical:identification_review
 views: analytical.isolate_views.identification_review
 templates: ops/sign.html
 models: analytical.IsolateIdentification, analytical.Isolate, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-02
-summary: Sign the review of the current identification of an isolate of a lot's test. Reviewer only, and never someone who recorded the isolate or that identification. The signature freezes the identification and lets the lot's release proceed.
+reviewed: 2026-12-03
+summary: Sign the review of the current identification of an isolate of a lot, stability pull or reassessment test. Reviewer only, never who recorded the isolate or that identification. The signature freezes it and lets the decision proceed.
 ---
 
 ## Common tasks
@@ -29,17 +29,17 @@ summary: Sign the review of the current identification of an isolate of a lot's 
 
 ## Purpose
 
-Signs the review of the current identification of an isolate of a lot's test, with meaning **reviewed**.
+Signs the review of the current identification of an isolate of a test of a lot, a stability pull or a reassessment, with meaning **reviewed**.
 
 ## Who can use it
 
 - Sign-in required. **reviewer** role only; others, including admin alone, receive 403. An unknown isolate gives 404.
-- Refused with a reason, no PIN control and status 403: "LI-n has no identification yet.", "The identification of LI-n is already reviewed.", "You recorded this isolate or its identification; another reviewer reviews it." or, once the lot is released, "Lot LOT is released: the isolates of its tests and their identifications no longer change."
+- Refused with a reason, no PIN control and status 403: "LI-n has no identification yet.", "The identification of LI-n is already reviewed.", "You recorded this isolate or its identification; another reviewer reviews it." or, once the lot is released or the pull or reassessment takes no more testing, the reason ("Lot LOT is released: the isolates of its tests and their identifications no longer change."; for a pull for example "This pull is accepted; its tests take no more work.")
 
 ## Layout
 
 - Title "Review identification · LI-n". Breadcrumbs (Testing, Isolates, LI-n, Review identification), then a signing dialog (a plain card without JavaScript): the isolate and revision, what the signature means, the facts, the signer, the link "Enroll or change your signature PIN", the form, **Cancel** and **Sign and review**. Opening the page never signs.
-- **Facts**: Isolate, Lot (with the sample), Picked from, Colony, Organism, Identified to, Gram stain and cell form, Method, System and library, Score or match, Identified on, Where ("In house" or the laboratory code and name), Report reference, Note, Recorded by and, for a replacement, Why it replaces the earlier one. Empty values are left out.
+- **Facts**: Isolate, Lot, Stability pull or Reassessment (with the sample), Picked from, Colony, Organism, Identified to, Gram stain and cell form, Method, System and library, Score or match, Identified on, Where ("In house" or the laboratory code and name), Report reference, Note, Recorded by and, for a replacement, Why it replaces the earlier one. Empty values are left out.
 - **Denied**: a red "Not permitted" notice with the reason and **Back to record**.
 
 ## Actions
@@ -63,9 +63,9 @@ Signs the review of the current identification of an isolate of a lot's test, wi
 
 - Meaning text: "You have checked this identification against its source records: the isolate, the method's result and, from a contract laboratory, its report. Your signature freezes it; a later identification can replace it, and this one is kept."
 - **Which identification**: the page carries the identification it showed (hidden); signing reviews that one, never whichever is current when you submit. One that is not this isolate's is refused with "Reload the page: it showed no identification of this isolate."
-- **Checks at signing** (under the account, test, lot and isolate locks): the identification awaits review ("The identification of LI-n is already reviewed."); no later identification replaces it ("A later identification replaces this one: review the current identification."); you recorded neither the isolate nor this identification (403 with the independence reason); the lot is not released. A stale record is refused with "Record changed. Reload and review before signing."
-- **Effect**: one transaction stores the frozen content (schema `oq.lot-isolate-identification/1`: the isolate with its test, lot and sample, and the identification with the replaced one's number and the reason) and its hash, sets the state to Reviewed with the signing time, raises the revision, raises the revision of a lot in Quarantine (so a disposition page opened earlier is refused as stale), and writes audit event `signed.reviewed` and an immutable signature bound to the new revision.
-- **Effect on the lot**: once every isolate of the lot's tests has a reviewed current identification, those isolates no longer block its QC disposition.
+- **Checks at signing** (under the account, test, lot and isolate locks): the identification awaits review ("The identification of LI-n is already reviewed."); no later identification replaces it ("A later identification replaces this one: review the current identification."); you recorded neither the isolate nor this identification (403 with the independence reason); the lot, pull or reassessment still takes isolates. A stale record is refused with "Record changed. Reload and review before signing."
+- **Effect**: one transaction stores the frozen content (schema `oq.lot-isolate-identification/1`: the isolate with its test and its lot and sample, stability pull or reassessment, and the identification with the replaced one's number and the reason) and its hash, sets the state to Reviewed with the signing time, raises the revision, raises the revision of a lot in Quarantine, of the pull or of the reassessment (so a disposition, acceptance or conclusion page opened earlier is refused as stale), and writes audit event `signed.reviewed` and an immutable signature bound to the new revision.
+- **Effect on the decision**: once every isolate of the lot's, pull's or reassessment's tests has a reviewed current identification, those isolates no longer block the QC disposition, the pull's acceptance or the reassessment's conclusion.
 - **PIN and session**: the usual refusals (no PIN, wrong PIN, lock, different username, expired session); failed attempts are audited though the review is refused.
 - **Database guards**: a reviewed identification can no longer be changed, and one that a later identification replaces cannot be reviewed.
 

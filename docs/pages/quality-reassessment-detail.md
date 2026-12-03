@@ -4,7 +4,7 @@ urls: quality:reassessment_detail
 views: quality.reassessment_views.reassessment_detail
 templates: ops/record.html
 models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-03
 summary: One reassessment of a released lot: the sample, its tests and results, and the quality conclusion that gives the lot a later retest date or ends its use. Analysts assign tests; quality concludes or withdraws.
 ---
 
@@ -28,7 +28,7 @@ summary: One reassessment of a released lot: the sample, its tests and results, 
 ## Good to know
 
 - The tests belong to the reassessment. The lot's record, its dates as frozen at release and its disposition do not change.
-- You cannot conclude a reassessment you started, produced test data for or investigated, even with the quality role.
+- You cannot conclude a reassessment you started, produced test data for, investigated or recorded an isolate for, even with the quality role.
 - A failing result is never withdrawn. Once its investigation is concluded, quality concludes that the material is not suitable, which ends the lot's use.
 - A suitable conclusion gives the lot a new retest date in force; the date frozen at release stays. Under a reserved release, [[Concluded under]] names the qualification relied on.
 - Concluded and Withdrawn are final. A new reassessment can start only after one that did not end the lot's use.
@@ -41,7 +41,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; others receive 403.
 - **Assign tests**: analyst. **Conclude** and **Withdraw**: quality. Buttons show only to those roles and only while the reassessment is Open; the server checks again on the action pages.
-- A quality user who started the reassessment, recorded or submitted data for one of its tests or investigated one of its results sees, in place of **Conclude**, the note "You started, tested or investigated it: another quality person concludes it." The conclusion page refuses them too.
+- A quality user who started the reassessment, recorded or submitted data for one of its tests or investigated one of its results or recorded one of its isolates (or an identification) sees, in place of **Conclude**, the note "You started, tested or investigated it or recorded one of its isolates: another quality person concludes it." The conclusion page refuses them too.
 - Admin is read-only here: an account holding only Admin sees no action buttons. Admin plus a role keeps that role's actions; independence rules apply to everyone.
 
 ## Layout
@@ -50,6 +50,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 - **Details**: Lot (a link, with its material), Retest date when started, Expiry date ("None" when not stated), Sample, Date sampled, Quantity taken, Containers sampled, Reason, Started by, Started, New retest date, Concluded under (a Suitable conclusion signed under a reservation), Decided, Reason for the decision, Revision.
 - **Notice** (when one applies): "Suitable" with "The lot's retest date in force is <date>, set by this reassessment."; "Use ended" with the statement that the lot keeps its released disposition as signed, takes no certificate and is not reassessed again; "Withdrawn" with the reason; or, while open, "Out of specification" when a result does not meet its acceptance criterion or an investigation confirmed a failure.
 - **Tests**: one row for each test, reruns and retests included. Columns Test (label, name and code, a link), Result and status, Acceptance criterion (the one frozen when assigned) and Kind. Result and status reads Open; Awaiting review; "Conforms · reviewed"; "Out of specification · awaiting review" or "· reviewed"; Invalidated; or Not completed. A note above says what comes next: "No test is assigned yet.", the reason the material cannot be found suitable, "Every test has a reviewed result that conforms. A quality person concludes it.", "Concluded: <outcome>." or "Withdrawn; its tests take no more work."
+- **Isolates** (only when a test is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The reassessment is concluded only once every isolate has a reviewed identification."
 - **Signatures** and **History**: the conclusion or withdrawal signature, and the audit events of the reassessment with their reasons and actors.
 
 ## Actions
@@ -58,7 +59,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 |---|---|---|---|
 | **Assign tests** | Open, tests still to assign and they can be stated; primary while there are no tests | Analyst | Opens Assign reassessment tests |
 | (reason shown instead) | Open and the specifications cannot state the tests | Analyst | Shows "Tests cannot be assigned: …" in place of the button |
-| **Conclude** | Open, and you did not start, test or investigate it | Quality | Opens Conclude reassessment; primary once there are tests and the material can be found suitable |
+| **Conclude** | Open, and you did not start, test or investigate it or record one of its isolates | Quality | Opens Conclude reassessment; primary once there are tests and the material can be found suitable |
 | **Withdraw** (under More, red) | Open and not in progress and no result failed | Quality | Opens Withdraw reassessment |
 
 ## Fields
@@ -82,9 +83,10 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 - **Concluded under**: shown only when the conclusion was signed under a reservation. It is the evidence frozen with the signature and also appears on the qualification record under Decisions relying on it.
 - **What a suitable conclusion does**: the new retest date becomes the lot's retest date in force, shown on the lot record and in the lot list, printed on the next certificate with a "Reassessed" line. What a use-ended conclusion does: the lot shows "Use ended", takes no certificate and no further reassessment.
 - **Conclude shows** as the primary button only when there are tests and the material can be found suitable; a quality user may still open it to conclude that the material is not suitable.
-- **Withdraw is hidden** while testing is in progress (a test awaiting review, an open test holding results or raw data that were not submitted, or an open investigation), and the header says "Withdrawal waits until no testing is in progress." in its place; it is also hidden when a result failed, which the Out of specification notice explains.
+- **Withdraw is hidden** while testing is in progress (a test awaiting review, an open test holding results or raw data that were not submitted, an open investigation, or an isolate without a reviewed identification), and the header says "Withdrawal waits until no testing is in progress." in its place; it is also hidden when a result failed, which the Out of specification notice explains.
 - **Tests and investigations**: each test is recorded, reviewed, investigated and retested like any test, with a retest on the same sample and no resample. An open investigation of a reassessment test holds the reassessment: it cannot be concluded as suitable until quality concludes the investigation. A failing result confirmed by its investigation is concluded as the end of the lot's use.
 - **Signatures and audit events**: `lot.reassessment_started`, `test.assigned` for each test, `signed.reassessed` or `signed.withdrawn`. Signatures show the signer, meaning, server time and bound revision.
+- **Isolates**: analysts record isolates and identifications from its tests, and reviewers review them, only while it is open; each change raises the revision. Every isolate needs a reviewed identification before either conclusion or the withdrawal.
 - **Rejecting a QC batch**: a test of a concluded or withdrawn reassessment is left as it is when its QC batch is rejected.
 
 ## Related pages

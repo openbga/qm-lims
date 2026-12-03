@@ -4,7 +4,7 @@ urls: quality:reassessment_withdraw
 views: quality.reassessment_views.reassessment_withdraw
 templates: ops/sign.html
 models: quality.Reassessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-03
 summary: Sign the withdrawal of a reassessment that was started in error. Quality only. The record, its tests and results are kept and the lot's dates do not change. A failed result cannot be withdrawn.
 ---
 
@@ -23,7 +23,7 @@ summary: Sign the withdrawal of a reassessment that was started in error. Qualit
 ## Good to know
 
 - Withdrawing leaves the lot's dates in force as they were. A new reassessment can start afterwards.
-- The reassessment, its tests and their results are kept. Its tests take no more work.
+- The reassessment, its tests and their results are kept. Its tests take no more work. An isolate without a reviewed identification stops the withdrawal.
 - A reassessment with a failed result is not withdrawn. Conclude that the material is not suitable instead.
 - Starting or testing the reassessment does not stop you withdrawing it. Independence is required to conclude it.
 
@@ -34,7 +34,7 @@ Sign a reassessment with meaning **withdrawn**, for one started in error. Nothin
 ## Who can use it
 
 - Sign-in required. **quality** role only; others, and an account holding only Admin, receive 403.
-- Refused with the reason and no PIN control (403): "This reassessment is no longer open."; "Testing is in progress: …" with each item (a test awaiting review, an open test holding results or raw data that were not submitted, or an open investigation); or "A result of this reassessment does not meet its acceptance criterion. Conclude that the material is not suitable instead."
+- Refused with the reason and no PIN control (403): "This reassessment is no longer open."; "Testing is in progress: …" with each item (a test awaiting review, an open test holding results or raw data that were not submitted, an open investigation, or an isolate awaiting identification or its review); or "A result of this reassessment does not meet its acceptance criterion. Conclude that the material is not suitable instead."
 - The **Withdraw** button on the record is hidden while the withdrawal would be refused.
 - Assumption: this page does not bar the person who started the reassessment or produced its test data; the independence rule applies to concluding.
 
@@ -63,7 +63,7 @@ Sign a reassessment with meaning **withdrawn**, for one started in error. Nothin
 ## Rules and hidden logic
 
 - Meaning text: "You withdraw a reassessment started in error. Its tests take no more work and the lot's dates in force do not change. The record, its tests and their results are kept."
-- **Checked again when signing**, under the reassessment's lock: still open, nothing in progress, no failed result (a reviewed result that does not meet its criterion, or one confirmed by an investigation).
+- **Checked again when signing**, under the reassessment's lock: still open, nothing in progress (isolates included), no failed result (a reviewed result that does not meet its criterion, or one confirmed by an investigation).
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: "Record changed. Reload and review before signing."
 - **Effect**: one transaction sets the state to Withdrawn with the time and the reason, raises the revision by 1, writes the audit event `signed.withdrawn` and an immutable signature bound to the new revision. No new retest date is set; the lot's record, dates and disposition are not changed, and the lot can be reassessed again.

@@ -4,8 +4,8 @@ urls: analytical:isolate_new
 views: analytical.isolate_views.isolate_new
 templates: catalog/form.html
 models: analytical.Isolate, analytical.AnalyticalTest, quality.Lot, core.AuditEvent
-reviewed: 2026-12-02
-summary: Record a colony picked from a count in CFU or a presence or absence test of a lot for identification, describing what the colony looks like. Analyst only.
+reviewed: 2026-12-03
+summary: Record a colony picked from a count in CFU or a presence or absence test of a lot, a stability pull or a reassessment for identification, describing what the colony looks like. Analyst only.
 ---
 
 ## Common tasks
@@ -23,13 +23,13 @@ summary: Record a colony picked from a count in CFU or a presence or absence tes
 ## Good to know
 
 - A count in CFU offers an isolate once a current replicate shows colonies. A presence or absence test offers one at any time, since its suspect colonies are identified before its result is decided.
-- A released lot takes no isolate. A rejected lot still does, for the investigation that follows. The test's state does not matter: a test later found invalid or not completed still takes isolates.
+- A released lot, a decided pull or reassessment takes no isolate; a rejected lot still does. A test later found invalid or not completed still takes isolates.
 - Once an isolate is picked from a count, that count cannot be corrected to no growth.
-- You record the isolate only. What it was identified as is recorded later and reviewed by someone else. A lot in quarantine is not released until then.
+- You record the isolate only. What it was identified as is recorded later and reviewed by someone else. The lot, pull or reassessment waits for it.
 
 ## Purpose
 
-Records an isolate of a lot's test: the appearance of the colony picked.
+Records an isolate of a test of a lot, a stability pull or a reassessment: the appearance of the colony picked.
 
 ## Who can use it
 
@@ -38,8 +38,8 @@ Records an isolate of a lot's test: the appearance of the colony picked.
 
 ## Layout
 
-- A form dialog (a plain page without JavaScript), title "Record isolate · T-n". Breadcrumbs (Testing, the lot number, the test, Record isolate). Introduction: "Record each colony picked for identification, one isolate at a time. Record what it was identified as from the isolate's page once the result is in.", followed for a lot in quarantine by "The lot is not released until every isolate of its tests has a reviewed identification."
-- **Record** panel: Lot (number and material), Sample, Test, Acceptance, Result ("Result <value>" once evaluated, "Replicates <values> <unit>" before, or "No result yet").
+- A form dialog (a plain page without JavaScript), title "Record isolate · T-n". Breadcrumbs (Testing, the lot number, pull identifier or reassessment label, the test, Record isolate). Introduction: "Record each colony picked for identification, one isolate at a time. Record what it was identified as from the isolate's page once the result is in.", followed while the decision is still to take by "The lot is not released until every isolate of its tests has a reviewed identification.", "The pull is not accepted until every isolate of its tests has a reviewed identification." or "The reassessment is not concluded until every isolate of its tests has a reviewed identification."
+- **Record** panel: Lot, Stability pull or Reassessment (linked, with the lot beneath), Sample (for a pull its time point and pulled date, for a reassessment its sample and sampled date), Test, Acceptance, Result ("Result <value>" once evaluated, "Replicates <values> <unit>" before, or "No result yet").
 - **Form section** Isolate: Colony. The note "What you record is kept in the audit trail under your name." Buttons **Cancel** (to the test) and **Record isolate**.
 
 ## Actions
@@ -57,12 +57,12 @@ Records an isolate of a lot's test: the appearance of the colony picked.
 
 ## Rules and hidden logic
 
-- **Which tests**: only a test of a lot whose result is a count in CFU or a presence or absence of a microorganism. A stability pull or reassessment test is refused: "Isolates are recorded from the tests of a lot, not of a stability pull or a reassessment."; any other test: "<test> is neither a count in CFU nor a test for the presence or absence of a microorganism: no isolate is taken from it."
-- **Lot state**: refused once the lot is released: "Lot LOT is released: the isolates of its tests and their identifications no longer change."
+- **Which tests**: only a test of a lot, a stability pull or a reassessment whose result is a count in CFU or a presence or absence of a microorganism; any other test: "<test> is neither a count in CFU nor a test for the presence or absence of a microorganism: no isolate is taken from it."
+- **When it is refused**: once the lot is released ("Lot LOT is released: the isolates of its tests and their identifications no longer change."), or when the pull or reassessment takes no more testing (for example "This pull is accepted; its tests take no more work."). A pull takes isolates only while it is pulled in an active study; a reassessment only while open.
 - **Count without growth**: "<test> has no replicate that shows colonies: an isolate is taken from a count once it shows growth." A replicate shows colonies when it is equal to a value above 0; a less-than value shows none.
 - **Checks on saving** (under the test and lot locks): "Describe the colony." and the refusals above, checked again.
-- **Effect**: one transaction stores the isolate at revision 1, raises the revision of a lot in Quarantine (so a disposition page opened earlier is refused as stale) and writes audit event `lot_isolate.recorded` with the isolate, its test and, for a count, the replicates that showed colonies. The recorder is one of the data authors who cannot review its identification or sign the lot's QC disposition.
-- **Database guards**: an isolate is never deleted or changed (only its revision rises), and is refused for a test that takes none, a count without a replicate showing colonies, or a released lot.
+- **Effect**: one transaction stores the isolate at revision 1, raises the revision of a lot in Quarantine, of the pull or of the reassessment (so a disposition, acceptance or conclusion page opened earlier is refused as stale) and writes audit event `lot_isolate.recorded` with the isolate, its test and, for a count, the replicates that showed colonies. The recorder cannot review its identification, sign the lot's QC disposition, accept the pull or conclude the reassessment.
+- **Database guards**: an isolate is never deleted or changed (only its revision rises), and is refused for a test that takes none, a count without a replicate showing colonies, or a released lot, a pull that is not awaiting acceptance in an active study or a reassessment that is not open.
 
 ## Related pages
 

@@ -4,7 +4,7 @@ urls: stability:study_close
 views: stability.views.study_close
 templates: ops/sign.html
 models: stability.Study, core.ElectronicSignature
-reviewed: 2026-12-01
+reviewed: 2026-12-03
 summary: Sign the closure of an active stability study as completed or terminated early. Quality users only, and never the person who started the study.
 ---
 
@@ -18,7 +18,7 @@ summary: Sign the closure of an active stability study as completed or terminate
 ### Leave without signing
 1. Select [[Cancel]]. Nothing is signed.
 ## Good to know
-- Closing is refused while any pull's testing is in progress. An open test that holds nothing does not stop it and is left as it is.
+- Closing is refused while any pull's testing is in progress, an isolate awaiting identification or review included. An open test that holds nothing does not stop it and is left as it is.
 - Completed is refused while pulls are still scheduled or pulled. Finish them or choose Terminated early.
 - A closed study's pulls take no more testing.
 - You cannot close a study you started, even with the quality role.
@@ -59,7 +59,7 @@ Approve closing a study as completed or terminated, with meaning **approved**.
 ## Rules and hidden logic
 
 - **Preconditions**: still active ("This study is already closed."); you did not start it ("The person who started a study cannot close it."); completion with open pulls is refused ("N pull(s) are not accepted or missed; terminate instead or finish them.").
-- **Testing in progress** blocks closing, as completed or terminated, with "Testing of the study's pulls is in progress; finish it first: …" (also checked when signing). Reasons: a test of one of its pulls awaits independent review ("<test> <code> awaits independent review."); an open test already holds an observation, plates or a raw-data file ("<test> <code> holds results or raw data that were not submitted."); or an investigation of one of its tests is open ("<investigation> is open: <trigger>."). An open test that holds nothing does not stop closing and is left as it is, also when it has a place in a QC batch; rejecting that batch later leaves it as it is.
+- **Testing in progress** blocks closing, as completed or terminated, with "Testing of the study's pulls is in progress; finish it first: …" (also checked when signing). Reasons: a test of one of its pulls awaits independent review ("<test> <code> awaits independent review."); an open test already holds an observation, plates or a raw-data file ("<test> <code> holds results or raw data that were not submitted."); or an investigation of one of its tests is open ("<investigation> is open: <trigger>."); or an isolate picked from one has no identification ("LI-n from <test> awaits identification.") or no reviewed one ("The identification of LI-n from <test> awaits independent review."). An open test that holds nothing does not stop closing and is left as it is, also when it has a place in a QC batch; rejecting that batch later leaves it as it is.
 - Meaning text adds: a closed study's pulls take no more testing, and open tests that hold nothing are left as they are.
 - A closed study and its pulls are immutable. Closing sets the state and the closed time.
 - Open pulls means Scheduled or Pulled pulls; the page shows their count. Accepted and Missed pulls do not count.

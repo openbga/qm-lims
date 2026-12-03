@@ -4,7 +4,7 @@ urls: stability:pull_detail
 views: stability.views.pull_detail
 templates: ops/record.html
 models: stability.Pull, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-11-30
+reviewed: 2026-12-03
 summary: One stability pull: its due date and window, collection details, its tests or linked evidence, and acceptance. Analysts record and test it; a reviewer accepts it.
 ---
 
@@ -24,8 +24,8 @@ summary: One stability pull: its due date and window, collection details, its te
 ## Good to know
 - A pull is tested in the system or linked to other evidence, never both.
 - A stability result does not change the lot's record. [[Out-of-trend alerts]] names results that broke a trend rule; a later [[Criteria not met]] replaces it.
-- You cannot accept a pull you took, linked evidence for or produced test data for, even when you hold several roles.
-- [[Accept pull]] stays hidden until every test has a reviewed result and no investigation is open. The [[Tests]] note says what is still open.
+- You cannot accept a pull you took, linked evidence for, produced test data for or recorded an isolate or its identification for, even when you hold several roles.
+- [[Accept pull]] stays hidden until every test has a reviewed result, no investigation is open and every isolate has a reviewed identification. The [[Tests]] note says what is still open.
 - Accepted and Missed are final. A missed pull stays on the study and is not rescheduled.
 
 ## Purpose
@@ -46,6 +46,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Tests**, in three forms. (1) When the pull has tests of its own: one row for each test of its time point, including reruns and retests, with columns Test (label, name and code; links to the test), Result and status ("Not completed" for a test quality signed as not completed; it is repeated by a linked test of the kind "Repeat of a test not completed" or left to its investigation), Acceptance criterion (the one frozen on that test) and Kind; a time-point test without a test shows "No test assigned". Above the table a note says "The pull cannot be accepted yet: …" with each blocker, "Every test is reviewed: the pull meets the acceptance criteria. A reviewer can accept it." (or "does not meet"), or after acceptance "Accepted: <outcome>." (2) When the pull is Pulled with no sample or tests and tests cannot be assigned: a status giving the reason, with the note "This pull is not tested in the system." (3) When it is Pulled with nothing linked and nothing prevents assigning: "No tests assigned yet. An analyst assigns the tests of this time point to test the pull in the system, or links a sample or external evidence instead."
 - **Notice** "Out-of-trend alerts" (amber), on a pull tested in the system when results of this pull have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record. "Criteria not met" replaces it when it applies.
 - **Testing evidence** (only when the pull is Pulled and has a linked sample): each current blocker, or "Required tests reviewed and conforming", with a note that acceptance needs every required test reviewed, conforming and free of open investigations.
+- **Isolates** (only when a test of the pull is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The pull is accepted only once every isolate has a reviewed identification."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
 
@@ -54,10 +55,10 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Record pull** | Scheduled and study active | Analyst | Opens the form |
-| **Mark missed** | Study active and either Scheduled with its window closed, or Pulled with nothing of its testing in progress (no test awaiting review, no open test holding results or raw data, no open investigation), not ready for acceptance and with no failing result | Analyst, Quality | Opens the reason form |
+| **Mark missed** | Study active and either Scheduled with its window closed, or Pulled with nothing of its testing in progress (no test awaiting review, no open test holding results or raw data, no open investigation, no isolate awaiting identification or its review), not ready for acceptance and with no failing result | Analyst, Quality | Opens the reason form |
 | **Assign tests** | An Analyst, the pull is Pulled and its study Active, the protocol names a specification, no sample or external evidence is linked, the specification can state every test of the time point (primary button while the pull has no tests; shown again while a test of the time point is still missing) | Analyst | Opens the Assign pull tests page |
 | **Link evidence** | Pulled, and the pull has no tests | Analyst | Opens the evidence form; a pull with tests never shows it |
-| **Accept pull** | Pulled; for a pull tested in the system, only once every test has a reviewed result and no investigation is open; you are a Reviewer and are not the puller, anyone who ever linked its evidence, (for a linked sample) the sample's creator or a data or investigation author of its tests, or a data or investigation author of the pull's own tests | Reviewer | Opens the signing page |
+| **Accept pull** | Pulled; for a pull tested in the system, only once every test has a reviewed result and no investigation is open; you are a Reviewer and are not the puller, anyone who ever linked its evidence, (for a linked sample) the sample's creator or a data or investigation author of its tests, or a data, investigation or isolate author of the pull's own tests | Reviewer | Opens the signing page |
 
 For a pull tested in the system the button is hidden while testing is incomplete; the Tests section says what is still open, and opening the signing page directly states why it cannot be signed. The server checks each again (study active, state, role, independence).
 
@@ -83,7 +84,8 @@ For a pull tested in the system the button is hidden while testing is incomplete
 - History shortens a long structured value (such as the results frozen with an acceptance) to "structured record with N entries, kept in full in the audit trail".
 - **Out-of-trend alerts**: worked out from the record each time the page opens, from the trend charts that follow this study (results that conform to their specification, broke a rule of the approved rules in force when their review was signed, and are covered by no evaluation).
 - **State**: Scheduled (Upcoming, Due now or Overdue by window; the status label of a pulled pull reads "Awaiting acceptance") -> Pulled -> Accepted, Scheduled -> Missed, or Pulled -> Missed when its material cannot be tested. Accepted and Missed are final.
-- **Independence**: the Reviewer who accepts must not be the user who recorded the pull, anyone who ever linked its evidence (from the audit history, so re-linking does not clear an earlier recorder), for a linked sample its creator or a data or investigation author of its tests, or a data or investigation author of the pull's own tests (including their investigations).
+- **Independence**: the Reviewer who accepts must not be the user who recorded the pull, anyone who ever linked its evidence (from the audit history, so re-linking does not clear an earlier recorder), for a linked sample its creator or a data or investigation author of its tests, or a data, investigation or isolate author of the pull's own tests (including their investigations, and whoever recorded an isolate picked from them or an identification of one).
+- **Isolates**: analysts record isolates and their identifications from the tests of the pull, and reviewers review them, only while the pull is pulled in an active study; each change raises the pull's revision. Accepted, missed and closed-study pulls take none.
 - **Audit**: events `pull.recorded`, `pull.evidence_linked`, `pull.missed` and the signed acceptance appear in History and Signatures. Assigning tests records `test.assigned` on each test (see the test's History), not on the pull; long structured values, such as the results frozen with the acceptance, are named in History rather than printed, and the audit trail keeps them in full.
 
 ## Related pages
