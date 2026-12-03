@@ -33,7 +33,7 @@ def test_the_q_table_follows_the_harmonised_wording():
             "12 more units: mean of 24 units ≥ 80 %; at most 2 of 24 units < 65 %; no unit < 55 %",
         ),
     ]
-    assert Q80.final_mean.lower == D("80") and Q80.final_mean.upper is None
+    assert Q80.final.lower == D("80") and Q80.final.upper is None
 
 
 def test_the_range_and_acid_tables():
@@ -336,3 +336,256 @@ def test_units_that_no_open_stage_can_accept_cannot_conform():
     assert not RANGE.cannot_conform(values(5, 5), 0)
     assert not ACID.cannot_conform(values(20, 20, 20), 0)
     assert ACID.cannot_conform(values(26), 0)
+
+
+# Uniformity of dosage units by content uniformity (JP 6.02, harmonised): the acceptance value.
+
+LABEL = "% of label claim"
+
+
+def uniformity(**changes):
+    return st.parse(st.preset(st.UNIFORMITY, None, D("15.0"), LABEL, **changes))
+
+
+CU = uniformity()
+
+
+def test_the_content_uniformity_table_follows_the_harmonised_text():
+    data = st.preset(st.UNIFORMITY, None, D("15"), LABEL)
+    assert data == {
+        "schema": "oq.stage-table/2",
+        "name": "Content uniformity: acceptance value L1 = 15.0, L2 = 25.0, T = 100.0 "
+        "% of label claim",
+        "reference": {"target": "100.0", "lower": "98.5", "upper": "101.5"},
+        "stages": [
+            {"units": 10, "criteria": [{"of": "acceptance_value", "k": "2.4", "upper": "15.0"}]},
+            {
+                "units": 20,
+                "criteria": [
+                    {"of": "acceptance_value", "k": "2.0", "upper": "15.0"},
+                    {"of": "deviation", "percent": "25.0", "outside": 0},
+                ],
+            },
+        ],
+    }
+    assert st.parse(data).data() == data
+    assert CU.totals == (10, 30) and CU.by_acceptance_value and not CU.couples
+    assert CU.quantity == "acceptance value"
+    assert CU.final.upper == D("15.0") and CU.final.lower is None
+    assert CU.lines(LABEL) == [
+        ("Stage 1", "10 units: acceptance value of 10 units ≤ 15.0 (k = 2.4)"),
+        (
+            "Stage 2",
+            "20 more units: acceptance value of 30 units ≤ 15.0 (k = 2.0); "
+            "no unit below 0.75 M or above 1.25 M",
+        ),
+    ]
+    assert Q80.quantity == "mean" and Q80.couples and not Q80.by_acceptance_value
+
+
+def test_the_acceptance_value_of_ten_units():
+    # Mean 100, s = sqrt(40 / 9) = 2.108..: AV = 2.4 s = 5.06 -> 5.1.
+    progress = CU.progress(values(*[98] * 5, *[102] * 5), 1, LABEL)
+    assert progress.complete and progress.conforms is True and progress.reached == 1
+    assert (progress.value, progress.mean, progress.due) == (D("5.1"), D("100.0"), 10)
+    assert not progress.optional  # a table of the acceptance value is judged on its own
+    assert progress.stages[0].figures == (
+        "mean 100.000, s 2.108, M 100.000: acceptance value |M − mean| + 2.4 s = 5.1",
+    )
+    assert progress.stages[0].criteria == (("acceptance value of 10 units ≤ 15.0 (k = 2.4)", True),)
+
+
+@pytest.mark.parametrize(
+    ("units", "changes", "reference", "value"),
+    [
+        # Mean below 98.5: M = 98.5.
+        ([95] * 10, {}, "98.500", D("3.5")),
+        # Mean above 101.5 with T = 100: M = 101.5.
+        ([103] * 10, {}, "101.500", D("1.5")),
+        # T above 101.5: M = mean while the mean is at most T, else T.
+        ([103] * 10, {"target": D("103.0")}, "103.000", D("0.0")),
+        ([103] * 10, {"target": D("102.0")}, "102.000", D("1.0")),
+        ([97] * 10, {"target": D("103.0")}, "98.500", D("1.5")),
+    ],
+)
+def test_the_reference_value_follows_the_mean_and_the_target(units, changes, reference, value):
+    progress = uniformity(**changes).progress(values(*units), 1)
+    assert progress.value == value and progress.conforms is True
+    assert f"M {reference}:" in progress.stages[0].figures[0]
+
+
+def test_an_acceptance_value_halfway_between_two_steps_is_rounded_up_exactly():
+    # Mean 98.45 (M = 98.5) and s = 1/3 exactly: AV = 0.05 + 2.4 / 3 = 0.85, rounded to 0.9.
+    # A square root to a fixed number of digits gives 0.8499.. and would round down.
+    units = values(98.95, 97.95, 98.95, 97.95, *[98.45] * 6)
+    assert CU.progress(units, 1).value == D("0.9")
+    assert CU.progress(units, 2).value == D("0.85")
+
+
+def test_stage_one_above_l1_asks_for_twenty_more_units():
+    first = values(*[90] * 5, *[110] * 5)  # AV = 2.4 x 10.54 = 25.3
+    progress = CU.progress(first, 1)
+    assert not progress.complete and (progress.reached, progress.due) == (2, 30)
+    assert [s.status for s in progress.stages] == [st.NOT_MET, st.IN_PROGRESS]
+    assert progress.stages[0].figures[0].endswith("2.4 s = 25.3")
+    done = CU.progress(first + values(*[100] * 20), 1)
+    # 30 units: s = sqrt(1000 / 29) = 5.87, AV = 2.0 s = 11.7; every unit within 75 - 125.
+    assert done.complete and done.conforms is True and done.value == D("11.7")
+    assert done.stages[1].figures == (
+        "mean 100.000, s 5.872, M 100.000: acceptance value |M − mean| + 2.0 s = 11.7",
+        "each unit within 75.000 – 125.000",
+    )
+
+
+def test_a_unit_outside_the_l2_bounds_fails_the_last_stage():
+    first = values(74, *[100] * 9)  # AV = 1.1 + 2.4 x 8.22 = 20.8
+    assert CU.progress(first, 1).due == 30
+    done = CU.progress(first + values(*[100] * 20), 1)
+    # 30 units: AV 9.5 meets L1, but 74 is below 0.75 M = 74.35.
+    assert done.complete and done.conforms is False and done.value == D("9.5")
+    assert done.stages[1].criteria == (
+        ("acceptance value of 30 units ≤ 15.0 (k = 2.0)", True),
+        ("no unit below 0.75 M or above 1.25 M", False),
+    )
+    # A unit is rounded to the reporting precision, the bounds are exact: 74.35 is within them.
+    assert CU.progress(values(74.35, *[100] * 29), 1).stages[1].criteria[1][1] is True
+    assert CU.progress(values(74.34, *[100] * 29), 2).stages[1].criteria[1][1] is False
+
+
+def test_an_acceptance_value_above_l1_at_the_last_stage_fails():
+    units = values(*[80] * 15, *[120] * 15)  # s = 20.34: AV 40.7
+    done = CU.progress(units, 1)
+    assert done.complete and done.conforms is False and done.value == D("40.7")
+
+
+def test_no_unit_fails_alone_against_the_acceptance_value():
+    assert not CU.fails_alone(D("0"), 1) and not CU.fails_alone(D("500"), 1)
+    assert not CU.cannot_conform(values(0, 0, 500), 1)
+
+
+def test_the_acceptance_value_needs_a_reporting_precision():
+    with pytest.raises(st.StageTableError, match="reporting precision"):
+        CU.progress(values(*[100] * 10), None)
+
+
+def test_units_after_a_met_first_stage_are_judged_by_the_second():
+    progress = CU.progress(values(*[100] * 11), 1)
+    assert (progress.reached, progress.due, progress.complete) == (2, 30, False)
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "unit", "changes", "message"),
+    [
+        (D("85"), D("15.0"), LABEL, {}, "L1, the largest acceptance value allowed"),
+        (None, None, LABEL, {}, "L1, the largest acceptance value allowed"),
+        (None, D("0"), LABEL, {}, "L1 must be greater than zero"),
+        (None, D("15.0"), "mg", {}, "percent of the labelled content"),
+        (None, D("15.0"), LABEL, {"target": D("0")}, "greater than 0 and at most 200"),
+        (None, D("15.0"), LABEL, {"target": D("200.1")}, "greater than 0 and at most 200"),
+        (None, D("15.0"), LABEL, {"deviation": D("100")}, "L2 must be greater than 0"),
+    ],
+)
+def test_the_uniformity_preset_refuses_what_it_cannot_judge(lower, upper, unit, changes, message):
+    with pytest.raises(st.StageTableError, match=message):
+        st.preset(st.UNIFORMITY, lower, upper, unit, **changes)
+
+
+def test_t_and_l2_belong_to_the_uniformity_table():
+    with pytest.raises(st.StageTableError, match="belong to the table of uniformity"):
+        st.preset(st.IMMEDIATE, D("80"), None, "%", target=D("100"))
+
+
+def test_t_and_l2_as_stated():
+    table = uniformity(target=D("102.5"), deviation=D("20"))
+    assert table.name.endswith("L2 = 20.0, T = 102.5 % of label claim")
+    assert table.lines(LABEL)[1][1].endswith("no unit below 0.8 M or above 1.2 M")
+
+
+def _uniformity_data(**changes):
+    data = st.preset(st.UNIFORMITY, None, D("15.0"), LABEL)
+    data.update(changes)
+    return data
+
+
+AV_STAGE = {"units": 10, "criteria": [{"of": "acceptance_value", "k": "2.4", "upper": "15.0"}]}
+MEAN_STAGE = {"units": 20, "criteria": [{"of": "mean", "lower": "1", "upper": None, "outside": 0}]}
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (_uniformity_data(reference=None), "states its reference value M"),
+        ({**_uniformity_data(), "reference": {"target": "100"}}, "M is incomplete"),
+        (
+            _uniformity_data(reference={"target": "100", "lower": "101.5", "upper": "98.5"}),
+            "lower not above the upper",
+        ),
+        (
+            _uniformity_data(reference={"target": "0", "lower": "98.5", "upper": "101.5"}),
+            "target content T must be greater than 0",
+        ),
+        (
+            _uniformity_data(stages=[AV_STAGE, MEAN_STAGE]),
+            "last stage of a table of the acceptance",
+        ),
+        (
+            _uniformity_data(stages=[MEAN_STAGE | {"units": 10}, AV_STAGE | {"units": 20}]),
+            "Stage 1 states one criterion on the acceptance value",
+        ),
+        (
+            _uniformity_data(stages=[AV_STAGE | {"units": 1}, AV_STAGE | {"units": 20}]),
+            "at least 2 units",
+        ),
+        (
+            _uniformity_data(
+                stages=[
+                    {"units": 10, "criteria": [{"of": "acceptance_value", "k": "0", "upper": "1"}]},
+                    AV_STAGE,
+                ]
+            ),
+            "constant k and an L1 greater than zero",
+        ),
+        (
+            _uniformity_data(
+                stages=[
+                    AV_STAGE,
+                    {
+                        "units": 20,
+                        "criteria": [
+                            AV_STAGE["criteria"][0],
+                            {"of": "deviation", "percent": "100", "outside": 0},
+                        ],
+                    },
+                ]
+            ),
+            "L2 greater than 0 and less than 100",
+        ),
+        (
+            _uniformity_data(
+                stages=[{"units": 10, "criteria": [{"of": "acceptance_value", "k": "2.4"}]}] * 2
+            ),
+            "incomplete",
+        ),
+        # A table of the mean has no reference value.
+        (
+            {**st.preset(st.IMMEDIATE, D("80"), None, "%"), "schema": "oq.stage-table/2"},
+            "not one this product can judge",
+        ),
+        (
+            {
+                **st.preset(st.IMMEDIATE, D("80"), None, "%"),
+                "schema": "oq.stage-table/2",
+                "reference": {"target": "100", "lower": "98.5", "upper": "101.5"},
+            },
+            "belongs to a table of the acceptance value",
+        ),
+        # The first shape knows no acceptance value.
+        (
+            {"schema": "oq.stage-table/1", "name": "AV", "stages": [AV_STAGE, AV_STAGE]},
+            "incomplete",
+        ),
+    ],
+)
+def test_tables_of_the_acceptance_value_that_cannot_be_judged_are_refused(data, message):
+    with pytest.raises(st.StageTableError, match=message):
+        st.parse(data)

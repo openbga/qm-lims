@@ -211,3 +211,117 @@ def test_the_add_test_page_adds_a_staged_line_and_the_version_page_shows_it(clie
     assert "Quantity Q = 80 % (acceptance table in stages)" in text
     assert "6 more units: mean of 12 units ≥ 80 %; no unit &lt; 65 %" in text
     assert "6 units, more in stages" in text
+
+
+# Uniformity of dosage units by content uniformity: the table of the acceptance value.
+
+LABEL = "% of label claim"
+
+
+def uniformity_data(method, **changes):
+    defaults = {
+        "code": "uniformity",
+        "name": "Uniformity of dosage units",
+        "unit": LABEL,
+        "lower_limit": "",
+        "upper_limit": "15.0",
+        "reporting_decimals": "1",
+        "stage_table": stage_tests.UNIFORMITY,
+    }
+    return form_data(method, **(defaults | changes))
+
+
+def test_the_form_builds_the_content_uniformity_table_with_t_and_l2(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(uniformity_data(method))
+    assert form.is_valid(), form.errors
+    data = form.cleaned_data
+    assert "stage_target" not in data and "stage_deviation" not in data
+    assert data["stages"] == stage_tests.preset(stage_tests.UNIFORMITY, None, Decimal("15"), LABEL)
+    assert (data["replicates"], data["replicate_limits"]) == (10, False)
+    stated = catalog_forms.TestLineForm(
+        uniformity_data(method, stage_target="102.0", stage_deviation="20")
+    )
+    assert stated.is_valid(), stated.errors
+    assert stated.cleaned_data["stages"]["reference"]["target"] == "102.0"
+    assert stated.cleaned_data["stages"]["name"].endswith("L2 = 20.0, T = 102.0 % of label claim")
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"lower_limit": "85"}, "stage_table", "L1, the largest acceptance value allowed"),
+        ({"upper_limit": ""}, "stage_table", "L1, the largest acceptance value allowed"),
+        ({"stage_target": "0"}, "stage_table", "greater than 0 and at most 200"),
+        ({"stage_deviation": "100"}, "stage_table", "L2 must be greater than 0"),
+        (
+            {"stage_table": stage_tests.IMMEDIATE, "stage_target": "100"},
+            "stage_target",
+            "only to the table of content uniformity",
+        ),
+        ({"stage_table": "", "stage_deviation": "25"}, "stage_deviation", "only to the table"),
+    ],
+)
+def test_the_form_refuses_a_content_uniformity_table_that_does_not_fit(
+    draft, changes, field, message
+):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(uniformity_data(method, **changes))
+    assert not form.is_valid()
+    assert message in " ".join(form.errors[field])
+
+
+def test_a_content_uniformity_line_needs_a_decimal_place(people, draft):
+    _, revision, method = draft
+    stages = stage_tests.preset(stage_tests.UNIFORMITY, None, Decimal("15.0"), LABEL)
+    fields = {
+        "unit": LABEL,
+        "replicates": 10,
+        "replicate_limits": False,
+        "stages": stages,
+    }
+    with pytest.raises(ValidationError) as caught:
+        numeric_line(
+            people["author"],
+            revision,
+            method,
+            code="uniformity",
+            low=None,
+            high="15.0",
+            reporting_decimals=0,
+            **fields,
+        )
+    assert "at least 1 decimal place" in " ".join(caught.value.message_dict["reporting_decimals"])
+    with pytest.raises(ValidationError) as caught:
+        numeric_line(
+            people["author"],
+            revision,
+            method,
+            code="uniformity",
+            low=None,
+            high="20",
+            reporting_decimals=1,
+            **fields,
+        )
+    assert "acceptance value at its last stage" in " ".join(
+        caught.value.message_dict["lower_limit"]
+    )
+
+
+def test_a_content_uniformity_line_is_approved_frozen_and_shown(client, people, draft):
+    mat, revision, method = draft
+    client.login(username=people["author"].username, password=PASSWORD)
+    response = client.post(reverse("catalog:test_new", args=[revision.pk]), uniformity_data(method))
+    assert response.status_code == 302, response.content.decode()[:2000]
+    line = revision.tests.get()
+    assert line.limit_text == (
+        "Content uniformity: acceptance value L1 = 15.0, L2 = 25.0, T = 100.0 % of label claim "
+        "(acceptance table in stages)"
+    )
+    text = client.get(reverse("catalog:specification_revision", args=[revision.pk])).content
+    assert "acceptance value of 30 units ≤ 15.0 (k = 2.0); no unit below 0.75 M" in text.decode()
+    approve(revision, people["approver"])
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    spec = parse_requirement(services.test_requirement(frozen, "catalog:spec-tablet@v1"))
+    assert spec.stages.by_acceptance_value and spec.stages.totals == (10, 30)
+    assert (spec.lower, spec.upper, spec.reporting_decimals) == (None, Decimal("15.0"), 1)

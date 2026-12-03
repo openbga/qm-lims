@@ -834,9 +834,10 @@ def validate_test_line(line):
 
 
 def _validate_stages(line, errors):
-    """A line judged in stages: a numeric line with rounding whose limits are the table's mean at
-    its last stage and whose replicates are its first stage's units; its method counts no
-    plates. The same rules hold the frozen requirement (``analytical.contracts``)."""
+    """A line judged in stages: a numeric line with rounding whose limits are those of the
+    table's result (the mean, or the acceptance value) at its last stage and whose replicates are
+    its first stage's units; its method counts no plates. The same rules hold the frozen
+    requirement (``analytical.contracts``)."""
     try:
         table = stage_tests.parse(line.stages)
     except stage_tests.StageTableError as exc:
@@ -847,16 +848,21 @@ def _validate_stages(line, errors):
         return
     if line.reporting_decimals is None:
         errors["reporting_decimals"] = (
-            "A test judged in stages rounds each unit and the mean before comparison; enter the "
-            "decimals."
+            f"A test judged in stages rounds each unit and the {table.quantity} before "
+            "comparison; enter the decimals."
         )
-    final = table.final_mean
+    elif line.reporting_decimals < table.least_decimals:
+        errors["reporting_decimals"] = (
+            f"The acceptance value is rounded to at least {table.least_decimals} decimal "
+            f"place{'s' if table.least_decimals != 1 else ''}, as L1 states it."
+        )
+    final = table.final
     if (line.lower_limit, line.upper_limit) != (final.lower, final.upper) or not (
         line.lower_inclusive and line.upper_inclusive
     ):
         errors["lower_limit"] = (
-            "The limits of a test judged in stages are those of the mean at its last stage, "
-            "both inclusive."
+            f"The limits of a test judged in stages are those of the {table.quantity} at its "
+            "last stage, both inclusive."
         )
     if line.replicates != table.stages[0].units or line.replicate_limits:
         errors["replicates"] = (

@@ -263,11 +263,27 @@ class TestLineForm(GroupedForm):
         label="Acceptance table in stages",
         choices=[("", "None: judged on its replicates")] + list(stage_tests.PRESETS.items()),
         required=False,
-        help_text="Numeric tests in % or % of label claim, such as dissolution, judged by the "
-        "harmonised table: Q as the lower limit only; a stated range as the limits; the "
-        "acid-stage limit as the upper limit only. Stage 1 tests 6 units, stage 2 6 more and "
-        "stage 3 12 more, each judged on all units tested; the table sets the replicates to 6 "
-        "and the decimals are required.",
+        help_text="Numeric tests in % or % of label claim judged by a harmonised table. "
+        "Dissolution: Q as the lower limit only, a stated range as the limits, or the acid-stage "
+        "limit as the upper limit only; 6 units, then 6 and 12 more, replicates set to 6. "
+        "Content uniformity: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 "
+        "more, replicates set to 10, at least 1 decimal. The decimals are required.",
+    )
+    stage_target = forms.DecimalField(
+        label="Target content T",
+        required=False,
+        max_digits=20,
+        decimal_places=8,
+        help_text="Content uniformity only, in % of label claim: the target content per unit at "
+        "manufacture. Blank applies 100.0.",
+    )
+    stage_deviation = forms.DecimalField(
+        label="L2, largest deviation of a unit from M",
+        required=False,
+        max_digits=20,
+        decimal_places=8,
+        help_text="Content uniformity only, in percent: at the last stage no unit lies below "
+        "(1 − L2 × 0.01) M or above (1 + L2 × 0.01) M. Blank applies 25.0.",
     )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
     replicates = forms.IntegerField(
@@ -305,6 +321,8 @@ class TestLineForm(GroupedForm):
                 "upper_inclusive",
                 "reporting_decimals",
                 "stage_table",
+                "stage_target",
+                "stage_deviation",
                 "expected_result",
                 "expected_text",
             ],
@@ -319,14 +337,24 @@ class TestLineForm(GroupedForm):
             # set so the line keeps the one shape the analytical contract accepts.
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
         kind = data.pop("stage_table", "")
+        target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
         data["stages"] = None
+        if kind != stage_tests.UNIFORMITY and (target is not None or deviation is not None):
+            field = "stage_target" if target is not None else "stage_deviation"
+            self.add_error(field, "Applies only to the table of content uniformity.")
+            return data
         if kind and not self.errors:
             if data.get("result_type") != ResultType.NUMERIC:
                 self.add_error("stage_table", "Only a numeric test is judged in stages.")
                 return data
             try:
                 table = stage_tests.preset(
-                    kind, data.get("lower_limit"), data.get("upper_limit"), data.get("unit")
+                    kind,
+                    data.get("lower_limit"),
+                    data.get("upper_limit"),
+                    data.get("unit"),
+                    target=target,
+                    deviation=deviation,
                 )
             except stage_tests.StageTableError as exc:
                 self.add_error("stage_table", str(exc))

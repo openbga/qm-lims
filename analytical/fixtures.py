@@ -198,6 +198,7 @@ METHODS = {
         },
     },
     "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-CU": {"code": "SYN-CU", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DISS-ER": {
         "code": "SYN-DISS-ER",
         "revision": 1,
@@ -515,8 +516,41 @@ def _staged(code, name, kind, lower, upper, method="SYN-DISS"):
     }
 
 
+def _uniformity(code, name, method="SYN-CU"):
+    """A content-uniformity line judged by the harmonised acceptance value (L1 = 15.0)."""
+    from decimal import Decimal
+
+    unit = "% of label claim"
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": unit,
+        "lower_limit": None,
+        "upper_limit": "15.0",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 10,
+        "reporting_decimals": 1,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": stage_tests.preset(stage_tests.UNIFORMITY, None, Decimal("15.0"), unit),
+    }
+
+
 # oq.test-requirement/6 shapes: the /2 keys with an acceptance table in stages.
 SPECIFICATIONS_V6 = {
+    # Two drug substances of one product, assayed in the same units by the same method: each
+    # is judged by its own acceptance value.
+    "content_uniformity": _uniformity("content_uniformity", "Uniformity of dosage units, A"),
+    "content_uniformity_b": _uniformity("content_uniformity_b", "Uniformity of dosage units, B"),
+    "content_uniformity_file": _uniformity(
+        "content_uniformity_file", "Uniformity of dosage units, imported", method="SYN-KF-FILE"
+    ),
     "dissolution": _staged(
         "dissolution", "Dissolution, 30 minutes", stage_tests.IMMEDIATE, "80", None
     ),

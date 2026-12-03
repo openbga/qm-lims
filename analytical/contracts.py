@@ -15,12 +15,13 @@ method: the seven keys and the approved mapping its instrument's export file is 
 (``file_import``, see ``core.file_imports``), whose fields are the calculation's inputs or the
 directly entered value. ``oq.test-requirement/6`` is ``/2`` with an acceptance table in stages
 (``stages``, see ``core.stage_tests``) on a numeric line, with a four-, seven- or eight-key method
-that counts no plates; the line's limits are the table's mean at the last stage, its replicates the
-units of the first stage. Anything this contract cannot represent exactly (unknown or
-missing keys, unsupported result types, inconsistent limits, a qualitative line without an
-expected result, an invalid calculation or a calculated line that is not numeric in the
-calculation's unit) is a hold, never coerced. Batch QC checks stay numeric with inclusive limits;
-a calculation applies to test observations only.
+that counts no plates; the line's limits are those of the table's result at the last stage (the
+mean, or the acceptance value of a content-uniformity table, rounded to at least as many decimals
+as L1 states), its replicates the units of the first stage. Anything this contract cannot
+represent exactly (unknown or missing keys, unsupported result types, inconsistent limits, a
+qualitative line without an expected result, an invalid calculation or a calculated line that is
+not numeric in the calculation's unit) is a hold, never coerced. Batch QC checks stay numeric
+with inclusive limits; a calculation applies to test observations only.
 
 settings.ANALYTICAL_BENCH names the bench class (``choices``, ``lock_actor``, ``authorize``,
 ``record_refusal``) that checks the analyst and the selected equipment and reagent lots for every
@@ -604,7 +605,7 @@ class Requirement:
         total = sum(values, Decimal(0))
         mean = total / len(values)
         stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
-        reportable = progress.mean
+        reportable = progress.value
         return stored_mean, reportable, self.format_value(reportable), progress.conforms
 
 
@@ -809,13 +810,19 @@ def _stages(data, shape):
             "A result judged in stages takes the units of its first stage as its replicates, "
             "judged by the table only."
         )
-    final = table.final_mean
+    if data["reporting_decimals"] < table.least_decimals:
+        raise ValidationError(
+            f"The acceptance value is rounded to at least {table.least_decimals} decimal "
+            f"place{'s' if table.least_decimals != 1 else ''}, as L1 states it."
+        )
+    final = table.final
     if not (shape["lower_inclusive"] and shape["upper_inclusive"]) or (
         shape["lower"],
         shape["upper"],
     ) != (final.lower, final.upper):
         raise ValidationError(
-            "The limits of a result judged in stages are those of the mean at its last stage."
+            f"The limits of a result judged in stages are those of the {table.quantity} at its "
+            "last stage."
         )
     return table
 

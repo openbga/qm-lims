@@ -403,7 +403,9 @@ class AnalyticalTest(models.Model):
 
     def stage_record(self, current=None):
         """For a test judged in stages, the stage its units reached, as frozen evidence:
-        {"reached", "of", "units"}. None for any other test, or units the table cannot judge."""
+        {"reached", "of", "units"}, and "quantity": "acceptance_value" when the result is the
+        acceptance value. None for any other test, or units the table cannot judge."""
+        from core import stage_tests
         from core.stage_tests import StageTableError
 
         spec = self.spec
@@ -418,6 +420,9 @@ class AnalyticalTest(models.Model):
             "reached": progress.reached,
             "of": len(spec.stages.stages),
             "units": progress.recorded,
+            # Present only when the result is the acceptance value rather than the mean, so the
+            # evidence of a dissolution result keeps its shape.
+            **({"quantity": stage_tests.AV} if spec.stages.by_acceptance_value else {}),
         }
 
     def contract_source(self):

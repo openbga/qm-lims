@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import mpn, plate_counts
+from core import mpn, plate_counts, stage_tests
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -664,9 +664,11 @@ def record_observation(
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
             raise ValidationError("Assign this test to a QC batch before recording results.")
-        count = locked.current_observations().count()
+        current = list(locked.current_observations())
+        count = len(current)
         if count >= spec.most_units:
             raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
+        _raise(stage_met_refusal(spec, current))
         fields = _entry(
             spec,
             value=value,
@@ -839,6 +841,28 @@ ALL_RECORDED = "All replicates are recorded. Correct a value instead."
 ALL_RECORDED_STAGES = (
     "Every unit of the acceptance table's stages is recorded. Correct a value instead."
 )
+STAGE_MET = (
+    "Stage {stage} of the acceptance table is met with these units, so the test is complete. "
+    "Submit it, or correct a value instead."
+)
+
+
+def stage_met_refusal(spec, current):
+    """Why no further unit can be recorded on a test judged in stages, or None: its units meet a
+    stage of a table judged on its own (the acceptance value), so the test is decided. A table of
+    the mean takes the units of the next stage after a met stage, for the other time points of
+    the same dosage units (``Progress.optional``)."""
+    if not spec.is_staged or spec.stages.couples:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    if progress.complete:
+        return STAGE_MET.format(stage=progress.reached)
+    return None
+
+
 STAGED_CONTRACT = (
     "A test judged in stages by an acceptance table is recorded unit by unit in this "
     "laboratory; a contract laboratory's report of it cannot be recorded here."
@@ -873,9 +897,10 @@ def stage_siblings(test):
     sample (or stability pull or reassessment), frozen to the same method version, in the same
     investigation (none for the lot's own tests), that still count. The time points of an
     extended-release test, and the acid and buffer stages of a delayed-release one, are separate
-    lines of the specification tested on the same units."""
+    lines of the specification tested on the same units. A table of the acceptance value is
+    judged on its own and has none."""
     spec = test.spec
-    if not spec.is_staged:
+    if not spec.is_staged or not spec.stages.couples:
         return []
     method = (spec.method.code, spec.method.revision)
     candidates = (
@@ -893,7 +918,11 @@ def stage_siblings(test):
     siblings = []
     for other in candidates:
         other_spec = other.spec
-        if other_spec.is_staged and (other_spec.method.code, other_spec.method.revision) == method:
+        if (
+            other_spec.is_staged
+            and other_spec.stages.couples
+            and (other_spec.method.code, other_spec.method.revision) == method
+        ):
             siblings.append(other)
     return siblings
 
@@ -1172,7 +1201,8 @@ def _oos_trigger(test, readings):
         missed = "; ".join(text for text, held in last.criteria if held is False)
         text = (
             f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
-            f"table not met ({missed}); mean of {last.total} units {test.reportable_with_unit}"
+            f"table not met ({missed}); {spec.stages.quantity} of {last.total} units "
+            f"{test.reportable_with_unit}"
         )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
