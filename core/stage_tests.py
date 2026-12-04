@@ -67,8 +67,19 @@ size of a plan is stated on the line, not chosen by lot size, and switching betw
 tightened and reduced inspection is the laboratory's own procedure. The line is a count in the
 unit "count" whose upper limit is the accept number of the last sample, and the result is the
 count found in every sample inspected.
+
+A fifth shape (``oq.stage-table/5``) is the second with ``mass``: uniformity of dosage units by
+mass variation (JP 6.02, Ph. Eur. 2.9.40, USP <905>). Each unit is recorded as its mass in
+``mass.unit`` (the net mass of its contents for a capsule, the mass removed for a liquid), and
+the content of each unit is estimated from it and the assay result A of the same material, in
+percent of the label claim: x = w × A / W̄, W̄ being the mean of the masses of the units tested
+(10, then all 30). ``mass.assay`` is the test code of the line whose result is A; testing finds
+the result and passes it as ``assay``. The acceptance value, M and the deviation of each unit
+are then those of content uniformity, on the estimated contents; their mean equals A, which is
+what the harmonised text's replacing the mean by A gives. Without A the units are not judged.
 """
 
+import re
 from dataclasses import dataclass, field
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from fractions import Fraction
@@ -77,11 +88,17 @@ SCHEMA = "oq.stage-table/1"
 SCHEMA_V2 = "oq.stage-table/2"
 SCHEMA_V3 = "oq.stage-table/3"
 SCHEMA_V4 = "oq.stage-table/4"
+SCHEMA_V5 = "oq.stage-table/5"
 KEYS = {"schema", "name", "stages"}
 KEYS_V4 = KEYS | {"counts"}
 SAMPLE_KEYS = {"sample", "criteria"}
 COUNT_KEYS = {"of", "accept", "reject"}
 KEYS_V2 = KEYS | {"reference"}
+KEYS_V5 = KEYS_V2 | {"mass"}
+MASS_KEYS = {"unit", "assay"}
+# The units a mass is weighed in, and the test code of the assay line (a catalog test code).
+MASS_UNITS = ("mg", "g")
+CODE = re.compile(r"[-a-zA-Z0-9_]{1,80}")
 REFERENCE_KEYS = {"target", "lower", "upper"}
 STAGE_KEYS = {"units", "criteria"}
 CRITERION_KEYS = {"of", "lower", "upper", "outside"}
@@ -115,6 +132,7 @@ PERCENT_UNITS = ("%", "% of label claim")
 
 IMMEDIATE, EXTENDED, ACID = "immediate", "extended", "acid"
 UNIFORMITY = "uniformity"
+MASS_VARIATION = "mass_variation"
 DISINTEGRATION = "disintegration"
 SINGLE, DOUBLE = "attribute_single", "attribute_double"
 PRESETS = {
@@ -122,6 +140,7 @@ PRESETS = {
     EXTENDED: "Stated range at one time point: extended release",
     ACID: "Acid stage: delayed release",
     UNIFORMITY: "Uniformity of dosage units by content uniformity: acceptance value",
+    MASS_VARIATION: "Uniformity of dosage units by mass variation: masses and the assay result",
     DISINTEGRATION: "Disintegration: 6 units, then 12 more, at least 16 of 18 conforming",
     SINGLE: "Sampling by attributes, single: one sample, accept and reject numbers",
     DOUBLE: "Sampling by attributes, double: a second sample when the first does not decide",
@@ -131,6 +150,8 @@ PRESETS = {
 QUALITATIVE_PRESETS = (DISINTEGRATION,)
 COUNT_PRESETS = (SINGLE, DOUBLE)
 COUNT_UNIT = "count"
+# The tables of the acceptance value, which take a target content T and an L2.
+ACCEPTANCE_VALUE_PRESETS = (UNIFORMITY, MASS_VARIATION)
 # The harmonised content-uniformity values, applied unless the specification states others.
 TARGET, L2, REFERENCE_LOW, REFERENCE_HIGH = (
     Decimal("100.0"),
@@ -356,26 +377,49 @@ class Reference:
         }
 
 
+@dataclass(frozen=True)
+class Mass:
+    """Mass variation: the unit the masses are weighed in and the test code of the assay line
+    whose result is A."""
+
+    unit: str
+    assay: str
+
+    def data(self):
+        return {"unit": self.unit, "assay": self.assay}
+
+
 class _Sample:
     """The units tested so far, as a stage judges them: ``values`` as recorded (Decimals),
-    ``decimals`` the line's reporting precision."""
+    ``decimals`` the line's reporting precision. With ``assay`` (mass variation) the values are
+    masses and each unit's content is estimated from its mass and the assay result A:
+    w × A / W̄, exactly."""
 
-    def __init__(self, values, decimals, reference=None):
+    def __init__(self, values, decimals, reference=None, assay=None):
         self.values = values
         self.decimals = decimals
         self.reference = reference
-        self.rounded = [_rounded(v, decimals) for v in values]
-        self.mean = _rounded(sum(values, Decimal(0)) / len(values), decimals)
+        self.assay = assay
+        if assay is None:
+            self.contents = [Fraction(v) for v in values]
+            self.rounded = [_rounded(v, decimals) for v in values]
+            self.mean = _rounded(sum(values, Decimal(0)) / len(values), decimals)
+        else:
+            masses = [Fraction(v) for v in values]
+            self.mean_mass = sum(masses, Fraction(0)) / len(masses)
+            self.contents = [mass * Fraction(assay) / self.mean_mass for mass in masses]
+            self.rounded = [_fraction_half_up(c, decimals) for c in self.contents]
+            self.mean = _fraction_half_up(self.exact_mean, decimals)
 
     @property
     def exact_mean(self):
-        return sum((Fraction(v) for v in self.values), Fraction(0)) / len(self.values)
+        return sum(self.contents, Fraction(0)) / len(self.contents)
 
     @property
     def variance(self):
         """The sample variance s², exactly."""
-        mean, count = self.exact_mean, len(self.values)
-        return sum((Fraction(v) - mean) ** 2 for v in self.values) / (count - 1)
+        mean, count = self.exact_mean, len(self.contents)
+        return sum((c - mean) ** 2 for c in self.contents) / (count - 1)
 
     @property
     def reference_value(self):
@@ -393,10 +437,12 @@ class _Sample:
         reference = self.reference_value
         return (1 - share) * reference, (1 + share) * reference
 
-    def figures(self, criteria):
+    def figures(self, criteria, mass=None):
         """The terms of the acceptance value, in words, for a stage that has been judged: the
         mean, s and M to two decimal places more than the result, the acceptance value at the
-        reporting precision and the bounds of the deviation of each unit."""
+        reporting precision and the bounds of the deviation of each unit. For mass variation
+        (``mass``) the mean mass and A come first, the mean mass to two decimal places more than
+        the most significant decimals of any mass."""
         places = self.decimals + 2
         mean = self.exact_mean
 
@@ -404,6 +450,13 @@ class _Sample:
             return format(_fraction_half_up(value, places), "f")
 
         texts = []
+        if mass is not None and self.assay is not None:
+            weighed = max(max(-v.normalize().as_tuple().exponent, 0) for v in self.values) + 2
+            texts.append(
+                f"mean mass W̄ {format(_fraction_half_up(self.mean_mass, weighed), 'f')} "
+                f"{mass.unit}, assay result A {format(self.assay, 'f')}: each unit's content "
+                "w × A / W̄"
+            )
         for criterion in criteria:
             if criterion.of == AV:
                 spread = format(_root_half_up(Fraction(0), Fraction(1), self.variance, places), "f")
@@ -487,6 +540,9 @@ class Progress:
     mean: Decimal | None
     stages: tuple
     value: Decimal | None = None
+    # Mass variation: each unit's estimated content, rounded to the reporting precision, as the
+    # latest stage judged estimated it (W̄ is the mean mass of that stage's units).
+    contents: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -495,6 +551,12 @@ class Table:
     stages: tuple
     reference: Reference | None = field(default=None)
     counts: str | None = None  # sampling by attributes: what is counted (ITEMS, NONCONFORMITIES)
+    mass: Mass | None = None  # mass variation: the masses' unit and the assay line
+
+    @property
+    def by_mass(self):
+        """Whether the units are masses whose contents are estimated with an assay result."""
+        return self.mass is not None
 
     @property
     def totals(self):
@@ -590,12 +652,15 @@ class Table:
                 "name": self.name,
                 "stages": [stage.data() for stage in self.stages],
             }
-        return {
-            "schema": SCHEMA_V2,
+        data = {
+            "schema": SCHEMA_V5 if self.by_mass else SCHEMA_V2,
             "name": self.name,
             "reference": None if self.reference is None else self.reference.data(),
             "stages": [stage.data() for stage in self.stages],
         }
+        if self.by_mass:
+            data["mass"] = self.mass.data()
+        return data
 
     def lines(self, unit):
         """Each stage in words: [(label, text)]."""
@@ -639,9 +704,11 @@ class Table:
         stages = ". ".join(f"{label}, {text}" for label, text in self.lines(unit))
         return f"{self.name}. {stages}."
 
-    def progress(self, values, decimals, unit=""):
+    def progress(self, values, decimals, unit="", assay=None):
         """Judge the units recorded (in the order recorded) against the table: Decimals, or for
-        a table of units that conform booleans (the unit conforms) and no ``decimals``."""
+        a table of units that conform booleans (the unit conforms) and no ``decimals``. For mass
+        variation the values are masses and ``assay`` is the assay result A; without it the
+        units are not judged (``_unjudged``)."""
         values = list(values)
         if self.by_count:
             return self._count_progress(values)
@@ -653,14 +720,25 @@ class Table:
             )
         if self.by_acceptance_value and decimals is None:
             raise StageTableError("The acceptance value needs a reporting precision.")
-        judged = {}
+        if self.by_mass:
+            if any(value is None or value <= 0 for value in values):
+                raise StageTableError("The mass of a unit must be greater than zero.")
+            if assay is None:
+                return self._unjudged(count, unit)
+            if not assay.is_finite() or assay <= 0:
+                raise StageTableError("The assay result A must be greater than zero.")
+        elif assay is not None:
+            raise StageTableError("Only a table of mass variation takes an assay result.")
+        judged, contents = {}, ()
         for index, (stage, total) in enumerate(zip(self.stages, totals, strict=True)):
             if count >= total:
                 sample = (
                     _Outcomes(values[:total])
                     if self.by_outcome
-                    else _Sample(values[:total], decimals, self.reference)
+                    else _Sample(values[:total], decimals, self.reference, assay)
                 )
+                if self.by_mass:
+                    contents = tuple(sample.rounded)
                 held = tuple(c.met(sample) for c in stage.criteria)
                 reported = next((c for c in stage.criteria if c.reported), None)
                 value = (
@@ -668,7 +746,9 @@ class Table:
                     if reported is not None and reported.of == AV
                     else sample.mean
                 )
-                figures = sample.figures(stage.criteria) if self.by_acceptance_value else ()
+                figures = (
+                    sample.figures(stage.criteria, self.mass) if self.by_acceptance_value else ()
+                )
                 judged[index] = (held, all(held), sample.mean, value, figures)
         current = next(i for i, total in enumerate(totals) if total >= count)
         complete, conforms, optional, mean, value = False, None, False, None, None
@@ -708,6 +788,32 @@ class Table:
             mean=mean,
             stages=tuple(results),
             value=value,
+            contents=contents,
+        )
+
+    def _unjudged(self, count, unit):
+        """``progress`` of mass variation before the assay result A is known: no stage is
+        judged; the units asked for are those of the stage the units recorded reach."""
+        current = next(i for i, total in enumerate(self.totals) if total >= count)
+        results = tuple(
+            StageResult(
+                index + 1,
+                stage.units,
+                total,
+                IN_PROGRESS if index == current else NOT_REACHED,
+                tuple((text, None) for text in stage.texts(unit, total)),
+            )
+            for index, (stage, total) in enumerate(zip(self.stages, self.totals, strict=True))
+        )
+        return Progress(
+            recorded=count,
+            reached=current + 1,
+            due=self.totals[current],
+            complete=False,
+            conforms=None,
+            optional=False,
+            mean=None,
+            stages=results,
         )
 
     def check_count(self, number, value):
@@ -840,7 +946,11 @@ class Table:
 def _criterion(data, label, schema=SCHEMA):
     if schema == SCHEMA_V3:
         return _outcome_criterion(data, label)
-    if isinstance(data, dict) and schema == SCHEMA_V2 and data.get("of") in (AV, DEVIATION):
+    if (
+        isinstance(data, dict)
+        and schema in (SCHEMA_V2, SCHEMA_V5)
+        and data.get("of") in (AV, DEVIATION)
+    ):
         return _uniformity_criterion(data, label)
     if not isinstance(data, dict) or set(data) != CRITERION_KEYS:
         raise StageTableError(f"{label} is incomplete.")
@@ -912,6 +1022,17 @@ def _reference(data):
             "not above the upper."
         )
     return Reference(target, lower, upper)
+
+
+def _mass(data):
+    if not isinstance(data, dict) or set(data) != MASS_KEYS:
+        raise StageTableError("The masses of mass variation are incomplete.")
+    if data["unit"] not in MASS_UNITS:
+        raise StageTableError("The masses are weighed in " + " or ".join(MASS_UNITS) + ".")
+    assay = data["assay"]
+    if not isinstance(assay, str) or not CODE.fullmatch(assay):
+        raise StageTableError("Mass variation names the test code of the assay line.")
+    return Mass(data["unit"], assay)
 
 
 def _parse_plan(data):
@@ -994,7 +1115,7 @@ def parse(data):
     if schema == SCHEMA_V4:
         return _parse_plan(data)
     keys = (
-        {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2, SCHEMA_V3: KEYS}.get(schema)
+        {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2, SCHEMA_V3: KEYS, SCHEMA_V5: KEYS_V5}.get(schema)
         if isinstance(schema, str)
         else None
     )
@@ -1003,7 +1124,8 @@ def parse(data):
     name = data["name"]
     if not isinstance(name, str) or not name.strip() or len(name) > MAX_NAME:
         raise StageTableError("The acceptance table needs a name.")
-    reference = _reference(data["reference"]) if schema == SCHEMA_V2 else None
+    reference = _reference(data["reference"]) if schema in (SCHEMA_V2, SCHEMA_V5) else None
+    mass = _mass(data["mass"]) if schema == SCHEMA_V5 else None
     items = data["stages"]
     if not isinstance(items, list) or not MIN_STAGES <= len(items) <= MAX_STAGES:
         raise StageTableError(f"A table has {MIN_STAGES} or {MAX_STAGES} stages.")
@@ -1021,7 +1143,7 @@ def parse(data):
             _criterion(c, f"{label} criterion {i}", schema) for i, c in enumerate(criteria, start=1)
         )
         stages.append(Stage(units, parsed))
-    table = Table(name.strip(), tuple(stages), reference)
+    table = Table(name.strip(), tuple(stages), reference, mass=mass)
     if table.total > MAX_TOTAL:
         raise StageTableError(f"A table tests at most {MAX_TOTAL} units.")
     if schema == SCHEMA_V3:
@@ -1035,6 +1157,8 @@ def parse(data):
             else "The last stage states one criterion on its result: the mean or the acceptance "
             "value."
         )
+    if mass is not None and not table.by_acceptance_value:
+        raise StageTableError("A table of mass variation reports the acceptance value.")
     if table.by_acceptance_value:
         _check_acceptance_value(table)
     elif any(c.of == AV for stage in table.stages for c in stage.criteria):
@@ -1114,7 +1238,7 @@ def _units(lower=None, upper=None, outside=0):
     }
 
 
-def preset(kind, lower, upper, unit, target=None, deviation=None):
+def preset(kind, lower, upper, unit, target=None, deviation=None, mass_unit=None, assay=None):
     """The harmonised table of this kind for a line with these limits, as data to store.
 
     Quantity Q: the line states Q as its lower limit only. Stage 1, 6 units, each at least
@@ -1137,15 +1261,22 @@ def preset(kind, lower, upper, unit, target=None, deviation=None):
     below (1 - L2 x 0.01) M or above (1 + L2 x 0.01) M. M is the mean held between 98.5 and the
     greater of 101.5 and T.
 
+    Mass variation: as content uniformity, with ``mass_unit`` (mg or g), the unit each unit's
+    mass is recorded in, and ``assay``, the test code of the line whose result is A.
+
     Disintegration: a qualitative line (no unit, no limits) whose criterion states the time,
     the medium and what a unit that conforms shows. Stage 1, 6 units, each conforming; stage 2,
     12 more, at least 16 of the 18 conforming.
     """
     if kind not in PRESETS:
         raise StageTableError("Choose an acceptance table.")
-    if kind != UNIFORMITY and (target is not None or deviation is not None):
+    if kind not in ACCEPTANCE_VALUE_PRESETS and (target is not None or deviation is not None):
         raise StageTableError(
             "A target content T and an L2 belong to the table of uniformity of dosage units."
+        )
+    if kind != MASS_VARIATION and (mass_unit is not None or assay is not None):
+        raise StageTableError(
+            "A mass unit and an assay line belong to the table of mass variation."
         )
     if kind == DISINTEGRATION:
         if lower is not None or upper is not None or unit:
@@ -1169,8 +1300,17 @@ def preset(kind, lower, upper, unit, target=None, deviation=None):
         )
     ten, twenty, five, fifteen = Decimal(10), Decimal(20), Decimal(5), Decimal(15)
     unit_text = f" {unit}"
-    if kind == UNIFORMITY:
-        return _uniformity(upper, lower, unit, target, deviation)
+    if kind in ACCEPTANCE_VALUE_PRESETS:
+        mass = None
+        if kind == MASS_VARIATION:
+            if mass_unit not in MASS_UNITS:
+                raise StageTableError(
+                    "Choose the unit the masses are weighed in: " + " or ".join(MASS_UNITS) + "."
+                )
+            if not isinstance(assay, str) or not CODE.fullmatch(assay):
+                raise StageTableError("Choose the assay line whose result is A.")
+            mass = Mass(mass_unit, assay)
+        return _uniformity(upper, lower, unit, target, deviation, mass)
     if kind == IMMEDIATE:
         if lower is None or upper is not None:
             raise StageTableError("State Q as the lower limit, with no upper limit.")
@@ -1230,8 +1370,9 @@ def preset(kind, lower, upper, unit, target=None, deviation=None):
     return data
 
 
-def _uniformity(limit, lower, unit, target, deviation):
-    """The harmonised content-uniformity table (``preset``)."""
+def _uniformity(limit, lower, unit, target, deviation, mass=None):
+    """The harmonised content-uniformity table (``preset``), or with ``mass`` the table of
+    mass variation, which has the same stages and criteria."""
     if limit is None or lower is not None:
         raise StageTableError(
             "State L1, the largest acceptance value allowed (15.0 unless stated otherwise), as "
@@ -1258,11 +1399,16 @@ def _uniformity(limit, lower, unit, target, deviation):
             ),
         ),
     ]
-    name = (
-        f"Content uniformity: acceptance value L1 = {_stated(limit)}, L2 = {_stated(deviation)}, "
-        f"T = {_stated(target)} {unit}"
+    terms = f"acceptance value L1 = {_stated(limit)}, L2 = {_stated(deviation)}, T = " + (
+        f"{_stated(target)} {unit}"
     )
-    data = Table(name, tuple(stages), reference).data()
+    if mass is None:
+        name = f"Content uniformity: {terms}"
+    else:
+        name = (
+            f"Mass variation: {terms}; masses in {mass.unit}, assay result A of test {mass.assay}"
+        )
+    data = Table(name, tuple(stages), reference, mass=mass).data()
     parse(data)
     return data
 

@@ -50,6 +50,8 @@ def targets(spec):
         return {i.code: (i.name, i.unit, f"input_{i.code}") for i in calculation.inputs}
     if spec.is_qualitative or spec.result_type == "count" or not spec.unit:
         return {}
+    if spec.is_mass_variation:
+        return {VALUE: ("Mass of the unit", spec.reading_unit, VALUE)}
     return {VALUE: ("Observed value", spec.unit, VALUE)}
 
 

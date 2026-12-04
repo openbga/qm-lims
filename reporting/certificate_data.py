@@ -130,6 +130,11 @@ def _laboratory_result(result, statement=None):
         for key in ("counts", "inspected"):
             if key in result["stage"]:
                 item["stage"][key] = result["stage"][key]
+        # Mass variation also states the unit the masses were weighed in and the assay result A
+        # the contents were estimated with.
+        if result["stage"].get("assay"):
+            item["stage"]["mass_unit"] = result["stage"].get("mass_unit")
+            item["stage"]["assay"] = _pick(result["stage"]["assay"], "test_code", "value", "unit")
     if statement is not None:
         item["conformity"] = _statement(statement, scoped=True)
     return item

@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django import forms
@@ -22,7 +23,7 @@ from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
-from . import gates, imports, isolate_views, plates, readings, services
+from . import gates, imports, isolate_views, mass_variation, plates, readings, services
 from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
@@ -604,7 +605,8 @@ def readings_text(test):
         o.value_text + (f" ({o.observed_text})" if o.observed_text else "")
         for o in test.current_observations()
     )
-    return f"{readings} {test.spec.unit}" if readings and test.spec.unit else readings
+    unit = test.spec.reading_unit
+    return f"{readings} {unit}" if readings and unit else readings
 
 
 def inputs_text(observation):
@@ -707,6 +709,10 @@ def test_detail(request, pk):
     if request.method == "POST":
         return test_submit(request, test)
     spec = test.spec
+    mass = mass_view(test, spec)
+    if mass is not None:
+        # Mass variation: the units are judged with the assay result A, frozen or counting now.
+        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     observations = list(
         test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
             "source_file__content"
@@ -851,6 +857,7 @@ def test_detail(request, pk):
             "page_title": test.label,
             "test": test,
             "spec": spec,
+            "mass": mass,
             "spec_label": source_label(spec.source),
             "subject_closed": subject_closed,
             "observations": observations,
@@ -958,9 +965,12 @@ def stage_view(spec, current, observations):
     except stage_tests.StageTableError:
         return None
     totals = spec.stages.totals
+    # Mass variation: each current unit's content as the latest stage judged estimated it.
+    contents = dict(zip((o.pk for o in current), progress.contents, strict=False))
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
         obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
+        obs.content = contents.get(obs.pk)
     first = progress.recorded + 1
     before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
     plan = spec.stages.by_count
@@ -979,6 +989,25 @@ def stage_view(spec, current, observations):
         and before.status in (stage_tests.NOT_MET, stage_tests.UNDECIDED)
         and not progress.complete
         else None,
+    }
+
+
+def mass_view(test, spec):
+    """For a test of mass variation, the assay result A its units are judged with: ``record``
+    (``mass_variation.frozen``, or None), ``frozen`` when the submission froze it, otherwise
+    the one that counts now, and ``refusal`` why none does. None for any other test."""
+    if not spec.is_mass_variation:
+        return None
+    record, refusal = test.assay_result, None
+    if not record:
+        source, refusal = mass_variation.assay_source(test)
+        record = mass_variation.frozen(source) if source is not None else None
+    return {
+        "record": record,
+        "frozen": bool(test.assay_result),
+        "refusal": refusal,
+        "code": spec.assay_code,
+        "unit": spec.reading_unit,
     }
 
 
@@ -1172,7 +1201,7 @@ def observation_new(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
-            *([("Unit", spec.unit)] if spec.unit else []),
+            *([("Unit", spec.reading_unit)] if spec.reading_unit else []),
             *(
                 [
                     (

@@ -4,7 +4,7 @@ urls: stability:protocol_detail
 views: stability.views.protocol_detail
 templates: ops/record.html
 models: stability.Protocol, catalog.Specification, stability.ProtocolCondition, stability.ProtocolTimepoint, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: One protocol version: its header, storage conditions, timepoints and the acceptance criteria in force, with the actions that approve it, withdraw it or start a study on it.
 ---
 
@@ -21,7 +21,7 @@ summary: One protocol version: its header, storage conditions, timepoints and th
 1. Select [[Withdraw draft]]. It shows to the draft's author and to quality users.
 2. Give the reason on that page. The next version of the code can then be drafted.
 ## Good to know
-- [[Criteria incomplete]] means the specification cannot state a test. A draft cannot be approved, and an approved protocol's pulls cannot get tests, until it is fixed.
+- [[Criteria incomplete]] means the specification cannot state a test, or a mass variation test lacks its assay test. A draft cannot be approved until it is fixed.
 - The criteria shown are read from the specification now. Each pull's tests freeze the version in force when assigned, so a later version applies only to later pulls.
 - An approved protocol is frozen. To change it, draft a new version of the code.
 - Only the author can add conditions or timepoints to a draft. Other analysts and quality users cannot.
@@ -43,7 +43,7 @@ One protocol version (code and version number) with its header facts, storage co
 - **Storage conditions**: condition, setpoint, temperature (°C), humidity (%).
 - **Timepoints**: condition, timepoint, day, window (± days), tests (codes comma separated). Ordered by condition then day. Empty states: "No conditions yet. Add the approved storage conditions." and "No timepoints yet."
 - **Acceptance criteria in force** (only when the protocol names a specification): Test, Name, Acceptance criterion, Method (code and revision) for each test code of its timepoints, as the specification's approved version in force states them now; a test it cannot state shows a warning in place of the criterion. Empty: "Add timepoints to see the acceptance criterion of each test." A note names the specification version and says each pull's tests freeze the version in force when they are assigned, so a later version applies to later pulls.
-- **Notice** "Criteria incomplete" (warning), when the specification cannot state a test, for a Draft or Approved protocol: it lists the reasons and adds "The protocol cannot be approved until this is resolved in the specification." (Draft) or "Tests cannot be assigned to its pulls until this is resolved in the specification." (Approved). Not shown for a Superseded protocol.
+- **Notice** "Criteria incomplete" (warning), when the specification cannot state a test, for a Draft or Approved protocol: it lists the reasons (among them, for a time point that tests a line judged by mass variation without its assay line: "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <time point>.") and adds "The protocol cannot be approved until this is resolved in the specification." (Draft) or "Tests cannot be assigned to its pulls until this is resolved in the specification." (Approved). Not shown for a Superseded protocol.
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
 

@@ -35,6 +35,10 @@ RESULT_UNITS = [
     ("count", "count"),
 ]
 
+# Units a method's calculation may give its result in: a result unit or, for uniformity of
+# dosage units by mass variation, the mass of a unit (a capsule's gross mass less its shell).
+CALCULATION_UNITS = RESULT_UNITS + [("mg", "mg (mass of a unit)"), ("g", "g (mass of a unit)")]
+
 QUANTITY_UNITS = [
     ("mg", "mg"),
     ("g", "g"),

@@ -4,7 +4,7 @@ urls: catalog:calculation_set
 views: catalog.views.calculation_set
 templates: catalog/form.html
 models: catalog.MethodRevision, catalog.MethodCalculationInput
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Set the formula, result unit and decimals that calculate a method's result from the inputs analysts enter. Only a draft method version can be changed.
 ---
 
@@ -21,7 +21,7 @@ summary: Set the formula, result unit and decimals that calculate a method's res
 - Only the formula's syntax is checked here. Approval checks that its names and the inputs match exactly.
 - Functions and exponents are not allowed.
 - The result is rounded half up to the decimals you set when it is recorded.
-- A specification test that uses this method must be numeric, in the same unit as the calculated result.
+- A specification test that uses this method must be numeric, in the same unit as the calculated result. For mass variation the unit is mg or g, the unit the masses are weighed in.
 - Saving makes you an editor of the draft, so you can no longer approve it.
 
 ## Purpose
@@ -53,7 +53,7 @@ Sets or replaces the formula, the result unit and the decimals of the calculatio
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Formula | `MethodRevision.calculation_formula` | Text, max 500 | Yes | Arithmetic over the input codes with + - * / and brackets; no functions or exponents. Names are a lower-case letter followed by lower-case letters, digits or underscores. |
-| Unit of the calculated result | `MethodRevision.calculation_unit` | Controlled result unit list | Yes | A specification test that uses this method must be numeric with the same unit. |
+| Unit of the calculated result | `MethodRevision.calculation_unit` | Controlled result unit list, plus mg and g ("mg (mass of a unit)", "g (mass of a unit)") | Yes | A specification test that uses this method must be numeric with the same unit. |
 | Decimals of the calculated result | `MethodRevision.calculation_decimals` | Whole number, 0 to 8 | Yes | The result is rounded half up to this many decimals when it is recorded. |
 | Reason for change | audit event reason | Text, max 2000 | Yes | Stored in the audit event. |
 

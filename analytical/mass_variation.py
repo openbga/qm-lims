@@ -1,0 +1,177 @@
+"""Uniformity of dosage units by mass variation: the assay result A a test's units are judged with.
+
+A line of mass variation (``core.stage_tests``, ``oq.stage-table/5``) names the line whose result
+is A, the content of the drug substance in percent of the label claim found by the assay of a
+representative sample. Testing takes A from the assay result that counts for the same material:
+the same sample's lineage for the testing of a lot (the sample a resample answers for), the same
+stability pull or the same reassessment. It counts when it is reviewed and conforms, its own
+investigation (if any) invalidated the original, and no investigation of that lineage is open or
+confirmed a failure; exactly one such result must exist. Until then the units are recorded but
+not judged, and the test cannot be submitted.
+
+The submission freezes A on the test (``assay_result``) with the result; review judges the units
+with the frozen value and refuses a conforming result whose A no longer counts, so that it is
+returned and judged again. The lot's gate and the outcome of a pull or a reassessment do not
+count a reviewed result of mass variation whose A no longer counts (``blocker``), and replacing a
+lot's requirements supersedes a result whose assay test it supersedes (``analytical.replacement``).
+Every change to an assay result locks the lot, pull or reassessment the submission and the review
+lock too, so A is read consistently under that lock.
+"""
+
+from decimal import Decimal
+
+from django.db.models import Q
+
+from .models import AnalyticalTest, Investigation
+
+STATE = AnalyticalTest.State
+
+
+def _root(test, by_pk):
+    while test.kind != AnalyticalTest.Kind.ORIGINAL:
+        test = by_pk[test.parent_id]
+    return test
+
+
+def _material(test):
+    """The material the test answers for and, for a lot, the tests of its lineage's codes:
+    (words, [tests of the subject]) with the sample's lineage resolved by the caller."""
+    if test.pull_id is not None:
+        return f"stability pull {test.pull.label}", AnalyticalTest.objects.filter(
+            pull_id=test.pull_id
+        )
+    if test.reassessment_id is not None:
+        return f"reassessment {test.reassessment.label}", AnalyticalTest.objects.filter(
+            reassessment_id=test.reassessment_id
+        )
+    return "", AnalyticalTest.objects.filter(lot_id=test.lot_id)
+
+
+def lineage(test, code):
+    """(the tests of ``code`` that answer for the same material as ``test``, the material in
+    words)."""
+    words, found = _material(test)
+    tests = list(found.select_related("sample").order_by("pk"))
+    if test.lot_id is None:
+        return [t for t in tests if t.test_code == code], words
+    by_pk = {t.pk: t for t in tests}
+    root = _root(by_pk.get(test.pk, test), by_pk)
+    same = [t for t in tests if t.test_code == code and _root(t, by_pk).sample_id == root.sample_id]
+    return same, f"sample {root.sample.reference}"
+
+
+def _counting(tests):
+    """(the tests that count, the reason none can yet) among one lineage of the assay code."""
+    ids = [t.pk for t in tests]
+    parents = {t.investigation_id for t in tests if t.investigation_id}
+    related = {
+        inv.pk: inv
+        for inv in Investigation.objects.filter(Q(test_id__in=ids) | Q(pk__in=parents)).order_by(
+            "pk"
+        )
+    }
+    for inv in related.values():
+        if inv.is_open:
+            return [], f"{inv.label} is open on it"
+        if inv.outcome == Investigation.Outcome.CONFIRMED:
+            return [], f"{inv.label} confirmed an out-of-specification result"
+    counting = [
+        t
+        for t in tests
+        if t.state == STATE.REVIEWED
+        and t.conforms
+        and t.reportable_value is not None
+        and (
+            t.investigation_id is None
+            or related[t.investigation_id].outcome == Investigation.Outcome.INVALIDATED
+        )
+    ]
+    return counting, ""
+
+
+def assay_source(test):
+    """(the test whose result is A, None), or (None, why no assay result counts for ``test``)."""
+    spec = test.spec
+    code = spec.assay_code
+    tests, material = lineage(test, code)
+    counting, why = _counting(tests)
+    if why:
+        return None, (
+            f"The assay result A of {material} cannot be used yet: {code} {why}. The content "
+            "of each unit is estimated from it."
+        )
+    if not counting:
+        return None, (
+            f"No reviewed conforming {code} result counts for {material} yet. The content of each "
+            "unit is estimated from it (the assay result A); the units are judged once it does."
+        )
+    if len(counting) > 1:
+        labels = ", ".join(f"{t.label} ({t.reportable_display})" for t in counting)
+        return None, (
+            f"More than one {code} result counts for {material}: {labels}. The assay result A is "
+            "one result, so the units cannot be judged."
+        )
+    source = counting[0]
+    assay = source.spec
+    if assay.result_type != "numeric" or assay.is_staged or assay.unit != spec.unit:
+        return None, (
+            f"{source.label} {code} is not a numeric result in {spec.unit} judged on its "
+            "replicates, so it cannot be the assay result A."
+        )
+    return source, None
+
+
+def frozen(source):
+    """The assay result A as frozen on the test at submission."""
+    return {
+        "test": source.pk,
+        "label": source.label,
+        "test_code": source.test_code,
+        "value": source.spec.format_value(source.reportable_value),
+        "unit": source.spec.unit,
+    }
+
+
+def assay_value(test):
+    """A as the test's units are judged with it: frozen at submission, or the one that counts
+    now; None while none does."""
+    if test.assay_result:
+        return Decimal(test.assay_result["value"])
+    source, _ = assay_source(test)
+    return None if source is None else Decimal(frozen(source)["value"])
+
+
+def described(record):
+    """The frozen assay result in words, e.g. "T-12 assay 99.2 % of label claim"."""
+    return f"{record['label']} {record['test_code']} {record['value']} {record['unit']}".strip()
+
+
+def review_refusal(test):
+    """Why a conforming result of mass variation cannot be reviewed: the assay result A it was
+    judged with no longer counts, or another does. A failing result is reviewed as any other;
+    its investigation decides it."""
+    if not test.spec.is_mass_variation or not test.assay_result or not test.conforms:
+        return None
+    source, why = assay_source(test)
+    record = test.assay_result
+    if source is not None and frozen(source) == record:
+        return None
+    now = why or f"{described(frozen(source))} counts now"
+    return (
+        f"This result was judged with the assay result A of {described(record)}, which no "
+        f"longer counts: {now.rstrip('.')}. Return it for correction, so that its units are "
+        "judged again."
+    )
+
+
+def blocker(test, counting):
+    """Why a reviewed conforming result of mass variation does not count, or None: the assay
+    result A frozen on it is not among ``counting`` (the ids of the results of its assay code
+    that count for the same material)."""
+    record = test.assay_result
+    if not test.spec.is_mass_variation or not record or record["test"] in counting:
+        return None
+    return (
+        f"{test.label} {test.test_code} was judged with the assay result A of "
+        f"{described(record)}, which no longer counts."
+    )

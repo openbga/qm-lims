@@ -188,6 +188,14 @@ class AnalyticalTest(models.Model):
         help_text="The reviewer's qualification relied on at review, where the method version "
         "asks for qualified reviewers; empty otherwise",
     )
+    # Mass variation: the assay result A the units were judged with, frozen at submission with
+    # the result and cleared when the test is returned (``analytical.mass_variation.frozen``).
+    assay_result = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Mass variation: the assay result A the units were judged with, frozen at "
+        "submission; empty otherwise",
+    )
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     revision = models.PositiveIntegerField(default=1)
@@ -264,6 +272,11 @@ class AnalyticalTest(models.Model):
             models.CheckConstraint(
                 condition=Q(review_evidence={}) | Q(state__in=["reviewed", "invalidated"]),
                 name="analytical_test_review_evidence",
+            ),
+            # The assay result is frozen by the submission only, with the result.
+            models.CheckConstraint(
+                condition=Q(assay_result={}) | Q(evaluated_at__isnull=False),
+                name="analytical_test_assay_result",
             ),
         ]
 
@@ -370,6 +383,18 @@ class AnalyticalTest(models.Model):
     def spec(self):
         return parse_requirement(self.requirement)
 
+    @cached_property
+    def judged_spec(self):
+        """The requirement the units are judged by: for mass variation with the assay result A
+        bound, the one frozen at submission or, before it, the one that counts now (none while
+        none does, so the units are not judged). ``spec`` for any other test."""
+        spec = self.spec
+        if not spec.is_mass_variation:
+            return spec
+        from .mass_variation import assay_value
+
+        return spec.with_assay(assay_value(self))
+
     @property
     def reportable_display(self):
         """Reportable result as frozen at submission, e.g. 99.8, <10 or Absent ("" if none).
@@ -395,7 +420,7 @@ class AnalyticalTest(models.Model):
     def units_due(self, current=None):
         """How many replicates the test needs before it can be submitted: the approved
         replicates or, for a test judged in stages, the units of the stage reached."""
-        spec = self.spec
+        spec = self.judged_spec
         if not spec.is_staged:
             return spec.replicates
         current = self.current_observations() if current is None else current
@@ -414,12 +439,13 @@ class AnalyticalTest(models.Model):
         acceptance value, "quantity": "outcome" with the units that conform ("conforming")
         when it is a qualitative outcome, or "quantity": "nonconforming" with what is counted
         ("counts") and the units inspected ("inspected") when it is the count of a plan of
-        sampling by attributes, whose "units" are the samples. None for any other test, or units
-        the table cannot judge."""
+        sampling by attributes, whose "units" are the samples. Mass variation adds the assay
+        result A it was judged with ("assay"). None for any other test, or units the table
+        cannot judge."""
         from core import stage_tests
         from core.stage_tests import StageTableError
 
-        spec = self.spec
+        spec = self.judged_spec
         if not spec.is_staged:
             return None
         current = self.current_observations() if current is None else current
@@ -433,6 +459,9 @@ class AnalyticalTest(models.Model):
         # mean, so the evidence of a dissolution result keeps its shape.
         if spec.stages.by_acceptance_value:
             quantity = {"quantity": stage_tests.AV}
+            if self.assay_result:
+                quantity["assay"] = self.assay_result
+                quantity["mass_unit"] = spec.reading_unit
         elif spec.stages.by_outcome:
             conforming = sum(1 for r in readings if r.outcome == spec.expected_result)
             quantity = {"quantity": stage_tests.OUTCOME, "conforming": conforming}

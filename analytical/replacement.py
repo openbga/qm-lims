@@ -11,7 +11,9 @@ states it. When the requirements are replaced:
 - a test whose requirement changed, or is no longer required, is closed as ``superseded``: it
   and everything recorded on it are kept, it takes no more work and it never counts. Assigning
   the lot's tests afterwards adds a linked test of the kind ``revised`` under the new
-  requirement.
+  requirement;
+- a result of mass variation judged with the assay result of a test superseded so is superseded
+  too, whatever its own requirement: its units are judged again under the new assay result.
 
 Nothing recorded is set aside unevaluated: the replacement is refused while an investigation is
 open on the lot, and while a test that would be superseded holds results or raw-data files
@@ -26,19 +28,21 @@ from django.core.exceptions import ValidationError
 
 from core.audit import record_event
 
-from .contracts import content_hash, parse_requirement
+from .contracts import assay_problem, content_hash, parse_requirement
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
 STATE = AnalyticalTest.State
 CLOSED = (STATE.INVALIDATED, STATE.SUPERSEDED, STATE.NOT_COMPLETED)
 CARRIED, SUPERSEDED = "carried", "superseded"
 CHANGED, DROPPED = "changed", "not_required"
+# A result of mass variation whose assay result A is superseded.
+ASSAY = "assay_superseded"
 STALE = "The lot's tests changed after the replacement was prepared. Reload and review it again."
 
 
 def held(requirements):
     """Why testing could not execute the new requirements ({code: payload}); empty when it can."""
-    reasons = []
+    reasons, specs = [], {}
     for code, payload in requirements.items():
         try:
             spec = parse_requirement(payload)
@@ -47,6 +51,11 @@ def held(requirements):
             continue
         if spec.test_code != code:
             reasons.append(f"Requirement for {code} is held: test code mismatch.")
+            continue
+        specs[code] = spec
+    for code, spec in specs.items():
+        if problem := assay_problem(spec, specs):
+            reasons.append(f"Requirement for {code} is held: {problem}")
     if not requirements:
         reasons.append("No required tests in the new requirements.")
     return reasons
@@ -97,6 +106,13 @@ def effects(lot, requirements, tests=None):
                 "why": why,
             }
         )
+    # A result of mass variation judged with an assay result that is superseded goes with it.
+    superseded = {row["test"] for row in rows if row["effect"] == SUPERSEDED}
+    by_pk = {test.pk: test for test in tests}
+    for row in rows:
+        record = by_pk[row["test"]].assay_result
+        if row["effect"] == CARRIED and record and record["test"] in superseded:
+            row["effect"], row["why"] = SUPERSEDED, ASSAY
     return rows
 
 

@@ -55,6 +55,7 @@ from quality.models import Lot, Sample
 
 from . import isolates as lot_isolates
 from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import (
     CONTRACT,
     LESS_THAN,
@@ -716,7 +717,7 @@ def record_observation(
         observation = Observation(
             test=locked,
             replicate=count + 1,
-            unit=spec.unit,
+            unit=spec.reading_unit,
             raw_reference=raw_reference,
             reason=reason,
             eligibility=eligibility,
@@ -736,7 +737,7 @@ def record_observation(
                 "observation": observation.pk,
                 "replicate": observation.replicate,
                 **_reading_record(observation),
-                "unit": spec.unit,
+                "unit": spec.reading_unit,
                 "raw_reference": raw_reference,
                 "eligibility": eligibility,
                 **read,
@@ -1215,7 +1216,7 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
-    spec = test.spec
+    spec = test.judged_spec
     if spec.is_staged and spec.stages.by_count:
         progress = spec.progress(readings)
         # The sample that rejected, with the count found in every sample to it.
@@ -1330,6 +1331,15 @@ def submit_test(*, actor, test, expected_revision, reason):
             "replicate before submitting.",
         )
         readings = [o.reading for o in current]
+        assay = {}
+        if spec.is_mass_variation:
+            # The assay result A that counts now, read under the lock on the lot (or pull or
+            # reassessment) that every change to it takes, and frozen with the result.
+            source, refusal = mass_variation.assay_source(test)
+            _raise(refusal)
+            assay = mass_variation.frozen(source)
+            spec = spec.with_assay(Decimal(assay["value"]))
+            test.assay_result = assay
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(
             readings
         )
@@ -1350,6 +1360,8 @@ def submit_test(*, actor, test, expected_revision, reason):
                 "reportable": test.reportable_display,
                 "conforms": test.conforms,
                 "requirement_hash": test.requirement_hash,
+                # Present only for mass variation: the assay result A it was judged with.
+                **({"assay_result": assay} if assay else {}),
             },
             reason=reason,
         )
@@ -1427,6 +1439,8 @@ def review_state_refusal(actor, test):
         return "You cannot review your own test."
     if refusal := stage_refusal(test):
         return refusal
+    if refusal := mass_variation.review_refusal(test):
+        return refusal
     if test.batch_id:
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":
@@ -1491,11 +1505,13 @@ def return_test(*, actor, test, expected_revision, reason):
         before = {
             "mean": None if test.mean_value is None else str(test.mean_value),
             "reportable": test.reportable_display,
+            **({"assay_result": test.assay_result} if test.assay_result else {}),
         }
         test.state = AnalyticalTest.State.OPEN
         test.mean_value = test.reportable_value = test.conforms = test.evaluated_at = None
         test.reportable_text = ""
         test.submitted_by = None
+        test.assay_result = {}
         _touch(test)
         _bump(*subjects)
         record_event(
@@ -1560,7 +1576,8 @@ def review_test(*, actor, pin, test, expected_revision, reason):
             "for correction.",
         )
         readings = [o.reading for o in current]
-        _, reportable, text, conforms = locked.spec.evaluate(readings)
+        # Mass variation is judged with the assay result A frozen at submission.
+        _, reportable, text, conforms = locked.judged_spec.evaluate(readings)
         # Tests submitted before the reportable text was frozen carry none to compare.
         text_changed = bool(locked.reportable_text) and text != locked.reportable_text
         if reportable != locked.reportable_value or conforms != locked.conforms or text_changed:
@@ -1622,8 +1639,9 @@ def outside_limits(test):
     stages that no stage still open to them can accept (``cannot_conform``) or, when every
     replicate is recorded, all of them if the result submission would calculate fails. Batch
     rejection, lot rejection and the record that a test cannot be completed all judge unsubmitted
-    readings with it."""
-    spec = test.spec
+    readings with it. Mass variation is judged with the assay result A that counts now; without
+    one its units are not judged."""
+    spec = test.judged_spec
     current = list(test.current_observations())
     outside = [o.value_text for o in current if spec.fails_alone(o.reading, o.replicate)]
     if not outside and current and spec.cannot_conform([o.reading for o in current]):

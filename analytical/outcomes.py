@@ -14,6 +14,7 @@ from core.models import ElectronicSignature
 
 from . import isolates as test_isolates
 from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import reported_source
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
@@ -109,6 +110,19 @@ def results(codes, tests, investigations, lot_findings=None, isolates=None):
             lot_findings,
         )
     )
+    # A result of mass variation counts only while the assay result A it was judged with does.
+    standing = {
+        row["test_code"]: {test.pk for test in row["tests"]}
+        for row in rows
+        if row["outcome"] == CONFORMS
+    }
+    for row in rows:
+        if row["outcome"] != CONFORMS:
+            continue
+        for test in row["tests"]:
+            counting = standing.get(test.spec.assay_code, set())
+            if reason := mass_variation.blocker(test, counting):
+                blockers.append(reason)
     # Every isolate picked from the tests has a reviewed identification first.
     if isolates is None:
         isolates = test_isolates.isolates_of_tests(tests)

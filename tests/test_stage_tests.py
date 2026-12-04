@@ -628,3 +628,155 @@ def test_negative_terms_are_shown_rounded_away_from_zero():
     assert st._fraction_half_up(-st.Fraction(100005, 100000), 4) == D("-1.0001")
     assert st._fraction_half_up(st.Fraction(100005, 100000), 4) == D("1.0001")
     assert st._fraction_half_up(st.Fraction(-1, 3), 2) == D("-0.33")
+
+
+# Uniformity of dosage units by mass variation (oq.stage-table/5) --------------------------------
+
+MASS = st.parse(
+    st.preset(st.MASS_VARIATION, None, D("15.0"), "% of label claim", mass_unit="mg", assay="assay")
+)
+
+
+def expected_av(masses, assay, k, places=1):
+    """The acceptance value computed independently: contents w × A / W̄, M held in 98.5-101.5."""
+    from decimal import ROUND_HALF_UP, localcontext
+    from fractions import Fraction
+
+    weights = [Fraction(m) for m in masses]
+    mean_mass = sum(weights) / len(weights)
+    contents = [w * Fraction(assay) / mean_mass for w in weights]
+    mean = sum(contents) / len(contents)
+    variance = sum((c - mean) ** 2 for c in contents) / (len(contents) - 1)
+    reference = min(max(mean, Fraction("98.5")), Fraction("101.5"))
+    with localcontext() as ctx:
+        ctx.prec = 50
+        spread = (D(variance.numerator) / D(variance.denominator)).sqrt()
+        gap = abs(reference - mean)
+        value = D(gap.numerator) / D(gap.denominator) + D(str(k)) * spread
+    return value.quantize(D(1).scaleb(-places), ROUND_HALF_UP)
+
+
+def test_the_mass_variation_table_is_content_uniformity_on_estimated_contents():
+    assert MASS.by_mass and MASS.by_acceptance_value and not MASS.couples
+    assert (MASS.mass.unit, MASS.mass.assay, MASS.totals) == ("mg", "assay", (10, 30))
+    assert MASS.name == (
+        "Mass variation: acceptance value L1 = 15.0, L2 = 25.0, T = 100.0 % of label claim; "
+        "masses in mg, assay result A of test assay"
+    )
+    data = MASS.data()
+    assert data["schema"] == st.SCHEMA_V5 and st.parse(data).data() == data
+    # Masses that equal their contents (A 100.0, W̄ 100) give the content-uniformity value.
+    masses = values(*([98] * 5 + [102] * 5))
+    judged = MASS.progress(masses, 1, "% of label claim", D("100.0"))
+    plain = st.parse(st.preset(st.UNIFORMITY, None, D("15.0"), "% of label claim"))
+    assert judged.value == plain.progress(masses, 1).value == D("5.1")
+
+
+def test_contents_are_estimated_from_the_mean_mass_and_a():
+    masses = values(*(["196.0"] * 5 + ["204.0"] * 5))
+    progress = MASS.progress(masses, 1, "% of label claim", D("99.0"))
+    assert progress.complete and progress.conforms and progress.reached == 1
+    # 196 × 99 / 200 = 97.02 and 204 × 99 / 200 = 100.98; their mean is A.
+    assert progress.contents == (D("97.0"),) * 5 + (D("101.0"),) * 5
+    assert progress.mean == D("99.0")
+    assert progress.value == expected_av(masses, "99.0", "2.4") == D("5.0")
+    assert progress.stages[0].figures == (
+        "mean mass W̄ 200.00 mg, assay result A 99.0: each unit's content w × A / W̄",
+        "mean 99.000, s 2.087, M 99.000: acceptance value |M − mean| + 2.4 s = 5.0",
+    )
+
+
+def test_twenty_more_units_recompute_the_mean_mass():
+    first = values("295.0", "205.0", *(["250.0"] * 8))
+    progress = MASS.progress(first, 1, "% of label claim", D("98.0"))
+    # Mean 98.0 < 98.5, so M = 98.5: 0.5 + 2.4 s = 20.5 is above L1.
+    assert progress.value is None and not progress.complete and progress.due == 30
+    assert progress.stages[0].status == st.NOT_MET
+    assert progress.stages[0].figures[1].endswith("= " + str(expected_av(first, "98.0", "2.4")))
+    thirty = first + values(*(["250.0"] * 20))
+    progress = MASS.progress(thirty, 1, "% of label claim", D("98.0"))
+    assert progress.complete and progress.conforms and progress.reached == 2
+    assert progress.value == expected_av(thirty, "98.0", "2.0") == D("9.8")
+    assert progress.stages[1].figures[0].startswith("mean mass W̄ 250.00 mg")
+    # A unit far from the others falls outside 0.75 M - 1.25 M at the last stage.
+    heavy = values("360.0", *(["250.0"] * 29))
+    failing = MASS.progress(heavy, 1, "% of label claim", D("100.0"))
+    assert failing.complete and failing.conforms is False
+    assert failing.stages[1].criteria[1][1] is False
+
+
+def test_without_a_the_masses_are_recorded_but_not_judged():
+    ten = values(*(["250.0"] * 10))
+    progress = MASS.progress(ten, 1, "% of label claim")
+    assert (progress.complete, progress.conforms, progress.value, progress.due) == (
+        False,
+        None,
+        None,
+        10,
+    )
+    assert [stage.status for stage in progress.stages] == [st.IN_PROGRESS, st.NOT_REACHED]
+    later = MASS.progress(ten + values("250.0"), 1, "% of label claim")
+    assert (later.reached, later.due) == (2, 30)
+
+
+@pytest.mark.parametrize(
+    ("masses", "assay", "message"),
+    [
+        (["250.0"] * 9 + ["0"], D("99.0"), "mass of a unit must be greater than zero"),
+        (["250.0"] * 9 + ["-1"], None, "mass of a unit must be greater than zero"),
+        (["250.0"] * 10, D("0"), "assay result A must be greater than zero"),
+    ],
+)
+def test_masses_and_a_that_cannot_be_judged_are_refused(masses, assay, message):
+    with pytest.raises(st.StageTableError, match=message):
+        MASS.progress(values(*masses), 1, "% of label claim", assay)
+
+
+def test_only_mass_variation_takes_an_assay_result():
+    plain = st.parse(st.preset(st.UNIFORMITY, None, D("15.0"), "% of label claim"))
+    with pytest.raises(st.StageTableError, match="Only a table of mass variation"):
+        plain.progress(values(*(["100.0"] * 10)), 1, "% of label claim", D("99.0"))
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"mass_unit": None}, "Choose the unit the masses are weighed in"),
+        ({"mass_unit": "kg"}, "Choose the unit the masses are weighed in"),
+        ({"assay": None}, "Choose the assay line"),
+        ({"assay": "two words"}, "Choose the assay line"),
+    ],
+)
+def test_the_mass_variation_preset_needs_a_mass_unit_and_an_assay_line(changes, message):
+    arguments = {"mass_unit": "mg", "assay": "assay"} | changes
+    with pytest.raises(st.StageTableError, match=message):
+        st.preset(st.MASS_VARIATION, None, D("15.0"), "% of label claim", **arguments)
+
+
+def test_a_mass_unit_and_an_assay_line_belong_to_mass_variation():
+    with pytest.raises(st.StageTableError, match="belong to the table of mass variation"):
+        st.preset(st.UNIFORMITY, None, D("15.0"), "% of label claim", mass_unit="mg")
+    with pytest.raises(st.StageTableError, match="belong to the table of mass variation"):
+        st.preset(st.IMMEDIATE, D("80"), None, "%", assay="assay")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"mass": {"unit": "kg", "assay": "assay"}}, "weighed in mg or g"),
+        ({"mass": {"unit": "mg"}}, "masses of mass variation are incomplete"),
+        ({"mass": {"unit": "mg", "assay": ""}}, "names the test code of the assay line"),
+        ({"mass": None}, "masses of mass variation are incomplete"),
+    ],
+)
+def test_tables_of_mass_variation_that_cannot_be_judged_are_refused(change, message):
+    data = MASS.data() | change
+    with pytest.raises(st.StageTableError, match=message):
+        st.parse(data)
+
+
+def test_a_table_of_the_mean_cannot_carry_masses():
+    data = st.preset(st.IMMEDIATE, D("80"), None, "%")
+    data = data | {"schema": st.SCHEMA_V5, "reference": None, "mass": MASS.mass.data()}
+    with pytest.raises(st.StageTableError, match="reports the acceptance value"):
+        st.parse(data)

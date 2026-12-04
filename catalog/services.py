@@ -46,7 +46,7 @@ from .models import (
     SpecificationRevision,
     SpecificationTest,
 )
-from .units import INPUT_UNITS, RESULT_UNITS, plain, rounded
+from .units import CALCULATION_UNITS, INPUT_UNITS, plain, rounded
 
 AUTHOR_ROLE = "quality"
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
@@ -444,7 +444,7 @@ def set_calculation(*, actor, revision, reason, formula, unit, decimals):
         parsed = formulas.parse(formula)
     except formulas.FormulaError as exc:
         errors["formula"] = str(exc)
-    if unit not in dict(RESULT_UNITS):
+    if unit not in dict(CALCULATION_UNITS):
         errors["unit"] = "Choose a unit from the list."
     if (
         not isinstance(decimals, int)
@@ -865,6 +865,9 @@ def _validate_stages(line, errors):
     elif line.result_type != "numeric":
         errors["result_type"] = "Only a numeric test is judged in stages by this table."
         return
+    if table.by_mass and table.mass.assay == line.code:
+        errors["stages"] = "The assay result A of mass variation comes from another line."
+        return
     _validate_table_line(line, table, errors)
 
 
@@ -1017,12 +1020,44 @@ def _check_method_revision(revision):
         raise ValidationError(["Plate count: " + problem for problem in problems])
 
 
+def assay_line_problem(line, lines):
+    """Why the line of mass variation ``line`` cannot take its assay result A from ``lines`` (the
+    lines of its specification version), or "": the assay line it names must be one of them,
+    numeric, judged on its replicates, in the same unit, and required whenever it is."""
+    table = stage_tests.parse(line.stages)
+    code = table.mass.assay
+    assay = next((other for other in lines if other.code == code), None)
+    if assay is None:
+        return f"its assay result A comes from {code}, which is not a test of this version."
+    if assay.result_type != "numeric" or assay.stages or assay.unit != line.unit:
+        return (
+            f"its assay result A comes from {code}, which must be numeric in {line.unit} and "
+            "judged on its replicates, not in stages."
+        )
+    if line.required and not assay.required:
+        return f"it is required for QC disposition, so its assay line {code} must be required too."
+    return ""
+
+
+def _mass_variation(line):
+    """The table of mass variation of a line, or None."""
+    if not line.stages:
+        return None
+    try:
+        table = stage_tests.parse(line.stages)
+    except stage_tests.StageTableError:
+        return None
+    return table if table.by_mass else None
+
+
 def _check_specification_revision(revision):
     lines = list(revision.tests.select_related("method"))
     if not lines:
         raise ValidationError("Add at least one test before approval.")
     missing = []
     for line in lines:
+        if _mass_variation(line) and (problem := assay_line_problem(line, lines)):
+            raise ValidationError(f"Test {line.code}: {problem}")
         if line.result_type == "qualitative" and not line.expected_result:
             raise ValidationError(
                 f"Test {line.code} has no expected outcome (it was copied from a version approved "
@@ -1042,7 +1077,18 @@ def _check_specification_revision(revision):
             missing.append(line.method.code)
             continue
         calculation = method_revision.approved_content.get("calculation")
-        if calculation and (line.result_type != "numeric" or line.unit != calculation["unit"]):
+        mass = _mass_variation(line)
+        if mass is not None and calculation and calculation["unit"] != mass.mass.unit:
+            raise ValidationError(
+                f"Test {line.code}: method {line.method.code} version {method_revision.version} "
+                f"calculates in {calculation['unit']}; the masses of this mass variation are "
+                f"weighed in {mass.mass.unit}."
+            )
+        if (
+            mass is None
+            and calculation
+            and (line.result_type != "numeric" or line.unit != calculation["unit"])
+        ):
             raise ValidationError(
                 f"Test {line.code}: method {line.method.code} version {method_revision.version} "
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "

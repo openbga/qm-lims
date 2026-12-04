@@ -73,7 +73,7 @@
           <td>{{ row.sample }}</td>
           <td>{% if row.state == "open" %}Open{% if row.has_results %} · results or raw data recorded{% endif %}{% elif row.state == "submitted" %}Awaiting review{% else %}Reviewed{% endif %}{% if row.conforms is False %} · out of specification{% endif %}</td>
           <td class="text-end vr-nowrap">{{ row.result|default:"—" }}</td>
-          <td>{% if row.effect == "carried" %}{% status label="Carries over" tone="success" plain=True %}{% elif row.why == "not_required" %}{% status label="Superseded" tone="warning" plain=True %} no longer required{% else %}{% status label="Superseded" tone="warning" plain=True %} requirement changed{% endif %}</td>
+          <td>{% if row.effect == "carried" %}{% status label="Carries over" tone="success" plain=True %}{% elif row.why == "not_required" %}{% status label="Superseded" tone="warning" plain=True %} no longer required{% elif row.why == "assay_superseded" %}{% status label="Superseded" tone="warning" plain=True %} its assay result A is superseded{% else %}{% status label="Superseded" tone="warning" plain=True %} requirement changed{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

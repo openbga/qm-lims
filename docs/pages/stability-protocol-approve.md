@@ -4,7 +4,7 @@ urls: stability:protocol_approve
 views: stability.views.protocol_approve
 templates: ops/sign.html
 models: stability.Protocol, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Sign the approval of a complete draft protocol: its conditions, timepoints, tests and named specification. Quality users only, and never the protocol's author.
 ---
 
@@ -58,7 +58,7 @@ Approve the complete protocol (conditions, timepoints, tests) with meaning **app
 ## Rules and hidden logic
 
 - **Preconditions**: draft ("Only a draft protocol can be approved."); you are not the author ("The protocol author cannot approve it."); at least one condition ("The protocol has no storage conditions.") each with a timepoint ("Every storage condition needs at least one timepoint."); content unchanged since the digest ("Protocol content changed. Reload and review before signing.").
-- **Specification check**: a protocol that names a specification is approved only while the specification's approved version in force states every test of every timepoint with a method in force. Otherwise the page is denied (403, no PIN control), and a sign attempt is refused, with one reason for each test, such as "Specification <code> v<n> does not state <test>. The protocol tests it at <timepoint>.", "Method <method> of <test> has no approved version effective now. …" or "Specification <code> has no approved version effective now." A protocol with no specification is not checked.
+- **Specification check**: a protocol that names a specification is approved only while the specification's approved version in force states every test of every timepoint with a method in force. Otherwise the page is denied (403, no PIN control), and a sign attempt is refused, with one reason for each test, such as "Specification <code> v<n> does not state <test>. The protocol tests it at <timepoint>.", "Method <method> of <test> has no approved version effective now. …" "Specification <code> has no approved version effective now." or, for a test judged by mass variation, "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <timepoint>." A protocol with no specification is not checked.
 - Meaning text: "You approve the complete protocol: its conditions, timepoints and tests, and the specification that states their acceptance criteria where one is named. Earlier approved versions of this code are superseded." Success message "Protocol approved."; returns to the protocol record, which records the approval time.
 - Approving sets state Approved, then every earlier Approved version of the same code becomes Superseded (done under a lock so two approvals cannot both stay current). Superseded versions get event `protocol.superseded`; their studies continue, but new studies need the current approved version.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).

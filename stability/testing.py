@@ -163,7 +163,19 @@ def protocol_problems(protocol, at=None):
             line, reason = _line(read, revision, specification, code)
             if line is None:
                 problems[code] = f"{reason} The protocol tests it at {timepoint}."
+            elif (assay := _assay_code(line)) and assay not in timepoint.test_codes:
+                problems[code] = (
+                    f"{code} is judged by mass variation with the assay result of {assay}, which "
+                    f"the protocol does not test at {timepoint}."
+                )
     return list(problems.values())
+
+
+def _assay_code(line):
+    """The assay line a line of mass variation takes its result A from, or ""."""
+    stages = line.get("stages")
+    mass = stages.get("mass") if isinstance(stages, dict) else None
+    return mass.get("assay", "") if isinstance(mass, dict) else ""
 
 
 def material_problem(protocol, lot):
