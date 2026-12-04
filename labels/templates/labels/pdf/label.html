@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+{% comment %}One label, one page the size of the label stock (labels/layout.py; labels/render.py chooses the largest text size at which it is one page), printed from the browser's PDF viewer. The QR code holds exactly the identifier printed beside it. Context from labels.render.markup: label (labels.kinds.Label: title, identifier, lines of (name, value)), layout (labels.layout.Layout: width, height, margin, gap, code and text_left in mm, font in pt), qr (the inline SVG). Black on white only: thermal label printers print one colour.{% endcomment %}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Label {{ label.identifier }}</title>
+<style>
+  @font-face {
+    font-family: "Archivo";
+    src: url("certfont:archivo-latin-wdth-wght.woff2") format("woff2");
+  }
+  @page { size: {{ layout.width }}mm {{ layout.height }}mm; margin: {{ layout.margin }}mm; }
+  html { font-family: "Archivo", "DejaVu Sans", sans-serif; font-size: {{ layout.font }}pt; line-height: 1.2; color: #000; background: #fff; }
+  body { margin: 0; }
+  .label { position: relative; }
+  .code { position: absolute; left: 0; top: 0; width: {{ layout.code }}mm; height: {{ layout.code }}mm; }
+  .code svg { display: block; width: {{ layout.code }}mm; height: {{ layout.code }}mm; }
+  .text { margin-left: {{ layout.text_left }}mm; }
+  p { margin: 0; }
+  .kind { font-weight: 700; }
+  .id { font-size: 1.2em; font-weight: 800; overflow-wrap: anywhere; font-variant-numeric: slashed-zero; }
+  .line { overflow-wrap: anywhere; font-variant-numeric: tabular-nums slashed-zero; }
+  .name { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="label">
+  <div class="code">{{ qr }}</div>
+  <div class="text">
+    <p class="kind">{{ label.title }}</p>
+    <p class="id">{{ label.identifier }}</p>
+    {% for name, value in label.lines %}<p class="line"><span class="name">{{ name }}</span> {{ value }}</p>
+    {% endfor %}
+  </div>
+</div>
+</body>
+</html>

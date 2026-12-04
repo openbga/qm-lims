@@ -17,6 +17,8 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 2. Accept or reject the sample and sign with your PIN on that page.
 ### Move the sample
 1. Select [[Move]] once the sample is in its new place. Analysts and quality users see it for a received sample that was not disposed of.
+### Print a label for the sample
+1. Select [[Print label]] and print the PDF from the browser. It shows the reference, material, lot, containers and who sampled it, and when.
 ### Dispose of the sample
 1. Open [[More]] and select [[Dispose of]]. When something still blocks it, the header names the reason instead.
 ## Good to know
@@ -51,6 +53,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 | **Assess receipt** | Receipt awaits quality assessment and you did not receive or sample it | Quality | Opens the signing page |
 | Refusal note on the receipt | Receipt awaits assessment and you received or sampled the sample, or the lot left Quarantine | Quality | No button; the note says why |
 | **Move** | Received and not disposed of | Analyst, Quality | Opens the Move form |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the sample reference, material, lot, and the containers sampled, when and by whom. Under More when the page already shows three secondary actions. Changes nothing |
 | **Dispose of** (under More) | Not disposed of and nothing blocks disposal | Analyst, Quality | Opens the Dispose of form |
 | Disposal refusal note | Not disposed of and something blocks disposal | Analyst, Quality | No button; "Disposal waits until the lot is decided." while the lot is in Quarantine (unless the sample was rejected on receipt), otherwise the first blocking reason |
 
@@ -85,4 +88,5 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - [Samples](/sampling/samples/)
 - Lot requirements and sampling, Lot testing
 - Record receipt, Assess receipt, Move, Dispose of (opened from here)
+- [Scan](/scan/)
 - [Storage locations](/stability/locations/)

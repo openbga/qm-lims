@@ -1,5 +1,6 @@
 """PDF rendering with WeasyPrint: the issued certificate (from its frozen snapshot only) and,
-through ``write_pdf``, the printed copy of a lot record export (reporting/lot_record.py).
+through ``write_pdf``, the printed copy of a lot record export (reporting/lot_record.py); labels
+(labels/render.py) are laid out with ``render_document``.
 
 An issued certificate is written as tagged PDF/A-3a, identified as PDF/UA-1 too, with its
 certificate data (reporting/certificate_data.py) embedded as an associated file whose
@@ -134,6 +135,18 @@ def write_pdf(html):
         font_config=fonts
     )
     return data, served
+
+
+def render_document(html):
+    """The laid-out WeasyPrint document for ``html``, with only the allowed resources, so that its
+    pages can be counted before it is written (a label fits one page, labels/render.py)."""
+    from weasyprint import HTML
+    from weasyprint.text.fonts import FontConfiguration
+
+    fonts = FontConfiguration()
+    return HTML(string=html, base_url=None, url_fetcher=_fetcher(resources(), set())).render(
+        font_config=fonts
+    )
 
 
 def _declare_ua(metadata):

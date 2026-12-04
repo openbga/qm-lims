@@ -36,6 +36,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New audit actions are `storage.recorded`, `storage.retired`, `reserve.moved`, `reserve.withdrawn`, `reserve.examined` and `reserve.examination_changed`. The disposal is signed with the meaning `disposed` and freezes `disposal_basis` (`oq.reserve-disposal/1`): the obligations and holds as they stood.
   > - The lot record export adds the sections `reserve_custody` and `reserve_examinations`, and lists the storage locations they name.
 
+- **Added**: Print labels with a QR code for samples, reagent lots, locations and equipment, and scan them to open the record · Whole application · 2026-12-04
+
+  **Print label** on the record page of a lot sample, a reserve sample, a reagent or standard lot, a storage location or an instrument opens its label, sized for the laboratory's label printer: a QR code holding the identifier printed beside it, and what the record says now, such as the containers sampled, when and by whom, a reagent's opening, expiry and storage, or an instrument's calibration due date. Under **Scan**, scanning a label or typing an identifier opens its record.
+
+  In the application: **Scan**
+
+  > **Technical notes**
+  >
+  > - New app `labels` without models or migrations. `GET /labels/<kind>/<pk>/` (`labels:label`, kinds `sample`, `reserve`, `location`, `reagent`, `equipment`) returns `application/pdf` inline, `Cache-Control: no-store, private`; `GET /scan/?code=` (`labels:scan`) redirects to the one record that has the identifier. Both are for the roles that read laboratory records and record no audit event.
+  > - New setting `LABEL_SIZE` (default `57x32`, width x height in millimetres, landscape, 30-150 by 15-100); `manage.py check` reports `labels.E001` for another value. A label whose text does not fit the stock even in the smallest text is refused with a message on the record page.
+  > - QR codes (ISO/IEC 18004, error correction level M) are drawn with segno, already a dependency; labels are laid out by WeasyPrint through `reporting.render.render_document`, which loads only the vendored font.
+
 - **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04 · [#112](https://github.com/openbga/qm-lims/pull/112)
 
   A lot's sample now has its own record under **Sampling › Samples**. An analyst records its **Record receipt** before its first tests: when it arrived, the quantity received, the checks on receipt and the storage location it was put in. A check that does not find what was expected is a deviation. A quality person who neither received nor sampled the sample then signs **Assess receipt**, accepting it for testing or rejecting it. The sample takes no tests until quality accepts it. A rejected sample answers for nothing in the lot's testing, and the lot is sampled again. Received samples are moved between storage locations and disposed of once their lot is decided. An approved rule set may require the receipt before a sample's first tests.

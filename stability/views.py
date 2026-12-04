@@ -34,6 +34,7 @@ from laboratory.ui import (
     day,
     external_link,
     form_page,
+    label_action,
     list_page,
     make_filter,
     paginate,
@@ -2036,6 +2037,7 @@ def reserve_detail(request, pk):
             )
             if r.retained and can(user, *services.EXAMINATION_PLANNERS)
             else None,
+            label_action("reserve", r.pk),
         ],
         sections=[
             section(

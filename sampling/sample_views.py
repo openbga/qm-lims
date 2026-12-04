@@ -14,6 +14,7 @@ from core.services import require_role
 from laboratory.ui import (
     action,
     cell,
+    label_action,
     list_page,
     make_filter,
     paginate,
@@ -296,6 +297,7 @@ def sample_detail(request, pk):
                 more=True,
             )
         )
+    actions.append(label_action("sample", sample.pk))
     return record_page(
         request,
         identifier=sample.reference,

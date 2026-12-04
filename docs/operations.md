@@ -319,6 +319,18 @@ Staff always check a certificate file on **Check a certificate**, from the certi
 
 Before offering it, decide with quality that recipients may learn the status of a certificate they hold (current, replaced and by which version number and issue time, or withdrawn and when), which is all the page discloses beyond what the file prints, and how you tell them the address: in the message that sends the certificate, on your website or in the quality agreement. The certificate prints nothing new for the check. The page is the only one a person can reach without signing in apart from the sign-in pages, so keep the reverse proxy's per-address rate limiting in front of it as for sign-in: the application's limit is shared by everyone, so a single client that uses it up delays the others for the rest of the minute. Uploads are bounded by `RAW_DATA_MAX_BYTES` and hashed without being stored. The page starts no session and stores nothing about the recipient: a check that finds a certificate is listed on that certificate's page (time, version, file, answer, and the person when signed in) and in its lot's exported record, a recipient's checks once a day for each version and answer; a check that finds nothing is not kept. A check posted from another site's page is refused before it is counted. A recipient whose file is reported as not found usually holds a copy saved again by a program or made from paper: send them the PDF again. A withdrawn certificate that a recipient still checks shows a notice on its page, a sign to review the notifications of its recipients.
 
+## Labels and scanners
+
+**Print label** on the record page of a lot sample, a reserve sample, a reagent or standard lot, a storage location or an instrument opens the label as a PDF of one page the size of the label stock. Print it from the browser's PDF viewer to the label printer through its operating-system driver; the print dialog sets the number of copies. Print at 100 % (actual size), not fitted to the page.
+
+| Setting | Value |
+|---|---|
+| `LABEL_SIZE` | The label stock, width x height in millimetres, landscape: `57x32` by default; from 30 to 150 mm wide and 15 to 100 mm high, one decimal allowed (`50.8x25.4`). `manage.py check` (and so `migrate`) fails with `labels.E001` on another value. A restart applies a change |
+
+The text takes the largest size, from 9 down to 4.5 points, at which the label stays one page; a label that does not fit is refused on the record page, never cut. A reagent lot with long names and conditions needs about 57 x 32 mm; a lot sample's label fits 51 x 25 mm. Try the labels the laboratory uses on its stock and printer before relying on them, including that its scanners read the codes.
+
+Scanners: any scanner that reads QR codes and types what it reads followed by Enter (keyboard wedge) works on **Scan**. Set it to the same keyboard layout as the computer, or characters such as `-` and `/` arrive as others. The code holds only the record's identifier, so a phone camera shows that text and nothing more.
+
 ## Bench checks at result entry
 
 Before a native observation or batch QC result is recorded or corrected, the analyst needs independently approved qualification evidence whose activity matches the method code (case-insensitive). The validity dates must cover the current deployment-local date, approval must already have occurred, and revocation must not have taken effect. A role assignment alone does not satisfy this check. Preserve the referenced training/suitability evidence under the organization's controlled procedure.

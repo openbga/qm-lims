@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Scan a label's code, or type an identifier, to open its record. One record opens at once (the view redirects); several records of different kinds that share the identifier are listed; none gives a notice. The field is always empty, so the next scan is never appended to the last. Context from labels.views.scan: page_title, form (ScanForm), code (the identifier looked up, "" before a lookup), matches (labels.kinds.Match list; None before a lookup), kinds (the kinds of record searched, in order).{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">Scan the code on a label, or type an identifier, to open its record. A scanner that types what it reads opens the record when it sends Enter.</p>{% endblock %}
+{% block content %}
+{% if matches is not None and not matches %}
+{% notice tone="warning" label="Not found" %}Nothing has the identifier <span class="vr-id text-break">{{ code }}</span>. The search covers: {{ kinds|join:", " }}. Check the label, or type the identifier printed under its code.{% endnotice %}
+{% endif %}
+{% if matches %}
+{% panel title="Records with this identifier" heading_id="matches-heading" table=True count=matches|length class="mb-3" %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="matches-heading">
+    <thead><tr><th scope="col">Identifier</th><th scope="col">Record</th><th scope="col">Details</th></tr></thead>
+    <tbody>{% for match in matches %}<tr><th scope="row"><a class="vr-row-link vr-id" href="{{ match.url }}">{{ match.identifier }}</a></th><td>{{ match.kind.title }}</td><td class="vr-wrap">{{ match.description }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% endif %}
+{% form_page form=form method="get" submit_label="Open" submit_icon="qr-code-scan" no_required_note=True %}{% endform_page %}
+{% endblock %}

@@ -74,6 +74,7 @@ from .ui import (
     impact_columns,
     impact_row,
     impact_summary,
+    label_action,
     list_page,
     make_filter,
     paginate,
@@ -527,6 +528,7 @@ def equipment_detail(request, pk):
         )
         if can(user, "quality")
         else None,
+        label_action("equipment", item.pk),
     ]
     return record_page(
         request,
@@ -1818,6 +1820,7 @@ def reagent_detail(request, pk):
         )
         if can(user, "quality")
         else None,
+        label_action("reagent", lot.pk),
     ]
     purity = (
         f"{lot.assigned_purity.normalize():f} {lot.purity_unit}"
