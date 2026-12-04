@@ -134,6 +134,7 @@
       </table>
     </div>
     {% endif %}
+    {% if not snapshot.native.conformity and snapshot.native.analytical.results|states_decision_rule %}<p class="small"><strong>How conformity is judged.</strong> {% decision_rule %}</p>{% endif %}
     {% if snapshot.native.conformity %}
     <h{{ h.section }} class="h6 fw-bold mt-4">Conformity with each specification</h{{ h.section }}>
     <p class="small">The lot is under more than one specification. Each result is stated against every one of them that states its test, including a statement that does not apply to the lot. {% decision_rule %}</p>

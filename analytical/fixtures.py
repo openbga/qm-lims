@@ -23,6 +23,7 @@ from .contracts import (
     SCHEMA_V4,
     SCHEMA_V5,
     SCHEMA_V6,
+    SCHEMA_V7,
     WorkRefused,
 )
 
@@ -735,8 +736,66 @@ SPECIFICATIONS_V6 = {
 }
 
 
+def _with_uncertainty(
+    code, name, rule, uncertainty, low, high, decimals=1, replicates=2, each=True
+):
+    """A numeric line that states the laboratory's expanded uncertainty and its decision rule."""
+    return {
+        "source": "fixture:syn-spec@v1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": UNIT,
+        "lower_limit": low,
+        "upper_limit": high,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": replicates,
+        "reporting_decimals": decimals,
+        "replicate_limits": each,
+        "max_retests": 1,
+        "method": "SYN-KF",
+        "decision_rule": {
+            "rule": rule,
+            "uncertainty": uncertainty,
+            "coverage_factor": "2",
+            "basis": "Uncertainty budget UB-SYN-1 rev 2",
+        },
+    }
+
+
+# oq.test-requirement/7 shapes: the /2 keys with a decision rule and the laboratory's expanded
+# uncertainty U at the limits.
+SPECIFICATIONS_V7 = {
+    # Guarded acceptance: 95.0 to 105.0 with U = 0.8 accepts from 95.8 to 104.2.
+    "assay_guarded": _with_uncertainty(
+        "assay_guarded", "Assay, guarded acceptance", "guarded", "0.8", "95.0", "105.0"
+    ),
+    # Guarded acceptance of an upper limit only, judged on the mean of two replicates.
+    "impurity_guarded": _with_uncertainty(
+        "impurity_guarded",
+        "Largest impurity, guarded acceptance",
+        "guarded",
+        "0.03",
+        None,
+        "0.50",
+        decimals=2,
+        each=False,
+    ),
+    # Simple acceptance with U stated: the limits are not moved.
+    "assay_simple_u": _with_uncertainty(
+        "assay_simple_u", "Assay, simple acceptance", "simple", "0.8", "95.0", "105.0"
+    ),
+}
+
+
 def requirement_payload(code):
-    if code in SPECIFICATIONS_V6:
+    if code in SPECIFICATIONS_V7:
+        spec = SPECIFICATIONS_V7[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V7}
+    elif code in SPECIFICATIONS_V6:
         spec = SPECIFICATIONS_V6[code]
         payload = {**copy.deepcopy(spec), "schema": SCHEMA_V6}
     elif code in SPECIFICATIONS_V5:
