@@ -21,7 +21,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New audit actions are `storage.recorded`, `storage.retired`, `reserve.moved`, `reserve.withdrawn`, `reserve.examined` and `reserve.examination_changed`. The disposal is signed with the meaning `disposed` and freezes `disposal_basis` (`oq.reserve-disposal/1`): the obligations and holds as they stood.
   > - The lot record export adds the sections `reserve_custody` and `reserve_examinations`, and lists the storage locations they name.
 
-- **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04
+- **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04 · [#112](https://github.com/openbga/qm-lims/pull/112)
 
   A lot's sample now has its own record under **Sampling › Samples**. An analyst records its **Record receipt** before its first tests: when it arrived, the quantity received, the checks on receipt and the storage location it was put in. A check that does not find what was expected is a deviation. A quality person who neither received nor sampled the sample then signs **Assess receipt**, accepting it for testing or rejecting it. The sample takes no tests until quality accepts it. A rejected sample answers for nothing in the lot's testing, and the lot is sampled again. Received samples are moved between storage locations and disposed of once their lot is decided. An approved rule set may require the receipt before a sample's first tests.
 
