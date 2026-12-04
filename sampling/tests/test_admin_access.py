@@ -52,6 +52,8 @@ READ = {
     "sampling:lot": ("lot",),
     "sampling:plans": (),
     "sampling:plan": ("plan",),
+    "sampling:sample_list": (),
+    "sampling:sample_detail": ("sample_pending",),
 }
 EXTRA_READS = [  # approved versions render differently from drafts
     ("catalog:specification_revision", ("spec_approved",)),
@@ -60,6 +62,9 @@ EXTRA_READS = [  # approved versions render differently from drafts
     ("catalog:proficiency_detail", ("pt_follow_up",)),
     ("catalog:proficiency_detail", ("pt_planned",)),
     ("sampling:plan", ("plan_approved",)),
+    ("sampling:sample_detail", ("sample_new",)),
+    ("sampling:sample_detail", ("sample_received",)),
+    ("sampling:sample_detail", ("sample_rejected",)),
 ]
 MUTATIONS = {
     "catalog:specification_new": ((), "approver"),
@@ -111,6 +116,10 @@ MUTATIONS = {
     "sampling:plan_version_new": (("plan",), "approver"),
     "sampling:plan_approve": (("plan_draft",), "approver"),
     "sampling:plan_withdraw": (("plan_draft",), "approver"),
+    "sampling:sample_receive": (("sample_new",), "analyst"),
+    "sampling:receipt_assess": (("sample_pending",), "approver"),
+    "sampling:sample_move": (("sample_received",), "analyst"),
+    "sampling:sample_dispose": (("sample_rejected",), "analyst"),
 }
 # A plausible submission for every form; admin must be refused before any of it is used.
 PAYLOAD = {
@@ -119,6 +128,7 @@ PAYLOAD = {
     "pin": PIN,
     "expected_revision": "1",
     "decision": "accept",
+    "method": "Discarded (synthetic)",
     "code": "syn-admin",
     "title": "Synthetic admin attempt",
     "name": "Synthetic admin attempt",
@@ -181,6 +191,56 @@ def lot_with_conflict(people, ready):  # noqa: F811
     held = assign(people, {**ready, "lot": lot}, scopes=["general", "eu-market"])
     assert held.status == "hold", held.hold_reasons
     return lot
+
+
+def handled_samples(people, ready, record):  # noqa: F811
+    """Samples of the lot at each step of their handling: ``record``'s sample not received, one
+    received as expected, one whose receipt awaits assessment and one rejected on receipt."""
+    from sampling import receipts
+    from stability import services as stability
+
+    from .test_services import sample
+
+    location = stability.record_location(
+        actor=people["analyst"],
+        code="SYN-FRIDGE-1",
+        name="Synthetic sample refrigerator",
+        condition="2–8 °C",
+        reason="Synthetic register",
+    )
+
+    def receive(reference, ok=True):
+        taken = sample(people, ready, reference=reference).sample
+        return receipts.record_receipt(
+            actor=people["analyst"],
+            sample=taken,
+            received_at=timezone.now(),
+            quantity=Decimal("55"),
+            identity_ok=True,
+            container_ok=ok,
+            quantity_ok=True,
+            condition="kept",
+            location=location,
+            observations="" if ok else "Cap loose on arrival (synthetic).",
+        )
+
+    received = receive("SYN-S-REC")
+    pending = receive("SYN-S-PEND", ok=False)
+    rejected = receive("SYN-S-REJ", ok=False)
+    receipts.assess_receipt(
+        actor=people["approver"],
+        pin=PIN,
+        receipt=rejected,
+        expected_revision=rejected.revision,
+        accept=False,
+        reason="Contents exposed (synthetic).",
+    )
+    return {
+        "sample_new": record.sample_id,
+        "sample_received": received.sample_id,
+        "sample_pending": pending.sample_id,
+        "sample_rejected": rejected.sample_id,
+    }
 
 
 def method_evidence(people, method):
@@ -369,6 +429,7 @@ def world(people, ready):  # noqa: F811
         "plan_draft": plan_draft.pk,
         "lot": ready["lot"].pk,
         "record": record.pk,
+        **handled_samples(people, ready, record),
         "evidence_draft": evidence_draft.pk,
         "evidence_approved": evidence_approved.pk,
         "characteristic": characteristic.pk,
@@ -421,7 +482,13 @@ def test_admin_reads_everything_without_actions(client, people, world):
         assert response.status_code == 200, name
         body = response.content.decode()
         assert not [link for link in forbidden if f'href="{link}"' in body], name
-        for label in ("Review and approve", "Withdraw draft", "Assess deviation"):
+        for label in (
+            "Review and approve",
+            "Withdraw draft",
+            "Assess deviation",
+            "Assess receipt",
+            "Record receipt",
+        ):
             assert f">{label}<" not in body, (name, label)
     lot = client.get(url(world, "sampling:lot", ("lot",))).content.decode()
     assert "awaits quality assessment" in lot and "History" in lot

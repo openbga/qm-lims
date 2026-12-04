@@ -4,7 +4,7 @@ urls: analytical:lot_testing
 views: analytical.views.lot_testing
 templates: analytical/lot_testing.html, analytical/_test_status.html, analytical/_investigation_status.html
 models: quality.Lot, quality.Sample, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation
-reviewed: 2026-12-02
+reviewed: 2026-12-04
 summary: One lot's analytical evidence by sample: what still blocks QC disposition, each sample's tests, supplier results accepted in place of tests, and investigations.
 ---
 
@@ -16,14 +16,15 @@ summary: One lot's analytical evidence by sample: what still blocks QC dispositi
 1. Read [[Analytical evidence for QC disposition]]: [[Blocked]] lists each open item, and [[Complete]] means nothing is left.
 ### Open a test or an investigation
 1. Select a test number in a sample's card, or an investigation number under [[Investigations]].
-### Add a sample first
+### See why a sample takes no tests
+1. Read the note in the sample's card where [[Assign required tests]] would be. Select [[Receipt and storage]] to open the sample's record.
 1. With no samples, select [[Lot record]] and add a sample there before assigning tests.
 ## Good to know
 - Complete is laboratory evidence only. QC disposition is a separate signed decision and does not mean manufacturer release.
 - Assigning again never duplicates a test: a requirement with a test in progress or reviewed for that sample gets nothing.
 - A requirement answered by an accepted supplier result gets no test. A test already assigned for it stays open and takes no result.
-- An open investigation, or one that confirmed an out-of-specification result, blocks QC disposition of the lot.
-- Tests of a stability pull of this lot's study are not listed here and never block the lot.
+- An open investigation, or one that confirmed an out-of-specification result, blocks QC disposition of the lot. Tests of a stability pull of this lot's study never do.
+- A sample whose receipt awaits quality assessment or was rejected takes no tests. Its card shows why instead of the button.
 
 ## Purpose
 
@@ -40,7 +41,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 - **Header**: "LOT testing", lot status (Quarantine or the lot's state), material, Rule set, Lot revision; **Lot record** button.
 - **Analytical evidence for QC disposition**: either **Blocked** with the list "QC disposition cannot be approved until these are resolved:" or **Complete**.
 - **Supplier results accepted in place of tests** (only when the lot has a signed acceptance that still stands), with their number: "These requirements are answered for the whole lot by a result stated on the supplier's certificate. They are not tested here; a test assigned for one stays open and takes no result while the acceptance stands.", then a table: Acceptance, Test, Supplier's result, Supplier certificate, Acceptance and specification, Accepted by.
-- **One card per sample** (collection order): sample reference, test count, **Assign required tests**, collection time, and a table: Test (with its kind as a tag when it is not an original: Retest, Resample, Rerun after QC failure, Repeat under replaced requirements), Code, Status, Reportable, Acceptance and specification. Empty: "No tests assigned".
+- **One card per sample** (collection order): sample reference, test count, **Assign required tests**, collection time, the link **Receipt and storage** (opens the sample record), and a table: Test (with its kind as a tag when it is not an original: Retest, Resample, Rerun after QC failure, Repeat under replaced requirements), Code, Status, Reportable, Acceptance and specification. Empty: "No tests assigned".
 - **No samples**: "No samples recorded" with a **Lot record** link.
 - **Isolates** (only when a test of the lot has an isolate; before Investigations): "Microorganisms picked from the lot's tests to be identified. The lot is released only once each has a reviewed identification." and a table Isolate (LI-n link), Test (test and code link, with the sample), Colony, Organism, State, oldest first.
 - **Investigations**: list with status and trigger, or "No investigations".
@@ -49,7 +50,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Assign required tests** (per sample) | Lot is Quarantine and user is an analyst | Analyst | Posts to this page; creates the missing original tests for that sample and a linked repeat for each requirement whose tests were all superseded; redirects back here |
+| **Assign required tests** (per sample) | Lot is Quarantine, user is an analyst and the sample's receipt does not hold its tests | Analyst | Posts to this page; creates the missing original tests for that sample and a linked repeat for each requirement whose tests were all superseded; redirects back here |
 | **Lot record** | Always | Any viewer | Opens the quality lot record |
 | Test and investigation links | Rows present | Any viewer | Open the test or investigation |
 | Acceptance link (SRA-n) | A supplier result is accepted in place of a test | Any viewer | Opens the supplier result acceptance record |
@@ -82,6 +83,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 - **Samples are still needed**: accepted supplier results answer requirements, not sampling. The lot's QC disposition still needs a sample with its sampling record. This is a design default of this product.
 - **Complete** means every required test has a reviewed, conforming result and no investigation is open; with accepted supplier results the page says "Every requirement has a reviewed, conforming result or an accepted supplier result, and no investigation is open." This is laboratory evidence only; QC disposition is a separate signed decision and does not mean manufacturer release.
 - Resample or rerun-only samples answer for the sample they replace.
+- **Receipt of the sample**: the card shows the reason in place of **Assign required tests**, and the server refuses the assignment with it, when the sample's receipt found a deviation not yet assessed ("The receipt of sample <ref> found a deviation that awaits quality assessment. It takes no tests until quality accepts it."), when it was rejected ("Sample <ref> was rejected on receipt and takes no tests. Sample the lot again."), or when the lot's rule set requires the receipt and none is recorded for a sample with no tests ("Rule set <code> requires the receipt of each sample in the laboratory before its first tests. Record the receipt of sample <ref>."). The same applies to a resample or a repeat on another sample. A sample rejected on receipt is left out of the required tests of the lot's evidence; when every sample was rejected the lot is blocked until it is sampled again.
 
 ## Related pages
 

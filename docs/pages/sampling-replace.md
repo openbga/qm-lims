@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-04
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -21,7 +21,7 @@ summary: Once testing has started, quality replaces a lot's frozen requirements 
 - A superseded test is kept as recorded. It takes no more work and never counts toward the disposition.
 - The sampling plan is kept, because the lot's samples were taken under it.
 - A supplier result proposed or accepted for the lot stops standing. It blocks the disposition until it is withdrawn on the lot record.
-- You cannot sign if you recorded any of the lot's receipt, supplier certificate, sampling or test data, or proposed a supplier result for it.
+- You cannot sign if you recorded any of the lot's receipt, certificate, sampling or test data, received one of its samples, or proposed a supplier result for it.
 - If the versions in force or the lot's tests change before you sign, nothing is signed and the page shows them as they are now.
 
 ## Purpose
@@ -31,7 +31,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 ## Who can use it
 
 - Sign-in required. **quality** role only; others receive 403 Forbidden. The **admin** role alone does not grant this page.
-- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it replaces its requirements. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button and no form (status 403). No PIN is requested.
+- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it replaces its requirements. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button and no form (status 403). No PIN is requested.
 - The page opens only when a replacement can be considered. Otherwise you are returned to Lot requirements and sampling with one of these messages:
 - "Only quarantined lots can have their requirements replaced."
 - "Testing has not started on this lot. Assign its requirements again instead; that needs no signature before testing."

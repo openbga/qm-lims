@@ -72,6 +72,7 @@ from .contracts import (
     resolve_pull,
     resolve_reassessment,
     reviewers,
+    sample_refusal,
     stability_pulls,
     supplier_standing,
 )
@@ -245,6 +246,10 @@ def assign_tests(*, actor, sample, reason):
             .values_list("pk", flat=True)
         )
         (lot,) = _lock_lots(lot_id)
+        # Its receipt in the laboratory, under the same lot lock its receipt and assessment
+        # take: a sample awaiting the assessment of its receipt, rejected on receipt, or
+        # without a receipt its lot's rule set requires, takes no tests.
+        _raise(sample_refusal(sample, AnalyticalTest.objects.filter(sample_id=sample.pk).exists()))
         # Every rule set version the lot is under must be in force: its own, and the ones
         # that apply in addition to it.
         validate_rules(lot.rules)
@@ -1758,9 +1763,18 @@ def repeat_samples(test):
     root = _root_sample_id(test)
     tests = AnalyticalTest.objects.filter(lot_id=test.lot_id).exclude(sample_id=test.sample_id)
     blocked = set()
+    tested = set()
     for other in tests.select_related("parent"):
+        tested.add(other.sample_id)
         if other.kind == AnalyticalTest.Kind.ORIGINAL or _root_sample_id(other) != root:
             blocked.add(other.sample_id)
+    # A sample whose receipt awaits assessment, was rejected, or is required and missing
+    # takes no tests, a repeat included.
+    blocked |= {
+        sample.pk
+        for sample in Sample.objects.filter(lot_id=test.lot_id).exclude(pk=test.sample_id)
+        if sample_refusal(sample, sample.pk in tested)
+    }
     return (
         Sample.objects.filter(lot_id=test.lot_id, pk__in=[int(pk) for pk in recorded_after])
         .exclude(pk=test.sample_id)
@@ -2467,6 +2481,7 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
                 or AnalyticalTest.objects.filter(sample=fresh).exists()
             ):
                 raise ValidationError("A resample must be a new, untested sample of this lot.")
+            _raise(sample_refusal(fresh, False))
             target = fresh.pk
         child = AnalyticalTest.objects.create(
             lot_id=original.lot_id,

@@ -150,6 +150,18 @@ LOT_SECTIONS = (
         "sampling.DeviationReview",
         _in("record", "sampling_records"),
     ),
+    Section(
+        "sample_receipts",
+        "Receipts of samples in the laboratory",
+        "sampling.SampleReceipt",
+        _in("sample", "samples"),
+    ),
+    Section(
+        "sample_custody",
+        "Custody of samples",
+        "sampling.SampleCustody",
+        _in("sample", "samples"),
+    ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),

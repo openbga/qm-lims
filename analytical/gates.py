@@ -17,6 +17,7 @@ from .contracts import (
     content_hash,
     reported_source,
     resolve,
+    samples_out_of_testing,
     supplier_results,
 )
 from .models import (
@@ -82,7 +83,8 @@ def lot_status(lot):
     """Return (blockers, reportable tests by (sample, code), tests, investigations) for a lot.
 
     Every sample that carries original tests, or no tests at all, must have each required code
-    assigned and answered by a reportable result in that sample's own lineage. One sample never
+    assigned and answered by a reportable result in that sample's own lineage; a sample rejected
+    on receipt answers for nothing and needs nothing. One sample never
     covers another; samples holding only authorized resample/rerun tests answer for the original
     sample they replace. A requirement for which a supplier's certificate result was accepted is
     answered for the whole lot by that acceptance and needs no test.
@@ -169,7 +171,10 @@ def _status(lot):
     blockers.extend(lot_isolates.blockers(lot_isolates.isolates_of_lot(lot)))
     sampled = {t.sample_id for t in tests}
     originals = {t.sample_id for t in tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
-    for sample in Sample.objects.filter(lot_id=lot.pk).order_by("pk"):
+    # A sample rejected on receipt takes no tests and answers for nothing; the sampling gate
+    # holds a lot whose every sample was rejected.
+    rejected = samples_out_of_testing(lot)
+    for sample in Sample.objects.filter(lot_id=lot.pk).exclude(pk__in=rejected).order_by("pk"):
         if sample.pk in sampled and sample.pk not in originals:
             continue  # holds only tests answering for another sample
         for code in required:

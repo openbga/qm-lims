@@ -5,7 +5,7 @@ views: stability.storage_views.location_retire
 templates: ops/form.html
 models: stability.StorageLocation, core.AuditEvent
 reviewed: 2026-12-04
-summary: Retire a storage location that holds no retained reserve sample, so that nothing is placed in it or moved to it afterwards. Quality users only. Its history stays.
+summary: Retire a storage location that holds no retained reserve sample and no lot sample not disposed of, so that nothing is placed in it or moved to it afterwards. Quality users only. Its history stays.
 ---
 
 ## Common tasks
@@ -15,7 +15,7 @@ summary: Retire a storage location that holds no retained reserve sample, so tha
 ### Back out
 1. Select [[Cancel]]. The location stays in use.
 ## Good to know
-- If the location still holds a retained reserve sample, the retirement is refused with a message naming the count. Move the reserves first.
+- If the location still holds a retained reserve sample or a lot sample not disposed of, the retirement is refused with a message naming the count. Move them, or dispose of the lot samples, first.
 - A retired location cannot be reopened. Record a new location instead.
 - Retiring keeps the location record and every custody record that names it.
 - If someone changed the location after you opened this page, you must reload and review before retiring it.
@@ -31,7 +31,7 @@ Take a storage location out of use without deleting anything.
 
 ## Layout
 
-- Breadcrumbs (Storage locations, the location code, Retire), title "Retire", the introduction ("Nothing is placed in or moved to a retired location. Its record and the custody records that name it stay. A location that holds a retained reserve sample is not retired."), the form and a **Cancel** / submit row. With JavaScript the form opens in the shared form dialog (small).
+- Breadcrumbs (Storage locations, the location code, Retire), title "Retire", the introduction ("Nothing is placed in or moved to a retired location. Its record and the custody records that name it stay. A location that holds a retained reserve sample, or a lot sample not disposed of, is not retired."), the form and a **Cancel** / submit row. With JavaScript the form opens in the shared form dialog (small).
 
 ## Actions
 
@@ -49,7 +49,7 @@ Take a storage location out of use without deleting anything.
 
 ## Rules and hidden logic
 
-- **Preconditions**, checked again under a lock: the revision still matches ("Record changed. Reload and review before retiring it."); the location is in use ("Storage location <code> is already retired."); no retained reserve is held ("<code> holds <n> retained reserve sample(s). Move them to another location before retiring it.").
+- **Preconditions**, checked again under a lock: the revision still matches ("Record changed. Reload and review before retiring it."); the location is in use ("Storage location <code> is already retired."); no retained reserve is held ("<code> holds <n> retained reserve sample(s). Move them to another location before retiring it."; no lot sample not disposed of is held ("<code> holds <n> lot sample(s) not disposed of. Move them to another location or record their disposal before retiring it.").
 - **Effect**: state becomes Retired, the retirement time is set, the revision rises by 1 and event `storage.retired` is written with your reason, in one transaction.
 - Not a signature: this page asks for no PIN.
 

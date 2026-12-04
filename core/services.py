@@ -295,7 +295,15 @@ AUTHORIZED_DECISIONS = {
     "certificate": "issuing certificates",
 }
 ACTIVITY_LENGTH = 120
-OPTIONAL_POLICY_KEYS = frozenset({SUPPLIER_RESULTS, APPLIES_TO, MATERIAL_DATES, AUTHORIZATION})
+# Optional. "required": a sample of a lot under the rule set takes its first tests only once its
+# receipt in the laboratory is recorded and accepted. A rule set without it leaves receipt to the
+# laboratory's procedure; a recorded receipt that awaits assessment or was rejected holds the
+# sample's tests either way.
+SAMPLE_RECEIPT = "sample_receipt"
+SAMPLE_RECEIPT_RULES = ("required",)
+OPTIONAL_POLICY_KEYS = frozenset(
+    {SUPPLIER_RESULTS, APPLIES_TO, MATERIAL_DATES, AUTHORIZATION, SAMPLE_RECEIPT}
+)
 SCOPE_NAME = re.compile(r"[-a-zA-Z0-9_]+")
 
 
@@ -349,6 +357,8 @@ def validate_policy(policy):
         raise ValidationError(
             "material_dates must be one of " + ", ".join(MATERIAL_DATES_RULES) + "."
         )
+    if SAMPLE_RECEIPT in policy and policy[SAMPLE_RECEIPT] not in SAMPLE_RECEIPT_RULES:
+        raise ValidationError("sample_receipt must be " + " or ".join(SAMPLE_RECEIPT_RULES) + ".")
     if AUTHORIZATION in policy:
         reserved = policy[AUTHORIZATION]
         if (

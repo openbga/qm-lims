@@ -80,7 +80,7 @@
       <tbody>
         {% for record in records %}
         <tr>
-          <th scope="row"><span class="vr-id">{{ record.sample.reference }}</span><span class="vr-sub">sampled {{ record.sampled_at|when }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
+          <th scope="row"><a class="vr-id" href="{% url 'sampling:sample_detail' record.sample_id %}">{{ record.sample.reference }}</a><span class="vr-sub">sampled {{ record.sampled_at|when }} · {{ record.handling|lower }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
           <td>{{ record.sampled_by|person }}<span class="vr-sub">{{ record.location }}{% if record.recorded_by_id != record.sampled_by_id %} · recorded by {{ record.recorded_by|person }}{% endif %}</span></td>
           <td class="text-end">{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }}<br><span class="small">{{ record.container_ids }}</span></td>
           <td>{{ record.quantity.normalize }} {{ record.quantity_unit }}</td>

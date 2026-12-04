@@ -21,6 +21,21 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New audit actions are `storage.recorded`, `storage.retired`, `reserve.moved`, `reserve.withdrawn`, `reserve.examined` and `reserve.examination_changed`. The disposal is signed with the meaning `disposed` and freezes `disposal_basis` (`oq.reserve-disposal/1`): the obligations and holds as they stood.
   > - The lot record export adds the sections `reserve_custody` and `reserve_examinations`, and lists the storage locations they name.
 
+- **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04 · [#112](https://github.com/openbga/qm-lims/pull/112)
+
+  A lot's sample now has its own record under **Sampling › Samples**. An analyst records its **Record receipt** before its first tests: when it arrived, the quantity received, the checks on receipt and the storage location it was put in. A check that does not find what was expected is a deviation. A quality person who neither received nor sampled the sample then signs **Assess receipt**, accepting it for testing or rejecting it. The sample takes no tests until quality accepts it. A rejected sample answers for nothing in the lot's testing, and the lot is sampled again. Received samples are moved between storage locations and disposed of once their lot is decided. An approved rule set may require the receipt before a sample's first tests.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0006_sample_receipt` adds the `SampleReceipt` and `SampleCustody` tables. Database guards keep a receipt as recorded apart from the signed decision of one awaiting assessment, keep custody records append-only, add nothing to a sample disposed of and move a sample only to a storage location in use. They also refuse to retire a storage location that holds a lot sample not disposed of; this last guard is a trigger on `stability_storagelocation`.
+  > - New setting `SAMPLING_TESTING` (default `config.integrations.SampleTesting`) tells the sampling module whether a sample has tests and which investigations are open on its lot. The requirement provider gains the optional methods `sample_refusal(sample, tested)` and `samples_out_of_testing(lot)`.
+  > - Rule set policies accept the optional key `sample_receipt` with the value `required`.
+  > - New audit actions: `sample.received`, `sample.moved` and `sample.disposed`. The assessment is signed with the meaning `accepted` or `rejected` on `sampling.samplereceipt`.
+  > - Whoever receives a sample counts as an author of the lot's data and does not sign its QC disposition. A receipt awaiting assessment holds the disposition, and so does a lot whose every sample was rejected.
+  > - The lot record export adds the sections `sample_receipts` and `sample_custody`.
+
 - **Added**: Check culture media by productivity ratio and selectivity factor against a reference medium · Laboratory · 2026-12-03 · [#106](https://github.com/openbga/qm-lims/pull/106)
 
   A growth-promotion check of a culture medium can now record the performance tests of food and water microbiology. Name the **Reference medium** inoculated alongside, then choose **Productivity ratio against the reference medium** (the colonies on the medium's plates over those on as many plates of the reference medium, for example 0.86 for 175 and 204 colonies) or **Selectivity factor against the reference medium** (the difference of the highest dilutions with growth, at least a value when nothing grew on the medium), with the **Minimum your procedure states**; the result passes at or above it. Growth and inhibition can also be scored 0 to 2 (2 passes for growth, 0 or 1 for inhibition), and specificity records whether a non-target organism's colonies are typical of the target. The software suggests no minimum: each comes from the laboratory's procedure, and a new check starts with the minimums of the latest one of the same medium.

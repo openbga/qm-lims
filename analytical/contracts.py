@@ -1007,6 +1007,26 @@ def require_additional_rules(lot):
         check(lot)
 
 
+def sample_refusal(sample, tested):
+    """Why this lot sample takes no tests now, or None. The requirement provider knows its
+    receipt (``sample_refusal(sample, tested)``); a provider without that door refuses none.
+    Call it under the lock on the sample's lot."""
+    try:
+        check = getattr(provider(), "sample_refusal", None)
+    except ImproperlyConfigured:
+        return None
+    return check(sample, tested) if check is not None else None
+
+
+def samples_out_of_testing(lot):
+    """Ids of the lot's samples that answer for nothing in its testing (rejected on receipt)."""
+    try:
+        found = getattr(provider(), "samples_out_of_testing", None)
+    except ImproperlyConfigured:
+        return set()
+    return set(found(lot)) if found is not None else set()
+
+
 def resolve(lot):
     """Return ({test_code: payload}, hold reasons). Missing or unsupported requirements hold."""
     try:

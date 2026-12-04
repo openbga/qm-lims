@@ -40,7 +40,9 @@ class RuleForm(forms.Form):
         "of a lot's dates must be recorded before it is released. authorization, with "
         "release, certificate or both, each an activity code, reserves the release of the "
         "rule set's lots, and the certificates issued for them, for people holding an "
-        "approved, current qualification for that activity.",
+        "approved, current qualification for that activity. sample_receipt, required, lets a "
+        "sample of the rule set's lots take its first tests only once its receipt in the "
+        "laboratory is recorded and accepted.",
     )
     effective_from = forms.DateTimeField(widget=LocalDateTimeInput)
     effective_until = forms.DateTimeField(required=False, widget=LocalDateTimeInput)
