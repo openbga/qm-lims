@@ -137,14 +137,17 @@ def write_pdf(html):
     return data, served
 
 
-def render_document(html):
+def render_document(html, *, allowed=None, font_config=None):
     """The laid-out WeasyPrint document for ``html``, with only the allowed resources, so that its
-    pages can be counted before it is written (a label fits one page, labels/render.py)."""
+    pages can be counted before it is written (a label fits one page, labels/render.py).
+    ``allowed`` (from ``resources()``) and ``font_config`` may be shared by several layouts of
+    one document."""
     from weasyprint import HTML
     from weasyprint.text.fonts import FontConfiguration
 
-    fonts = FontConfiguration()
-    return HTML(string=html, base_url=None, url_fetcher=_fetcher(resources(), set())).render(
+    allowed = resources() if allowed is None else allowed
+    fonts = font_config or FontConfiguration()
+    return HTML(string=html, base_url=None, url_fetcher=_fetcher(allowed, set())).render(
         font_config=fonts
     )
 

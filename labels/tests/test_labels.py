@@ -32,6 +32,7 @@ from laboratory.tests.helpers import (
     make_solution,
 )
 from stability import services as stability
+from stability.models import ReserveSample
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -92,6 +93,17 @@ def test_a_purchased_reagent_lot_carries_its_supplier_dates_and_storage(people):
 def test_an_unopened_reagent_lot_prints_no_opening_and_no_other_last_day(people):
     label = kinds.reagent_label(make_reagent(people, "RG-LB-2"))
     assert "Opened" not in lines(label) and "Use until" not in lines(label)
+    assert "Status" not in lines(label)  # released: nothing stands in the way of its use
+
+
+def test_a_lot_not_to_be_used_says_why_on_its_label(people):
+    waiting = make_reagent(people, "RG-LB-9", release=False)
+    assert lines(kinds.reagent_label(waiting))["Status"] == "Awaiting release"
+    used = make_reagent(people, "RG-LB-10")
+    used = laboratory.use_up_reagent(
+        actor=people["analyst"], reagent=used, expected_revision=used.revision, reason="Empty"
+    )
+    assert lines(kinds.reagent_label(used))["Status"] == "Used up"
 
 
 def test_a_reference_standard_carries_its_assigned_purity(people):
@@ -124,7 +136,8 @@ def test_a_volumetric_solution_carries_who_prepared_it_and_its_factor_in_force(p
     label = kinds.reagent_label(ReagentLot.objects.get(pk=solution.pk))
     assert label.title == "Volumetric solution"
     found = lines(label)
-    assert found["Prepared"] == f"{today.isoformat()} · {person(people['analyst'])}"
+    assert found["Prepared"] == today.isoformat()
+    assert found["Recorded by"] == person(people["analyst"])
     assert found["Factor"] == f"1.0023 · {today.isoformat()}"
     assert "Supplier" not in found and "Received" not in found
 
@@ -145,9 +158,14 @@ def test_equipment_carries_its_calibration_status_and_due_date(people):
     assert "Due" not in found
 
 
-def test_equipment_never_calibrated_prints_no_calibration(people):
+def test_equipment_without_an_accepted_calibration_says_so(people):
     item = make_equipment(people, "BAL-LB-2", ready=False)
-    assert {"Calibrated", "Due", "Calibration"}.isdisjoint(lines(kinds.equipment_label(item)))
+    found = lines(kinds.equipment_label(item))
+    assert found["Calibration"] == "none accepted"
+    assert {"Calibrated", "Due"}.isdisjoint(found)
+    # A passing calibration not yet accepted does not count either (equipment_eligibility).
+    accept_new_calibration(people, item, accept=False)
+    assert lines(kinds.equipment_label(item))["Calibration"] == "none accepted"
 
 
 def test_a_storage_location_and_a_reserve_carry_their_condition(people):
@@ -160,6 +178,7 @@ def test_a_storage_location_and_a_reserve_carry_their_condition(people):
     }
     kept = reserve(people, make_lot(people, "SYN-LOT-LB-1"), at)
     label = kinds.reserve_label(kept)
+    assert "Status" not in lines(label)
     assert (label.title, label.identifier) == ("Reserve sample", "RES-LB-1")
     assert lines(label) == {
         "Material": "Synthetic powder",
@@ -169,6 +188,25 @@ def test_a_storage_location_and_a_reserve_carry_their_condition(people):
         "Retained": timezone.localdate().isoformat(),
         "Storage": "2–8 °C",
     }
+
+    # Moved to a cabinet, it carries the cabinet's condition; the location left can be retired.
+    cabinet = stability.record_location(
+        actor=people["analyst"],
+        reason="Synthetic register",
+        code="CAB-LB-1",
+        name="Synthetic cabinet",
+        condition="15–25 °C",
+    )
+    stability.move_reserve(
+        actor=people["analyst"], reserve=kept, to_location=cabinet, reason="Move"
+    )
+    assert (
+        lines(kinds.reserve_label(ReserveSample.objects.get(pk=kept.pk)))["Storage"] == "15–25 °C"
+    )
+    at = stability.retire_location(
+        actor=people["quality"], location=at, expected_revision=at.revision, reason="Defrosted"
+    )
+    assert lines(kinds.location_label(at))["Status"] == "Retired"
 
 
 def test_a_sample_without_a_sampling_record_prints_when_it_was_collected(people):
@@ -217,7 +255,7 @@ def test_a_label_that_does_not_fit_even_in_the_smallest_text_is_refused(people, 
 
 
 def test_the_qr_code_holds_exactly_the_identifier():
-    markup = str(render.qr_svg("RG-LB-1"))
+    markup = str(render.qr_svg(render.qr_code("RG-LB-1")))
     assert markup.startswith("<svg") and "RG-LB-1" not in markup
     expected = segno.make("RG-LB-1", error="m", micro=False)
     assert markup == expected.svg_inline(
@@ -287,3 +325,35 @@ def test_each_record_page_offers_its_label(people, client):
         html = client.get(reverse(page, args=[record.pk])).content.decode()
         assert reverse("labels:label", args=[kind, record.pk]) in html, page
         assert "Print label" in html, page
+
+
+def test_a_code_too_dense_for_the_stock_is_refused():
+    long = kinds.Label("Sample", "S" * 150, (("Lot", "SYN-LOT-LB-9"),))
+    with pytest.raises(render.LabelTooSmall, match="code of S+ would print too small"):
+        render.fit(long, parse("30x15"))
+    _fitted, document = render.fit(long, parse("57x32"))
+    assert len(document.pages) == 1
+
+
+def test_a_label_that_cannot_be_printed_returns_to_the_record_with_why(
+    people, client, settings, monkeypatch
+):
+    lot = make_reagent(people, "RG-LB-11")
+    url = reverse("labels:label", args=["reagent", lot.pk])
+    record = reverse("laboratory:reagent_detail", args=[lot.pk])
+    client.force_login(people["reviewer"])
+
+    settings.LABEL_SIZE = "A4"
+    response = client.get(url, follow=True)
+    assert response.redirect_chain[-1][0] == record
+    assert "LABEL_SIZE is the label stock" in response.content.decode()
+
+    settings.LABEL_SIZE = "57x32"
+
+    def broken(*args, **kwargs):
+        raise OSError("synthetic renderer failure")
+
+    monkeypatch.setattr(render, "render_document", broken)
+    response = client.get(url, follow=True)
+    assert response.redirect_chain[-1][0] == record
+    assert "synthetic renderer failure" in response.content.decode()

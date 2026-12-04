@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{% comment %}One label, one page the size of the label stock (labels/layout.py; labels/render.py chooses the largest text size at which it is one page), printed from the browser's PDF viewer. The QR code holds exactly the identifier printed beside it. Context from labels.render.markup: label (labels.kinds.Label: title, identifier, lines of (name, value)), layout (labels.layout.Layout: width, height, margin, gap, code and text_left in mm, font in pt), qr (the inline SVG). Black on white only: thermal label printers print one colour.{% endcomment %}
+{% comment %}One label, one page the size of the label stock (labels/layout.py; labels/render.py chooses the largest text size at which it is one page), printed from the browser's PDF viewer. The QR code holds exactly the identifier printed beside it. Context from labels.render.markup: label (labels.kinds.Label: title, identifier), lines (its lines or their short form, of (name, value)), layout (labels.layout.Layout: width, height, margin, gap, code and text_left in mm, font in pt), qr (the inline SVG). Black on white only: thermal label printers print one colour.{% endcomment %}
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -29,7 +29,7 @@
   <div class="text">
     <p class="kind">{{ label.title }}</p>
     <p class="id">{{ label.identifier }}</p>
-    {% for name, value in label.lines %}<p class="line"><span class="name">{{ name }}</span> {{ value }}</p>
+    {% for name, value in lines %}<p class="line"><span class="name">{{ name }}</span> {{ value }}</p>
     {% endfor %}
   </div>
 </div>

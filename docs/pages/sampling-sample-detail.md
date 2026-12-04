@@ -53,7 +53,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 | **Assess receipt** | Receipt awaits quality assessment and you did not receive or sample it | Quality | Opens the signing page |
 | Refusal note on the receipt | Receipt awaits assessment and you received or sampled the sample, or the lot left Quarantine | Quality | No button; the note says why |
 | **Move** | Received and not disposed of | Analyst, Quality | Opens the Move form |
-| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the sample reference, material, lot, and the containers sampled, when and by whom. Under More when the page already shows three secondary actions. Changes nothing |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the sample reference, material, lot, and the containers sampled (a count when the list is too long), when and by whom, and its status once rejected on receipt or disposed of. Under More when the page already shows three secondary actions. Changes nothing |
 | **Dispose of** (under More) | Not disposed of and nothing blocks disposal | Analyst, Quality | Opens the Dispose of form |
 | Disposal refusal note | Not disposed of and something blocks disposal | Analyst, Quality | No button; "Disposal waits until the lot is decided." while the lot is in Quarantine (unless the sample was rejected on receipt), otherwise the first blocking reason |
 

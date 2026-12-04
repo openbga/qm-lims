@@ -27,7 +27,7 @@ summary: Scan a label's QR code, or type an identifier, to open its record. Also
 - A scanner that types what it reads opens the record when it sends Enter. Assumption: set the scanner to the computer's keyboard layout, or it may type other characters.
 - An exact match wins. Capitals and small letters are compared only when nothing matches exactly.
 - The field is empty after each lookup, so the next scan is never added to the last one.
-- If the label does not fit your label stock even in the smallest text, the record page says so and no label is printed. Ask the person who sets up the system for a larger stock.
+- A label that does not fit your label stock is never cut: a long container list becomes a count, otherwise the record page says why and nothing prints.
 - Scanning and printing leave no entry in the audit trail and change no record.
 
 ## Purpose
@@ -71,13 +71,14 @@ Open a record from the identifier on its label, and print a label for a record. 
 - **Outcome**: exactly one record redirects to its page. Several are listed in the order Lot, Sample, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch. None shows the **Not found** warning. An empty field is refused with status 422.
 - **Label size**: the deployment's `LABEL_SIZE` setting, set by the deployer, gives the label stock (default 57 × 32 mm, landscape). A label is one page of that size, with the QR code on the left and the text beside it.
 - **Text size**: the text takes the largest size from 4.5 to 9 pt at which the label stays on one page. Nothing is cut.
-- **Refusal**: if it does not fit even at 4.5 pt, you return to the record page with the error "The label could not be printed. The ... label does not fit the label stock (W × H mm) even in the smallest text. Set LABEL_SIZE to a larger stock."
+- **Short form**: a sample label whose full text does not fit even at 4.5 pt prints Containers as "N of M, listed in the record" instead of the list.
+- **Refusal**: if it still does not fit, you return to the record page with the error "The label could not be printed. The ... label does not fit the label stock (W × H mm) even in the smallest text. Set LABEL_SIZE to a larger stock." A code whose modules would print under 0.25 mm, an invalid LABEL_SIZE and a renderer failure also return there with the reason.
 - **Unknown kind**: a label kind other than sample, reserve, location, reagent or equipment, or a missing record, gives 404.
-- **Sample label**: Sample or Resample, the identifier, Material, Lot, and from the sampling record in force Containers, Sampled and By. Without a sampling record, Collected instead.
-- **Reserve sample label**: the identifier, Material, Lot, Container, Quantity, Retained and the Storage condition of its current location.
-- **Storage location label**: the code, Name, Condition and the Equipment asset number, when it has one.
-- **Reagent label**: titled Volumetric solution, or the kind of lot. A purchased lot shows Supplier, Received and Opened; a prepared solution shows Prepared with the day and who recorded it. Then Purity when assigned, Factor and the day it was standardized for a volumetric solution, Expiry, Use until when it differs from the expiry, and Storage.
-- **Equipment label**: the asset number, Description, Category and Location. A passing calibration shows Calibrated and Due; a failed one shows "Calibration" with "failed" and its day. Status appears when the equipment is not in service. Calibration is read when the label is printed.
+- **Sample label**: Sample or Resample, the identifier, Material, Lot, and from the sampling record in force Containers, Sampled and By (the sampler it names). Without a sampling record, Collected instead. Status "Rejected on receipt" or "Disposed of" when it takes no more tests.
+- **Reserve sample label**: the identifier, Material, Lot, Container, Quantity, Retained and the Storage condition of its current location; once disposed of, Status "Disposed of" instead of Storage.
+- **Storage location label**: the code, Name, Condition and the Equipment asset number, when it has one; Status "Retired" once retired.
+- **Reagent label**: titled Volumetric solution, or the kind of lot. A purchased lot shows Supplier, Received and Opened; a prepared solution shows Prepared (the day) and Recorded by. Then Purity when assigned, Factor and the day it was standardized for a volumetric solution, Expiry, Use until when it differs from the expiry, Storage, and Status when the lot is awaiting release, rejected, used up or expired.
+- **Equipment label**: the asset number, Description, Category and Location. A passing calibration shows Calibrated and Due; a failed one shows "Calibration" with "failed" and its day; none accepted shows "Calibration none accepted". Status appears when the equipment is not in service. Calibration is read when the label is printed.
 - **Empty values** are left off the label. Copies and the printer are chosen in the browser's print dialog.
 - Not enforced by this page: that the scanner sends Enter or matches the keyboard layout. Assumption: set the scanner to the computer's layout and to send Enter after the code.
 

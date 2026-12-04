@@ -32,6 +32,9 @@ class Label:
     title: str
     identifier: str
     lines: tuple  # (name, value) pairs; empty values are left out
+    # The lines printed instead when ``lines`` do not fit the stock (a long list shortened to a
+    # count that the record details), or None.
+    short: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -78,39 +81,57 @@ def _moment(value):
     return timezone.localtime(value).strftime("%Y-%m-%d %H:%M") if value else ""
 
 
-def _label(title, identifier, lines):
-    return Label(title, identifier, tuple((name, value) for name, value in lines if value))
+def _lines(lines):
+    return tuple((name, value) for name, value in lines if value)
+
+
+def _label(title, identifier, lines, short=None):
+    return Label(title, identifier, _lines(lines), _lines(short) if short is not None else None)
 
 
 def sample_label(sample):
     """A lot sample: material, lot, the containers sampled, when and by whom, from the sampling
-    record in force (a sample recorded without one prints when it was collected)."""
-    from sampling.receipts import current_record
-
-    lot = sample.lot
-    record = current_record(sample)
-    lines = [("Material", lot.material), ("Lot", lot.number)]
-    if record is None:
-        lines.append(("Collected", _moment(sample.collected_at)))
-        return _label("Sample", sample.reference, lines)
-    lines += [
-        ("Containers", record.container_ids),
-        ("Sampled", _moment(record.sampled_at)),
-        ("By", person(record.sampled_by)),
-    ]
+    record in force (a sample recorded without one prints when it was collected), and its
+    state when it takes no more tests (rejected on receipt, disposed of). A list of containers
+    too long for the label is printed as a count, the record listing them."""
+    from sampling import receipts
     from sampling.models import SamplingPurpose
 
+    lot = sample.lot
+    record = receipts.current_record(sample)
+    status = {
+        receipts.State.REJECTED: "Rejected on receipt",
+        receipts.State.DISPOSED: "Disposed of",
+    }.get(receipts.state(sample), "")
+    lines = [("Material", lot.material), ("Lot", lot.number)]
+    if record is None:
+        lines += [("Collected", _moment(sample.collected_at)), ("Status", status)]
+        return _label("Sample", sample.reference, lines)
+    after = [
+        ("Sampled", _moment(record.sampled_at)),
+        ("By", person(record.sampled_by)),
+        ("Status", status),
+    ]
+    counted = f"{record.containers_sampled} of {record.containers_total}, listed in the record"
     title = "Resample" if record.purpose == SamplingPurpose.RESAMPLE else "Sample"
-    return _label(title, sample.reference, lines)
+    return _label(
+        title,
+        sample.reference,
+        [*lines, ("Containers", record.container_ids), *after],
+        short=[*lines, ("Containers", counted), *after],
+    )
 
 
 def reserve_label(reserve):
     """A reserve sample: material, lot, packaging and quantity as retained, the day it was
-    retained and the condition of the location it is kept in now."""
+    retained and the condition of the location it is kept in now; once disposed of, that
+    instead of a storage condition."""
+    from stability.models import ReserveSample
     from stability.reserves import current_location
 
     lot = reserve.lot
-    location = current_location(reserve)
+    disposed = reserve.state == ReserveSample.State.DISPOSED
+    location = None if disposed else current_location(reserve)
     return _label(
         "Reserve sample",
         reserve.identifier,
@@ -121,23 +142,30 @@ def reserve_label(reserve):
             ("Quantity", f"{plain(reserve.quantity)} {reserve.quantity_unit}"),
             ("Retained", _day(reserve.retained_on)),
             ("Storage", location.condition if location is not None else ""),
+            ("Status", reserve.get_state_display() if disposed else ""),
         ],
     )
+
+
+# Reagent statuses (laboratory.eligibility.reagent_status) in which a lot is not to be used:
+# printed on its label, as the record page shows them.
+REAGENT_UNUSABLE = ("Awaiting release", "Rejected", "Used up", "Expired")
 
 
 def reagent_label(lot):
     """A reagent, reference standard or prepared solution lot. A purchased lot: supplier, the
     day it was received and, once recorded, opened. A prepared solution: the day it was
-    prepared and who recorded it. Then the assigned purity, a volumetric solution's factor in
-    force with the day it was standardized, the expiry date, the last day of use where it is
-    earlier or later, and the storage condition."""
-    from laboratory.eligibility import factor_text, standardization_at
+    prepared and who recorded the preparation. Then the assigned purity, a volumetric
+    solution's factor in force with the day it was standardized, the expiry date, the last day
+    of use where it is earlier or later, the storage condition, and the lot's status when it is
+    not to be used (awaiting release, rejected, used up, expired)."""
+    from laboratory.eligibility import factor_text, reagent_status, standardization_at
     from laboratory.models import ReagentLot
 
     prepared = lot.kind == ReagentLot.Kind.PREPARED
     lines = [("Name", lot.name), ("Lot", lot.lot_number)]
     if prepared:
-        lines.append(("Prepared", f"{_day(lot.received_on)} · {person(lot.recorded_by)}"))
+        lines += [("Prepared", _day(lot.received_on)), ("Recorded by", person(lot.recorded_by))]
     else:
         supplier = lot.registered_supplier.name if lot.registered_supplier_id else lot.supplier
         lines += [
@@ -158,6 +186,9 @@ def reagent_label(lot):
     if lot.last_use_on and lot.last_use_on != lot.expiry_date:
         lines.append(("Use until", _day(lot.last_use_on)))
     lines.append(("Storage", lot.storage_condition))
+    status, _tone = reagent_status(lot, timezone.localdate())
+    if status in REAGENT_UNUSABLE:
+        lines.append(("Status", status))
     title = "Volumetric solution" if lot.volumetric else lot.get_kind_display()
     return _label(title, lot.identifier, lines)
 
@@ -170,6 +201,7 @@ def location_label(location):
             ("Name", location.name),
             ("Condition", location.condition),
             ("Equipment", location.equipment.asset_id if location.equipment_id else ""),
+            ("Status", location.get_state_display() if location.retired_at else ""),
         ],
     )
 
@@ -177,7 +209,7 @@ def location_label(location):
 def equipment_label(item):
     """An instrument: what it is, where it is kept and its calibration status as it stands
     when the label is printed (the latest passing calibration accepted, with the day it is due
-    again, or a failed one), and out of service when it is."""
+    again, a failed one, or none accepted), and out of service when it is."""
     from laboratory.eligibility import latest_calibration
     from laboratory.models import Calibration, Equipment
 
@@ -194,6 +226,8 @@ def equipment_label(item):
         ]
     elif latest is not None:
         lines.append(("Calibration", f"failed {_day(timezone.localdate(latest.performed_at))}"))
+    else:
+        lines.append(("Calibration", "none accepted"))
     if item.state != Equipment.State.IN_SERVICE:
         lines.append(("Status", item.get_state_display()))
     return _label("Equipment", item.asset_id, lines)

@@ -63,7 +63,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 | **Record calibration** | Recorder role | Analyst, Quality | Opens the calibration form |
 | **Record qualification** | Scientific role | Analyst, Reviewer, Quality | Opens the equipment qualification form |
 | **Assess impact** (under **More**) | Quality role | Quality | Opens New impact assessment with this equipment chosen, to assess the tests, lots, studies and certificates it may have affected. Changes nothing on this record |
-| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the asset number, description, category, location, calibration status with its due date, and the service state when not in service. Under More when the page already shows three secondary actions. Changes nothing |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the asset number, description, category, location, calibration status with its due date (or that none is accepted), and the service state when not in service. Under More when the page already shows three secondary actions. Changes nothing |
 | **Set data connection** (under **More**) | Quality role | Quality | Opens Set data connection, which records how readings are taken from the instrument and ends the current connection |
 | **End data connection** (under **More**) | A connection is current | Quality | Opens End data connection |
 | **Take out of service** (under **More**) | In service | Analyst, Reviewer, Quality | Opens the reason form |

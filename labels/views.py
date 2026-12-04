@@ -8,6 +8,7 @@ import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import content_disposition_header
@@ -62,7 +63,7 @@ def label(request, kind, pk):
     content = entry.label(record)
     try:
         data = label_render.pdf(content)
-    except (RenderError, label_render.LabelTooSmall) as exc:
+    except (RenderError, label_render.LabelTooSmall, ImproperlyConfigured) as exc:
         messages.error(request, f"The label could not be printed. {exc}")
         return redirect(entry.record_url(record))
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", content.identifier).strip("-") or "label"

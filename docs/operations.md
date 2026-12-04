@@ -325,9 +325,9 @@ Before offering it, decide with quality that recipients may learn the status of 
 
 | Setting | Value |
 |---|---|
-| `LABEL_SIZE` | The label stock, width x height in millimetres, landscape: `57x32` by default; from 30 to 150 mm wide and 15 to 100 mm high, one decimal allowed (`50.8x25.4`). `manage.py check` (and so `migrate`) fails with `labels.E001` on another value. A restart applies a change |
+| `LABEL_SIZE` | The label stock, width x height in millimetres, landscape: `57x32` by default; from 30 to 150 mm wide and 15 to 100 mm high, one decimal allowed (`50.8x25.4`). `manage.py check` (and so `migrate`) fails with `labels.E001` on another value, and **Print label** then returns to the record page with the same message. A restart applies a change |
 
-The text takes the largest size, from 9 down to 4.5 points, at which the label stays one page; a label that does not fit is refused on the record page, never cut. A reagent lot with long names and conditions needs about 57 x 32 mm; a lot sample's label fits 51 x 25 mm. Try the labels the laboratory uses on its stock and printer before relying on them, including that its scanners read the codes.
+The text takes the largest size, from 9 down to 4.5 points, at which the label stays one page. A sample whose list of containers sampled does not fit prints how many were sampled instead, the record listing them; any other label that does not fit, or whose code would print with modules smaller than 0.25 mm (two dots of a 203 dpi printer), is refused on the record page, never cut. A reagent lot with long names and conditions needs about 57 x 32 mm. Try the labels the laboratory uses on its stock and printer before relying on them, including that its scanners read the codes.
 
 Scanners: any scanner that reads QR codes and types what it reads followed by Enter (keyboard wedge) works on **Scan**. Set it to the same keyboard layout as the computer, or characters such as `-` and `/` arrive as others. The code holds only the record's identifier, so a phone camera shows that text and nothing more.
 
