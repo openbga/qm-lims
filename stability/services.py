@@ -690,8 +690,11 @@ LOCATION_HOLDS = (
 
 
 def _usable_location(location):
-    """Lock a storage location a reserve is placed in or moved to; it must be in use."""
-    location = StorageLocation.objects.select_for_update().get(pk=location.pk)
+    """Lock a storage location a reserve is placed in or moved to; it must be in use. The lock
+    lets the key checks of other custody records that name it as where a reserve was through
+    (FOR NO KEY UPDATE), so two moves between the same two locations cannot deadlock; a
+    retirement, which updates the row, still waits for it."""
+    location = StorageLocation.objects.select_for_update(no_key=True).get(pk=location.pk)
     if location.state != StorageLocation.State.IN_USE:
         raise ValidationError(f"Storage location {location.code} is retired.")
     return location
@@ -992,15 +995,72 @@ def examine_reserve(*, actor, reserve, examined_on, finding, observations=""):
 
 
 DISPOSAL_STALE = "The reserve sample changed after this page was opened. Reload it and sign again."
+SELF_DISPOSAL = (
+    "You recorded or anchored a retention obligation this disposal relies on. Another quality "
+    "person signs the disposal."
+)
+EXAMINATION_PLANNERS = ("quality",)
+
+
+def _applying_obligations(reserve):
+    """The retention obligations that apply to the reserve: its own and its lot's."""
+    return RetentionObligation.objects.filter(lot_id=reserve.lot_id).filter(
+        models.Q(reserve__isnull=True) | models.Q(reserve=reserve)
+    )
+
+
+def disposal_denial(actor, reserve):
+    """Why ``actor`` may not sign the reserve's disposal, or "": whoever recorded or anchored an
+    obligation the disposal relies on does not also sign that it has run through."""
+    if (
+        _applying_obligations(reserve)
+        .filter(models.Q(recorded_by=actor) | models.Q(anchor_set_by=actor))
+        .exists()
+    ):
+        return SELF_DISPOSAL
+    return ""
+
+
+@transaction.atomic
+def change_examination(
+    *, actor, reserve, expected_revision, examination, reason, examination_basis=""
+):
+    """Quality changes whether a retained reserve is examined visually every year, as the
+    laboratory's selection of lots changes; not examining it yearly needs the basis. Audited with
+    the reason; the revision advances."""
+    require_role(actor, *EXAMINATION_PLANNERS)
+    _need_reason(reason)
+    lock_account(actor)
+    _, reserve = _lock_reserve(reserve)
+    if reserve.revision != expected_revision:
+        raise ValidationError("Record changed. Reload and review before changing it.")
+    basis = (
+        (examination_basis or "").strip() if examination == ReserveSample.Examination.NONE else ""
+    )
+    if (reserve.examination, reserve.examination_basis) == (examination, basis):
+        raise ValidationError("The examination plan is already as chosen.")
+    before = snapshot(reserve)
+    reserve.examination = examination
+    reserve.examination_basis = basis
+    reserve.revision += 1
+    reserve.full_clean()
+    reserve.save(update_fields=["examination", "examination_basis", "revision"])
+    record_event(
+        actor=actor,
+        action="reserve.examination_changed",
+        obj=reserve,
+        before=before,
+        after=snapshot(reserve),
+        reason=reason,
+    )
+    return reserve
 
 
 def disposal_basis(reserve, today=None):
     """What the disposal signature freezes: every retention obligation that applied to the
     reserve with the day it ran through, and every hold placed on it or on its lot, released."""
     today = today or timezone.localdate()
-    obligations = RetentionObligation.objects.filter(lot_id=reserve.lot_id).filter(
-        models.Q(reserve__isnull=True) | models.Q(reserve=reserve)
-    )
+    obligations = _applying_obligations(reserve)
     holds = Hold.objects.filter(lot_id=reserve.lot_id).filter(
         models.Q(reserve__isnull=True) | models.Q(reserve=reserve)
     )
@@ -1049,6 +1109,8 @@ def dispose_reserve(*, actor, pin, reserve, expected_revision, method, reason, r
 
     def apply(locked):
         _refuse_disposed(locked)
+        if denial := disposal_denial(actor, locked):
+            raise PermissionDenied(denial)
         if blockers := gates.disposal_blockers(locked.lot, reserve=locked):
             raise ValidationError(
                 "The reserve sample cannot be disposed of yet: " + " ".join(blockers)

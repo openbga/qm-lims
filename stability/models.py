@@ -413,6 +413,7 @@ class ReserveSample(models.Model):
                     state="retained",
                     disposed_at__isnull=True,
                     disposal_method="",
+                    disposal_reference="",
                     disposal_basis__isnull=True,
                 )
                 | (

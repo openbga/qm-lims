@@ -1,7 +1,8 @@
 """Storage locations, the custody, examination and disposal of reserve samples.
 
 A reserve sample keeps what was retained: only a retained reserve changes, and then only its
-revision (advanced by each custody record or examination) and, once, its disposal. A storage
+revision (advanced by each custody record or examination), its examination plan and, once, its
+disposal; it is placed only in a location in use. A storage
 location changes only when it is retired, never while it holds a retained reserve sample (its
 latest move, or where it was placed). Custody records and examinations are append-only and are
 added only to a retained reserve; a move goes to a location in use, and a withdrawal states the
@@ -23,15 +24,22 @@ BEGIN
     IF NEW.state <> 'retained' OR NEW.revision <> 1 THEN
       RAISE EXCEPTION 'A reserve sample is recorded as retained at revision 1';
     END IF;
+    IF NEW.location_id IS NOT NULL AND (
+      SELECT state FROM stability_storagelocation WHERE id = NEW.location_id FOR SHARE
+    ) <> 'in_use' THEN
+      RAISE EXCEPTION 'A reserve sample is placed only in a storage location in use';
+    END IF;
     RETURN NEW;
   END IF;
   IF OLD.state <> 'retained' OR NEW.state NOT IN ('retained', 'disposed')
      OR NEW.revision <= OLD.revision
+     OR (NEW.state = 'disposed' AND (NEW.examination, NEW.examination_basis)
+           IS DISTINCT FROM (OLD.examination, OLD.examination_basis))
      OR (to_jsonb(OLD) - 'state' - 'revision' - 'disposed_at' - 'disposal_method'
-           - 'disposal_reference' - 'disposal_basis')
+           - 'disposal_reference' - 'disposal_basis' - 'examination' - 'examination_basis')
         IS DISTINCT FROM
         (to_jsonb(NEW) - 'state' - 'revision' - 'disposed_at' - 'disposal_method'
-           - 'disposal_reference' - 'disposal_basis') THEN
+           - 'disposal_reference' - 'disposal_basis' - 'examination' - 'examination_basis') THEN
     RAISE EXCEPTION 'What a reserve sample retained is fixed; a disposed reserve never changes';
   END IF;
   RETURN NEW;
@@ -416,6 +424,7 @@ class Migration(migrations.Migration):
                     models.Q(
                         ("disposal_basis__isnull", True),
                         ("disposal_method", ""),
+                        ("disposal_reference", ""),
                         ("disposed_at__isnull", True),
                         ("state", "retained"),
                     ),

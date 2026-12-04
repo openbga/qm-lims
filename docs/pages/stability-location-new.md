@@ -20,7 +20,7 @@ summary: Add a place where reserve samples are kept to the register, with the st
 - A location cannot be edited after you save. Check the code and the storage condition first.
 - The code must be unique in the register.
 - A reserve sample can be placed in a location only while it is in use, and only locations in use are offered.
-- [[Equipment]] is optional and lists every item in the equipment register.
+- [[Equipment]] is optional: type to search the equipment register by asset ID, description or category.
 
 ## Purpose
 
@@ -49,7 +49,7 @@ Add a storage location to the register so reserve samples can be placed in it an
 | Code | `StorageLocation.code` | Text, max 40, unique | Yes | Short identifier, shown first everywhere |
 | Name | `StorageLocation.name` | Text, max 160 | Yes | What the place is |
 | Storage condition | `StorageLocation.condition` | Text, max 120 | Yes | Help text gives examples such as 15–25 °C, 2–8 °C or −20 °C, protected from light |
-| Equipment | `StorageLocation.equipment` | Choice from the equipment register, ordered by asset ID | No | The refrigerator, freezer or chamber that keeps the condition |
+| Equipment | `StorageLocation.equipment` | Searchable choice from the equipment register (asset ID · description) | No | The refrigerator, freezer or chamber that keeps the condition |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the event |
 
 ## Rules and hidden logic

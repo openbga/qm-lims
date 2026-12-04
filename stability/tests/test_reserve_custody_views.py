@@ -1,6 +1,6 @@
 """The pages of storage locations and of the custody, examination and disposal of reserves."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.urls import reverse
@@ -271,3 +271,56 @@ def test_an_overdue_examination_is_the_reserves_next_step(client, people):
     detail = page(client, "stability:reserve_detail", reserve.pk)
     examine = reverse("stability:reserve_examine", args=[reserve.pk])
     assert f'href="{examine}"' in detail and "btn-primary" in detail
+
+
+def test_quality_changes_the_examination_plan_from_the_record(client, people, placed):
+    reserve, _, _ = placed
+    plan = reverse("stability:reserve_plan", args=[reserve.pk])
+    client.force_login(people["analyst"])
+    assert plan not in page(client, "stability:reserve_detail", reserve.pk)
+    assert client.get(plan).status_code == 403
+    client.force_login(people["quality"])
+    assert plan in page(client, "stability:reserve_detail", reserve.pk)
+    missing = client.post(
+        plan,
+        {"expected_revision": 1, "examination": "none", "examination_basis": "", "reason": "R"},
+    )
+    assert missing.status_code == 422
+    assert "Say why this reserve sample is not examined yearly." in missing.content.decode()
+    changed = client.post(
+        plan,
+        {
+            "expected_revision": 1,
+            "examination": "none",
+            "examination_basis": "Not selected for 2026",
+            "reason": "Statistical selection",
+        },
+    )
+    assert changed.status_code == 302
+    detail = page(client, "stability:reserve_detail", reserve.pk)
+    assert "Not examined yearly: Not selected for 2026" in detail
+
+
+def test_the_person_who_recorded_an_obligation_is_shown_why_they_cannot_dispose(
+    client, people, placed
+):
+    reserve, _, _ = placed
+    services.add_obligation(
+        actor=people["quality"],
+        lot=reserve.lot,
+        reserve=reserve,
+        anchor_kind="expiry",
+        anchor_date=date(2020, 1, 1),
+        offset_months=12,
+        basis="Synthetic basis",
+        reason="Recorded by quality",
+    )
+    dispose_url = reverse("stability:reserve_dispose", args=[reserve.pk])
+    client.force_login(people["quality"])
+    detail = page(client, "stability:reserve_detail", reserve.pk)
+    assert services.SELF_DISPOSAL in detail and dispose_url not in detail
+    denied = client.get(dispose_url)
+    assert denied.status_code == 403 and services.SELF_DISPOSAL in denied.content.decode()
+    assert 'name="pin"' not in denied.content.decode()
+    client.force_login(people["quality2"])
+    assert dispose_url in page(client, "stability:reserve_detail", reserve.pk)

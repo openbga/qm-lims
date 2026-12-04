@@ -2,7 +2,7 @@ from django import forms
 from django.utils import timezone
 
 from catalog.models import Specification
-from core.lookups import RemoteSelect
+from core.lookups import LOOKUPS, RemoteSelect
 from laboratory.eligibility import equipment_eligibility
 from laboratory.forms import (
     DATE,
@@ -234,10 +234,12 @@ class LocationForm(forms.ModelForm):
         model = StorageLocation
         fields = ["code", "name", "condition", "equipment"]
         labels = {"condition": "Storage condition"}
+        widgets = {"equipment": RemoteSelect("equipment")}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["equipment"].queryset = Equipment.objects.order_by("asset_id")
+        self.fields["equipment"].queryset = Equipment.objects.all()
+        self.fields["equipment"].label_from_instance = LOOKUPS["equipment"].label
 
 
 class RetireLocationForm(forms.Form):
@@ -270,6 +272,33 @@ class ReserveForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["lot"].queryset = WITH_MATERIAL.order_by("number")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("examination") == ReserveSample.Examination.YEARLY:
+            data["examination_basis"] = ""
+        elif data.get("examination") and not (data.get("examination_basis") or "").strip():
+            self.add_error(
+                "examination_basis", "Say why this reserve sample is not examined yearly."
+            )
+        return data
+
+
+class ExaminationPlanForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    examination = forms.ChoiceField(
+        label="Visual examination",
+        choices=ReserveSample.Examination.choices,
+        widget=forms.RadioSelect,
+        help_text=ReserveSample._meta.get_field("examination").help_text,
+    )
+    examination_basis = forms.CharField(
+        label="Why it is not examined yearly",
+        max_length=200,
+        required=False,
+        help_text=ReserveSample._meta.get_field("examination_basis").help_text,
+    )
+    reason = reason_field("Reason for the change", max_length=2000)
 
     def clean(self):
         data = super().clean()

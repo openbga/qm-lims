@@ -62,7 +62,7 @@ Record an identified reserve sample, where it is kept and how it is examined. Wh
 - Quantity below the minimum multiple of the test quantity is not blocked; the reserve is then labelled "Below minimum" on the list and record. Event `reserve.recorded` stores whether it meets the minimum.
 - A lot cancelled as received in error is not offered and is refused: "Lot <number> was cancelled as received in error; it has no material."
 - What was retained cannot be edited afterwards; only its revision and its disposal change. Custody, examinations, retention obligations and holds are recorded separately.
-- **Examination**: Not examined yearly without a basis is refused with "Say why this reserve sample was not examined yearly."; a reserve examined yearly stores no basis. The first examination is due a year after Retained on.
+- **Examination**: Not examined yearly without a basis is refused with "Say why this reserve sample is not examined yearly."; a reserve examined yearly stores no basis. The first examination is due a year after Retained on. Quality can change the plan later from the reserve's record.
 - **Location**: the chosen location must still be in use ("Storage location <code> is retired.").
 - Not enforced by this page: whether 2 is the right multiple for a given product; Quality confirms.
 

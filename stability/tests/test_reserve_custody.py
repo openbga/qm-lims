@@ -496,3 +496,206 @@ def test_the_lot_record_holds_the_custody_examinations_and_locations(people, pla
     assert record.records("reserve_custody") == [moved]
     assert record.records("reserve_examinations") == [examined]
     assert set(record.referenced["stability.storagelocation"]) == {here.pk, there.pk}
+
+
+# --- Review follow-ups -----------------------------------------------------------------------
+
+
+def test_two_moves_between_the_same_locations_at_once_do_not_deadlock(people, monkeypatch):
+    here, there = make_location(people), make_location(people, "FRIDGE-1", "2–8 °C")
+    first = make_reserve(people, make_lot(people, "SYN-LOT-A"), here, "RES-A")
+    second = make_reserve(people, make_lot(people, "SYN-LOT-B"), there, "RES-B")
+
+    def move(reserve, to, who):
+        return lambda: services.move_reserve(
+            actor=people[who], reserve=reserve, to_location=to, reason=who
+        )
+
+    outcome = run_interleaved(
+        monkeypatch,
+        services.reserves,
+        "current_location",
+        move(first, there, "analyst"),
+        move(second, here, "quality"),
+    )
+    assert isinstance(outcome["first"], ReserveCustody), outcome
+    assert isinstance(outcome["second"], ReserveCustody), outcome
+    assert reserves.current_location(first) == there
+    assert reserves.current_location(second) == here
+
+
+def test_a_hold_placed_while_the_disposal_is_signed_comes_after_it(people, placed, monkeypatch):
+    from stability import gates
+
+    reserve, _, _ = placed
+    run_through(people, reserve)
+    outcome = run_interleaved(
+        monkeypatch,
+        gates,
+        "disposal_blockers",
+        lambda: dispose(people, reserve),
+        lambda: services.place_hold(
+            actor=people["reviewer"],
+            lot=reserve.lot,
+            reserve=reserve,
+            kind="quality",
+            reason="Late",
+        ),
+    )
+    assert isinstance(outcome["first"], ReserveSample), outcome
+    assert isinstance(outcome["second"], ValidationError), outcome
+    assert "was disposed of" in outcome["second"].messages[0]
+    assert not Hold.objects.filter(reserve=reserve).exists()
+
+
+def test_who_recorded_or_anchored_an_obligation_does_not_sign_the_disposal(people, placed):
+    reserve, _, _ = placed
+    obligation = services.add_obligation(
+        actor=people["quality"],
+        lot=reserve.lot,
+        reserve=reserve,
+        anchor_kind="last_distribution",
+        anchor_date=None,
+        offset_months=12,
+        basis="Synthetic basis",
+        reason="Recorded by quality",
+    )
+    services.set_anchor(
+        actor=people["quality2"], obligation=obligation, anchor_date=date(2020, 1, 1), reason="A"
+    )
+    assert services.disposal_denial(people["quality"], reserve) == services.SELF_DISPOSAL
+    assert services.disposal_denial(people["quality2"], reserve) == services.SELF_DISPOSAL
+    for who in ("quality", "quality2"):
+        with pytest.raises(PermissionDenied, match="Another quality person"):
+            dispose(people, reserve, who=who)
+    third = type(people["quality"]).objects.create_user("quality3", password="x")
+    third.groups.add(*people["quality"].groups.all())
+    from core.services import set_pin
+
+    set_pin(actor=third, pin=PIN, password="x")
+    people["quality3"] = third
+    assert services.disposal_denial(third, reserve) == ""
+    assert dispose(people, reserve, who="quality3").state == ReserveSample.State.DISPOSED
+
+
+def test_a_wrong_pin_is_counted_though_nothing_is_disposed(people, placed):
+    from core.models import PINCredential
+
+    reserve, _, _ = placed
+    run_through(people, reserve)
+    reserve.refresh_from_db()
+    with pytest.raises(ValidationError, match="not accepted"):
+        services.dispose_reserve(
+            actor=people["quality"],
+            pin="00000000",
+            reserve=reserve,
+            expected_revision=reserve.revision,
+            method="Destroyed",
+            reason="R",
+        )
+    assert PINCredential.objects.get(user=people["quality"]).failures == 1
+    assert AuditEvent.objects.filter(action="signature.denied").exists()
+    assert ReserveSample.objects.get(pk=reserve.pk).state == ReserveSample.State.RETAINED
+
+
+def test_quality_changes_the_examination_plan_with_a_reason(people, placed):
+    reserve, _, _ = placed
+    with pytest.raises(PermissionDenied):
+        services.change_examination(
+            actor=people["analyst"],
+            reserve=reserve,
+            expected_revision=1,
+            examination="none",
+            examination_basis="Not selected",
+            reason="R",
+        )
+    with pytest.raises(ValidationError, match="not examined yearly"):
+        services.change_examination(
+            actor=people["quality"],
+            reserve=reserve,
+            expected_revision=1,
+            examination="none",
+            reason="R",
+        )
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.change_examination(
+            actor=people["quality"],
+            reserve=reserve,
+            expected_revision=0,
+            examination="none",
+            examination_basis="Not selected",
+            reason="R",
+        )
+    with pytest.raises(ValidationError, match="already as chosen"):
+        services.change_examination(
+            actor=people["quality"],
+            reserve=reserve,
+            expected_revision=1,
+            examination="yearly",
+            reason="R",
+        )
+    changed = services.change_examination(
+        actor=people["quality"],
+        reserve=reserve,
+        expected_revision=1,
+        examination="none",
+        examination_basis="Not selected for 2026",
+        reason="Statistical selection of 2026",
+    )
+    assert changed.revision == 2 and reserves.next_examination(changed) is None
+    event = AuditEvent.objects.get(action="reserve.examination_changed")
+    assert event.before["examination"] == "yearly" and event.after["examination"] == "none"
+    back = services.change_examination(
+        actor=people["quality"],
+        reserve=reserve,
+        expected_revision=2,
+        examination="yearly",
+        reason="Selected",
+    )
+    assert back.examination_basis == "" and reserves.next_examination(back) is not None
+
+
+def test_the_guards_refuse_a_disposal_reference_and_a_retired_place(people, placed):
+    reserve, here, there = placed
+    with pytest.raises(DatabaseError), transaction.atomic():
+        ReserveSample.objects.filter(pk=reserve.pk).update(
+            disposal_reference="DEST-1", revision=reserve.revision + 1
+        )
+    services.move_reserve(actor=people["analyst"], reserve=reserve, to_location=there, reason="M")
+    services.retire_location(
+        actor=people["quality"], location=here, expected_revision=1, reason="Retired"
+    )
+    with pytest.raises(DatabaseError), transaction.atomic():
+        ReserveSample.objects.create(
+            identifier="RES-DIRECT",
+            lot=reserve.lot,
+            container_description="Package",
+            location=here,
+            quantity=Decimal(25),
+            test_quantity=Decimal(10),
+            quantity_unit="g",
+            retained_on=timezone.localdate(),
+            recorded_by=people["analyst"],
+        )
+    run_through(people, reserve)
+    done = dispose(people, reserve)
+    with pytest.raises(DatabaseError), transaction.atomic():
+        ReserveSample.objects.filter(pk=done.pk).update(
+            examination="none", examination_basis="After", revision=done.revision + 1
+        )
+
+
+def test_the_due_day_in_the_database_clamps_month_ends_as_add_months_does(people, placed):
+    from django.db.models import Value
+
+    from stability.reserves import _AddMonths
+
+    reserve, _, _ = placed
+    for day in (date(2028, 2, 29), date(2026, 1, 31), date(2026, 3, 31), date(2026, 12, 31)):
+        found = (
+            ReserveSample.objects.filter(pk=reserve.pk)
+            .annotate(due=_AddMonths(Value(day), 12))
+            .values_list("due", flat=True)
+            .get()
+        )
+        assert found == add_months(day, 12), day

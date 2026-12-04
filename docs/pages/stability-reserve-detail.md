@@ -19,7 +19,7 @@ summary: One reserve sample: where it is, what is left against the minimum, its 
 ### Record a retention obligation or place a hold
 1. Open [[More]] and select [[Record retention obligation]] or [[Place hold]]. Both are tied to this reserve.
 ## Good to know
-- What was retained is fixed. Only the revision and the disposal change; moves, withdrawals, examinations, obligations and holds are added as separate records.
+- What was retained is fixed. Only the revision, the examination plan and the disposal change; moves, withdrawals, examinations, obligations and holds are separate records.
 - Left is the quantity retained less every withdrawal. Meets minimum or Below minimum is judged on what is left.
 - With no obligation recorded, applicability is unresolved and nothing may be disposed of. Every obligation must clear.
 - Evidence of deterioration at an examination places an investigation hold. A disposed reserve takes no new records and shows no actions.
@@ -31,14 +31,14 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 ## Who can use it
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403.
-- **Move**, **Withdraw**, **Record examination** and **Record retention obligation**: Analyst and Quality. **Place hold**: Analyst, Reviewer and Quality. **Dispose of**: Quality. The server checks again.
+- **Move**, **Withdraw**, **Record examination** and **Record retention obligation**: Analyst and Quality. **Place hold**: Analyst, Reviewer and Quality. **Dispose of** and **Change examination plan**: Quality; the disposal by a quality person who recorded or anchored none of the obligations it relies on. The server checks again.
 - Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
 - A disposed reserve shows no action buttons to anyone.
 
 ## Layout
 
 - **Header**: breadcrumbs (Reserve samples, this reserve), title "Reserve of <lot number>", identifier, status label (Meets minimum, Below minimum or Disposed of), the muted line "Revision <n>" and the action buttons.
-- **Notice**: "Disposed of" (disposal date; nothing more is recorded; custody, examinations, obligations and holds stay as they were) once disposed; otherwise "Visual examination overdue" when the examination was due on an earlier day.
+- **Notice**: "Disposed of" (disposal date; nothing more is recorded; custody, examinations, obligations and holds stay as they were) once disposed; otherwise the warning "Visual examination overdue" when the examination was due on an earlier day.
 - **Details**: Lot (link); Container; Location (current place, linking to the storage location, or the text recorded); Quantity retained; Withdrawn (only when something was withdrawn); Left; One test set; Multiple of test set left (for example "2.50 (minimum 2.00)"); Retained on; Visual examination ("Every year", or "Not examined yearly: <basis>"); Next examination; Recorded by. Once disposed also Disposed of (time), How and Reference.
 - **Custody**: Recorded, Step (Moved or Withdrawn), From (where the reserve was, or "As recorded" for a place recorded as text), To (moves), Quantity and Left (withdrawals), Purpose, Reference, Reason, By. Empty state: "Not moved and nothing withdrawn since it was retained."
 - **Visual examinations**: Examined, Finding, Observations, Hold (link), Recorded by. Empty state: "No visual examination recorded." A note says evidence of deterioration places an investigation hold, released by a quality person who did not place it.
@@ -53,11 +53,13 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 |---|---|---|---|
 | **Dispose of** | Retained, nothing blocks disposal, you are Quality | Quality | Opens the signing page |
 | "Disposal waits for the retention obligations and holds below." (muted note) | Retained, something blocks disposal, you are Quality | Quality | No button; see Disposal readiness |
+| "You recorded or anchored a retention obligation this disposal relies on. Another quality person signs the disposal." (muted note) | Retained, nothing blocks disposal, you recorded or anchored an obligation that applies | Quality | No button; another quality person signs |
 | **Record examination** | Retained | Analyst, Quality | Opens the examination form. Main button when the next examination is due within 30 days or overdue |
 | **Move** | Retained | Analyst, Quality | Opens the Move form |
 | **Withdraw** | Retained | Analyst, Quality | Opens the Withdraw form. For quality users it sits under More when the header already shows three other actions |
 | **Record retention obligation** (under More) | Retained | Analyst, Quality | Opens the obligation form linked to this reserve |
 | **Place hold** (under More) | Retained | Analyst, Reviewer, Quality | Opens the hold form linked to this reserve |
+| **Change examination plan** (under More) | Retained | Quality | Opens the form that changes whether the reserve is examined yearly |
 | **Set anchor** (in the obligations table) | Obligation has no anchor date, reserve retained, and you are Analyst or Quality | Analyst, Quality | Opens the anchor form |
 
 Other roles do not see these controls; the server refuses them with 403.

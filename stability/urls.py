@@ -30,6 +30,7 @@ urlpatterns = [
     path("reserves/<int:pk>/withdraw/", storage_views.reserve_withdraw, name="reserve_withdraw"),
     path("reserves/<int:pk>/examine/", storage_views.reserve_examine, name="reserve_examine"),
     path("reserves/<int:pk>/dispose/", storage_views.reserve_dispose, name="reserve_dispose"),
+    path("reserves/<int:pk>/examination-plan/", storage_views.reserve_plan, name="reserve_plan"),
     path("locations/", storage_views.location_list, name="location_list"),
     path("locations/new/", storage_views.location_new, name="location_new"),
     path("locations/<int:pk>/", storage_views.location_detail, name="location_detail"),

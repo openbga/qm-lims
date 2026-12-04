@@ -104,6 +104,7 @@ FORM_SURFACES = {
     "stability:reserve_withdraw": ("md", ("analyst", "quality")),
     "stability:reserve_examine": ("md", ("analyst", "quality")),
     "stability:reserve_dispose": ("md", ("quality",)),
+    "stability:reserve_plan": ("md", ("quality",)),
     "stability:location_new": ("md", ("analyst", "quality")),
     "stability:location_retire": ("sm", ("quality",)),
     "stability:obligation_new": ("md", ("analyst", "quality")),

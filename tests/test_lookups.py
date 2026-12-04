@@ -211,6 +211,7 @@ REMOTE_FIELDS = [
     (lambda: catalog_forms.FollowUpForm(), "impact_assessment"),
     (lambda: trending_forms.ChartForm(), "line"),
     (lambda: stability_forms.ShelfLifeStudyForm(), "study"),
+    (lambda: stability_forms.LocationForm(), "equipment"),
     (lambda: trending_forms.FindingsForm(), "impact_assessment"),
     (lambda: monitoring_forms.SampleForm(), "point"),
     (lambda: monitoring_forms.SampleForm(), "taken_by"),

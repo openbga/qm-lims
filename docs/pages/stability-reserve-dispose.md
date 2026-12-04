@@ -30,7 +30,7 @@ Quality's signed record that a reserve sample was disposed of, with meaning **di
 ## Who can use it
 
 - Sign-in required. Role: Quality; others receive 403. An unknown reserve returns 404.
-- A user who may not sign sees a red "Not permitted" notice with the reason and **Back to record**, with no PIN field (403): "Reserve sample <id> was disposed of; nothing more is recorded on it." or "This reserve sample cannot be disposed of yet: " followed by every blocking reason.
+- A user who may not sign sees a red "Not permitted" notice with the reason and **Back to record**, with no PIN field (403): "Reserve sample <id> was disposed of; nothing more is recorded on it." "This reserve sample cannot be disposed of yet: " followed by every blocking reason, or the independence refusal below.
 - An account holding only the Admin role is refused (403). Admin plus Quality has exactly Quality's authority.
 
 ## Layout
@@ -64,7 +64,7 @@ Quality's signed record that a reserve sample was disposed of, with meaning **di
 - **Stale page**: if the reserve changed after the page opened (a move, withdrawal or examination raises its revision): "The reserve sample changed after this page was opened. Reload it and sign again."
 - **Identity, session and PIN**: type your own username and re-enter your PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused inline and nothing changes. Failed PIN attempts are counted and audited though the action is rejected.
 - **Effect**: state becomes Disposed of, the disposal time, method and reference are set, and the obligations and holds as they stand (with the lot's, remaining quantity and place) are frozen with the signature. The revision rises by 1; audit event `signed.disposed` and an immutable signature are written together.
-- Not enforced by this page: any separate-person rule between the people who recorded the reserve or placed its holds and the signer; only the quality role and the checks above apply.
+- **Independence**: whoever recorded or set the anchor of a retention obligation that applies to the reserve (its own or its lot's) cannot sign: "You recorded or anchored a retention obligation this disposal relies on. Another quality person signs the disposal." The page shows this before any PIN is asked. Not enforced by this page: a rule about who recorded the reserve or placed its holds.
 
 ## Related pages
 

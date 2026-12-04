@@ -32,6 +32,7 @@ from . import gates, reserves, services
 from .forms import (
     DisposeReserveForm,
     ExaminationForm,
+    ExaminationPlanForm,
     LocationForm,
     MoveReserveForm,
     RetireLocationForm,
@@ -368,6 +369,44 @@ def reserve_examine(request, pk):
 
 
 @login_required
+def reserve_plan(request, pk):
+    require_role(request.user, *services.EXAMINATION_PLANNERS)
+    reserve = _reserve(pk)
+    detail = reverse("stability:reserve_detail", args=[reserve.pk])
+    form = ExaminationPlanForm(
+        request.POST or None,
+        initial={
+            "expected_revision": reserve.revision,
+            "examination": reserve.examination,
+            "examination_basis": reserve.examination_basis,
+        },
+    )
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.change_examination(
+                actor=request.user, reserve=reserve, **form.cleaned_data
+            ),
+        )
+        if done:
+            messages.success(request, "Examination plan changed.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title="Change examination plan",
+        crumbs=_reserve_crumbs(reserve, "Change examination plan"),
+        submit="Change plan",
+        cancel_url=detail,
+        intro="Whether this reserve sample is examined visually every year, as the laboratory's "
+        "selection of lots changes. Its examinations so far stay as recorded; the next one is "
+        "due twelve months after the latest, or after the day it was retained.",
+        record=reserve,
+    )
+
+
+@login_required
 def reserve_dispose(request, pk):
     require_role(request.user, "quality")
     reserve = _reserve(pk)
@@ -377,6 +416,8 @@ def reserve_dispose(request, pk):
         denial = services.DISPOSED.format(identifier=reserve.identifier)
     elif blockers := gates.disposal_blockers(reserve.lot, reserve=reserve):
         denial = "This reserve sample cannot be disposed of yet: " + " ".join(blockers)
+    else:
+        denial = services.disposal_denial(request.user, reserve)
     form = DisposeReserveForm(request.POST or None, initial={"expected_revision": reserve.revision})
     left = reserves.remaining(reserve)
     return sign_page(

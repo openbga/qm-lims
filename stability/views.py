@@ -1898,7 +1898,7 @@ def _custody_row(step, unit):
         "" if moved else cell(_amount(step.remaining, unit), numeric=True),
         "" if moved else step.get_purpose_display(),
         cell(step.reference, code=True) if step.reference else "",
-        step.reason,
+        cell(step.reason, wrap=True),
         person(step.recorded_by),
     ]
 
@@ -1912,7 +1912,7 @@ def _examination_row(e):
     return [
         day(e.examined_on),
         status(e.get_finding_display(), tone),
-        e.observations,
+        cell(e.observations, wrap=True),
         cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]))
         if e.hold_id
         else "",
@@ -1950,7 +1950,7 @@ def reserve_detail(request, pk):
         }
     elif due is not None and due < today:
         notice = {
-            "tone": "info",
+            "tone": "warning",
             "label": "Visual examination overdue",
             "text": f"This reserve sample was due for its yearly visual examination on "
             f"{due.isoformat()}. Record the examination, or that it was not examined and why.",
@@ -1985,11 +1985,14 @@ def reserve_detail(request, pk):
         ]
     dispose = None
     if r.retained and can(user, "quality"):
-        dispose = (
-            action("Dispose of", reverse("stability:reserve_dispose", args=[r.pk]), danger=True)
-            if not blockers
-            else refused("Disposal waits for the retention obligations and holds below.")
-        )
+        if blockers:
+            dispose = refused("Disposal waits for the retention obligations and holds below.")
+        elif denial := services.disposal_denial(user, r):
+            dispose = refused(denial)
+        else:
+            dispose = action(
+                "Dispose of", reverse("stability:reserve_dispose", args=[r.pk]), danger=True
+            )
     return record_page(
         request,
         identifier=r.identifier,
@@ -2022,6 +2025,13 @@ def reserve_detail(request, pk):
             else None,
             action("Place hold", reverse("stability:hold_new") + f"?reserve={r.pk}", more=True)
             if r.retained and can(user, *services.ANY_SCIENTIFIC)
+            else None,
+            action(
+                "Change examination plan",
+                reverse("stability:reserve_plan", args=[r.pk]),
+                more=True,
+            )
+            if r.retained and can(user, *services.EXAMINATION_PLANNERS)
             else None,
         ],
         sections=[
@@ -2090,7 +2100,7 @@ def reserve_detail(request, pk):
             section(
                 "Disposal readiness",
                 [("Blocking reason", False)],
-                [[b] for b in blockers],
+                [[cell(b, wrap=True)] for b in blockers],
                 "Nothing currently blocks disposal. A quality person signs the disposal."
                 if r.retained
                 else "Disposed of.",

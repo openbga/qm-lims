@@ -12,9 +12,11 @@ from decimal import Decimal
 
 from django.db.models import (
     BigIntegerField,
+    DateField,
     DecimalField,
     ExpressionWrapper,
     F,
+    Func,
     Max,
     OuterRef,
     Subquery,
@@ -119,20 +121,33 @@ def held_at(location, queryset=None):
     )
 
 
+class _AddMonths(Func):
+    """A date plus whole months in PostgreSQL, which clamps the day to the target month's length
+    as ``add_months`` does (2028-02-29 plus 12 months is 2029-02-28)."""
+
+    template = "((%(expressions)s) + make_interval(months => %(months)s))::date"
+    output_field = DateField()
+
+    def __init__(self, expression, months):
+        super().__init__(expression, months=int(months))
+
+
 def examination_due(queryset, today=None):
     """The retained reserves examined yearly whose examination is due within
-    ``EXAMINATION_NOTICE_DAYS`` days or overdue. Annotated with ``with_custody``; the months are
-    added in Python, as ``add_months`` clamps the day to the month's length."""
+    ``EXAMINATION_NOTICE_DAYS`` days or overdue, found in the database."""
     today = today or timezone.localdate()
     horizon = today + timedelta(days=EXAMINATION_NOTICE_DAYS)
-    candidates = with_custody(
-        queryset.filter(
-            state=ReserveSample.State.RETAINED, examination=ReserveSample.Examination.YEARLY
+    due = (
+        with_custody(
+            ReserveSample.objects.filter(
+                state=ReserveSample.State.RETAINED, examination=ReserveSample.Examination.YEARLY
+            )
         )
-    ).values_list("pk", "retained_on", "last_examined")
-    due = [
-        pk
-        for pk, retained_on, last in candidates
-        if add_months(last or retained_on, EXAMINATION_MONTHS) <= horizon
-    ]
-    return queryset.filter(pk__in=due)
+        .annotate(
+            examination_due_on=_AddMonths(
+                Coalesce("last_examined", "retained_on"), EXAMINATION_MONTHS
+            )
+        )
+        .filter(examination_due_on__lte=horizon)
+    )
+    return queryset.filter(pk__in=due.values("pk"))
