@@ -5,6 +5,7 @@ impact: high
 title: Judge an inspection count by a single or double sampling plan
 area: Testing
 link: catalog:specifications
+pr: 110
 ---
 A count test in the unit count can now carry a sampling plan by attributes in **Acceptance table in stages**: single sampling, or double sampling with a second sample when the first does not decide. Quality enters the sample sizes and the accept and reject numbers from the laboratory's approved plan, and whether it counts nonconforming units or nonconformities. Analysts record the count found in each sample; the test record shows which sample accepts or rejects, a rejection opens an investigation, and the certificate prints the units inspected.
 

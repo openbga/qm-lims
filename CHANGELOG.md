@@ -69,7 +69,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
   > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
 
-- **Added**: Judge an inspection count by a single or double sampling plan · Testing · 2026-12-03
+- **Added**: Judge an inspection count by a single or double sampling plan · Testing · 2026-12-03 · [#110](https://github.com/openbga/qm-lims/pull/110)
 
   A count test in the unit count can now carry a sampling plan by attributes in **Acceptance table in stages**: single sampling, or double sampling with a second sample when the first does not decide. Quality enters the sample sizes and the accept and reject numbers from the laboratory's approved plan, and whether it counts nonconforming units or nonconformities. Analysts record the count found in each sample; the test record shows which sample accepts or rejects, a rejection opens an investigation, and the certificate prints the units inspected.
 
