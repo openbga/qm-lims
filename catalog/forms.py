@@ -8,6 +8,7 @@ from laboratory.forms import SigningForm
 
 from . import proficiency
 from .models import (
+    DecisionRule,
     ExpectedResult,
     Material,
     MaterialKind,
@@ -366,6 +367,38 @@ class TestLineForm(GroupedForm):
         initial=0,
         help_text="Allowed only under an approved investigation; 0 allows none.",
     )
+    decision_rule = forms.ChoiceField(
+        label="Decision rule",
+        choices=DecisionRule.choices,
+        initial=DecisionRule.SIMPLE,
+        required=False,
+        help_text="Numeric tests with U only. Simple acceptance judges results against the limits "
+        "as stated. Guarded acceptance moves each limit inside by U: a result conforms only when "
+        "it lies at least U inside every limit. Use the rule agreed for this specification; "
+        "pharmacopoeial limits apply as stated.",
+    )
+    uncertainty = forms.DecimalField(
+        label="Expanded uncertainty U",
+        max_digits=20,
+        decimal_places=8,
+        required=False,
+        help_text="Numeric tests only: the expanded measurement uncertainty the laboratory "
+        "evaluated for this test at the limits, in the test's unit. Leave blank to state none.",
+    )
+    coverage_factor = forms.DecimalField(
+        label="Coverage factor k",
+        max_digits=6,
+        decimal_places=3,
+        required=False,
+        help_text="With U: the coverage factor U was expanded with, from 1 to 10; usually 2.",
+    )
+    uncertainty_basis = forms.CharField(
+        label="Where U was evaluated",
+        max_length=200,
+        required=False,
+        help_text="With U: the laboratory's record of the evaluation, e.g. uncertainty budget "
+        "UB-12 rev 3.",
+    )
     reason = reason_field()
     groups = [
         ("Test", ["code", "name", "method", "position", "required"]),
@@ -394,11 +427,30 @@ class TestLineForm(GroupedForm):
                 "expected_text",
             ],
         ),
+        (
+            "Measurement uncertainty and decision rule",
+            ["decision_rule", "uncertainty", "coverage_factor", "uncertainty_basis"],
+        ),
         ("Change control", ["reason"]),
     ]
 
     def clean(self):
         data = super().clean()
+        data["decision_rule"] = data.get("decision_rule") or DecisionRule.SIMPLE
+        data["uncertainty_basis"] = (data.get("uncertainty_basis") or "").strip()
+        if data.get("uncertainty") is None:
+            if data.get("decision_rule") == DecisionRule.GUARDED:
+                self.add_error(
+                    "uncertainty", "Guarded acceptance needs the expanded uncertainty U."
+                )
+            for name in ("coverage_factor", "uncertainty_basis"):
+                if data.get(name) not in (None, ""):
+                    self.add_error(name, "Applies only with the expanded uncertainty U.")
+        else:
+            if data.get("coverage_factor") is None:
+                self.add_error("coverage_factor", "Enter the coverage factor k.")
+            if not data["uncertainty_basis"]:
+                self.add_error("uncertainty_basis", "Name the record where U was evaluated.")
         if data.get("result_type") == ResultType.QUALITATIVE:
             # Bound and replicate options do not apply to a qualitative test; they are stored as
             # set so the line keeps the one shape the analytical contract accepts.
