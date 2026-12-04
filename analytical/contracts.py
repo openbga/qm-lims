@@ -435,6 +435,9 @@ class Requirement:
     @property
     def units_text(self):
         """The replicates in words, e.g. "2" or "6, up to 24 in stages"."""
+        if self.is_staged and self.stages.by_count:
+            samples = len(self.stages.stages)
+            return f"1 count for each sample, {samples} sample{'s' if samples != 1 else ''} at most"
         if self.is_staged:
             return f"{self.replicates}, up to {self.stages.total} in stages"
         return str(self.replicates)
@@ -527,7 +530,7 @@ class Requirement:
             reading.value, self.lower, self.upper, self.lower_inclusive, self.upper_inclusive
         )
 
-    def fails_alone(self, reading):
+    def fails_alone(self, reading, number=None):
         """Whether one reading that was never evaluated shows a failure on its own: it does not
         meet the criterion as recorded or, rounded half-up to the reporting precision as a
         reportable value is, it does not. Batch rejection, lot rejection and a test recorded as
@@ -537,7 +540,8 @@ class Requirement:
         if self.is_staged and self.stages.by_outcome:
             return self.stages.fails_alone(self._judged(reading), None)
         if self.is_staged and not reading.qualifier and reading.value is not None:
-            return self.stages.fails_alone(reading.value, self.reporting_decimals)
+            # ``number``: the replicate, which is the sample of a sampling plan.
+            return self.stages.fails_alone(reading.value, self.reporting_decimals, number)
         if not self.conforms(reading):
             return True
         if self.is_qualitative or reading.qualifier == LESS_THAN or self.reporting_decimals is None:
@@ -612,6 +616,13 @@ class Requirement:
             progress = self.progress(readings)
         except stage_tests.StageTableError as exc:
             raise ValidationError(str(exc)) from exc
+        if not progress.complete and self.stages.by_count:
+            raise ValidationError(
+                f"Sample {progress.reached - 1} of the sampling plan neither accepts nor rejects: "
+                f"inspect sample {progress.reached} and record its count."
+                if progress.recorded
+                else "Record the count of the first sample."
+            )
         if not progress.complete:
             stage = progress.reached
             raise ValidationError(
@@ -624,6 +635,10 @@ class Requirement:
         if self.stages.by_outcome:
             # The result is the line's outcome: the expected one when the stage decided is met.
             return None, None, self._outcome_label(progress.conforms), progress.conforms
+        if self.stages.by_count:
+            # The result is the count found in every sample inspected; there is no mean.
+            found = progress.value
+            return None, found, self.format_value(found), progress.conforms
         values = [r.value for r in readings]
         total = sum(values, Decimal(0))
         mean = total / len(values)
@@ -843,6 +858,30 @@ def _stages(data, shape):
             raise ValidationError(
                 "A result judged in stages takes the units of its first stage as its "
                 "replicates, judged by the table only."
+            )
+        return table
+    if table.by_count:
+        if shape["result_type"] != COUNT or data["unit"] != stage_tests.COUNT_UNIT:
+            raise ValidationError(
+                "A plan of sampling by attributes judges a count in the unit "
+                f"{stage_tests.COUNT_UNIT}."
+            )
+        if data["reporting_decimals"] is not None:
+            raise ValidationError("A count judged by a sampling plan is not rounded.")
+        if data["replicates"] != 1 or data["replicate_limits"] is not False:
+            raise ValidationError(
+                "A count judged by a sampling plan is recorded once for each sample, judged by "
+                "the plan only."
+            )
+        final = table.final
+        if (
+            shape["lower"] is not None
+            or shape["upper"] != final.outside
+            or not shape["upper_inclusive"]
+        ):
+            raise ValidationError(
+                "The upper limit of a count judged by a sampling plan is the accept number of "
+                "its last sample, with no lower limit."
             )
         return table
     if shape["result_type"] != NUMERIC:

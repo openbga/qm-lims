@@ -328,8 +328,9 @@ def test_new(request, pk):
         intro="Numeric and count tests need a unit and at least one limit; count limits are "
         "whole numbers. Qualitative tests need the expected outcome and the criterion wording. "
         "A numeric test such as dissolution or content uniformity, or a qualitative "
-        "disintegration test, can be judged in stages by a harmonised acceptance table. Values "
-        "are stored exactly as entered decimals.",
+        "disintegration test, can be judged in stages by a harmonised acceptance table, and a "
+        "count of an inspection by a single or double sampling plan with accept and reject "
+        "numbers. Values are stored exactly as entered decimals.",
     )
 
 

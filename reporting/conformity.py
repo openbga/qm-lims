@@ -58,7 +58,9 @@ DECISION_RULE = (
     "unit tested and conforms when the stage its units reached meets the table's criteria, each "
     "unit and the mean rounded in the same way; a content-uniformity result is the acceptance "
     "value of the units tested, rounded in the same way; a disintegration result conforms "
-    "when as many of its units conform as the stage they reached asks for. "
+    "when as many of its units conform as the stage they reached asks for; a count judged by a "
+    "plan of sampling by attributes is the count found in every sample inspected and conforms "
+    "when the last sample accepts and no sample rejects. "
     "Measurement uncertainty is not taken into account: the acceptance limit is the "
     "specification's limit (simple acceptance, no guard band)."
 )

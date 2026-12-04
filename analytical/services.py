@@ -467,6 +467,17 @@ def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     }
 
 
+def _check_sample_count(spec, number, fields):
+    """Refuse the count of sample ``number`` of a sampling plan that the plan cannot judge: more
+    nonconforming units than the sample holds, or a sample the plan does not inspect."""
+    if not (spec.is_staged and spec.stages.by_count):
+        return
+    try:
+        spec.stages.check_count(number, fields["value"])
+    except stage_tests.StageTableError as exc:
+        raise ValidationError(str(exc)) from exc
+
+
 def _recheck_calculations(spec, observations, refusal):
     """Recompute every calculated observation from its stored inputs with the frozen formula."""
     calculation = spec.calculation
@@ -667,7 +678,7 @@ def record_observation(
         current = list(locked.current_observations())
         count = len(current)
         if count >= spec.most_units:
-            raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
+            raise ValidationError(all_recorded(spec))
         _raise(stage_decided_refusal(spec, current))
         fields = _entry(
             spec,
@@ -677,6 +688,7 @@ def record_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, count + 1, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -774,6 +786,7 @@ def correct_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, original.replicate, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -841,6 +854,14 @@ ALL_RECORDED = "All replicates are recorded. Correct a value instead."
 ALL_RECORDED_STAGES = (
     "Every unit of the acceptance table's stages is recorded. Correct a value instead."
 )
+ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a count instead."
+
+
+def all_recorded(spec):
+    """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.is_staged and spec.stages.by_count:
+        return ALL_RECORDED_PLAN
+    return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
 
 
 def stage_decided_refusal(spec, current):
@@ -855,6 +876,12 @@ def stage_decided_refusal(spec, current):
     except stage_tests.StageTableError:
         return None
     if progress.complete and not progress.optional and progress.reached < len(spec.stages.stages):
+        if spec.stages.by_count:
+            verdict = "accepts" if progress.conforms else "rejects"
+            return (
+                f"Sample {progress.reached} of the sampling plan {verdict}: no further sample is "
+                "inspected. Submit the result; correct a count only if it was recorded wrongly."
+            )
         return (
             f"The acceptance table decided this test at stage {progress.reached}: no later stage "
             "can be met. Submit the result; correct a value only if it was recorded wrongly."
@@ -1184,7 +1211,19 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
     spec = test.spec
-    if spec.is_staged and spec.stages.by_outcome:
+    if spec.is_staged and spec.stages.by_count:
+        progress = spec.progress(readings)
+        # The sample that rejected, with the count found in every sample to it.
+        number = progress.reached
+        found = stage_tests.plain(sum((r.value for r in readings[:number]), Decimal(0)))
+        inspected = spec.stages.inspected[number - 1]
+        decided = spec.stages.stages[number - 1].criteria[0]
+        text = (
+            f"Out-of-specification {test.test_code}: sample {number} of the sampling plan "
+            f"rejects, {found} {spec.stages.counted} found in the {inspected} units inspected "
+            f"(accept with at most {decided.outside}, reject with {decided.reject} or more)"
+        )
+    elif spec.is_staged and spec.stages.by_outcome:
         progress = spec.progress(readings)
         last = progress.stages[progress.reached - 1]
         missed = "; ".join(text for text, held in last.criteria if held is False)
@@ -1566,7 +1605,7 @@ def corrections(test):
             "recorded": o.value_text,
             "corrected_to": o.correction.value_text,
             "reason": o.correction.reason,
-            "outside_limits": spec.fails_alone(o.reading),
+            "outside_limits": spec.fails_alone(o.reading, o.replicate),
         }
         for o in replaced.order_by("replicate", "pk")
     ]
@@ -1581,7 +1620,7 @@ def outside_limits(test):
     readings with it."""
     spec = test.spec
     current = list(test.current_observations())
-    outside = [o.value_text for o in current if spec.fails_alone(o.reading)]
+    outside = [o.value_text for o in current if spec.fails_alone(o.reading, o.replicate)]
     if not outside and current and spec.cannot_conform([o.reading for o in current]):
         # Units judged in stages that no stage still open to them can accept.
         outside = [o.value_text for o in current]

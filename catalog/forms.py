@@ -269,7 +269,48 @@ class TestLineForm(GroupedForm):
         "numeric: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 more, "
         "replicates set to 10, at least 1 decimal. Both need the decimals. Disintegration, "
         "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
-        "then 12 more, replicates set to 6.",
+        "then 12 more, replicates set to 6. Sampling by attributes, a count in the unit count: "
+        "the accept number of the last sample as the upper limit only, with the plan below; "
+        "one count for each sample, replicates set to 1.",
+    )
+    plan_counts = forms.ChoiceField(
+        label="The plan counts",
+        choices=[("", "—"), *((k, v.capitalize()) for k, v in stage_tests.COUNTED.items())],
+        required=False,
+        help_text="Sampling by attributes only. Nonconforming units: each unit conforms or not, "
+        "so a sample holds at most as many as its units. Nonconformities: every one found, "
+        "several possible in one unit.",
+    )
+    plan_sample = forms.IntegerField(
+        label="Sample size",
+        min_value=1,
+        max_value=stage_tests.MAX_SAMPLE,
+        required=False,
+        help_text="Sampling by attributes only: the units inspected in the sample, or in the "
+        "first sample of a double plan. From the laboratory's approved plan.",
+    )
+    plan_first_accept = forms.IntegerField(
+        label="Accept number of the first sample",
+        min_value=0,
+        max_value=stage_tests.MAX_COUNT,
+        required=False,
+        help_text="Double sampling only (Ac1): the first sample accepts with at most this count.",
+    )
+    plan_first_reject = forms.IntegerField(
+        label="Reject number of the first sample",
+        min_value=1,
+        max_value=stage_tests.MAX_COUNT,
+        required=False,
+        help_text="Double sampling only (Re1): the first sample rejects with this count or "
+        "more; a count in between asks for the second sample.",
+    )
+    plan_second_sample = forms.IntegerField(
+        label="Second sample size",
+        min_value=1,
+        max_value=stage_tests.MAX_SAMPLE,
+        required=False,
+        help_text="Double sampling only: the units of the second sample. The upper limit is the "
+        "accept number (Ac2) of the count found in both samples, which rejects with one more.",
     )
     stage_target = forms.DecimalField(
         label="Target content T",
@@ -325,6 +366,11 @@ class TestLineForm(GroupedForm):
                 "stage_table",
                 "stage_target",
                 "stage_deviation",
+                "plan_counts",
+                "plan_sample",
+                "plan_first_accept",
+                "plan_first_reject",
+                "plan_second_sample",
                 "expected_result",
                 "expected_text",
             ],
@@ -340,11 +386,24 @@ class TestLineForm(GroupedForm):
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
         kind = data.pop("stage_table", "")
         target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
+        plan = {name: data.pop(name, None) for name in PLAN_FIELDS}
         data["stages"] = None
         if kind != stage_tests.UNIFORMITY and (target is not None or deviation is not None):
             field = "stage_target" if target is not None else "stage_deviation"
             self.add_error(field, "Applies only to the table of content uniformity.")
             return data
+        if kind not in stage_tests.COUNT_PRESETS:
+            for name, value in plan.items():
+                if value not in (None, ""):
+                    self.add_error(name, "Applies only to a plan of sampling by attributes.")
+                    return data
+        elif kind == stage_tests.SINGLE:
+            for name in DOUBLE_FIELDS:
+                if plan[name] is not None:
+                    self.add_error(name, "Applies only to double sampling.")
+                    return data
+        if kind in stage_tests.COUNT_PRESETS and not self.errors:
+            return self._plan(kind, data, plan)
         if kind and not self.errors:
             if kind in stage_tests.QUALITATIVE_PRESETS:
                 if (
@@ -388,6 +447,71 @@ class TestLineForm(GroupedForm):
                 stages=table, replicates=table["stages"][0]["units"], replicate_limits=False
             )
         return data
+
+    def _plan(self, kind, data, plan):
+        """A plan of sampling by attributes from the fields: a count in the unit count whose
+        upper limit is the accept number of its last sample, not rounded."""
+        if (
+            data.get("result_type") != ResultType.COUNT
+            or data.get("unit") != stage_tests.COUNT_UNIT
+        ):
+            self.add_error(
+                "stage_table",
+                "A plan of sampling by attributes judges a count in the unit "
+                f"{stage_tests.COUNT_UNIT}.",
+            )
+            return data
+        upper = data.get("upper_limit")
+        if data.get("lower_limit") is not None or upper is None or not data.get("upper_inclusive"):
+            self.add_error(
+                "upper_limit",
+                "State the accept number of the last sample as the upper limit, inclusive, with "
+                "no lower limit.",
+            )
+            return data
+        if data.get("reporting_decimals") is not None:
+            self.add_error(
+                "reporting_decimals", "A count judged by a sampling plan is not rounded."
+            )
+            return data
+        if not plan["plan_counts"]:
+            self.add_error("plan_counts", "Choose what the plan counts.")
+            return data
+        if plan["plan_sample"] is None:
+            self.add_error("plan_sample", "Enter the sample size.")
+            return data
+        if upper != upper.to_integral_value() or not 0 <= upper < stage_tests.MAX_COUNT:
+            self.add_error(
+                "upper_limit",
+                f"The accept number is a whole number from 0 to {stage_tests.MAX_COUNT - 1}.",
+            )
+            return data
+        first = None
+        sample = plan["plan_sample"]
+        if kind == stage_tests.DOUBLE:
+            for name in DOUBLE_FIELDS:
+                if plan[name] is None:
+                    self.add_error(name, "Double sampling states it.")
+                    return data
+            first = (sample, plan["plan_first_accept"], plan["plan_first_reject"])
+            sample = plan["plan_second_sample"]
+        try:
+            table = stage_tests.attribute_plan(plan["plan_counts"], sample, int(upper), first)
+        except stage_tests.StageTableError as exc:
+            self.add_error("stage_table", str(exc))
+            return data
+        data.update(stages=table, replicates=1, replicate_limits=False)
+        return data
+
+
+PLAN_FIELDS = (
+    "plan_counts",
+    "plan_sample",
+    "plan_first_accept",
+    "plan_first_reject",
+    "plan_second_sample",
+)
+DOUBLE_FIELDS = ("plan_first_accept", "plan_first_reject", "plan_second_sample")
 
 
 class QCCheckForm(GroupedForm):

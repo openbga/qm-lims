@@ -69,6 +69,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
   > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
 
+- **Added**: Judge an inspection count by a single or double sampling plan · Testing · 2026-12-03 · [#110](https://github.com/openbga/qm-lims/pull/110)
+
+  A count test in the unit count can now carry a sampling plan by attributes in **Acceptance table in stages**: single sampling, or double sampling with a second sample when the first does not decide. Quality enters the sample sizes and the accept and reject numbers from the laboratory's approved plan, and whether it counts nonconforming units or nonconformities. Analysts record the count found in each sample; the test record shows which sample accepts or rejects, a rejection opens an investigation, and the certificate prints the units inspected.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The plan is stored in the existing `SpecificationTest.stages` as `oq.stage-table/4` (`counts`, and for each sample its `sample` size and a criterion `nonconforming` with `accept` and `reject`). No migration.
+  > - `oq.test-requirement/6` accepts a count line in the unit `count` with such a plan: no rounding, one replicate (one count per sample) judged by the plan only, and the upper limit the accept number of the last sample.
+  > - The lot's release evidence and the certificate data add `quantity: nonconforming`, `counts` and `inspected` to a result's `stage`. The printed decision rule mentions counts judged by a sampling plan.
+  > - Releases before this one cannot parse an `oq.stage-table/4` table, so a test frozen with one is held there. Add sampling plans only once every server of the deployment runs this release. Do not roll back after a lot has frozen one.
+
 - **Added**: Judge disintegration in stages, 6 units then 12 more · Testing · 2026-12-03 · [#109](https://github.com/openbga/qm-lims/pull/109)
 
   A qualitative test expected to conform can now carry the disintegration table in **Acceptance table in stages**; its criterion states the time and the medium, such as "Disintegrates within 15 minutes in water at 37 °C". Analysts record each unit as Conforms or Does not conform with what they saw. When 1 or 2 of the first 6 units do not conform, the test record asks for 12 more, and the test conforms when at least 16 of the 18 do. When 3 or more of the first 6 do not conform, the test is out of specification without 12 more units. The certificate prints "N of M units conform".

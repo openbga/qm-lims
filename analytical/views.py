@@ -853,6 +853,12 @@ def test_detail(request, pk):
             "current_count": current_count,
             "units_due": units_due,
             "stages": stages,
+            # A count judged by a sampling plan, and its samples in words, whether or not the
+            # counts recorded can be judged.
+            "plan": spec.is_staged and spec.stages.by_count,
+            "plan_lines": spec.stages.lines(spec.unit)
+            if spec.is_staged and spec.stages.by_count
+            else [],
             # A disintegration test met at stage 1 needs no more units: they are not offered.
             "can_continue": bool(
                 stages
@@ -950,16 +956,24 @@ def stage_view(spec, current, observations):
     totals = spec.stages.totals
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
-        obs.in_limits = not spec.fails_alone(obs.reading)
+        obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
     first = progress.recorded + 1
     before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
+    plan = spec.stages.by_count
     return {
         "progress": progress,
+        # A plan of sampling by attributes: one count for each sample, worded as samples.
+        "plan": plan,
+        "found": progress.stages[progress.recorded - 1].figures[0]
+        if plan and progress.recorded
+        else "",
         "lines": spec.stages.lines(spec.unit),
         "next_units": (first, progress.due) if progress.due > progress.recorded else None,
         # The stage that was not met, while the units of the next one are being recorded.
         "escalated": before.number
-        if before is not None and before.status == stage_tests.NOT_MET and not progress.complete
+        if before is not None
+        and before.status in (stage_tests.NOT_MET, stage_tests.UNDECIDED)
+        and not progress.complete
         else None,
     }
 
@@ -1116,7 +1130,7 @@ def observation_new(request, pk):
     if test.current_observations().count() >= test.spec.most_units:
         return unavailable(
             request,
-            services.ALL_RECORDED_STAGES if test.spec.is_staged else services.ALL_RECORDED,
+            services.all_recorded(test.spec),
             back,
         )
     if refusal := services.stage_decided_refusal(test.spec, test.current_observations()):
@@ -1140,10 +1154,15 @@ def observation_new(request, pk):
         if spec.is_staged
         else None
     )
+    plan = stage and spec.stages.by_count
+    if plan:
+        title = f"Record the count of sample {replicate} · {test.label}"
+    else:
+        title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
     return action_page(
         request,
         form,
-        title=f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}",
+        title=title,
         submit="Record observation",
         crumbs=test_crumbs(test, "Record observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
@@ -1153,7 +1172,7 @@ def observation_new(request, pk):
             *(
                 [
                     (
-                        "Stage",
+                        "Sample" if plan else "Stage",
                         f"{stage} of {len(spec.stages.stages)}: "
                         + spec.stages.lines(spec.unit)[stage - 1][1],
                     )
@@ -1161,6 +1180,7 @@ def observation_new(request, pk):
                 if stage
                 else []
             ),
+            *([("Counted", spec.stages.counted.capitalize())] if plan else []),
             *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
@@ -1213,7 +1233,11 @@ def observation_correct(request, pk):
     return action_page(
         request,
         form,
-        title=f"Correct replicate {observation.replicate} · {test.label}",
+        title=(
+            f"Correct the count of sample {observation.replicate} · {test.label}"
+            if test.spec.is_staged and test.spec.stages.by_count
+            else f"Correct replicate {observation.replicate} · {test.label}"
+        ),
         submit="Correct observation",
         crumbs=test_crumbs(test, "Correct observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),

@@ -837,9 +837,11 @@ def validate_test_line(line):
 
 def _validate_stages(line, errors):
     """A line judged in stages: a numeric line with rounding whose limits are those of the
-    table's result (the mean, or the acceptance value) at its last stage, or a qualitative line
-    expected to conform judged by a table of units that conform; its replicates are its first
-    stage's units and its method counts no plates. The same rules hold the frozen requirement
+    table's result (the mean, or the acceptance value) at its last stage, a qualitative line
+    expected to conform judged by a table of units that conform, or a count in the unit "count"
+    judged by a plan of sampling by attributes, not rounded, whose upper limit is the accept
+    number of its last sample; its replicates are its first stage's units (one count for a
+    plan) and its method counts no plates. The same rules hold the frozen requirement
     (``analytical.contracts``)."""
     try:
         table = stage_tests.parse(line.stages)
@@ -851,6 +853,13 @@ def _validate_stages(line, errors):
             errors["result_type"] = (
                 "The disintegration table judges a qualitative test whose expected outcome is "
                 "Conforms."
+            )
+            return
+    elif table.by_count:
+        if line.result_type != "count" or line.unit != stage_tests.COUNT_UNIT:
+            errors["result_type"] = (
+                "A plan of sampling by attributes judges a count in the unit "
+                f"{stage_tests.COUNT_UNIT}."
             )
             return
     elif line.result_type != "numeric":
@@ -872,6 +881,19 @@ def _validate_table_line(line, table, errors):
     ):
         errors["method"] = "A test counted on plates or in tubes is not judged in stages."
     if table.by_outcome:
+        return
+    if table.by_count:
+        if line.reporting_decimals is not None:
+            errors["reporting_decimals"] = "A count judged by a sampling plan is not rounded."
+        if (
+            line.lower_limit is not None
+            or line.upper_limit != table.final.outside
+            or not line.upper_inclusive
+        ):
+            errors["upper_limit"] = (
+                "The upper limit of a count judged by a sampling plan is the accept number of "
+                "its last sample, inclusive, with no lower limit."
+            )
         return
     if line.reporting_decimals is None:
         errors["reporting_decimals"] = (
@@ -1813,7 +1835,9 @@ def describe_limits(test):
 
     Accepts lines frozen before ``expected_result`` existed: their criterion is shown alone.
     A line judged in stages adds the name of its table, e.g. "Conforms: Disintegrates within
-    15 min · Disintegration: 6 units, then 12 more (acceptance table in stages)".
+    15 min · Disintegration: 6 units, then 12 more (acceptance table in stages)", and a count
+    judged by a sampling plan its samples, e.g. "Single sampling: 80 units, accept 2, reject 3
+    (sampling by attributes)".
     """
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
@@ -1837,7 +1861,16 @@ def describe_limits(test):
     else:
         text = f"{upper}{unit}"
     if test.get("stages"):
-        name = test["stages"].get("name", "") if isinstance(test["stages"], dict) else ""
+        stages = test["stages"] if isinstance(test["stages"], dict) else {}
+        name = stages.get("name", "")
+        if stages.get("schema") == stage_tests.SCHEMA_V4:
+            # A plan of sampling by attributes: each sample's accept and reject numbers, as the
+            # line's upper limit alone (the last accept number) does not decide it.
+            try:
+                name = stage_tests.parse(stages).summary()
+            except stage_tests.StageTableError:
+                pass
+            return f"{name} (sampling by attributes)"
         return f"{name or text} (acceptance table in stages)"
     return text
 

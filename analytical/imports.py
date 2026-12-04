@@ -66,6 +66,8 @@ def import_refusal(test):
         )
     if spec.is_qualitative:
         return "A qualitative result is recorded by hand, with what was observed."
+    if spec.is_staged and spec.stages.by_count:
+        return PLAN_BY_HAND
     if test.contract_source() is not None:
         return REPORTED
     if spec.method.requires_batch and test.batch_id is None:
@@ -81,6 +83,12 @@ def import_refusal(test):
             )
         return "All replicates are recorded. Correct a value instead."
     return None
+
+
+PLAN_BY_HAND = (
+    "A count judged by a sampling plan is recorded by hand, one count for each sample, so that "
+    "each is checked against the units of its sample."
+)
 
 
 def read_file(test, stored):

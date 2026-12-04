@@ -125,6 +125,11 @@ def _laboratory_result(result, statement=None):
             item["stage"]["quantity"] = result["stage"]["quantity"]
         if "conforming" in result["stage"]:
             item["stage"]["conforming"] = result["stage"]["conforming"]
+        # A count of a plan of sampling by attributes also states what was counted and the
+        # units inspected.
+        for key in ("counts", "inspected"):
+            if key in result["stage"]:
+                item["stage"][key] = result["stage"][key]
     if statement is not None:
         item["conformity"] = _statement(statement, scoped=True)
     return item

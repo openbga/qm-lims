@@ -943,6 +943,13 @@ class SpecificationTest(models.Model):
         return describe_limits(self.content())
 
     @property
+    def is_sampling_plan(self):
+        """Whether the line is a count judged by a plan of sampling by attributes."""
+        from core import stage_tests
+
+        return bool(self.stages) and self.stages.get("schema") == stage_tests.SCHEMA_V4
+
+    @property
     def stage_lines(self):
         """The acceptance table in stages, as [(label, text)], or [] for a line without one."""
         from core import stage_tests
