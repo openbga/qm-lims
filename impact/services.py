@@ -49,6 +49,7 @@ SOURCES = {
     CAUSE.REAGENT: "reagent_lot",
     CAUSE.SUPPLIER: "supplier",
     CAUSE.CONTRACT: "contract_laboratory",
+    CAUSE.EXCURSION: "excursion",
 }
 
 
@@ -91,6 +92,9 @@ def source_label(assessment):
     if assessment.contract_laboratory_id:
         laboratory = assessment.contract_laboratory
         return f"{laboratory.code} · {laboratory.name}"
+    if assessment.excursion_id:
+        excursion = assessment.excursion
+        return f"{excursion.identifier} · {excursion.location.label}"
     return ""
 
 
@@ -176,10 +180,13 @@ def start(
     reagent_lot=None,
     supplier=None,
     contract_laboratory=None,
+    excursion=None,
     nonconformance=None,
 ):
     """Start an assessment and add the records found from its cause; ``nonconformance`` (a
-    ``nonconformances.services.Reference``) records the nonconformance raised with it."""
+    ``nonconformances.services.Reference``) records the nonconformance raised with it. A storage
+    excursion is assessed unless it was withdrawn; its lock keeps its review from concluding
+    while the assessment starts."""
     require_role(actor, QUALITY)
     if cause not in CAUSE.values:
         raise ValidationError({"cause": "Choose what failed."})
@@ -188,6 +195,7 @@ def start(
         "reagent_lot": reagent_lot,
         "supplier": supplier,
         "contract_laboratory": contract_laboratory,
+        "excursion": excursion,
     }
     errors = {}
     wanted = SOURCES.get(cause)
@@ -218,6 +226,13 @@ def start(
     if errors:
         raise ValidationError(errors)
     _lock_account(actor)
+    if excursion is not None:
+        from stability.models import StorageExcursion
+
+        excursion = StorageExcursion.objects.select_for_update(no_key=True).get(pk=excursion.pk)
+        if excursion.state == StorageExcursion.State.WITHDRAWN:
+            raise ValidationError({"excursion": f"{excursion.identifier} was withdrawn."})
+        named["excursion"] = excursion
     assessment = Assessment(
         cause=cause,
         title=title.strip(),
@@ -764,6 +779,38 @@ def reagent_start(lot_id):
                 f"{timezone.localdate(rejection.occurred_at).isoformat()}: {rejection.reason}"
             )
     return initial
+
+
+def excursion_start(excursion_id):
+    """What an assessment started from a storage excursion begins with: the problem named and
+    described by the excursion and the period of concern from the day it began to the day it
+    ended. {} for no such excursion."""
+    from stability.models import StorageExcursion
+
+    excursion = StorageExcursion.objects.filter(pk=excursion_id).select_related("location").first()
+    if excursion is None:
+        return {}
+    location = excursion.location
+    began = timezone.localdate(excursion.started_at)
+    ended = timezone.localdate(excursion.ended_at) if excursion.ended_at else timezone.localdate()
+    what = excursion.get_parameter_display().lower()
+    reading = f", most extreme reading {excursion.reading}" if excursion.reading else ""
+    return {
+        "title": f"{excursion.identifier}: {location.code} outside {location.condition}"[:160],
+        "description": (
+            f"{location.label} ({location.condition}): {what} outside the condition from "
+            f"{timezone.localtime(excursion.started_at):%Y-%m-%d %H:%M}"
+            + (
+                f" to {timezone.localtime(excursion.ended_at):%Y-%m-%d %H:%M}"
+                if excursion.ended_at
+                else ", still going on"
+            )
+            + f"{reading}. {excursion.description}"
+        )[:4000],
+        "found_on": began,
+        "period_from": began,
+        "period_until": ended,
+    }
 
 
 def reagent_assessments(lot):

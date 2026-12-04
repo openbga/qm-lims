@@ -26,6 +26,7 @@ from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from core.services import require_role
@@ -292,6 +293,22 @@ register(
         ("title", "description", "quality_reference"),
         ("-started_at", "-pk"),
         label=lambda assessment: f"{assessment.label} · {assessment.title}",
+    )
+)
+register(
+    Lookup(
+        "storage-excursions",
+        lambda: (
+            _model("stability.StorageExcursion")
+            .objects.exclude(state="withdrawn")
+            .select_related("location")
+        ),
+        ("location__code", "location__name", "description", "monitoring_reference"),
+        ("-started_at", "-pk"),
+        label=lambda excursion: (
+            f"{excursion.identifier} · {excursion.location.label} · "
+            f"{timezone.localtime(excursion.started_at):%Y-%m-%d %H:%M}"
+        ),
     )
 )
 register(

@@ -3,8 +3,8 @@ title: Impact assessment record
 urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
-models: impact.Assessment, impact.Item, stability.Hold, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-01
+models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent
+reviewed: 2026-12-04
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
 
@@ -60,7 +60,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 
 - **Header**: breadcrumbs (Impact assessments, IA-n), the title "IA-n · <problem>", the status (Open, Concluded or Withdrawn) and the action buttons.
 - **Notice** (when one applies): "New records found" with the number of records the cause now finds that are not yet in the assessment; "Decisions needed" with the number without a decision; "Concluded" with the counts affected and not affected and the reason; "Withdrawn" with the reason.
-- **Facts**: Cause, What happened, Date found, Period of concern, Quality-system reference ("None" when empty), Nonconformance (system and number, a link when a link was given, with who recorded it and where, who corrected it and "kept by the signed conclusion" once concluded; "None needed, as signed with the conclusion" with Why none is needed; or "None recorded"), Records (total and without a decision), Started by, Started, Decided, Reason for the decision. The revision shows in the line under the title.
+- **Facts**: Cause (for a storage excursion "Storage excursion · EXC-n · <location code> · <name>", for example), What happened, Date found, Period of concern, Quality-system reference ("None" when empty), Nonconformance (system and number, a link when a link was given, with who recorded it and where, who corrected it and "kept by the signed conclusion" once concluded; "None needed, as signed with the conclusion" with Why none is needed; or "None recorded"), Records (total and without a decision), Started by, Started, Decided, Reason for the decision. The revision shows in the line under the title.
 - **Records**, one table per kind that has records, in the order Tests, Lots, Stability studies, Certificates. Columns: Record (link), Now (the record's current status, "out of specification" for a failing test), Why it is in the assessment (the basis and whether Found from the cause or Added by quality), Decision (Affected with its follow-up, Not affected with its reason, or "No decision"), Follow-up reference, and Decide. The Lots table also has Hold (identifier, link and state) and Protect. A note under Lots explains the hold; a note under Certificates says a certificate is withdrawn on its own page.
 - When there are no records: "No record is in the assessment. Add the records it may have affected."
 - **Signatures** and **History**: the conclusion or withdrawal signature and the audit events of the assessment and its records.
@@ -104,7 +104,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Records can only be added**: a record is never removed from an assessment, and each record appears once.
 - **Conclude is hidden** while any record has no decision or the cause finds records not in the assessment; the notice says how many.
 - **Withdraw is hidden** while a hold placed through the assessment is active.
-- **Reading**: the page reads the cause again each time it opens, so a record made since the start shows in "New records found".
+- **Reading**: the page reads the cause again each time it opens, so a record made since the start shows in "New records found". For a storage excursion the cause is read from the custody records again, so a move recorded since the start can add a lot or study.
 - Events written by the assessment: `impact.started`, `impact.records_found`, `impact.record_added`, `impact.record_decided`, `impact.hold_placed`, `signed.impact_assessed`, `signed.withdrawn`.
 - **Database guards**: assessments and records cannot be deleted; a concluded or withdrawn assessment cannot be changed; what an assessment or record is about, and why, cannot be edited; the revision never moves back; a record is added undecided, only while the assessment is open; a hold linked to a record stays linked.
 

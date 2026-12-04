@@ -1,7 +1,9 @@
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 
 from catalog.models import Specification
+from core.forms import LocalDateTimeInput
 from core.lookups import LOOKUPS, RemoteSelect
 from laboratory.eligibility import equipment_eligibility
 from laboratory.forms import (
@@ -23,6 +25,7 @@ from .models import (
     ReserveExamination,
     ReserveSample,
     RetentionObligation,
+    StorageExcursion,
     StorageLocation,
     Study,
 )
@@ -595,3 +598,121 @@ class ShelfLifeConcludeForm(SigningForm):
 
         super().__init__(*args, **kwargs)
         self.fields["outcome"].choices = ShelfLifeEvaluation.Outcome.choices
+
+
+# --- Storage excursions ----------------------------------------------------------------------
+
+TZ = settings.TIME_ZONE
+
+
+class ExcursionForm(forms.Form):
+    """Record a storage excursion. The service checks the times, the reading and an overlap with
+    another excursion at the location."""
+
+    location = forms.ModelChoiceField(
+        queryset=StorageLocation.objects.order_by("code"),
+        label="Storage location",
+        help_text="The room, cabinet, refrigerator, freezer or chamber that was outside the "
+        "condition it keeps.",
+    )
+    started_at = forms.DateTimeField(label=f"Began ({TZ})", widget=LocalDateTimeInput())
+    ended_at = forms.DateTimeField(
+        label=f"Ended ({TZ})",
+        widget=LocalDateTimeInput(),
+        required=False,
+        help_text="Leave it empty while the excursion goes on, and record the end once it is "
+        "back within the condition.",
+    )
+    parameter = forms.ChoiceField(
+        label="What went outside", choices=StorageExcursion.Parameter.choices
+    )
+    extreme = forms.DecimalField(
+        label="Most extreme reading",
+        max_digits=9,
+        decimal_places=3,
+        required=False,
+        help_text="The highest or lowest value the monitoring system recorded during it: in °C "
+        "for temperature, in % RH for relative humidity. Optional for another condition.",
+    )
+    unit = forms.CharField(
+        label="Unit of the reading",
+        max_length=20,
+        required=False,
+        help_text="For another condition only, for example lux.",
+    )
+    description = forms.CharField(
+        label="What happened",
+        widget=forms.Textarea(attrs={"rows": 4}),
+        max_length=4000,
+        help_text="How it was found, the cause if known, and what the monitoring record shows.",
+    )
+    immediate_action = forms.CharField(
+        label="Action taken",
+        widget=forms.Textarea(attrs={"rows": 2}),
+        max_length=4000,
+        required=False,
+        help_text="For example: door closed, samples moved to another location, service called.",
+    )
+    monitoring_system = forms.CharField(
+        label="Monitoring system",
+        max_length=200,
+        help_text="The monitoring system, data logger or sensor whose record shows the excursion.",
+    )
+    monitoring_reference = forms.CharField(
+        label="Evidence reference",
+        max_length=200,
+        help_text="The alarm, report or export of the monitoring system that shows it.",
+    )
+    monitoring_url = StorageExcursion._meta.get_field("monitoring_url").formfield(
+        label="Evidence link", help_text="Where the report or export is kept, if it has an address."
+    )
+
+    def clean(self):
+        data = super().clean()
+        parameter = data.get("parameter")
+        if parameter in StorageExcursion.UNITS:
+            if data.get("extreme") is None and "extreme" not in self.errors:
+                self.add_error("extreme", "Enter the most extreme reading.")
+            data["unit"] = ""
+        elif data.get("extreme") is not None and not (data.get("unit") or "").strip():
+            self.add_error("unit", "Give the unit of the reading.")
+        return data
+
+
+class ExcursionEndForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    ended_at = forms.DateTimeField(label=f"Ended ({TZ})", widget=LocalDateTimeInput())
+    reason = reason_field(
+        "How the end is known",
+        max_length=2000,
+        help_text="For example: the monitoring record shows the temperature back within the "
+        "condition from this time.",
+    )
+
+
+class ExcursionConclusionForm(SigningForm):
+    outcome = forms.ChoiceField(
+        label="Conclusion",
+        choices=StorageExcursion.Outcome.choices,
+        widget=forms.RadioSelect,
+    )
+    reason = reason_field(
+        "Reason for the conclusion",
+        max_length=4000,
+        help_text="What the monitoring evidence shows and why it has no effect on what was "
+        "stored, or the impact assessment that assessed it.",
+    )
+    # The records found when the page opened (``excursions.Held.token``).
+    held = forms.CharField(widget=forms.HiddenInput, strip=False)
+    field_order = [
+        "expected_revision",
+        "held",
+        "outcome",
+        "reason",
+        "signature_username",
+        "pin",
+    ]
+
+
+class ExcursionWithdrawalForm(SigningForm):
+    reason = reason_field("Why it was recorded in error", max_length=2000)

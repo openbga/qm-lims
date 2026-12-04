@@ -4,8 +4,8 @@ urls: impact:list
 views: impact.views.assessment_list
 templates: ops/list.html
 models: impact.Assessment, impact.Item
-reviewed: 2026-11-17
-summary: All impact assessments: what an equipment, reagent, supplier, contract-laboratory or other problem affected, with its status and how many records still need a decision. Quality starts new ones.
+reviewed: 2026-12-04
+summary: All impact assessments: what an equipment, reagent, supplier, contract-laboratory, storage excursion or other problem affected, with its status and how many records still need a decision. Quality starts new ones.
 ---
 
 ## Common tasks

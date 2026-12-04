@@ -31,7 +31,7 @@ from laboratory.ui import (
 from quality.models import Sample
 from sampling import receipts as lot_samples
 
-from . import gates, reserves, services
+from . import excursion_views, gates, reserves, services
 from .forms import (
     DisposeReserveForm,
     ExaminationForm,
@@ -213,7 +213,13 @@ def location_detail(request, pk):
             ("Recorded", when(location.created_at)),
             ("Retired", when(location.retired_at)),
         ],
-        actions=[retire, label_action("location", location.pk)],
+        actions=[
+            retire,
+            label_action("location", location.pk),
+            excursion_views.record_action(location)
+            if can(request.user, *services.EXCURSION_RECORDERS)
+            else None,
+        ],
         sections=[
             section(
                 "Reserve samples held here",
@@ -255,6 +261,7 @@ def location_detail(request, pk):
                 ],
                 "No lot sample is held here.",
             ),
+            excursion_views.location_section(location),
         ],
         related=[location],
     )

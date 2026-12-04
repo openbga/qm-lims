@@ -3,7 +3,7 @@ title: Sample record
 urls: sampling:sample_detail
 views: sampling.sample_views.sample_detail
 templates: ops/record.html
-models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SamplingRecord, stability.StorageLocation, core.AuditEvent, core.ElectronicSignature
+models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SamplingRecord, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent, core.ElectronicSignature
 reviewed: 2026-12-04
 summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
 ---
@@ -24,6 +24,7 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 ## Good to know
 - A deviation on receipt holds the sample's tests and the lot's QC disposition until quality accepts it. A rejected sample takes no tests, and the lot is sampled again.
 - Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
+- A storage excursion that held the sample appears under [[Storage excursions]]. While it awaits review, the lot's QC disposition is refused.
 - Receipt, moves and disposal are never edited. A wrong move is corrected by recording another move.
 - A sample is disposed of only when nothing may need it: its lot in Quarantine, an open investigation or an active hold on the lot blocks it. A sample rejected on receipt waits only for a hold.
 
@@ -43,6 +44,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests and answers for nothing in its lot's testing; sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
 - **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
 - **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
+- **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status, with the note "The lot's QC disposition waits for the review of an excursion awaiting it."
 - **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
 
 ## Actions
@@ -85,6 +87,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 
 ## Related pages
 
+- Storage excursion record (from the Storage excursions section)
 - [Samples](/sampling/samples/)
 - Lot requirements and sampling, Lot testing
 - Record receipt, Assess receipt, Move, Dispose of (opened from here)

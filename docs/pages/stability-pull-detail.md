@@ -3,8 +3,8 @@ title: Pull record
 urls: stability:pull_detail
 views: stability.views.pull_detail
 templates: ops/record.html
-models: stability.Pull, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-12-03
+models: stability.Pull, stability.StorageExcursion, analytical.AnalyticalTest, core.ElectronicSignature
+reviewed: 2026-12-04
 summary: One stability pull: its due date and window, collection details, its tests or linked evidence, and acceptance. Analysts record and test it; a reviewer accepts it.
 ---
 
@@ -25,7 +25,7 @@ summary: One stability pull: its due date and window, collection details, its te
 - A pull is tested in the system or linked to other evidence, never both.
 - A stability result does not change the lot's record. [[Out-of-trend alerts]] names results that broke a trend rule; a later [[Criteria not met]] replaces it.
 - You cannot accept a pull you took, linked evidence for, produced test data for or recorded an isolate or its identification for, even when you hold several roles.
-- [[Accept pull]] stays hidden until every test has a reviewed result, no investigation is open and every isolate has a reviewed identification. The [[Tests]] note says what is still open.
+- [[Accept pull]] stays hidden until testing is complete, and while an excursion awaiting review affected the pull; the header then says why.
 - Accepted and Missed are final. A missed pull stays on the study and is not rescheduled.
 
 ## Purpose
@@ -47,6 +47,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Notice** "Out-of-trend alerts" (amber), on a pull tested in the system when results of this pull have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record. "Criteria not met" replaces it when it applies.
 - **Testing evidence** (only when the pull is Pulled and has a linked sample): each current blocker, or "Required tests reviewed and conforming", with a note that acceptance needs every required test reviewed, conforming and free of open investigations.
 - **Isolates** (only when a test of the pull is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The pull is accepted only once every isolate has a reviewed identification."
+- **Storage excursions** (only when an excursion that is not withdrawn affected the pull; see [[Storage excursions]]): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the pull is Pulled the note says "Acceptance waits for the review of an excursion awaiting it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
 
@@ -58,6 +59,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 | **Mark missed** | Study active and either Scheduled with its window closed, or Pulled with nothing of its testing in progress (no test awaiting review, no open test holding results or raw data, no open investigation, no isolate awaiting identification or its review), not ready for acceptance and with no failing result | Analyst, Quality | Opens the reason form |
 | **Assign tests** | An Analyst, the pull is Pulled and its study Active, the protocol names a specification, no sample or external evidence is linked, the specification can state every test of the time point (primary button while the pull has no tests; shown again while a test of the time point is still missing) | Analyst | Opens the Assign pull tests page |
 | **Link evidence** | Pulled, and the pull has no tests | Analyst | Opens the evidence form; a pull with tests never shows it |
+| "EXC-n at <code> awaits review: the pull was stored in its chamber." (muted note, one per excursion, joined) | Pulled, the other conditions for Accept pull hold, and an excursion awaiting review affected the pull | Reviewer | Replaces the button; the pull cannot be accepted until the excursion is concluded or withdrawn |
 | **Accept pull** | Pulled; for a pull tested in the system, only once every test has a reviewed result and no investigation is open; you are a Reviewer and are not the puller, anyone who ever linked its evidence, (for a linked sample) the sample's creator or a data or investigation author of its tests, or a data, investigation or isolate author of the pull's own tests | Reviewer | Opens the signing page |
 
 For a pull tested in the system the button is hidden while testing is incomplete; the Tests section says what is still open, and opening the signing page directly states why it cannot be signed. The server checks each again (study active, state, role, independence).
@@ -90,6 +92,7 @@ For a pull tested in the system the button is hidden while testing is incomplete
 
 ## Related pages
 
+- Storage excursion record (from the Storage excursions section)
 - Study record
 - Assign pull tests, Record pull, Link pull evidence, Mark pull missed, Accept pull (from the actions)
 - [Stability pulls](/stability/pulls/)

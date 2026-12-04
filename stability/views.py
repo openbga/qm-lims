@@ -50,7 +50,7 @@ from laboratory.ui import (
     when,
 )
 
-from . import gates, reserves, services, shelf_life_views, testing
+from . import excursions, gates, reserves, services, shelf_life_views, testing
 from .evidence import (
     CONFORMS,
     FAILS,
@@ -1236,7 +1236,9 @@ def pull_detail(request, pk):
         and not (tested and (blockers or not outcome))
     ):
         detail_actions.append(
-            action("Accept pull", reverse("stability:pull_accept", args=[p.pk]), True)
+            refused(" ".join(held_back))
+            if (held_back := excursions.pull_blockers(p))
+            else action("Accept pull", reverse("stability:pull_accept", args=[p.pk]), True)
         )
     sections = []
     notice = None
@@ -1304,6 +1306,12 @@ def pull_detail(request, pk):
                 "open investigations. Results stay in the testing spine.",
             )
         )
+    sections += _excursions_section(
+        excursions.for_pull(p),
+        "Acceptance waits for the review of an excursion awaiting it."
+        if p.state == "pulled"
+        else "",
+    )
     return record_page(
         request,
         identifier=f"{p.study.identifier}-P{p.pk}",
@@ -1639,6 +1647,8 @@ def pull_accept(request, pk):
         )
     elif pull.state != Pull.State.PULLED:
         denial = "This pull is not awaiting acceptance."
+    elif blockers := excursions.pull_blockers(pull):
+        denial = " ".join(blockers)
     tested = has_tests(pull)
     results = []
     meaning_text = "You reviewed the pull, its evidence and the linked testing outcome."
@@ -2110,9 +2120,18 @@ def reserve_detail(request, pk):
                 if r.retained
                 else "Disposed of.",
             ),
+            *_excursions_section(excursions.for_reserve(r)),
         ],
         related=[r, *custody, *examinations],
     )
+
+
+def _excursions_section(found, note=""):
+    """[the panel of the storage excursions that touched the record], or [] for none."""
+    from .excursion_views import records_section
+
+    panel = records_section(found, note)
+    return [panel] if panel else []
 
 
 def _reserve_from_query(request):

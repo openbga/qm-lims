@@ -77,7 +77,12 @@ def _crumbs(*pairs):
 def _assessment(pk):
     return get_object_or_404(
         Assessment.objects.select_related(
-            "equipment", "reagent_lot", "supplier", "contract_laboratory", "started_by"
+            "equipment",
+            "reagent_lot",
+            "supplier",
+            "contract_laboratory",
+            "excursion__location",
+            "started_by",
         ),
         pk=pk,
     )
@@ -97,7 +102,12 @@ def assessment_list(request):
     access(request.user)
     form, data = make_filter(request, STATE.choices)
     queryset = Assessment.objects.select_related(
-        "equipment", "reagent_lot", "supplier", "contract_laboratory", "started_by"
+        "equipment",
+        "reagent_lot",
+        "supplier",
+        "contract_laboratory",
+        "excursion__location",
+        "started_by",
     ).annotate(
         records=Count("items"),
         undecided=Count("items", filter=Q(items__decision="")),
@@ -177,6 +187,7 @@ def _initial(request):
         ("reagent_lot", Assessment.Cause.REAGENT),
         ("supplier", Assessment.Cause.SUPPLIER),
         ("contract_laboratory", Assessment.Cause.CONTRACT),
+        ("excursion", Assessment.Cause.EXCURSION),
     ):
         value = request.GET.get(name, "")
         if scope.CANONICAL_ID.fullmatch(value):
@@ -184,14 +195,20 @@ def _initial(request):
             break
     if "reagent_lot" in initial:
         initial |= services.reagent_start(initial["reagent_lot"])
+    if "excursion" in initial:
+        initial |= services.excursion_start(initial["excursion"])
     return initial
 
 
 def _cancel_url(request):
-    """Back to the reagent or standard lot the start was opened from, else to the list."""
+    """Back to the reagent or standard lot or the storage excursion the start was opened from,
+    else to the list."""
     value = request.GET.get("reagent_lot", "")
     if scope.CANONICAL_ID.fullmatch(value):
         return reverse("laboratory:reagent_detail", args=[int(value)])
+    value = request.GET.get("excursion", "")
+    if scope.CANONICAL_ID.fullmatch(value):
+        return reverse("stability:excursion_detail", args=[int(value)])
     return reverse("impact:list")
 
 
