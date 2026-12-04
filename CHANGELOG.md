@@ -36,7 +36,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New audit actions are `storage.recorded`, `storage.retired`, `reserve.moved`, `reserve.withdrawn`, `reserve.examined` and `reserve.examination_changed`. The disposal is signed with the meaning `disposed` and freezes `disposal_basis` (`oq.reserve-disposal/1`): the obligations and holds as they stood.
   > - The lot record export adds the sections `reserve_custody` and `reserve_examinations`, and lists the storage locations they name.
 
-- **Added**: Print labels with a QR code for samples, reagent lots, locations and equipment, and scan them to open the record · Whole application · 2026-12-04
+- **Added**: Print labels with a QR code for samples, reagent lots, locations and equipment, and scan them to open the record · Whole application · 2026-12-04 · [#114](https://github.com/openbga/qm-lims/pull/114)
 
   **Print label** on the record page of a lot sample, a reserve sample, a reagent or standard lot, a storage location or an instrument opens its label, sized for the laboratory's label printer: a QR code holding the identifier printed beside it, and what the record says now, such as the containers sampled, when and by whom, a reagent's opening, expiry and storage, or an instrument's calibration due date. Under **Scan**, scanning a label or typing an identifier opens its record.
 

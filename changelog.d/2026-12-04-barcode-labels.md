@@ -5,6 +5,7 @@ impact: high
 title: Print labels with a QR code for samples, reagent lots, locations and equipment, and scan them to open the record
 area: Whole application
 link: labels:scan
+pr: 114
 ---
 **Print label** on the record page of a lot sample, a reserve sample, a reagent or standard lot, a storage location or an instrument opens its label, sized for the laboratory's label printer: a QR code holding the identifier printed beside it, and what the record says now, such as the containers sampled, when and by whom, a reagent's opening, expiry and storage, or an instrument's calibration due date. Under **Scan**, scanning a label or typing an identifier opens its record.
 
