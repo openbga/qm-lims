@@ -467,6 +467,17 @@ def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     }
 
 
+def _check_sample_count(spec, number, fields):
+    """Refuse the count of sample ``number`` of a sampling plan that the plan cannot judge: more
+    nonconforming units than the sample holds, or a sample the plan does not inspect."""
+    if not (spec.is_staged and spec.stages.by_count):
+        return
+    try:
+        spec.stages.check_count(number, fields["value"])
+    except stage_tests.StageTableError as exc:
+        raise ValidationError(str(exc)) from exc
+
+
 def _recheck_calculations(spec, observations, refusal):
     """Recompute every calculated observation from its stored inputs with the frozen formula."""
     calculation = spec.calculation
@@ -677,6 +688,7 @@ def record_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, count + 1, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -774,6 +786,7 @@ def correct_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, original.replicate, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -855,6 +868,12 @@ def stage_decided_refusal(spec, current):
     except stage_tests.StageTableError:
         return None
     if progress.complete and not progress.optional and progress.reached < len(spec.stages.stages):
+        if spec.stages.by_count:
+            verdict = "accepts" if progress.conforms else "rejects"
+            return (
+                f"Sample {progress.reached} of the sampling plan {verdict}: no further sample is "
+                "inspected. Submit the result; correct a count only if it was recorded wrongly."
+            )
         return (
             f"The acceptance table decided this test at stage {progress.reached}: no later stage "
             "can be met. Submit the result; correct a value only if it was recorded wrongly."
@@ -1184,7 +1203,17 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
     spec = test.spec
-    if spec.is_staged and spec.stages.by_outcome:
+    if spec.is_staged and spec.stages.by_count:
+        progress = spec.progress(readings)
+        inspected = spec.stages.inspected[progress.reached - 1]
+        decided = spec.stages.stages[progress.reached - 1].criteria[0]
+        text = (
+            f"Out-of-specification {test.test_code}: sample {progress.reached} of the sampling "
+            f"plan rejects, {test.reportable_display} {spec.stages.counted} found in the "
+            f"{inspected} units inspected (accept with at most {decided.outside}, reject with "
+            f"{decided.reject} or more)"
+        )
+    elif spec.is_staged and spec.stages.by_outcome:
         progress = spec.progress(readings)
         last = progress.stages[progress.reached - 1]
         missed = "; ".join(text for text, held in last.criteria if held is False)

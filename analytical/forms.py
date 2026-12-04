@@ -174,6 +174,17 @@ class ReadingForm(BenchForm):
                 help_text="Describe the observation itself, e.g. what was seen or how the "
                 "test reacted; the outcome is recorded separately.",
             )
+        elif spec.is_staged and spec.stages.by_count:
+            # The count of one sample of a plan of sampling by attributes: never less than a
+            # value, never rounded.
+            most = " and at most the units of the sample" if spec.stages.counts == "items" else ""
+            fields["value"] = forms.DecimalField(
+                label="Count found in this sample",
+                help_text=f"The {spec.stages.counted} found in the units of this sample: a whole "
+                f"number of zero or more{most}.",
+                widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                **VALUE,
+            )
         else:
             count = spec.result_type == "count"
             fields["value"] = forms.DecimalField(

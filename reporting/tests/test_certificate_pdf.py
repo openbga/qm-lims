@@ -422,6 +422,27 @@ def test_a_disintegration_result_prints_the_units_that_conform():
     assert [r["stage"] for r in data["results"] if r.get("stage")] == [stage]
 
 
+def test_a_count_of_a_sampling_plan_prints_the_units_inspected():
+    """A count judged by a plan of sampling by attributes states what was counted, in how many
+    units and which sample decided; the certificate data carries them."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage = {
+        "reached": 2,
+        "of": 2,
+        "units": 2,
+        "quantity": "nonconforming",
+        "counts": "items",
+        "inspected": 100,
+    }
+    results[1] = {**results[1], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "Nonconforming units in 100 units inspected, sample 2 of 2" in spoken
+    assert "stage 2 of 2" not in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    assert [r["stage"] for r in data["results"] if r.get("stage")] == [stage]
+
+
 def test_every_page_carries_identity_and_no_result_row_splits():
     payload = foundation_full()
     row = payload["samples"][0]["results"][0]

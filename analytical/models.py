@@ -404,9 +404,11 @@ class AnalyticalTest(models.Model):
     def stage_record(self, current=None):
         """For a test judged in stages, the stage its units reached, as frozen evidence:
         {"reached", "of", "units"}, and "quantity": "acceptance_value" when the result is the
-        acceptance value, or "quantity": "outcome" with the units that conform ("conforming")
-        when it is a qualitative outcome. None for any other test, or units the table cannot
-        judge."""
+        acceptance value, "quantity": "outcome" with the units that conform ("conforming")
+        when it is a qualitative outcome, or "quantity": "nonconforming" with what is counted
+        ("counts") and the units inspected ("inspected") when it is the count of a plan of
+        sampling by attributes, whose "units" are the samples. None for any other test, or units
+        the table cannot judge."""
         from core import stage_tests
         from core.stage_tests import StageTableError
 
@@ -427,6 +429,14 @@ class AnalyticalTest(models.Model):
         elif spec.stages.by_outcome:
             conforming = sum(1 for r in readings if r.outcome == spec.expected_result)
             quantity = {"quantity": stage_tests.OUTCOME, "conforming": conforming}
+        elif spec.stages.by_count:
+            quantity = {
+                "quantity": stage_tests.NONCONFORMING,
+                "counts": spec.stages.counts,
+                "inspected": spec.stages.inspected[progress.recorded - 1]
+                if progress.recorded
+                else 0,
+            }
         return {
             "reached": progress.reached,
             "of": len(spec.stages.stages),

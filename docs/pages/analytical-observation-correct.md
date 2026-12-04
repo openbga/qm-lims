@@ -36,7 +36,7 @@ Correct one replicate result by adding a linked correction. The original result 
 
 - Heading "Correct replicate N · T-n".
 - Summary card: test facts, "Result being corrected", "What was observed" (when recorded) and "Original record".
-- Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record** (prefilled), **Reason for correction**.
+- Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record** (prefilled), **Reason for correction**. A count judged by a sampling plan shows **Count found in this sample** and no less-than box.
 - Form, qualitative tests: **Observed result** (radio pair), **What was observed** (the correction carries its own), **Original record** (prefilled), **Reason for correction**.
 - Form, calculated methods: every input again (labelled with its name and unit), **Original record**, **Reason for correction**. Summary adds "Inputs being corrected" and **Calculation**.
 - Every form: **Equipment used** and **Reagent and standard lots used** checkboxes before **Original record**.
@@ -55,6 +55,7 @@ Correct one replicate result by adding a linked correction. The original result 
 |---|---|---|---|---|
 | Observed value / Observed count | `Observation.value`, `qualifier`, `value_text` | Decimal, 20 digits, 8 decimals; unit from the specification | Yes (numeric and count tests) | "Exact value as read; at most 8 decimal places." (count: "Whole number of zero or more, exactly as read.") followed by "Never enter a nondetect as zero: enter the reporting limit and choose “Reported as less than this value”." |
 | Reported as less than this value | `Observation.qualifier` ("<") | Checkbox | No (numeric and count tests) | "For a result below the reporting or detection limit (shown as <10). It is stored as recorded and never converted to zero or to the number." The value is kept as the limit with the "<" qualifier |
+| Count found in this sample | `Observation.value`, `value_text` | Whole number; unit count | Yes (sampling plan) | As on Record observation: the nonconforming units (at most the units of the sample: "Sample 1 has 50 units: it cannot hold 51 nonconforming units.") or the nonconformities found in the sample. The plan then decides again on the counts as corrected. |
 | Observed result | `Observation.outcome`, `value_text` | Radio: Conforms / Does not conform, or Absent / Present (the pair approved for the test) | Yes (qualitative tests) | Help text shows the acceptance, e.g. "Acceptance: Absent in 25 g (expected: Absent)." |
 | What was observed | `Observation.observed_text` | Text, max 200 | Yes (qualitative tests) | "Describe the observation itself, e.g. what was seen or how the test reacted; the outcome is recorded separately." |
 | Inputs (calculated methods) | `Observation.inputs` | Decimal per input, at most 8 decimal places; label "name (unit)" | Yes (calculated methods) | "Exact value as read, in <unit>; at most 8 decimal places." Stored as entered, in input order |

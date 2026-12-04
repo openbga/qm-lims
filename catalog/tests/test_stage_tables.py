@@ -533,3 +533,158 @@ def test_the_add_test_page_adds_a_disintegration_line(client, people, draft):
     text = text.decode()
     assert "Disintegration: 6 units, then 12 more (acceptance table in stages)" in text
     assert "12 more units: at least 16 of 18 units conform" in text
+
+
+# Sampling by attributes: a count in the unit count judged by a single or double plan.
+
+
+def plan_data(method, **changes):
+    defaults = {
+        "code": "major_defects",
+        "name": "Major defects",
+        "result_type": "count",
+        "unit": "count",
+        "lower_limit": "",
+        "upper_limit": "3",
+        "upper_inclusive": "on",
+        "lower_inclusive": "on",
+        "reporting_decimals": "",
+        "expected_result": "",
+        "expected_text": "",
+        "stage_table": stage_tests.DOUBLE,
+        "plan_counts": stage_tests.ITEMS,
+        "plan_sample": "50",
+        "plan_first_accept": "0",
+        "plan_first_reject": "3",
+        "plan_second_sample": "50",
+    }
+    return form_data(method, **(defaults | changes))
+
+
+def plan_line(actor, revision, method, **extra):
+    fields = {
+        "code": "major_defects",
+        "name": "Major defects",
+        "method": method,
+        "result_type": "count",
+        "unit": "count",
+        "upper_limit": Decimal(3),
+        "replicates": 1,
+        "replicate_limits": False,
+        "stages": stage_tests.attribute_plan(stage_tests.ITEMS, 50, 3, first=(50, 0, 3)),
+        **extra,
+    }
+    return services.add_test_line(actor=actor, revision=revision, reason="Add test", **fields)
+
+
+def test_the_form_builds_a_double_plan_from_its_numbers(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(plan_data(method))
+    assert form.is_valid(), form.errors
+    data = form.cleaned_data
+    assert data["stages"] == stage_tests.attribute_plan(stage_tests.ITEMS, 50, 3, first=(50, 0, 3))
+    assert (data["replicates"], data["replicate_limits"]) == (1, False)
+    assert not any(name in data for name in catalog_forms.PLAN_FIELDS)
+
+
+def test_the_form_builds_a_single_plan_of_nonconformities(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(
+        plan_data(
+            method,
+            stage_table=stage_tests.SINGLE,
+            plan_counts=stage_tests.NONCONFORMITIES,
+            plan_sample="20",
+            plan_first_accept="",
+            plan_first_reject="",
+            plan_second_sample="",
+            upper_limit="5",
+        )
+    )
+    assert form.is_valid(), form.errors
+    assert form.cleaned_data["stages"] == stage_tests.attribute_plan(
+        stage_tests.NONCONFORMITIES, 20, 5
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"unit": "CFU/g"}, "stage_table", "count in the unit count"),
+        ({"result_type": "numeric"}, "stage_table", "count in the unit count"),
+        ({"lower_limit": "0"}, "upper_limit", "accept number of the last sample"),
+        ({"upper_limit": ""}, "upper_limit", "accept number of the last sample"),
+        ({"upper_inclusive": ""}, "upper_limit", "accept number of the last sample"),
+        ({"reporting_decimals": "0"}, "reporting_decimals", "not rounded"),
+        ({"plan_counts": ""}, "plan_counts", "what the plan counts"),
+        ({"plan_sample": ""}, "plan_sample", "sample size"),
+        ({"plan_first_reject": ""}, "plan_first_reject", "Double sampling states it"),
+        ({"upper_limit": "1"}, "stage_table", "could never be accepted"),
+        ({"plan_first_reject": "1"}, "stage_table", "plus two"),
+        ({"upper_limit": "200"}, "stage_table", "more than the 100 units inspected"),
+        ({"stage_table": stage_tests.SINGLE}, "plan_first_accept", "only to double sampling"),
+        ({"stage_table": stage_tests.IMMEDIATE}, "plan_counts", "only to a plan of sampling"),
+        ({"stage_table": ""}, "plan_counts", "only to a plan of sampling"),
+    ],
+)
+def test_the_form_refuses_a_plan_the_line_does_not_fit(draft, changes, field, message):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(plan_data(method, **changes))
+    assert not form.is_valid()
+    assert message in " ".join(form.errors[field]), form.errors
+
+
+def test_a_plan_line_is_added_audited_approved_and_frozen(people, draft):
+    mat, revision, method = draft
+    line = plan_line(people["author"], revision, method)
+    event = AuditEvent.objects.filter(action="specification_revision.test_added").latest(
+        "occurred_at"
+    )
+    assert event.after["stages"]["schema"] == "oq.stage-table/4"
+    assert line.is_sampling_plan and line.stage_lines[0][0] == "Sample 1"
+    assert line.limit_text == (
+        "≤ 3 count · Double sampling: 50 units, then 50 more (sampling by attributes)"
+    )
+    approve(revision, people["approver"])
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    payload = services.test_requirement(frozen, "catalog:spec-tablet@v1")
+    assert payload["schema"] == "oq.test-requirement/6"
+    spec = parse_requirement(payload)
+    assert spec.stages.by_count and spec.stages.inspected == (50, 100)
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"replicates": 2}, "replicates", "units of its first stage"),
+        ({"upper_limit": Decimal(4)}, "upper_limit", "accept number of its last sample"),
+        ({"upper_inclusive": False}, "upper_limit", "accept number of its last sample"),
+        ({"reporting_decimals": 0}, "reporting_decimals", "not rounded"),
+        ({"unit": "CFU/g"}, "result_type", "count in the unit count"),
+    ],
+)
+def test_the_services_refuse_a_plan_line_that_does_not_fit(people, draft, changes, field, message):
+    _, revision, method = draft
+    with pytest.raises(ValidationError) as caught:
+        plan_line(people["author"], revision, method, **changes)
+    assert message in " ".join(caught.value.message_dict[field])
+    assert not revision.tests.exists()
+
+
+def test_the_add_test_page_adds_a_plan_line(client, people, draft):
+    _, revision, method = draft
+    client.login(username=people["author"].username, password=PASSWORD)
+    url = reverse("catalog:test_new", args=[revision.pk])
+    page = client.get(url).content.decode()
+    assert "a single or double sampling plan" in page
+    assert "Reject number of the first sample" in page
+    response = client.post(url, plan_data(method))
+    assert response.status_code == 302, response.content.decode()[:2000]
+    line = revision.tests.get()
+    assert (line.replicates, line.replicate_limits, line.stages["schema"]) == (
+        1,
+        False,
+        "oq.stage-table/4",
+    )
+    page = client.get(reverse("catalog:specification_revision", args=[revision.pk]))
+    assert "1 count for each sample" in page.content.decode()

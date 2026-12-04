@@ -953,13 +953,21 @@ def stage_view(spec, current, observations):
         obs.in_limits = not spec.fails_alone(obs.reading)
     first = progress.recorded + 1
     before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
+    plan = spec.stages.by_count
     return {
         "progress": progress,
+        # A plan of sampling by attributes: one count for each sample, worded as samples.
+        "plan": plan,
+        "found": progress.stages[progress.recorded - 1].figures[0]
+        if plan and progress.recorded
+        else "",
         "lines": spec.stages.lines(spec.unit),
         "next_units": (first, progress.due) if progress.due > progress.recorded else None,
         # The stage that was not met, while the units of the next one are being recorded.
         "escalated": before.number
-        if before is not None and before.status == stage_tests.NOT_MET and not progress.complete
+        if before is not None
+        and before.status in (stage_tests.NOT_MET, stage_tests.UNDECIDED)
+        and not progress.complete
         else None,
     }
 
@@ -1140,10 +1148,15 @@ def observation_new(request, pk):
         if spec.is_staged
         else None
     )
+    plan = stage and spec.stages.by_count
+    if plan:
+        title = f"Record the count of sample {replicate} · {test.label}"
+    else:
+        title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
     return action_page(
         request,
         form,
-        title=f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}",
+        title=title,
         submit="Record observation",
         crumbs=test_crumbs(test, "Record observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
@@ -1153,7 +1166,7 @@ def observation_new(request, pk):
             *(
                 [
                     (
-                        "Stage",
+                        "Sample" if plan else "Stage",
                         f"{stage} of {len(spec.stages.stages)}: "
                         + spec.stages.lines(spec.unit)[stage - 1][1],
                     )
@@ -1161,6 +1174,7 @@ def observation_new(request, pk):
                 if stage
                 else []
             ),
+            *([("Counted", spec.stages.counted.capitalize())] if plan else []),
             *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),

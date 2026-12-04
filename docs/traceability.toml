@@ -136,6 +136,7 @@
     "tests/test_supplier_reliance_views.py",
 ]
 "OQ-007" = [
+    "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_calculations_bench.py",
     "analytical/tests/test_content_uniformity.py",
     "analytical/tests/test_contracts.py",
@@ -156,6 +157,7 @@
     "catalog/tests/test_mpn_count.py",
     "catalog/tests/test_plate_count.py",
     "catalog/tests/test_stage_tables.py",
+    "e2e/test_attribute_sampling_journey.py",
     "e2e/test_calculation_bench_journey.py",
     "e2e/test_content_uniformity_journey.py",
     "e2e/test_disintegration_journey.py",
@@ -168,6 +170,7 @@
     "e2e/test_result_types_journey.py",
     "e2e/test_stage_test_journey.py",
     "stability/tests/test_pull_isolates.py",
+    "tests/test_attribute_sampling_table.py",
     "tests/test_calculation_bench_journey.py",
     "tests/test_device_formats.py",
     "tests/test_disintegration_table.py",
@@ -186,6 +189,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_content_uniformity.py",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_disintegration.py",

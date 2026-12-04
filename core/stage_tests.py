@@ -50,6 +50,23 @@ stage decided is met. Such a table is also decided at the end of a stage whose u
 stage open (three of the first six units that do not conform fail without twelve more, as the
 harmonised text asks for twelve more only when one or two fail). It is judged on its own: the
 harmonised text has no lines of the same units held to one stage.
+
+A fourth shape (``oq.stage-table/4``) is a plan of acceptance sampling by attributes, as ISO 2859-1
+and ANSI/ASQ Z1.4 describe it: one sample (single sampling) or two (double sampling), each of a
+stated number of units (``sample``) and judged by an accept number and a reject number on the
+count found in every sample inspected so far (``of: nonconforming``, ``accept``, ``reject``).
+What is counted (``counts``) is the nonconforming units, at most as many as were inspected, or the
+nonconformities, which can be more. One count is recorded for each sample, so the "units" of a
+stage are its one count. A sample whose count is at most its accept number accepts; one at its
+reject number or more rejects; a count in between asks for the next sample, whose reject number
+is its accept number plus one so it always decides. The plan is decided as soon as a sample
+accepts or rejects, and no further sample is then inspected. Choices of this product: a count is
+never left out, so a later sample recorded after a correction of an earlier count is judged too,
+and the test conforms only when no sample recorded rejects and the last one accepts; the sample
+size of a plan is stated on the line, not chosen by lot size, and switching between normal,
+tightened and reduced inspection is the laboratory's own procedure. The line is a count in the
+unit "count" whose upper limit is the accept number of the last sample, and the result is the
+count found in every sample inspected.
 """
 
 from dataclasses import dataclass, field
@@ -59,7 +76,11 @@ from fractions import Fraction
 SCHEMA = "oq.stage-table/1"
 SCHEMA_V2 = "oq.stage-table/2"
 SCHEMA_V3 = "oq.stage-table/3"
+SCHEMA_V4 = "oq.stage-table/4"
 KEYS = {"schema", "name", "stages"}
+KEYS_V4 = KEYS | {"counts"}
+SAMPLE_KEYS = {"sample", "criteria"}
+COUNT_KEYS = {"of", "accept", "reject"}
 KEYS_V2 = KEYS | {"reference"}
 REFERENCE_KEYS = {"target", "lower", "upper"}
 STAGE_KEYS = {"units", "criteria"}
@@ -70,9 +91,16 @@ OUTCOME_KEYS = {"of", "outside"}
 MEAN, UNITS = "mean", "units"
 AV, DEVIATION = "acceptance_value", "deviation"
 OUTCOME = "outcome"
-# What a stage's result is: the mean of its units, their acceptance value, or whether as many of
-# them conform as it asks.
-REPORTED = (MEAN, AV, OUTCOME)
+NONCONFORMING = "nonconforming"
+# What a stage's result is: the mean of its units, their acceptance value, whether as many of
+# them conform as it asks, or the count found in the samples of a plan of sampling by attributes.
+REPORTED = (MEAN, AV, OUTCOME, NONCONFORMING)
+# What a plan of sampling by attributes counts, and its name in the text of the plan.
+ITEMS, NONCONFORMITIES = "items", "nonconformities"
+COUNTED = {ITEMS: "nonconforming units", NONCONFORMITIES: "nonconformities"}
+MAX_SAMPLES = 2  # single or double sampling; multiple sampling is not offered
+MAX_SAMPLE = 10000  # units in one sample
+MAX_COUNT = 100000  # an accept or reject number
 MIN_STAGES, MAX_STAGES = 2, 3
 MAX_FIRST = 10  # the units of the first stage are the line's replicates
 MAX_UNITS = 24  # units added by one stage
@@ -88,15 +116,21 @@ PERCENT_UNITS = ("%", "% of label claim")
 IMMEDIATE, EXTENDED, ACID = "immediate", "extended", "acid"
 UNIFORMITY = "uniformity"
 DISINTEGRATION = "disintegration"
+SINGLE, DOUBLE = "attribute_single", "attribute_double"
 PRESETS = {
     IMMEDIATE: "Quantity Q: immediate release, or the buffer stage of delayed release",
     EXTENDED: "Stated range at one time point: extended release",
     ACID: "Acid stage: delayed release",
     UNIFORMITY: "Uniformity of dosage units by content uniformity: acceptance value",
     DISINTEGRATION: "Disintegration: 6 units, then 12 more, at least 16 of 18 conforming",
+    SINGLE: "Sampling by attributes, single: one sample, accept and reject numbers",
+    DOUBLE: "Sampling by attributes, double: a second sample when the first does not decide",
 }
-# The presets judged on a qualitative result (whether each unit conforms); the others on a number.
+# The presets judged on a qualitative result (whether each unit conforms), and those judged on a
+# count in the unit "count" (plans of sampling by attributes); the others on a number.
 QUALITATIVE_PRESETS = (DISINTEGRATION,)
+COUNT_PRESETS = (SINGLE, DOUBLE)
+COUNT_UNIT = "count"
 # The harmonised content-uniformity values, applied unless the specification states others.
 TARGET, L2, REFERENCE_LOW, REFERENCE_HIGH = (
     Decimal("100.0"),
@@ -109,6 +143,9 @@ MAX_L1, MAX_K = Decimal(100), Decimal(10)
 ROOT_PRECISION = 60  # significant digits of the first estimate of a square root
 
 MET, NOT_MET, IN_PROGRESS, NOT_REACHED = "met", "not_met", "in_progress", "not_reached"
+# A sample of a plan of sampling by attributes that neither accepts nor rejects (its NOT_MET
+# rejects).
+UNDECIDED = "undecided"
 
 
 class StageTableError(ValueError):
@@ -217,6 +254,10 @@ class Criterion:
     outside: int = 0
     k: Decimal | None = None  # acceptance value: the acceptability constant
     percent: Decimal | None = None  # deviation: L2
+    # Sampling by attributes: ``outside`` is the accept number, ``reject`` the reject number and
+    # ``counts`` what is counted (ITEMS or NONCONFORMITIES).
+    reject: int | None = None
+    counts: str | None = None
 
     @property
     def reported(self):
@@ -232,6 +273,8 @@ class Criterion:
         """Whether the criterion holds for these units (``_Sample`` or ``_Outcomes``)."""
         if self.of == OUTCOME:
             return sample.deviating <= self.outside
+        if self.of == NONCONFORMING:
+            return sample.found <= self.outside
         if self.of == MEAN:
             return self.within(sample.mean)
         if self.of == AV:
@@ -254,6 +297,11 @@ class Criterion:
             if self.outside == 0:
                 return "each unit conforms"
             return f"at least {tested - self.outside} of {tested} units conform"
+        if self.of == NONCONFORMING:
+            return (
+                f"accept with at most {self.outside} {COUNTED[self.counts]} in the {tested} units "
+                f"inspected, reject with {self.reject} or more"
+            )
         if self.of == AV:
             limit, k = _stated(self.upper), _stated(self.k)
             return f"acceptance value of {tested} units ≤ {limit} (k = {k})"
@@ -275,6 +323,8 @@ class Criterion:
     def data(self):
         if self.of == OUTCOME:
             return {"of": OUTCOME, "outside": self.outside}
+        if self.of == NONCONFORMING:
+            return {"of": NONCONFORMING, "accept": self.outside, "reject": self.reject}
         if self.of == AV:
             return {"of": AV, "k": _stated(self.k), "upper": _stated(self.upper)}
         if self.of == DEVIATION:
@@ -384,12 +434,26 @@ class _Outcomes:
         return ()
 
 
+class _Counts:
+    """The samples inspected so far by a plan of sampling by attributes: ``values`` are the
+    counts found in each sample (whole Decimals); ``found`` is their sum. Nothing is rounded."""
+
+    mean = None
+
+    def __init__(self, values):
+        self.values = values
+        self.found = sum(values, Decimal(0))
+
+
 @dataclass(frozen=True)
 class Stage:
     units: int
     criteria: tuple
+    sample: int | None = None  # sampling by attributes: the units inspected in this sample
 
     def data(self):
+        if self.sample is not None:
+            return {"sample": self.sample, "criteria": [c.data() for c in self.criteria]}
         return {"units": self.units, "criteria": [c.data() for c in self.criteria]}
 
     def texts(self, unit, tested):
@@ -409,6 +473,9 @@ class StageResult:
     status: str
     criteria: tuple
     figures: tuple = ()  # the terms of the acceptance value of a judged stage, in words
+    # Sampling by attributes: the units inspected in this sample and in every sample to it.
+    sample: int | None = None
+    inspected: int | None = None
 
 
 @dataclass(frozen=True)
@@ -440,6 +507,7 @@ class Table:
     name: str
     stages: tuple
     reference: Reference | None = field(default=None)
+    counts: str | None = None  # sampling by attributes: what is counted (ITEMS, NONCONFORMITIES)
 
     @property
     def totals(self):
@@ -475,9 +543,30 @@ class Table:
         return self.reports == OUTCOME
 
     @property
+    def by_count(self):
+        """Whether the table is a plan of sampling by attributes: a count for each sample."""
+        return self.reports == NONCONFORMING
+
+    @property
+    def inspected(self):
+        """Sampling by attributes: the units inspected by the end of each sample."""
+        totals, running = [], 0
+        for stage in self.stages:
+            running += stage.sample or 0
+            totals.append(running)
+        return tuple(totals)
+
+    @property
+    def counted(self):
+        """Sampling by attributes: what is counted, in words ("nonconforming units")."""
+        return COUNTED.get(self.counts, "")
+
+    @property
     def quantity(self):
-        """The result in words: "mean", "acceptance value" or "outcome"."""
-        return {AV: "acceptance value", OUTCOME: "outcome"}.get(self.reports, "mean")
+        """The result in words: "mean", "acceptance value", "outcome" or "count"."""
+        return {AV: "acceptance value", OUTCOME: "outcome", NONCONFORMING: "count"}.get(
+            self.reports, "mean"
+        )
 
     @property
     def least_decimals(self):
@@ -495,6 +584,13 @@ class Table:
         return self.reports == MEAN
 
     def data(self):
+        if self.by_count:
+            return {
+                "schema": SCHEMA_V4,
+                "name": self.name,
+                "counts": self.counts,
+                "stages": [stage.data() for stage in self.stages],
+            }
         if self.by_outcome:
             return {
                 "schema": SCHEMA_V3,
@@ -516,6 +612,16 @@ class Table:
 
     def lines(self, unit):
         """Each stage in words: [(label, text)]."""
+        if self.by_count:
+            rows = []
+            for number, (stage, total) in enumerate(
+                zip(self.stages, self.inspected, strict=True), start=1
+            ):
+                added = f"{stage.sample} units" if number == 1 else f"{stage.sample} more units"
+                rows.append(
+                    (f"Sample {number}", f"{added}: " + stage.criteria[0].text(unit, total))
+                )
+            return rows
         rows = []
         for number, (stage, total) in enumerate(
             zip(self.stages, self.totals, strict=True), start=1
@@ -538,6 +644,8 @@ class Table:
         """Judge the units recorded (in the order recorded) against the table: Decimals, or for
         a table of units that conform booleans (the unit conforms) and no ``decimals``."""
         values = list(values)
+        if self.by_count:
+            return self._count_progress(values)
         count = len(values)
         totals = self.totals
         if count > totals[-1]:
@@ -603,12 +711,86 @@ class Table:
             value=value,
         )
 
+    def check_count(self, number, value):
+        """Refuse a count this plan cannot judge as the count of sample ``number`` (from 1): a
+        whole number of zero or more and, for nonconforming units, at most the units of the
+        sample."""
+        if number > len(self.stages):
+            raise StageTableError(
+                f"The plan inspects at most {len(self.stages)} "
+                f"sample{'s' if len(self.stages) != 1 else ''}."
+            )
+        if value < 0 or value != value.to_integral_value():
+            raise StageTableError("A count must be a whole number of zero or more.")
+        sample = self.stages[number - 1].sample
+        if self.counts == ITEMS and value > sample:
+            raise StageTableError(
+                f"Sample {number} has {sample} units: it cannot hold {plain(value)} nonconforming "
+                "units."
+            )
+
+    def _count_progress(self, values):
+        """``progress`` of a plan of sampling by attributes: ``values`` are the counts of the
+        samples recorded, in order. Each sample is judged on the count found in every sample to
+        it; the plan is decided by the last sample recorded when it accepts or rejects, or by an
+        earlier one that rejects (a count recorded is never left out, and a rejection stands)."""
+        count = len(values)
+        for number, value in enumerate(values, start=1):
+            self.check_count(number, value)
+        judged, found = [], Decimal(0)
+        for stage, value in zip(self.stages, values, strict=False):
+            found += value
+            criterion = stage.criteria[0]
+            judged.append((found <= criterion.outside, found >= criterion.reject, found))
+        rejected = any(reject for _, reject, _ in judged)
+        last = judged[-1] if judged else None
+        complete = bool(judged) and (rejected or last[0] or count == len(self.stages))
+        if complete:
+            reached, due, conforms, value = count, count, last[0] and not rejected, found
+        else:
+            reached, due, conforms, value = count + 1, count + 1, None, None
+        results = []
+        for index, (stage, total) in enumerate(
+            zip(self.stages, self.inspected, strict=True), start=1
+        ):
+            text = stage.criteria[0].text("", total)
+            if index <= count:
+                accepted, rejects, cumulative = judged[index - 1]
+                status = MET if accepted else NOT_MET if rejects else UNDECIDED
+                criteria = ((text, accepted),)
+                figures = (f"{plain(cumulative)} {self.counted} found in {total} units",)
+            else:
+                status = IN_PROGRESS if index == reached else NOT_REACHED
+                criteria, figures = ((text, None),), ()
+            results.append(
+                StageResult(index, 1, index, status, criteria, figures, stage.sample, total)
+            )
+        return Progress(
+            recorded=count,
+            reached=reached,
+            due=due,
+            complete=complete,
+            conforms=conforms,
+            optional=False,
+            mean=None,
+            stages=tuple(results),
+            value=value,
+        )
+
     def cannot_conform(self, values, decimals):
         """Whether the units recorded already show that no stage still open to them can be met:
         at every stage that judges them all (its units reach as far as those recorded), a
         criterion on the units has more of them outside its bounds than it allows. Units tested
-        later only add to those counts; a mean can still move, so it proves nothing here."""
+        later only add to those counts; a mean can still move, so it proves nothing here. A plan
+        of sampling by attributes cannot conform once a sample recorded rejects."""
         count = len(values)
+        if self.by_count:
+            found = Decimal(0)
+            for stage, value in zip(self.stages, values, strict=False):
+                found += value
+                if found >= stage.criteria[0].reject:
+                    return True
+            return False
         if self.by_outcome:
             deviating = sum(1 for v in values if not v)
             return all(
@@ -631,7 +813,16 @@ class Table:
         """Whether one unit shows a failure on its own: at every stage it lies outside bounds
         no unit may lie outside, so no stage can be met with it. For a table of units that
         conform ``value`` is whether the unit conforms: one that does not fails alone when no
-        stage allows a unit that does not."""
+        stage allows a unit that does not. For a plan of sampling by attributes ``value`` is one
+        sample's count: it fails alone when it rejects as the first sample and, added to the
+        least count that sends the first sample on, as the second."""
+        if self.by_count:
+            first = self.stages[0].criteria[0]
+            if value < first.reject:
+                return False
+            if len(self.stages) == 1:
+                return True
+            return value + first.outside + 1 >= self.stages[1].criteria[0].reject
         if self.by_outcome:
             return not value and all(
                 any(c.of == OUTCOME and c.outside == 0 for c in stage.criteria)
@@ -723,9 +914,85 @@ def _reference(data):
     return Reference(target, lower, upper)
 
 
+def _parse_plan(data):
+    """A plan of sampling by attributes (``oq.stage-table/4``), checked."""
+    if set(data) != KEYS_V4:
+        raise StageTableError("The acceptance table is not one this product can judge.")
+    name = data["name"]
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_NAME:
+        raise StageTableError("The acceptance table needs a name.")
+    counts = data["counts"]
+    if counts not in COUNTED:
+        raise StageTableError("A sampling plan counts nonconforming units or nonconformities.")
+    items = data["stages"]
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_SAMPLES:
+        raise StageTableError("A sampling plan inspects one sample or two.")
+    stages = []
+    for number, item in enumerate(items, start=1):
+        label = f"Sample {number}"
+        if not isinstance(item, dict) or set(item) != SAMPLE_KEYS:
+            raise StageTableError(f"{label} is incomplete.")
+        sample = _integer(item["sample"], f"{label} size", 1, MAX_SAMPLE)
+        criteria = item["criteria"]
+        if (
+            not isinstance(criteria, list)
+            or len(criteria) != 1
+            or not isinstance(criteria[0], dict)
+            or set(criteria[0]) != COUNT_KEYS
+            or criteria[0]["of"] != NONCONFORMING
+        ):
+            raise StageTableError(f"{label} states one accept number and one reject number.")
+        accept = _integer(criteria[0]["accept"], f"{label} accept number", 0, MAX_COUNT)
+        reject = _integer(criteria[0]["reject"], f"{label} reject number", 1, MAX_COUNT)
+        criterion = Criterion(NONCONFORMING, None, None, accept, reject=reject, counts=counts)
+        stages.append(Stage(1, (criterion,), sample=sample))
+    table = Table(name.strip(), tuple(stages), counts=counts)
+    _check_plan(table)
+    return table
+
+
+def _check_plan(table):
+    """A plan whose samples decide as ISO 2859-1 describes them: each reject number above its
+    accept number; the last sample's reject number its accept number plus one, so it always
+    decides; a first sample of two that leaves a count in between (its reject number at least
+    two above its accept number), whose counts sent on can still be accepted by the second; and
+    no more nonconforming units asked for than the units inspected."""
+    samples = len(table.stages)
+    for number, (stage, inspected) in enumerate(
+        zip(table.stages, table.inspected, strict=True), start=1
+    ):
+        criterion = stage.criteria[0]
+        accept, reject = criterion.outside, criterion.reject
+        if number == samples and reject != accept + 1:
+            raise StageTableError(
+                f"Sample {number} is the last: its reject number is its accept number plus one."
+            )
+        if number < samples and reject < accept + 2:
+            raise StageTableError(
+                f"Sample {number} is followed by another: its reject number is at least its "
+                "accept number plus two, or the next sample is never inspected."
+            )
+        if table.counts == ITEMS and reject > inspected:
+            raise StageTableError(
+                f"Sample {number}: a reject number of {reject} nonconforming units is more than "
+                f"the {inspected} units inspected."
+            )
+        if number > 1:
+            before = table.stages[number - 2].criteria[0]
+            if accept < before.reject - 1:
+                raise StageTableError(
+                    f"Sample {number} accepts with at most {accept}: a count of "
+                    f"{before.reject - 1} sent on by sample {number - 1} could never be "
+                    "accepted. Its accept number is at least the reject number of sample "
+                    f"{number - 1} less one."
+                )
+
+
 def parse(data):
     """A table as frozen, checked; raises StageTableError when it cannot be judged exactly."""
     schema = data.get("schema") if isinstance(data, dict) else None
+    if schema == SCHEMA_V4:
+        return _parse_plan(data)
     keys = (
         {SCHEMA: KEYS, SCHEMA_V2: KEYS_V2, SCHEMA_V3: KEYS}.get(schema)
         if isinstance(schema, str)
@@ -996,5 +1263,49 @@ def _uniformity(limit, lower, unit, target, deviation):
         f"T = {_stated(target)} {unit}"
     )
     data = Table(name, tuple(stages), reference).data()
+    parse(data)
+    return data
+
+
+def attribute_plan(counts, sample, accept, first=None):
+    """A plan of sampling by attributes as data to store (``oq.stage-table/4``).
+
+    Single sampling: ``sample`` units, accepted with at most ``accept`` counted and rejected with
+    ``accept`` + 1 or more. Double sampling: ``first`` is (first sample size, its accept number,
+    its reject number); ``sample`` is then the second sample's size and ``accept`` the accept
+    number of the count found in both samples, which is rejected with ``accept`` + 1 or more.
+    ``accept`` is the line's upper limit. The values are the laboratory's, from its approved
+    plan; the product holds no table of sample sizes or acceptance quality limits."""
+    if counts not in COUNTED:
+        raise StageTableError(
+            "Choose what the plan counts: nonconforming units or nonconformities."
+        )
+    for label, value in (("The sample size", sample), ("The accept number", accept)):
+        if value is None:
+            raise StageTableError(f"{label} is required.")
+    stages = []
+    if first is not None:
+        size, first_accept, first_reject = first
+        if size is None or first_accept is None or first_reject is None:
+            raise StageTableError(
+                "Double sampling states the first sample's size, accept number and reject number."
+            )
+        stages.append(
+            {
+                "sample": size,
+                "criteria": [{"of": NONCONFORMING, "accept": first_accept, "reject": first_reject}],
+            }
+        )
+    stages.append(
+        {
+            "sample": sample,
+            "criteria": [{"of": NONCONFORMING, "accept": accept, "reject": accept + 1}],
+        }
+    )
+    if first is None:
+        name = f"Single sampling: {sample} units"
+    else:
+        name = f"Double sampling: {first[0]} units, then {sample} more"
+    data = {"schema": SCHEMA_V4, "name": name, "counts": counts, "stages": stages}
     parse(data)
     return data

@@ -201,6 +201,7 @@ METHODS = {
     "SYN-CU": {"code": "SYN-CU", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DT": {"code": "SYN-DT", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DT-EC": {"code": "SYN-DT-EC", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-AQL": {"code": "SYN-AQL", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DISS-ER": {
         "code": "SYN-DISS-ER",
         "revision": 1,
@@ -568,8 +569,45 @@ def _disintegration(code, name, criterion, method="SYN-DT"):
     }
 
 
+def _inspection(code, name, accept, first=None, counts="items", sample=50):
+    """A count judged by a plan of sampling by attributes: a single plan of ``sample`` units
+    accepting with at most ``accept``, or with ``first`` (size, Ac1, Re1) a double plan whose
+    second sample has ``sample`` units and whose count in both accepts with at most ``accept``."""
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "count",
+        "unit": "count",
+        "lower_limit": None,
+        "upper_limit": str(accept),
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": "SYN-AQL",
+        "stages": stage_tests.attribute_plan(counts, sample, accept, first),
+    }
+
+
 # oq.test-requirement/6 shapes: the /2 keys with an acceptance table in stages.
 SPECIFICATIONS_V6 = {
+    # An inspection by attributes of one sample of units, each class of nonconformity judged by
+    # its own plan: major defects by a double plan, critical defects by a single plan with no
+    # nonconforming unit accepted, and nonconformities counted where a unit can have several.
+    "inspection_major": _inspection(
+        "inspection_major", "Major defects, double sampling", 3, first=(50, 0, 3)
+    ),
+    "inspection_critical": _inspection(
+        "inspection_critical", "Critical defects, single sampling", 0, sample=80
+    ),
+    "inspection_minor": _inspection(
+        "inspection_minor", "Minor nonconformities", 5, counts="nonconformities", sample=20
+    ),
     # Two drug substances of one product, assayed in the same units by the same method: each
     # is judged by its own acceptance value.
     "content_uniformity": _uniformity("content_uniformity", "Uniformity of dosage units, A"),
