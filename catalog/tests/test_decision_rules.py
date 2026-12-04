@@ -14,7 +14,9 @@ from analytical.contracts import parse_requirement
 from catalog import forms as catalog_forms
 from catalog import services
 from catalog.models import SpecificationTest
+from core import stage_tests
 from core.models import AuditEvent
+from sampling.templatetags.sampling_tags import decision_text
 
 from .factories import PASSWORD, approve, material, method_revision, numeric_line, specification
 
@@ -44,8 +46,7 @@ def guarded_line(people, revision, method, low="95.0", high="105.0", **changes):
         method,
         low=low,
         high=high,
-        reporting_decimals=1,
-        **(GUARDED | changes),
+        **({"reporting_decimals": 1} | GUARDED | changes),
     )
 
 
@@ -175,6 +176,7 @@ def test_simple_acceptance_states_u_without_moving_the_limits(people, draft):
         ({"coverage_factor": None}, "coverage_factor", "Enter the coverage factor"),
         ({"uncertainty_basis": ""}, "uncertainty_basis", "Name the record"),
         ({"decision_rule": "rejection"}, "decision_rule", "Choose simple or guarded"),
+        ({"uncertainty": Decimal("0.85")}, "uncertainty", "at most the 1 decimal place"),
         (
             {"result_type": "count", "unit": "CFU/g", "low": None, "high": "100"},
             "uncertainty",
@@ -194,13 +196,57 @@ def test_the_services_refuse_a_rule_that_cannot_be_applied(people, draft, change
 def test_the_database_refuses_a_rule_without_its_uncertainty(people, draft):
     _, revision, method = draft
     line = numeric_line(people["author"], revision, method, code="assay")
+    rule = {"uncertainty": Decimal("0.8"), "coverage_factor": 2, "uncertainty_basis": "UB"}
     for changes in (
         {"decision_rule": "guarded"},
         {"uncertainty": Decimal("0.8")},  # without k and where it was evaluated
-        {"uncertainty": Decimal("-1"), "coverage_factor": 2, "uncertainty_basis": "UB"},
+        {**rule, "uncertainty": Decimal("-1")},
+        {**rule, "coverage_factor": Decimal("10.5")},
+        {**rule, "stages": {"schema": "oq.stage-table/1"}},
+        {
+            **rule,
+            "result_type": "qualitative",
+            "unit": "",
+            "lower_limit": None,
+            "upper_limit": None,
+            "expected_result": "conforms",
+            "expected_text": "Conforms",
+        },
     ):
         with pytest.raises(IntegrityError), transaction.atomic():
             SpecificationTest.objects.filter(pk=line.pk).update(**changes)
+
+
+def test_a_line_judged_in_stages_states_no_rule(people, draft):
+    _, revision, method = draft
+    stages = stage_tests.preset(stage_tests.IMMEDIATE, Decimal("80"), None, "%")
+    with pytest.raises(ValidationError) as caught:
+        guarded_line(
+            people,
+            revision,
+            method,
+            low="80",
+            high=None,
+            reporting_decimals=0,
+            replicates=6,
+            replicate_limits=False,
+            stages=stages,
+            uncertainty=Decimal("1"),
+        )
+    assert "judged by its table" in " ".join(caught.value.message_dict["decision_rule"])
+
+
+def test_the_payload_helper_judges_against_the_acceptance_limits(people, draft):
+    _, revision, method = draft
+    content = guarded_line(people, revision, method).content()
+    # The lot's requirements page states the rule of a frozen line, and nothing for another.
+    assert decision_text(content) == (
+        "guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8 to 104.2 %"
+    )
+    assert decision_text({"code": "assay"}) == ""
+    assert not services.conforms(content, "95.7") and services.conforms(content, "95.8")
+    plain = {k: v for k, v in content.items() if k != "decision_rule"}
+    assert services.conforms(plain, "95.7")
 
 
 def test_a_method_that_counts_plates_states_no_uncertainty(people, draft):
@@ -234,7 +280,7 @@ def test_statements_that_differ_in_their_rule_say_so(people, draft):
         "required": True,
     }
     without = {k: v for k, v in line.items() if k != "decision_rule"}
-    assert "measurement uncertainty and decision rule" in services._differences([line, without])
+    assert services._differences([line, without]) == ["measurement uncertainty and decision rule"]
     assert not services.same_requirement(line, without)
     elsewhere = {**line, "decision_rule": {**line["decision_rule"], "basis": "UB-12 rev 4"}}
     assert not services.same_requirement(line, elsewhere)

@@ -48,6 +48,8 @@ def test_the_payload_states_the_rule_and_its_acceptance_limits():
     ("changes", "rule", "message"),
     [
         ({"result_type": "count"}, {}, "Only a numeric result"),
+        ({}, {"uncertainty": "0.85"}, "at most the 1 decimal place results are rounded to"),
+        ({}, {"uncertainty": "1" * 21}, "more than 20 digits"),
         ({}, {"uncertainty": "0"}, "greater than zero"),
         ({}, {"uncertainty": "0.123456789"}, "more than 8 decimal places"),
         ({}, {"coverage_factor": "11"}, "coverage factor k is from 1 to 10"),
@@ -126,8 +128,8 @@ def test_a_result_in_the_guard_band_does_not_conform_and_is_investigated(
     assert (submitted.reportable_text, submitted.conforms) == ("95.5", False)
     assert investigation.trigger == (
         "Out-of-specification assay_guarded: reportable 95.5 % label claim not accepted under "
-        "guarded acceptance, U = 0.8 % label claim (k = 2): accepted from 95.8 to 104.2 % "
-        "label claim"
+        "guarded acceptance, accepted from 95.8 to 104.2 % label claim (U = 0.8 % label claim, "
+        "k = 2)"
     )
     assert Investigation.objects.get(test=submitted).is_open
     login(client, people["analyst"])
@@ -167,3 +169,23 @@ def test_evidence_of_a_line_without_a_rule_keeps_its_shape(people, make_lot):
     review(people, test)
     (result,) = gates.lot_evidence(lot)["results"]
     assert "decision_rule" not in result
+
+
+def test_a_replicate_in_the_guard_band_is_named_by_the_investigation(people, guarded_lot):
+    _, tests = guarded_lot
+    # The reportable 104.2 is accepted; replicate 1, 104.3, lies in the guard band.
+    test = record(people, tests["assay_guarded"], "104.3", "104.1")
+    submitted, investigation = submit(people, test)
+    assert (submitted.reportable_text, submitted.conforms) == ("104.2", False)
+    assert investigation.trigger.startswith(
+        "Out-of-specification assay_guarded: replicate 1 104.3 % label claim not accepted under "
+        "guarded acceptance, accepted from 95.8 to 104.2 % label claim"
+    )
+
+
+def test_a_line_compared_exactly_takes_a_u_of_any_precision():
+    payload = requirement_payload("assay_guarded")
+    payload.update(reporting_decimals=None)
+    payload["decision_rule"].update(uncertainty="0.85")
+    spec = parse_requirement(payload)
+    assert spec.acceptance_limits == (Decimal("95.85"), Decimal("104.15"))

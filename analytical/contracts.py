@@ -1002,7 +1002,7 @@ def _decision(data, shape):
         raise ValidationError(f"The decision rule is invalid: {exc}") from exc
     if problem := decision_rules.zone_problem(
         rule, shape["lower"], shape["upper"], shape["lower_inclusive"], shape["upper_inclusive"]
-    ):
+    ) or decision_rules.precision_problem(rule, data["reporting_decimals"]):
         raise ValidationError(problem)
     return rule
 
