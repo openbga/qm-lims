@@ -5,6 +5,7 @@ impact: high
 title: Judge numeric results by a decision rule with the laboratory's measurement uncertainty
 area: Specifications
 link: catalog:specifications
+pr: 116
 ---
 When adding a numeric test to a draft specification version, quality can state the laboratory's expanded measurement uncertainty **U** at the limits, its coverage factor **k** and where it was evaluated, with a **Decision rule**. **Simple acceptance** judges results against the limits as stated and shows U beside them. **Guarded acceptance** moves each limit inside by U: a result conforms only when it lies at least U inside every limit, and a result in that guard band is investigated like any result that does not conform. The rule shows with the acceptance criterion on the test, the review and the certificate, which also says how conformity is judged.
 
