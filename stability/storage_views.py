@@ -27,6 +27,8 @@ from laboratory.ui import (
     status,
     when,
 )
+from quality.models import Sample
+from sampling import receipts as lot_samples
 
 from . import gates, reserves, services
 from .forms import (
@@ -42,6 +44,19 @@ from .models import ReserveSample, StorageLocation
 from .views import can, crumbs
 
 LOCATION_STATUS = [("in_use", "In use"), ("retired", "Retired")]
+
+
+def lot_samples_held(locations):
+    """(location id, number of lot samples not disposed of held there) for these locations."""
+    return (
+        lot_samples.with_handling(Sample.objects.all())
+        .exclude(handling=lot_samples.State.DISPOSED)
+        .filter(location_now_id__in=[location.pk for location in locations])
+        .order_by()
+        .values("location_now_id")
+        .annotate(count=Count("pk"))
+        .values_list("location_now_id", "count")
+    )
 
 
 def _location_state(location):
@@ -77,6 +92,7 @@ def location_list(request):
         .annotate(count=Count("pk"))
         .values_list("current_location_id", "count")
     )
+    lot_samples = dict(lot_samples_held(page))
     rows = [
         [
             cell(
@@ -87,6 +103,7 @@ def location_list(request):
             location.condition,
             location.equipment.asset_id if location.equipment_id else "",
             cell(held.get(location.pk, 0), numeric=True),
+            cell(lot_samples.get(location.pk, 0), numeric=True),
             _location_state(location),
         ]
         for location in page
@@ -94,8 +111,8 @@ def location_list(request):
     return list_page(
         request,
         title="Storage locations",
-        intro="The places where reserve samples are kept, each with the storage condition it "
-        "keeps. A reserve sample is placed in one and moved between them; its custody records "
+        intro="The places where reserve samples and lot samples are kept, each with the storage "
+        "condition it keeps. A sample is put in one and moved between them; its custody records "
         "show where it has been.",
         noun="storage locations",
         columns=[
@@ -103,6 +120,7 @@ def location_list(request):
             ("Storage condition", None, False),
             ("Equipment", None, False, "low"),
             ("Reserve samples", None, True),
+            ("Lot samples", None, True, "low"),
             ("Status", None, False),
         ],
         rows=rows,
@@ -113,8 +131,8 @@ def location_list(request):
         new={"label": "storage location", "href": reverse("stability:location_new")}
         if can(request.user, *services.AUTHORS)
         else None,
-        empty_body="Record the rooms, cabinets, refrigerators and freezers where reserve samples "
-        "are kept, with the condition each keeps.",
+        empty_body="Record the rooms, cabinets, refrigerators and freezers where samples are "
+        "kept, with the condition each keeps.",
     )
 
 
@@ -150,6 +168,7 @@ def location_detail(request, pk):
         StorageLocation.objects.select_related("equipment", "created_by"), pk=pk
     )
     held = list(reserves.held_at(location).select_related("lot").order_by("identifier"))
+    samples = list(lot_samples.held_at(location).select_related("lot").order_by("reference"))
     retire = None
     if location.state == StorageLocation.State.IN_USE and can(
         request.user, *services.LOCATION_RETIRERS
@@ -161,8 +180,12 @@ def location_detail(request, pk):
                 danger=True,
                 more=True,
             )
-            if not held
-            else refused("Move its reserve samples elsewhere before retiring it.")
+            if not held and not samples
+            else refused(
+                "Move its reserve samples elsewhere before retiring it."
+                if held
+                else "Move its lot samples elsewhere, or record their disposal, before retiring it."
+            )
         )
     return record_page(
         request,
@@ -184,6 +207,7 @@ def location_detail(request, pk):
                 else "",
             ),
             ("Reserve samples held", len(held)),
+            ("Lot samples held", len(samples)),
             ("Recorded by", person(location.created_by)),
             ("Recorded", when(location.created_at)),
             ("Retired", when(location.retired_at)),
@@ -208,7 +232,28 @@ def location_detail(request, pk):
                     for r in held
                 ],
                 "No retained reserve sample is held here.",
-            )
+            ),
+            section(
+                "Lot samples held here",
+                [
+                    ("Sample", False),
+                    ("Lot", False),
+                    ("Status", False),
+                    ("Received", False, "low"),
+                ],
+                [
+                    [
+                        cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
+                        cell(
+                            sample.lot.number, reverse("quality:lot_detail", args=[sample.lot_id])
+                        ),
+                        status(*lot_samples.State.LABELS[sample.handling]),
+                        when(sample.received_at),
+                    ]
+                    for sample in samples
+                ],
+                "No lot sample is held here.",
+            ),
         ],
         related=[location],
     )
@@ -244,8 +289,8 @@ def location_retire(request, pk):
         submit="Retire location",
         cancel_url=detail,
         intro="Nothing is placed in or moved to a retired location. Its record and the custody "
-        "records that name it stay. A location that holds a retained reserve sample is not "
-        "retired.",
+        "records that name it stay. A location that holds a retained reserve sample, or a lot "
+        "sample not disposed of, is not retired.",
         record=location,
     )
 

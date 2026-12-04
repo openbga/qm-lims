@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Signed assessment of a sample receipt that found a deviation. Context: page_title, sample, receipt, findings, form, blocked, cancel_url, crumbs.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% status label=receipt.get_status_display tone="warning" %}</li><li class="vr-id">{{ sample.reference }}</li><li>Receipt revision {{ receipt.revision }}</li>{% endpage_meta %}{% endblock %}
+{% block content %}
+{% panel title="Receipt being assessed" heading_id="receipt-heading" class="mb-3" %}<dl class="vr-facts mb-0">
+    {% fact label="Lot" %}{{ sample.lot.number }}{% endfact %}
+    {% fact label="Received" %}<time datetime="{{ receipt.received_at|date:'c' }}">{{ receipt.received_at|date:"Y-m-d H:i T" }}</time> · {{ receipt.received_by|person }}{% endfact %}
+    {% fact label="Quantity received" %}{{ receipt.quantity.normalize }} {{ receipt.quantity_unit }}{% endfact %}
+    {% fact label="Checks on receipt" %}{{ findings }}{% endfact %}
+    {% fact label="Storage condition in transport" %}{{ receipt.get_condition_display }}{% endfact %}
+    {% if receipt.temperature is not None %}{% fact label="Temperature on receipt" %}{{ receipt.temperature.normalize }} °C{% endfact %}{% endif %}
+    {% fact label="Observations" %}{{ receipt.observations|linebreaksbr }}{% endfact %}
+    {% fact label="Stored in" %}{{ receipt.location.label }}{% endfact %}
+  </dl>{% endpanel %}
+{% signature_card title="Sign receipt assessment" %}
+    {% if blocked %}
+    {% notice tone="warning" label="Not permitted" blocking=True %}{{ blocked }} Independent assessment cannot be bypassed by any role.{% endnotice %}
+    <p><a class="btn btn-outline-secondary" href="{{ cancel_url }}">Back to {{ sample.reference }}</a></p>
+    {% else %}
+    <p>Your signature records whether this sample is still suitable for its tests despite what the checks on receipt found. Accepting lets it take its tests; rejecting means it takes no tests and answers for nothing, and the lot is sampled again. The server records the time and binds the signature to receipt revision {{ receipt.revision|add:"1" }}.</p>
+    <p>Signer: <strong>{{ request.user|person }}</strong> ({{ request.user.username }}). <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a>.</p>
+    {% form_page form=form cancel_url=cancel_url submit_label="Sign assessment" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
+    {% endif %}
+{% endsignature_card %}
+{% endblock %}

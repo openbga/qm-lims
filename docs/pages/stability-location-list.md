@@ -5,7 +5,7 @@ views: stability.storage_views.location_list
 templates: ops/list.html
 models: stability.StorageLocation, stability.ReserveSample
 reviewed: 2026-12-04
-summary: The register of places where reserve samples are kept, each with the storage condition it keeps and how many retained reserve samples it holds now. Find a location, open it or record a new one.
+summary: The register of places where reserve samples and lot samples are kept, each with the storage condition it keeps and how many of each it holds now. Find a location, open it or record a new one.
 ---
 
 ## Common tasks
@@ -16,17 +16,18 @@ summary: The register of places where reserve samples are kept, each with the st
 ### Record a new storage location
 1. Select [[New storage location]]. It shows only to analysts and quality users.
 2. Fill in the form on that page and select [[Record storage location]].
-### Check how many reserves a place holds
-1. Read the [[Reserve samples]] column. Open the location to see which reserves they are.
+### Check how many samples a place holds
+1. Read the [[Reserve samples]] and [[Lot samples]] columns. Open the location to see which samples they are.
 ## Good to know
 - [[Reserve samples]] counts retained reserves whose current place is that location, after any moves. Disposed reserves are not counted.
-- A location cannot be changed once recorded. It can only be retired, and only while it holds no retained reserve.
+- [[Lot samples]] counts lot samples not disposed of whose current place is that location, after any moves.
+- A location cannot be changed once recorded. It can only be retired, and only while it holds no retained reserve and no lot sample not disposed of.
 - A retired location stays in the register and in the custody records that name it. Nothing is placed or moved there afterwards.
 - The list is ordered by location code unless you sort by another column.
 
 ## Purpose
 
-The register of storage locations for reserve samples (rooms, cabinets, shelves, refrigerators, freezers) with the storage condition each keeps.
+The register of storage locations for reserve samples and lot samples (rooms, cabinets, shelves, refrigerators, freezers) with the storage condition each keeps.
 
 ## Who can use it
 
@@ -37,10 +38,10 @@ The register of storage locations for reserve samples (rooms, cabinets, shelves,
 ## Layout
 
 - **Section tabs**: the Stability and retention tabs, with **Storage** highlighted.
-- **Header**: title "Storage locations" and a **New storage location** button for Analyst and Quality. The introduction says where reserve samples are kept and that custody records show where one has been.
+- **Header**: title "Storage locations" and a **New storage location** button for Analyst and Quality. The introduction says where reserve samples and lot samples are kept and that custody records show where one has been.
 - **Toolbar**: **Search** (code, name or storage condition, contains, case-insensitive) and **Status** (All, In use, Retired), **Apply**, **Clear all**.
-- **Table**: Location (code, linking to the record, with the name under it), Storage condition, Equipment (asset ID, hidden first on narrow panels), Reserve samples (count), Status (In use or Retired). Sort by Location.
-- **Empty states**: "No records yet" ("Record the rooms, cabinets, refrigerators and freezers where reserve samples are kept, with the condition each keeps."); "Nothing matches these filters".
+- **Table**: Location (code, linking to the record, with the name under it), Storage condition, Equipment (asset ID, hidden first on narrow panels), Reserve samples (count), Lot samples (count, hidden early on narrow panels), Status (In use or Retired). Sort by Location.
+- **Empty states**: "No records yet" ("Record the rooms, cabinets, refrigerators and freezers where samples are kept, with the condition each keeps."); "Nothing matches these filters".
 
 ## Actions
 
@@ -58,6 +59,7 @@ The register of storage locations for reserve samples (rooms, cabinets, shelves,
 | Storage condition | `StorageLocation.condition` | Text | — | The condition the location keeps |
 | Equipment | `StorageLocation.equipment` | Asset ID | — | Refrigerator, freezer or chamber from the equipment register, if any |
 | Reserve samples | — | Count | — | Retained reserve samples whose current place is this location |
+| Lot samples | — | Count | — | Lot samples, not disposed of, whose current place is this location |
 | Status | `StorageLocation.state` | In use / Retired | — | Retired locations take no new placement |
 
 ## Rules and hidden logic

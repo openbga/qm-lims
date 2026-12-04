@@ -514,16 +514,21 @@ def record_author_ids(record, records=None):
 
 
 def lot_author_ids(lot):
-    """Users who sampled or recorded any sampling record of the lot, as a set of user ids.
+    """Users who sampled or recorded any sampling record of the lot, or received one of its
+    samples, as a set of user ids.
 
     Every record counts, including corrected originals and intermediate corrections, so the set
     covers each correction chain in full. Disposition must not be signed by any of them.
     """
+    from .receipts import receiver_ids
+
     ids = set()
     for sampled_by, recorded_by in SamplingRecord.objects.filter(lot_id=lot.pk).values_list(
         "sampled_by_id", "recorded_by_id"
     ):
         ids.update((sampled_by, recorded_by))
+    # Whoever received one of its samples in the laboratory recorded lot data too.
+    ids |= receiver_ids(lot)
     ids.discard(None)
     return ids
 
@@ -1848,4 +1853,6 @@ def lot_blockers(lot):
                     f"Sampling deviation for sample {sample.reference} was rejected; correct the "
                     "record or resample."
                 )
-    return reasons
+    from .receipts import lot_blockers as receipt_blockers
+
+    return reasons + receipt_blockers(lot, samples)

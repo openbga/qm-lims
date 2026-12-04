@@ -4,7 +4,7 @@ urls: sampling:lots
 views: sampling.views.lot_list
 templates: sampling/lot_list.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Lots for requirement assignment and sampling. Find a lot, see whether its requirements are assigned or on hold and how many samples it has, and open its sampling page.
 ---
 
@@ -15,8 +15,8 @@ summary: Lots for requirement assignment and sampling. Find a lot, see whether i
 3. Select [[Apply]], then select a lot number to open its requirements and sampling.
 ### Find lots that still need requirements
 1. In [[Status]], choose [[Not assigned]] or [[Applicability hold]], then select [[Apply]].
-### Switch to the sampling plans
-1. Select [[Sampling plans]] above the page title.
+### Switch to the samples or the sampling plans
+1. Select [[Samples]] to follow each sample's receipt, storage and disposal, or [[Sampling plans]], above the page title.
 ### See every lot again
 1. Select [[Clear all]] to remove the search and the status.
 ## Good to know
@@ -37,7 +37,7 @@ Lists received lots with their requirement status and sample count, so analysts 
 
 ## Layout
 
-- **Section tabs**: Lots, Sampling plans. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
+- **Section tabs**: Lots, Samples, Sampling plans. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Sampling", followed by the introduction.
 - **Intro**: "Assign approved specifications and sampling plans to received lots and record what was actually sampled. Lots without approved requirements stay on an applicability hold."
 - **Filter bar**: **Search** (placeholder "Lot number or material"), **Status** (default "All statuses"; options "Requirements assigned", "Applicability hold", "Not assigned", "Awaiting quality assessment"), **Apply**, **Clear all** when filtered.
@@ -77,6 +77,7 @@ Lists received lots with their requirement status and sample count, so analysts 
 
 ## Related pages
 
+- [Samples](/sampling/samples/)
 - [Sampling plans](/sampling/plans/)
 - [Material lots](/lots/)
 - Lot requirements and sampling (record page).

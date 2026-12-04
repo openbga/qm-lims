@@ -4,7 +4,7 @@ urls: quality:dashboard
 views: quality.dashboard.dashboard
 templates: quality/dashboard.html, quality/includes/queue.html
 models: planning.Plan, planning.Target, reporting.RecipientNotification, stability.Hold, quality.Lot, quality.LotDates, quality.Reassessment, quality.Sample, quality.LotReceipt, quality.SupplierCertificate, quality.SupplierResultAcceptance, sampling.LotAssignment, sampling.SamplingRecord, sampling.DeviationReview, analytical.AnalyticalTest, analytical.Investigation, reporting.Report, stability.Pull, laboratory.ReagentLot
-reviewed: 2026-11-19
+reviewed: 2026-12-04
 summary: The home page. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
 ---
 
@@ -76,6 +76,7 @@ The home page after sign-in. It shows the manufacturing QC flow as work queues, 
 | Supplier certificate not recorded | `LotReceipt.source`, `SupplierCertificate` | Count | — | Quarantine lots received from a supplier with no current (not corrected, not withdrawn) supplier certificate. Information only, not a gate. Opens Material lots filtered to this queue |
 | Awaiting sampling | `LotAssignment.status`, `Sample`, `SamplingRecord` | Count | — | Quarantine lots with requirements assigned and no sample or sampling record yet. Opens Material lots filtered to this queue |
 | Sampling deviations to assess | `SamplingRecord.deviation`, `DeviationReview.status` | Count of lots | — | Quarantine lots with a current sampling record whose deviation quality has not yet assessed. Opens Sampling filtered to "Awaiting quality assessment" |
+| Sample receipts to assess | `SampleReceipt.status` | Count | — | Receipts that found a deviation and await quality's assessment, for samples of Quarantine lots. In the Samples lane, after Sampling deviations to assess. Opens Samples filtered to "Awaiting quality assessment" |
 | Samples without assigned tests | `Sample`, `AnalyticalTest` | Count of lots | — | Quarantine lots with a sample that has no test assigned. Opens Material lots filtered to this queue |
 | Tests open | `AnalyticalTest.state` | Count; oldest `created_at` | — | Tests that are Open, lot and stability tests alike. Opens Tests filtered to Open |
 | Out of specification, investigation open | `Investigation.phase` | Count; oldest `opened_at` | — | Investigations not closed, lot and stability alike. Opens Investigations filtered to open ones |

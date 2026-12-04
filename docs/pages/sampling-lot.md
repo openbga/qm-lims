@@ -4,7 +4,7 @@ urls: sampling:lot
 views: sampling.views.lot_detail
 templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: One lot's requirements and sampling: the approved specification, methods and sampling plan frozen for it or its applicability hold, the sampling records, and what sampling still blocks.
 ---
 
@@ -23,9 +23,9 @@ summary: One lot's requirements and sampling: the approved specification, method
 1. Select [[Replace requirements]]. Quality sees it once testing has started and the versions in force are no longer the frozen ones.
 ## Good to know
 - The readiness panel covers sampling only. Testing and other gates still apply before QC disposition.
-- Later approvals do not change the frozen requirements. The lot keeps them until they are assigned again or, during testing, replaced.
-- Once any test exists for the lot, its requirements cannot be assigned again. Only quality's signed replacement changes them.
+- Later approvals do not change the frozen requirements. Once any test exists, only quality's signed replacement changes them.
 - Quality can assign requirements but cannot record or correct sampling. Those are analyst actions.
+- A receipt awaiting quality assessment, or every sample rejected on receipt, blocks QC disposition. Whoever received a sample cannot sign it.
 - A correction adds a record marked Current. The original stays, marked Corrected.
 
 ## Purpose
@@ -60,7 +60,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
   - On hold for conflicting requirements (quarantined lot, before testing): under the reasons, **Requirements the specifications state differently**: "Nothing is merged and neither statement is picked. A quality person who recorded none of this lot's data decides which requirement applies and signs the decision", ending ", once the other reasons above are resolved in the configuration." when other reasons also hold the lot under the versions in force now. A quality user who authored none of the lot's data also sees the link **Decide conflicting requirements** when nothing else holds the lot. Then one group per test, headed by its code and name: "The statements differ in: limits." and a list of the statements, each like "SPEC-TEST-EU v1 (eu-market) · Assay: 99 – 101 % · rounded to 2 decimals · method M-TEST-001 v2" (the specification version is a link; every scope that states it so is named; "· information only" when not required).
   - Assigned: Material, Stage and scope, Specification (link to its version), Sampling plan (link, basis, "at least" amount), Rule set (when present), Frozen (who, when, shortened hash); then a table Test (code and name), Acceptance criterion, Method version (with controlled procedure), Suitability evidence, Required ("Required" or "Information only").
   - Assigned under several scopes, or with an additional rule set: the facts read Stage and scopes, and Specifications (a link to each version with its scope in brackets, for example "SPEC-TEST-EU v1 (eu-market)"); **Additional rule sets** lists each as "code vN · requires <tests>"; the table gains the column **Stated by**, the scopes whose specification states the test.
-- **Sampling records**: table Sample (with "sampled" and the time under it), Sampled by (with the location under it), "Containers (sampled / required / total)", Amount, Plan, Deviation, Status ("Current" or "Corrected"), and **Correct** for analysts. A resample shows "Resample of <original sample>" under its reference. A deviation shows its assessment status ("Awaiting quality assessment", "Accepted by quality" or "Rejected by quality"), who decided and when, and an **Assess deviation** button. Empty: "No sampling recorded" ("Record sampling against the assigned plan once requirements are assigned."), with a **Record sampling** button for analysts when requirements are assigned.
+- **Sampling records**: table Sample (a link to the sample record, with "sampled", the time and the sample's handling under it, for example "sampled 2026-12-04 09:00 · received": not received, awaiting quality assessment, received, rejected on receipt or disposed of), Sampled by (with the location under it), "Containers (sampled / required / total)", Amount, Plan, Deviation, Status ("Current" or "Corrected"), and **Correct** for analysts. A resample shows "Resample of <original sample>" under its reference. A deviation shows its assessment status ("Awaiting quality assessment", "Accepted by quality" or "Rejected by quality"), who decided and when, and an **Assess deviation** button. Empty: "No sampling recorded" ("Record sampling against the assigned plan once requirements are assigned."), with a **Record sampling** button for analysts when requirements are assigned.
 - **Earlier requirement assignments**: shown when more than one assignment exists; each marked "Superseded". An earlier signed replacement is titled "Requirements replaced during testing" and an earlier signed decision "Conflicting requirements decided by quality", each with "Signed by" and the signer. A hold that was decided stays listed as "Applicability hold".
 - **History**: audit events of all assignments, sampling records and deviation assessments.
 
@@ -112,7 +112,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 - **Additional rule set no longer in force**: tests are not assigned and the lot is not dispositioned while an additional rule set version frozen for it is retired or expired. Before testing, assign the requirements again; once testing has started, quality replaces them.
 - **Fixed after testing starts**: once any analytical test exists for the lot, requirements cannot be assigned again; the change button is hidden and the server refuses. Quality can replace them with a signature by the versions in force (Replace requirements). The sampling plan is kept.
 - **Append-only**: assigning again adds a new assignment that supersedes the previous one; earlier ones stay listed. Corrections add records; originals are preserved.
-- **Readiness blockers** (computed on each view; these exact reasons): "Applicability hold: no specification or sampling requirements are assigned."; "Applicability hold: <hold reason>" for each recorded hold reason; "No sampling has been recorded against the approved sampling plan."; "Sample <ref> has no sampling record against the approved plan."; "Sample <ref> was sampled under <plan vN>; the current requirements use <plan vN>."; "Sampling deviation for sample <ref> awaits quality assessment."; "Sampling deviation for sample <ref> was rejected; correct the record or resample." Only the latest record of each sample counts. Testing and other gates are outside this panel.
+- **Readiness blockers** (computed on each view; these exact reasons): "Applicability hold: no specification or sampling requirements are assigned."; "Applicability hold: <hold reason>" for each recorded hold reason; "No sampling has been recorded against the approved sampling plan."; "Sample <ref> has no sampling record against the approved plan."; "Sample <ref> was sampled under <plan vN>; the current requirements use <plan vN>."; "Sampling deviation for sample <ref> awaits quality assessment."; "Sampling deviation for sample <ref> was rejected; correct the record or resample."; "The receipt of sample <ref> awaits quality assessment." for each receipt that found a deviation and is not yet assessed; "Every sample of the lot was rejected on receipt. Sample the lot again." Only the latest record of each sample counts. Testing and other gates are outside this panel.
 - **Hold**: a hold blocks sampling here; its reasons are listed exactly as recorded.
 - **Roles**: quality users can assign requirements but cannot record or correct sampling; that is analyst only.
 - **Ordering**: sampling records oldest first; assignments newest first, history oldest first.
@@ -125,3 +125,4 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 - Assign requirements, Decide conflicting requirements, Replace lot requirements, Record sampling, Correct sampling.
 - Specification version (from a specification link). [Rule sets](/rules/)
 - Test record (from a test listed under Replaced).
+- Sample record (from a sample reference): receipt, storage and disposal. [Samples](/sampling/samples/)

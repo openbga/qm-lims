@@ -92,11 +92,12 @@ def lot_queues():
             ~Exists(Sample.objects.filter(lot=OuterRef("pk"))),
             ~Exists(SamplingRecord.objects.filter(lot=OuterRef("pk"))),
         ),
+        # A sample whose receipt awaits assessment or was rejected takes no tests yet or ever.
         "untested-samples": quarantine.filter(
             Exists(
-                Sample.objects.filter(lot=OuterRef("pk")).filter(
-                    ~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk")))
-                )
+                Sample.objects.filter(lot=OuterRef("pk"))
+                .filter(~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk"))))
+                .exclude(receipt__status__in=("pending", "rejected"))
             )
         ),
         "supplier-results": quarantine.filter(
@@ -125,6 +126,7 @@ def lanes():
     from analytical.models import AnalyticalTest, Investigation
     from analytical.views import TEST_FILTERS
     from reporting.models import RecipientNotification, Report
+    from sampling.models import SampleReceipt
     from sampling.views import deviation_to_assess
 
     lots = lot_queues()
@@ -167,6 +169,16 @@ def lanes():
                     tone="warning",
                     status="Awaiting quality assessment",
                     url=reverse("sampling:lots") + "?status=deviation",
+                ),
+                # The sample list's own "Awaiting quality assessment" filter: receipts whose
+                # checks found a deviation, of lots still in quarantine.
+                queue(
+                    "Sample receipts to assess",
+                    SampleReceipt.objects.filter(status="pending", sample__lot__state="quarantine"),
+                    "recorded_at",
+                    tone="warning",
+                    status="Awaiting quality assessment",
+                    url=reverse("sampling:sample_list") + "?status=pending",
                 ),
                 lot_queue("untested-samples", tone="neutral"),
             ],

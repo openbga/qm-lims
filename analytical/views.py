@@ -31,6 +31,7 @@ from .contracts import (
     bench,
     plain,
     reported_source,
+    sample_refusal,
     supplier_results,
     supplier_standing,
     supplier_standing_by_lot,
@@ -469,8 +470,11 @@ def lot_testing(request, pk):
         )
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
+    can_assign = "analyst" in roles(request.user) and lot.state == "quarantine"
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
+        # Why the sample takes no tests now (its receipt), shown in place of the button.
+        sample.refusal = sample_refusal(sample, bool(sample.tests)) if can_assign else None
     return render(
         request,
         "analytical/lot_testing.html",
@@ -483,7 +487,7 @@ def lot_testing(request, pk):
             "investigations": sorted(investigations.values(), key=lambda i: -i.pk),
             "isolate_rows": isolate_views.lot_isolate_rows(lot),
             "isolate_columns": isolate_views.LOT_ISOLATE_COLUMNS,
-            "can_assign": "analyst" in roles(request.user) and lot.state == "quarantine",
+            "can_assign": can_assign,
         },
     )
 

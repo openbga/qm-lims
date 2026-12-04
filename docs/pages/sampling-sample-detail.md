@@ -1,0 +1,88 @@
+---
+title: Sample record
+urls: sampling:sample_detail
+views: sampling.sample_views.sample_detail
+templates: ops/record.html
+models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SamplingRecord, stability.StorageLocation, core.AuditEvent, core.ElectronicSignature
+reviewed: 2026-12-04
+summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
+---
+
+## Common tasks
+### Record the receipt of the sample
+1. Select [[Record receipt]]. It shows to analysts while the sample has no receipt and its receipt can still be recorded.
+2. Complete the receipt on that page.
+### Assess a receipt that found a deviation
+1. Select [[Assess receipt]]. Only quality users see it, while the receipt awaits assessment.
+2. Accept or reject the sample and sign with your PIN on that page.
+### Move the sample
+1. Select [[Move]] once the sample is in its new place. Analysts and quality users see it for a received sample that was not disposed of.
+### Dispose of the sample
+1. Open [[More]] and select [[Dispose of]]. When something still blocks it, the header names the reason instead.
+## Good to know
+- A deviation on receipt holds the sample's tests and the lot's QC disposition until quality accepts it. A rejected sample takes no tests, and the lot is sampled again.
+- Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
+- Receipt, moves and disposal are never edited. A wrong move is corrected by recording another move.
+- A sample is disposed of only when nothing may need it: its lot in Quarantine, an open investigation or an active hold on the lot blocks it. A sample rejected on receipt waits only for a hold.
+
+## Purpose
+
+Show the handling of one lot sample in the laboratory, from receipt to disposal, and give access to the receipt, its assessment, moves and disposal.
+
+## Who can use it
+
+- Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; others receive 403. An unknown sample returns 404.
+- **Record receipt**: Analyst. **Assess receipt**: Quality. **Move** and **Dispose of**: Analyst and Quality. The server checks again.
+- Admin is read-only here: an account holding only the Admin role sees no action buttons and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules apply to everyone.
+
+## Layout
+
+- **Header**: breadcrumbs (Samples, the sample), title "Sample of <lot number>", the sample reference, status (Not received, Awaiting quality assessment, Received, Rejected on receipt or Disposed of), the muted line "Receipt revision <n>" once received, and the actions.
+- **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests and answers for nothing in its lot's testing; sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
+- **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
+- **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
+- **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Record receipt** | No receipt and the receipt can be recorded now | Analyst | Opens the Record receipt form |
+| **Assess receipt** | Receipt awaits quality assessment and you did not receive or sample it | Quality | Opens the signing page |
+| Refusal note on the receipt | Receipt awaits assessment and you received or sampled the sample, or the lot left Quarantine | Quality | No button; the note says why |
+| **Move** | Received and not disposed of | Analyst, Quality | Opens the Move form |
+| **Dispose of** (under More) | Not disposed of and nothing blocks disposal | Analyst, Quality | Opens the Dispose of form |
+| Disposal refusal note | Not disposed of and something blocks disposal | Analyst, Quality | No button; "Disposal waits until the lot is decided." while the lot is in Quarantine (unless the sample was rejected on receipt), otherwise the first blocking reason |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Lot | `Sample.lot` | Link | — | Opens the lot's requirements and sampling page |
+| Sampled | `SamplingRecord.sampled_at`, `.sampled_by`, `.location` | Time, user, text | — | From the sample's current sampling record |
+| Amount sampled | `SamplingRecord.quantity`, `.quantity_unit` | Decimal with unit | — | What was collected |
+| Received | `SampleReceipt.received_at`, `.received_by` | Time, user | — | When it reached the laboratory and who recorded it |
+| Quantity received | `SampleReceipt.quantity`, `.quantity_unit` | Decimal; the unit of the sampling record | — | As received |
+| Checks on receipt | `SampleReceipt.identity_ok`, `.container_ok`, `.quantity_ok`, `.condition` | Text | — | "Every check as expected", or what was not as expected |
+| Temperature on receipt | `SampleReceipt.temperature` | Decimal, °C | — | Blank when not measured |
+| Observations | `SampleReceipt.observations` | Text | — | What the checks found |
+| Storage condition in transport | `SampleReceipt.condition` | Kept, Not kept, No condition stated | — | Whether the stated condition was kept on the way |
+| Assessed by quality | `SampleReceipt.status`, `.decided_by`, `.decided_at` | Accepted or Rejected, user, time | — | Shown once quality has assessed the receipt |
+| Stored in | `SampleReceipt.location`, `SampleCustody.to_location` | Link | — | Latest move, else the place of the receipt; blank once disposed of |
+| Disposed of / How | `SampleCustody.recorded_at`, `.method` | Time, text | — | Shown once disposed of |
+| Receipt revision | `SampleReceipt.revision` | Integer | — | Rises by 1 when quality assesses the receipt |
+
+## Rules and hidden logic
+
+- **Receipt can be recorded** only for a sample of a lot in Quarantine, with a sampling record, no receipt yet and no tests yet.
+- **Status**: Disposed of once disposed; otherwise Not received, Awaiting quality assessment, Rejected on receipt, or Received.
+- **Disposal blockers**: already disposed of; for a sample not rejected on receipt, the lot in Quarantine and each open investigation of the lot; for every sample, each active hold on the lot that is not a hold on a reserve. A sample rejected on receipt is held only by a hold. A sample never received can be disposed of once nothing blocks it.
+- **Custody**: the receipt is the first row, then each move and the disposal in order of recording.
+- **Immutable**: no edit exists. Only the assessment of a receipt changes it.
+
+## Related pages
+
+- [Samples](/sampling/samples/)
+- Lot requirements and sampling, Lot testing
+- Record receipt, Assess receipt, Move, Dispose of (opened from here)
+- [Storage locations](/stability/locations/)

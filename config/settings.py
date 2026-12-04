@@ -301,6 +301,10 @@ ANALYTICAL_REVIEWERS = "config.integrations.LaboratoryReviewers"
 # carry over and which are superseded. Without this setting requirements cannot be replaced
 # once testing has started.
 REQUIREMENT_REPLACEMENT_TESTING = "config.integrations.TestingUnderReplacement"
+# Recording the receipt of a lot sample asks the testing module whether the sample has tests
+# (a receipt comes first), and disposing of one asks which investigations are open on its lot.
+# Without this setting no sample is received or disposed of.
+SAMPLING_TESTING = "config.integrations.SampleTesting"
 # Raw-data files are stored in PostgreSQL with their test. This is the largest file accepted,
 # in bytes; each upload is held in memory while its checksum is calculated.
 RAW_DATA_MAX_BYTES = int(os.environ.get("RAW_DATA_MAX_BYTES", str(10 * 1024 * 1024)))

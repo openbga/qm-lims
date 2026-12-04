@@ -36,6 +36,20 @@ class CatalogRequirementProvider:
         no longer in force (testing checks the lot's own rule set itself)."""
         require_additional_rules(lot)
 
+    def sample_refusal(self, sample, tested):
+        """Why this lot sample takes no tests now, or None: its receipt awaits quality
+        assessment or was rejected, or its lot's rule set requires a receipt it does not have
+        yet (``tested``: whether it already has tests)."""
+        from sampling.receipts import testing_refusal
+
+        return testing_refusal(sample, tested)
+
+    def samples_out_of_testing(self, lot):
+        """Ids of the lot's samples rejected on receipt: they answer for nothing."""
+        from sampling.receipts import rejected_samples
+
+        return rejected_samples(lot)
+
     def methods(self):
         result = []
         for payload in batch_method_requirements():
@@ -385,6 +399,26 @@ class TestingUnderReplacement:
         return replacement.apply(
             actor=actor, lot=lot, requirements=requirements, reason=reason, locked=locked
         )
+
+
+class SampleTesting:
+    """The testing of lot samples as the sampling module sees it (settings.SAMPLING_TESTING):
+    a receipt is recorded before a sample's first tests, and a sample that may still be retested
+    is not disposed of while an investigation is open on its lot."""
+
+    def tested(self, sample):
+        from analytical.models import AnalyticalTest
+
+        return AnalyticalTest.objects.filter(sample_id=sample.pk).exists()
+
+    def open_investigations(self, lot):
+        from analytical.models import Investigation
+
+        return [
+            investigation.label
+            for investigation in Investigation.objects.filter(lot_id=lot.pk).order_by("pk")
+            if investigation.is_open
+        ]
 
 
 class StabilityPulls:

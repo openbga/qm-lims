@@ -24,9 +24,9 @@ from catalog.web import (
 from core.grids import Column
 from core.models import ElectronicSignature
 from core.services import require_role
-from quality.models import Lot
+from quality.models import Lot, Sample
 
-from . import services
+from . import receipts, services
 from .forms import (
     AssignForm,
     CorrectionForm,
@@ -81,7 +81,11 @@ def deviation_to_assess():
 
 
 def tabs(current):
-    items = [("Lots", reverse("sampling:lots")), ("Sampling plans", reverse("sampling:plans"))]
+    items = [
+        ("Lots", reverse("sampling:lots")),
+        ("Samples", reverse("sampling:sample_list")),
+        ("Sampling plans", reverse("sampling:plans")),
+    ]
     return [{"label": label, "url": url, "current": label == current} for label, url in items]
 
 
@@ -89,7 +93,18 @@ def crumbs_for(*trail):
     return [(SECTION, reverse("sampling:lots")), *trail]
 
 
-def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="", facts=None):
+def form_page(
+    request,
+    form,
+    *,
+    title,
+    crumbs,
+    cancel_url,
+    submit_label,
+    intro="",
+    facts=None,
+    submit_tone="",
+):
     return render(
         request,
         "catalog/form.html",
@@ -99,6 +114,7 @@ def form_page(request, form, *, title, crumbs, cancel_url, submit_label, intro="
             "crumbs": crumbs,
             "cancel_url": cancel_url,
             "submit_label": submit_label,
+            "submit_tone": submit_tone,
             "intro": intro,
             "facts": facts or [],
         },
@@ -218,7 +234,11 @@ def lot_detail(request, pk):
     corrected = {r.corrects_id for r in records if r.corrects_id}
     by_pk = {r.pk: r for r in records}
     is_quality = can(request.user, AUTHOR_ROLE)
+    handling = dict(
+        receipts.with_handling(Sample.objects.filter(lot=lot)).values_list("pk", "handling")
+    )
     for record in records:
+        record.handling = receipts.State.LABELS[handling[record.sample_id]][0]
         record.superseded = record.pk in corrected
         record.review = getattr(record, "deviation_review", None)
         record.can_assess = (

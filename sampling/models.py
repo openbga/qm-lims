@@ -322,3 +322,173 @@ class DeviationReview(models.Model):
 
     def __str__(self):
         return f"Deviation review of {self.record.sample}"
+
+
+class ReceiptStatus(models.TextChoices):
+    ACCEPTED = "accepted", "Accepted"
+    PENDING = "pending", "Awaiting quality assessment"
+    REJECTED = "rejected", "Rejected"
+
+
+class TransportCondition(models.TextChoices):
+    KEPT = "kept", "Kept"
+    NOT_KEPT = "not_kept", "Not kept"
+    NOT_STATED = "not_stated", "No condition stated"
+
+
+# Every check found as expected: the receipt is accepted as recorded. Anything else is a deviation
+# that quality assesses with a signature.
+RECEIPT_AS_EXPECTED = Q(identity_ok=True, container_ok=True, quantity_ok=True) & ~Q(
+    condition=TransportCondition.NOT_KEPT
+)
+
+
+class SampleReceipt(models.Model):
+    """The receipt of a lot's sample in the laboratory: when it arrived, how much, what the checks
+    on receipt found and where it was put. Fixed once recorded. A receipt whose checks found a
+    deviation awaits the signed assessment of quality, its only change: accepted for testing
+    with the deviation, or rejected (the sample then takes no tests)."""
+
+    sample = models.OneToOneField(
+        "quality.Sample", on_delete=models.PROTECT, related_name="receipt"
+    )
+    received_at = models.DateTimeField()
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
+    identity_ok = models.BooleanField("The label matches the sampling record")
+    container_ok = models.BooleanField("The container is intact and closed")
+    quantity_ok = models.BooleanField("There is enough for the tests")
+    condition = models.CharField(
+        "Storage condition in transport", max_length=12, choices=TransportCondition.choices
+    )
+    temperature = models.DecimalField(
+        "Temperature on receipt", max_digits=6, decimal_places=2, null=True, blank=True
+    )
+    observations = models.TextField(blank=True)
+    location = models.ForeignKey(
+        "stability.StorageLocation", on_delete=models.PROTECT, related_name="+"
+    )
+    status = models.CharField(max_length=10, choices=ReceiptStatus.choices)
+    revision = models.PositiveIntegerField(default=1)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "sample receipt"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="sample_receipt_quantity_positive"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    RECEIPT_AS_EXPECTED
+                    & Q(status="accepted", decided_by__isnull=True, decided_at__isnull=True)
+                )
+                | (
+                    ~RECEIPT_AS_EXPECTED
+                    & ~Q(observations="")
+                    & (
+                        Q(status="pending", decided_by__isnull=True, decided_at__isnull=True)
+                        | Q(
+                            status__in=["accepted", "rejected"],
+                            decided_by__isnull=False,
+                            decided_at__isnull=False,
+                        )
+                    )
+                ),
+                name="sample_receipt_checks_decide",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return self.sample.reference
+
+    @property
+    def deviates(self):
+        return not (
+            self.identity_ok
+            and self.container_ok
+            and self.quantity_ok
+            and self.condition != TransportCondition.NOT_KEPT
+        )
+
+    def findings(self):
+        """The checks that did not find what was expected, in words."""
+        found = []
+        if not self.identity_ok:
+            found.append("the label does not match the sampling record")
+        if not self.container_ok:
+            found.append("the container is not intact and closed")
+        if not self.quantity_ok:
+            found.append("there is not enough for the tests")
+        if self.condition == TransportCondition.NOT_KEPT:
+            found.append("the storage condition was not kept in transport")
+        return found
+
+    def __str__(self):
+        return f"Receipt of {self.sample}"
+
+
+class SampleCustody(models.Model):
+    """One step in the custody of a received lot sample, append-only: a move to another storage
+    location, or its disposal (once). Where the sample is follows from its receipt and its latest
+    move."""
+
+    class Kind(models.TextChoices):
+        MOVED = "moved", "Moved"
+        DISPOSED = "disposed", "Disposed of"
+
+    sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="custody")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    from_location = models.ForeignKey(
+        "stability.StorageLocation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    to_location = models.ForeignKey(
+        "stability.StorageLocation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    method = models.CharField(max_length=200, blank=True)
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "sample custody record"
+        verbose_name_plural = "sample custody records"
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(kind="moved") & Q(to_location__isnull=False) & Q(method=""))
+                | (Q(kind="disposed") & Q(to_location__isnull=True) & ~Q(method="")),
+                name="sample_custody_kind_fields",
+            ),
+            models.CheckConstraint(condition=~Q(reason=""), name="sample_custody_reason"),
+            models.UniqueConstraint(
+                fields=["sample"],
+                condition=Q(kind="disposed"),
+                name="sample_disposed_once",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"{self.sample.reference} {self.get_kind_display().lower()}"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.sample}"

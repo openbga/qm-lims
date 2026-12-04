@@ -46,6 +46,12 @@ SECTION_TABS = {
         ("Holds", "hold_list"),
         ("Shelf life", "shelf_life_list"),
     ],
+    # Sampling's own template pages draw them too (sampling.views.tabs).
+    "sampling": [
+        ("Lots", "lots"),
+        ("Samples", "sample_list"),
+        ("Sampling plans", "plans"),
+    ],
     "trending": [
         ("Charts", "chart_list"),
         ("Evaluations", "evaluation_list"),

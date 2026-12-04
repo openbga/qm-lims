@@ -4,7 +4,7 @@ urls: sampling:decide
 views: sampling.views.decide
 templates: sampling/decide.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, catalog.SpecificationRevision, core.RuleSet, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Where the specifications that apply to a lot state a test differently, quality chooses which requirement applies and signs before testing starts. The lot's requirements are then frozen.
 ---
 
@@ -18,7 +18,7 @@ summary: Where the specifications that apply to a lot state a test differently, 
 ### Clear other hold reasons first
 1. If [[The requirements cannot be decided now]] shows, resolve the listed reasons in the configuration. This page then offers the decision.
 ## Good to know
-- You cannot decide for a lot whose receipt, supplier certificate, sampling or test data you recorded, or for which you proposed a supplier result, whatever roles you hold.
+- You cannot decide for a lot whose receipt, certificate, sampling or test data you recorded, whose samples you received, or for which you proposed a supplier result, whatever roles you hold.
 - Choose the statement under which a passing result also meets the others. The statements not chosen stay in the record with your decision.
 - If a specification, method or rule set in force changes before you sign, signing fails. Review the page again and choose again.
 - Assigning the lot's requirements again later does not carry this decision over. While the specifications still differ, it is decided again.
@@ -31,7 +31,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 ## Who can use it
 
 - Sign-in required. **quality** role only; others receive 403 Forbidden. The **admin** role alone does not grant this page.
-- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it decides which requirement applies. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button, no choices and no form (status 403). No PIN is requested.
+- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it decides which requirement applies. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button, no choices and no form (status 403). No PIN is requested.
 - The page opens only when a decision can be considered. Otherwise you are returned to Lot requirements and sampling with one of these messages:
 - "Only quarantined lots can have conflicting requirements decided."
 - "Testing has started on this lot. Quality decides conflicting requirements when it replaces the lot's requirements."
