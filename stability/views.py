@@ -24,6 +24,7 @@ from analytical import isolates as test_isolates
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_pull
 from analytical.models import AnalyticalTest
+from catalog.units import plain
 from core.services import require_role
 from laboratory.ui import (
     access,
@@ -48,7 +49,7 @@ from laboratory.ui import (
     when,
 )
 
-from . import gates, services, shelf_life_views, testing
+from . import gates, reserves, services, shelf_life_views, testing
 from .evidence import (
     CONFORMS,
     FAILS,
@@ -81,6 +82,7 @@ from .models import (
     Pull,
     ReserveSample,
     RetentionObligation,
+    StorageLocation,
     Study,
 )
 
@@ -220,6 +222,12 @@ def overview(request):
             _reserve_filter(ReserveSample.objects.all(), "below").count(),
             "warning",
             reverse("stability:reserve_list") + "?status=below",
+        ),
+        (
+            "Reserve examinations due",
+            _reserve_filter(ReserveSample.objects.all(), "examination", today).count(),
+            "warning",
+            reverse("stability:reserve_list") + "?status=examination",
         ),
     ]
     return render(
@@ -1706,62 +1714,106 @@ def pull_accept(request, pk):
 RESERVE_STATUS = [
     ("below", "Below minimum quantity"),
     ("anchor", "Retention anchor not yet known"),
+    ("examination", "Visual examination due"),
+    ("retained", "Retained"),
+    ("disposed", "Disposed of"),
 ]
 
 
-def _reserve_filter(queryset, key):
+def _reserve_filter(queryset, key, today=None):
     """The reserve list's status filters; the stability overview counts through here too."""
-    if key == "below":
-        return queryset.filter(quantity__lt=F("minimum_multiple") * F("test_quantity"))
+    if key == "below":  # what is left of a retained reserve is below the minimum
+        return reserves.with_custody(queryset.filter(state=ReserveSample.State.RETAINED)).filter(
+            left__lt=F("minimum_multiple") * F("test_quantity")
+        )
     if key == "anchor":  # an obligation whose anchor date is not known yet
-        return queryset.filter(
+        return queryset.filter(state=ReserveSample.State.RETAINED).filter(
             Exists(RetentionObligation.objects.filter(reserve=OuterRef("pk"), anchor_date=None))
         )
+    if key == "examination":
+        return reserves.examination_due(queryset, today)
+    if key in (ReserveSample.State.RETAINED, ReserveSample.State.DISPOSED):
+        return queryset.filter(state=key)
     return queryset
+
+
+def _reserve_state(r, left=None):
+    """The reserve's status: disposed of, or whether what is left meets the minimum."""
+    if not r.retained:
+        return status("Disposed of", "neutral")
+    if reserves.meets_minimum(r, left):
+        return status("Meets minimum", "success")
+    return status("Below minimum", "warning")
+
+
+def _examination_cell(due, today):
+    if due is None:
+        return ""
+    if due < today:
+        return status(f"Overdue since {due.isoformat()}", "danger")
+    if due <= today + timedelta(days=reserves.EXAMINATION_NOTICE_DAYS):
+        return status(f"Due {due.isoformat()}", "warning")
+    return day(due)
+
+
+def _amount(value, unit):
+    return f"{plain(value)} {unit}"
 
 
 @login_required
 def reserve_list(request):
     access(request.user)
+    today = timezone.localdate()
     form, data = make_filter(request, RESERVE_STATUS)
     queryset = ReserveSample.objects.select_related("lot").prefetch_related("obligations")
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(Q(identifier__icontains=q) | Q(lot__number__icontains=q))
     if data.get("status"):
-        queryset = _reserve_filter(queryset, data["status"])
+        queryset = _reserve_filter(queryset, data["status"], today)
+    queryset = reserves.with_custody(queryset)
     page, sort, descending = paginate(
         request,
         queryset,
         {"identifier": ["identifier"], "lot": ["lot__number"], "retained": ["retained_on"]},
         "-retained",
     )
-    rows = [
-        [
-            cell(r.identifier, reverse("stability:reserve_detail", args=[r.pk]), sub=r.lot.number),
-            cell(f"{r.quantity.normalize():f} {r.quantity_unit}", numeric=True),
-            day(r.retained_on),
-            r.storage_location,
-            status("Meets minimum", "success")
-            if r.meets_minimum
-            else status("Below minimum", "warning"),
-            day(_retain_through(r)),
-            status("Active", "hold") if gates.active_holds(r.lot, r).exists() else "",
-        ]
-        for r in page
-    ]
+    locations = StorageLocation.objects.in_bulk(
+        {r.current_location_id for r in page if r.current_location_id}
+    )
+    rows = []
+    for r in page:
+        location = locations.get(r.current_location_id)
+        rows.append(
+            [
+                cell(
+                    r.identifier, reverse("stability:reserve_detail", args=[r.pk]), sub=r.lot.number
+                ),
+                cell(_amount(r.left, r.quantity_unit), numeric=True),
+                day(r.retained_on),
+                location.code if location else r.storage_location,
+                _reserve_state(r, r.left),
+                _examination_cell(
+                    reserves.next_examination(r, r.last_examined or r.retained_on), today
+                ),
+                day(_retain_through(r)),
+                status("Active", "hold") if gates.active_holds(r.lot, r).exists() else "",
+            ]
+        )
     return list_page(
         request,
         title="Reserve samples",
-        intro="Identified reserve samples with quantity against the configured minimum and "
-        "their retention obligations and holds. Nothing here can be disposed of.",
+        intro="Identified reserve samples: where each is kept, what is left against the "
+        "minimum, its visual examinations and its retention obligations and holds. A reserve is "
+        "disposed of with a quality signature once every obligation and hold has cleared.",
         noun="reserve samples",
         columns=[
             ("Reserve", "identifier", False),
-            ("Quantity", None, True),
+            ("Left", None, True),
             ("Retained", "retained", False),
             ("Location", None, False),
-            ("Quantity check", None, False),
+            ("Status", None, False),
+            ("Next examination", None, False),
             ("Retain through", None, False),
             ("Hold", None, False),
         ],
@@ -1773,7 +1825,9 @@ def reserve_list(request):
         new={"label": "reserve sample", "href": reverse("stability:reserve_new")}
         if can(request.user, *services.AUTHORS)
         else None,
-        empty_body="Record a reserve sample to track its quantity, retention and holds.",
+        empty_body="Record a reserve sample to track where it is kept, what is left, its "
+        "examinations, retention and holds.",
+        extra={"grid_version": 2},
     )
 
 
@@ -1799,8 +1853,9 @@ def reserve_new(request):
         ),
         submit="Record reserve sample",
         cancel_url=reverse("stability:reserve_list"),
-        intro="Reserve records are immutable. The minimum multiple is prefilled from the "
-        "researched drug and supplement rules; the quality owner confirms what applies.",
+        intro="What was retained cannot be changed once recorded; moves and withdrawals are "
+        "recorded as its custody. The minimum multiple is prefilled from the researched drug "
+        "and supplement rules; the quality owner confirms what applies.",
     )
 
 
@@ -1811,7 +1866,7 @@ def _retain_through(reserve):
     return max(dates) if dates and None not in dates else None
 
 
-def _obligation_row(o, user, today):
+def _obligation_row(o, user, today, retained=True):
     blocker = o.blocker(today)
     return [
         o.get_anchor_kind_display(),
@@ -1821,51 +1876,186 @@ def _obligation_row(o, user, today):
         o.basis,
         status("Cleared", "success") if not blocker else status("Retained", "warning"),
         cell("Set anchor", reverse("stability:anchor_set", args=[o.pk]))
-        if o.anchor_date is None and can(user, *services.AUTHORS)
+        if o.anchor_date is None and retained and can(user, *services.AUTHORS)
         else "",
+    ]
+
+
+def _location_cell(location, text=""):
+    if location is None:
+        return text
+    return cell(location.label, reverse("stability:location_detail", args=[location.pk]))
+
+
+def _custody_row(step, unit):
+    moved = step.kind == step.Kind.MOVED
+    return [
+        when(step.recorded_at),
+        step.get_kind_display(),
+        _location_cell(step.from_location, "As recorded"),
+        _location_cell(step.to_location) if moved else "",
+        "" if moved else cell(_amount(step.quantity, unit), numeric=True),
+        "" if moved else cell(_amount(step.remaining, unit), numeric=True),
+        "" if moved else step.get_purpose_display(),
+        cell(step.reference, code=True) if step.reference else "",
+        step.reason,
+        person(step.recorded_by),
+    ]
+
+
+def _examination_row(e):
+    tone = {
+        e.Finding.NO_DETERIORATION: "success",
+        e.Finding.DETERIORATION: "danger",
+        e.Finding.NOT_EXAMINED: "neutral",
+    }[e.finding]
+    return [
+        day(e.examined_on),
+        status(e.get_finding_display(), tone),
+        e.observations,
+        cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]))
+        if e.hold_id
+        else "",
+        person(e.recorded_by),
     ]
 
 
 @login_required
 def reserve_detail(request, pk):
     access(request.user)
-    r = get_object_or_404(ReserveSample.objects.select_related("lot", "recorded_by"), pk=pk)
+    r = get_object_or_404(
+        ReserveSample.objects.select_related("lot", "recorded_by", "location"), pk=pk
+    )
     user = request.user
     today = timezone.localdate()
     obligations = list(r.obligations.all())
     holds = list(r.holds.select_related("placed_by"))
-    blockers = gates.disposal_blockers(r.lot, reserve=r, today=today)
+    custody = list(
+        r.custody.select_related("from_location", "to_location", "recorded_by").order_by("pk")
+    )
+    examinations = list(r.examinations.select_related("recorded_by", "hold"))
+    left = reserves.remaining(r)
+    location = reserves.current_location(r)
+    due = reserves.next_examination(r, examinations[0].examined_on if examinations else None)
+    blockers = gates.disposal_blockers(r.lot, reserve=r, today=today) if r.retained else []
+    author = r.retained and can(user, *services.AUTHORS)
+    notice = None
+    if not r.retained:
+        notice = {
+            "tone": "info",
+            "label": "Disposed of",
+            "text": f"This reserve sample was disposed of on "
+            f"{timezone.localdate(r.disposed_at).isoformat()}. Nothing more is recorded on it; "
+            "its custody, examinations, obligations and holds stay as they were.",
+        }
+    elif due is not None and due < today:
+        notice = {
+            "tone": "info",
+            "label": "Visual examination overdue",
+            "text": f"This reserve sample was due for its yearly visual examination on "
+            f"{due.isoformat()}. Record the examination, or that it was not examined and why.",
+        }
+    facts = [
+        ("Lot", cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]))),
+        ("Container", r.container_description),
+        ("Location", _location_cell(location, r.storage_location)),
+        ("Quantity retained", _amount(r.quantity, r.quantity_unit)),
+        ("Withdrawn", _amount(r.quantity - left, r.quantity_unit) if left != r.quantity else ""),
+        ("Left", _amount(left, r.quantity_unit)),
+        ("One test set", _amount(r.test_quantity, r.quantity_unit)),
+        (
+            "Multiple of test set left",
+            f"{left / r.test_quantity:.2f} (minimum {r.minimum_multiple})",
+        ),
+        ("Retained on", day(r.retained_on)),
+        (
+            "Visual examination",
+            r.get_examination_display()
+            if r.examination == ReserveSample.Examination.YEARLY
+            else f"{r.get_examination_display()}: {r.examination_basis}",
+        ),
+        ("Next examination", _examination_cell(due, today)),
+        ("Recorded by", person(r.recorded_by)),
+    ]
+    if not r.retained:
+        facts += [
+            ("Disposed of", when(r.disposed_at)),
+            ("How", r.disposal_method),
+            ("Reference", cell(r.disposal_reference, code=True) if r.disposal_reference else ""),
+        ]
+    dispose = None
+    if r.retained and can(user, "quality"):
+        dispose = (
+            action("Dispose of", reverse("stability:reserve_dispose", args=[r.pk]), danger=True)
+            if not blockers
+            else refused("Disposal waits for the retention obligations and holds below.")
+        )
     return record_page(
         request,
         identifier=r.identifier,
         title=f"Reserve of {r.lot.number}",
         crumbs=crumbs(("Reserve samples", reverse("stability:reserve_list")), (r.identifier, None)),
-        state=status("Meets minimum", "success")
-        if r.meets_minimum
-        else status("Below minimum", "warning"),
-        facts=[
-            ("Lot", cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]))),
-            ("Container", r.container_description),
-            ("Location", r.storage_location),
-            ("Quantity retained", f"{r.quantity.normalize():f} {r.quantity_unit}"),
-            ("One test set", f"{r.test_quantity.normalize():f} {r.quantity_unit}"),
-            ("Multiple of test set", f"{r.multiple:.2f} (minimum {r.minimum_multiple})"),
-            ("Retained on", day(r.retained_on)),
-            ("Recorded by", person(r.recorded_by)),
-        ],
+        state=_reserve_state(r, left),
+        notice=notice,
+        meta=[("Revision", r.revision)],
+        facts=facts,
         actions=[
+            dispose,
+            action(
+                "Record examination",
+                reverse("stability:reserve_examine", args=[r.pk]),
+                primary=due is not None
+                and due <= today + timedelta(days=reserves.EXAMINATION_NOTICE_DAYS),
+            )
+            if author
+            else None,
+            action("Move", reverse("stability:reserve_move", args=[r.pk])) if author else None,
+            action("Withdraw", reverse("stability:reserve_withdraw", args=[r.pk]))
+            if author
+            else None,
             action(
                 "Record retention obligation",
                 reverse("stability:obligation_new") + f"?reserve={r.pk}",
-                True,
+                more=True,
             )
-            if can(user, *services.AUTHORS)
+            if author
             else None,
-            action("Place hold", reverse("stability:hold_new") + f"?reserve={r.pk}")
-            if can(user, *services.ANY_SCIENTIFIC)
+            action("Place hold", reverse("stability:hold_new") + f"?reserve={r.pk}", more=True)
+            if r.retained and can(user, *services.ANY_SCIENTIFIC)
             else None,
         ],
         sections=[
+            section(
+                "Custody",
+                [
+                    ("Recorded", False),
+                    ("Step", False),
+                    ("From", False),
+                    ("To", False),
+                    ("Quantity", True),
+                    ("Left", True),
+                    ("Purpose", False, "low"),
+                    ("Reference", False, "low"),
+                    ("Reason", False),
+                    ("By", False),
+                ],
+                [_custody_row(step, r.quantity_unit) for step in custody],
+                "Not moved and nothing withdrawn since it was retained.",
+            ),
+            section(
+                "Visual examinations",
+                [
+                    ("Examined", False),
+                    ("Finding", False),
+                    ("Observations", False),
+                    ("Hold", False),
+                    ("Recorded by", False),
+                ],
+                [_examination_row(e) for e in examinations],
+                "No visual examination recorded.",
+                note="Evidence of deterioration places an investigation hold on the reserve "
+                "sample, released by a quality person who did not place it.",
+            ),
             section(
                 "Retention obligations",
                 [
@@ -1877,7 +2067,7 @@ def reserve_detail(request, pk):
                     ("Status", False),
                     ("Next", False),
                 ],
-                [_obligation_row(o, user, today) for o in obligations],
+                [_obligation_row(o, user, today, r.retained) for o in obligations],
                 "No obligation recorded: applicability is unresolved, so nothing may be "
                 "disposed of.",
                 note="Every obligation computes its own deadline from its own anchor; all must "
@@ -1900,11 +2090,13 @@ def reserve_detail(request, pk):
             section(
                 "Disposal readiness",
                 [("Blocking reason", False)],
-                [[cell(b, wrap=True)] for b in blockers],
-                "Nothing currently blocks disposal. No disposal action exists in this system yet.",
+                [[b] for b in blockers],
+                "Nothing currently blocks disposal. A quality person signs the disposal."
+                if r.retained
+                else "Disposed of.",
             ),
         ],
-        related=[r],
+        related=[r, *custody, *examinations],
     )
 
 

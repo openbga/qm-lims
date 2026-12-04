@@ -1,5 +1,7 @@
 """Admin role boundary for stability pages: read everything, mutate nothing without a role."""
 
+from datetime import date
+
 import pytest
 from django.urls import reverse
 
@@ -11,10 +13,13 @@ from stability.models import (
     ProtocolCondition,
     ProtocolTimepoint,
     Pull,
+    ReserveCustody,
+    ReserveExamination,
     ReserveSample,
     RetentionObligation,
     ShelfLifeEvaluation,
     ShelfLifeStudy,
+    StorageLocation,
     Study,
 )
 
@@ -41,6 +46,8 @@ READ_ROUTES = {
     "stability:pull_detail",
     "stability:reserve_list",
     "stability:reserve_detail",
+    "stability:location_list",
+    "stability:location_detail",
     "stability:hold_list",
     "stability:hold_detail",
     "stability:shelf_life_list",
@@ -60,6 +67,12 @@ MUTATION_ROUTES = {
     "stability:pull_missed",
     "stability:pull_accept",
     "stability:reserve_new",
+    "stability:reserve_move",
+    "stability:reserve_withdraw",
+    "stability:reserve_examine",
+    "stability:reserve_dispose",
+    "stability:location_new",
+    "stability:location_retire",
     "stability:obligation_new",
     "stability:anchor_set",
     "stability:hold_new",
@@ -76,6 +89,9 @@ TRACKED = [
     Study,
     Pull,
     ReserveSample,
+    ReserveCustody,
+    ReserveExamination,
+    StorageLocation,
     RetentionObligation,
     Hold,
     ShelfLifeEvaluation,
@@ -158,6 +174,36 @@ def world(people, django_user_model):
         basis="Basis",
         reason="Unknown anchor",
     )
+    # A reserve in a registered location whose only obligation has run through: disposable.
+    location = services.record_location(
+        actor=author, code="CAB-1", name="Cabinet 1", condition="15-25 C", reason="Register"
+    )
+    services.record_location(
+        actor=author, code="CAB-2", name="Cabinet 2", condition="15-25 C", reason="Register"
+    )
+    disposable = services.record_reserve(
+        actor=author,
+        lot=study.lot,
+        identifier="RES-2",
+        container_description="Package",
+        location=location,
+        quantity="25",
+        test_quantity="10",
+        quantity_unit="g",
+        minimum_multiple="2",
+        retained_on=pulled.pulled_on,
+        reason="Reserve",
+    )
+    services.add_obligation(
+        actor=author,
+        lot=study.lot,
+        reserve=disposable,
+        anchor_kind="expiry",
+        anchor_date=date(2020, 1, 1),
+        offset_months=1,
+        basis="Basis",
+        reason="Run through",
+    )
     hold = services.place_hold(
         actor=author, lot=make_lot(people, "HOLD-LOT"), kind="quality", reason="Review"
     )
@@ -190,6 +236,8 @@ def world(people, django_user_model):
         "pulled": pulled,
         "testable": testable,
         "reserve": reserve,
+        "disposable": disposable,
+        "location": location,
         "obligation": obligation,
         "hold": hold,
         "evaluation": evaluation,
@@ -209,6 +257,9 @@ def routes(world):
         ("stability:pull_detail", [world["pulled"].pk], None),
         ("stability:reserve_list", [], None),
         ("stability:reserve_detail", [world["reserve"].pk], None),
+        ("stability:reserve_detail", [world["disposable"].pk], None),
+        ("stability:location_list", [], None),
+        ("stability:location_detail", [world["location"].pk], None),
         ("stability:hold_list", [], None),
         ("stability:hold_detail", [world["hold"].pk], None),
         ("stability:shelf_life_list", [], None),
@@ -228,6 +279,12 @@ def routes(world):
         ("stability:pull_missed", [pulls[30].pk], "analyst"),
         ("stability:pull_accept", [world["pulled"].pk], "reviewer"),
         ("stability:reserve_new", [], "analyst"),
+        ("stability:reserve_move", [world["disposable"].pk], "analyst"),
+        ("stability:reserve_withdraw", [world["disposable"].pk], "analyst"),
+        ("stability:reserve_examine", [world["disposable"].pk], "analyst"),
+        ("stability:reserve_dispose", [world["disposable"].pk], "quality"),
+        ("stability:location_new", [], "analyst"),
+        ("stability:location_retire", [world["location"].pk], "quality"),
         ("stability:obligation_new", [], "analyst"),
         ("stability:anchor_set", [world["obligation"].pk], "analyst"),
         ("stability:hold_new", [], "reviewer"),

@@ -42,6 +42,7 @@ SECTION_TABS = {
         ("Studies", "study_list"),
         ("Pulls", "pull_list"),
         ("Reserves", "reserve_list"),
+        ("Storage", "location_list"),
         ("Holds", "hold_list"),
         ("Shelf life", "shelf_life_list"),
     ],
