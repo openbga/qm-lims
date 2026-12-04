@@ -22,6 +22,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 
+from . import lots as reagent_lots
 from .models import AnalyticalTest, Investigation
 
 STATE = AnalyticalTest.State
@@ -90,7 +91,9 @@ def _counting(tests):
 
 
 def assay_source(test):
-    """(the test whose result is A, None), or (None, why no assay result counts for ``test``)."""
+    """(the test whose result is A, None), or (None, why no assay result counts for ``test``).
+    A result held for a reagent or standard lot it rests on (``lots.gate_blockers``) does not
+    count, as at the lot's disposition."""
     spec = test.spec
     code = spec.assay_code
     tests, material = lineage(test, code)
@@ -112,6 +115,11 @@ def assay_source(test):
             "one result, so the units cannot be judged."
         )
     source = counting[0]
+    if held := reagent_lots.gate_blockers([source]):
+        return None, (
+            f"The assay result A of {material} cannot be used yet: {' '.join(held)} The content "
+            "of each unit is estimated from it."
+        )
     assay = source.spec
     if assay.result_type != "numeric" or assay.is_staged or assay.unit != spec.unit:
         return None, (
@@ -137,8 +145,29 @@ def assay_value(test):
     now; None while none does."""
     if test.assay_result:
         return Decimal(test.assay_result["value"])
+    if test.state != STATE.OPEN:
+        # Closed before submission (or evaluated without one): judged with no assay result.
+        return None
     source, _ = assay_source(test)
     return None if source is None else Decimal(frozen(source)["value"])
+
+
+def recording_refusal(test, current):
+    """Why no further mass is recorded on a test of mass variation now, or None: while no assay
+    result A counts, only the units of the first stage are weighed, since whether more are
+    needed depends on the acceptance value of the first. Shared by the page and the locked
+    service."""
+    spec = test.judged_spec
+    if not spec.is_mass_variation or spec.assay is not None:
+        return None
+    first = spec.stages.stages[0].units
+    if len(current) < first:
+        return None
+    return (
+        f"The {first} units of stage 1 are recorded. Whether more are weighed depends on their "
+        f"acceptance value, which needs the assay result A of {spec.assay_code}: record further "
+        "units once it counts."
+    )
 
 
 def described(record):
@@ -166,10 +195,10 @@ def review_refusal(test):
 
 def blocker(test, counting):
     """Why a reviewed conforming result of mass variation does not count, or None: the assay
-    result A frozen on it is not among ``counting`` (the ids of the results of its assay code
-    that count for the same material)."""
+    result A frozen on it is not among ``counting`` ({test code: ids of the results that count
+    for the same material}). Only a result of mass variation has an assay result frozen."""
     record = test.assay_result
-    if not test.spec.is_mass_variation or not record or record["test"] in counting:
+    if not record or record["test"] in counting.get(record["test_code"], ()):
         return None
     return (
         f"{test.label} {test.test_code} was judged with the assay result A of "

@@ -234,7 +234,8 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
     if requirement is not None:
         # Mass variation: the units are judged with the assay result A frozen at submission;
         # the stated table is the result's own, so it names the same assay line.
-        requirement = requirement.with_assay(test.judged_spec.assay)
+        if requirement.is_mass_variation:
+            requirement = requirement.with_assay(test.judged_spec.assay)
         try:
             _, _, text, conforms = requirement.evaluate(readings)
         except ValidationError as exc:

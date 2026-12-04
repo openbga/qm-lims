@@ -21,7 +21,7 @@ summary: One protocol version: its header, storage conditions, timepoints and th
 1. Select [[Withdraw draft]]. It shows to the draft's author and to quality users.
 2. Give the reason on that page. The next version of the code can then be drafted.
 ## Good to know
-- [[Criteria incomplete]] means the specification cannot state a test, or a mass variation test lacks its assay test. A draft cannot be approved until it is fixed.
+- [[Criteria incomplete]] means the specification cannot state a test, or mass variation lacks its assay. A draft cannot be approved, nor an approved protocol's pulls get tests, until fixed.
 - The criteria shown are read from the specification now. Each pull's tests freeze the version in force when assigned, so a later version applies only to later pulls.
 - An approved protocol is frozen. To change it, draft a new version of the code.
 - Only the author can add conditions or timepoints to a draft. Other analysts and quality users cannot.

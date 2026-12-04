@@ -219,10 +219,21 @@ def criteria_now(protocol, at=None):
             for code in codes
             for reason in hold.reasons
         ]
-    rows = []
+    rows, problems = [], dict.fromkeys(codes, "")
+    # A line of mass variation tested at a time point without its assay line, as approval says.
+    for problem in protocol_problems(protocol, at):
+        code = problem.split(" ", 1)[0]
+        if code in problems and " is judged by mass variation " in problem:
+            problems[code] = problem
     for code in codes:
         line, reason = _line(read, revision, specification, code)
-        row = {"code": code, "name": "", "acceptance": "", "method": "", "problem": reason or ""}
+        row = {
+            "code": code,
+            "name": "",
+            "acceptance": "",
+            "method": "",
+            "problem": reason or problems[code],
+        }
         if line is not None:
             try:
                 spec = parse_requirement(test_requirement(line, "preview"))

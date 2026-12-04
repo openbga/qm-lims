@@ -16,7 +16,7 @@ from django.urls import reverse
 from analytical import gates, mass_variation, replacement, services
 from analytical.contracts import parse_requirement, resolve
 from analytical.fixtures import requirement_payload
-from analytical.models import AnalyticalTest
+from analytical.models import AnalyticalTest, Investigation
 from core.models import AuditEvent
 
 from .conftest import fresh, login, record, review, submit
@@ -346,8 +346,10 @@ def test_the_pages_show_a_and_the_content_of_each_unit(client, people, mass):
     page = client.get(url).content.decode()
     assert "Frozen with the result when it was submitted." in page
     assert "The mean of the estimated contents, which is A." in page
-    form = client.get(reverse("analytical:observation_new", args=[tests["mass_variation"].pk]))
-    assert form.status_code in (200, 302)
+    login(client, people["reviewer"])
+    review_page = client.get(reverse("analytical:test_review", args=[test.pk]))
+    assert review_page.status_code == 200
+    assert f"{assay.label} assay_lc 99.0 {LABEL}" in review_page.content.decode()
 
 
 def test_the_observation_page_asks_for_the_mass_of_the_unit(client, people, mass):
@@ -357,3 +359,69 @@ def test_the_observation_page_asks_for_the_mass_of_the_unit(client, people, mass
     text = page.content.decode()
     assert "Mass of the unit" in text and "Reported as less than this value" not in text
     assert "For a capsule, the net mass of its contents" in text
+
+
+def test_units_beyond_the_first_stage_wait_for_the_assay_result(client, people, mass):
+    _, tests = mass
+    test = record(people, tests["mass_variation"], *TABLETS)
+    with pytest.raises(ValidationError, match="The 10 units of stage 1 are recorded"):
+        record(people, test, "250.0")
+    login(client, people["analyst"])
+    page = client.get(reverse("analytical:observation_new", args=[test.pk]), follow=True)
+    assert "The 10 units of stage 1 are recorded" in page.content.decode()
+    assayed(people, tests["assay_lc"], "98.0", "98.0")
+    assert fresh(test).units_due() == 10  # stage 1 met: more units only for another reason
+    record(people, test, "250.0")  # judged by stage 2, as after any met stage
+    assert fresh(test).units_due() == 30
+
+
+def test_an_assay_resting_on_a_held_lot_does_not_count(people, mass, monkeypatch):
+    from analytical import lots
+
+    _, tests = mass
+    assayed(people, tests["assay_lc"], "99.0", "99.0")
+    test = record(people, tests["mass_variation"], *TABLETS)
+    monkeypatch.setattr(
+        lots, "gate_blockers", lambda found, *args: ["Lot RG-1 was rejected since."]
+    )
+    with pytest.raises(ValidationError, match="cannot be used yet: Lot RG-1 was rejected since"):
+        submit(people, test)
+
+
+def test_a_failed_assay_leaves_the_mass_variation_of_a_pull_or_reassessment_unjudged(people, mass):
+    """outcomes.results, as a pull's acceptance and a reassessment's conclusion read it: no
+    assay result A can count after a confirmed failure, so the mass variation neither blocks
+    nor decides."""
+    from analytical import outcomes
+
+    _, tests = mass
+    record(people, tests["assay_lc"], "90.0", "90.0")
+    _, investigation = submit(people, tests["assay_lc"])
+    review(people, tests["assay_lc"])
+    record(people, tests["mass_variation"], *TABLETS)
+    investigation.phase = Investigation.Phase.CLOSED
+    investigation.outcome = Investigation.Outcome.CONFIRMED  # not saved: the read only
+    found = [fresh(tests["assay_lc"]), fresh(tests["mass_variation"])]
+    blockers, rows, overall = outcomes.results(
+        ["assay_lc", "mass_variation"], found, [investigation]
+    )
+    assert overall == outcomes.FAILS and blockers == []
+    weighed = rows[1]
+    assert weighed["outcome"] == "" and weighed["not_judged"] == (
+        "mass_variation is not judged: its assay result A comes from assay_lc, which failed."
+    )
+    assert outcomes.frozen_rows(rows)[1]["not_judged"] == weighed["not_judged"]
+    assert "not_judged" not in outcomes.frozen_rows(rows)[0]
+
+
+def test_a_test_closed_before_submission_is_not_judged_with_todays_assay(client, people, mass):
+    _, tests = mass
+    assayed(people, tests["assay_lc"], "99.0", "99.0")
+    test = record(people, tests["mass_variation"], *TABLETS)
+    AnalyticalTest.objects.filter(pk=test.pk).update(state="superseded")
+    closed = fresh(test)
+    assert closed.judged_spec.assay is None and closed.units_due() == 10
+    login(client, people["analyst"])
+    page = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
+    assert "The test was closed before it was submitted" in page
+    assert "Content 97.0" not in page

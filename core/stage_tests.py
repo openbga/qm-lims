@@ -76,7 +76,8 @@ percent of the label claim: x = w × A / W̄, W̄ being the mean of the masses o
 (10, then all 30). ``mass.assay`` is the test code of the line whose result is A; testing finds
 the result and passes it as ``assay``. The acceptance value, M and the deviation of each unit
 are then those of content uniformity, on the estimated contents; their mean equals A, which is
-what the harmonised text's replacing the mean by A gives. Without A the units are not judged.
+what the Japanese Pharmacopoeia's own text (replacing the mean by A) gives. Without A the units
+are not judged.
 """
 
 import re

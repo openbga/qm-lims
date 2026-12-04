@@ -74,6 +74,11 @@ STAGED = (
     "This test is judged in stages by an acceptance table, on units tested in the laboratory. A "
     "supplier's stated result cannot stand in for it. Test the requirement in the laboratory."
 )
+MASS_ASSAY = (
+    "This test's result is the assay result A of a test judged by mass variation, which "
+    "estimates the content of each unit from it. A supplier's stated result cannot stand in for "
+    "it. Test the requirement in the laboratory."
+)
 NOT_STATED = (
     "The certificate record states no method or no limits for this result. A result is relied "
     "on only when the certificate states how it was obtained and against which limits."
@@ -286,6 +291,8 @@ def _record_checks(lot, result):
         raise ValidationError(REQUIREMENT_CHANGED)
     if required[code][1].is_staged:
         raise ValidationError(STAGED)
+    if any(spec.assay_code == code for _, spec in required.values()):
+        raise ValidationError(MASS_ASSAY)
     if not result.conforms:
         raise ValidationError(DOES_NOT_MEET)
     if not result.method.strip() or not result.limits.strip():

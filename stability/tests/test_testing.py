@@ -874,6 +874,9 @@ def test_a_protocol_tests_mass_variation_with_its_assay_at_each_time_point(peopl
         "uniformity is judged by mass variation with the assay result of assay, which the "
         "protocol does not test at "
     )
+    # The page's Criteria incomplete notice reads it from the criteria in force.
+    _, rows = testing.criteria_now(alone)
+    assert [row["problem"] for row in rows] == [problem]
     both = draft_protocol(
         people,
         code="SYN-MV-BOTH",

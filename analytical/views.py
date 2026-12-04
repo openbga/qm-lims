@@ -638,6 +638,14 @@ def imported_summary(test):
     return [("Imported", rows + check, True)]
 
 
+def assay_summary(test):
+    """Mass variation: the assay result A frozen with the result, for the pages that review or
+    return it."""
+    if not test.assay_result:
+        return []
+    return [("Assay result A", mass_variation.described(test.assay_result))]
+
+
 def readings_summary(test):
     """Which values were read from instruments, which readings no replicate records, and whether
     the recorded ones still agree with what the devices sent: for the review page."""
@@ -999,12 +1007,14 @@ def mass_view(test, spec):
     if not spec.is_mass_variation:
         return None
     record, refusal = test.assay_result, None
-    if not record:
+    if not record and test.state == AnalyticalTest.State.OPEN:
         source, refusal = mass_variation.assay_source(test)
         record = mass_variation.frozen(source) if source is not None else None
     return {
         "record": record,
         "frozen": bool(test.assay_result),
+        # Closed before submission: no assay result was ever frozen, and none is looked up.
+        "closed": not record and test.state != AnalyticalTest.State.OPEN,
         "refusal": refusal,
         "code": spec.assay_code,
         "unit": spec.reading_unit,
@@ -1167,6 +1177,8 @@ def observation_new(request, pk):
             back,
         )
     if refusal := services.stage_decided_refusal(test.spec, test.current_observations()):
+        return unavailable(request, refusal, back)
+    if refusal := mass_variation.recording_refusal(test, list(test.current_observations())):
         return unavailable(request, refusal, back)
     choices, hold = bench_choices(test.spec.method)
     if hold:
@@ -1495,6 +1507,7 @@ def test_return(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *assay_summary(test),
             ("Reportable", test.reportable_with_unit),
         ],
     )
@@ -1529,6 +1542,7 @@ def test_review(request, pk):
         summary=[
             *test_summary(test),
             ("Replicates", readings_text(test)),
+            *assay_summary(test),
             *imported_summary(test),
             *readings_summary(test),
             *(

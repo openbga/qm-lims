@@ -371,7 +371,10 @@ def _summary(item, found):
     for row in found.rows:
         reported = ", ".join(test.reportable_with_unit for test in row["tests"]) or "no result"
         name = row["lineage"][0].spec.name if row["lineage"] else row["test_code"]
-        facts.append((name, f"{reported} · {labels[row['outcome']]}"))
+        verdict = labels[row["outcome"]]
+        if row.get("not_judged"):
+            verdict = "Not judged: its assay failed"
+        facts.append((name, f"{reported} · {verdict}"))
     if isolates := isolates_of(test__reassessment_id=item.pk):
         facts.append(("Isolates", named(isolates)))
     if found.blockers:

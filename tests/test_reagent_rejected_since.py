@@ -429,7 +429,7 @@ def test_stability_and_reassessment_results_wait_for_the_same_check(monkeypatch)
 
     class Test:
         pk, label, test_code, state, conforms = 7, "T-7", "assay", "reviewed", True
-        investigation_id, kind = None, "original"
+        investigation_id, kind, assay_result = None, "original", {}
 
     held = {7: [{"kind": "pending", "lot": "RG-1", "lot_id": 1, "day": "2026-12-01"}]}
     held[7][0] |= {"rejected": "RG-1", "rejected_id": 1, "assessment": None}

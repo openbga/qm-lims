@@ -686,6 +686,7 @@ def record_observation(
         if count >= spec.most_units:
             raise ValidationError(all_recorded(spec))
         _raise(stage_decided_refusal(spec, current))
+        _raise(mass_variation.recording_refusal(locked, current))
         fields = _entry(
             spec,
             value=value,
