@@ -1258,6 +1258,15 @@ def _oos_trigger(test, readings):
             f"table not met ({missed}); {spec.stages.quantity} of {last.total} units "
             f"{test.reportable_with_unit}"
         )
+    elif spec.is_guarded:
+        # The result may lie inside the specification's limits, in the guard band of U.
+        rule = spec.decision.text(
+            spec.lower, spec.upper, spec.lower_inclusive, spec.upper_inclusive, spec.unit
+        )
+        text = (
+            f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit} not "
+            f"accepted under {rule}"
+        )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
     return investigation_trigger(text)

@@ -21,12 +21,15 @@ as L1 states), its replicates the units of the first stage. A line of mass varia
 each unit's mass in the table's mass unit (a calculation, such as gross less shell, is in that
 unit) and names the line of the same requirements whose result is A; a subject whose
 requirements lack that line, or state it other than as a numeric, unstaged result in the same
-unit, holds the line. Testing binds A to the requirement (``with_assay``). Anything this
-contract cannot
-represent exactly (unknown or missing keys, unsupported result types, inconsistent limits, a
-qualitative line without an expected result, an invalid calculation or a calculated line that is
-not numeric in the calculation's unit) is a hold, never coerced. Batch QC checks stay numeric
-with inclusive limits; a calculation applies to test observations only.
+unit, holds the line. Testing binds A to the requirement (``with_assay``). ``oq.test-requirement/7``
+is ``/2`` with the line's ``decision_rule`` (``core.decision_rules``) on a numeric line not judged
+in stages, with a four-, seven- or eight-key method that counts no plates: the laboratory's
+expanded uncertainty U at the limits and the rule it is used with, simple acceptance or guarded
+acceptance (each limit moved inside by U wherever the line's limits are applied). Anything this
+contract cannot represent exactly (unknown or missing keys, unsupported result types, inconsistent
+limits, a qualitative line without an expected result, an invalid calculation or a calculated line
+that is not numeric in the calculation's unit) is a hold, never coerced. Batch QC checks stay
+numeric with inclusive limits; a calculation applies to test observations only.
 
 settings.ANALYTICAL_BENCH names the bench class (``choices``, ``lock_actor``, ``authorize``,
 ``record_refusal``) that checks the analyst and the selected equipment and reagent lots for every
@@ -77,7 +80,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils.module_loading import import_string
 
-from core import file_imports, formulas, plate_counts, stage_tests
+from core import decision_rules, file_imports, formulas, plate_counts, stage_tests
 
 SCHEMA = "oq.test-requirement/1"
 SCHEMA_V2 = "oq.test-requirement/2"
@@ -85,6 +88,7 @@ SCHEMA_V3 = "oq.test-requirement/3"
 SCHEMA_V4 = "oq.test-requirement/4"
 SCHEMA_V5 = "oq.test-requirement/5"
 SCHEMA_V6 = "oq.test-requirement/6"
+SCHEMA_V7 = "oq.test-requirement/7"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -108,6 +112,7 @@ REQUIREMENT_KEYS_V2 = (REQUIREMENT_KEYS - {"bounds"}) | {
     "criterion",
 }
 REQUIREMENT_KEYS_V6 = REQUIREMENT_KEYS_V2 | {"stages"}
+REQUIREMENT_KEYS_V7 = REQUIREMENT_KEYS_V2 | {"decision_rule"}
 METHOD_KEYS = {"code", "revision", "requires_batch", "qc_checks"}
 METHOD_KEYS_V3 = METHOD_KEYS | {"requires_equipment", "requires_reagent", "calculation"}
 METHOD_KEYS_V4 = METHOD_KEYS_V3 | {"file_import"}
@@ -381,6 +386,9 @@ class Requirement:
     # An acceptance table in stages: of a numeric result, or of a qualitative result expected to
     # conform whose units each conform or not (``stages.by_outcome``).
     stages: stage_tests.Table | None = None
+    # The laboratory's expanded uncertainty with the decision rule it is used with, on a numeric
+    # line that states it (``oq.test-requirement/7``); None judges against the limits as stated.
+    decision: decision_rules.DecisionRule | None = None
     # Mass variation: the assay result A the units are judged with, bound by testing
     # (``with_assay``); never part of the frozen requirement.
     assay: Decimal | None = field(default=None, compare=False)
@@ -388,6 +396,19 @@ class Requirement:
     @property
     def is_qualitative(self):
         return self.result_type == QUALITATIVE
+
+    @property
+    def is_guarded(self):
+        """Whether results are judged against limits moved inside by a guard band of U."""
+        return self.decision is not None and self.decision.guarded
+
+    @property
+    def acceptance_limits(self):
+        """(lower, upper) a result is judged against: the limits as stated or, for guarded
+        acceptance, each moved inside by U. Each includes its boundary as the limit does."""
+        if self.decision is None:
+            return self.lower, self.upper
+        return self.decision.limits(self.lower, self.upper)
 
     @property
     def is_staged(self):
@@ -504,13 +525,22 @@ class Requirement:
         lower, upper = self.lower, self.upper
         inclusive = self.lower_inclusive and self.upper_inclusive
         if lower is not None and upper is not None and inclusive:
-            return f"{lower} to {upper} {self.unit}"
-        parts = []
-        if lower is not None:
-            parts.append(f"{'at least' if self.lower_inclusive else 'more than'} {lower}")
-        if upper is not None:
-            parts.append(f"{'at most' if self.upper_inclusive else 'less than'} {upper}")
-        return f"{' and '.join(parts)} {self.unit}"
+            text = f"{lower} to {upper} {self.unit}"
+        else:
+            parts = []
+            if lower is not None:
+                parts.append(f"{'at least' if self.lower_inclusive else 'more than'} {lower}")
+            if upper is not None:
+                parts.append(f"{'at most' if self.upper_inclusive else 'less than'} {upper}")
+            text = f"{' and '.join(parts)} {self.unit}"
+        if self.decision is not None:
+            # e.g. "95.0 to 105.0 %; guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8
+            # to 104.2 %"
+            decision = self.decision.text(
+                lower, upper, self.lower_inclusive, self.upper_inclusive, self.unit
+            )
+            text = f"{text}; {decision}"
+        return text
 
     def format_value(self, value):
         """A reportable value at the approved reporting precision (exact when there is none)."""
@@ -553,15 +583,15 @@ class Requirement:
 
         A less-than reading "<X" conforms only when there is no lower limit and X is within the
         upper limit; otherwise it cannot be shown to conform and is treated as not conforming.
+        Under guarded acceptance the limits are the acceptance limits, each moved inside by U.
         """
         reading = _as_reading(reading)
         if self.is_qualitative:
             return reading.outcome == self.expected_result
+        lower, upper = self.acceptance_limits
         if reading.qualifier == LESS_THAN:
-            return self.lower is None and self.upper is not None and reading.value <= self.upper
-        return within(
-            reading.value, self.lower, self.upper, self.lower_inclusive, self.upper_inclusive
-        )
+            return lower is None and upper is not None and reading.value <= upper
+        return within(reading.value, lower, upper, self.lower_inclusive, self.upper_inclusive)
 
     def fails_alone(self, reading, number=None):
         """Whether one reading that was never evaluated shows a failure on its own: it does not
@@ -960,6 +990,23 @@ def _stages(data, shape):
     return table
 
 
+def _decision(data, shape):
+    """The decision rule of an ``oq.test-requirement/7`` line, checked against the line."""
+    if shape["result_type"] != NUMERIC:
+        raise ValidationError(
+            "Only a numeric result states a measurement uncertainty and a decision rule."
+        )
+    try:
+        rule = decision_rules.parse(data["decision_rule"])
+    except decision_rules.DecisionRuleError as exc:
+        raise ValidationError(f"The decision rule is invalid: {exc}") from exc
+    if problem := decision_rules.zone_problem(
+        rule, shape["lower"], shape["upper"], shape["lower_inclusive"], shape["upper_inclusive"]
+    ):
+        raise ValidationError(problem)
+    return rule
+
+
 def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
     stages = None
@@ -972,6 +1019,9 @@ def parse_requirement(data):
         shape = _shape_v2(
             {key: value for key, value in data.items() if key != "stages"}, staged=True
         )
+    elif schema == SCHEMA_V7:
+        _exact_keys(data, REQUIREMENT_KEYS_V7, "Requirement")
+        shape = _shape_v2({key: value for key, value in data.items() if key != "decision_rule"})
     else:
         raise ValidationError("Unsupported test-requirement payload.")
     method_keys = {
@@ -985,6 +1035,13 @@ def parse_requirement(data):
             if set(data["method"]) not in (METHOD_KEYS, METHOD_KEYS_V3, METHOD_KEYS_V4):
                 raise ValidationError(
                     "A result judged in stages is not counted on plates or in tubes."
+                )
+        elif schema == SCHEMA_V7:
+            # So does a line that states its measurement uncertainty.
+            if set(data["method"]) not in (METHOD_KEYS, METHOD_KEYS_V3, METHOD_KEYS_V4):
+                raise ValidationError(
+                    "A result counted on plates or in tubes states no measurement uncertainty "
+                    "or decision rule."
                 )
         else:
             _exact_keys(data["method"], method_keys, f"Method of {schema}")
@@ -1006,6 +1063,7 @@ def parse_requirement(data):
     method = parse_method(data.get("method"))
     if schema == SCHEMA_V6:
         stages = _stages(data, shape)
+    decision = _decision(data, shape) if schema == SCHEMA_V7 else None
     calculation = method.calculation
     # Mass variation calculates each unit's mass (gross less shell), not its result.
     recorded = stages.mass.unit if stages is not None and stages.by_mass else unit
@@ -1034,6 +1092,7 @@ def parse_requirement(data):
         )
     return Requirement(
         stages=stages,
+        decision=decision,
         source=_text(data, "source", "Specification source", 160),
         test_code=_text(data, "test_code", "Test code", 80),
         name=_text(data, "name", "Test name"),

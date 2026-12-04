@@ -362,6 +362,18 @@ def _excluded(test):
     return row
 
 
+def decision_evidence(spec):
+    """The decision rule of a requirement that states its measurement uncertainty, as frozen
+    evidence: the rule, U, k, where U was evaluated and the acceptance limits (null where the
+    line has no such limit)."""
+    lower, upper = spec.acceptance_limits
+    return {
+        **spec.decision.content(),
+        "acceptance_lower": None if lower is None else str(lower),
+        "acceptance_upper": None if upper is None else str(upper),
+    }
+
+
 def lot_evidence(lot):
     """Frozen-ready JSON evidence for reports. Values are strings; nothing is recomputed later.
 
@@ -421,6 +433,9 @@ def lot_evidence(lot):
                     **_reported_by(observations),
                     # Present only for a result judged in stages: the stage it was decided at.
                     **({"stage": stage} if (stage := test.stage_record(observations)) else {}),
+                    # Present only for a result of a line that states its measurement
+                    # uncertainty: the decision rule and the limits it was accepted within.
+                    **({"decision_rule": decision_evidence(spec)} if spec.decision else {}),
                 }
             )
     return {

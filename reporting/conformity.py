@@ -63,8 +63,11 @@ DECISION_RULE = (
     "when as many of its units conform as the stage they reached asks for; a count judged by a "
     "plan of sampling by attributes is the count found in every sample inspected and conforms "
     "when the last sample accepts and no sample rejects. "
-    "Measurement uncertainty is not taken into account: the acceptance limit is the "
-    "specification's limit (simple acceptance, no guard band)."
+    "Measurement uncertainty is taken into account only where a specification states guarded "
+    "acceptance for a test: its acceptance limits are its limits moved inside by the expanded "
+    "uncertainty U it states (a guard band of U), as its requirement shows. Every other "
+    "acceptance limit is the specification's limit (simple acceptance, no guard band); an "
+    "uncertainty stated with simple acceptance is reported and does not move the limit."
 )
 
 

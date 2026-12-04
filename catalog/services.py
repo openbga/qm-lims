@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import file_imports, formulas, plate_counts, stage_tests
+from core import decision_rules, file_imports, formulas, plate_counts, stage_tests
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -34,6 +34,7 @@ from core.services import (
 from . import evidence
 from .models import (
     MAX_METHOD_RESOURCES,
+    DecisionRule,
     ExpectedResult,
     Material,
     Method,
@@ -47,6 +48,11 @@ from .models import (
     SpecificationTest,
 )
 from .units import CALCULATION_UNITS, INPUT_UNITS, plain, rounded
+
+UNCERTAINTY_ON_PLATES = (
+    "A result counted on plates or in tubes states no measurement uncertainty or decision rule "
+    "here: its uncertainty is not stated in the unit of the count."
+)
 
 AUTHOR_ROLE = "quality"
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
@@ -831,8 +837,65 @@ def validate_test_line(line):
         errors["max_retests"] = "Use 0 to 3 retests."
     if line.stages and not errors:
         _validate_stages(line, errors)
+    if not errors and (
+        line.uncertainty is not None
+        or line.coverage_factor is not None
+        or line.uncertainty_basis
+        or line.decision_rule != DecisionRule.SIMPLE
+    ):
+        _validate_decision_rule(line, errors)
     if errors:
         raise ValidationError(errors)
+
+
+# Which field a refusal of ``decision_rules.make`` belongs to, by how its message starts.
+DECISION_FIELDS = (
+    ("Choose", "decision_rule"),
+    ("Enter the expanded", "uncertainty"),
+    ("The expanded", "uncertainty"),
+    ("Enter the coverage", "coverage_factor"),
+    ("The coverage", "coverage_factor"),
+)
+
+
+def _validate_decision_rule(line, errors):
+    """A line stating its measurement uncertainty: numeric, not judged in stages and not counted
+    on plates or in tubes, with U, k and where U was evaluated, and for guarded acceptance a
+    guard band that leaves results that can be accepted. The same rules hold the frozen
+    requirement (``analytical.contracts``)."""
+    if line.result_type != "numeric":
+        errors["uncertainty"] = (
+            "Only a numeric test states a measurement uncertainty and a decision rule."
+        )
+        return
+    if line.stages:
+        errors["decision_rule"] = (
+            "A test judged in stages is judged by its table; it states no measurement "
+            "uncertainty or decision rule."
+        )
+        return
+    try:
+        rule = decision_rules.make(
+            line.decision_rule, line.uncertainty, line.coverage_factor, line.uncertainty_basis
+        )
+    except decision_rules.DecisionRuleError as exc:
+        message = str(exc)
+        field = next(
+            (name for start, name in DECISION_FIELDS if message.startswith(start)),
+            "uncertainty_basis",
+        )
+        errors[field] = message
+        return
+    if problem := decision_rules.zone_problem(
+        rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
+    ):
+        errors["uncertainty"] = problem
+        return
+    method = line.method if line.method_id else None
+    if method is not None and any(
+        revision.plate_count for revision in method.revisions.filter(status="approved")
+    ):
+        errors["method"] = UNCERTAINTY_ON_PLATES
 
 
 def _validate_stages(line, errors):
@@ -1095,6 +1158,12 @@ def _check_specification_revision(revision):
                 f"with the unit {calculation['unit']}."
             )
         if plate_count := method_revision.approved_content.get("plate_count"):
+            if line.uncertainty is not None:
+                raise ValidationError(
+                    f"Test {line.code}: method {line.method.code} version "
+                    f"{method_revision.version} counts on plates or in tubes. "
+                    + UNCERTAINTY_ON_PLATES
+                )
             procedure = plate_counts.parse(plate_count)
             if procedure.mpn and (
                 line.result_type != "numeric" or line.unit not in plate_counts.MPN_UNITS
@@ -1366,6 +1435,7 @@ DIFFERENCES = {
     "method": "method version",
     "required": "required or information only",
     "stages": "acceptance table in stages",
+    "decision_rule": "measurement uncertainty and decision rule",
 }
 
 
@@ -1406,12 +1476,16 @@ PLAIN_KEYS = {
     "replicates": "replicates",
     "replicate_limits": "each replicate must meet the limits",
     "max_retests": "retests allowed",
+    "decision_rule": "measurement uncertainty",
 }
 
 
 def _plain(value):
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, dict) and set(value) == decision_rules.KEYS:
+        # A decision rule: where U was evaluated is the one part the limits' wording leaves out.
+        return f"U = {value['uncertainty']} (k = {value['coverage_factor']}), {value['basis']}"
     return "not stated" if value in (None, "") else str(value)
 
 
@@ -1736,6 +1810,7 @@ TEST_REQUIREMENT_SCHEMA_V3 = "oq.test-requirement/3"
 TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
 TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
 TEST_REQUIREMENT_SCHEMA_V6 = "oq.test-requirement/6"
+TEST_REQUIREMENT_SCHEMA_V7 = "oq.test-requirement/7"
 
 
 def method_requirement(method):
@@ -1785,7 +1860,9 @@ def test_requirement(test, source):
     byte as before, because tests in progress froze that payload and its hash. Every other shape
     is ``oq.test-requirement/2``, or ``/3`` (the same keys) when the method adds the resource flags
     or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file, or
-    ``/5`` (the same keys again) when its results are counted on plates.
+    ``/5`` (the same keys again) when its results are counted on plates. A line judged in stages
+    is ``/6`` and a line that states its measurement uncertainty ``/7`` (the ``/2`` keys and its
+    ``decision_rule``), whatever its method.
     Values pass through as frozen, so shapes the analytical parser cannot execute (for example
     a qualitative line approved without an expected outcome, which yields
     ``expected_result: None``) are held there, never repaired here.
@@ -1814,6 +1891,28 @@ def test_requirement(test, source):
             "max_retests": test["max_retests"],
             "method": method,
             "stages": copy.deepcopy(test["stages"]),
+        }
+    if test.get("decision_rule"):
+        # A line that states its measurement uncertainty: the /2 keys and its decision rule.
+        return {
+            "schema": TEST_REQUIREMENT_SCHEMA_V7,
+            "source": source,
+            "test_code": test["code"],
+            "name": test["name"],
+            "result_type": test["result_type"],
+            "unit": test["unit"],
+            "lower_limit": test["lower_limit"],
+            "upper_limit": test["upper_limit"],
+            "lower_inclusive": test["lower_inclusive"],
+            "upper_inclusive": test["upper_inclusive"],
+            "expected_result": test.get("expected_result") or None,
+            "criterion": test["expected_text"],
+            "replicates": test["replicates"],
+            "reporting_decimals": test["reporting_decimals"],
+            "replicate_limits": test["replicate_limits"],
+            "max_retests": test["max_retests"],
+            "method": method,
+            "decision_rule": copy.deepcopy(test["decision_rule"]),
         }
     if (
         test["result_type"] == "numeric"
@@ -1918,7 +2017,29 @@ def describe_limits(test):
                 pass
             return f"{name} (sampling by attributes)"
         return f"{name or text} (acceptance table in stages)"
+    if test.get("decision_rule"):
+        text = f"{text}; {decision_text(test)}"
     return text
+
+
+def decision_text(test):
+    """The decision rule of a frozen numeric line in words, e.g. "guarded acceptance, U = 0.8 %
+    (k = 2): accepted from 95.8 to 104.2 %"."""
+    try:
+        rule = decision_rules.parse(test["decision_rule"])
+    except decision_rules.DecisionRuleError:
+        return "a decision rule this product cannot apply"
+
+    def limit(key):
+        return None if test[key] is None else Decimal(test[key])
+
+    return rule.text(
+        limit("lower_limit"),
+        limit("upper_limit"),
+        test["lower_inclusive"],
+        test["upper_inclusive"],
+        test["unit"],
+    )
 
 
 def conforms(test, value):

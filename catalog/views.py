@@ -330,7 +330,9 @@ def test_new(request, pk):
         "A numeric test such as dissolution or content uniformity, or a qualitative "
         "disintegration test, can be judged in stages by a harmonised acceptance table, and a "
         "count of an inspection by a single or double sampling plan with accept and reject "
-        "numbers. Values are stored exactly as entered decimals.",
+        "numbers. A numeric test can state the laboratory's expanded measurement uncertainty "
+        "with the decision rule its results are judged by. Values are stored exactly as entered "
+        "decimals.",
     )
 
 
