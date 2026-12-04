@@ -40,7 +40,7 @@ A version issued before certificate data existed has no data. Its PDF is the iss
 | `supplier_results` | Results stated on a supplier's certificate and accepted in place of a test: what the supplier `stated`, the `specification` it is compared with (as printed), the supplier's certificate, the supplier, the qualification and who `accepted` it |
 | `not_tested` | On a certificate for one scope: tests its specification states that the lot has no result for (such a certificate is not issued, so this is empty on an issued one) |
 | `conformity` | On a certificate of all of the lot's requirements, for a lot under more than one specification: each result against every specification that states its test |
-| `decision_rule` | How conformity is judged, as printed, or null when the certificate states no conformity and no result was judged under a decision rule of its specification line |
+| `decision_rule` | How conformity is judged, as printed, or null when the certificate states no conformity and no laboratory result was judged under a decision rule of its specification line (a supplier's result judged under one states it in its criterion) |
 | `sample_results` | Only for a certificate of the development-only manual journey, which has no `results`: its samples, each with its results, limits and reviews |
 | `holds` | Whether hold status is `asserted`, and the holds: each `hold` as printed (its description, or its identifier when it has none) and its `status` |
 | `investigations`, `corrections` | As printed |

@@ -41,7 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
-from core import mpn, plate_counts, stage_tests
+from core import decision_rules, mpn, plate_counts, stage_tests
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -1259,13 +1259,24 @@ def _oos_trigger(test, readings):
             f"{test.reportable_with_unit}"
         )
     elif spec.is_guarded:
-        # The result may lie inside the specification's limits, in the guard band of U.
-        rule = spec.decision.text(
-            spec.lower, spec.upper, spec.lower_inclusive, spec.upper_inclusive, spec.unit
+        # The result may lie inside the specification's limits, in the guard band of U. What
+        # was not accepted is the reportable value or, when it is, a replicate the line judges.
+        what = f"reportable {test.reportable_with_unit}"
+        if test.reportable_value is not None and spec.conforms(test.reportable_value):
+            failing = next(
+                (o for o in test.current_observations() if not spec.conforms(o.reading)), None
+            )
+            if failing is not None:
+                what = f"replicate {failing.replicate} {failing.value_text} {spec.unit}"
+        lower, upper = spec.acceptance_limits
+        accepted = decision_rules.accepted_text(
+            lower, upper, spec.lower_inclusive, spec.upper_inclusive, spec.unit
         )
+        rule = spec.decision
         text = (
-            f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit} not "
-            f"accepted under {rule}"
+            f"Out-of-specification {test.test_code}: {what} not accepted under guarded "
+            f"acceptance, accepted {accepted} (U = {decision_rules.plain(rule.uncertainty)} "
+            f"{spec.unit}, k = {decision_rules.plain(rule.coverage_factor)})"
         )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"

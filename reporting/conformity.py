@@ -49,7 +49,7 @@ OUTCOME_TONES = {
 }
 RESULT_TYPES = {"numeric": "a number", "count": "a count", "qualitative": "an outcome"}
 DECISION_RULE = (
-    "Each result is compared with the limits of the specification as stated: the mean of the "
+    "Each result is compared with the limits of the specification: the mean of the "
     "replicates is rounded half-up to the reporting precision the specification states (and "
     "compared exactly when it states none), each replicate is also compared where the "
     "specification judges replicates, a result recorded as less than a value conforms only to "

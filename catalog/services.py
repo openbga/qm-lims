@@ -888,7 +888,7 @@ def _validate_decision_rule(line, errors):
         return
     if problem := decision_rules.zone_problem(
         rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
-    ):
+    ) or decision_rules.precision_problem(rule, line.reporting_decimals):
         errors["uncertainty"] = problem
         return
     method = line.method if line.method_id else None
@@ -1158,12 +1158,6 @@ def _check_specification_revision(revision):
                 f"with the unit {calculation['unit']}."
             )
         if plate_count := method_revision.approved_content.get("plate_count"):
-            if line.uncertainty is not None:
-                raise ValidationError(
-                    f"Test {line.code}: method {line.method.code} version "
-                    f"{method_revision.version} counts on plates or in tubes. "
-                    + UNCERTAINTY_ON_PLATES
-                )
             procedure = plate_counts.parse(plate_count)
             if procedure.mpn and (
                 line.result_type != "numeric" or line.unit not in plate_counts.MPN_UNITS
@@ -1445,9 +1439,14 @@ def _differences(lines):
     shapes = []
     for line in lines:
         try:
-            shapes.append({**test_requirement(line, ""), "required": line["required"]})
+            shape = {**test_requirement(line, ""), "required": line["required"]}
         except KeyError:
             return ["how the line was approved"]
+        if shape.pop("bounds", None) == "inclusive":
+            # An /1 line states inclusive numeric limits in its own keys: compared in the keys
+            # of the other shapes, so that it differs from them only in what it states.
+            shape.update(lower_inclusive=True, upper_inclusive=True)
+        shapes.append(shape)
     found = []
     for key in dict.fromkeys(key for shape in shapes for key in shape):
         # An absent key and an empty text mean the same; 0 and False do not.
@@ -2046,7 +2045,8 @@ def conforms(test, value):
     """Compare one observation with a payload test line. Missing values never conform.
 
     Qualitative lines compare with the expected outcome (its code or label); a line frozen
-    before outcomes existed compares with its criterion text. Counts compare as numbers.
+    before outcomes existed compares with its criterion text. Counts compare as numbers, and a
+    line that states a decision rule against its acceptance limits.
     """
     if value is None or value == "":
         return False
@@ -2062,14 +2062,15 @@ def conforms(test, value):
         raise ValidationError("A numeric result must be an exact decimal value.") from exc
     if not observed.is_finite():
         raise ValidationError("A numeric result must be finite.")
-    if test["lower_limit"] is not None:
-        low = Decimal(test["lower_limit"])
-        if observed < low or (observed == low and not test["lower_inclusive"]):
-            return False
-    if test["upper_limit"] is not None:
-        high = Decimal(test["upper_limit"])
-        if observed > high or (observed == high and not test["upper_inclusive"]):
-            return False
+    low = None if test["lower_limit"] is None else Decimal(test["lower_limit"])
+    high = None if test["upper_limit"] is None else Decimal(test["upper_limit"])
+    if test.get("decision_rule"):
+        # Judged against the acceptance limits of the line's decision rule.
+        low, high = decision_rules.parse(test["decision_rule"]).limits(low, high)
+    if low is not None and (observed < low or (observed == low and not test["lower_inclusive"])):
+        return False
+    if high is not None and (observed > high or (observed == high and not test["upper_inclusive"])):
+        return False
     return True
 
 

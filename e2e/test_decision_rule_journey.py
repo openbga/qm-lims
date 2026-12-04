@@ -225,6 +225,11 @@ def test_a_result_in_the_guard_band_is_not_accepted(live_server, world, artifact
             test = db_call(lambda: lot_under_test(world))
             assert test.requirement["schema"] == "oq.test-requirement/7"
             test_url = base + reverse("analytical:test_detail", args=[test.pk])
+            # The lot's frozen requirements state the rule with the limits.
+            page.goto(base + reverse("sampling:lot", args=[test.lot_id]))
+            expect(
+                page.get_by_text(f"Guarded acceptance, U = 0.8 % (k = 2): {ACCEPTED}")
+            ).to_be_attached()
 
             # The analyst's 95.5 % lies inside 95.0 % but in the guard band: not accepted.
             analyst = session(people["analyst"])

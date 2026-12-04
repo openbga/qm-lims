@@ -21,7 +21,8 @@ of this product, not of the sources: the acceptance limits apply wherever the li
 (the reportable value after its rounding half up and, where the line judges every replicate,
 each replicate, and a result recorded as less than a value), a guarded rule that leaves no result
 that could be accepted is refused, and only a numeric line that is not judged in stages and not
-counted on plates or in tubes states a rule. Non-binary statements (conditional pass or fail) and
+counted on plates or in tubes states a rule, and under guarded acceptance U has no more decimals
+than the results are rounded to. Non-binary statements (conditional pass or fail) and
 guarded rejection are not offered.
 """
 
@@ -59,8 +60,10 @@ def _number(value, label, places=DECIMAL_PLACES):
     if not number.is_finite():
         raise DecisionRuleError(f"{label} must be finite.")
     _, digits, exponent = number.normalize().as_tuple()
-    if -exponent > places or len(digits) > MAX_DIGITS:
+    if -exponent > places:
         raise DecisionRuleError(f"{label} has more than {places} decimal places.")
+    if len(digits) > MAX_DIGITS:
+        raise DecisionRuleError(f"{label} has more than {MAX_DIGITS} digits.")
     return number
 
 
@@ -161,6 +164,21 @@ def make(rule, uncertainty, coverage_factor, basis):
             "leading or trailing spaces."
         )
     return DecisionRule(rule, uncertainty, coverage_factor, basis)
+
+
+def precision_problem(rule, reporting_decimals):
+    """Why a guarded rule's U is finer than the precision results are rounded to, or "": an
+    acceptance limit a rounded result can never equal would widen the guard band by up to a
+    rounding step. A line compared exactly (no rounding) takes any U."""
+    if not rule.guarded or reporting_decimals is None:
+        return ""
+    if -rule.uncertainty.normalize().as_tuple().exponent <= reporting_decimals:
+        return ""
+    return (
+        f"Under guarded acceptance, state U to at most the {reporting_decimals} decimal "
+        f"place{'' if reporting_decimals == 1 else 's'} results are rounded to, so that the "
+        "acceptance limits are values a rounded result can take."
+    )
 
 
 def zone_problem(rule, lower, upper, lower_inclusive, upper_inclusive):
