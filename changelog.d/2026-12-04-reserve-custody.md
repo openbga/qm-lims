@@ -5,6 +5,7 @@ impact: high
 title: Keep reserve samples in storage locations, examine them yearly and sign their disposal
 area: Stability
 link: stability:reserve_list
+pr: 111
 ---
 Reserve samples are now kept in a register of storage locations (**Stability › Storage**). From a reserve's record, analysts and quality record a **Move**, a **Withdraw** with its purpose and the yearly **Record examination**, and the record shows where the reserve is, what is left and whether it meets the minimum; evidence of deterioration places an investigation hold. Once every retention obligation and hold has cleared, a quality person who recorded none of the obligations signs **Dispose of**.
 

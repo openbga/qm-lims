@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Keep reserve samples in storage locations, examine them yearly and sign their disposal · Stability · 2026-12-04
+- **Added**: Keep reserve samples in storage locations, examine them yearly and sign their disposal · Stability · 2026-12-04 · [#111](https://github.com/openbga/qm-lims/pull/111)
 
   Reserve samples are now kept in a register of storage locations (**Stability › Storage**). From a reserve's record, analysts and quality record a **Move**, a **Withdraw** with its purpose and the yearly **Record examination**, and the record shows where the reserve is, what is left and whether it meets the minimum; evidence of deterioration places an investigation hold. Once every retention obligation and hold has cleared, a quality person who recorded none of the obligations signs **Dispose of**.
 
