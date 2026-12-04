@@ -14,6 +14,7 @@ from core.models import ElectronicSignature
 
 from . import isolates as test_isolates
 from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import reported_source
 from .models import AnalyticalTest, Investigation, Observation, PlateSet, RawDataFile
 
@@ -87,21 +88,34 @@ def results(codes, tests, investigations, lot_findings=None, isolates=None):
 
     ``rows`` has one entry for each code: its ``outcome``, the ``tests`` whose results are
     reported and the whole ``lineage``. ``outcome`` is ``conforms`` or ``fails`` once every
-    code is decided and nothing blocks, else "". ``lot_findings`` are ``lots.findings`` and
-    ``isolates`` the ``isolates.isolates_of`` of the tests when the caller read them for several
-    subjects at once.
+    code is decided and nothing blocks, else "". A code of mass variation whose assay failed
+    and that has no result is ``not_judged`` (with the reason): no assay result A can ever count
+    for it, so it neither blocks nor decides; the failing assay decides. ``lot_findings`` are
+    ``lots.findings`` and ``isolates`` the ``isolates.isolates_of`` of the tests when the caller
+    read them for several subjects at once.
     """
     blockers = [f"{inv.label} is open: {inv.trigger}." for inv in investigations if inv.is_open]
-    rows = []
+    rows, reasons_of = [], {}
     for code in codes:
         lineage = [test for test in tests if test.test_code == code]
         if not lineage:
-            blockers.append(f"{code}: no test is assigned.")
+            reasons_of[code] = [f"{code}: no test is assigned."]
             rows.append({"test_code": code, "outcome": "", "tests": [], "lineage": []})
             continue
         outcome, reported, reasons = code_outcome(lineage, investigations)
-        blockers.extend(reasons)
+        reasons_of[code] = reasons
         rows.append({"test_code": code, "outcome": outcome, "tests": reported, "lineage": lineage})
+    failed = {row["test_code"] for row in rows if row["outcome"] == FAILS}
+    for row in rows if failed else ():
+        assay = row["lineage"][0].spec.assay_code if row["lineage"] else ""
+        if assay in failed and row["outcome"] == "" and not row["tests"]:
+            row["not_judged"] = (
+                f"{row['test_code']} is not judged: its assay result A comes from {assay}, "
+                "which failed."
+            )
+            reasons_of[row["test_code"]] = []
+    for row in rows:
+        blockers.extend(reasons_of[row["test_code"]])
     # A conforming result counts only while every lot it rests on stands checked again.
     blockers.extend(
         reagent_lots.gate_blockers(
@@ -109,11 +123,23 @@ def results(codes, tests, investigations, lot_findings=None, isolates=None):
             lot_findings,
         )
     )
+    # A result of mass variation counts only while the assay result A it was judged with does.
+    standing = {
+        row["test_code"]: {test.pk for test in row["tests"]}
+        for row in rows
+        if row["outcome"] == CONFORMS
+    }
+    for row in rows:
+        if row["outcome"] != CONFORMS:
+            continue
+        for test in row["tests"]:
+            if reason := mass_variation.blocker(test, standing):
+                blockers.append(reason)
     # Every isolate picked from the tests has a reviewed identification first.
     if isolates is None:
         isolates = test_isolates.isolates_of_tests(tests)
     blockers.extend(test_isolates.blockers(isolates))
-    outcomes = {row["outcome"] for row in rows}
+    outcomes = {row["outcome"] for row in rows if not row.get("not_judged")}
     if "" in outcomes or blockers:
         overall = ""
     else:
@@ -180,6 +206,8 @@ def frozen_rows(rows):
             "outcome": row["outcome"],
             "tests": [reported(test) for test in row["tests"]],
             "excluded_tests": [excluded(t) for t in row["lineage"] if t not in row["tests"]],
+            # Present only for a code of mass variation left unjudged by its failing assay.
+            **({"not_judged": row["not_judged"]} if row.get("not_judged") else {}),
         }
         for row in rows
     ]

@@ -199,6 +199,25 @@ METHODS = {
     },
     "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-CU": {"code": "SYN-CU", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-MV": {"code": "SYN-MV", "revision": 1, "requires_batch": False, "qc_checks": []},
+    # Hard capsules: each unit's net mass, the gross mass less the emptied shell, in mg.
+    "SYN-MV-CAP": {
+        "code": "SYN-MV-CAP",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": False,
+        "calculation": {
+            "formula": "gross - shell",
+            "inputs": [
+                {"code": "gross", "name": "Gross mass of the capsule", "unit": "mg"},
+                {"code": "shell", "name": "Mass of the emptied shell", "unit": "mg"},
+            ],
+            "unit": "mg",
+            "decimals": 1,
+        },
+    },
     "SYN-DT": {"code": "SYN-DT", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-DT-EC": {"code": "SYN-DT-EC", "revision": 1, "requires_batch": False, "qc_checks": []},
     "SYN-AQL": {"code": "SYN-AQL", "revision": 1, "requires_batch": False, "qc_checks": []},
@@ -275,6 +294,26 @@ SPECIFICATIONS = {
 
 # oq.test-requirement/2 shapes: a count, an exclusive numeric limit and qualitative results.
 SPECIFICATIONS_V2 = {
+    # The assay of a representative sample in % of label claim: the assay result A of mass
+    # variation.
+    "assay_lc": {
+        "source": "fixture:SYN-SPEC-ASSAY-LC@1",
+        "test_code": "assay_lc",
+        "name": "Assay",
+        "result_type": "numeric",
+        "unit": "% of label claim",
+        "lower_limit": "95.0",
+        "upper_limit": "105.0",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 2,
+        "reporting_decimals": 1,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": "SYN-CU",
+    },
     "tamc": {
         "source": "fixture:SYN-SPEC-TAMC@1",
         "test_code": "tamc",
@@ -545,6 +584,23 @@ def _uniformity(code, name, method="SYN-CU"):
     }
 
 
+def _mass_variation(code, name, assay="assay_lc", method="SYN-MV"):
+    """A line of uniformity of dosage units by mass variation: masses in mg, A from ``assay``."""
+    from decimal import Decimal
+
+    return {
+        **_uniformity(code, name, method=method),
+        "stages": stage_tests.preset(
+            stage_tests.MASS_VARIATION,
+            None,
+            Decimal("15.0"),
+            "% of label claim",
+            mass_unit="mg",
+            assay=assay,
+        ),
+    }
+
+
 def _disintegration(code, name, criterion, method="SYN-DT"):
     """A disintegration line: a qualitative result expected to conform, judged by the harmonised
     table of units that conform (6 units, then 12 more, at least 16 of 18)."""
@@ -618,6 +674,16 @@ SPECIFICATIONS_V6 = {
     "content_uniformity_b": _uniformity("content_uniformity_b", "Uniformity of dosage units, B"),
     "content_uniformity_file": _uniformity(
         "content_uniformity_file", "Uniformity of dosage units, imported", method="SYN-KF-FILE"
+    ),
+    # Uniformity of dosage units by mass variation, the contents estimated from the masses and
+    # the assay result of assay_lc: tablets weighed directly, capsules by gross less shell, and
+    # a line whose assay line is not among the lot's requirements.
+    "mass_variation": _mass_variation("mass_variation", "Uniformity of dosage units by mass"),
+    "mass_variation_capsule": _mass_variation(
+        "mass_variation_capsule", "Uniformity of capsules by mass", method="SYN-MV-CAP"
+    ),
+    "mass_variation_orphan": _mass_variation(
+        "mass_variation_orphan", "Uniformity by mass, assay not required", assay="assay_other"
     ),
     "disintegration": _disintegration(
         "disintegration", "Disintegration", "Disintegrates within 15 minutes in water at 37 °C"

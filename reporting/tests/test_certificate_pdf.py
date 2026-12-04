@@ -409,6 +409,43 @@ def test_a_result_judged_in_stages_prints_what_its_value_is():
     assert stages == [stage_av, {"reached": 2, "of": 3, "units": 12}]
 
 
+def test_a_mass_variation_result_prints_its_masses_and_assay_result():
+    """A mass-variation result states the unit its units were weighed in and the assay result A
+    its contents were estimated with; the certificate data carries them, without the internal
+    test number."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    assay = {
+        "test": 41,
+        "label": "T-41",
+        "test_code": "assay",
+        "value": "99.0",
+        "unit": "% of label claim",
+    }
+    stage = {
+        "reached": 1,
+        "of": 2,
+        "units": 10,
+        "quantity": "acceptance_value",
+        "assay": assay,
+        "mass_unit": "mg",
+    }
+    results[0] = {**results[0], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "Acceptance value of 10 units, stage 1 of 2" in spoken
+    assert "By mass variation: masses in mg, assay result A 99.0 % of label claim (assay)" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    (printed,) = [r["stage"] for r in data["results"] if r.get("stage")]
+    assert printed == {
+        "reached": 1,
+        "of": 2,
+        "units": 10,
+        "quantity": "acceptance_value",
+        "mass_unit": "mg",
+        "assay": {"test_code": "assay", "value": "99.0", "unit": "% of label claim"},
+    }
+
+
 def test_a_disintegration_result_prints_the_units_that_conform():
     """A result judged by the table of units that conform states how many of its units conform;
     the certificate data carries the quantity and that count."""

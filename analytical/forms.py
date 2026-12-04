@@ -174,6 +174,17 @@ class ReadingForm(BenchForm):
                 help_text="Describe the observation itself, e.g. what was seen or how the "
                 "test reacted; the outcome is recorded separately.",
             )
+        elif spec.is_mass_variation:
+            # Mass variation: the unit's mass, from which its content is estimated with the
+            # assay result A; never less than a value.
+            fields["value"] = forms.DecimalField(
+                label="Mass of the unit",
+                help_text=f"Exact mass as weighed, in {escape(spec.reading_unit)}, greater than "
+                "zero; at most 8 decimal places. For a capsule, the net mass of its contents; for "
+                "a liquid, the mass removed from the container.",
+                widget=forms.NumberInput(attrs={"unit": spec.reading_unit}),
+                **VALUE,
+            )
         elif spec.is_staged and spec.stages.by_count:
             # The count of one sample of a plan of sampling by attributes: never less than a
             # value, never rounded.

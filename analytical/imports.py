@@ -243,7 +243,7 @@ def import_observations(
             observation = Observation(
                 test=locked,
                 replicate=recorded + offset,
-                unit=spec.unit,
+                unit=spec.reading_unit,
                 raw_reference=raw_reference,
                 reason=reason,
                 eligibility=eligibility,
@@ -263,7 +263,7 @@ def import_observations(
                     "observation": observation.pk,
                     "replicate": observation.replicate,
                     **_reading_record(observation),
-                    "unit": spec.unit,
+                    "unit": spec.reading_unit,
                     "raw_reference": raw_reference,
                     "file": file_record,
                     "row": row.number,

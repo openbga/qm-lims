@@ -11,6 +11,7 @@ from quality.models import Sample
 
 from . import isolates as lot_isolates
 from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import (
     bench,
     canonical_hash,
@@ -201,6 +202,14 @@ def _status(lot):
     blockers.extend(
         reagent_lots.gate_blockers(test for found in reportable.values() for test in found)
     )
+    # A result of mass variation counts only while the assay result A it was judged with does.
+    counting = {}
+    for (sample_id, code), found in reportable.items():
+        counting.setdefault(sample_id, {})[code] = {t.pk for t in found}
+    for (sample_id, _), found in sorted(reportable.items()):
+        for test in found:
+            if reason := mass_variation.blocker(test, counting[sample_id]):
+                blockers.append(reason)
     for code in accepted:
         if any(key[1] == code for key in reportable):
             blockers.append(

@@ -17,7 +17,12 @@ directly entered value. ``oq.test-requirement/6`` is ``/2`` with an acceptance t
 (``stages``, see ``core.stage_tests``) on a numeric line, with a four-, seven- or eight-key method
 that counts no plates; the line's limits are those of the table's result at the last stage (the
 mean, or the acceptance value of a content-uniformity table, rounded to at least as many decimals
-as L1 states), its replicates the units of the first stage. Anything this contract cannot
+as L1 states), its replicates the units of the first stage. A line of mass variation records
+each unit's mass in the table's mass unit (a calculation, such as gross less shell, is in that
+unit) and names the line of the same requirements whose result is A; a subject whose
+requirements lack that line, or state it other than as a numeric, unstaged result in the same
+unit, holds the line. Testing binds A to the requirement (``with_assay``). Anything this
+contract cannot
 represent exactly (unknown or missing keys, unsupported result types, inconsistent limits, a
 qualitative line without an expected result, an invalid calculation or a calculated line that is
 not numeric in the calculation's unit) is a hold, never coerced. Batch QC checks stay numeric
@@ -62,6 +67,7 @@ what it relies on, inside the review's transaction. The system check analytical.
 deployment without the setting (testing would then ignore the request, so any reviewer reviews).
 """
 
+import dataclasses
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -375,6 +381,9 @@ class Requirement:
     # An acceptance table in stages: of a numeric result, or of a qualitative result expected to
     # conform whose units each conform or not (``stages.by_outcome``).
     stages: stage_tests.Table | None = None
+    # Mass variation: the assay result A the units are judged with, bound by testing
+    # (``with_assay``); never part of the frozen requirement.
+    assay: Decimal | None = field(default=None, compare=False)
 
     @property
     def is_qualitative(self):
@@ -383,6 +392,28 @@ class Requirement:
     @property
     def is_staged(self):
         return self.stages is not None
+
+    @property
+    def is_mass_variation(self):
+        """Whether the units are masses judged with the assay result of another line."""
+        return self.is_staged and self.stages.by_mass
+
+    @property
+    def assay_code(self):
+        """Mass variation: the test code of the line whose result is A ("" otherwise)."""
+        return self.stages.mass.assay if self.is_mass_variation else ""
+
+    @property
+    def reading_unit(self):
+        """The unit each replicate is recorded in: the masses' unit for mass variation, the
+        result's unit otherwise."""
+        return self.stages.mass.unit if self.is_mass_variation else self.unit
+
+    def with_assay(self, value):
+        """This requirement with the assay result A bound (mass variation only)."""
+        if not self.is_mass_variation:
+            return self
+        return dataclasses.replace(self, assay=value)
 
     def _judged(self, reading):
         """A unit as the acceptance table judges it: its value or, for a table of units that
@@ -395,7 +426,7 @@ class Requirement:
     def progress(self, readings):
         """What the units recorded show against the acceptance table (staged lines only)."""
         values = [self._judged(r) for r in readings]
-        return self.stages.progress(values, self.reporting_decimals, self.unit)
+        return self.stages.progress(values, self.reporting_decimals, self.unit, self.assay)
 
     def units_due(self, readings):
         """How many replicates the test needs before it can be submitted, given those recorded:
@@ -514,6 +545,8 @@ class Requirement:
             )
         if self.result_type == COUNT and not _whole(reading.value):
             raise ValidationError("A count must be a whole number of zero or more.")
+        if self.is_mass_variation and reading.value <= 0:
+            raise ValidationError("The mass of a unit must be greater than zero.")
 
     def conforms(self, reading):
         """Whether one reading meets the acceptance criterion on its own.
@@ -616,6 +649,11 @@ class Requirement:
             progress = self.progress(readings)
         except stage_tests.StageTableError as exc:
             raise ValidationError(str(exc)) from exc
+        if not progress.complete and self.is_mass_variation and self.assay is None:
+            raise ValidationError(
+                f"The content of each unit is estimated from the assay result A of "
+                f"{self.assay_code}, which is not known yet."
+            )
         if not progress.complete and self.stages.by_count:
             raise ValidationError(
                 f"Sample {progress.reached - 1} of the sampling plan neither accepts nor rejects: "
@@ -639,10 +677,13 @@ class Requirement:
             # The result is the count found in every sample inspected; there is no mean.
             found = progress.value
             return None, found, self.format_value(found), progress.conforms
-        values = [r.value for r in readings]
-        total = sum(values, Decimal(0))
-        mean = total / len(values)
-        stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
+        if self.is_mass_variation:
+            # The mean of the contents estimated from the masses is A itself.
+            stored_mean = self.assay.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
+        else:
+            values = [r.value for r in readings]
+            mean = sum(values, Decimal(0)) / len(values)
+            stored_mean = mean.quantize(Decimal(1).scaleb(-DECIMAL_PLACES), ROUND_HALF_UP)
         reportable = progress.value
         if not _fits(reportable):
             # An acceptance value can exceed its units (k s); it must still fit the stored column.
@@ -893,6 +934,15 @@ def _stages(data, shape):
             "A result judged in stages takes the units of its first stage as its replicates, "
             "judged by the table only."
         )
+    if table.by_mass:
+        if data["unit"] not in stage_tests.PERCENT_UNITS:
+            raise ValidationError(
+                "The acceptance value of mass variation is in "
+                + " or ".join(stage_tests.PERCENT_UNITS)
+                + "."
+            )
+        if table.mass.assay == data["test_code"]:
+            raise ValidationError("The assay result A comes from another line.")
     if data["reporting_decimals"] < table.least_decimals:
         raise ValidationError(
             f"The acceptance value is rounded to at least {table.least_decimals} decimal "
@@ -954,10 +1004,19 @@ def parse_requirement(data):
     replicate_limits = _bool(data, "replicate_limits")
     unit = "" if shape["result_type"] == QUALITATIVE else _text(data, "unit", "Unit", 40)
     method = parse_method(data.get("method"))
+    if schema == SCHEMA_V6:
+        stages = _stages(data, shape)
     calculation = method.calculation
-    if calculation is not None and (shape["result_type"] != NUMERIC or unit != calculation.unit):
+    # Mass variation calculates each unit's mass (gross less shell), not its result.
+    recorded = stages.mass.unit if stages is not None and stages.by_mass else unit
+    if calculation is not None and (
+        shape["result_type"] != NUMERIC or recorded != calculation.unit
+    ):
         raise ValidationError(
             f"A calculated result must be numeric in the calculation's unit ({calculation.unit})."
+            if stages is None or not stages.by_mass
+            else f"The masses of mass variation are in {recorded}; the method calculates in "
+            f"{calculation.unit}."
         )
     procedure = method.plate_count
     if procedure is not None and procedure.mpn:
@@ -973,8 +1032,6 @@ def parse_requirement(data):
         raise ValidationError(
             "A result counted on plates must be a count in " + " or ".join(plate_counts.UNITS) + "."
         )
-    if schema == SCHEMA_V6:
-        stages = _stages(data, shape)
     return Requirement(
         stages=stages,
         source=_text(data, "source", "Specification source", 160),
@@ -1080,8 +1137,27 @@ def resolve_reassessment(reassessment):
     return _resolve_detached(reassessments, reassessment)
 
 
+def assay_problem(spec, specs):
+    """Why a line of mass variation cannot be tested with these requirements ({code:
+    Requirement}), or "": the line its result A comes from must be among them, numeric, not
+    judged in stages, in the same unit."""
+    if not spec.is_mass_variation:
+        return ""
+    code = spec.assay_code
+    assay = specs.get(code)
+    if assay is None:
+        return f"its assay result A comes from {code}, which is not among the requirements."
+    if assay.result_type != NUMERIC or assay.is_staged or assay.unit != spec.unit:
+        return (
+            f"its assay result A comes from {code}, which is not a numeric result in "
+            f"{spec.unit} judged on its replicates."
+        )
+    return ""
+
+
 def _accepted(raw):
-    """Split provider payloads into the ones testing can execute and the reasons for the rest."""
+    """Split provider payloads into the ones testing can execute and the reasons for the rest.
+    A line of mass variation whose assay line is not accepted with it is held too."""
     accepted, reasons = {}, []
     for code, payload in raw.items():
         if payload is None:
@@ -1096,6 +1172,11 @@ def _accepted(raw):
             reasons.append(f"Requirement for {code} is held: test code mismatch.")
             continue
         accepted[code] = payload
+    specs = {code: parse_requirement(payload) for code, payload in accepted.items()}
+    for code, spec in specs.items():
+        if problem := assay_problem(spec, specs):
+            reasons.append(f"Requirement for {code} is held: {problem}")
+            del accepted[code]
     return accepted, reasons
 
 

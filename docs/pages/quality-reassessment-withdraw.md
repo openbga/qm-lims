@@ -4,7 +4,7 @@ urls: quality:reassessment_withdraw
 views: quality.reassessment_views.reassessment_withdraw
 templates: ops/sign.html
 models: quality.Reassessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-04
 summary: Sign the withdrawal of a reassessment that was started in error. Quality only. The record, its tests and results are kept and the lot's dates do not change. A failed result cannot be withdrawn.
 ---
 
@@ -40,7 +40,7 @@ Sign a reassessment with meaning **withdrawn**, for one started in error. Nothin
 
 ## Layout
 
-- Breadcrumbs (Material lots, the lot number, the reassessment, Withdraw), then a signing dialog (a plain card without JavaScript): the record and revision, the meaning, key facts (Lot, Reassessment and sample, Retest date in force, Expiry date, one line for each test code with its result and "Conforms", "Does not conform" or "Not decided", and what is not complete), the signer, the PIN link, the form, **Cancel** and **Sign and withdraw**. Opening the page never signs.
+- Breadcrumbs (Material lots, the lot number, the reassessment, Withdraw), then a signing dialog (a plain card without JavaScript): the record and revision, the meaning, key facts (Lot, Reassessment and sample, Retest date in force, Expiry date, one line for each test code with its result and "Conforms", "Does not conform" or "Not decided" (or "Not judged: its assay failed" for mass variation), and what is not complete), the signer, the PIN link, the form, **Cancel** and **Sign and withdraw**. Opening the page never signs.
 - **Denied**: the facts, a red "Not permitted" notice with the reason and **Back to record** (403).
 
 ## Actions

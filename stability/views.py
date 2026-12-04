@@ -1010,6 +1010,9 @@ def _comparison(pulls):
                     # Readings outside the criterion on a test that could not be completed,
                     # confirmed by its investigation: there is no reported result to show.
                     cells.append(status("Fails · test not completed", "danger"))
+                elif not row["tests"] and row.get("not_judged"):
+                    # Mass variation whose assay failed: no assay result A can count for it.
+                    cells.append(status("Not judged · assay failed", "neutral"))
                 elif not row["tests"]:
                     missed = pull.state == Pull.State.MISSED
                     cells.append(

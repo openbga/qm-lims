@@ -24,7 +24,7 @@ from .models import (
     Stage,
     SuitabilityKind,
 )
-from .units import INPUT_UNITS, RESULT_UNITS
+from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS
 
 TZ = settings.TIME_ZONE
 
@@ -267,7 +267,8 @@ class TestLineForm(GroupedForm):
         "Q as the lower limit only, a stated range as the limits, or the acid-stage limit as the "
         "upper limit only; 6 units, then 6 and 12 more, replicates set to 6. Content uniformity, "
         "numeric: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 more, "
-        "replicates set to 10, at least 1 decimal. Both need the decimals. Disintegration, "
+        "replicates set to 10, at least 1 decimal. Mass variation: the same, with the unit the "
+        "masses are weighed in and the assay line below. All need the decimals. Disintegration, "
         "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
         "then 12 more, replicates set to 6. Sampling by attributes, a count in the unit count: "
         "the accept number of the last sample as the upper limit only, with the plan below; "
@@ -317,16 +318,32 @@ class TestLineForm(GroupedForm):
         required=False,
         max_digits=20,
         decimal_places=8,
-        help_text="Content uniformity only, in % of label claim: the target content per unit at "
-        "manufacture. Blank applies 100.0.",
+        help_text="Content uniformity and mass variation only, in % of label claim: the target "
+        "content per unit at manufacture. Blank applies 100.0.",
     )
     stage_deviation = forms.DecimalField(
         label="L2, largest deviation of a unit from M",
         required=False,
         max_digits=20,
         decimal_places=8,
-        help_text="Content uniformity only, in percent: at the last stage no unit lies below "
-        "(1 − L2 × 0.01) M or above (1 + L2 × 0.01) M. Blank applies 25.0.",
+        help_text="Content uniformity and mass variation only, in percent: at the last stage no "
+        "unit lies below (1 − L2 × 0.01) M or above (1 + L2 × 0.01) M. Blank applies 25.0.",
+    )
+    stage_mass_unit = forms.ChoiceField(
+        label="Masses weighed in",
+        choices=[("", "—"), *((unit, unit) for unit in stage_tests.MASS_UNITS)],
+        required=False,
+        help_text="Mass variation only: each unit is recorded as its mass (a capsule's net "
+        "contents, the liquid removed from a container), and its content is estimated from it "
+        "and the assay result A.",
+    )
+    stage_assay = forms.SlugField(
+        label="Assay line",
+        max_length=80,
+        required=False,
+        help_text="Mass variation only: the code of the line of this specification version whose "
+        "result is A, the assay of a representative sample in the same unit, e.g. assay. It must "
+        "be numeric, judged on its replicates and, when this test is required, required too.",
     )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
     replicates = forms.IntegerField(
@@ -366,6 +383,8 @@ class TestLineForm(GroupedForm):
                 "stage_table",
                 "stage_target",
                 "stage_deviation",
+                "stage_mass_unit",
+                "stage_assay",
                 "plan_counts",
                 "plan_sample",
                 "plan_first_accept",
@@ -386,11 +405,21 @@ class TestLineForm(GroupedForm):
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
         kind = data.pop("stage_table", "")
         target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
+        mass_unit = data.pop("stage_mass_unit", "") or None
+        assay = data.pop("stage_assay", "") or None
         plan = {name: data.pop(name, None) for name in PLAN_FIELDS}
         data["stages"] = None
-        if kind != stage_tests.UNIFORMITY and (target is not None or deviation is not None):
+        if kind not in stage_tests.ACCEPTANCE_VALUE_PRESETS and (
+            target is not None or deviation is not None
+        ):
             field = "stage_target" if target is not None else "stage_deviation"
-            self.add_error(field, "Applies only to the table of content uniformity.")
+            self.add_error(
+                field, "Applies only to the tables of content uniformity and mass variation."
+            )
+            return data
+        if kind != stage_tests.MASS_VARIATION and (mass_unit or assay):
+            field = "stage_mass_unit" if mass_unit else "stage_assay"
+            self.add_error(field, "Applies only to the table of mass variation.")
             return data
         if kind not in stage_tests.COUNT_PRESETS:
             for name, value in plan.items():
@@ -429,6 +458,8 @@ class TestLineForm(GroupedForm):
                     data.get("unit") or "",
                     target=target,
                     deviation=deviation,
+                    mass_unit=mass_unit,
+                    assay=assay,
                 )
             except stage_tests.StageTableError as exc:
                 message = str(exc)
@@ -437,6 +468,10 @@ class TestLineForm(GroupedForm):
                     if message.startswith("The target content T")
                     else "stage_deviation"
                     if message.startswith("L2 ")
+                    else "stage_mass_unit"
+                    if message.startswith("Choose the unit the masses")
+                    else "stage_assay"
+                    if message.startswith("Choose the assay line")
                     else "stage_table"
                 )
                 self.add_error(field, message)
@@ -611,7 +646,7 @@ class CalculationForm(GroupedForm):
         "(peak_area * standard_mass) / (standard_area * sample_mass) * 100. "
         "No functions or exponents.",
     )
-    unit = forms.ChoiceField(label="Unit of the calculated result", choices=RESULT_UNITS)
+    unit = forms.ChoiceField(label="Unit of the calculated result", choices=CALCULATION_UNITS)
     decimals = forms.IntegerField(
         label="Decimals of the calculated result",
         min_value=0,

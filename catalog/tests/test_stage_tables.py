@@ -258,7 +258,7 @@ def test_the_form_builds_the_content_uniformity_table_with_t_and_l2(draft):
         (
             {"stage_table": stage_tests.IMMEDIATE, "stage_target": "100"},
             "stage_target",
-            "only to the table of content uniformity",
+            "only to the tables of content uniformity and mass variation",
         ),
         ({"stage_table": "", "stage_deviation": "25"}, "stage_deviation", "only to the table"),
     ],
@@ -691,3 +691,182 @@ def test_the_add_test_page_adds_a_plan_line(client, people, draft):
     )
     page = client.get(reverse("catalog:specification_revision", args=[revision.pk]))
     assert "1 count for each sample" in page.content.decode()
+
+
+# Uniformity of dosage units by mass variation ---------------------------------------------------
+
+
+def mass_data(method, **changes):
+    """A mass-variation line: L1 as the upper limit, masses in mg, A from the line ``assay``."""
+    defaults = {
+        "code": "mass-variation",
+        "name": "Uniformity of dosage units, mass variation",
+        "unit": LABEL,
+        "lower_limit": "",
+        "upper_limit": "15.0",
+        "reporting_decimals": "1",
+        "stage_table": stage_tests.MASS_VARIATION,
+        "stage_mass_unit": "mg",
+        "stage_assay": "assay",
+    }
+    return form_data(method, **(defaults | changes))
+
+
+def mass_line(actor, revision, method, assay="assay", unit="mg", **extra):
+    stages = stage_tests.preset(
+        stage_tests.MASS_VARIATION, None, Decimal("15.0"), LABEL, mass_unit=unit, assay=assay
+    )
+    fields = {
+        "unit": LABEL,
+        "replicates": 10,
+        "replicate_limits": False,
+        "reporting_decimals": 1,
+        "stages": stages,
+        **extra,
+    }
+    return numeric_line(
+        actor, revision, method, code="mass-variation", low=None, high="15.0", **fields
+    )
+
+
+def test_the_form_builds_the_mass_variation_table(draft):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(mass_data(method, stage_target="101.0"))
+    assert form.is_valid(), form.errors
+    data = form.cleaned_data
+    assert "stage_mass_unit" not in data and "stage_assay" not in data
+    assert data["stages"]["schema"] == stage_tests.SCHEMA_V5
+    assert data["stages"]["mass"] == {"unit": "mg", "assay": "assay"}
+    assert data["stages"]["name"] == (
+        "Mass variation: acceptance value L1 = 15.0, L2 = 25.0, T = 101.0 % of label claim; "
+        "masses in mg, assay result A of test assay"
+    )
+    assert (data["replicates"], data["replicate_limits"]) == (10, False)
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "message"),
+    [
+        ({"stage_mass_unit": ""}, "stage_mass_unit", "Choose the unit the masses"),
+        ({"stage_assay": ""}, "stage_assay", "Choose the assay line"),
+        (
+            {"stage_table": stage_tests.UNIFORMITY},
+            "stage_mass_unit",
+            "only to the table of mass variation",
+        ),
+        (
+            {"stage_table": stage_tests.UNIFORMITY, "stage_mass_unit": ""},
+            "stage_assay",
+            "only to the table of mass variation",
+        ),
+        ({"unit": "mg/g"}, "stage_table", "percent of the labelled content"),
+    ],
+)
+def test_the_form_refuses_a_mass_variation_table_that_does_not_fit(draft, changes, field, message):
+    _, _, method = draft
+    form = catalog_forms.TestLineForm(mass_data(method, **changes))
+    assert not form.is_valid()
+    assert message in " ".join(form.errors[field])
+
+
+def test_a_mass_variation_line_takes_a_from_another_line(people, draft):
+    _, revision, method = draft
+    with pytest.raises(ValidationError) as caught:
+        mass_line(people["author"], revision, method, assay="mass-variation")
+    assert "comes from another line" in " ".join(caught.value.message_dict["stages"])
+
+
+@pytest.mark.parametrize(
+    ("assay", "message"),
+    [
+        (None, "which is not a test of this version"),
+        ({"unit": "%"}, f"must be numeric in {LABEL}"),
+        ({"required": False}, "its assay line assay must be required too"),
+    ],
+)
+def test_approval_refuses_a_mass_variation_without_a_suitable_assay_line(
+    people, draft, assay, message
+):
+    _, revision, method = draft
+    mass_line(people["author"], revision, method)
+    if assay is not None:
+        numeric_line(
+            people["author"],
+            revision,
+            method,
+            code="assay",
+            low="95.0",
+            high="105.0",
+            reporting_decimals=1,
+            **({"unit": LABEL} | assay),
+        )
+    with pytest.raises(ValidationError, match=message):
+        approve(revision, people["approver"])
+
+
+def test_a_mass_variation_is_approved_frozen_and_judged_in_testing(client, people, draft):
+    mat, revision, method = draft
+    numeric_line(
+        people["author"],
+        revision,
+        method,
+        code="assay",
+        low="95.0",
+        high="105.0",
+        reporting_decimals=1,
+        unit=LABEL,
+    )
+    client.login(username=people["author"].username, password=PASSWORD)
+    response = client.post(reverse("catalog:test_new", args=[revision.pk]), mass_data(method))
+    assert response.status_code == 302, response.content.decode()[:2000]
+    page = client.get(reverse("catalog:specification_revision", args=[revision.pk])).content
+    assert "masses in mg, assay result A of test assay" in page.decode()
+    approve(revision, people["approver"])
+    frozen = {
+        line["code"]: line
+        for line in services.resolve_requirements(material=mat, stage="finished")["tests"]
+    }
+    spec = parse_requirement(
+        services.test_requirement(frozen["mass-variation"], "catalog:spec-tablet@v1")
+    )
+    assert spec.is_mass_variation and spec.assay_code == "assay" and spec.reading_unit == "mg"
+    assert (spec.lower, spec.upper, spec.reporting_decimals) == (None, Decimal("15.0"), 1)
+
+
+def test_a_method_calculating_the_masses_calculates_in_their_unit(people, draft):
+    _, revision, assay_method = draft
+    calculated = method_revision(people["author"], code="mv-capsule")
+    for code, name in (("gross", "Gross mass"), ("shell", "Shell mass")):
+        services.add_calculation_input(
+            actor=people["author"],
+            revision=calculated,
+            reason="Input",
+            code=code,
+            name=name,
+            unit="g",
+        )
+    services.set_calculation(
+        actor=people["author"],
+        revision=calculated,
+        reason="Net contents",
+        formula="gross - shell",
+        unit="g",
+        decimals=4,
+    )
+    method = approve(calculated, people["approver"]).method
+    numeric_line(
+        people["author"],
+        revision,
+        assay_method,
+        code="assay",
+        low="95.0",
+        high="105.0",
+        reporting_decimals=1,
+        unit=LABEL,
+    )
+    line = mass_line(people["author"], revision, method)
+    with pytest.raises(ValidationError, match="this mass variation are weighed in mg"):
+        approve(revision, people["approver"])
+    services.remove_test_line(actor=people["author"], line=line, reason="Weighed in g")
+    mass_line(people["author"], revision, method, unit="g")
+    approve(revision, people["approver"])

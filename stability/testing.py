@@ -163,7 +163,19 @@ def protocol_problems(protocol, at=None):
             line, reason = _line(read, revision, specification, code)
             if line is None:
                 problems[code] = f"{reason} The protocol tests it at {timepoint}."
+            elif (assay := _assay_code(line)) and assay not in timepoint.test_codes:
+                problems[code] = (
+                    f"{code} is judged by mass variation with the assay result of {assay}, which "
+                    f"the protocol does not test at {timepoint}."
+                )
     return list(problems.values())
+
+
+def _assay_code(line):
+    """The assay line a line of mass variation takes its result A from, or ""."""
+    stages = line.get("stages")
+    mass = stages.get("mass") if isinstance(stages, dict) else None
+    return mass.get("assay", "") if isinstance(mass, dict) else ""
 
 
 def material_problem(protocol, lot):
@@ -207,10 +219,21 @@ def criteria_now(protocol, at=None):
             for code in codes
             for reason in hold.reasons
         ]
-    rows = []
+    rows, problems = [], dict.fromkeys(codes, "")
+    # A line of mass variation tested at a time point without its assay line, as approval says.
+    for problem in protocol_problems(protocol, at):
+        code = problem.split(" ", 1)[0]
+        if code in problems and " is judged by mass variation " in problem:
+            problems[code] = problem
     for code in codes:
         line, reason = _line(read, revision, specification, code)
-        row = {"code": code, "name": "", "acceptance": "", "method": "", "problem": reason or ""}
+        row = {
+            "code": code,
+            "name": "",
+            "acceptance": "",
+            "method": "",
+            "problem": reason or problems[code],
+        }
         if line is not None:
             try:
                 spec = parse_requirement(test_requirement(line, "preview"))

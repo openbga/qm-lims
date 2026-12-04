@@ -4,7 +4,7 @@ urls: quality:reassessment_conclude
 views: quality.reassessment_views.reassessment_conclude
 templates: ops/sign.html
 models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-04
 summary: Sign the conclusion of a reassessment: the material is suitable until a new retest date, or its use ends. Quality only, never who started it, produced its test data, investigated its results or recorded its isolates.
 ---
 
@@ -47,7 +47,7 @@ Sign a reassessment with meaning **reassessed**: the lot's material is suitable 
 ## Layout
 
 - Breadcrumbs (Material lots, the lot number, the reassessment, Conclude), then a signing dialog (a plain card without JavaScript): the record and its revision, the meaning, key facts, the signer, the link to enrol or change the signature PIN, the form, **Cancel** and **Sign and conclude**. Opening the page never signs.
-- **Key facts**: Lot (number and material), Reassessment (RA-n and sample), Retest date in force, Expiry date, **If suitable** (when a reservation applies and you hold the qualification): "This signature relies on your qualification QUAL-3, for release decisions in “REL-TEST” (Rule set RS-TEST v2), and records it."; one line for each test code with its reported result and "Conforms", "Does not conform" or "Not decided", **Isolates** (when any were picked, each with what it was identified as), and "Not complete" with what is still open.
+- **Key facts**: Lot (number and material), Reassessment (RA-n and sample), Retest date in force, Expiry date, **If suitable** (when a reservation applies and you hold the qualification): "This signature relies on your qualification QUAL-3, for release decisions in “REL-TEST” (Rule set RS-TEST v2), and records it."; one line for each test code with its reported result and "Conforms", "Does not conform" or "Not decided" ("Not judged: its assay failed" for a test judged by mass variation whose assay failed: it neither blocks nor decides), **Isolates** (when any were picked, each with what it was identified as), and "Not complete" with what is still open.
 - **Denied**: the facts, a red "Not permitted" notice with the reason and **Back to record**; the page answers 403.
 
 ## Actions

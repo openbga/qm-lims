@@ -1562,3 +1562,36 @@ def test_a_requirement_judged_in_stages_is_never_answered_by_a_supplier(world, m
         )
     assert reliance.STAGED in refused.value.messages
     assert not SupplierResultAcceptance.objects.exists()
+
+
+def test_the_assay_result_of_a_mass_variation_is_never_a_suppliers(world, monkeypatch):
+    """A line of mass variation estimates each unit's content from the lot's assay result: a
+    supplier's stated assay cannot stand in for it, and the proposal is refused."""
+    from decimal import Decimal
+
+    from analytical.contracts import parse_requirement
+    from analytical.fixtures import requirement_payload
+    from core import stage_tests
+
+    qualify(world)
+    certificate = certify(world, fully_stated(), lot=world["lot"])
+    found = certificates.lot_requirements
+
+    def weighed(lot):
+        required, holds = found(lot)
+        payload = requirement_payload("mass_variation")
+        payload["stages"] = stage_tests.preset(
+            stage_tests.MASS_VARIATION,
+            None,
+            Decimal("15.0"),
+            "% of label claim",
+            mass_unit="mg",
+            assay="assay",
+        )
+        required["mass_variation"] = (payload, parse_requirement(payload))
+        return required, holds
+
+    monkeypatch.setattr(certificates, "lot_requirements", weighed)
+    result = line(certificate, "assay")
+    assert reliance.proposal_refusal(world["lot"], result) == reliance.MASS_ASSAY
+    assert not SupplierResultAcceptance.objects.exists()

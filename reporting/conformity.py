@@ -57,7 +57,9 @@ DECISION_RULE = (
     "A result judged by an acceptance table in stages, such as dissolution, is the mean of every "
     "unit tested and conforms when the stage its units reached meets the table's criteria, each "
     "unit and the mean rounded in the same way; a content-uniformity result is the acceptance "
-    "value of the units tested, rounded in the same way; a disintegration result conforms "
+    "value of the units tested, rounded in the same way, and a mass-variation result the "
+    "acceptance value of the contents estimated from their masses and the assay result frozen "
+    "with it; a disintegration result conforms "
     "when as many of its units conform as the stage they reached asks for; a count judged by a "
     "plan of sampling by attributes is the count found in every sample inspected and conforms "
     "when the last sample accepts and no sample rejects. "
@@ -230,6 +232,10 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
         if not reason:
             requirement, reason = _requirement(line, frozen, spec)
     if requirement is not None:
+        # Mass variation: the units are judged with the assay result A frozen at submission;
+        # the stated table is the result's own, so it names the same assay line.
+        if requirement.is_mass_variation:
+            requirement = requirement.with_assay(test.judged_spec.assay)
         try:
             _, _, text, conforms = requirement.evaluate(readings)
         except ValidationError as exc:

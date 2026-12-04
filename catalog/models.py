@@ -8,7 +8,7 @@ from django.db.models.functions import Lower
 
 from core import formulas
 
-from .units import INPUT_UNITS, RESULT_UNITS, plain
+from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS, plain
 
 
 class Stage(models.TextChoices):
@@ -474,7 +474,7 @@ class MethodRevision(ControlledRevision):
     # (the database allows only these three columns to change on a draft); its inputs are
     # MethodCalculationInput rows. A version without a formula and without inputs has none.
     calculation_formula = models.CharField(max_length=formulas.MAX_LENGTH, blank=True)
-    calculation_unit = models.CharField(max_length=40, blank=True, choices=RESULT_UNITS)
+    calculation_unit = models.CharField(max_length=40, blank=True, choices=CALCULATION_UNITS)
     calculation_decimals = models.PositiveSmallIntegerField(null=True, blank=True)
     # One optional instrument file import (``core.file_imports``): how the export of the
     # method's instrument is read into results. Changed on a draft by services, like the
