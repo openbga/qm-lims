@@ -106,7 +106,7 @@ def results(codes, tests, investigations, lot_findings=None, isolates=None):
         reasons_of[code] = reasons
         rows.append({"test_code": code, "outcome": outcome, "tests": reported, "lineage": lineage})
     failed = {row["test_code"] for row in rows if row["outcome"] == FAILS}
-    for row in rows:
+    for row in rows if failed else ():
         assay = row["lineage"][0].spec.assay_code if row["lineage"] else ""
         if assay in failed and row["outcome"] == "" and not row["tests"]:
             row["not_judged"] = (
