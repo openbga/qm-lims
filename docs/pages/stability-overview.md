@@ -13,7 +13,7 @@ summary: Stability work queues at a glance: overdue and due pulls, pulls awaitin
 1. Look for queues marked [[Needs attention]]. A queue with nothing waiting shows [[Clear]].
 2. Select a queue name, such as [[Pulls overdue]], to open its list already filtered to those records.
 ### Open a stability list
-1. Select [[Protocols]], [[Studies]], [[Pulls]], [[Reserves]], [[Storage]], [[Holds]] or [[Shelf life]] in the tabs above the title.
+1. Select [[Protocols]], [[Studies]], [[Pulls]], [[Reserves]], [[Storage]], [[Excursions]], [[Holds]] or [[Shelf life]] in the tabs above the title.
 ### Check reserves and retention
 1. Select [[Reserves below minimum quantity]], [[Retention anchors not yet known]] or [[Reserve examinations due]] to open the reserve samples list.
 ## Good to know
@@ -34,7 +34,7 @@ Work queues for stability pulls, studies, protocols, shelf-life evaluations, hol
 
 ## Layout
 
-- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
+- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
 - Title "Stability and retention", the introduction (a pull is tested in the system against the acceptance criteria of its protocol, or linked to an external stability system where one is used) and today's date under the title. One table of queues: Queue (links to the filtered list), Records (the count) and Attention ("Needs attention" in the queue's tone when the count is above zero, "Clear" in the neutral tone when it is zero). The queues: Pulls overdue; Pulls due now; Pulls awaiting acceptance (active studies only); Pulls outside acceptance criteria (active studies only); Active studies; Protocols awaiting approval; Shelf-life evaluations in draft; Active holds; Retention anchors not yet known; Reserves below minimum quantity; Reserve examinations due.
 
 Queue names wrap on narrow screens to keep counts and attention labels easier to see. Wide tables can be scrolled sideways.

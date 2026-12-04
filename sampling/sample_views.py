@@ -321,10 +321,27 @@ def sample_detail(request, pk):
                 ],
                 _custody_rows(receipt, steps),
                 "Not received in the laboratory.",
-            )
+            ),
+            *_excursions(sample),
         ],
         related=[sample, *([receipt] if receipt else []), *steps],
     )
+
+
+def _excursions(sample):
+    """[the panel of the storage excursions at a location while the sample was held there]."""
+    from stability.excursion_views import records_section
+    from stability.excursions import for_sample
+
+    found = for_sample(sample)
+    waiting = sample.lot.state == "quarantine" and any(e.awaiting for e in found)
+    panel = records_section(
+        found,
+        "The lot's QC disposition waits for the review of an excursion awaiting it."
+        if waiting
+        else "",
+    )
+    return [panel] if panel else []
 
 
 @login_required

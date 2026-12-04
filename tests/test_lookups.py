@@ -205,6 +205,7 @@ REMOTE_FIELDS = [
     (lambda: GrowthCheckForm(lot=ReagentLot(name="Synthetic agar")), "reference_medium"),
     (lambda: StartForm(), "supplier"),
     (lambda: StartForm(), "contract_laboratory"),
+    (lambda: StartForm(), "excursion"),
     (lambda: planning_forms.PlanForm(), "analyst"),
     (lambda: planning_forms.PlanForm(), "equipment"),
     (lambda: catalog_forms.ProficiencyResultForm(), "performed_by"),
@@ -234,8 +235,13 @@ def test_lookup_offers_what_the_field_validates(make, name):
     if hasattr(obj, "code"):
         obj.code, obj.name, obj.title = "c", "n", "t"
     # These labels name related records (a specification's material, a test line's
-    # specification version), which a blank instance has not got.
-    if field.widget.lookup not in ("specifications", "trend-lines", "shelf-life-studies"):
+    # specification version, an excursion's location), which a blank instance has not got.
+    if field.widget.lookup not in (
+        "specifications",
+        "trend-lines",
+        "shelf-life-studies",
+        "storage-excursions",
+    ):
         assert entry.label(obj) == field.label_from_instance(obj)
 
 

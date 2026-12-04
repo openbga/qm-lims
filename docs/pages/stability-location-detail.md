@@ -3,7 +3,7 @@ title: Storage location record
 urls: stability:location_detail
 views: stability.storage_views.location_detail
 templates: ops/record.html
-models: stability.StorageLocation, stability.ReserveSample, core.AuditEvent
+models: stability.StorageLocation, stability.ReserveSample, stability.StorageExcursion, core.AuditEvent
 reviewed: 2026-12-04
 summary: One storage location: the condition it keeps, its equipment, the retained reserve samples and lot samples held there now, and its history. Quality can retire it once it holds none.
 ---
@@ -18,23 +18,25 @@ summary: One storage location: the condition it keeps, its equipment, the retain
 2. Open [[More]] and select [[Retire]]. Only quality users see it, and only while the location is in use.
 ### Print a label for the location
 1. Select [[Print label]] and print the PDF from the browser. It shows the code, name, condition and equipment.
-### Check the history of the location
-1. Read [[History]] at the foot of the page for who recorded and retired it.
+### Record or check an excursion at the location
+1. Select [[Record excursion]] when the monitoring system shows the location outside its condition. Analysts, reviewers and quality users see it.
+2. Read [[Storage excursions]] for the latest ones here, and [[History]] at the foot for who recorded and retired the location.
 ## Good to know
-- The reserves listed are those whose current place is this location, after any moves. Disposed reserves are not listed.
-- The lot samples listed are those not disposed of whose current place is this location, after any moves.
+- The reserves and lot samples listed are those whose current place is this location, after any moves. Disposed ones are not listed.
+- [[Storage excursions]] lists every excursion recorded here, withdrawn ones too. One awaiting review holds back the QC disposition of a lot whose sample it held.
 - A location holding a retained reserve or a lot sample not disposed of cannot be retired. A refused retirement leaves the location as it was.
 - A retired location stays on record, with the custody records that name it. Nothing is placed or moved there afterwards.
 - The location itself is never edited. Only its retirement changes it, and that raises the revision.
 
 ## Purpose
 
-Show one storage location and what it holds, and give quality the way to retire it.
+Show one storage location, what it holds and its storage excursions, and give quality the way to retire it.
 
 ## Who can use it
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403. An unknown location returns 404.
 - **Retire** is shown to Quality only; the server checks again.
+- **Record excursion** is shown to Analyst, Reviewer and Quality, whatever the state of the location.
 - Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons.
 
 ## Layout
@@ -43,6 +45,7 @@ Show one storage location and what it holds, and give quality the way to retire 
 - **Details**: Storage condition; Equipment (asset ID linking to the equipment, description under it); Reserve samples held (count); Lot samples held (count); Recorded by; Recorded; Retired (when).
 - **Reserve samples held here**: Reserve (links to the record), Lot (links to the lot), Left (with unit), Retained (date). Empty state: "No retained reserve sample is held here."
 - **Lot samples held here**: Sample (links to the sample record), Lot (links to the lot record), Status (as on the sample list), Received. Empty state: "No lot sample is held here."
+- **Storage excursions**: the latest 20 excursions at this location, newest first: Excursion (EXC-n, linking to the record, with what went outside under it), Began, Ended (hidden early; "Still going on" until recorded), Status. Empty state: "No excursion is recorded at this location." With 20 shown a note says "The latest 20; the list of storage excursions filters by location."
 - **Signatures** and **History**: the audit events of this location, with reasons and actors.
 
 ## Actions
@@ -50,6 +53,7 @@ Show one storage location and what it holds, and give quality the way to retire 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the location code, name, condition and equipment. Under More when the page already shows three secondary actions. Changes nothing |
+| **Record excursion** | Always | Analyst, Reviewer, Quality | Opens the New storage excursion form with this location chosen |
 | **Retire** (under More) | Location In use, no retained reserve and no lot sample held, and you are Quality | Quality | Opens the Retire form |
 | "Move its reserve samples elsewhere before retiring it." or "Move its lot samples elsewhere, or record their disposal, before retiring it." (muted note) | Location In use, a retained reserve (first) or a lot sample is held, and you are Quality | Quality | No button; the note explains the refusal |
 
@@ -74,6 +78,7 @@ Show one storage location and what it holds, and give quality the way to retire 
 
 ## Related pages
 
+- [Storage excursions](/stability/excursions/) (and the excursion record each row opens)
 - [Scan](/scan/)
 - [Storage locations](/stability/locations/)
 - Retire (a form opened from here)

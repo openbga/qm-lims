@@ -3,7 +3,7 @@ title: Reserve sample record
 urls: stability:reserve_detail
 views: stability.views.reserve_detail
 templates: ops/record.html
-models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, core.ElectronicSignature
+models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, stability.StorageExcursion, core.ElectronicSignature
 reviewed: 2026-12-04
 summary: One reserve sample: where it is, what is left against the minimum, its custody and yearly examinations, retention obligations and holds, and what prevents its disposal. Quality signs the disposal.
 ---
@@ -25,6 +25,7 @@ summary: One reserve sample: where it is, what is left against the minimum, its 
 - Left is the quantity retained less every withdrawal. Meets minimum or Below minimum is judged on what is left.
 - With no obligation recorded, applicability is unresolved and nothing may be disposed of. Every obligation must clear.
 - Evidence of deterioration at an examination places an investigation hold. A disposed reserve takes no new records and shows no actions.
+- [[Storage excursions]] appears only when an excursion that is not withdrawn was at a place the reserve was kept while it was there. It does not block disposal.
 
 ## Purpose
 
@@ -47,6 +48,7 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 - **Retention obligations**: anchor, anchor date, months, retain-through date, basis, status (Cleared or Retained) and a **Set anchor** link. Empty state: "No obligation recorded: applicability is unresolved, so nothing may be disposed of." A note says every obligation computes its own deadline and all must clear.
 - **Holds** on this reserve sample: hold (link), kind, state, placed by. Empty state: "No holds on this reserve sample."
 - **Disposal readiness**: every current blocking reason, or "Nothing currently blocks disposal. A quality person signs the disposal."; "Disposed of." once disposed.
+- **Storage excursions** (only when there is one): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. Shows each excursion, not withdrawn, at a place the reserve was kept while it was there.
 - **Signatures** and **History**: signatures and audit events of this reserve, its custody records and its examinations; "No signatures yet." / "No history recorded."
 
 ## Actions
@@ -96,6 +98,7 @@ Other roles do not see these controls; the server refuses them with 403.
 
 ## Related pages
 
+- [Storage excursions](/stability/excursions/)
 - [Reserve samples](/stability/reserves/)
 - [Storage locations](/stability/locations/)
 - [Scan](/scan/)

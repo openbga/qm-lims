@@ -32,7 +32,7 @@ from laboratory.models import Qualification, ResourceUse
 from laboratory.services import lock_account
 from quality.models import Lot, LotState, Sample
 
-from . import gates, reserves, testing
+from . import excursions, gates, reserves, testing
 from .evidence import (
     frozen_results,
     has_tests,
@@ -52,6 +52,7 @@ from .models import (
     ReserveExamination,
     ReserveSample,
     RetentionObligation,
+    StorageExcursion,
     StorageLocation,
     Study,
 )
@@ -606,6 +607,8 @@ def accept_pull(*, actor, pin, pull, expected_revision, reason):
                 "You cannot accept a pull you pulled, documented, produced test data for or "
                 "recorded an isolate or an identification of an isolate for."
             )
+        if blockers := excursions.pull_blockers(locked):
+            raise ValidationError(" ".join(blockers))
         if has_tests(locked):
             # Tested in the system. Every evidence change of the pull's tests advanced this
             # pull's revision under its lock, so what is read here is what the signer saw.
@@ -1630,3 +1633,293 @@ def conclude_shelf_life(
         apply=apply,
         prepare=lock,
     )
+
+
+# --- Storage excursions ----------------------------------------------------------------------
+
+EXCURSION = StorageExcursion
+EXCURSION_RECORDERS = ANY_SCIENTIFIC
+EXCURSION_REVIEWER = "quality"
+EXCURSION_NOT_AWAITING = "This excursion is no longer awaiting review."
+EXCURSION_STALE = "The excursion changed since you opened it. Reload and review it."
+EXCURSION_HELD_CHANGED = (
+    "The records held at the location during the excursion changed since you opened the page. "
+    "Reload and review them before signing."
+)
+EXCURSION_SELF_REVIEW = "You recorded this excursion or its end. Another quality person reviews it."
+EXCURSION_ASSESSMENT_CAUSE = "storage_excursion"
+
+
+def _excursion_problems(location, started_at, ended_at, exclude=None):
+    """{field: message} for the times of an excursion at the location, and the excursion not
+    withdrawn at the same location whose times it overlaps, read under the location's lock."""
+    errors = {}
+    now = timezone.now()
+    if started_at > now:
+        errors["started_at"] = "An excursion cannot begin in the future."
+    if ended_at is not None:
+        if ended_at > now:
+            errors["ended_at"] = "Record the end once it has happened; leave it empty meanwhile."
+        elif ended_at <= started_at:
+            errors["ended_at"] = "The excursion ends after it begins."
+    if errors:
+        return errors
+    others = StorageExcursion.objects.filter(location_id=location.pk).exclude(
+        state=StorageExcursion.State.WITHDRAWN
+    )
+    if exclude is not None:
+        others = others.exclude(pk=exclude.pk)
+    if ended_at is not None:
+        others = others.filter(started_at__lt=ended_at)
+    others = others.filter(models.Q(ended_at__isnull=True) | models.Q(ended_at__gt=started_at))
+    if other := others.order_by("started_at", "pk").first():
+        errors["started_at"] = (
+            f"{other.identifier} at {location.code} already covers part of this time. Record "
+            "one excursion for one time outside the condition."
+        )
+    return errors
+
+
+def _reading(parameter, extreme, unit):
+    """(extreme, unit, errors) for the reading as recorded."""
+    errors = {}
+    if parameter not in StorageExcursion.Parameter.values:
+        errors["parameter"] = "Choose what went outside the condition."
+        return extreme, unit, errors
+    fixed = StorageExcursion.UNITS.get(parameter)
+    if fixed is not None:
+        if extreme is None:
+            errors["extreme"] = "Enter the most extreme reading of the monitoring system."
+        return extreme, fixed, errors
+    unit = (unit or "").strip()
+    if extreme is not None and not unit:
+        errors["unit"] = "Give the unit of the reading."
+    if extreme is None:
+        unit = ""
+    return extreme, unit, errors
+
+
+@transaction.atomic
+def record_excursion(
+    *,
+    actor,
+    location,
+    started_at,
+    parameter,
+    description,
+    monitoring_system,
+    monitoring_reference,
+    ended_at=None,
+    extreme=None,
+    unit="",
+    monitoring_url="",
+    immediate_action="",
+):
+    """Record a time the location was outside the condition it keeps, with the evidence of the
+    monitoring system. Anyone in the laboratory records it; its end may follow later."""
+    require_role(actor, *EXCURSION_RECORDERS)
+    extreme, unit, errors = _reading(parameter, extreme, unit)
+    if not (description or "").strip():
+        errors["description"] = "Say what happened and how it was found."
+    if not (monitoring_system or "").strip():
+        errors["monitoring_system"] = "Name the monitoring system that shows the excursion."
+    if not (monitoring_reference or "").strip():
+        errors["monitoring_reference"] = "Give the reference of its alarm, report or export."
+    if errors:
+        raise ValidationError(errors)
+    lock_account(actor)
+    # The location's lock serializes the overlap check with another recording at it.
+    location = StorageLocation.objects.select_for_update(no_key=True).get(pk=location.pk)
+    if errors := _excursion_problems(location, started_at, ended_at):
+        raise ValidationError(errors)
+    excursion = StorageExcursion(
+        location=location,
+        started_at=started_at,
+        ended_at=ended_at,
+        parameter=parameter,
+        extreme=extreme,
+        unit=unit,
+        description=description.strip(),
+        monitoring_system=monitoring_system.strip(),
+        monitoring_reference=monitoring_reference.strip(),
+        monitoring_url=(monitoring_url or "").strip(),
+        immediate_action=(immediate_action or "").strip(),
+        recorded_by=actor,
+    )
+    excursion.full_clean()
+    excursion.save()
+    record_event(
+        actor=actor,
+        action="excursion.recorded",
+        obj=excursion,
+        after=snapshot(excursion),
+        reason=excursion.description,
+    )
+    return excursion
+
+
+@transaction.atomic
+def record_excursion_end(*, actor, excursion, expected_revision, ended_at, reason):
+    """Record when an excursion that was still going on ended; once."""
+    require_role(actor, *EXCURSION_RECORDERS)
+    _need_reason(reason)
+    lock_account(actor)
+    location = StorageLocation.objects.select_for_update(no_key=True).get(pk=excursion.location_id)
+    locked = StorageExcursion.objects.select_for_update().get(pk=excursion.pk)
+    if locked.state != StorageExcursion.State.AWAITING:
+        raise ValidationError(EXCURSION_NOT_AWAITING)
+    if locked.revision != expected_revision:
+        raise ValidationError(EXCURSION_STALE)
+    if locked.ended_at is not None:
+        raise ValidationError("The end of this excursion is already recorded.")
+    if errors := _excursion_problems(location, locked.started_at, ended_at, exclude=locked):
+        if "started_at" in errors and "ended_at" not in errors:
+            errors["ended_at"] = errors.pop("started_at")
+        raise ValidationError(errors)
+    before = snapshot(locked)
+    locked.ended_at = ended_at
+    locked.end_recorded_by = actor
+    locked.end_recorded_at = timezone.now()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="excursion.ended",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def excursion_assessments(excursion):
+    """The impact assessments of the excursion that were not withdrawn, newest first."""
+    from impact.models import Assessment
+
+    return (
+        Assessment.objects.filter(cause=EXCURSION_ASSESSMENT_CAUSE, excursion_id=excursion.pk)
+        .exclude(state=Assessment.State.WITHDRAWN)
+        .order_by("-started_at", "-pk")
+    )
+
+
+def excursion_denial(actor, excursion):
+    """Why the actor cannot review the excursion, before any PIN is asked; "" when they can."""
+    if excursion.state != StorageExcursion.State.AWAITING:
+        return EXCURSION_NOT_AWAITING
+    if actor.pk in (excursion.recorded_by_id, excursion.end_recorded_by_id):
+        return EXCURSION_SELF_REVIEW
+    return ""
+
+
+def review_problems(excursion):
+    """What keeps the excursion from being concluded whatever the conclusion: an end not yet
+    recorded, or an impact assessment of it still open."""
+    if excursion.ended_at is None:
+        return ["Record when the excursion ended first."]
+    if still := [a for a in excursion_assessments(excursion) if a.state == a.State.OPEN]:
+        return [f"{still[0].label} of this excursion is still open: conclude or withdraw it."]
+    return []
+
+
+def conclusion_problems(excursion, outcome):
+    """(problems, assessment): what keeps the excursion from concluding with ``outcome``, and the
+    concluded impact assessment an assessed outcome rests on."""
+    if problems := review_problems(excursion):
+        return problems, None
+    if outcome not in StorageExcursion.Outcome.values:
+        return ["Choose the conclusion."], None
+    concluded = next(
+        (a for a in excursion_assessments(excursion) if a.state == a.State.CONCLUDED), None
+    )
+    if outcome == StorageExcursion.Outcome.ASSESSED and concluded is None:
+        return ["Conclude an impact assessment of this excursion first."], None
+    if outcome == StorageExcursion.Outcome.NO_EFFECT and concluded is not None:
+        return [
+            f"{concluded.label} assessed the effect of this excursion: conclude it as assessed."
+        ], None
+    return [], concluded
+
+
+@sensitive_variables("pin")
+def conclude_excursion(*, actor, pin, excursion, expected_revision, outcome, reason, held=None):
+    """A quality person who recorded neither the excursion nor its end signs its review: no
+    effect on what was stored, or the effect assessed in a concluded impact assessment of it.
+    ``held`` is the token of the records the page showed; the records found are frozen."""
+
+    def apply(locked):
+        if denial := excursion_denial(actor, locked):
+            if denial == EXCURSION_SELF_REVIEW:
+                raise PermissionDenied(denial)
+            raise ValidationError(denial)
+        problems, assessment = conclusion_problems(locked, outcome)
+        if problems:
+            raise ValidationError(problems)
+        found = excursions.held(locked)
+        if held is not None and found.token() != held:
+            raise ValidationError(EXCURSION_HELD_CHANGED)
+        locked.state = StorageExcursion.State.CONCLUDED
+        locked.outcome = outcome
+        locked.decided_at = locked._signing_timestamp
+        locked.decision_reason = reason.strip()
+        locked.evidence = excursions.frozen(locked, found, assessment)
+
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=excursion,
+            expected_revision=expected_revision,
+            meaning="excursion_reviewed",
+            reason=reason,
+            permission=EXCURSION_REVIEWER,
+            apply=apply,
+        )
+    except ValidationError as exc:
+        if "Record changed" in " ".join(exc.messages):
+            raise ValidationError(EXCURSION_STALE) from exc
+        raise
+
+
+def withdrawal_problems(excursion):
+    if assessments := list(excursion_assessments(excursion)):
+        return [
+            f"{assessments[0].label} assesses this excursion: withdraw it first, or conclude the "
+            "excursion."
+        ]
+    return []
+
+
+@sensitive_variables("pin")
+def withdraw_excursion(*, actor, pin, excursion, expected_revision, reason):
+    """A quality person who recorded neither the excursion nor its end signs that it was
+    recorded in error. It stays on record and holds nothing back."""
+
+    def apply(locked):
+        if denial := excursion_denial(actor, locked):
+            if denial == EXCURSION_SELF_REVIEW:
+                raise PermissionDenied(denial)
+            raise ValidationError(denial)
+        if problems := withdrawal_problems(locked):
+            raise ValidationError(problems)
+        locked.state = StorageExcursion.State.WITHDRAWN
+        locked.decided_at = locked._signing_timestamp
+        locked.decision_reason = reason.strip()
+
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=excursion,
+            expected_revision=expected_revision,
+            meaning="withdrawn",
+            reason=reason,
+            permission=EXCURSION_REVIEWER,
+            apply=apply,
+        )
+    except ValidationError as exc:
+        if "Record changed" in " ".join(exc.messages):
+            raise ValidationError(EXCURSION_STALE) from exc
+        raise

@@ -48,6 +48,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New setting `LABEL_SIZE` (default `57x32`, width x height in millimetres, landscape, 30-150 by 15-100); `manage.py check` reports `labels.E001` for another value. A label whose text does not fit the stock even in the smallest text (a sample's long list of containers is first shortened to a count), or whose QR modules would print under 0.25 mm, is refused with a message on the record page, as are a renderer failure and an invalid `LABEL_SIZE`.
   > - QR codes (ISO/IEC 18004, error correction level M) are drawn with segno, already a dependency; labels are laid out by WeasyPrint through `reporting.render.render_document`, which loads only the vendored font.
 
+- **Added**: Record storage excursions and review what was held at the location during them · Stability · 2026-12-04 · [#115](https://github.com/openbga/qm-lims/pull/115)
+
+  Under **Stability › Excursions**, anyone in the laboratory records a time a refrigerator, freezer, room or stability chamber was outside the condition it keeps: when it began and ended, what went outside and the most extreme reading, and the alarm or report of the monitoring system. The record lists the lot samples and reserve samples held there during it and, for a stability chamber, the studies and pulls stored in it. While it awaits review, the QC disposition of a lot whose sample it held and the acceptance of a pull it affected are refused. A quality person who recorded neither the excursion nor its end signs **Conclude**: no effect on what was stored, or the effect assessed in an impact assessment started from the excursion with **Assess impact**. An excursion recorded in error is withdrawn with a signature.
+
+  In the application: **Storage excursions**
+
+  > **Technical notes**
+  >
+  > - Migration `stability.0009_storage_excursion` adds the `StorageExcursion` table with a database guard: what was recorded is fixed, the end is recorded once, a concluded or withdrawn excursion never changes and none is deleted.
+  > - Migration `impact.0004_storage_excursion_cause` adds the cause `storage_excursion` and the column `excursion` to impact assessments.
+  > - New audit actions: `excursion.recorded` and `excursion.ended`. The conclusion is signed with the meaning `excursion_reviewed` and the withdrawal with `withdrawn` on `stability.storageexcursion`; the conclusion freezes the records found under the schema `stability.storage-excursion/1`.
+  > - Records held are found from the custody records: a lot sample from its receipt, moves and disposal (a sample rejected on receipt is left out), a reserve sample from where it was placed, its moves and disposal, and the stability studies from the pulls recorded in the location's chamber.
+
 - **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04 · [#112](https://github.com/openbga/qm-lims/pull/112)
 
   A lot's sample now has its own record under **Sampling › Samples**. An analyst records its **Record receipt** before its first tests: when it arrived, the quantity received, the checks on receipt and the storage location it was put in. A check that does not find what was expected is a deviation. A quality person who neither received nor sampled the sample then signs **Assess receipt**, accepting it for testing or rejecting it. The sample takes no tests until quality accepts it. A rejected sample answers for nothing in the lot's testing, and the lot is sampled again. Received samples are moved between storage locations and disposed of once their lot is decided. An approved rule set may require the receipt before a sample's first tests.

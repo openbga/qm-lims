@@ -19,12 +19,20 @@ def active_holds(lot, reserve=None):
     return holds.select_related("reserve")
 
 
-def lot_blockers(lot):
-    """Messages that must block QC disposition; empty means no active hold applies."""
+def hold_blockers(lot):
+    """Messages for the active holds on the lot."""
     return [
         f"{h.identifier} ({h.get_kind_display().lower()} hold) is active: {h.reason}"
         for h in active_holds(lot)
     ]
+
+
+def lot_blockers(lot):
+    """Messages that must block QC disposition: an active hold on the lot, and a storage
+    excursion awaiting review that held one of its samples; empty means none applies."""
+    from .excursions import lot_blockers as excursion_blockers
+
+    return hold_blockers(lot) + excursion_blockers(lot)
 
 
 def disposal_blockers(lot, reserve=None, today=None):
@@ -41,7 +49,7 @@ def disposal_blockers(lot, reserve=None, today=None):
         blockers.append("No retention obligation is recorded; applicability is unresolved.")
     blockers += [b for o in obligations if (b := o.blocker(today))]
     blockers += (
-        lot_blockers(lot)
+        hold_blockers(lot)
         if reserve is None
         else [f"{h.identifier} is active: {h.reason}" for h in active_holds(lot, reserve)]
     )

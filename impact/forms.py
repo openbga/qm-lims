@@ -6,6 +6,7 @@ from laboratory.forms import SigningForm, reason_field
 from laboratory.models import ContractLaboratory, Equipment, ReagentLot
 from nonconformances import forms as nonconformance_fields
 from nonconformances.services import LINK, NONE_NEEDED, NUMBER, REQUIRED_ASSESSMENT, SYSTEM
+from stability.models import StorageExcursion
 from suppliers.models import Supplier
 
 from .models import Assessment, Item
@@ -29,7 +30,8 @@ class StartForm(forms.Form):
         label="What failed",
         choices=Assessment.Cause.choices,
         help_text="The system finds the affected records for equipment, a reagent or standard "
-        "lot, a supplier or a contract laboratory. For another cause quality adds them.",
+        "lot, a supplier, a contract laboratory or a storage excursion. For another cause "
+        "quality adds them.",
     )
     equipment = remote(
         "equipment",
@@ -51,6 +53,13 @@ class StartForm(forms.Form):
         "contract-laboratories",
         ContractLaboratory.objects.all(),
         help_text="For a contract laboratory: the results it reported in the period are included.",
+    )
+    excursion = remote(
+        "storage-excursions",
+        StorageExcursion.objects.exclude(state=StorageExcursion.State.WITHDRAWN),
+        label="Storage excursion",
+        help_text="For a storage excursion: the lots of the samples and reserve samples held at "
+        "the location during it, and the studies stored in its chamber, are included.",
     )
     title = forms.CharField(label="Problem", max_length=160)
     description = forms.CharField(
@@ -84,7 +93,14 @@ class StartForm(forms.Form):
     groups = (
         (
             "What failed",
-            ["cause", "equipment", "reagent_lot", "supplier", "contract_laboratory"],
+            [
+                "cause",
+                "equipment",
+                "reagent_lot",
+                "supplier",
+                "contract_laboratory",
+                "excursion",
+            ],
         ),
         (
             "The problem",

@@ -8,6 +8,8 @@ Read-only. The cause gives the first records:
 - a reagent or standard lot: the same, for the lot and every solution prepared from it;
 - a supplier: the lots whose receipt in force names it, received in the period;
 - a contract laboratory: the tests whose results it reported in the period;
+- a storage excursion: the lots of the lot samples and reserve samples held at the location
+  during it, and the stability studies stored in its chamber (``stability.excursions``);
 - anything else: nothing; quality adds the records.
 
 Then every test leads to its lot (a lot's own test or a reassessment's) or to its stability
@@ -184,6 +186,39 @@ def _from_contract_laboratory(assessment, add):
             )
 
 
+def _from_excursion(assessment, add):
+    from stability import excursions
+
+    excursion = assessment.excursion
+    where = excursion.location.code
+    for sample, _ in excursions.held_samples(excursion):
+        add(
+            Candidate(
+                KIND.LOT,
+                sample.lot_id,
+                f"Its sample {sample.reference} was held at {where} during {excursion.identifier}.",
+            )
+        )
+    for reserve, _ in excursions.held_reserves(excursion):
+        add(
+            Candidate(
+                KIND.LOT,
+                reserve.lot_id,
+                f"Its reserve sample {reserve.identifier} was held at {where} during "
+                f"{excursion.identifier}.",
+            )
+        )
+    for study, _ in excursions.stored_studies(excursion):
+        add(
+            Candidate(
+                KIND.STUDY,
+                study.pk,
+                f"Pulls of this study were stored in the chamber of {where} during "
+                f"{excursion.identifier}.",
+            )
+        )
+
+
 def direct(assessment):
     """{key: Candidate} found from the cause alone, in a stable order."""
     found = {}
@@ -199,6 +234,8 @@ def direct(assessment):
         _from_supplier(assessment, add)
     elif assessment.cause == CAUSE.CONTRACT:
         _from_contract_laboratory(assessment, add)
+    elif assessment.cause == CAUSE.EXCURSION:
+        _from_excursion(assessment, add)
     return found
 
 

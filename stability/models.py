@@ -16,6 +16,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from catalog.units import plain
 from laboratory.models import evidence_url
 
 
@@ -846,3 +847,135 @@ class ShelfLifeStudy(models.Model):
 
     def __str__(self):
         return f"{self.study} in {self.evaluation.identifier}"
+
+
+class StorageExcursion(models.Model):
+    """A time a storage location was outside the condition it keeps: when it began and ended,
+    what went outside it and how far, and the evidence of the monitoring system. The records it
+    may have affected (the lot samples and reserve samples held there then and, for a stability
+    chamber, the studies and pulls stored in it) are found from the custody records
+    (``stability.excursions``), shown while it awaits review and frozen with its conclusion.
+
+    Anyone in the laboratory records it, and its end once known if it was still going on. A
+    quality person who recorded neither concludes it with a signature: no effect on what was
+    stored, or the effect assessed in a concluded impact assessment of it; or withdraws it,
+    recorded in error. What was recorded is fixed and a closed excursion never changes
+    (migration 0009)."""
+
+    class Parameter(models.TextChoices):
+        TEMPERATURE = "temperature", "Temperature"
+        HUMIDITY = "humidity", "Relative humidity"
+        OTHER = "other", "Another condition"
+
+    class State(models.TextChoices):
+        AWAITING = "awaiting", "Awaiting review"
+        CONCLUDED = "concluded", "Concluded"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    class Outcome(models.TextChoices):
+        NO_EFFECT = "no_effect", "No effect on what was stored"
+        ASSESSED = "assessed", "Effect assessed in an impact assessment"
+
+    UNITS = {Parameter.TEMPERATURE: "°C", Parameter.HUMIDITY: "% RH"}
+
+    location = models.ForeignKey(
+        StorageLocation, on_delete=models.PROTECT, related_name="excursions"
+    )
+    started_at = models.DateTimeField("Began")
+    ended_at = models.DateTimeField("Ended", null=True, blank=True)
+    parameter = models.CharField("What went outside", max_length=12, choices=Parameter)
+    extreme = models.DecimalField(
+        "Most extreme reading", max_digits=9, decimal_places=3, null=True, blank=True
+    )
+    unit = models.CharField(max_length=20, blank=True)
+    description = models.TextField("What happened")
+    monitoring_system = models.CharField(
+        "Monitoring system",
+        max_length=200,
+        help_text="The monitoring system, data logger or sensor that shows the excursion.",
+    )
+    monitoring_reference = models.CharField(
+        "Evidence reference",
+        max_length=200,
+        help_text="The alarm, report or export of the monitoring system that shows it.",
+    )
+    monitoring_url = evidence_url()
+    immediate_action = models.TextField("Action taken", blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    # Set when the end is recorded after the excursion was: who recorded it and when.
+    end_recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    end_recorded_at = models.DateTimeField(null=True, blank=True)
+    state = models.CharField(max_length=12, choices=State, default=State.AWAITING)
+    outcome = models.CharField(max_length=12, choices=Outcome, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_reason = models.TextField(blank=True)
+    # The excursion and the records it found, as concluded (stability.storage-excursion/1).
+    evidence = models.JSONField(default=dict, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+        verbose_name = "storage excursion"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True)
+                | models.Q(ended_at__gt=models.F("started_at")),
+                name="storage_excursion_ordered",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(parameter="other")
+                | models.Q(extreme__isnull=False) & ~models.Q(unit=""),
+                name="storage_excursion_reading",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(extreme__isnull=True) | ~models.Q(unit=""),
+                name="storage_excursion_unit",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_recorded_by__isnull=True, end_recorded_at__isnull=True)
+                | models.Q(
+                    ended_at__isnull=False,
+                    end_recorded_by__isnull=False,
+                    end_recorded_at__isnull=False,
+                ),
+                name="storage_excursion_end_recorded",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(state="awaiting", outcome="", decided_at__isnull=True)
+                | models.Q(
+                    state="concluded",
+                    outcome__in=["no_effect", "assessed"],
+                    decided_at__isnull=False,
+                    ended_at__isnull=False,
+                )
+                | models.Q(state="withdrawn", outcome="", decided_at__isnull=False),
+                name="storage_excursion_state",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"EXC-{self.pk}"
+
+    @property
+    def label(self):
+        return self.identifier
+
+    @property
+    def awaiting(self):
+        return self.state == self.State.AWAITING
+
+    @property
+    def reading(self):
+        """The most extreme reading with its unit, or "" when none was recorded."""
+        if self.extreme is None:
+            return ""
+        return f"{plain(self.extreme)} {self.unit}".strip()
+
+    def __str__(self):
+        return self.identifier

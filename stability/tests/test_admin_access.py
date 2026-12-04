@@ -1,9 +1,10 @@
 """Admin role boundary for stability pages: read everything, mutate nothing without a role."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from laboratory.tests.access import check_boundary, make_user, route_names
 from stability import services, urls
@@ -19,6 +20,7 @@ from stability.models import (
     RetentionObligation,
     ShelfLifeEvaluation,
     ShelfLifeStudy,
+    StorageExcursion,
     StorageLocation,
     Study,
 )
@@ -48,6 +50,8 @@ READ_ROUTES = {
     "stability:reserve_detail",
     "stability:location_list",
     "stability:location_detail",
+    "stability:excursion_list",
+    "stability:excursion_detail",
     "stability:hold_list",
     "stability:hold_detail",
     "stability:shelf_life_list",
@@ -74,6 +78,10 @@ MUTATION_ROUTES = {
     "stability:reserve_plan",
     "stability:location_new",
     "stability:location_retire",
+    "stability:excursion_new",
+    "stability:excursion_end",
+    "stability:excursion_conclude",
+    "stability:excursion_withdraw",
     "stability:obligation_new",
     "stability:anchor_set",
     "stability:hold_new",
@@ -93,6 +101,7 @@ TRACKED = [
     ReserveCustody,
     ReserveExamination,
     StorageLocation,
+    StorageExcursion,
     RetentionObligation,
     Hold,
     ShelfLifeEvaluation,
@@ -179,8 +188,23 @@ def world(people, django_user_model):
     location = services.record_location(
         actor=author, code="CAB-1", name="Cabinet 1", condition="15-25 C", reason="Register"
     )
-    services.record_location(
+    other = services.record_location(
         actor=author, code="CAB-2", name="Cabinet 2", condition="15-25 C", reason="Register"
+    )
+    # An excursion still going on (its end can be recorded) and one that ended (reviewable).
+    going, ended = (
+        services.record_excursion(
+            actor=author,
+            location=where,
+            started_at=timezone.now() - timedelta(hours=3),
+            ended_at=end,
+            parameter="temperature",
+            extreme="27.5",
+            description="Synthetic excursion",
+            monitoring_system="Synthetic logger",
+            monitoring_reference="LOG-1",
+        )
+        for where, end in ((location, None), (other, timezone.now() - timedelta(hours=1)))
     )
     disposable = services.record_reserve(
         actor=author,
@@ -239,6 +263,8 @@ def world(people, django_user_model):
         "reserve": reserve,
         "disposable": disposable,
         "location": location,
+        "going": going,
+        "ended": ended,
         "obligation": obligation,
         "hold": hold,
         "evaluation": evaluation,
@@ -261,6 +287,9 @@ def routes(world):
         ("stability:reserve_detail", [world["disposable"].pk], None),
         ("stability:location_list", [], None),
         ("stability:location_detail", [world["location"].pk], None),
+        ("stability:excursion_list", [], None),
+        ("stability:excursion_detail", [world["going"].pk], None),
+        ("stability:excursion_detail", [world["ended"].pk], None),
         ("stability:hold_list", [], None),
         ("stability:hold_detail", [world["hold"].pk], None),
         ("stability:shelf_life_list", [], None),
@@ -287,6 +316,10 @@ def routes(world):
         ("stability:reserve_plan", [world["disposable"].pk], "quality"),
         ("stability:location_new", [], "analyst"),
         ("stability:location_retire", [world["location"].pk], "quality"),
+        ("stability:excursion_new", [], "analyst"),
+        ("stability:excursion_end", [world["going"].pk], "reviewer"),
+        ("stability:excursion_conclude", [world["ended"].pk], "quality"),
+        ("stability:excursion_withdraw", [world["ended"].pk], "quality"),
         ("stability:obligation_new", [], "analyst"),
         ("stability:anchor_set", [world["obligation"].pk], "analyst"),
         ("stability:hold_new", [], "reviewer"),

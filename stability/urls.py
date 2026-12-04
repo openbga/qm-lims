@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import shelf_life_views, storage_views, views
+from . import excursion_views, shelf_life_views, storage_views, views
 
 app_name = "stability"
 urlpatterns = [
@@ -35,6 +35,20 @@ urlpatterns = [
     path("locations/new/", storage_views.location_new, name="location_new"),
     path("locations/<int:pk>/", storage_views.location_detail, name="location_detail"),
     path("locations/<int:pk>/retire/", storage_views.location_retire, name="location_retire"),
+    path("excursions/", excursion_views.excursion_list, name="excursion_list"),
+    path("excursions/new/", excursion_views.excursion_new, name="excursion_new"),
+    path("excursions/<int:pk>/", excursion_views.excursion_detail, name="excursion_detail"),
+    path("excursions/<int:pk>/end/", excursion_views.excursion_end, name="excursion_end"),
+    path(
+        "excursions/<int:pk>/conclude/",
+        excursion_views.excursion_conclude,
+        name="excursion_conclude",
+    ),
+    path(
+        "excursions/<int:pk>/withdraw/",
+        excursion_views.excursion_withdraw,
+        name="excursion_withdraw",
+    ),
     path("retention/new/", views.obligation_new, name="obligation_new"),
     path("retention/<int:pk>/anchor/", views.anchor_set, name="anchor_set"),
     path("holds/", views.hold_list, name="hold_list"),
