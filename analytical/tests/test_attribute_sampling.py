@@ -110,14 +110,14 @@ def test_a_count_in_between_asks_for_the_second_sample(client, people, inspectio
     login(client, people["analyst"])
     page = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
     assert "Next sample" in page and "2 nonconforming units found in 50 units" in page
-    assert "Inspect sample 2, drawn from the same lot" in page
+    assert "Inspect sample 2 and record the count found in it" in page
     assert "Sampling plan" in page and "50 more, 100 in all" in page
     assert "counting nonconforming units" in page
     form = client.get(reverse("analytical:observation_new", args=[test.pk])).content.decode()
     assert "Record the count of sample 2" in form and "2 of 2: 50 more units" in form
     assert "Count found in this sample" in form and "at most the units of the sample" in form
     test = count(people, test, 1)
-    with pytest.raises(ValidationError, match="Every unit of the acceptance table"):
+    with pytest.raises(ValidationError, match="Every sample of the sampling plan is recorded"):
         count(people, test, 0)
     submitted, investigation = submit(people, test)
     assert investigation is None and submitted.conforms is True
@@ -171,7 +171,7 @@ def test_a_first_sample_that_accepts_takes_no_second(people, inspection):
         count(people, test, 0)
     # A single plan has one sample only.
     critical = count(people, tests["inspection_critical"], 0)
-    with pytest.raises(ValidationError, match="Every unit of the acceptance table"):
+    with pytest.raises(ValidationError, match="Every sample of the sampling plan is recorded"):
         count(people, critical, 0)
 
 
@@ -256,3 +256,51 @@ def test_the_reviewer_cannot_review_their_own_count(people, inspection):
         review(people, test, who="multi")
     reviewed = review(people, test)
     assert reviewed.state == "reviewed"
+
+
+def correct(people, test, sample, value, reason="Recounted from the inspection sheet"):
+    services.correct_observation(
+        actor=people["analyst"],
+        observation=fresh(test).current_observations().get(replicate=sample),
+        raw_reference="INSP-1 p1",
+        reason=reason,
+        value=Decimal(value),
+    )
+    return fresh(test)
+
+
+def test_a_first_sample_corrected_to_reject_decides_and_names_it(client, people, inspection):
+    _, tests = inspection
+    test = count(people, tests["inspection_major"], 1, 0)
+    test = correct(people, test, 1, 3)
+    # The first sample rejects whatever the second shows; the count of both is the result.
+    assert services.outside_limits(test) == ["3"]
+    submitted, investigation = submit(people, test)
+    assert (submitted.conforms, submitted.reportable_value) == (False, Decimal(3))
+    assert submitted.stage_record()["reached"] == 1
+    assert investigation.trigger == (
+        "Out-of-specification inspection_major: sample 1 of the sampling plan rejects, 3 "
+        "nonconforming units found in the 50 units inspected (accept with at most 0, reject "
+        "with 3 or more)"
+    )
+    login(client, people["analyst"])
+    page = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
+    assert "decided at sample 1" in page
+
+
+def test_a_second_count_does_not_reject_alone_once_the_first_is_corrected_down(people, inspection):
+    _, tests = inspection
+    test = count(people, tests["inspection_major"], 1, 3)
+    test = correct(people, test, 1, 0)
+    # 0 then 3: accepted with 3 of 100, so nothing is outside the limits.
+    assert services.outside_limits(test) == []
+    submitted, investigation = submit(people, test)
+    assert submitted.conforms is True and investigation is None
+
+
+def test_a_plan_is_never_imported_from_an_instrument_file(people, make_lot):
+    _, sample = make_lot("SYN-AQL-F", tests=("inspection_file",))
+    (test,), _ = services.assign_tests(
+        actor=people["analyst"], sample=sample, reason="Required tests"
+    )
+    assert imports.import_refusal(test) == imports.PLAN_BY_HAND

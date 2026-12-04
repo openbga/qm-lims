@@ -608,6 +608,10 @@ SPECIFICATIONS_V6 = {
     "inspection_minor": _inspection(
         "inspection_minor", "Minor nonconformities", 5, counts="nonconformities", sample=20
     ),
+    "inspection_file": {
+        **_inspection("inspection_file", "Major defects, instrument file", 2, sample=80),
+        "method": "SYN-KF-FILE",
+    },
     # Two drug substances of one product, assayed in the same units by the same method: each
     # is judged by its own acceptance value.
     "content_uniformity": _uniformity("content_uniformity", "Uniformity of dosage units, A"),

@@ -23,6 +23,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from analytical.models import AnalyticalTest
 from catalog.units import plain
+from core import stage_tests
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import require_role, sign_transition
@@ -855,6 +856,9 @@ def shelf_life_lines(protocol, at=None, *, limited=True):
     for code in codes:
         line, _ = testing._line(read, revision, specification, code)
         if line is None or line["result_type"] not in USED_TYPES:
+            continue
+        if (line.get("stages") or {}).get("schema") == stage_tests.SCHEMA_V4:
+            # A count judged by a sampling plan has no limit a trend could be compared with.
             continue
         lower, upper = (
             None if line[name] in (None, "") else Decimal(str(line[name]))

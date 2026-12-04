@@ -399,7 +399,14 @@ class AnalyticalTest(models.Model):
         if not spec.is_staged:
             return spec.replicates
         current = self.current_observations() if current is None else current
-        return spec.units_due([o.reading for o in current])
+        from core.stage_tests import StageTableError
+
+        try:
+            return spec.units_due([o.reading for o in current])
+        except StageTableError:
+            # Units the table cannot judge: the test cannot be submitted, and the most units it
+            # can hold are asked for, so the page still opens for a correction.
+            return spec.most_units
 
     def stage_record(self, current=None):
         """For a test judged in stages, the stage its units reached, as frozen evidence:

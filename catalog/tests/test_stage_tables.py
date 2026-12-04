@@ -622,6 +622,8 @@ def test_the_form_builds_a_single_plan_of_nonconformities(draft):
         ({"upper_limit": "1"}, "stage_table", "could never be accepted"),
         ({"plan_first_reject": "1"}, "stage_table", "plus two"),
         ({"upper_limit": "200"}, "stage_table", "more than the 100 units inspected"),
+        ({"upper_limit": "100000"}, "upper_limit", "from 0 to 99999"),
+        ({"upper_limit": "2.5"}, "upper_limit", "from 0 to 99999"),
         ({"stage_table": stage_tests.SINGLE}, "plan_first_accept", "only to double sampling"),
         ({"stage_table": stage_tests.IMMEDIATE}, "plan_counts", "only to a plan of sampling"),
         ({"stage_table": ""}, "plan_counts", "only to a plan of sampling"),
@@ -643,7 +645,8 @@ def test_a_plan_line_is_added_audited_approved_and_frozen(people, draft):
     assert event.after["stages"]["schema"] == "oq.stage-table/4"
     assert line.is_sampling_plan and line.stage_lines[0][0] == "Sample 1"
     assert line.limit_text == (
-        "≤ 3 count · Double sampling: 50 units, then 50 more (sampling by attributes)"
+        "Double sampling: 50 units, accept 0, reject 3; then 50 more, accept 3, reject 4 "
+        "(sampling by attributes)"
     )
     approve(revision, people["approver"])
     (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]

@@ -530,7 +530,7 @@ class Requirement:
             reading.value, self.lower, self.upper, self.lower_inclusive, self.upper_inclusive
         )
 
-    def fails_alone(self, reading):
+    def fails_alone(self, reading, number=None):
         """Whether one reading that was never evaluated shows a failure on its own: it does not
         meet the criterion as recorded or, rounded half-up to the reporting precision as a
         reportable value is, it does not. Batch rejection, lot rejection and a test recorded as
@@ -540,7 +540,8 @@ class Requirement:
         if self.is_staged and self.stages.by_outcome:
             return self.stages.fails_alone(self._judged(reading), None)
         if self.is_staged and not reading.qualifier and reading.value is not None:
-            return self.stages.fails_alone(reading.value, self.reporting_decimals)
+            # ``number``: the replicate, which is the sample of a sampling plan.
+            return self.stages.fails_alone(reading.value, self.reporting_decimals, number)
         if not self.conforms(reading):
             return True
         if self.is_qualitative or reading.qualifier == LESS_THAN or self.reporting_decimals is None:

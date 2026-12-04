@@ -273,8 +273,6 @@ class Criterion:
         """Whether the criterion holds for these units (``_Sample`` or ``_Outcomes``)."""
         if self.of == OUTCOME:
             return sample.deviating <= self.outside
-        if self.of == NONCONFORMING:
-            return sample.found <= self.outside
         if self.of == MEAN:
             return self.within(sample.mean)
         if self.of == AV:
@@ -432,17 +430,6 @@ class _Outcomes:
 
     def figures(self, criteria):
         return ()
-
-
-class _Counts:
-    """The samples inspected so far by a plan of sampling by attributes: ``values`` are the
-    counts found in each sample (whole Decimals); ``found`` is their sum. Nothing is rounded."""
-
-    mean = None
-
-    def __init__(self, values):
-        self.values = values
-        self.found = sum(values, Decimal(0))
 
 
 @dataclass(frozen=True)
@@ -635,6 +622,18 @@ class Table:
             )
         return rows
 
+    def summary(self):
+        """A sampling plan in one line, each sample with its accept and reject numbers on the
+        count in every sample to it, e.g. "Double sampling: 50 units, accept 0, reject 3; then
+        50 more, accept 3, reject 4"."""
+        parts = []
+        for number, stage in enumerate(self.stages, start=1):
+            criterion = stage.criteria[0]
+            size = f"{stage.sample} units" if number == 1 else f"then {stage.sample} more"
+            parts.append(f"{size}, accept {criterion.outside}, reject {criterion.reject}")
+        kind = "Single sampling" if len(self.stages) == 1 else "Double sampling"
+        return f"{kind}: " + "; ".join(parts)
+
     def text(self, unit):
         """The whole table in one line, for an acceptance criterion."""
         stages = ". ".join(f"{label}, {text}" for label, text in self.lines(unit))
@@ -732,8 +731,10 @@ class Table:
     def _count_progress(self, values):
         """``progress`` of a plan of sampling by attributes: ``values`` are the counts of the
         samples recorded, in order. Each sample is judged on the count found in every sample to
-        it; the plan is decided by the last sample recorded when it accepts or rejects, or by an
-        earlier one that rejects (a count recorded is never left out, and a rejection stands)."""
+        it. The first sample that rejects decides the plan (a rejection stands); otherwise the
+        last sample recorded decides it when it accepts, or when it is the last of the plan. The
+        result is the count found in every sample recorded, so a count is never left out;
+        ``reached`` is the sample that decided."""
         count = len(values)
         for number, value in enumerate(values, start=1):
             self.check_count(number, value)
@@ -742,13 +743,13 @@ class Table:
             found += value
             criterion = stage.criteria[0]
             judged.append((found <= criterion.outside, found >= criterion.reject, found))
-        rejected = any(reject for _, reject, _ in judged)
-        last = judged[-1] if judged else None
-        complete = bool(judged) and (rejected or last[0] or count == len(self.stages))
-        if complete:
-            reached, due, conforms, value = count, count, last[0] and not rejected, found
+        rejecting = next((i for i, (_, reject, _) in enumerate(judged) if reject), None)
+        if rejecting is not None:
+            reached, due, conforms, value, complete = rejecting + 1, count, False, found, True
+        elif judged and (judged[-1][0] or count == len(self.stages)):
+            reached, due, conforms, value, complete = count, count, judged[-1][0], found, True
         else:
-            reached, due, conforms, value = count + 1, count + 1, None, None
+            reached, due, conforms, value, complete = count + 1, count + 1, None, None, False
         results = []
         for index, (stage, total) in enumerate(
             zip(self.stages, self.inspected, strict=True), start=1
@@ -760,7 +761,7 @@ class Table:
                 criteria = ((text, accepted),)
                 figures = (f"{plain(cumulative)} {self.counted} found in {total} units",)
             else:
-                status = IN_PROGRESS if index == reached else NOT_REACHED
+                status = IN_PROGRESS if index == count + 1 and not complete else NOT_REACHED
                 criteria, figures = ((text, None),), ()
             results.append(
                 StageResult(index, 1, index, status, criteria, figures, stage.sample, total)
@@ -809,20 +810,19 @@ class Table:
                 return False
         return True
 
-    def fails_alone(self, value, decimals):
+    def fails_alone(self, value, decimals, number=None):
         """Whether one unit shows a failure on its own: at every stage it lies outside bounds
         no unit may lie outside, so no stage can be met with it. For a table of units that
         conform ``value`` is whether the unit conforms: one that does not fails alone when no
-        stage allows a unit that does not. For a plan of sampling by attributes ``value`` is one
-        sample's count: it fails alone when it rejects as the first sample and, added to the
-        least count that sends the first sample on, as the second."""
+        stage allows a unit that does not. For a plan of sampling by attributes ``value`` is the
+        count of sample ``number``: it fails alone when it reaches that sample's reject number,
+        since earlier counts only add to it and a rejection stands (with no ``number``, when it
+        reaches the reject number of every sample)."""
         if self.by_count:
-            first = self.stages[0].criteria[0]
-            if value < first.reject:
-                return False
-            if len(self.stages) == 1:
-                return True
-            return value + first.outside + 1 >= self.stages[1].criteria[0].reject
+            rejects = [stage.criteria[0].reject for stage in self.stages]
+            if number is None:
+                return value >= max(rejects)
+            return number <= len(rejects) and value >= rejects[number - 1]
         if self.by_outcome:
             return not value and all(
                 any(c.of == OUTCOME and c.outside == 0 for c in stage.criteria)

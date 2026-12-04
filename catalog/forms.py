@@ -480,10 +480,10 @@ class TestLineForm(GroupedForm):
         if plan["plan_sample"] is None:
             self.add_error("plan_sample", "Enter the sample size.")
             return data
-        if upper != upper.to_integral_value() or not 0 <= upper <= stage_tests.MAX_COUNT:
+        if upper != upper.to_integral_value() or not 0 <= upper < stage_tests.MAX_COUNT:
             self.add_error(
                 "upper_limit",
-                f"The accept number is a whole number from 0 to {stage_tests.MAX_COUNT}.",
+                f"The accept number is a whole number from 0 to {stage_tests.MAX_COUNT - 1}.",
             )
             return data
         first = None

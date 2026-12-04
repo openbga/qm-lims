@@ -1836,8 +1836,8 @@ def describe_limits(test):
     Accepts lines frozen before ``expected_result`` existed: their criterion is shown alone.
     A line judged in stages adds the name of its table, e.g. "Conforms: Disintegrates within
     15 min · Disintegration: 6 units, then 12 more (acceptance table in stages)", and a count
-    judged by a sampling plan its accept number and plan, e.g. "≤ 2 count · Single sampling:
-    80 units (sampling by attributes)".
+    judged by a sampling plan its samples, e.g. "Single sampling: 80 units, accept 2, reject 3
+    (sampling by attributes)".
     """
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
@@ -1864,8 +1864,13 @@ def describe_limits(test):
         stages = test["stages"] if isinstance(test["stages"], dict) else {}
         name = stages.get("name", "")
         if stages.get("schema") == stage_tests.SCHEMA_V4:
-            # A plan of sampling by attributes: the upper limit is its last accept number.
-            return f"{text} · {name} (sampling by attributes)"
+            # A plan of sampling by attributes: each sample's accept and reject numbers, as the
+            # line's upper limit alone (the last accept number) does not decide it.
+            try:
+                name = stage_tests.parse(stages).summary()
+            except stage_tests.StageTableError:
+                pass
+            return f"{name} (sampling by attributes)"
         return f"{name or text} (acceptance table in stages)"
     return text
 

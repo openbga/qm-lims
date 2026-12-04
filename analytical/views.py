@@ -853,6 +853,12 @@ def test_detail(request, pk):
             "current_count": current_count,
             "units_due": units_due,
             "stages": stages,
+            # A count judged by a sampling plan, and its samples in words, whether or not the
+            # counts recorded can be judged.
+            "plan": spec.is_staged and spec.stages.by_count,
+            "plan_lines": spec.stages.lines(spec.unit)
+            if spec.is_staged and spec.stages.by_count
+            else [],
             # A disintegration test met at stage 1 needs no more units: they are not offered.
             "can_continue": bool(
                 stages
@@ -950,7 +956,7 @@ def stage_view(spec, current, observations):
     totals = spec.stages.totals
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
-        obs.in_limits = not spec.fails_alone(obs.reading)
+        obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
     first = progress.recorded + 1
     before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
     plan = spec.stages.by_count
@@ -1124,7 +1130,7 @@ def observation_new(request, pk):
     if test.current_observations().count() >= test.spec.most_units:
         return unavailable(
             request,
-            services.ALL_RECORDED_STAGES if test.spec.is_staged else services.ALL_RECORDED,
+            services.all_recorded(test.spec),
             back,
         )
     if refusal := services.stage_decided_refusal(test.spec, test.current_observations()):
@@ -1227,7 +1233,11 @@ def observation_correct(request, pk):
     return action_page(
         request,
         form,
-        title=f"Correct replicate {observation.replicate} · {test.label}",
+        title=(
+            f"Correct the count of sample {observation.replicate} · {test.label}"
+            if test.spec.is_staged and test.spec.stages.by_count
+            else f"Correct replicate {observation.replicate} · {test.label}"
+        ),
         submit="Correct observation",
         crumbs=test_crumbs(test, "Correct observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),

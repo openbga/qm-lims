@@ -678,7 +678,7 @@ def record_observation(
         current = list(locked.current_observations())
         count = len(current)
         if count >= spec.most_units:
-            raise ValidationError(ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED)
+            raise ValidationError(all_recorded(spec))
         _raise(stage_decided_refusal(spec, current))
         fields = _entry(
             spec,
@@ -854,6 +854,14 @@ ALL_RECORDED = "All replicates are recorded. Correct a value instead."
 ALL_RECORDED_STAGES = (
     "Every unit of the acceptance table's stages is recorded. Correct a value instead."
 )
+ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a count instead."
+
+
+def all_recorded(spec):
+    """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.is_staged and spec.stages.by_count:
+        return ALL_RECORDED_PLAN
+    return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
 
 
 def stage_decided_refusal(spec, current):
@@ -1205,13 +1213,15 @@ def _oos_trigger(test, readings):
     spec = test.spec
     if spec.is_staged and spec.stages.by_count:
         progress = spec.progress(readings)
-        inspected = spec.stages.inspected[progress.reached - 1]
-        decided = spec.stages.stages[progress.reached - 1].criteria[0]
+        # The sample that rejected, with the count found in every sample to it.
+        number = progress.reached
+        found = stage_tests.plain(sum((r.value for r in readings[:number]), Decimal(0)))
+        inspected = spec.stages.inspected[number - 1]
+        decided = spec.stages.stages[number - 1].criteria[0]
         text = (
-            f"Out-of-specification {test.test_code}: sample {progress.reached} of the sampling "
-            f"plan rejects, {test.reportable_display} {spec.stages.counted} found in the "
-            f"{inspected} units inspected (accept with at most {decided.outside}, reject with "
-            f"{decided.reject} or more)"
+            f"Out-of-specification {test.test_code}: sample {number} of the sampling plan "
+            f"rejects, {found} {spec.stages.counted} found in the {inspected} units inspected "
+            f"(accept with at most {decided.outside}, reject with {decided.reject} or more)"
         )
     elif spec.is_staged and spec.stages.by_outcome:
         progress = spec.progress(readings)
@@ -1595,7 +1605,7 @@ def corrections(test):
             "recorded": o.value_text,
             "corrected_to": o.correction.value_text,
             "reason": o.correction.reason,
-            "outside_limits": spec.fails_alone(o.reading),
+            "outside_limits": spec.fails_alone(o.reading, o.replicate),
         }
         for o in replaced.order_by("replicate", "pk")
     ]
@@ -1610,7 +1620,7 @@ def outside_limits(test):
     readings with it."""
     spec = test.spec
     current = list(test.current_observations())
-    outside = [o.value_text for o in current if spec.fails_alone(o.reading)]
+    outside = [o.value_text for o in current if spec.fails_alone(o.reading, o.replicate)]
     if not outside and current and spec.cannot_conform([o.reading for o in current]):
         # Units judged in stages that no stage still open to them can accept.
         outside = [o.value_text for o in current]

@@ -124,9 +124,12 @@ def test_a_count_recorded_is_never_left_out_and_a_rejection_stands():
     # A second sample inspected for a first count later corrected to 0 is still judged.
     assert decision(DOUBLE, 0, 5) == (2, 2, True, False, Decimal(5))
     assert decision(DOUBLE, 0, 1) == (2, 2, True, True, Decimal(1))
-    # A first count corrected up to its reject number rejects, whatever the second shows.
+    # A first count corrected up to its reject number rejects, whatever the second shows: the
+    # first sample decides, and the result still counts both samples.
     progress = DOUBLE.progress(counts(3, 0), None)
-    assert (progress.complete, progress.conforms) == (True, False)
+    assert (progress.complete, progress.conforms, progress.reached) == (True, False, 1)
+    assert progress.value == Decimal(3)
+    assert [s.status for s in progress.stages] == [st.NOT_MET, st.MET]
     assert DOUBLE.cannot_conform(counts(3, 0), None)
 
 
@@ -143,24 +146,37 @@ def test_a_sample_cannot_hold_more_nonconforming_units_than_its_units():
 
 
 @pytest.mark.parametrize(
-    ("table", "value", "fails"),
+    ("table", "value", "number", "fails"),
     [
-        (SINGLE, 2, False),
-        (SINGLE, 3, True),
-        (DOUBLE, 2, False),
-        # 3 rejects as the first sample, and with the least first count sent on (1) as the second.
-        (DOUBLE, 3, True),
+        (SINGLE, 2, 1, False),
+        (SINGLE, 3, 1, True),
+        (DOUBLE, 2, 1, False),
+        (DOUBLE, 3, 1, True),
+        # A second count rejects alone only at its own reject number: the first can be 0.
+        (DOUBLE, 3, 2, False),
+        (DOUBLE, 4, 2, True),
+        # A sample the plan does not have never fails alone.
+        (SINGLE, 5, 2, False),
     ],
 )
-def test_a_count_fails_alone_when_it_rejects_as_any_sample(table, value, fails):
-    assert table.fails_alone(Decimal(value), None) is fails
+def test_a_count_fails_alone_at_the_reject_number_of_its_sample(table, value, number, fails):
+    assert table.fails_alone(Decimal(value), None, number) is fails
 
 
-def test_a_count_that_rejects_only_as_the_first_sample_does_not_fail_alone():
-    # Ac1 0, Re1 2, Ac2 5: a second count of 2 with a first count of 1 is 3, still accepted.
+def test_a_count_of_no_known_sample_fails_alone_at_every_reject_number():
+    # Ac1 0, Re1 2, Ac2 5: 2 rejects as the first sample, not as the second.
     plan = st.parse(st.attribute_plan(st.ITEMS, 32, 5, first=(32, 0, 2)))
+    assert plan.fails_alone(Decimal(2), None, 1)
+    assert not plan.fails_alone(Decimal(2), None, 2)
     assert not plan.fails_alone(Decimal(2), None)
-    assert plan.fails_alone(Decimal(5), None)
+    assert plan.fails_alone(Decimal(6), None)
+
+
+def test_the_plan_summary_names_each_sample():
+    assert SINGLE.summary() == "Single sampling: 80 units, accept 2, reject 3"
+    assert DOUBLE.summary() == (
+        "Double sampling: 50 units, accept 0, reject 3; then 50 more, accept 3, reject 4"
+    )
 
 
 @pytest.mark.parametrize(

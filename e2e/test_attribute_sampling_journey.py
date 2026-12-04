@@ -222,7 +222,8 @@ def test_a_double_sampling_plan_asks_for_the_second_sample_and_accepts(
             tests = page.get_by_role("table", name="Tests and acceptance criteria")
             expect(
                 tests.get_by_text(
-                    "≤ 3 count · Double sampling: 50 units, then 50 more (sampling by attributes)"
+                    "Double sampling: 50 units, accept 0, reject 3; then 50 more, accept 3, "
+                    "reject 4 (sampling by attributes)"
                 )
             ).to_be_visible()
             expect(

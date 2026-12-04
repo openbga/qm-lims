@@ -34,7 +34,7 @@ Correct one replicate result by adding a linked correction. The original result 
 
 ## Layout
 
-- Heading "Correct replicate N · T-n".
+- Heading "Correct replicate N · T-n" ("Correct the count of sample N · T-n" for a count judged by a sampling plan).
 - Summary card: test facts, "Result being corrected", "What was observed" (when recorded) and "Original record".
 - Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record** (prefilled), **Reason for correction**. A count judged by a sampling plan shows **Count found in this sample** and no less-than box.
 - Form, qualitative tests: **Observed result** (radio pair), **What was observed** (the correction carries its own), **Original record** (prefilled), **Reason for correction**.
