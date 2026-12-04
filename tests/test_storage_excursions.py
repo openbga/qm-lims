@@ -202,6 +202,28 @@ def test_records_held_follow_the_custody_records(integrated):  # noqa: F811
         actor=data["people"]["receiver"], reserve=reserve, to_location=fridge, reason="Synthetic"
     )
     assert [r.identifier for r, _ in excursions.held_reserves(after)] == ["RES-SYN-EXC"]
+    # A reserve recorded with its place as text is found from its first move into the register.
+    shelf = stability.record_reserve(
+        actor=data["people"]["receiver"],
+        lot=data["lot"],
+        identifier="RES-SYN-TEXT",
+        container_description="Synthetic package",
+        storage_location="Old shelf B",
+        quantity="20",
+        test_quantity="5",
+        quantity_unit="g",
+        minimum_multiple="2",
+        retained_on=timezone.localdate(),
+        reason="Synthetic reserve",
+    )
+    assert excursions.for_reserve(shelf) == []
+    stability.move_reserve(
+        actor=data["people"]["receiver"], reserve=shelf, to_location=fridge, reason="Synthetic"
+    )
+    held = [r.identifier for r, _ in excursions.held_reserves(after)]
+    assert held == ["RES-SYN-EXC", "RES-SYN-TEXT"]
+    assert excursions.held_reserves(before) == []
+    assert excursions.for_reserve(shelf) == [after]
 
 
 def test_a_sample_rejected_on_receipt_is_not_held(integrated):  # noqa: F811

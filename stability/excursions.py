@@ -9,12 +9,13 @@ A sample counts as held at the location during it when one of its stays there ov
   receipt answers for nothing in its lot's testing and is left out;
 - a reserve sample stays where it was placed from the start of the day it was retained, then
   where each move took it, until its disposal; a reserve recorded with its place as text only is
-  not in the register and is not found;
+  found from its first move into the register;
 - for a location whose equipment is a stability chamber: the studies with pulls stored in that
   chamber that were not closed before it began and had started by the day it ended, and of
   those studies the pulls of the same storage conditions that were not missed or accepted
-  before it began, and that are stored in the chamber or had not been pulled before the day
-  it began.
+  before it began, and that are held in the chamber (the chamber recorded with the pull is where
+  the pulled material is held until it is accepted) or had not been pulled before the day it
+  began. A study with no pull recorded in the chamber yet is not found.
 
 Moves are dated when they were recorded, so a move recorded late counts from then.
 """
@@ -109,17 +110,24 @@ def sample_stays(sample_ids):
     return stays
 
 
-def _samples_at(location_id, only=None):
-    """Ids of the lot samples received at, or ever moved to, the location."""
+def _samples_at(location_id, start, end, only=None):
+    """Ids of the lot samples received at, or moved to, the location before ``end`` (None: now)
+    and not disposed of before ``start``: the only ones that can have been there between."""
     from sampling.models import SampleCustody, SampleReceipt
 
     received = SampleReceipt.objects.filter(location_id=location_id)
     moved = SampleCustody.objects.filter(to_location_id=location_id, kind=SampleCustody.Kind.MOVED)
+    if end is not None:
+        received = received.filter(received_at__lt=end)
+        moved = moved.filter(recorded_at__lt=end)
     if only is not None:
         received = received.filter(sample_id__in=only)
         moved = moved.filter(sample_id__in=only)
-    return set(received.values_list("sample_id", flat=True)) | set(
-        moved.values_list("sample_id", flat=True)
+    gone = SampleCustody.objects.filter(
+        kind=SampleCustody.Kind.DISPOSED, recorded_at__lte=start
+    ).values("sample_id")
+    return set(received.exclude(sample_id__in=gone).values_list("sample_id", flat=True)) | set(
+        moved.exclude(sample_id__in=gone).values_list("sample_id", flat=True)
     )
 
 
@@ -129,7 +137,7 @@ def held_samples(excursion, only=None):
     from quality.models import Sample
 
     start, end = window(excursion)
-    ids = _samples_at(excursion.location_id, only)
+    ids = _samples_at(excursion.location_id, start, end, only)
     if not ids:
         return []
     found = {}
@@ -145,19 +153,24 @@ def held_samples(excursion, only=None):
 
 
 def reserve_stays(reserves):
-    """{reserve id: [Stay]} from where each reserve was placed, its moves and its disposal."""
-    current = {r.pk: (r.location_id, _day_start(r.retained_on)) for r in reserves if r.location_id}
+    """{reserve id: [Stay]} from where each reserve was placed, its moves and its disposal. A
+    reserve recorded with its place as text has no stay in the register before its first move."""
+    current = {
+        r.pk: (r.location_id, _day_start(r.retained_on)) if r.location_id else None
+        for r in reserves
+    }
     stays = {pk: [] for pk in current}
     ended = {r.pk: r.disposed_at for r in reserves}
     moves = ReserveCustody.objects.filter(
         reserve_id__in=list(current), kind=ReserveCustody.Kind.MOVED
     ).order_by("reserve_id", "recorded_at", "pk")
     for move in moves:
-        here = current[move.reserve_id]
-        stays[move.reserve_id].append(Stay(here[0], here[1], move.recorded_at))
+        if (here := current[move.reserve_id]) is not None:
+            stays[move.reserve_id].append(Stay(here[0], here[1], move.recorded_at))
         current[move.reserve_id] = (move.to_location_id, move.recorded_at)
     for pk, here in current.items():
-        stays[pk].append(Stay(here[0], here[1], ended[pk]))
+        if here is not None:
+            stays[pk].append(Stay(here[0], here[1], ended[pk]))
     return stays
 
 
@@ -167,9 +180,14 @@ def held_reserves(excursion, only=None):
     location_id = excursion.location_id
     moved = ReserveCustody.objects.filter(
         to_location_id=location_id, kind=ReserveCustody.Kind.MOVED
-    ).values("reserve_id")
-    reserves = ReserveSample.objects.filter(location_id=location_id) | ReserveSample.objects.filter(
-        pk__in=moved
+    )
+    placed = ReserveSample.objects.filter(location_id=location_id)
+    if end is not None:
+        moved = moved.filter(recorded_at__lt=end)
+        placed = placed.filter(retained_on__lte=timezone.localdate(end))
+    # Placed there, or moved there, before it ended; not disposed of before it began.
+    reserves = (placed | ReserveSample.objects.filter(pk__in=moved.values("reserve_id"))).exclude(
+        disposed_at__lte=start
     )
     if only is not None:
         reserves = reserves.filter(pk__in=only)
@@ -370,8 +388,17 @@ def for_reserve(reserve):
     return _touching(reserve_stays([reserve]).get(reserve.pk, []), _shown())
 
 
+def _froze_pull(excursion, identifier):
+    return any(
+        row.get("pull") == identifier
+        for study in excursion.evidence.get("studies", [])
+        for row in study.get("pulls", [])
+    )
+
+
 def for_pull(pull):
-    """The excursions, not withdrawn, of a chamber that affected the pull."""
+    """The excursions, not withdrawn, of a chamber that affected the pull: as frozen with the
+    conclusion of a concluded one, found now for one awaiting review."""
     chambers = set(
         Pull.objects.filter(study_id=pull.study_id, chamber_id__isnull=False).values_list(
             "chamber_id", flat=True
@@ -379,10 +406,16 @@ def for_pull(pull):
     )
     if not chambers:
         return []
+    shown = _shown().filter(location__equipment_id__in=chambers).select_related("location")
+    if pull.accepted_at is not None:
+        shown = shown.filter(started_at__lt=pull.accepted_at)
+    identifier = pull_identifier(pull)
     return [
         excursion
-        for excursion in _shown()
-        .filter(location__equipment_id__in=chambers)
-        .select_related("location")
-        if any(p.pk == pull.pk for p in held_pulls(excursion))
+        for excursion in shown
+        if (
+            _froze_pull(excursion, identifier)
+            if excursion.state == StorageExcursion.State.CONCLUDED
+            else any(p.pk == pull.pk for p in held_pulls(excursion))
+        )
     ]

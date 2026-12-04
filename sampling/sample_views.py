@@ -333,9 +333,13 @@ def _excursions(sample):
     from stability.excursion_views import records_section
     from stability.excursions import for_sample
 
+    found = for_sample(sample)
+    waiting = sample.lot.state == "quarantine" and any(e.awaiting for e in found)
     panel = records_section(
-        for_sample(sample),
-        "The lot's QC disposition waits for the review of an excursion awaiting it.",
+        found,
+        "The lot's QC disposition waits for the review of an excursion awaiting it."
+        if waiting
+        else "",
     )
     return [panel] if panel else []
 

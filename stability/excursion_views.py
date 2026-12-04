@@ -1,6 +1,8 @@
 """Storage excursions: the list, recording one and its end, the record, its review and withdrawal,
 and the panels that show them on the records they may have affected."""
 
+import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
@@ -222,11 +224,27 @@ def excursion_end(request, pk):
 # --- The record ------------------------------------------------------------------------------
 
 
+STUDIES_NOTE = (
+    "Found from the pulls recorded in the location's chamber: a study with no pull recorded there "
+    "yet is not listed."
+)
+
+
 def _stay(start, end):
-    return f"{when(start)} to {when(end)}" if end else f"{when(start)} on"
+    return f"{when(start)} to {when(end)}" if end else f"Since {when(start)}"
 
 
-def _live_sections(found):
+def _studies_section(rows, note=""):
+    return section(
+        "Stability studies stored in the chamber",
+        [("Study", False), ("Pulls affected", False)],
+        rows,
+        "No stability study was stored here during the excursion.",
+        note=" ".join(part for part in (note, STUDIES_NOTE) if part),
+    )
+
+
+def _live_sections(found, chamber):
     return [
         section(
             "Lot samples held",
@@ -257,20 +275,26 @@ def _live_sections(found):
             ],
             "No reserve sample was held here during the excursion.",
         ),
-        section(
-            "Stability studies stored in the chamber",
-            [("Study", False), ("Pulls affected", False)],
+        *(
             [
-                [
-                    cell(study.identifier, reverse("stability:study_detail", args=[study.pk])),
-                    cell(
-                        ", ".join(excursions.pull_identifier(pull) for pull in pulls) or "None",
-                        wrap=True,
-                    ),
-                ]
-                for study, pulls in found.studies
-            ],
-            "No stability study was stored here during the excursion.",
+                _studies_section(
+                    [
+                        [
+                            cell(
+                                study.identifier,
+                                reverse("stability:study_detail", args=[study.pk]),
+                            ),
+                            cell(
+                                ", ".join(excursions.pull_identifier(p) for p in pulls) or "None",
+                                wrap=True,
+                            ),
+                        ]
+                        for study, pulls in found.studies
+                    ]
+                )
+            ]
+            if chamber
+            else []
         ),
     ]
 
@@ -298,12 +322,11 @@ def _frozen_sections(evidence):
     def link(name, value, ids):
         return cell(value, reverse(name, args=[ids[value]]) if value in ids else None)
 
+    def moment(text):
+        return datetime.datetime.fromisoformat(text) if text else None
+
     def stay(row):
-        return (
-            f"{row['from'][:16].replace('T', ' ')} to {row['until'][:16].replace('T', ' ')}"
-            if row["until"]
-            else f"{row['from'][:16].replace('T', ' ')} on"
-        )
+        return _stay(moment(row["from"]), moment(row["until"]))
 
     return [
         section(
@@ -326,18 +349,21 @@ def _frozen_sections(evidence):
             "No reserve sample was held here during the excursion.",
             note="As frozen with the conclusion.",
         ),
-        section(
-            "Stability studies stored in the chamber",
-            [("Study", False), ("Pulls affected", False)],
+        *(
             [
-                [
-                    link("stability:study_detail", row["study"], studies),
-                    cell(", ".join(p["pull"] for p in row["pulls"]) or "None", wrap=True),
-                ]
-                for row in evidence.get("studies", [])
-            ],
-            "No stability study was stored here during the excursion.",
-            note="As frozen with the conclusion.",
+                _studies_section(
+                    [
+                        [
+                            link("stability:study_detail", row["study"], studies),
+                            cell(", ".join(p["pull"] for p in row["pulls"]) or "None", wrap=True),
+                        ]
+                        for row in evidence.get("studies", [])
+                    ],
+                    "As frozen with the conclusion.",
+                )
+            ]
+            if (evidence.get("location") or {}).get("equipment")
+            else []
         ),
     ]
 
@@ -416,7 +442,7 @@ def excursion_detail(request, pk):
     assessments = list(services.excursion_assessments(excursion))
     notice = None
     if excursion.state == STATE.AWAITING:
-        sections = _live_sections(excursions.held(excursion))
+        sections = _live_sections(excursions.held(excursion), location.equipment_id)
         notice = {
             "tone": "warning",
             "label": "Awaiting review",

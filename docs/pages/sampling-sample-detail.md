@@ -44,7 +44,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests and answers for nothing in its lot's testing; sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
 - **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
 - **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
-- **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status, with the note "The lot's QC disposition waits for the review of an excursion awaiting it."
+- **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the lot is in quarantine and one of them awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
 - **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
 
 ## Actions

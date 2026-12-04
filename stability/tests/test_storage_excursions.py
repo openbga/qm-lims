@@ -54,11 +54,15 @@ def page(client, name, *args, query="", code=200):
 
 
 def test_a_chamber_excursion_finds_its_studies_and_holds_back_their_pulls(people):
-    study = started_study(people)
+    study = started_study(people, days_ago=200)
     chamber = make_equipment(people, "CH-SYN-25")
     location = chamber_location(people, chamber)
+    # Pulled long ago without a chamber: the material left the chamber then.
+    gone = pull_for(study, 30)
+    record(people, gone, pulled_on=gone.due_date)
+    # Pulled long ago and held in the chamber until it is accepted: still there.
     held = pull_for(study, 100)
-    record(people, held, chamber=chamber)
+    record(people, held, chamber=chamber, pulled_on=held.due_date)
     services.attach_pull_evidence(
         actor=people["analyst"],
         pull=held,
@@ -70,9 +74,8 @@ def test_a_chamber_excursion_finds_its_studies_and_holds_back_their_pulls(people
     found = excursions.held(excursion)
     ((study_found, pulls),) = found.studies
     assert study_found == study
-    # Every pull of the condition not accepted or missed before it began: the one stored in
-    # the chamber and the two still to be pulled.
-    assert [p.timepoint.interval_days for p in pulls] == [30, 100, 180]
+    # The pull held in the chamber and the one still to be pulled.
+    assert [p.timepoint.interval_days for p in pulls] == [100, 180]
     assert excursions.for_pull(held) == [excursion]
     with pytest.raises(ValidationError, match=f"{excursion.identifier} at CH-SYN-25 awaits"):
         accept(people, held)
@@ -87,11 +90,14 @@ def test_a_chamber_excursion_finds_its_studies_and_holds_back_their_pulls(people
     )
     excursion.refresh_from_db()
     assert excursion.evidence["studies"][0]["study"] == study.identifier
-    assert len(excursion.evidence["studies"][0]["pulls"]) == 3
+    assert len(excursion.evidence["studies"][0]["pulls"]) == 2
+    assert excursions.for_pull(held) == [excursion] and excursions.for_pull(gone) == []
     assert accept(people, held).state == "accepted"
     # Accepted before the next one began: no longer affected by it.
     later = excursion_at(people, location, started_at=timezone.now(), ended_at=None)
-    assert [p.timepoint.interval_days for p in excursions.held_pulls(later)] == [30, 180]
+    assert [p.timepoint.interval_days for p in excursions.held_pulls(later)] == [180]
+    held.refresh_from_db()
+    assert excursions.for_pull(held) == [excursion]
 
 
 def test_a_location_without_equipment_finds_no_study(people):
@@ -250,3 +256,25 @@ def test_readers_see_excursions_but_cannot_record_or_review(client, people):
         ("stability:excursion_withdraw", (excursion.pk,)),
     ):
         assert client.get(reverse(name, args=args)).status_code == 403, name
+
+
+def test_frozen_times_are_shown_in_the_laboratory_time_zone(client, people, settings):
+    settings.TIME_ZONE = "Europe/Berlin"
+    location = make_location(people, "FRIDGE-9", "2–8 °C")
+    reserve = make_reserve(people, make_lot(people), location)
+    excursion = excursion_at(people, location)
+    services.conclude_excursion(
+        actor=people["quality"],
+        pin=PIN,
+        excursion=excursion,
+        expected_revision=excursion.revision,
+        outcome=StorageExcursion.Outcome.NO_EFFECT,
+        reason="Synthetic",
+        held=excursions.held(excursion).token(),
+    )
+    client.force_login(people["auditor"])
+    detail = page(client, "stability:excursion_detail", excursion.pk)
+    assert reserve.identifier in detail
+    assert f"Since {reserve.retained_on.isoformat()} 00:00 CET" in detail
+    # A location kept by no chamber lists no stability studies.
+    assert "Stability studies stored in the chamber" not in detail
