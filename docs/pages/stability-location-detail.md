@@ -1,0 +1,70 @@
+---
+title: Storage location record
+urls: stability:location_detail
+views: stability.storage_views.location_detail
+templates: ops/record.html
+models: stability.StorageLocation, stability.ReserveSample, core.AuditEvent
+reviewed: 2026-12-04
+summary: One storage location: the condition it keeps, its equipment, the retained reserve samples held there now, and its history. Quality can retire it once it holds none.
+---
+
+## Common tasks
+### See which reserve samples are held here
+1. Read [[Reserve samples held here]]. Select a reserve to open its record.
+### Retire the location
+1. Move its reserve samples elsewhere first. If any are held, the header says "Move its reserve samples elsewhere before retiring it."
+2. Open [[More]] and select [[Retire]]. Only quality users see it, and only while the location is in use.
+### Check the history of the location
+1. Read [[History]] at the foot of the page for who recorded and retired it.
+## Good to know
+- The reserves listed are those whose current place is this location, after any moves. Disposed reserves are not listed.
+- A location holding a retained reserve cannot be retired. A refused retirement leaves the location as it was.
+- A retired location stays on record, with the custody records that name it. Nothing is placed or moved there afterwards.
+- The location itself is never edited. Only its retirement changes it, and that raises the revision.
+
+## Purpose
+
+Show one storage location and what it holds, and give quality the way to retire it.
+
+## Who can use it
+
+- Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403. An unknown location returns 404.
+- **Retire** is shown to Quality only; the server checks again.
+- Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons.
+
+## Layout
+
+- **Header**: breadcrumbs (Storage locations, the code), title (the location's name), identifier (code), status (In use or Retired), the muted line "Revision <n>" and the actions.
+- **Details**: Storage condition; Equipment (asset ID linking to the equipment, description under it); Reserve samples held (count); Recorded by; Recorded; Retired (when).
+- **Reserve samples held here**: Reserve (links to the record), Lot (links to the lot), Left (with unit), Retained (date). Empty state: "No retained reserve sample is held here."
+- **Signatures** and **History**: the audit events of this location, with reasons and actors.
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Retire** (under More) | Location In use, no retained reserve held, and you are Quality | Quality | Opens the Retire form |
+| "Move its reserve samples elsewhere before retiring it." (muted note) | Location In use, a retained reserve is held, and you are Quality | Quality | No button; the note explains the refusal |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Storage condition | `StorageLocation.condition` | Text | — | The condition the location keeps |
+| Equipment | `StorageLocation.equipment` | Link | — | Opens the equipment record |
+| Reserve samples held | — | Count | — | Retained reserves currently here |
+| Recorded by / Recorded | `StorageLocation.created_by`, `.created_at` | User, time | — | Who and when |
+| Retired | `StorageLocation.retired_at` | Time | — | Shown once retired |
+| Left | — | Decimal with unit | — | Retained quantity less every withdrawal |
+
+## Rules and hidden logic
+
+- **Held reserves**: retained reserves whose latest move, or placement when none, is this location; ordered by identifier.
+- **Retirement**: see the Retire page; the server refuses it again while any retained reserve is held.
+- **Immutable**: no edit exists; the record is fixed apart from retirement.
+
+## Related pages
+
+- [Storage locations](/stability/locations/)
+- Retire (a form opened from here)
+- Reserve sample record, Lot record, Equipment record (links from here)

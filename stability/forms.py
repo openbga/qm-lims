@@ -2,7 +2,7 @@ from django import forms
 from django.utils import timezone
 
 from catalog.models import Specification
-from core.lookups import RemoteSelect
+from core.lookups import LOOKUPS, RemoteSelect
 from laboratory.eligibility import equipment_eligibility
 from laboratory.forms import (
     DATE,
@@ -19,8 +19,11 @@ from .models import (
     Protocol,
     ProtocolCondition,
     ProtocolTimepoint,
+    ReserveCustody,
+    ReserveExamination,
     ReserveSample,
     RetentionObligation,
+    StorageLocation,
     Study,
 )
 
@@ -211,7 +214,41 @@ class CloseStudyForm(SigningForm):
     field_order = ["expected_revision", "outcome", "reason", "signature_username", "pin"]
 
 
+class LocationChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.label} ({obj.condition})"
+
+
+def location_field(label="Storage location", **kwargs):
+    return LocationChoiceField(
+        queryset=StorageLocation.objects.filter(state=StorageLocation.State.IN_USE),
+        label=label,
+        **kwargs,
+    )
+
+
+class LocationForm(forms.ModelForm):
+    reason = reason_field(max_length=2000)
+
+    class Meta:
+        model = StorageLocation
+        fields = ["code", "name", "condition", "equipment"]
+        labels = {"condition": "Storage condition"}
+        widgets = {"equipment": RemoteSelect("equipment")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["equipment"].queryset = Equipment.objects.all()
+        self.fields["equipment"].label_from_instance = LOOKUPS["equipment"].label
+
+
+class RetireLocationForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    reason = reason_field("Reason for retiring it", max_length=2000)
+
+
 class ReserveForm(forms.ModelForm):
+    location = location_field(help_text="Where the reserve sample is kept, from the register.")
     retained_on = date_field()
     reason = reason_field(max_length=2000)
 
@@ -221,18 +258,146 @@ class ReserveForm(forms.ModelForm):
             "identifier",
             "lot",
             "container_description",
-            "storage_location",
+            "location",
             "quantity",
             "test_quantity",
             "quantity_unit",
             "minimum_multiple",
             "retained_on",
+            "examination",
+            "examination_basis",
         ]
-        widgets = {"lot": RemoteSelect("lots")}
+        widgets = {"lot": RemoteSelect("lots"), "examination": forms.RadioSelect}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["lot"].queryset = WITH_MATERIAL.order_by("number")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("examination") == ReserveSample.Examination.YEARLY:
+            data["examination_basis"] = ""
+        elif data.get("examination") and not (data.get("examination_basis") or "").strip():
+            self.add_error(
+                "examination_basis", "Say why this reserve sample is not examined yearly."
+            )
+        return data
+
+
+class ExaminationPlanForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    examination = forms.ChoiceField(
+        label="Visual examination",
+        choices=ReserveSample.Examination.choices,
+        widget=forms.RadioSelect,
+        help_text=ReserveSample._meta.get_field("examination").help_text,
+    )
+    examination_basis = forms.CharField(
+        label="Why it is not examined yearly",
+        max_length=200,
+        required=False,
+        help_text=ReserveSample._meta.get_field("examination_basis").help_text,
+    )
+    reason = reason_field("Reason for the change", max_length=2000)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("examination") == ReserveSample.Examination.YEARLY:
+            data["examination_basis"] = ""
+        elif data.get("examination") and not (data.get("examination_basis") or "").strip():
+            self.add_error(
+                "examination_basis", "Say why this reserve sample is not examined yearly."
+            )
+        return data
+
+
+class MoveReserveForm(forms.Form):
+    to_location = location_field("Move to")
+    reason = reason_field("Reason for the move", max_length=2000)
+
+    def __init__(self, *args, current=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if current is not None:
+            self.fields["to_location"].queryset = self.fields["to_location"].queryset.exclude(
+                pk=current.pk
+            )
+
+
+class WithdrawForm(forms.Form):
+    quantity = forms.DecimalField(
+        max_digits=14, decimal_places=4, min_value=0, label="Quantity withdrawn"
+    )
+    purpose = forms.ChoiceField(choices=ReserveCustody.Purpose.choices)
+    reference = forms.CharField(
+        max_length=200,
+        required=False,
+        help_text=ReserveCustody._meta.get_field("reference").help_text,
+    )
+    reason = reason_field(max_length=2000)
+
+    def __init__(self, *args, unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["quantity"].widget = forms.NumberInput(attrs={"unit": unit})
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        if quantity is not None and quantity <= 0:
+            raise forms.ValidationError("Enter the quantity withdrawn, more than zero.")
+        return quantity
+
+
+class ExaminationForm(forms.Form):
+    examined_on = date_field(label="Examined on")
+    finding = forms.ChoiceField(
+        choices=ReserveExamination.Finding.choices, widget=forms.RadioSelect
+    )
+    observations = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        max_length=2000,
+        help_text=ReserveExamination._meta.get_field("observations").help_text,
+    )
+
+    def clean_examined_on(self):
+        day = self.cleaned_data["examined_on"]
+        if day and day > timezone.localdate():
+            raise forms.ValidationError("The examination date cannot be in the future.")
+        return day
+
+    def clean(self):
+        data = super().clean()
+        finding = data.get("finding")
+        if finding and finding != ReserveExamination.Finding.NO_DETERIORATION:
+            if not (data.get("observations") or "").strip():
+                self.add_error(
+                    "observations",
+                    "Describe the evidence of deterioration."
+                    if finding == ReserveExamination.Finding.DETERIORATION
+                    else "Say why the reserve sample was not examined.",
+                )
+        return data
+
+
+class DisposeReserveForm(SigningForm):
+    method = forms.CharField(
+        max_length=200,
+        label="How it was disposed of",
+        help_text="For example: destroyed by incineration under the laboratory's procedure.",
+    )
+    reference = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Reference",
+        help_text="The destruction record or quality-system reference, if any.",
+    )
+    field_order = [
+        "expected_revision",
+        "method",
+        "reference",
+        "reason",
+        "signature_username",
+        "pin",
+    ]
 
 
 class ObligationForm(forms.ModelForm):

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import shelf_life_views, views
+from . import shelf_life_views, storage_views, views
 
 app_name = "stability"
 urlpatterns = [
@@ -26,6 +26,15 @@ urlpatterns = [
     path("reserves/", views.reserve_list, name="reserve_list"),
     path("reserves/new/", views.reserve_new, name="reserve_new"),
     path("reserves/<int:pk>/", views.reserve_detail, name="reserve_detail"),
+    path("reserves/<int:pk>/move/", storage_views.reserve_move, name="reserve_move"),
+    path("reserves/<int:pk>/withdraw/", storage_views.reserve_withdraw, name="reserve_withdraw"),
+    path("reserves/<int:pk>/examine/", storage_views.reserve_examine, name="reserve_examine"),
+    path("reserves/<int:pk>/dispose/", storage_views.reserve_dispose, name="reserve_dispose"),
+    path("reserves/<int:pk>/examination-plan/", storage_views.reserve_plan, name="reserve_plan"),
+    path("locations/", storage_views.location_list, name="location_list"),
+    path("locations/new/", storage_views.location_new, name="location_new"),
+    path("locations/<int:pk>/", storage_views.location_detail, name="location_detail"),
+    path("locations/<int:pk>/retire/", storage_views.location_retire, name="location_retire"),
     path("retention/new/", views.obligation_new, name="obligation_new"),
     path("retention/<int:pk>/anchor/", views.anchor_set, name="anchor_set"),
     path("holds/", views.hold_list, name="hold_list"),

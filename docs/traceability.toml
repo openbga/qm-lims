@@ -327,6 +327,7 @@
     "tests/test_reagent_rejected_since.py",
 ]
 "OQ-012" = [
+    "e2e/test_reserve_custody_journey.py",
     "e2e/test_shelf_life_journey.py",
     "e2e/test_stability_testing_journey.py",
     "e2e/test_stability_trend_journey.py",
@@ -336,6 +337,8 @@
     "stability/tests/test_plot.py",
     "stability/tests/test_pull_isolates.py",
     "stability/tests/test_regression.py",
+    "stability/tests/test_reserve_custody.py",
+    "stability/tests/test_reserve_custody_views.py",
     "stability/tests/test_services.py",
     "stability/tests/test_shelf_life.py",
     "stability/tests/test_shelf_life_views.py",
@@ -348,6 +351,11 @@
     "trending/tests/test_stability_views.py",
 ]
 "OQ-013" = [
+    "e2e/test_reserve_custody_journey.py",
+    "stability/tests/test_reserve_custody.py::test_disposal_waits_for_every_obligation_and_hold",
+    "stability/tests/test_reserve_custody.py::test_nothing_more_is_recorded_on_a_disposed_reserve",
+    "stability/tests/test_reserve_custody.py::test_a_disposal_page_opened_before_a_withdrawal_is_stale",
+    "stability/tests/test_reserve_custody_views.py::test_quality_signs_the_disposal_once_nothing_blocks_it",
     "stability/tests/test_services.py::test_every_obligation_and_hold_must_clear_before_disposal",
     "stability/tests/test_services.py::test_obligation_must_match_the_reserve_lot",
     "stability/tests/test_services.py::test_reserve_quantity_check_and_immutability",

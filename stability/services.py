@@ -17,7 +17,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import connection, transaction
+from django.db import connection, models, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -32,7 +32,7 @@ from laboratory.models import Qualification, ResourceUse
 from laboratory.services import lock_account
 from quality.models import Lot, LotState, Sample
 
-from . import testing
+from . import gates, reserves, testing
 from .evidence import (
     frozen_results,
     has_tests,
@@ -48,8 +48,11 @@ from .models import (
     ProtocolCondition,
     ProtocolTimepoint,
     Pull,
+    ReserveCustody,
+    ReserveExamination,
     ReserveSample,
     RetentionObligation,
+    StorageLocation,
     Study,
 )
 
@@ -677,14 +680,111 @@ def close_study(*, actor, pin, study, expected_revision, outcome, reason):
 # --- Reserves and retention ------------------------------------------------------------------
 
 
+# --- Storage locations -----------------------------------------------------------------------
+
+LOCATION_RETIRERS = ("quality",)
+LOCATION_HOLDS = (
+    "{location} holds {count} retained reserve sample(s). Move them to another location before "
+    "retiring it."
+)
+
+
+def _usable_location(location):
+    """Lock a storage location a reserve is placed in or moved to; it must be in use. The lock
+    lets the key checks of other custody records that name it as where a reserve was through
+    (FOR NO KEY UPDATE), so two moves between the same two locations cannot deadlock; a
+    retirement, which updates the row, still waits for it."""
+    location = StorageLocation.objects.select_for_update(no_key=True).get(pk=location.pk)
+    if location.state != StorageLocation.State.IN_USE:
+        raise ValidationError(f"Storage location {location.code} is retired.")
+    return location
+
+
 @transaction.atomic
-def record_reserve(*, actor, lot, reason, **values):
+def record_location(*, actor, reason, **values):
+    """Add a storage location to the register."""
+    require_role(actor, *AUTHORS)
+    _need_reason(reason)
+    lock_account(actor)
+    location = StorageLocation(created_by=actor, **values)
+    location.full_clean()
+    location.save()
+    record_event(
+        actor=actor,
+        action="storage.recorded",
+        obj=location,
+        after=snapshot(location),
+        reason=reason,
+    )
+    return location
+
+
+@transaction.atomic
+def retire_location(*, actor, location, expected_revision, reason):
+    """Retire a storage location that holds no retained reserve sample: nothing is placed in it
+    or moved to it afterwards. Its history stays."""
+    require_role(actor, *LOCATION_RETIRERS)
+    _need_reason(reason)
+    lock_account(actor)
+    location = StorageLocation.objects.select_for_update().get(pk=location.pk)
+    if location.revision != expected_revision:
+        raise ValidationError("Record changed. Reload and review before retiring it.")
+    if location.state != StorageLocation.State.IN_USE:
+        raise ValidationError(f"Storage location {location.code} is already retired.")
+    if count := reserves.held_at(location).count():
+        raise ValidationError(LOCATION_HOLDS.format(location=location.code, count=count))
+    before = snapshot(location)
+    location.state = StorageLocation.State.RETIRED
+    location.retired_at = timezone.now()
+    location.revision += 1
+    location.full_clean()
+    location.save()
+    record_event(
+        actor=actor,
+        action="storage.retired",
+        obj=location,
+        before=before,
+        after=snapshot(location),
+        reason=reason,
+    )
+    return location
+
+
+# --- Reserves and retention ------------------------------------------------------------------
+
+DISPOSED = "Reserve sample {identifier} was disposed of; nothing more is recorded on it."
+
+
+def _refuse_disposed(reserve):
+    if reserve.state != ReserveSample.State.RETAINED:
+        raise ValidationError(DISPOSED.format(identifier=reserve.identifier))
+
+
+def _lock_reserve(reserve):
+    """Lock the reserve's lot, then the reserve (the order holds and disposal take), and refuse
+    a reserve that was disposed of."""
+    lot = Lot.objects.select_for_update().get(pk=reserve.lot_id)
+    locked = ReserveSample.objects.select_for_update().get(pk=reserve.pk)
+    _refuse_disposed(locked)
+    return lot, locked
+
+
+def _advance(reserve):
+    """A custody record or an examination makes a disposal page opened before it stale."""
+    reserve.revision += 1
+    reserve.save(update_fields=["revision"])
+
+
+@transaction.atomic
+def record_reserve(*, actor, lot, reason, location=None, **values):
     require_role(actor, *AUTHORS)
     _need_reason(reason)
     lock_account(actor)
     lot = Lot.objects.select_for_update().get(pk=lot.pk)
     _refuse_cancelled(lot)
-    reserve = ReserveSample(lot=lot, recorded_by=actor, **values)
+    if location is not None:
+        location = _usable_location(location)
+    reserve = ReserveSample(lot=lot, recorded_by=actor, location=location, **values)
     reserve.full_clean()
     reserve.save()
     record_event(
@@ -706,6 +806,8 @@ def add_obligation(*, actor, lot, reason, reserve=None, **values):
     _refuse_cancelled(lot)
     if reserve is not None and reserve.lot_id != lot.pk:
         raise ValidationError("The reserve sample belongs to a different lot.")
+    if reserve is not None:
+        _refuse_disposed(ReserveSample.objects.get(pk=reserve.pk))
     obligation = RetentionObligation(lot=lot, reserve=reserve, recorded_by=actor, **values)
     obligation.full_clean()
     obligation.save()
@@ -746,6 +848,297 @@ def set_anchor(*, actor, obligation, anchor_date, reason):
     return obligation
 
 
+@transaction.atomic
+def move_reserve(*, actor, reserve, to_location, reason):
+    """Record that a reserve sample was moved to another storage location in use."""
+    require_role(actor, *AUTHORS)
+    _need_reason(reason)
+    lock_account(actor)
+    lot = Lot.objects.select_for_update().get(pk=reserve.lot_id)
+    to_location = _usable_location(to_location)
+    _, reserve = _lock_reserve(reserve)
+    here = reserves.current_location(reserve)
+    if here is not None and here.pk == to_location.pk:
+        raise ValidationError(f"Reserve sample {reserve.identifier} is already in {here.code}.")
+    step = ReserveCustody(
+        reserve=reserve,
+        kind=ReserveCustody.Kind.MOVED,
+        from_location=here,
+        to_location=to_location,
+        reason=reason.strip(),
+        recorded_by=actor,
+    )
+    step.full_clean()
+    step.save()
+    _advance(reserve)
+    record_event(
+        actor=actor,
+        action="reserve.moved",
+        obj=step,
+        after={**snapshot(step), "lot": lot.number, "reserve": reserve.identifier},
+        reason=reason,
+    )
+    return step
+
+
+@transaction.atomic
+def withdraw_from_reserve(*, actor, reserve, quantity, purpose, reason, reference=""):
+    """Record a quantity taken from a reserve sample, in the reserve's unit, for a stated purpose:
+    at most what is left. What is left afterwards is kept with the record."""
+    require_role(actor, *AUTHORS)
+    _need_reason(reason)
+    lock_account(actor)
+    lot, reserve = _lock_reserve(reserve)
+    quantity = Decimal(quantity)
+    if not quantity.is_finite() or quantity <= 0:
+        raise ValidationError("Enter the quantity withdrawn, more than zero.")
+    left = reserves.remaining(reserve)
+    if quantity > left:
+        raise ValidationError(
+            f"Only {plain(left)} {reserve.quantity_unit} is left in reserve sample "
+            f"{reserve.identifier}."
+        )
+    step = ReserveCustody(
+        reserve=reserve,
+        kind=ReserveCustody.Kind.WITHDRAWN,
+        from_location=reserves.current_location(reserve),
+        quantity=quantity,
+        remaining=left - quantity,
+        purpose=purpose,
+        reference=reference.strip(),
+        reason=reason.strip(),
+        recorded_by=actor,
+    )
+    step.full_clean()
+    step.save()
+    _advance(reserve)
+    record_event(
+        actor=actor,
+        action="reserve.withdrawn",
+        obj=step,
+        after={
+            **snapshot(step),
+            "lot": lot.number,
+            "reserve": reserve.identifier,
+            "meets_minimum": reserves.meets_minimum(reserve, step.remaining),
+        },
+        reason=reason,
+    )
+    return step
+
+
+@transaction.atomic
+def examine_reserve(*, actor, reserve, examined_on, finding, observations=""):
+    """Record a reserve sample's visual examination, or that it was not examined and why.
+    Evidence of deterioration places an investigation hold on the reserve in the same
+    transaction: it blocks the reserve's disposal (and the lot's QC disposition while the lot is
+    in quarantine) until quality releases it."""
+    require_role(actor, *AUTHORS)
+    lock_account(actor)
+    observations = (observations or "").strip()
+    Finding = ReserveExamination.Finding
+    if finding != Finding.NO_DETERIORATION and not observations:
+        raise ValidationError(
+            "Describe the evidence of deterioration."
+            if finding == Finding.DETERIORATION
+            else "Say why the reserve sample was not examined."
+        )
+    if finding == Finding.DETERIORATION:
+        lot = _touch_lot(reserve.lot_id)  # a hold makes an open signature on the lot stale
+    else:
+        lot = Lot.objects.select_for_update().get(pk=reserve.lot_id)
+    reserve = ReserveSample.objects.select_for_update().get(pk=reserve.pk)
+    _refuse_disposed(reserve)
+    today = timezone.localdate()
+    if examined_on > today:
+        raise ValidationError("The examination date cannot be in the future.")
+    if examined_on < reserve.retained_on:
+        raise ValidationError("The examination date cannot be before the reserve was retained.")
+    hold = None
+    if finding == Finding.DETERIORATION:
+        hold = Hold(
+            lot=lot,
+            reserve=reserve,
+            kind=Hold.Kind.INVESTIGATION,
+            reason=(
+                f"The visual examination of reserve sample {reserve.identifier} on "
+                f"{examined_on.isoformat()} found evidence of deterioration: {observations}"
+            )[:2000],
+            placed_by=actor,
+        )
+        hold.full_clean()
+        hold.save()
+    examination = ReserveExamination(
+        reserve=reserve,
+        examined_on=examined_on,
+        finding=finding,
+        observations=observations,
+        hold=hold,
+        recorded_by=actor,
+    )
+    examination.full_clean()
+    examination.save()
+    _advance(reserve)
+    reason = f"Visual examination: {examination.get_finding_display().lower()}"
+    if hold is not None:
+        record_event(
+            actor=actor, action="hold.placed", obj=hold, after=snapshot(hold), reason=hold.reason
+        )
+    record_event(
+        actor=actor,
+        action="reserve.examined",
+        obj=examination,
+        after={**snapshot(examination), "lot": lot.number, "reserve": reserve.identifier},
+        reason=reason,
+    )
+    return examination
+
+
+DISPOSAL_STALE = "The reserve sample changed after this page was opened. Reload it and sign again."
+SELF_DISPOSAL = (
+    "You recorded or anchored a retention obligation this disposal relies on. Another quality "
+    "person signs the disposal."
+)
+EXAMINATION_PLANNERS = ("quality",)
+
+
+def _applying_obligations(reserve):
+    """The retention obligations that apply to the reserve: its own and its lot's."""
+    return RetentionObligation.objects.filter(lot_id=reserve.lot_id).filter(
+        models.Q(reserve__isnull=True) | models.Q(reserve=reserve)
+    )
+
+
+def disposal_denial(actor, reserve):
+    """Why ``actor`` may not sign the reserve's disposal, or "": whoever recorded or anchored an
+    obligation the disposal relies on does not also sign that it has run through."""
+    if (
+        _applying_obligations(reserve)
+        .filter(models.Q(recorded_by=actor) | models.Q(anchor_set_by=actor))
+        .exists()
+    ):
+        return SELF_DISPOSAL
+    return ""
+
+
+@transaction.atomic
+def change_examination(
+    *, actor, reserve, expected_revision, examination, reason, examination_basis=""
+):
+    """Quality changes whether a retained reserve is examined visually every year, as the
+    laboratory's selection of lots changes; not examining it yearly needs the basis. Audited with
+    the reason; the revision advances."""
+    require_role(actor, *EXAMINATION_PLANNERS)
+    _need_reason(reason)
+    lock_account(actor)
+    _, reserve = _lock_reserve(reserve)
+    if reserve.revision != expected_revision:
+        raise ValidationError("Record changed. Reload and review before changing it.")
+    basis = (
+        (examination_basis or "").strip() if examination == ReserveSample.Examination.NONE else ""
+    )
+    if (reserve.examination, reserve.examination_basis) == (examination, basis):
+        raise ValidationError("The examination plan is already as chosen.")
+    before = snapshot(reserve)
+    reserve.examination = examination
+    reserve.examination_basis = basis
+    reserve.revision += 1
+    reserve.full_clean()
+    reserve.save(update_fields=["examination", "examination_basis", "revision"])
+    record_event(
+        actor=actor,
+        action="reserve.examination_changed",
+        obj=reserve,
+        before=before,
+        after=snapshot(reserve),
+        reason=reason,
+    )
+    return reserve
+
+
+def disposal_basis(reserve, today=None):
+    """What the disposal signature freezes: every retention obligation that applied to the
+    reserve with the day it ran through, and every hold placed on it or on its lot, released."""
+    today = today or timezone.localdate()
+    obligations = _applying_obligations(reserve)
+    holds = Hold.objects.filter(lot_id=reserve.lot_id).filter(
+        models.Q(reserve__isnull=True) | models.Q(reserve=reserve)
+    )
+    return {
+        "schema": "oq.reserve-disposal/1",
+        "reserve": reserve.identifier,
+        "lot": reserve.lot.number,
+        "checked_on": today.isoformat(),
+        "remaining": plain(reserves.remaining(reserve)),
+        "unit": reserve.quantity_unit,
+        "location": reserves.place(reserve),
+        "obligations": [
+            {
+                "anchor": o.anchor_kind,
+                "anchor_date": o.anchor_date.isoformat() if o.anchor_date else None,
+                "offset_months": o.offset_months,
+                "retain_until": o.retain_until.isoformat() if o.retain_until else None,
+                "basis": o.basis,
+                "reserve": o.reserve_id is not None,
+            }
+            for o in obligations.order_by("pk")
+        ],
+        "holds": [
+            {
+                "hold": h.identifier,
+                "kind": h.kind,
+                "state": h.state,
+                "released_at": h.released_at.isoformat() if h.released_at else None,
+            }
+            for h in holds.order_by("pk")
+        ],
+    }
+
+
+@sensitive_variables("pin")
+def dispose_reserve(*, actor, pin, reserve, expected_revision, method, reason, reference=""):
+    """Quality signs that a reserve sample was disposed of, once every retention obligation that
+    applies to it has run through and no hold on it or on its lot is active. The lot is locked
+    before the reserve, as holds and obligations lock it, and everything is checked again under
+    those locks. The obligations and holds as they stood are frozen with the signature."""
+    if not (method or "").strip():
+        raise ValidationError("Say how the reserve sample was disposed of.")
+
+    def prepare():
+        Lot.objects.select_for_update().get(pk=reserve.lot_id)
+
+    def apply(locked):
+        _refuse_disposed(locked)
+        if denial := disposal_denial(actor, locked):
+            raise PermissionDenied(denial)
+        if blockers := gates.disposal_blockers(locked.lot, reserve=locked):
+            raise ValidationError(
+                "The reserve sample cannot be disposed of yet: " + " ".join(blockers)
+            )
+        locked.state = ReserveSample.State.DISPOSED
+        locked.disposed_at = locked._signing_timestamp
+        locked.disposal_method = method.strip()
+        locked.disposal_reference = (reference or "").strip()
+        locked.disposal_basis = disposal_basis(locked)
+
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=reserve,
+            expected_revision=expected_revision,
+            meaning="disposed",
+            reason=reason,
+            permission="quality",
+            apply=apply,
+            prepare=prepare,
+        )
+    except ValidationError as exc:
+        if "Record changed" in " ".join(exc.messages):
+            raise ValidationError(DISPOSAL_STALE) from exc
+        raise
+
+
 # --- Holds -----------------------------------------------------------------------------------
 
 
@@ -759,6 +1152,8 @@ def place_hold(*, actor, lot, kind, reason, reference="", reserve=None):
     _refuse_cancelled(lot)
     if reserve is not None and reserve.lot_id != lot.pk:
         raise ValidationError("The reserve sample belongs to a different lot.")
+    if reserve is not None:
+        _refuse_disposed(ReserveSample.objects.get(pk=reserve.pk))
     hold = Hold(
         lot=lot,
         reserve=reserve,

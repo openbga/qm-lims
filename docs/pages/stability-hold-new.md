@@ -4,7 +4,7 @@ urls: stability:hold_new
 views: stability.views.hold_new
 templates: ops/form.html
 models: stability.Hold, quality.Lot, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Place a hold on a lot, optionally tied to one reserve sample. It takes effect at once and blocks QC disposition and disposal until a different quality signer releases it.
 ---
 
@@ -20,7 +20,7 @@ summary: Place a hold on a lot, optionally tied to one reserve sample. It takes 
 - A hold tied to one reserve sample still blocks QC disposition of the whole lot.
 - While the lot is in quarantine, a disposition page opened before the hold goes stale and must be reloaded.
 - A hold can be placed on a released lot. The released lot's record is not changed.
-- A lot cancelled as received in error is not offered.
+- A lot cancelled as received in error is not offered. A reserve sample that was disposed of takes no new hold.
 
 ## Purpose
 
@@ -56,7 +56,7 @@ Place a hold on a lot (optionally tied to one reserve sample). Placing is protec
 
 - While the lot is in quarantine the lot revision rises, so a disposition dialog opened earlier goes stale. A released, rejected or cancelled lot's row is never touched.
 - A lot cancelled as received in error is not offered and is refused: "Lot <number> was cancelled as received in error; it has no material." Rejected lots are offered; their revision is not raised.
-- A reserve sample from a different lot is refused. Event `hold.placed`.
+- A reserve sample from a different lot is refused. A reserve sample that was disposed of takes no new hold: "Reserve sample <id> was disposed of; nothing more is recorded on it." Event `hold.placed`.
 - An active hold makes QC disposition of the lot refuse with the hold identifier, kind and reason; this applies to reserve-specific holds too.
 - Hold state starts Active; the reason is stored trimmed.
 - Intentional: a hold can be placed on any lot, including one already released (for example a post-release review). The released lot's row, its frozen disposition evidence and any published certificate are not changed; instead the active hold blocks any future certificate issue or amendment and any disposal until a different Quality signer releases it.

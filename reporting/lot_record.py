@@ -154,6 +154,18 @@ LOT_SECTIONS = (
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),
     Section("reserves", "Reserve samples", "stability.ReserveSample", _lot),
+    Section(
+        "reserve_custody",
+        "Custody of reserve samples",
+        "stability.ReserveCustody",
+        _in("reserve", "reserves"),
+    ),
+    Section(
+        "reserve_examinations",
+        "Visual examinations of reserve samples",
+        "stability.ReserveExamination",
+        _in("reserve", "reserves"),
+    ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
     Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
@@ -266,6 +278,7 @@ REFERENCED = {
     "stability.protocol": "Stability protocols",
     "stability.protocolcondition": "Stability protocol conditions",
     "stability.protocoltimepoint": "Stability protocol time points",
+    "stability.storagelocation": "Storage locations",
 }
 USER_LABEL = "accounts.user"
 # A link to the version that later replaced a record is not something the lot's records name.

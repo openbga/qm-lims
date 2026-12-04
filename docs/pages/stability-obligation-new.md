@@ -4,7 +4,7 @@ urls: stability:obligation_new
 views: stability.views.obligation_new
 templates: ops/form.html
 models: stability.RetentionObligation, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Record one retention obligation for a reserve sample: what starts the clock, the anchor date if known, and how many months to retain it.
 ---
 
@@ -21,6 +21,7 @@ summary: Record one retention obligation for a reserve sample: what starts the c
 - An unknown anchor keeps the reserve retained until the anchor is set.
 - The deadline is the anchor date plus the months, in calendar months.
 - An obligation cannot be changed once recorded. Only a missing anchor date can be set, once.
+- A reserve sample that was disposed of takes no new obligation.
 
 ## Purpose
 
@@ -57,7 +58,8 @@ Record one applicable retention basis for a lot or reserve sample, with its own 
 ## Rules and hidden logic
 
 - A lot cancelled as received in error is not offered and is refused: "Lot <number> was cancelled as received in error; it has no material."
-- Obligations are append-only. An unknown anchor keeps the item retained (the disposal gate reports it as a blocker; no disposal path exists yet) and is counted in the overview queue "Retention anchors not yet known".
+- A reserve sample that was disposed of takes no new obligation: "Reserve sample <id> was disposed of; nothing more is recorded on it."
+- Obligations are append-only. An unknown anchor keeps the item retained (the disposal gate reports it as a blocker until the anchor is set and its date has passed) and is counted in the overview queue "Retention anchors not yet known".
 - Retain-until is the anchor plus the months in calendar months; a day past the end of the target month is clamped to its last day.
 - Retention is considered cleared only after the retain-until date has passed.
 - When an anchor date is given, the retain-until date must be a representable calendar date; otherwise "The retention date falls outside the supported calendar." appears beside the months and nothing is saved.

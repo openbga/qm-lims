@@ -28,8 +28,9 @@ def lot_blockers(lot):
 
 
 def disposal_blockers(lot, reserve=None, today=None):
-    """Everything that currently prevents disposal. No disposal path exists in this foundation;
-    this gate lets a later one prove every obligation and hold has cleared."""
+    """Everything that currently prevents disposal: no obligation recorded, an obligation whose
+    anchor is unknown or that still runs, and an active hold on the lot or (with ``reserve``) on
+    that reserve. The signed disposal of a reserve sample checks it under the lot's lock."""
     today = today or timezone.localdate()
     obligations = RetentionObligation.objects.filter(lot_id=lot.pk)
     if reserve is not None:
