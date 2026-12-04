@@ -51,6 +51,7 @@ SECTIONS = (
             NavItem("Trends", "trending:chart_list", "graph-up", ("trending",)),
             NavItem("Monitoring", "monitoring:point_list", "droplet", ("monitoring",)),
             NavItem("Laboratory", "laboratory:overview", "tools", ("laboratory",)),
+            NavItem("Scan", "labels:scan", "qr-code-scan", ("labels",)),
         ),
         requires="can_view_workspace",
     ),

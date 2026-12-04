@@ -4,7 +4,7 @@ urls: laboratory:reagent_detail
 views: laboratory.views.reagent_detail
 templates: ops/record.html
 models: laboratory.ReagentLot, laboratory.GrowthPromotionCheck, laboratory.ReagentCertificate, laboratory.ResourceUse, core.ElectronicSignature
-reviewed: 2026-12-03
+reviewed: 2026-12-04
 summary: One reagent, standard or prepared solution lot: provenance, last day of use, release state, certificates, growth-promotion checks of a culture medium, lots used and standardizations of a solution, preparations from it and its uses.
 ---
 
@@ -25,9 +25,10 @@ summary: One reagent, standard or prepared solution lot: provenance, last day of
 ### Assess what a failed lot affected
 1. Select [[Assess impact]] (under [[More]] unless it is the main action). Quality users only.
 2. Check the period and title on the form that opens; solutions prepared from the lot are included. Then see [[Impact assessments]] on the lot.
-### Trace where the lot went
+### Trace where the lot went or print its label
 1. See [[Preparations from this lot]] for solutions made from it, with the quantity taken, and [[Uses]] for the latest work it was used for.
 2. For a prepared solution, see [[Lots used]] and select a lot to open it.
+3. Select [[Print label]] to print the lot's label (name, lot, dates, expiry, storage) from the browser.
 ## Good to know
 - When the lot cannot be used now, the notice under the header says why. It reads "Not opened" until an opening is recorded, or "Not standardized" for a volumetric solution.
 - The last day of use is the expiry date, the end of the in-use period when that comes first, or after an approved requalification the requalified day.
@@ -74,6 +75,7 @@ Provenance, release state, the lots a solution was prepared from, its standardiz
 | **Withdraw requalification** | A requalification awaits approval; under **More** | The person who recorded it, or Quality | Opens the reason form |
 | **Record standardization** | Volumetric solution not rejected or used up; the primary button when released and not yet standardized | Analyst, Quality | Opens the Record standardization form |
 | **Record opening** | Lot not rejected or used up, not a prepared solution, opening not recorded; it is the primary button on a released lot with an in-use period, unless the lot is Expired or a requalification you may approve awaits approval | Analyst, Quality | Opens the Record opening form |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: name, lot, supplier or preparation (with who recorded it), purity, a volumetric solution's factor, expiry, storage, and the status when the lot is not to be used. Under More when the page already shows three secondary actions. Changes nothing |
 | **Attach certificate** | Lot not rejected or used up | Analyst, Quality | Opens the Attach certificate form |
 | **Record used up** | Released lot, not used up | Analyst, Reviewer, Quality | Opens the reason form |
 | **Reject lot** | Not already rejected (a used-up lot too); for a lot that was used, to Quality only | Analyst, Reviewer, Quality (Quality only once the lot was used) | Opens the reason form, or for a used lot the signing page |
@@ -115,5 +117,6 @@ Provenance, release state, the lots a solution was prepared from, its standardiz
 ## Related pages
 
 - Release, opening, standardization, growth-promotion check (record, set aside), requalification (record, approve, withdraw), certificate, used-up and reject pages (use the action buttons); lots used and preparations link to their own records
+- [Scan](/scan/)
 - [Resource use](/laboratory/uses/)
 - [Reagents and standards](/laboratory/reagents/)

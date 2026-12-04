@@ -16,6 +16,8 @@ summary: One storage location: the condition it keeps, its equipment, the retain
 ### Retire the location
 1. Move its samples elsewhere first, or record the disposal of lot samples. While any is held, the header says why.
 2. Open [[More]] and select [[Retire]]. Only quality users see it, and only while the location is in use.
+### Print a label for the location
+1. Select [[Print label]] and print the PDF from the browser. It shows the code, name, condition and equipment.
 ### Check the history of the location
 1. Read [[History]] at the foot of the page for who recorded and retired it.
 ## Good to know
@@ -47,6 +49,7 @@ Show one storage location and what it holds, and give quality the way to retire 
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the location code, name, condition and equipment. Under More when the page already shows three secondary actions. Changes nothing |
 | **Retire** (under More) | Location In use, no retained reserve and no lot sample held, and you are Quality | Quality | Opens the Retire form |
 | "Move its reserve samples elsewhere before retiring it." or "Move its lot samples elsewhere, or record their disposal, before retiring it." (muted note) | Location In use, a retained reserve (first) or a lot sample is held, and you are Quality | Quality | No button; the note explains the refusal |
 
@@ -71,6 +74,7 @@ Show one storage location and what it holds, and give quality the way to retire 
 
 ## Related pages
 
+- [Scan](/scan/)
 - [Storage locations](/stability/locations/)
 - Retire (a form opened from here)
 - Reserve sample record, Sample record, Lot record, Equipment record (links from here)

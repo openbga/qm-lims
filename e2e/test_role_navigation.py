@@ -37,6 +37,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Trends",
             "Monitoring",
             "Laboratory",
+            "Scan",
             "Specifications",
             "Suppliers",
             "Rule sets",

@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "monitoring",
     "validation",
     "whatsnew",
+    "labels",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -265,6 +266,10 @@ CERTIFICATE_CHECK = os.environ.get("CERTIFICATE_CHECK", "false").lower() == "tru
 CERTIFICATE_CHECK_RATE = int(os.environ.get("CERTIFICATE_CHECK_RATE", "20"))
 if not 1 <= CERTIFICATE_CHECK_RATE <= 600:
     raise RuntimeError("CERTIFICATE_CHECK_RATE must be from 1 to 600 checks a minute.")
+
+# The label stock of the laboratory's label printer, width x height in millimetres, landscape
+# (labels/layout.py): every label prints as one page of this size. Checked by manage.py check.
+LABEL_SIZE = os.environ.get("LABEL_SIZE", "57x32")
 
 # Product defaults; deployers validate these against their controlled-access procedures.
 SESSION_IDLE_SECONDS = int(os.environ.get("SESSION_IDLE_SECONDS", "900"))

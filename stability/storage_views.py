@@ -15,6 +15,7 @@ from laboratory.ui import (
     cell,
     day,
     form_page,
+    label_action,
     list_page,
     make_filter,
     paginate,
@@ -212,7 +213,7 @@ def location_detail(request, pk):
             ("Recorded", when(location.created_at)),
             ("Retired", when(location.retired_at)),
         ],
-        actions=[retire],
+        actions=[retire, label_action("location", location.pk)],
         sections=[
             section(
                 "Reserve samples held here",

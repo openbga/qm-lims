@@ -296,6 +296,8 @@ NOT_FORM_PAGES = {
     "analytical:test_detail": "a record; its Submit for review form opens in the dialog from the "
     "page (form_page dialog=)",
     "analytical:lot_testing": "a record; its only form is a one-button action without fields",
+    "labels:scan": "a search: the identifier a scanner types opens its record, or lists the "
+    "records that share it; it is a page of its own, opened from the sidebar",
     "planning:take": "POST-only: the Assign to me button of a work list row; it renders no page",
     "certificate_check": "the check without an account: there is no session and no workspace "
     "page to open it over",

@@ -16,6 +16,8 @@ summary: One reserve sample: where it is, what is left against the minimum, its 
 ### Dispose of the reserve
 1. Read [[Disposal readiness]]. Select [[Dispose of]] once nothing blocks it. Only quality users see it.
 2. Sign with your PIN on that page.
+### Print a label for the reserve
+1. Select [[Print label]] and print the PDF from the browser. It shows the identifier, material, lot, container, quantity, retention day and storage condition.
 ### Record a retention obligation or place a hold
 1. Open [[More]] and select [[Record retention obligation]] or [[Place hold]]. Both are tied to this reserve.
 ## Good to know
@@ -57,6 +59,7 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 | **Record examination** | Retained | Analyst, Quality | Opens the examination form. Main button when the next examination is due within 30 days or overdue |
 | **Move** | Retained | Analyst, Quality | Opens the Move form |
 | **Withdraw** | Retained | Analyst, Quality | Opens the Withdraw form. For quality users it sits under More when the header already shows three other actions |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the reserve identifier, material, lot, container, quantity, retention day and the condition of its location. Under More when the page already shows three secondary actions. Changes nothing |
 | **Record retention obligation** (under More) | Retained | Analyst, Quality | Opens the obligation form linked to this reserve |
 | **Place hold** (under More) | Retained | Analyst, Reviewer, Quality | Opens the hold form linked to this reserve |
 | **Change examination plan** (under More) | Retained | Quality | Opens the form that changes whether the reserve is examined yearly |
@@ -95,6 +98,7 @@ Other roles do not see these controls; the server refuses them with 403.
 
 - [Reserve samples](/stability/reserves/)
 - [Storage locations](/stability/locations/)
+- [Scan](/scan/)
 - [Holds](/stability/holds/)
 - Lot record (from the Lot link)
 - Move, Withdraw, Record examination, Dispose of, Record retention obligation, Set anchor, Place hold (forms opened from here)

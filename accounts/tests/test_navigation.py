@@ -27,6 +27,7 @@ WORKSPACE_PATHS = {
     "/reports/",
     "/validation/",
     "/impact/",
+    "/scan/",
 }
 ACCOUNT_PATHS = {"/signature-pin/", "/accounts/access/"}
 ADMIN_PATHS = {"/accounts/users/", "/accounts/announcement/"}
