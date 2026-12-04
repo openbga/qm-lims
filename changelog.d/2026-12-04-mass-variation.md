@@ -5,6 +5,7 @@ impact: high
 title: Judge uniformity of dosage units by mass variation, from each unit's mass and the assay result
 area: Testing
 link: catalog:specifications
+pr: 113
 ---
 A numeric test in % of label claim can now carry the mass-variation table in **Acceptance table in stages**, with **Masses weighed in** (mg or g) and the **Assay line** of the same specification whose result is A. Analysts record each unit's mass (**Mass of the unit**); once the reviewed assay result of the same sample counts, the test record shows each unit's estimated content, w × A / W̄, and the acceptance value is judged as for content uniformity: 10 units, then 20 more when it exceeds L1. A is frozen with the result when it is submitted, and a result whose assay result no longer counts is not reviewed or counted toward the lot's disposition.
 
