@@ -4,7 +4,7 @@ urls: analytical:authorize
 views: analytical.views.authorize
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.Investigation, analytical.AnalyticalTest, analytical.InvestigationEntry, quality.Sample, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Quality signs the authorization of one justified retest or resample within the specification's allowance. A linked open test is created for the laboratory.
 ---
 
@@ -20,7 +20,7 @@ summary: Quality signs the authorization of one justified retest or resample wit
 - The retest does not replace the original result. Only a conclusion with an assignable cause can invalidate it.
 - You cannot authorize retesting of a result whose data you generated.
 - A laboratory assessment must be recorded first, and the specification limits how many retests and resamples are allowed.
-- A resample must use a new, untested sample of this lot. A stability test can only be retested on the material pulled, and a reassessment test on the sample taken for the reassessment.
+- A resample uses a new, untested sample of this lot whose receipt does not hold its tests. A stability test is retested on the material pulled, a reassessment test on its sample.
 - Retests invalidated by a rejected QC batch do not count towards the allowance.
 
 ## Purpose
@@ -50,7 +50,7 @@ Quality signs authorization of one justified retest or resample within the speci
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Authorize | `AnalyticalTest.kind` | "Retest of the original sample" or "Resample: test a newly collected sample" | Yes | Which test to create |
-| New sample (resample only) | `AnalyticalTest.sample` | Choice | Only for resample | Samples of this lot that have no tests; not shown for a stability test |
+| New sample (resample only) | `AnalyticalTest.sample` | Choice | Only for resample | Samples of this lot that have no tests and whose receipt does not hold them (awaiting quality assessment, rejected on receipt, or required by the rule set and not recorded); not shown for a stability test |
 | Scientific justification and plan | `InvestigationEntry.text`, `AuditEvent.reason` | Text, max 2000 | Yes | Stored as an "Authorized retest or resample" entry |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |

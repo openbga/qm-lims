@@ -76,7 +76,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 
 - **Receipt can be recorded** only for a sample of a lot in Quarantine, with a sampling record, no receipt yet and no tests yet.
 - **Status**: Disposed of once disposed; otherwise Not received, Awaiting quality assessment, Rejected on receipt, or Received.
-- **Disposal blockers**: already disposed of; for a sample not rejected on receipt, the lot in Quarantine and each open investigation of the lot; for every sample, each active hold on the lot that is not a hold on a reserve. A sample rejected on receipt is held only by a hold. A sample never received can be disposed of once nothing blocks it.
+- **Disposal blockers**: already disposed of; for a sample not rejected on receipt, the lot in Quarantine and each open investigation of the lot; for every sample, each stability pull not yet accepted whose material it is, and each active hold on the lot that is not a hold on a reserve. A sample rejected on receipt is held only by a hold. A sample never received can be disposed of once nothing blocks it.
 - **Custody**: the receipt is the first row, then each move and the disposal in order of recording.
 - **Immutable**: no edit exists. Only the assessment of a receipt changes it.
 

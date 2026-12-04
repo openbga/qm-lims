@@ -1936,7 +1936,10 @@ def authorize(request, pk):
         samples = None
     else:
         used = AnalyticalTest.objects.filter(sample__lot=inv.lot_id).values("sample_id")
-        samples = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used).order_by("-pk")
+        fresh = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used)
+        # A sample whose receipt holds its tests is not offered: the signature would refuse it.
+        held = [sample.pk for sample in fresh if sample_refusal(sample, False)]
+        samples = fresh.exclude(pk__in=held).order_by("-pk")
     form = RetestForm(
         request.POST or None,
         samples=samples,

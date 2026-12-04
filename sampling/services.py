@@ -1817,7 +1817,9 @@ def lot_blockers(lot):
 
     Read-only; call under the caller's lock on the lot row. Every sample of the lot needs current
     sampling provenance against the plan of the current requirement assignment; deviations need
-    an accepted independent assessment. An approved plan alone is not evidence of sampling.
+    an accepted independent assessment. An approved plan alone is not evidence of sampling. A
+    sample rejected on receipt is left out; a receipt awaiting assessment, or every sample
+    rejected, holds the lot (``receipts.lot_blockers``).
     """
     assignment = current_assignment(lot)
     if assignment is None:
@@ -1828,8 +1830,15 @@ def lot_blockers(lot):
     if not samples:
         return ["No sampling has been recorded against the approved sampling plan."]
     current = current_records(lot)
+    from .receipts import lot_blockers as receipt_blockers
+    from .receipts import rejected_samples
+
+    # A sample rejected on receipt answers for nothing: its sampling holds nothing either.
+    rejected = rejected_samples(lot)
     reasons = []
     for sample in samples:
+        if sample.pk in rejected:
+            continue
         record = current.get(sample.pk)
         if record is None:
             reasons.append(
@@ -1853,6 +1862,4 @@ def lot_blockers(lot):
                     f"Sampling deviation for sample {sample.reference} was rejected; correct the "
                     "record or resample."
                 )
-    from .receipts import lot_blockers as receipt_blockers
-
     return reasons + receipt_blockers(lot, samples)

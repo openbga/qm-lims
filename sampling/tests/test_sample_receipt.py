@@ -16,10 +16,12 @@ from laboratory.tests.helpers import run_interleaved
 from quality import rejection
 from quality.dashboard import lot_queues
 from quality.models import Lot
+from quality.services import receive_lot
 from sampling import receipts, services
 from sampling.models import SampleCustody, SampleReceipt
 from stability import services as stability
 from stability.models import StorageLocation
+from tests.receipts import on_site_receipt
 
 from .test_services import assign, ready, sample  # noqa: F401
 
@@ -383,15 +385,31 @@ class InvestigationOpen:
         return ["INV-SYN-1"]
 
 
+def second_lot(people, ready, number):  # noqa: F811
+    lot = receive_lot(
+        actor=people["analyst"],
+        number=number,
+        material=ready["material"].name,
+        rules=ready["rules"],
+        reason="Synthetic receipt",
+        receipt=on_site_receipt(),
+    )
+    other = {**ready, "lot": lot}
+    assign(people, other)
+    return other
+
+
 def test_two_moves_between_the_same_locations_at_once_do_not_deadlock(
     people,
     ready,  # noqa: F811
     monkeypatch,
 ):
+    # Samples of two lots: the lot locks do not serialize the moves, only the locations meet.
     assign(people, ready)
+    other = second_lot(people, ready, "SYN-LOT-A2")
     here, there = place(people), place(people, "SYN-SHELF-2", "15–25 °C")
     first = sample(people, ready, reference="SYN-S-A").sample
-    second = sample(people, ready, reference="SYN-S-B").sample
+    second = sample(people, other, reference="SYN-S-B").sample
     receive(people, first, here)
     receive(people, second, there)
 
@@ -411,6 +429,64 @@ def test_two_moves_between_the_same_locations_at_once_do_not_deadlock(
     assert isinstance(outcome["second"], SampleCustody), outcome
     assert receipts.current_location(first) == there
     assert receipts.current_location(second) == here
+
+
+def test_a_receipt_and_the_first_tests_at_once_never_both_happen(people, sampled, monkeypatch):
+    from analytical import services as analytical
+
+    def assign_tests():
+        return analytical.assign_tests(
+            actor=people["analyst"], sample=sampled["sample"], reason="Required tests"
+        )
+
+    # The receipt first: the tests queue on the lot and find it awaiting assessment.
+    outcome = run_interleaved(
+        monkeypatch,
+        receipts,
+        "_usable_location",
+        lambda: deviating(people, sampled["sample"], sampled["at"]),
+        assign_tests,
+    )
+    assert isinstance(outcome["first"], SampleReceipt), outcome
+    assert isinstance(outcome["second"], ValidationError), outcome
+    assert "awaits quality assessment" in outcome["second"].messages[0]
+    assert not AnalyticalTest.objects.filter(sample=sampled["sample"]).exists()
+
+
+def test_the_first_tests_and_a_receipt_at_once_never_both_happen(people, sampled, monkeypatch):
+    from analytical import services as analytical
+
+    # The tests first: the receipt queues on the lot and finds the sample tested.
+    outcome = run_interleaved(
+        monkeypatch,
+        analytical,
+        "sample_refusal",
+        lambda: analytical.assign_tests(
+            actor=people["analyst"], sample=sampled["sample"], reason="Required tests"
+        ),
+        lambda: deviating(people, sampled["sample"], sampled["at"]),
+    )
+    created, _ = outcome["first"]
+    assert created, outcome
+    assert isinstance(outcome["second"], ValidationError), outcome
+    assert "already has tests" in outcome["second"].messages[0]
+    assert not SampleReceipt.objects.exists()
+
+
+def test_a_location_retired_while_a_sample_is_received_into_it(people, sampled, monkeypatch):
+    outcome = run_interleaved(
+        monkeypatch,
+        receipts,
+        "record_event",  # the location is locked by then
+        lambda: receive(people, sampled["sample"], sampled["at"]),
+        lambda: stability.retire_location(
+            actor=people["approver"], location=sampled["at"], expected_revision=1, reason="x"
+        ),
+    )
+    assert isinstance(outcome["first"], SampleReceipt), outcome
+    assert isinstance(outcome["second"], ValidationError), outcome
+    assert "lot sample" in outcome["second"].messages[0]
+    assert StorageLocation.objects.get(pk=sampled["at"].pk).state == "in_use"
 
 
 def test_a_rule_set_may_require_the_receipt():

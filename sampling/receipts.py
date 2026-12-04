@@ -34,6 +34,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.module_loading import import_string
+from django.views.decorators.debug import sensitive_variables
 
 from catalog.units import plain
 from core.audit import record_event, snapshot
@@ -315,6 +316,19 @@ def assessment_authors(receipt):
     return ids
 
 
+def open_pulls(sample):
+    """Stability pulls whose material is this lot sample and that may still be tested: pulled
+    and not yet accepted, in a study that is still active (their tests and investigations name
+    no lot, so the lot's state says nothing about them)."""
+    from stability.models import Pull
+
+    return list(
+        Pull.objects.filter(
+            sample_id=sample.pk, state=Pull.State.PULLED, study__state="active"
+        ).select_related("study", "timepoint")
+    )
+
+
 def move_refusal(sample):
     if disposal_of(sample) is not None:
         return f"Sample {sample.reference} was disposed of."
@@ -346,6 +360,10 @@ def disposal_blockers(sample, lot=None):
             f"{label} is open on lot {lot.number}: its tests may be repeated on this sample."
             for label in _testing().open_investigations(lot)
         ]
+    blockers += [
+        f"Stability pull {pull} takes its material from this sample and is not accepted yet."
+        for pull in open_pulls(sample)
+    ]
     blockers += [
         f"{hold.identifier} ({hold.get_kind_display().lower()} hold) is active on lot "
         f"{lot.number}: {hold.reason}"
@@ -428,6 +446,7 @@ def record_receipt(
     return receipt
 
 
+@sensitive_variables("pin")
 def assess_receipt(*, actor, pin, receipt, expected_revision, accept, reason):
     """Quality signs whether a sample whose receipt found a deviation is accepted for testing
     with it, or rejected (it then takes no tests). The signer neither received nor sampled it."""

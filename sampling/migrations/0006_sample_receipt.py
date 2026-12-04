@@ -6,7 +6,9 @@ signed assessment of a pending receipt (status, who decided, when, and a higher 
 records are append-only and are added only to a received sample not disposed of (a disposal needs
 no receipt), a move going to a location in use. A storage location that holds a lot sample not
 disposed of is not retired. The guards read the rows they compare under a share lock, as the
-services lock them.
+services lock them. When a receipt may be recorded (before the sample's first tests, its lot in
+quarantine) and when a sample may be disposed of are checked by the services under the lot
+lock, not here.
 """
 
 import django.db.models.deletion
