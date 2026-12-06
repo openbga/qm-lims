@@ -4,7 +4,7 @@ urls: laboratory:reagent_new
 views: laboratory.views.reagent_new
 templates: ops/form.html
 models: laboratory.ReagentLot, suppliers.Supplier, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-06
 summary: Record a received reagent or reference standard lot, with its supplier from the register. No lot can be used until a different reviewer releases it.
 ---
 
@@ -22,7 +22,7 @@ summary: Record a received reagent or reference standard lot, with its supplier 
 - A lot with an in-use period is not used until someone records its opening. Its last day of use is then the earlier of the expiry date and the period's end.
 - A culture medium bought ready to use is recorded here, not a reference standard. It is released only once a growth-promotion check of it passed. A prepared solution has its own form.
 - Give the purity and its unit together, or neither. The received date cannot be in the future.
-- Provenance cannot be edited after recording. Only release, opening, certificate files, used up or rejection change the lot.
+- Provenance cannot be edited after recording. Only release, opening, standardization, growth-promotion checks, requalification, certificate files, used up or rejection change the lot.
 
 ## Purpose
 

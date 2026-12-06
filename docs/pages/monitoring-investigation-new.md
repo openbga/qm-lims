@@ -4,7 +4,7 @@ urls: monitoring:investigation_new
 views: monitoring.views.investigation_new
 templates: catalog/form.html
 models: monitoring.Investigation, monitoring.Covered, monitoring.CoveredTrend, monitoring.Reading, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-06
 summary: Open an excursion investigation for chosen excursions and trend alerts no investigation covers yet, from one point or several, at most 50 of each. Quality only. Findings are recorded afterwards and another quality person concludes it.
 ---
 
@@ -44,7 +44,7 @@ Opens an investigation of excursions.
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Open investigation** | An excursion is waiting | Quality | Creates the investigation as open; message "EI-n opened."; opens the investigation |
+| **Open investigation** | An excursion or trend alert is waiting | Quality | Creates the investigation as open; message "EI-n opened."; opens the investigation |
 | **Cancel** | Always | Quality | Returns to the point or the Excursions list |
 
 ## Fields

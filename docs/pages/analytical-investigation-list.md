@@ -4,7 +4,7 @@ urls: analytical:investigation_list
 views: analytical.views.investigation_list
 templates: analytical/investigation_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_investigation_status.html
 models: analytical.Investigation
-reviewed: 2026-12-02
+reviewed: 2026-12-06
 summary: Out-of-specification investigations, open ones by default. An open investigation holds its lot, its stability pull or its reassessment until quality signs a conclusion.
 ---
 
@@ -37,7 +37,7 @@ List out-of-specification investigations. An open investigation holds its lot, f
 - **Header**: title "Testing", followed by the introduction.
 - **Filter bar**: **Find**, **Status** (default **Open**), **Apply**, and **Clear all** when a search is entered or Status is not Open; it returns to the open investigations.
 - **Table**: Investigation, Status, Lot (with the test and its code under it, and "stability pull <pull>" or "reassessment RA-n" for the tests of those), Trigger, Opened. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit. Footer: "Showing X–Y of N investigations", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
-- For an investigation of a stability test the Lot column shows the study's lot number as plain text, then a link to the stability pull with the note "stability pull". The investigation belongs to the pull, not to the lot.
+- For an investigation of a stability test the Lot column shows the study's lot number as a link to the stability pull. The investigation belongs to the pull, not to the lot.
 - **Empty states**: "No open investigations" ("A submitted out-of-specification result opens an investigation automatically.") and "No investigations match" ("Search covers lot numbers, stability study identifiers and test codes.").
 
 ## Actions

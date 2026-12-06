@@ -4,7 +4,7 @@ urls: analytical:test_list
 views: analytical.views.test_list
 templates: analytical/test_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, quality.SupplierResultAcceptance
-reviewed: 2026-12-02
+reviewed: 2026-12-06
 summary: Every analytical test of lot samples, stability pulls and reassessments of released lots in one list. Find a test by lot, sample, study, reassessment sample or test code, see its status and open it.
 ---
 
@@ -39,8 +39,8 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 - **Header**: title "Testing", followed by the introduction (required tests by lot and sample, and the tests of stability pulls and of reassessments of released lots; assign tests from a lot's testing page, a stability pull or a reassessment).
 - **Filter bar**: **Find**, **Status** (default "All tests"), **Apply**, and **Clear all** when a filter is active.
 - **Table**: Test (the test number, its kind as a tag when it is not an original, and the test name under it), Status, Lot (the lot or the stability pull's lot, with the sample or pull under it), Code, Reportable (value and unit), Batch, Assigned. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit. A test that is not an original carries its kind as a tag after the test number (Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed). Footer: "Showing X–Y of N tests", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
-- For a test of a reassessment the Lot column shows the reassessed lot's number as a link to the reassessment record and the Sample column shows "reassessment RA-n".
-- For a test of a stability pull the Lot column shows the study's lot number as plain text (the test is not part of that lot's record) and the Sample column shows the pull link with the note "stability pull".
+- For a test of a reassessment the Lot column shows the reassessed lot's number as a link to the reassessment record, with "reassessment RA-n" under it.
+- For a test of a stability pull the Lot column shows the study's lot number as a link to the pull (the test is not part of that lot's record), with "stability pull" and the pull under it.
 - **Empty states**: "No tests assigned yet" (link **Material lots**; the text also points to assigning a stability pull's tests from the pull; a reassessment's tests are assigned from the reassessment) and, when filtered, "No tests match these filters" (**Clear filters**).
 
 ## Actions

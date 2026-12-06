@@ -4,7 +4,7 @@ urls: quality:lot_list
 views: quality.views.lot_list
 templates: quality/lot_list.html
 models: quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
-reviewed: 2026-11-17
+reviewed: 2026-12-06
 summary: Every material lot in one list. Find a lot, see its status and open its record, or start a new lot in quarantine.
 ---
 
@@ -79,7 +79,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 | Lot | `Lot.number` | Text, max 80, unique | — | Lot identifier; link to the lot record |
 | Material | `Lot.material` | Text, max 160 | — | Material name as received |
 | Supplier | `LotReceipt.supplier` → `Supplier.name`, else `LotReceipt.source` | Text | — | Name of the supplier on the current receipt details; "Made on site" for a lot made on site |
-| Supplier lot | `LotReceipt.supplier_lot` | Text, max 80 | — | Supplier lot number on the current receipt details; "Not known" when the supplier's lot number is blank, "—" for a lot made on site |
+| Supplier lot | `LotReceipt.supplier_lot` | Text, max 80 | — | Supplier lot number on the current receipt details; shown under the supplier name; "Supplier lot not known" when the supplier's lot number is blank, nothing for a lot made on site |
 | Received | `LotReceipt.received_on` | Date | — | Date received on the current receipt details |
 | Where it is | derived (`quality/route.py`) | Six-step route and one line | — | Where the lot is in the QC flow, from recorded data only: requirements (Not assigned, Applicability hold), samples, results entered and reviewed ("3 of 6 entered", "5 of 7 reviewed"), the decision (Released, Rejection signed, Investigation open) and the certificate (Certificate issued, Not issued); a cancelled lot shows "Received in error". The route graphic repeats the text and is hidden from screen readers |
 | Retest date | `LotDates.retest_on`, `Reassessment.retest_on` | Date | — | The retest date in force: the one given by the latest reassessment concluded as suitable, else the recorded one; "—" when none |

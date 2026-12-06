@@ -73,5 +73,5 @@ Shell blocks (`templates/layouts/document.html`): `page_title` comes from the vi
 | Sort | `{% sort_header asc="number" desc="-number" sort=sort %}`; the view orders the queryset |
 | Show, hide, reorder | `<table data-vr-grid="<app>.<list>" data-vr-grid-version="1">` + `{% grid_columns_button grid=… %}` |
 | Column identity | `col="<id>"` (stable; renaming bumps the grid version), `locked=True` for the identifier and actions |
-| Default hidden below 1366px | `priority="low"` |
+| Hidden by default when the table does not fit its panel | `priority="low"` |
 | Saved per user | `core/preferences.py` (`grid:<grid>:v<n>`, `page:<view name>`), through `window.vrPreferences` |

@@ -4,7 +4,7 @@ urls: stability:pull_detail
 views: stability.views.pull_detail
 templates: ops/record.html
 models: stability.Pull, stability.StorageExcursion, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-06
 summary: One stability pull: its due date and window, collection details, its tests or linked evidence, and acceptance. Analysts record and test it; a reviewer accepts it.
 ---
 
@@ -46,7 +46,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Tests**, in three forms. (1) When the pull has tests of its own: one row for each test of its time point, including reruns and retests, with columns Test (label, name and code; links to the test), Result and status ("Not completed" for a test quality signed as not completed; it is repeated by a linked test of the kind "Repeat of a test not completed" or left to its investigation), Acceptance criterion (the one frozen on that test) and Kind; a time-point test without a test shows "No test assigned". Above the table a note says "The pull cannot be accepted yet: …" with each blocker, "Every test is reviewed: the pull meets the acceptance criteria. A reviewer can accept it." (or "does not meet"), or after acceptance "Accepted: <outcome>." (2) When the pull is Pulled with no sample or tests and tests cannot be assigned: a status giving the reason, with the note "This pull is not tested in the system." (3) When it is Pulled with nothing linked and nothing prevents assigning: "No tests assigned yet. An analyst assigns the tests of this time point to test the pull in the system, or links a sample or external evidence instead."
 - **Notice** "Out-of-trend alerts" (amber), on a pull tested in the system when results of this pull have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record. "Criteria not met" replaces it when it applies.
 - **Testing evidence** (only when the pull is Pulled and has a linked sample): each current blocker, or "Required tests reviewed and conforming", with a note that acceptance needs every required test reviewed, conforming and free of open investigations.
-- **Isolates** (only when a test of the pull is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The pull is accepted only once every isolate has a reviewed identification."
+- **Isolates** (only when a test of the pull is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The pull is accepted only once every isolate has a reviewed identification." (the second sentence only while the pull is Pulled)
 - **Storage excursions** (only when an excursion that is not withdrawn affected the pull; see [[Storage excursions]]): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the pull is Pulled the note says "Acceptance waits for the review of an excursion awaiting it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."

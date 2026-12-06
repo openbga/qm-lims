@@ -4,7 +4,7 @@ urls: stability:overview
 views: stability.views.overview
 templates: ops/overview.html
 models: stability.ShelfLifeEvaluation, stability.Pull, stability.Protocol, stability.Study, stability.Hold, stability.RetentionObligation, stability.ReserveSample
-reviewed: 2026-12-04
+reviewed: 2026-12-06
 summary: Stability work queues at a glance: overdue and due pulls, pulls awaiting acceptance, draft protocols, shelf-life evaluations in draft, active holds, reserve gaps and visual examinations due. Each count opens the list that resolves it.
 ---
 
@@ -17,7 +17,7 @@ summary: Stability work queues at a glance: overdue and due pulls, pulls awaitin
 ### Check reserves and retention
 1. Select [[Reserves below minimum quantity]], [[Retention anchors not yet known]] or [[Reserve examinations due]] to open the reserve samples list.
 ## Good to know
-- The pull queues count pulls of active studies only. The pulls list they open also shows pulls of closed studies, so its count can be higher.
+- Pulls overdue, due now and awaiting acceptance count active studies only. Pulls outside acceptance criteria also counts closed studies. Each count equals the list it opens.
 - Due now runs from the first to the last day of a pull's window, by today's local date. Overdue means the window has closed and the pull was not taken.
 - An accepted pull can still be outside its acceptance criteria. [[Pulls outside acceptance criteria]] counts those.
 - Every count equals the rows of the list it opens. [[Retention anchors not yet known]] counts reserves with an obligation whose anchor date is not known yet.
@@ -35,7 +35,7 @@ Work queues for stability pulls, studies, protocols, shelf-life evaluations, hol
 ## Layout
 
 - **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
-- Title "Stability and retention", the introduction (a pull is tested in the system against the acceptance criteria of its protocol, or linked to an external stability system where one is used) and today's date under the title. One table of queues: Queue (links to the filtered list), Records (the count) and Attention ("Needs attention" in the queue's tone when the count is above zero, "Clear" in the neutral tone when it is zero). The queues: Pulls overdue; Pulls due now; Pulls awaiting acceptance (active studies only); Pulls outside acceptance criteria (active studies only); Active studies; Protocols awaiting approval; Shelf-life evaluations in draft; Active holds; Retention anchors not yet known; Reserves below minimum quantity; Reserve examinations due.
+- Title "Stability and retention", the introduction (a pull is tested in the system against the acceptance criteria of its protocol, or linked to an external stability system where one is used) and today's date under the title. One table of queues: Queue (links to the filtered list), Records (the count) and Attention ("Needs attention" in the queue's tone when the count is above zero, "Clear" in the neutral tone when it is zero). The queues: Pulls overdue; Pulls due now; Pulls awaiting acceptance (active studies only); Pulls outside acceptance criteria; Active studies; Protocols awaiting approval; Shelf-life evaluations in draft; Active holds; Retention anchors not yet known; Reserves below minimum quantity; Reserve examinations due.
 
 Queue names wrap on narrow screens to keep counts and attention labels easier to see. Wide tables can be scrolled sideways.
 
@@ -50,7 +50,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Pulls overdue / due now / awaiting acceptance | `Pull.state`, `Pull.due_date`, `Timepoint.window_days` | Count | — | Pulls of active studies only |
-| Pulls outside acceptance criteria | `Pull.state`, `Pull.outcome` | Count | — | Accepted pulls whose recorded outcome is "Does not meet the acceptance criteria"; active studies only; shown in the danger tone when above zero |
+| Pulls outside acceptance criteria | `Pull.state`, `Pull.outcome` | Count | — | Accepted pulls whose recorded outcome is "Does not meet the acceptance criteria"; shown in the danger tone when above zero |
 | Active studies | `Study.state` | Count | — | State Active |
 | Protocols awaiting approval | `Protocol.state` | Count | — | State Draft |
 | Shelf-life evaluations in draft | `ShelfLifeEvaluation.state` | Count | — | State Draft; opens the Shelf-life evaluations list filtered to Draft |
@@ -61,8 +61,8 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 
 ## Rules and hidden logic
 
-- Only Scheduled pulls of active studies count as overdue or due; each count equals the rows of the pull list it opens. The window is the due date ± the timepoint's window days: **due** from the first to the last day of the window (inclusive), **overdue** after it closes, **upcoming** before it opens. Awaiting acceptance counts pulls in state Pulled. All three consider active studies only, as does Pulls outside acceptance criteria.
-- Pulls outside acceptance criteria counts accepted pulls tested in the system whose confirmed results fall outside the criteria, in active studies only (the list it opens also shows closed studies).
+- Only Scheduled pulls of active studies count as overdue or due; each count equals the rows of the pull list it opens. The window is the due date ± the timepoint's window days: **due** from the first to the last day of the window (inclusive), **overdue** after it closes, **upcoming** before it opens. Awaiting acceptance counts pulls in state Pulled. All three consider active studies only.
+- Pulls outside acceptance criteria counts accepted pulls tested in the system whose confirmed results fall outside the criteria, in active and closed studies.
 - The other queues count every record, whatever its age.
 - Not enforced by this page: any reminder or notification; the page only counts.
 

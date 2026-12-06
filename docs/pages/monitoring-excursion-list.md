@@ -4,7 +4,7 @@ urls: monitoring:excursion_list
 views: monitoring.views.excursion_list
 templates: ops/list.html
 models: monitoring.Reading, monitoring.Sample, monitoring.Point, monitoring.Covered, monitoring.Investigation
-reviewed: 2026-12-02
+reviewed: 2026-12-06
 summary: Every current reading beyond an alert level or an action limit, with the investigation that covers it. See what no investigation covers yet, or open an investigation.
 ---
 
@@ -54,7 +54,7 @@ The register of excursions: readings that are beyond a level or limit of the ver
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **New investigation** | Quality role | Quality | Opens the New investigation form; with no excursion waiting it returns here with "No excursion is waiting for an investigation." |
+| **New investigation** | Quality role | Quality | Opens the New investigation form; with no excursion or trend alert waiting it returns here with "No excursion or trend alert is waiting for an investigation." |
 | Sample number | Each row | Any reader | Opens the sample |
 | Point code | Each row | Any reader | Opens the point |
 | Investigation (EI-n) | The excursion is covered | Any reader | Opens the investigation |
