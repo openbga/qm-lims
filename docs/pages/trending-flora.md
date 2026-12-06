@@ -4,7 +4,7 @@ urls: trending:flora
 views: trending.flora_views.flora_summary
 templates: trending/flora.html
 models: monitoring.Isolate, monitoring.Identification, analytical.Isolate, analytical.IsolateIdentification, monitoring.Point, monitoring.Limits, quality.Lot
-reviewed: 2026-12-03
+reviewed: 2026-12-06
 summary: The microorganisms found in a period, in monitoring samples and in the tests of lots, their stability pulls and reassessments, counted by what each isolate's current identification names. Compare with the period before and see what is new.
 ---
 
@@ -58,7 +58,7 @@ Counts the isolates of monitoring samples and of lots' tests by organism for a p
 - **Header**: title "Flora" and an introduction giving the period, the number of isolates and organisms, how many were first found in the period and how many days Previous period counts.
 - **Toolbar**: Find (search), From, To, Found in, **More filters** (Area, Classification, Material, Identified to, Cell form, Status), **Apply**, **Export filtered CSV** and **Columns**. A note under it explains the days and the filters.
 - **Table** columns: Organism (name link, with how far it was identified beneath), Isolates, Previous period, First found (with "New in this period" when it applies), Last found, Areas, Materials, Monitoring, Lot tests, Gram stain and cell form, Awaiting review. Last found, Monitoring, Lot tests, Gram stain and cell form and Awaiting review give way first on narrow screens; Areas and Materials next. **Columns** chooses which columns show.
-- **Empty states**: "No isolate was found in this period" ("Isolates appear here once an analyst records them from a monitoring sample or a test of a lot, a stability pull or a reassessment. Choose a longer or earlier period.") and "No organisms match these filters" ("Search covers the genus and species of the current identifications.").
+- **Empty states**: "No isolate was found in this period" ("Isolates appear here once an analyst records them from a monitoring sample or a lot's test. Choose a longer or earlier period.") and "No organisms match these filters" ("Search covers the genus and species of the current identifications.").
 - **Error state**: a filter that is not valid shows the error and no rows.
 
 ## Actions

@@ -4,7 +4,7 @@ urls: validation:finding_withdraw
 views: validation.review_views.finding_withdraw
 templates: catalog/form.html
 models: validation.ReviewFinding, validation.PeriodicReview, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-06
 summary: Withdraw a finding recorded in error while its review is open. It stays in the record and no longer counts. Only the person who recorded it can.
 ---
 
@@ -21,7 +21,7 @@ summary: Withdraw a finding recorded in error while its review is open. It stays
 
 ## Good to know
 
-- Only the reviewer, only while the review is open, and only for an open finding.
+- Only the person who recorded the finding, only while the review is open, and only for an open finding.
 - A withdrawn finding keeps its content in the record and does not count when concluding.
 - A finding whose action was done is closed with a signature instead.
 - The withdrawal is not signed; the history keeps your reason.

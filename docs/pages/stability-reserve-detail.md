@@ -4,7 +4,7 @@ urls: stability:reserve_detail
 views: stability.views.reserve_detail
 templates: ops/record.html
 models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, stability.StorageExcursion, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-06
 summary: One reserve sample: where it is, what is left against the minimum, its custody and yearly examinations, retention obligations and holds, and what prevents its disposal. Quality signs the disposal.
 ---
 
@@ -24,7 +24,7 @@ summary: One reserve sample: where it is, what is left against the minimum, its 
 - What was retained is fixed. Only the revision, the examination plan and the disposal change; moves, withdrawals, examinations, obligations and holds are separate records.
 - Left is the quantity retained less every withdrawal. Meets minimum or Below minimum is judged on what is left.
 - With no obligation recorded, applicability is unresolved and nothing may be disposed of. Every obligation must clear.
-- Evidence of deterioration at an examination places an investigation hold. A disposed reserve takes no new records and shows no actions.
+- Evidence of deterioration at an examination places an investigation hold. A disposed reserve takes no new records and shows only [[Print label]].
 - [[Storage excursions]] appears only when an excursion that is not withdrawn was at a place the reserve was kept while it was there. It does not block disposal.
 
 ## Purpose
@@ -35,8 +35,8 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403.
 - **Move**, **Withdraw**, **Record examination** and **Record retention obligation**: Analyst and Quality. **Place hold**: Analyst, Reviewer and Quality. **Dispose of** and **Change examination plan**: Quality; the disposal by a quality person who recorded or anchored none of the obligations it relies on. The server checks again.
-- Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
-- A disposed reserve shows no action buttons to anyone.
+- Admin is read-only here: an account holding only the Admin role can read this page but sees no action button except **Print label**, and the server refuses every other action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
+- A disposed reserve shows no action button except **Print label**.
 
 ## Layout
 

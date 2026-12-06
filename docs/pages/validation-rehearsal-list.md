@@ -4,7 +4,7 @@ urls: validation:rehearsal_list
 views: validation.views.rehearsal_list
 templates: ops/list.html
 models: validation.Rehearsal, validation.RehearsalFile
-reviewed: 2026-12-01
+reviewed: 2026-12-06
 summary: Recorded rehearsals of recovery from backup, downtime with reconciliation, and upgrades. Find one, see its status and evidence count, or record a new one.
 ---
 
@@ -46,7 +46,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 |---|---|---|---|
 | **New rehearsal** | Always for Quality and Admin | Quality, Admin | Opens the record form |
 | Record number (RH-n) | Every row | Any viewer | Opens the rehearsal |
-| Headings **Rehearsal of**, **Title**, **Performed** | Always | Any viewer | Sort the whole list |
+| Headings **Rehearsal of**, **Performed** | Always | Any viewer | Sort the whole list |
 
 ## Fields
 

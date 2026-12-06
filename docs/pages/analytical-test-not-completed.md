@@ -4,7 +4,7 @@ urls: analytical:test_not_completed
 views: analytical.views.test_not_completed
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-06
 summary: Quality signs that an open test cannot be completed and why. The test and its data are kept; the test is repeated, or an investigation decides what follows.
 ---
 
@@ -32,7 +32,7 @@ A quality person signs that an open test cannot be completed (the sample was los
 - Sign-in required. **Quality** only; others receive 403. Requires an enrolled signature PIN.
 - Never a user who authored the test's data: recorded or corrected an observation (including superseded ones), started, read or set aside its plates, attached a raw-data file, recorded QC of its batch, or submitted the test. For a test of an investigation also never the data authors of the result the investigation is about or of any other test of the investigation, nor the investigation's own authors (its opener and the authors of assessment, hypothesis, evidence or impact entries). Holding other roles never waives this.
 - **Admin** alone, or a superuser without the quality role, receives 403: admin is not a scientific role.
-- The test record shows **Record not completed** to every quality user while the test can take work. The server refuses the signer who authored its data when the page opens and again when signing.
+- The test record shows **Record not completed** to a quality user only while the test can take work and recording it would be accepted; otherwise the header says why. The server refuses the signer who authored its data when the page opens and again when signing.
 
 ## Layout
 

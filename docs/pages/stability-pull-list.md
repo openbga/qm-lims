@@ -4,7 +4,7 @@ urls: stability:pull_list
 views: stability.views.pull_list
 templates: ops/list.html
 models: stability.Pull
-reviewed: 2026-12-04
+reviewed: 2026-12-06
 summary: Every stability pull across active and closed studies, oldest due first. Find pulls that are due, overdue or awaiting acceptance and open their records.
 ---
 
@@ -19,7 +19,7 @@ summary: Every stability pull across active and closed studies, oldest due first
 ### See every pull again
 1. Select [[Clear all]] to remove the search and the status.
 ## Good to know
-- Pulls of closed studies stay listed. The overview's pull counts include active studies only.
+- Pulls of closed studies stay listed. The overview's overdue, due now and awaiting acceptance counts include active studies only.
 - [[Accepted]] also lists pulls whose results did not meet the criteria. Accepted means reviewed, not conforming.
 - Due now and Overdue apply only to pulls not yet taken, by today's date and the pull's window, of active studies. A terminated study's untaken pulls read "Terminated".
 - Pulls are created when a study starts. There is no way to add one here.
