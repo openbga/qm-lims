@@ -387,7 +387,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Fixed**: Page help corrected on 23 pages · Page help · 2026-12-06 · [#117](https://github.com/openbga/qm-lims/pull/117)
 
-  The page help of 23 pages now matches what those pages do. The largest corrections are on the lot record and its disposition, rejection and cancellation pages (**Review disposition**, **Reject lot** and **Cancel lot received in error** are offered only when signing would be accepted, and a sample receipt awaiting assessment or a storage excursion awaiting review blocks the release) and on the stability overview (**Pulls outside acceptance criteria** also counts closed studies).
+  The page help of 23 pages now matches what those pages do. The largest corrections are on the lot record and its disposition, rejection and cancellation pages (**Reject lot** and **Cancel lot received in error** are offered only when signing would be accepted, **Review disposition** is not offered to someone signing would refuse, and a sample receipt awaiting assessment or a storage excursion awaiting review blocks the release) and on the stability overview (**Pulls outside acceptance criteria** also counts closed studies).
 
 - **Fixed**: Growth-promotion results keep what was found in view beside the page help · Laboratory · 2026-12-02 · [#98](https://github.com/openbga/qm-lims/pull/98)
 

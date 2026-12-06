@@ -35,7 +35,7 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403.
 - **Move**, **Withdraw**, **Record examination** and **Record retention obligation**: Analyst and Quality. **Place hold**: Analyst, Reviewer and Quality. **Dispose of** and **Change examination plan**: Quality; the disposal by a quality person who recorded or anchored none of the obligations it relies on. The server checks again.
-- Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
+- Admin is read-only here: an account holding only the Admin role can read this page but sees no action button except **Print label**, and the server refuses every other action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
 - A disposed reserve shows no action button except **Print label**.
 
 ## Layout
