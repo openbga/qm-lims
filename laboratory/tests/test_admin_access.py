@@ -23,6 +23,7 @@ from laboratory.models import (
     Requalification,
     ResourceUse,
     Standardization,
+    StockEntry,
     TrainingRecord,
 )
 from laboratory.reagent_files import attach_certificate
@@ -81,6 +82,9 @@ MUTATION_ROUTES = {
     "laboratory:reagent_reject",
     "laboratory:reagent_open",
     "laboratory:reagent_used_up",
+    "laboratory:reagent_stock_use",
+    "laboratory:reagent_stock_count",
+    "laboratory:reagent_stock_reminder",
     "laboratory:reagent_certificate_new",
     "laboratory:reagent_requalify",
     "laboratory:requalification_approve",
@@ -105,6 +109,7 @@ TRACKED = [
     Requalification,
     GrowthPromotionCheck,
     ResourceUse,
+    StockEntry,
     TrainingRecord,
     ContractLaboratory,
     ContractApproval,
@@ -253,6 +258,9 @@ def routes(world):
         ("laboratory:reagent_reject", [world["reagent"].pk], "analyst"),
         ("laboratory:reagent_open", [world["released"].pk], "analyst"),
         ("laboratory:reagent_used_up", [world["released"].pk], "reviewer"),
+        ("laboratory:reagent_stock_use", [world["released"].pk], "reviewer"),
+        ("laboratory:reagent_stock_count", [world["released"].pk], "analyst"),
+        ("laboratory:reagent_stock_reminder", [world["released"].pk], "quality"),
         ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
         ("laboratory:reagent_requalify", [world["released"].pk], "analyst"),
         # Recorded by "analyst": a quality person approves it or withdraws it.

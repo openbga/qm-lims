@@ -17,10 +17,11 @@ from django.db.models import Q, prefetch_related_objects
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from catalog.units import plain
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
-from . import growth, suitability
+from . import growth, stock, suitability
 from .eligibility import (
     AUTHORITY_MISSING,
     affected_uses,
@@ -57,6 +58,7 @@ from .models import (
     Requalification,
     ResourceUse,
     Standardization,
+    StockEntry,
     TrainingRecord,
 )
 
@@ -615,6 +617,7 @@ def receive_reagent(*, actor, reason, **values):
     require_role(actor, *RECORDERS)
     if values["kind"] == ReagentLot.Kind.PREPARED:
         raise ValidationError("Record a prepared solution with the lots it was prepared from.")
+    quantity, unit = _first_stock(values, "received")
     values.pop("supplier", None)
     registered = values.get("registered_supplier")
     values["storage_condition"] = (values.get("storage_condition") or "").strip()
@@ -632,11 +635,16 @@ def receive_reagent(*, actor, reason, **values):
     reagent.full_clean()
     reagent.save()
     reagent.refresh_from_db(fields=["last_use_on"])
+    entry = (
+        _append_stock(reagent, actor, StockEntry.Kind.RECEIVED, quantity, unit=unit)
+        if quantity is not None
+        else None
+    )
     record_event(
         actor=actor,
         action="reagent.received",
         obj=reagent,
-        after=_lot_snapshot(reagent),
+        after={**_lot_snapshot(reagent), **_stock_record(entry)},
         reason=reason,
     )
     return reagent
@@ -730,6 +738,7 @@ def prepare_solution(
     volumetric solution is then used only once its standardization is recorded. The solution
     awaits release like any lot."""
     require_role(actor, *RECORDERS)
+    prepared_quantity, prepared_unit = _first_stock(values, "prepared")
     for field in ("registered_supplier", "supplier", "in_use_days", "parent"):
         if values.pop(field, None):
             raise ValidationError(
@@ -764,6 +773,7 @@ def prepare_solution(
     refusals = [component_refusal(lots[pk], received_on, at) for pk in ids]
     if any(refusals):
         raise ValidationError([refusal for refusal in refusals if refusal])
+    taken = _stock_taken(lots, rows, received_on)
     latest, why = calculated_last_day(received_on, period_days, [lots[pk] for pk in ids], at)
     if expiry_date is None:
         expiry_date = latest
@@ -811,6 +821,25 @@ def prepare_solution(
             ) from exc
         component.save()
         made.append(component)
+    prepared = (
+        _append_stock(
+            solution, actor, StockEntry.Kind.PREPARED, prepared_quantity, unit=prepared_unit
+        )
+        if prepared_quantity is not None
+        else None
+    )
+    entries = {
+        component.source_id: _append_stock(
+            lots[component.source_id],
+            actor,
+            StockEntry.Kind.TAKEN,
+            -taken[component.source_id],
+            component=component,
+            entered=(component.quantity, component.unit),
+        )
+        for component in made
+        if component.source_id in taken
+    }
     record_event(
         actor=actor,
         action="reagent.prepared",
@@ -826,6 +855,15 @@ def prepare_solution(
                     "last_use_on": component.source_last_use_on.isoformat(),
                     **(
                         {
+                            "stock_taken": plain(-entries[component.source_id].change),
+                            "stock_left": plain(entries[component.source_id].balance),
+                            "stock_unit": entries[component.source_id].unit,
+                        }
+                        if component.source_id in entries
+                        else {}
+                    ),
+                    **(
+                        {
                             "factor": str(component.source_factor),
                             "standardized_on": component.source_standardized_on.isoformat(),
                         }
@@ -836,9 +874,17 @@ def prepare_solution(
                 for component in made
             ],
             "calculated_last_use_on": latest.isoformat(),
+            **_stock_record(prepared),
         },
         reason=reason,
     )
+    for source_id, entry in entries.items():
+        _settle(
+            lots[source_id],
+            actor,
+            entry,
+            f"Nothing is left after the preparation of {solution.identifier}.",
+        )
     return solution
 
 
@@ -919,10 +965,14 @@ def _lot_snapshot(lot):
 
 
 def _last_use_day(lot):
-    """The latest day the lot was used: a recorded use or a solution prepared from it."""
+    """The latest day the lot was used: a recorded use, a quantity of it recorded as used or a
+    solution prepared from it."""
     days = [
         timezone.localdate(moment)
-        for moment in lot.uses.order_by("-used_at").values_list("used_at", flat=True)[:1]
+        for moment in [
+            *lot.uses.order_by("-used_at").values_list("used_at", flat=True)[:1],
+            *_stock_uses(lot).order_by("-recorded_at").values_list("recorded_at", flat=True)[:1],
+        ]
     ] + list(
         ReagentLot.objects.filter(components__source=lot)
         .order_by("-received_on")
@@ -932,10 +982,14 @@ def _last_use_day(lot):
 
 
 def _first_use_day(lot):
-    """The earliest day the lot was used: a recorded use or a solution prepared from it."""
+    """The earliest day the lot was used: a recorded use, a quantity of it recorded as used or a
+    solution prepared from it."""
     days = [
         timezone.localdate(moment)
-        for moment in lot.uses.order_by("used_at").values_list("used_at", flat=True)[:1]
+        for moment in [
+            *lot.uses.order_by("used_at").values_list("used_at", flat=True)[:1],
+            *_stock_uses(lot).order_by("recorded_at").values_list("recorded_at", flat=True)[:1],
+        ]
     ] + list(
         ReagentLot.objects.filter(components__source=lot)
         .order_by("received_on")
@@ -1005,6 +1059,147 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
     if lot.state != ReagentLot.State.RELEASED:
         raise ValidationError("Only a released lot is recorded as used up; reject it instead.")
     before = _lot_snapshot(lot)
+    written_off = write_off_stock(lot, actor, reason)
+    _bump(lot, used_up_at=timezone.now(), used_up_by=actor)
+    close_pending_requalification(lot, actor, "The lot was recorded as used up.")
+    record_event(
+        actor=actor,
+        action="reagent.used_up",
+        obj=lot,
+        before=before,
+        after={**_lot_snapshot(lot), **_stock_record(written_off)},
+        reason=reason,
+    )
+    return lot
+
+
+# --- Stock ----------------------------------------------------------------------------------
+
+STOCK_NOT_COUNTED = (
+    "The stock of this lot is not counted yet: record a stock count to start counting it."
+)
+STOCK_CHANGED = (
+    "The stock of this lot changed since you opened this page. Check your count against the "
+    "latest entries and record it again."
+)
+
+
+def _stock_uses(lot):
+    return StockEntry.objects.filter(lot_id=lot.pk, kind=StockEntry.Kind.USED)
+
+
+def latest_stock(lot):
+    """The lot's latest stock entry: its balance is what is left. None while its stock is not
+    counted."""
+    return StockEntry.objects.filter(lot_id=lot.pk).order_by("-position").first()
+
+
+def _first_stock(values, verb):
+    """The quantity a lot is recorded with and its unit, taken out of ``values``: both or
+    neither, and a reminder level only with them."""
+    quantity = values.pop("stock_quantity", None)
+    unit = values.pop("stock_unit", "") or ""
+    if quantity is None and not unit and values.get("stock_reminder") is None:
+        return None, ""
+    if quantity is None or quantity <= 0 or not unit:
+        raise ValidationError(f"Give the quantity {verb}, above zero, with its unit.")
+    if unit not in dict(stock.STOCK_UNITS):
+        raise ValidationError("Choose the unit the lot's stock is counted in from the list.")
+    reminder = values.get("stock_reminder")
+    if reminder is not None and reminder <= 0:
+        raise ValidationError("The stock reminder level is above zero.")
+    return quantity, unit
+
+
+def _stock_taken(lots, rows, prepared_on):
+    """What each preparation line takes from its lot's stock, in that stock's unit: ``{lot id:
+    quantity}`` for the lots whose stock is counted. A lot counted in units (containers or
+    items) is taken from only by a quantity given in units; a quantity of what is in one of its
+    containers leaves the count alone. A lot counted on a later day than ``prepared_on`` (a
+    preparation recorded after the day it is dated) is not taken from: that count already found
+    what the preparation left. Refused when a quantity cannot be converted or more is taken than
+    is left."""
+    taken, refusals = {}, []
+    for pk, quantity, unit in rows:
+        lot = lots[pk]
+        latest = latest_stock(lot)
+        if latest is None or counted_after(lot, prepared_on):
+            continue
+        if latest.unit == "units" and stock.unit_of(unit) != "units":
+            continue
+        try:
+            value = stock.in_stock_unit(quantity, unit, latest.unit, lot.identifier)
+        except ValidationError as exc:
+            refusals.extend(exc.messages)
+            continue
+        if value > latest.balance:
+            refusals.append(_more_than_left(lot, latest))
+            continue
+        taken[pk] = value
+    if refusals:
+        raise ValidationError(refusals)
+    return taken
+
+
+def counted_after(lot, day):
+    """Whether a stock count of ``lot`` was recorded on a later day than ``day``."""
+    zone = timezone.get_current_timezone()
+    after = timezone.make_aware(
+        datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time.min), zone
+    )
+    return StockEntry.objects.filter(
+        lot_id=lot.pk, kind=StockEntry.Kind.COUNTED, recorded_at__gte=after
+    ).exists()
+
+
+def _more_than_left(lot, latest):
+    return (
+        f"Only {stock.quantity_text(latest.balance, latest.unit)} of lot {lot.identifier} is "
+        "left in stock. Record a stock count first if more is there."
+    )
+
+
+def _append_stock(lot, actor, kind, change, *, unit="", note="", entered=None, component=None):
+    """Append a stock entry to the locked ``lot``: ``change`` in its stock unit (``unit`` for its
+    first entry). The caller then records it (``_stock_record``) and settles a lot it emptied
+    (``_settle``)."""
+    latest = latest_stock(lot)
+    entry = StockEntry(
+        lot=lot,
+        position=latest.position + 1 if latest else 1,
+        kind=kind,
+        change=change,
+        balance=(latest.balance if latest else 0) + change,
+        unit=latest.unit if latest else unit,
+        entered_quantity=entered[0] if entered else None,
+        entered_unit=entered[1] if entered else "",
+        component=component,
+        note=note,
+        recorded_by=actor,
+    )
+    if entry.entered_quantity is not None and (
+        abs(entry.entered_quantity).adjusted() >= 10
+        or entry.entered_quantity.normalize().as_tuple().exponent < -6
+    ):
+        raise ValidationError(
+            f"Lot {lot.identifier}: a quantity has at most 10 digits before the decimal point "
+            "and 6 after it."
+        )
+    if abs(entry.balance).adjusted() >= stock.DIGITS - stock.PLACES:
+        raise ValidationError(
+            f"Lot {lot.identifier}: a quantity in stock has at most "
+            f"{stock.DIGITS - stock.PLACES} digits before the decimal point."
+        )
+    entry.save()
+    return entry
+
+
+def _settle(lot, actor, entry, reason):
+    """A released lot that ``entry`` left with nothing is recorded as used up, under the
+    caller's lock and in its transaction, after the entry's own audit event."""
+    if entry.balance != 0 or lot.state != ReagentLot.State.RELEASED or lot.used_up_at is not None:
+        return
+    before = _lot_snapshot(lot)
     _bump(lot, used_up_at=timezone.now(), used_up_by=actor)
     close_pending_requalification(lot, actor, "The lot was recorded as used up.")
     record_event(
@@ -1014,6 +1209,170 @@ def use_up_reagent(*, actor, reagent, expected_revision, reason):
         before=before,
         after=_lot_snapshot(lot),
         reason=reason,
+    )
+
+
+def write_off_stock(lot, actor, reason):
+    """Write off what is left of the locked ``lot`` when it is recorded as used up or rejected,
+    so its stock ends at zero. None when its stock is not counted or nothing is left, and for a
+    lot already used up or rejected (whose stock no longer changes: a release before stock was
+    counted could record a lot used up without writing it off)."""
+    if lot.used_up_at is not None or lot.state == ReagentLot.State.REJECTED:
+        return None
+    latest = latest_stock(lot)
+    if latest is None or latest.balance == 0:
+        return None
+    return _append_stock(
+        lot, actor, StockEntry.Kind.WRITTEN_OFF, -latest.balance, note=reason.strip()
+    )
+
+
+def _stock_record(entry):
+    """A stock entry for an audit event: empty without one."""
+    if entry is None:
+        return {}
+    return {
+        "stock": {
+            "entry": entry.pk,
+            "kind": entry.kind,
+            "change": plain(entry.change),
+            "left": plain(entry.balance),
+            "unit": entry.unit,
+            **(
+                {"given": f"{plain(entry.entered_quantity)} {entry.entered_unit}"}
+                if entry.entered_unit
+                else {}
+            ),
+        }
+    }
+
+
+def _lot_in_use(lot):
+    if lot.state == ReagentLot.State.REJECTED:
+        raise ValidationError("The lot is rejected: its stock is no longer counted.")
+    if lot.used_up_at is not None:
+        raise ValidationError("The lot is recorded as used up: nothing is left in stock.")
+
+
+@transaction.atomic
+def record_stock_use(*, actor, reagent, quantity, unit, note):
+    """Record a quantity of a released lot used, with what it was used for: what is left goes
+    down by it, converted to the unit the lot's stock is counted in. Refused when the lot is not
+    fit for use now (``reagent_fitness``), when its stock is not counted or when more is used
+    than is left. A lot with nothing left after it is recorded as used up. This records stock;
+    the check of the work the lot is used for is made where that work is recorded."""
+    require_role(actor, *ANY_SCIENTIFIC)
+    note = (note or "").strip()
+    if not note:
+        raise ValidationError("Say what the quantity was used for.")
+    if quantity is None or quantity <= 0:
+        raise ValidationError("The quantity used is above zero.")
+    lock_account(actor)
+    _lock_lineage([reagent])
+    lot = _lock(ReagentLot, reagent)
+    _lot_in_use(lot)
+    if lot.state != ReagentLot.State.RELEASED:
+        raise ValidationError("A lot awaiting release is not used: its release comes first.")
+    reasons, rejected = reagent_fitness(lot, timezone.now())
+    reasons += [f"Lot {other.identifier} it was prepared from was rejected." for other in rejected]
+    if reasons:
+        raise ValidationError([f"Lot {lot.identifier} is not fit for use now.", *reasons])
+    latest = latest_stock(lot)
+    if latest is None:
+        raise ValidationError(STOCK_NOT_COUNTED)
+    value = stock.in_stock_unit(quantity, unit, latest.unit, lot.identifier)
+    if value > latest.balance:
+        raise ValidationError(_more_than_left(lot, latest))
+    entry = _append_stock(
+        lot, actor, StockEntry.Kind.USED, -value, note=note, entered=(quantity, unit)
+    )
+    record_event(
+        actor=actor, action="reagent.stock_used", obj=lot, after=_stock_record(entry), reason=note
+    )
+    _settle(lot, actor, entry, "Nothing is left in stock.")
+    return entry
+
+
+@transaction.atomic
+def record_stock_count(*, actor, reagent, quantity, unit, note, expected_position):
+    """Record what a count found of a lot neither rejected nor used up, with why it was counted:
+    what is left becomes the quantity found, and the entry keeps the difference. The first
+    count of a lot recorded without a quantity starts counting its stock in the unit given.
+    ``expected_position`` is the latest entry the person saw (0 for none): a count is refused
+    once another entry was recorded since. A released lot found empty is recorded as used up; a
+    lot awaiting release is not found empty (it is rejected instead)."""
+    require_role(actor, *ANY_SCIENTIFIC)
+    note = (note or "").strip()
+    if not note:
+        raise ValidationError("Say why the lot was counted.")
+    if quantity is None or quantity < 0:
+        raise ValidationError("The quantity found is zero or more.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    _lot_in_use(lot)
+    latest = latest_stock(lot)
+    if (latest.position if latest else 0) != expected_position:
+        raise ValidationError(STOCK_CHANGED)
+    if latest is None:
+        if unit not in dict(stock.STOCK_UNITS):
+            raise ValidationError("Choose the unit the lot's stock is counted in from the list.")
+        if quantity == 0:
+            raise ValidationError(
+                "Nothing found: record the lot used up, or reject it, instead of starting to "
+                "count its stock."
+            )
+        found = quantity
+        entered = None
+    else:
+        found = stock.in_stock_unit(quantity, unit, latest.unit, lot.identifier)
+        entered = (quantity, unit)
+    if found == 0 and lot.state != ReagentLot.State.RELEASED:
+        raise ValidationError("Nothing is left of a lot awaiting release: reject it instead.")
+    entry = _append_stock(
+        lot,
+        actor,
+        StockEntry.Kind.COUNTED,
+        found - (latest.balance if latest else 0),
+        unit=unit,
+        note=note,
+        entered=entered,
+    )
+    record_event(
+        actor=actor,
+        action="reagent.stock_counted",
+        obj=lot,
+        after=_stock_record(entry),
+        reason=note,
+    )
+    _settle(lot, actor, entry, f"Nothing was found in a stock count: {note}")
+    return entry
+
+
+@transaction.atomic
+def set_stock_reminder(*, actor, reagent, level, expected_revision, reason=""):
+    """Set, change or clear (``level`` None) the level of a lot in use whose stock is counted at
+    which planning reminds the laboratory, in the unit its stock is counted in."""
+    require_role(actor, *RECORDERS)
+    if level is not None and level <= 0:
+        raise ValidationError("The stock reminder level is above zero.")
+    lock_account(actor)
+    lot = _lock(ReagentLot, reagent)
+    if lot.revision != expected_revision:
+        raise ValidationError("This lot changed since you opened it. Review it and try again.")
+    _lot_in_use(lot)
+    if latest_stock(lot) is None:
+        raise ValidationError(STOCK_NOT_COUNTED)
+    if level == lot.stock_reminder:
+        raise ValidationError("The lot already has this stock reminder level.")
+    before = _lot_snapshot(lot)
+    _bump(lot, stock_reminder=level)
+    record_event(
+        actor=actor,
+        action="reagent.stock_reminder",
+        obj=lot,
+        before=before,
+        after=_lot_snapshot(lot),
+        reason=(reason or "").strip(),
     )
     return lot
 
@@ -1518,6 +1877,7 @@ def reject_reagent(*, actor, reagent, reason):
     if first_use(reagent) is not None:
         raise ValidationError(USED_REJECTION)
     before = _lot_snapshot(reagent)
+    written_off = write_off_stock(reagent, actor, reason)
     _bump(reagent, state=ReagentLot.State.REJECTED)
     close_pending_requalification(reagent, actor, "The lot was rejected.")
     record_event(
@@ -1525,7 +1885,7 @@ def reject_reagent(*, actor, reagent, reason):
         action="reagent.rejected",
         obj=reagent,
         before=before,
-        after=_lot_snapshot(reagent),
+        after={**_lot_snapshot(reagent), **_stock_record(written_off)},
         reason=reason,
     )
     return reagent
@@ -1541,6 +1901,16 @@ def reject_used_reagent(*, actor, pin, reagent, expected_revision, reason):
     def apply(locked):
         if locked.state == ReagentLot.State.REJECTED:
             raise ValidationError("The lot is already rejected.")
+        # What is left is written off while the lot is still in use, in the signed transaction.
+        written_off = write_off_stock(locked, actor, reason)
+        if written_off is not None:
+            record_event(
+                actor=actor,
+                action="reagent.stock_written_off",
+                obj=locked,
+                after=_stock_record(written_off),
+                reason=reason,
+            )
         locked.state = ReagentLot.State.REJECTED
         close_pending_requalification(locked, actor, "The lot was rejected.")
 

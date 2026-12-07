@@ -8,7 +8,7 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models import Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from .models import (
@@ -20,6 +20,7 @@ from .models import (
     ReagentLot,
     Requalification,
     ResourceUse,
+    StockEntry,
     last_day_with,
 )
 
@@ -360,14 +361,24 @@ def preparations(reagent_id):
 
 def first_use(reagent):
     """The first day the lot was used, directly or through a solution prepared from it (its
-    preparation counts as a use), or None when it never was."""
+    preparation counts as a use, and so does a quantity recorded as used from its stock), or
+    None when it never was."""
     lineage = preparations(reagent.pk)
-    used = (
-        ResourceUse.objects.filter(reagent_lot_id__in=lineage)
-        .order_by("used_at")
-        .values_list("used_at", flat=True)
-        .first()
-    )
+    moments = [
+        moment
+        for moment in (
+            ResourceUse.objects.filter(reagent_lot_id__in=lineage)
+            .order_by("used_at")
+            .values_list("used_at", flat=True)
+            .first(),
+            StockEntry.objects.filter(lot_id__in=lineage, kind=StockEntry.Kind.USED)
+            .order_by("recorded_at")
+            .values_list("recorded_at", flat=True)
+            .first(),
+        )
+        if moment is not None
+    ]
+    used = min(moments, default=None)
     prepared = (
         ReagentLot.objects.filter(pk__in=lineage - {reagent.pk})
         .order_by("received_on")
@@ -555,11 +566,35 @@ def in_use(queryset=None):
     return queryset.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
 
 
+def with_stock(queryset):
+    """The lots annotated with what is left in stock (``stock_left``) and the unit it is counted
+    in (``stock_unit``), from their latest stock entry; both null while it is not counted."""
+    latest = StockEntry.objects.filter(lot=OuterRef("pk")).order_by("-position")
+    return queryset.annotate(
+        stock_left=Subquery(latest.values("balance")[:1]),
+        stock_unit=Subquery(latest.values("unit")[:1]),
+    )
+
+
+def low_in_stock(queryset):
+    """The lots neither rejected nor used up whose stock is at or below their reminder level."""
+    return (
+        with_stock(queryset)
+        .exclude(state=ReagentLot.State.REJECTED)
+        .filter(
+            used_up_at__isnull=True,
+            stock_reminder__isnull=False,
+            stock_left__lte=F("stock_reminder"),
+        )
+    )
+
+
 def reagent_filter(queryset, key, today=None):
     """SQL equivalent of ``reagent_status`` labels, for server-side filtering: received,
     released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected;
-    requalification: a requalification awaits approval; and growth: a culture medium awaiting
-    release that cannot be released for its growth promotion (``growth_refusal``)."""
+    low_stock: at or below the lot's stock reminder level (``low_in_stock``); requalification:
+    a requalification awaits approval; and growth: a culture medium awaiting release that
+    cannot be released for its growth promotion (``growth_refusal``)."""
     from datetime import timedelta
 
     today = today or timezone.localdate()
@@ -589,6 +624,8 @@ def reagent_filter(queryset, key, today=None):
                     )
                 )
             )
+        case "low_stock":
+            return low_in_stock(queryset)
         case "requalification":
             return queryset.filter(
                 Exists(

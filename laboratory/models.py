@@ -16,6 +16,8 @@ from django.utils import timezone
 
 from core import device_formats
 
+from .stock import STOCK_UNITS
+
 http_url = URLValidator(schemes=["http", "https"])
 
 
@@ -569,6 +571,17 @@ class ReagentLot(models.Model):
         related_name="+",
     )
     used_up_at = models.DateTimeField(null=True, blank=True)
+    # A lot's stock is the balance of its latest stock entry (``stock_entries``), in their unit.
+    stock_reminder = models.DecimalField(
+        "stock reminder level",
+        max_digits=22,
+        decimal_places=9,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        help_text="Planning reminds the laboratory once this much or less is left in stock, in "
+        "the unit the lot's stock is counted in.",
+    )
     assigned_purity = models.DecimalField(
         max_digits=12, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)]
     )
@@ -669,6 +682,10 @@ class ReagentLot(models.Model):
                 & ~Q(kind="prepared_solution"),
                 name="reagent_requalification_complete",
             ),
+            models.CheckConstraint(
+                condition=Q(stock_reminder__isnull=True) | Q(stock_reminder__gt=0),
+                name="reagent_stock_reminder_positive",
+            ),
             # A culture medium is a reagent or a prepared solution, never a reference standard
             # or a volumetric solution.
             models.CheckConstraint(
@@ -759,6 +776,88 @@ class PreparationComponent(models.Model):
 
     def __str__(self):
         return f"{self.source_id} in {self.solution_id}"
+
+
+class StockEntry(models.Model):
+    """One change to the quantity in stock of a lot, in the unit its stock is counted in
+    (``laboratory.stock``). Append-only (trigger of migration 0014): the first entry of a lot is
+    the quantity received, prepared or first counted; each later one follows the previous one,
+    in the same unit, and its balance is the previous balance plus its change, never below
+    zero. A quantity given in another unit is kept as given (``entered_quantity`` and
+    ``entered_unit``) beside its conversion."""
+
+    class Kind(models.TextChoices):
+        RECEIVED = "received", "Received"
+        PREPARED = "prepared", "Prepared"
+        COUNTED = "counted", "Stock count"
+        USED = "used", "Used"
+        TAKEN = "taken", "Taken for a preparation"
+        WRITTEN_OFF = "written_off", "Written off"
+
+    lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="stock_entries")
+    position = models.PositiveIntegerField()
+    kind = models.CharField(max_length=12, choices=Kind)
+    change = models.DecimalField(max_digits=22, decimal_places=9)
+    balance = models.DecimalField(max_digits=22, decimal_places=9)
+    unit = models.CharField(max_length=8, choices=STOCK_UNITS)
+    entered_quantity = models.DecimalField(
+        "quantity as given", max_digits=16, decimal_places=6, null=True, blank=True
+    )
+    entered_unit = models.CharField("unit as given", max_length=20, blank=True)
+    # For a quantity taken for a preparation: the preparation's line naming this lot.
+    component = models.OneToOneField(
+        PreparationComponent,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="stock_entry",
+    )
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "stock entries"
+        ordering = ["lot_id", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["lot", "position"], name="stock_entry_position"),
+            models.CheckConstraint(condition=Q(position__gte=1), name="stock_entry_position_set"),
+            models.CheckConstraint(
+                condition=Q(balance__gte=0), name="stock_entry_balance_not_negative"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind__in=["received", "prepared"], position=1, change__gt=0)
+                    & Q(balance=F("change"), component__isnull=True)
+                )
+                | (
+                    Q(kind="counted", component__isnull=True)
+                    & (Q(position__gt=1) | Q(change__gt=0, balance=F("change")))
+                )
+                | Q(kind="used", change__lt=0, component__isnull=True)
+                | Q(kind="taken", change__lt=0, component__isnull=False)
+                | Q(kind="written_off", change__lt=0, balance=0, component__isnull=True),
+                name="stock_entry_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["received", "prepared", "taken"]) | ~Q(note=""),
+                name="stock_entry_note",
+            ),
+            models.CheckConstraint(
+                condition=Q(entered_quantity__isnull=True, entered_unit="")
+                | Q(entered_quantity__gte=0) & ~Q(entered_unit=""),
+                name="stock_entry_entered",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"{self.lot.identifier} stock {self.position}"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.lot_id} #{self.position}"
 
 
 class Standardization(models.Model):

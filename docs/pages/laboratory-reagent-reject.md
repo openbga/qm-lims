@@ -3,8 +3,8 @@ title: Reject reagent lot
 urls: laboratory:reagent_reject
 views: laboratory.views.reagent_reject
 templates: ops/form.html, ops/sign.html
-models: laboratory.ReagentLot, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-02
+models: laboratory.ReagentLot, laboratory.StockEntry, core.AuditEvent, core.ElectronicSignature
+reviewed: 2026-12-07
 summary: Reject a reagent, standard or prepared solution lot so it can no longer be used. A lot never used needs a reason; a lot already used is rejected by quality with a signature. Rejection is permanent.
 ---
 
@@ -20,10 +20,10 @@ summary: Reject a reagent, standard or prepared solution lot so it can no longer
 1. Select [[Cancel]] to return to the lot record. Nothing changes.
 ## Good to know
 - Rejection cannot be undone.
-- A lot that was used, directly or through a solution prepared from it, is rejected only by quality, with a signature.
+- A lot that was used, directly, through a solution prepared from it or by a quantity recorded as used, is rejected only by quality, with a signature.
 - After a signed rejection, results recorded with the lot are held from review and approval until a concluded impact assessment decides them.
 - A lot already released for use, or recorded as used up, can be rejected too.
-- Solutions prepared from it are refused when used, but keep their own state label.
+- If the lot's stock is counted, what is left is written off in the same step, with your reason, and the lot's stock then reads zero.
 
 ## Purpose
 
@@ -32,7 +32,7 @@ Permanently block a lot (and anything prepared from it). A lot never used is rej
 ## Who can use it
 
 - Sign-in required. Roles: Analyst, Reviewer or Quality; others receive 403.
-- A lot that was used (a recorded use of it, a solution prepared from it, or a use of such a solution) is rejected by **Quality** only. Analysts and reviewers see the refusal "This lot has been used. A quality person rejects it with a signature, and the work done with it is decided in an impact assessment." (403), and an already rejected lot shows "The lot is already rejected." (403).
+- A lot that was used (a recorded use of it, a quantity recorded as used from its stock, a solution prepared from it, or a use of such a solution) is rejected by **Quality** only. Analysts and reviewers see the refusal "This lot has been used. A quality person rejects it with a signature, and the work done with it is decided in an impact assessment." (403), and an already rejected lot shows "The lot is already rejected." (403).
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority, and independence rules (no self-review) still apply.
 
 ## Layout
@@ -59,6 +59,8 @@ Permanently block a lot (and anything prepared from it). A lot never used is rej
 - The lot must exist (404 otherwise). A lot may be rejected from Awaiting release or Released, including one recorded as used up; it then shows Rejected.
 - Messages: "State why the lot is rejected."; "The lot is already rejected."
 - Rejection is irreversible; the database refuses any other change. Solutions prepared from the lot, whichever of their lots it is, fail the use gate ("Source lot … was rejected.") but are not themselves marked rejected. Earlier recorded uses are kept for impact assessment.
+- **Stock**: when the lot's stock is counted and above zero, an entry of kind "Written off" (your reason as its note) takes it to zero in the same transaction, before the lot is rejected, for both the unsigned and the signed rejection. The unsigned event `reagent.rejected` carries the entry (`stock`); the signed rejection records it in its own event `reagent.stock_written_off`, in the same transaction. A rejected lot's stock never changes again and is no longer shown as in stock.
+- Solutions prepared from it fail the use gate but keep their own state label.
 - **Never used**: unsigned; event `reagent.rejected`. If the lot has been used by the time you save, it is refused with the used-lot message.
 - **Used**: signature meaning `rejected` by Quality, PIN re-entered, revision checked; event `signed.rejected`; the state change, signature and audit commit together. Everyone who recorded work with the lot may still reject it; there is no independence rule on this page.
 - Either way, a requalification of the lot awaiting approval is withdrawn in the same transaction, in your name, with the reason "The lot was rejected." (event `reagent.requalification_withdrawn`).

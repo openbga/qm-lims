@@ -33,6 +33,7 @@ from .eligibility import (
     reagent_filter,
     reagent_status,
     standardization_at,
+    with_stock,
 )
 from .forms import (
     CalibrationForm,
@@ -63,6 +64,7 @@ from .models import (
     TrainingRecord,
 )
 from .services import ANY_SCIENTIFIC, UseBlocked
+from .stock import quantity_text
 from .ui import (
     access,
     action,
@@ -1507,6 +1509,7 @@ REAGENT_STATUS = [
     ("expired", "Released but expired"),
     ("used_up", "Used up"),
     ("rejected", "Rejected"),
+    ("low_stock", "Low in stock (at or below its reminder level)"),
     ("requalification", "Requalification awaiting approval"),
     ("growth", "Culture medium awaiting a passing growth-promotion check"),
 ]
@@ -1524,7 +1527,7 @@ def reagent_list(request):
         queryset = queryset.filter(
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
-    queryset = reagent_filter(queryset, data.get("status"), today)
+    queryset = with_stock(reagent_filter(queryset, data.get("status"), today))
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1544,6 +1547,7 @@ def reagent_list(request):
                 lot.get_kind_display(),
                 lot.lot_number,
                 day(lot.last_use_on),
+                _stock_cell(lot, lot.stock_left, lot.stock_unit),
                 status(label, tone),
             ]
         )
@@ -1551,13 +1555,15 @@ def reagent_list(request):
         request,
         title="Reagents and standards",
         intro="Reagent, reference-standard and prepared-solution lots with provenance, "
-        "independent release, opening and in-use periods, and the last day of use.",
+        "independent release, opening and in-use periods, the last day of use and what is left "
+        "in stock.",
         noun="lots",
         columns=[
             ("Identifier", "identifier", False),
             ("Kind", None, False),
             ("Supplier lot", None, False),
             ("Last day of use", "expiry", False),
+            ("In stock", None, True),
             ("State", None, False),
         ],
         rows=rows,
@@ -1715,6 +1721,14 @@ def reagent_detail(request, pk):
         lot.culture_medium and lot.state == "received" and can(user, *services.RECORDERS)
     )
     to_set_aside = _check_to_set_aside(lot, in_force, user)
+    # The latest stock entries, newest first; positions run from 1 without a gap, so the latest
+    # one's is the number of entries.
+    entries = list(
+        lot.stock_entries.select_related("recorded_by", "component__solution").order_by(
+            "-position"
+        )[:STOCK_ROWS]
+    )
+    latest = entries[0] if entries else None
     # A requalification the lot no longer allows (its new day has passed, say) is withdrawn,
     # never offered for a signature that would be refused.
     pending_refusal = (
@@ -1801,6 +1815,29 @@ def reagent_detail(request, pk):
         )
         if openable and can(user, *services.RECORDERS)
         else None,
+        # Offered only while the lot is fit for use now: the service refuses a use otherwise.
+        action("Record use", reverse("laboratory:reagent_stock_use", args=[lot.pk]))
+        if live
+        and latest is not None
+        and lot.state == "released"
+        and can(user, *ANY_SCIENTIFIC)
+        and not reagent_eligibility(lot).reasons
+        else None,
+        # A periodic or corrective step: under More, so the lot's own next steps stay in view.
+        action(
+            "Record stock count",
+            reverse("laboratory:reagent_stock_count", args=[lot.pk]),
+            more=True,
+        )
+        if live and can(user, *ANY_SCIENTIFIC)
+        else None,
+        action(
+            "Change stock reminder",
+            reverse("laboratory:reagent_stock_reminder", args=[lot.pk]),
+            more=True,
+        )
+        if live and latest is not None and can(user, *services.RECORDERS)
+        else None,
         action("Attach certificate", reverse("laboratory:reagent_certificate_new", args=[lot.pk]))
         if live and can(user, *services.RECORDERS)
         else None,
@@ -1880,6 +1917,14 @@ def reagent_detail(request, pk):
                     f"{lot.period_days} days" if lot.period_days else "",
                 ),
                 ("Storage condition", lot.storage_condition),
+                (
+                    "In stock" if live else "",
+                    _stock_cell(lot, latest.balance, latest.unit) if latest else "Not counted",
+                ),
+                (
+                    "Stock reminder" if live and lot.stock_reminder is not None else "",
+                    quantity_text(lot.stock_reminder, latest.unit if latest else ""),
+                ),
                 (
                     "In-use period after opening" if lot.purchased else "",
                     f"{lot.in_use_days} days" if lot.in_use_days else "",
@@ -2021,6 +2066,42 @@ def reagent_detail(request, pk):
                 if lot.purchased
                 else []
             ),
+            *(
+                [
+                    section(
+                        "Stock",
+                        [
+                            ("Recorded", False),
+                            ("Entry", False),
+                            ("Change", True),
+                            ("Left", True),
+                            ("Why", False),
+                            ("As given", False, "low"),
+                            ("By", False, "low"),
+                        ],
+                        [
+                            [
+                                when(entry.recorded_at),
+                                _entry_cell(entry),
+                                _signed(entry.change, entry.unit),
+                                quantity_text(entry.balance, entry.unit),
+                                entry.note,
+                                f"{entry.entered_quantity.normalize():f} {entry.entered_unit}"
+                                if entry.entered_unit
+                                else "",
+                                person(entry.recorded_by),
+                            ]
+                            for entry in entries
+                        ],
+                        STOCK_NOT_COUNTED,
+                        note=f"The latest {STOCK_ROWS} of {latest.position} entries, newest first."
+                        if latest and latest.position > STOCK_ROWS
+                        else "",
+                    ),
+                ]
+                if live or entries
+                else []
+            ),
             section(
                 "Preparations from this lot",
                 [
@@ -2074,6 +2155,43 @@ def reagent_detail(request, pk):
             pending,
             pending_refusal,
         ),
+    )
+
+
+# Stock entries shown on a lot's page, newest first.
+STOCK_ROWS = 50
+STOCK_NOT_COUNTED = (
+    "The stock of this lot is not counted. Record a stock count to start counting it: from then "
+    "on, uses, preparations from it and counts change what is left."
+)
+
+
+def _stock_cell(lot, left, unit):
+    """What is left of a lot in use whose stock is counted: in the warning tone once it is at or
+    below its reminder level. Empty for a lot not counted, rejected or used up."""
+    if left is None or lot.state == ReagentLot.State.REJECTED or lot.used_up_at is not None:
+        return ""
+    text = quantity_text(left, unit)
+    if lot.stock_reminder is not None and left <= lot.stock_reminder:
+        return critical("Low in stock", "warning", text)
+    return text
+
+
+def _signed(change, unit):
+    """A change to a stock: "+500 mL", "−12.5 mL", "0 mL"."""
+    sign = "+" if change > 0 else "−" if change < 0 else ""
+    return f"{sign}{quantity_text(abs(change), unit)}"
+
+
+def _entry_cell(entry):
+    """The entry's kind; a quantity taken links the solution prepared with it."""
+    if entry.component_id is None:
+        return entry.get_kind_display()
+    solution = entry.component.solution
+    return cell(
+        entry.get_kind_display(),
+        reverse("laboratory:reagent_detail", args=[solution.pk]),
+        sub=solution.identifier,
     )
 
 
