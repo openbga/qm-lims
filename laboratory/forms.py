@@ -16,6 +16,7 @@ from .models import (
     Equipment,
     Qualification,
     ReagentLot,
+    StockItem,
     TrainingRecord,
 )
 
@@ -358,6 +359,26 @@ def clean_stock(form, data):
         form.add_error("stock_reminder", "A reminder needs the quantity and its unit.")
 
 
+def item_field():
+    """The stock item a lot is a lot of, from the stock items (optional)."""
+    return forms.ModelChoiceField(
+        label="Stock item",
+        queryset=StockItem.objects.all(),
+        required=False,
+        widget=RemoteSelect("stock-items"),
+        help_text="Optional: what is left of the lot is then added up with the item's other "
+        "lots, against its reorder level. The item is of the lot's kind.",
+    )
+
+
+def clean_item(form, data, kind):
+    """A stock item of the lot's kind, added up in a unit of the same kind as the lot's stock."""
+    item = data.get("item")
+    refusal = stock.item_refusal(item, kind, data.get("stock_unit") or "") if kind else ""
+    if refusal:
+        form.add_error("item", refusal)
+
+
 PURCHASED_KINDS = [
     (ReagentLot.Kind.REAGENT.value, ReagentLot.Kind.REAGENT.label),
     (ReagentLot.Kind.STANDARD.value, ReagentLot.Kind.STANDARD.label),
@@ -396,11 +417,13 @@ class ReagentForm(forms.ModelForm):
         help_text="A microbiological medium bought ready to use: it is released only once a "
         "growth-promotion check of it passed. Not for a reference standard.",
     )
+    item = item_field()
     stock_quantity, stock_unit, stock_reminder = stock_fields("received").values()
     reason = reason_field(max_length=2000)
     field_order = [
         "identifier",
         "kind",
+        "item",
         "culture_medium",
         "name",
         "registered_supplier",
@@ -419,6 +442,7 @@ class ReagentForm(forms.ModelForm):
         fields = [
             "identifier",
             "kind",
+            "item",
             "culture_medium",
             "name",
             "registered_supplier",
@@ -446,6 +470,7 @@ class ReagentForm(forms.ModelForm):
         if data.get("culture_medium") and data.get("kind") == ReagentLot.Kind.STANDARD:
             self.add_error("culture_medium", "A reference standard is not a culture medium.")
         clean_stock(self, data)
+        clean_item(self, data, data.get("kind"))
         return data
 
 
@@ -464,6 +489,7 @@ class PreparationForm(forms.Form):
     identifier = forms.CharField(
         max_length=60, help_text="The laboratory's identifier, as on the solution's label."
     )
+    item = item_field()
     name = forms.CharField(max_length=160, help_text="For example 0.1 M hydrochloric acid.")
     lot_number = forms.CharField(
         label="Batch number", max_length=80, help_text="As on the solution's label."
@@ -513,12 +539,14 @@ class PreparationForm(forms.Form):
         if data.get("culture_medium") and data.get("volumetric"):
             self.add_error("culture_medium", "A volumetric solution is not a culture medium.")
         clean_stock(self, data)
+        clean_item(self, data, ReagentLot.Kind.PREPARED)
         return data
 
     def sections(self):
         """The fields in the page's sections: the solution, then its dates."""
         solution = (
             "identifier",
+            "item",
             "name",
             "lot_number",
             "storage_condition",
@@ -751,6 +779,118 @@ class StockReminderForm(forms.Form):
         if level is not None and level <= 0:
             raise forms.ValidationError("The reminder level is above zero.")
         return level
+
+
+class StockItemForm(forms.Form):
+    """A stock item added: its code and kind never change afterwards."""
+
+    code = forms.CharField(
+        max_length=60, help_text="The laboratory's code for it, for example RG-ACN-HPLC."
+    )
+    name = forms.CharField(max_length=160, help_text="For example acetonitrile, HPLC grade.")
+    kind = forms.ChoiceField(
+        choices=ReagentLot.Kind.choices,
+        help_text="Its lots are of this kind: a prepared solution's lots are its preparations.",
+    )
+    unit = forms.ChoiceField(
+        label="Unit the stock is added up in",
+        choices=stock.STOCK_UNITS,
+        help_text="Lots counted in another unit of the same kind (mass, volume or units) are "
+        "converted exactly. It no longer changes once a lot names the item.",
+    )
+    reorder_level = forms.DecimalField(
+        label="Reorder level",
+        required=False,
+        max_digits=22,
+        decimal_places=9,
+        min_value=0,
+        widget=forms.TextInput(attrs=DECIMAL),
+        help_text="Optional, in the item's unit: planning lists the item once this much or "
+        "less is in stock across its lots.",
+    )
+    catalogue_number = forms.CharField(
+        max_length=120, required=False, help_text="The supplier's catalogue or article number."
+    )
+    note = forms.CharField(
+        max_length=2000,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the usual supplier or pack size.",
+    )
+    reason = reason_field(max_length=2000)
+
+    def clean_reorder_level(self):
+        level = self.cleaned_data["reorder_level"]
+        if level is not None and level <= 0:
+            raise forms.ValidationError("The reorder level is above zero.")
+        return level
+
+
+class StockItemEditForm(StockItemForm):
+    """A stock item's name, unit (while no lot names it), reorder level, catalogue number and
+    note."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    field_order = [
+        "name",
+        "unit",
+        "reorder_level",
+        "catalogue_number",
+        "note",
+        "reason",
+        "expected_revision",
+    ]
+
+    def __init__(self, *args, item, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["code"]
+        del self.fields["kind"]
+        self.item = item
+        self.fields["reason"].label = "Reason for the change"
+        level = self.fields["reorder_level"]
+        if item.lots.exists():
+            self.fields["unit"].disabled = True
+            self.fields["unit"].help_text = "Lots name this stock item: its unit no longer changes."
+            # The number widget shows the unit beside the value (templates/django/forms/widgets).
+            level.widget = forms.NumberInput(attrs={"inputmode": "decimal", "unit": item.unit})
+            level.help_text = (
+                "In the item's unit: planning lists the item once this much or less is in stock "
+                "across its lots. Leave empty for no reminder."
+            )
+        else:
+            level.help_text = (
+                "In the unit chosen above: planning lists the item once this much or less is in "
+                "stock across its lots. Leave empty for no reminder."
+            )
+
+    def clean(self):
+        data = super().clean()
+        # A lot named the item after the page offered its unit: a disabled field would keep the
+        # item's own and drop the unit chosen, so the change is refused instead.
+        posted = self.data.get(self.add_prefix("unit"))
+        if self.fields["unit"].disabled and posted and posted != self.item.unit:
+            self.add_error(None, "Lots name this stock item: its unit no longer changes.")
+        return data
+
+
+class LotItemForm(forms.Form):
+    """The stock item of a lot in use."""
+
+    item = forms.ModelChoiceField(
+        label="Stock item",
+        queryset=StockItem.objects.all(),
+        required=False,
+        widget=RemoteSelect("stock-items"),
+        help_text="Of the lot's kind. Leave empty for none: the lot is then added up with no item.",
+    )
+    reason = forms.CharField(
+        label="Reason",
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Needed to change or remove the item the lot names.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class RequalificationForm(forms.Form):

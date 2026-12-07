@@ -3,7 +3,7 @@ title: New prepared solution
 urls: laboratory:reagent_prepare
 views: laboratory.views.reagent_prepare
 templates: ops/preparation_form.html, ops/_component_row.html
-models: laboratory.ReagentLot, laboratory.PreparationComponent, laboratory.StockEntry, core.AuditEvent
+models: laboratory.ReagentLot, laboratory.StockItem, laboratory.PreparationComponent, laboratory.StockEntry, core.AuditEvent
 reviewed: 2026-12-07
 summary: Record a solution prepared in the laboratory from one or more released lots, with the quantity taken of each. Its last day of use follows from the lots and its period. A different reviewer must release it.
 ---
@@ -17,6 +17,8 @@ summary: Record a solution prepared in the laboratory from one or more released 
 ### Set an earlier last day of use
 1. Enter a day in [[Earlier last day of use]]. It cannot be later than the calculated day.
 2. Leave it empty to take the calculated day, which the lot record then explains.
+### Add the solution to a stock item
+1. Choose the item in [[Stock item]], of the prepared solution kind. Or on its record select [[New prepared solution]], and the form opens with it named.
 ### Leave without recording
 1. Select [[Cancel]] to return to the list. Nothing is saved.
 ## Good to know
@@ -24,7 +26,7 @@ summary: Record a solution prepared in the laboratory from one or more released 
 - The last day of use is the earliest of the lots' last days of use and the end of the solution's own period. You can only shorten it. A requalified lot counts with its day then.
 - A volumetric solution is not used until its standardization is recorded. A culture medium is released only once a growth-promotion check of this batch passed; it cannot also be volumetric.
 - A counted lot loses the quantity taken; more than is left refuses the solution, a unit of another kind too. A lot emptied by it is recorded used up. The solution awaits a different reviewer's release.
-- Each lot is listed once, with the whole quantity taken of it. At most 10 lots. The lot choice shows what is left of each counted lot.
+- Each lot is listed once, at most 10 lots. A stock item is optional: a prepared solution item, with the stock unit of the item's kind (mass, volume or units).
 
 ## Purpose
 
@@ -39,7 +41,7 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 ## Layout
 
 - Breadcrumbs (Reagents and standards, New prepared solution), title, the introduction "List each lot used with the quantity taken. Every lot must be released and fit for use on the day of preparation. The solution's last day of use is the earliest of the lots' last days of use and the end of its own period; you can set an earlier day, never a later one. It cannot be used until a different reviewer signs its release; a culture medium, only once a growth-promotion check of this batch passed."
-- **Solution** section: Identifier, Name, Batch number, Storage condition, Volumetric solution, Culture medium.
+- **Solution** section: Identifier, Stock item, Name, Batch number, Storage condition, Volumetric solution, Culture medium.
 - **Lots used**: one section per lot ("Lot used 1", "Lot used 2", ...) with Lot used, Quantity taken and Unit, followed by **Add a lot**. Two sections are there to fill in; without JavaScript only these are available.
 - **Dates** section: Prepared on, Period from preparation, Earlier last day of use.
 - **Stock** section: Quantity prepared, Unit the stock is counted in, Remind when this much is left.
@@ -58,6 +60,7 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Identifier | `ReagentLot.identifier` | Text, max 60, unique | Yes | "The laboratory's identifier, as on the solution's label." |
+| Stock item | `ReagentLot.item` | Search of stock items (code, name, catalogue number) | No | "Optional: what is left of the lot is then added up with the item's other lots, against its reorder level. The item is of the lot's kind." Only a prepared solution item is accepted. Can also be set later from the lot |
 | Name | `ReagentLot.name` | Text, max 160 | Yes | For example 0.1 M hydrochloric acid |
 | Batch number | `ReagentLot.lot_number` | Text, max 80 | Yes | As on the solution's label |
 | Storage condition | `ReagentLot.storage_condition` | Text, max 200 | Yes | For example 2–8 °C, protected from light |
@@ -80,6 +83,8 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 - **Lots**: at least one, at most 10, each once; any filled section counts and blank ones are left out; each with a quantity above zero (at most 10 digits before the decimal point and 6 after it) and a unit. Messages: "List at least one lot used.", "A preparation lists at most 10 lots.", "List each lot once, with the whole quantity taken of it.", "The quantity taken is above zero.", "Give the unit of the quantity taken of each lot."
 - **Fitness of each lot** is checked for the day of preparation (now, for today; the end of that day for an earlier date). A lot is refused when it is rejected ("Lot X was rejected."), used up ("Lot X is recorded as used up: no solution is prepared from it."), opened after the preparation day ("Lot X was opened on YYYY-MM-DD: a solution is not prepared from it before."), or was not fit that day ("Lot X was not fit for use on YYYY-MM-DD: …" with the reasons, such as not yet released, past its last day of use or a volumetric solution not yet standardized). A lot prepared from a rejected lot is refused too. Refusals of all lots are listed together.
 - **Last day of use**: the earliest of each lot's last day of use in force at the moment of preparation (a requalification counts from its approval) and the last day of the solution's own period (the preparation day being the first). "A prepared solution cannot outlive the lots it was prepared from or its own period: its last day of use is at most YYYY-MM-DD, WHAT SETS IT. Leave the day empty or choose an earlier one." and "The last day of use cannot be before the preparation day." Each lot keeps its last day of use at preparation.
+- **Stock item**: refused when it is of another kind: "Stock item X is a reagent: choose a stock item of the lot's own kind." (kind in lower case); and, when the solution's stock is counted, in a unit of another kind than the item's: "Stock item X is added up in mL: count the lot's stock in µL, mL or L." Checked again on the server with the item locked.
+- **Started from a stock item** (`?item=` in the address, from New prepared solution on the item's record): the form starts with the item, its name and its unit as the stock unit, still editable. An unknown item, or one that is not a prepared solution, starts nothing.
 - **Other refusals**: "A volumetric solution is not a culture medium.", "A preparation cannot be dated in the future.", "State the solution's storage condition.", and a supplier or in-use period is never accepted for a solution.
 - **State**: the solution starts Awaiting release and cannot be used until a different reviewer signs its release. It cannot be opened (no in-use period). The record keeps the lots used, with quantities, as an unchangeable list.
 - **Audit**: event `reagent.prepared` with the solution, each lot used (identifier, quantity, unit, last day of use and, for a volumetric lot, the factor and standardization day in force) and the calculated last day of use, with your reason. No signature. Each lot used keeps the same values on the record.

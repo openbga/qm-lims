@@ -5,6 +5,7 @@ from . import (
     growth_views,
     reagent_files,
     requalification_views,
+    stock_item_views,
     stock_views,
     views,
 )
@@ -77,6 +78,15 @@ urlpatterns = [
         stock_views.reagent_stock_reminder,
         name="reagent_stock_reminder",
     ),
+    path(
+        "reagents/<int:pk>/stock-item/",
+        stock_item_views.reagent_stock_item,
+        name="reagent_stock_item",
+    ),
+    path("stock-items/", stock_item_views.stock_item_list, name="stock_item_list"),
+    path("stock-items/new/", stock_item_views.stock_item_new, name="stock_item_new"),
+    path("stock-items/<int:pk>/", stock_item_views.stock_item_detail, name="stock_item_detail"),
+    path("stock-items/<int:pk>/edit/", stock_item_views.stock_item_edit, name="stock_item_edit"),
     path(
         "reagents/<int:pk>/standardize/",
         views.reagent_standardize,

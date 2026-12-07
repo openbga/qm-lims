@@ -183,6 +183,7 @@ class ReminderFilterForm(forms.Form):
             ("periodic_review", "Periodic reviews"),
             ("holding", "Sample holding times"),
             ("stock", "Low stock"),
+            ("reorder", "Stock to reorder"),
         ],
     )
 

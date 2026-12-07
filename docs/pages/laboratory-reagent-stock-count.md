@@ -3,7 +3,7 @@ title: Record stock count of a reagent lot
 urls: laboratory:reagent_stock_count
 views: laboratory.stock_views.reagent_stock_count
 templates: ops/form.html
-models: laboratory.ReagentLot, laboratory.StockEntry
+models: laboratory.ReagentLot, laboratory.StockItem, laboratory.StockEntry
 reviewed: 2026-12-07
 summary: Record what a count found of a reagent, standard or prepared solution lot. What you found becomes what is left, and the entry keeps the difference. The first count starts counting a lot's stock.
 ---
@@ -21,6 +21,7 @@ summary: Record what a count found of a reagent, standard or prepared solution l
 ## Good to know
 - If anything else was recorded for the lot since you opened the page, the count is refused. Check the latest entries and count again.
 - A released lot found empty is recorded used up. A lot awaiting release with nothing left is refused: reject it instead.
+- A lot that names a stock item starts counting only in a unit of the item's kind (mass, volume or units); another kind is refused.
 - A count never starts at zero: record such a lot used up or reject it instead of starting its stock.
 - A lot counted in units goes down only by uses and counts given in units. A count in another unit of the same kind is converted exactly.
 ## Purpose
@@ -61,6 +62,7 @@ Correct what is left of a lot to what was found, or start counting the stock of 
 - **Stale check**: the count is accepted only while the latest entry is the one the page showed; any use, preparation or count recorded meanwhile refuses it.
 - **Effect**: in one transaction an entry of kind "Stock count" is added: its change is what you found minus what was left, its balance is what you found, with the quantity and unit as given (except on a first count, whose unit becomes the stock's). The audit event `reagent.stock_counted` is written with the entry and your reason. The lot's revision does not change.
 - **Found empty**: a count of zero on a released lot records it used up in the same transaction (audit event `reagent.used_up`, reason "Nothing was found in a stock count: ..." with your reason).
+- **Stock item**: a first count on a lot that names a stock item is refused when its unit is of another kind than the item's: "Stock item X is added up in mL: count the lot's stock in µL, mL or L." Later counts follow the stock's own unit.
 - **First count**: sets the unit the stock is counted in for good. A lot recorded or prepared with a quantity already has its first entry.
 - Not enforced by this page: how large a difference may be before it needs follow-up; the entry only keeps it.
 
