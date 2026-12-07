@@ -10,7 +10,7 @@ summary: Add one test to a draft specification version: its method, acceptance c
 
 ## Common tasks
 ### Add a numeric or count test
-1. Enter the [[Code]] and [[Name]], and choose the [[Method]].
+1. Enter the [[Code]] and [[Name]], and choose the [[Method]]. For a test that is for information only, clear [[Required for QC disposition]].
 2. Choose the [[Result type]] and the [[Unit]], and enter a [[Lower limit]], an [[Upper limit]] or both. For a strict limit, clear its inclusive box.
 3. To state the laboratory's uncertainty, enter [[Expanded uncertainty U]], [[Coverage factor k]] and [[Where U was evaluated]], and choose the [[Decision rule]].
 4. Give the [[Reason for change]] and select [[Add test]]. The version page opens.
@@ -36,7 +36,7 @@ summary: Add one test to a draft specification version: its method, acceptance c
 ## Good to know
 - The method list offers every method. Approval needs an approved version of it that applies when the specification takes effect.
 - A method that calculates its result needs a numeric test in its unit. A method that counts plates or tubes cannot be judged in stages.
-- Limits are stored exactly as entered. Guarded acceptance moves each limit inside by U; simple acceptance leaves them where they are and states U beside them.
+- Limits are stored exactly as entered; leave [[Round to decimals before comparison]] blank to compare the exact value. Guarded acceptance moves each limit inside by U, simple acceptance does not.
 - A table in stages sets the replicates to stage 1's units (6; 10 for content or mass variation; one count for a plan) and judges them by it. Its limits are those of its last stage.
 - A test cannot be edited: remove it and add it again. Adding a test makes you an editor of the draft, so you can no longer approve it.
 
