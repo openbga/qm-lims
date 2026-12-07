@@ -1,17 +1,18 @@
 """What each label carries, and which records an identifier names.
 
-A label prints a record's own identifier (a sample's reference, a reserve's identifier, a reagent
-lot's identifier, a storage location's code, an asset number) beside a QR code that holds exactly
-that text, so a scanner finds the record from the Scan page or types the same text into any
-search field. Each label repeats only what the record holds, read when it is printed; nothing is
-stored or changed by printing.
+A label prints a record's own identifier (a sample's reference, an aliquot's, a reserve's or a
+reagent lot's identifier, a storage location's code, an asset number) beside a QR code that
+holds exactly that text, so a scanner finds the record from the Scan page or types the same text
+into any search field. Each label repeats only what the record holds, read when it is printed;
+nothing is stored or changed by printing.
 
 What the labels carry follows the sources noted in docs/regulations.md (2026-12-04, labels and
-scanning): a sample the material, the lot, the containers sampled, when and by whom (21 CFR
-211.84(c)(5), EU GMP 6.13); a reagent, standard or solution its dates, the person who prepared
-it, its expiry and storage, and a volumetric solution its factor and when it was standardized
-(EU GMP 6.21-6.22, WHO TRS 957 Annex 1 10.4-10.6); equipment its calibration status and the date
-it is due again (WHO 12.2).
+scanning; 2026-12-07, aliquots): a sample the material, the lot, the containers sampled, when
+and by whom (21 CFR 211.84(c)(5), EU GMP 6.13); an aliquot the sample it was taken from (WHO
+TRS 957 Annex 1 14.9); a reagent, standard or solution its dates, the person who prepared it,
+its expiry and storage, and a volumetric solution its factor and when it was standardized (EU
+GMP 6.21-6.22, WHO TRS 957 Annex 1 10.4-10.6); equipment its calibration status and the date it
+is due again (WHO 12.2).
 """
 
 from collections.abc import Callable
@@ -119,6 +120,32 @@ def sample_label(sample):
         sample.reference,
         [*lines, ("Containers", record.container_ids), *after],
         short=[*lines, ("Containers", counted), *after],
+    )
+
+
+def aliquot_label(aliquot):
+    """An aliquot of a lot sample: material, lot, the sample it was taken from, the quantity,
+    when and by whom, and what it is for (left out when the label is too small for it); its
+    state once it ended (used up, disposed of, withdrawn)."""
+    from sampling import aliquots
+
+    sample = aliquot.sample
+    lot = sample.lot
+    key = aliquots.state(aliquot)
+    status = "" if key == aliquots.State.STORED else aliquots.State.LABELS[key][0]
+    lines = [
+        ("Material", lot.material),
+        ("Lot", lot.number),
+        ("Sample", sample.reference),
+        ("Quantity", aliquot.amount),
+        ("Taken", _moment(aliquot.taken_at)),
+        ("By", person(aliquot.taken_by)),
+    ]
+    return _label(
+        "Aliquot",
+        aliquot.identifier,
+        [*lines, ("For", aliquot.purpose), ("Status", status)],
+        short=[*lines, ("Status", status)],
     )
 
 
@@ -251,6 +278,16 @@ KINDS = (
         lambda sample: f"Lot {sample.lot.number} · {sample.lot.material}",
         related=("lot",),
         label=sample_label,
+    ),
+    Kind(
+        "aliquot",
+        "Aliquot",
+        "sampling.SampleAliquot",
+        "identifier",
+        "sampling:aliquot_detail",
+        lambda aliquot: f"Sample {aliquot.sample.reference} · lot {aliquot.sample.lot.number}",
+        related=("sample", "sample__lot", "taken_by"),
+        label=aliquot_label,
     ),
     Kind(
         "reassessment",

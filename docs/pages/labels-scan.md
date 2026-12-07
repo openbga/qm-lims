@@ -3,8 +3,8 @@ title: Scan
 urls: labels:scan, labels:label
 views: labels.views.scan, labels.views.label
 templates: labels/scan.html
-models: quality.Lot, quality.Sample, quality.Reassessment, stability.ReserveSample, stability.Study, stability.StorageLocation, laboratory.ReagentLot, laboratory.Equipment, analytical.QCBatch
-reviewed: 2026-12-04
+models: quality.Lot, quality.Sample, sampling.SampleAliquot, quality.Reassessment, stability.ReserveSample, stability.Study, stability.StorageLocation, laboratory.ReagentLot, laboratory.Equipment, analytical.QCBatch
+reviewed: 2026-12-07
 summary: Scan a label's QR code, or type an identifier, to open its record. Also how Print label on a record page gives that record's label as a PDF. Scanning and printing change nothing.
 ---
 
@@ -32,7 +32,7 @@ summary: Scan a label's QR code, or type an identifier, to open its record. Also
 
 ## Purpose
 
-Open a record from the identifier on its label, and print a label for a record. The QR code on a label holds exactly the identifier printed beside it. This file also covers the label download opened by **Print label** on five record pages.
+Open a record from the identifier on its label, and print a label for a record. The QR code on a label holds exactly the identifier printed beside it. This file also covers the label download opened by **Print label** on six record pages.
 
 ## Who can use it
 
@@ -54,27 +54,28 @@ Open a record from the identifier on its label, and print a label for a record. 
 |---|---|---|---|
 | **Open** | Always | Analyst, reviewer, quality, admin, auditor | Looks the identifier up. One match redirects to its record; several are listed; none shows **Not found** |
 | Identifier in the list | Several records matched | Same | Opens that record |
-| **Print label** (on a record page) | Sample, reserve sample, storage location, reagent or standard lot, equipment records | Same | Returns the label as a PDF of one page, named `label-<identifier>.pdf`, to print from the browser |
+| **Print label** (on a record page) | Sample, aliquot, reserve sample, storage location, reagent or standard lot, equipment records | Same | Returns the label as a PDF of one page, named `label-<identifier>.pdf`, to print from the browser |
 
 ## Fields
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Identifier | — | Text, max 100 | Yes | The code on a label or a typed identifier. Hint: "Scan the code on a label, or type a lot number, a sample reference or another identifier, then press Enter." Empty gives "Scan a label, or type an identifier." |
-| Identifier (result) | `Lot.number`, `Sample.reference`, `Reassessment.sample_reference`, `ReserveSample.identifier`, `Study.identifier`, `StorageLocation.code`, `ReagentLot.identifier`, `Equipment.asset_id`, `QCBatch.number` | Text | — | The identifier each kind of record is found by |
-| Record | — | Text | — | The kind: Lot, Sample, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch |
+| Identifier (result) | `Lot.number`, `Sample.reference`, `SampleAliquot.identifier`, `Reassessment.sample_reference`, `ReserveSample.identifier`, `Study.identifier`, `StorageLocation.code`, `ReagentLot.identifier`, `Equipment.asset_id`, `QCBatch.number` | Text | — | The identifier each kind of record is found by |
+| Record | — | Text | — | The kind: Lot, Sample, Aliquot, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch |
 | Details | — | Text | — | A short description of the record, such as its lot, material and state |
 
 ## Rules and hidden logic
 
 - **Lookup**: the identifier is trimmed. Exact matches are searched across all kinds; only when there are none, matches that differ only in case. A kind lists at most 20 records for one identifier. Nothing is written, not even an audit event.
-- **Outcome**: exactly one record redirects to its page. Several are listed in the order Lot, Sample, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch. None shows the **Not found** warning. An empty field is refused with status 422.
+- **Outcome**: exactly one record redirects to its page. Several are listed in the order Lot, Sample, Aliquot, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch. None shows the **Not found** warning. An empty field is refused with status 422.
 - **Label size**: the deployment's `LABEL_SIZE` setting, set by the deployer, gives the label stock (default 57 × 32 mm, landscape). A label is one page of that size, with the QR code on the left and the text beside it.
 - **Text size**: the text takes the largest size from 4.5 to 9 pt at which the label stays on one page. Nothing is cut.
 - **Short form**: a sample label whose full text does not fit even at 4.5 pt prints Containers as "N of M, listed in the record" instead of the list.
 - **Refusal**: if it still does not fit, you return to the record page with the error "The label could not be printed. The ... label does not fit the label stock (W × H mm) even in the smallest text. Set LABEL_SIZE to a larger stock." A code whose modules would print under 0.25 mm, an invalid LABEL_SIZE and a renderer failure also return there with the reason.
-- **Unknown kind**: a label kind other than sample, reserve, location, reagent or equipment, or a missing record, gives 404.
+- **Unknown kind**: a label kind other than sample, aliquot, reserve, location, reagent or equipment, or a missing record, gives 404.
 - **Sample label**: Sample or Resample, the identifier, Material, Lot, and from the sampling record in force Containers, Sampled and By (the sampler it names). Without a sampling record, Collected instead. Status "Rejected on receipt" or "Disposed of" when it takes no more tests.
+- **Aliquot label**: the identifier, Material, Lot, Sample (the sample it was taken from), Quantity, Taken, By and For (what it is for; left off when the label is too small). Status "Used up", "Disposed of" or "Withdrawn" once ended.
 - **Reserve sample label**: the identifier, Material, Lot, Container, Quantity, Retained and the Storage condition of its current location; once disposed of, Status "Disposed of" instead of Storage.
 - **Storage location label**: the code, Name, Condition and the Equipment asset number, when it has one; Status "Retired" once retired.
 - **Reagent label**: titled Volumetric solution, or the kind of lot. A purchased lot shows Supplier, Received and Opened; a prepared solution shows Prepared (the day) and Recorded by. Then Purity when assigned, Factor and the day it was standardized for a volumetric solution, Expiry, Use until when it differs from the expiry, Storage, and Status when the lot is awaiting release, rejected, used up or expired.
@@ -84,5 +85,5 @@ Open a record from the identifier on its label, and print a label for a record. 
 
 ## Related pages
 
-- Sample record, Reserve sample record, Storage location record, Reagent lot record, Equipment record (each has **Print label**)
+- Sample record, Aliquot record, Reserve sample record, Storage location record, Reagent lot record, Equipment record (each has **Print label**)
 - Lot, Reassessment, Stability study and QC batch records (opened by a scan; they have no label)

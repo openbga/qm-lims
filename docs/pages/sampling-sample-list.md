@@ -3,14 +3,14 @@ title: Sampling: Samples
 urls: sampling:sample_list
 views: sampling.sample_views.sample_list
 templates: ops/list.html
-models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, stability.StorageLocation
-reviewed: 2026-12-04
+models: quality.Sample, sampling.SampleAliquot, sampling.SampleReceipt, sampling.SampleCustody, stability.StorageLocation
+reviewed: 2026-12-07
 summary: The samples of lots with their handling in the laboratory: not received, awaiting quality assessment of the receipt, received, rejected on receipt or disposed of, and where each is kept.
 ---
 
 ## Common tasks
 ### Find a sample
-1. Type a sample reference or lot number in [[Search]] and select [[Apply]].
+1. Type a sample reference, an aliquot identifier or a lot number in [[Search]] and select [[Apply]].
 2. Select the sample to open its record.
 ### Find receipts that quality must assess
 1. Choose [[Awaiting quality assessment]] in [[Status]] and select [[Apply]].
@@ -37,7 +37,7 @@ Follow every lot sample from sampling to disposal: whether it reached the labora
 ## Layout
 
 - **Section tabs**: Lots, Samples, Sampling plans.
-- **Header**: title "Sampling" and the introduction "The samples of lots: their receipt in the laboratory, a receipt that awaits quality assessment, where each is kept and its disposal."
+- **Header**: title "Sampling" and the introduction "The samples of lots: their receipt in the laboratory, a receipt that awaits quality assessment, the aliquots taken from each, where each is kept and its disposal."
 - **Filter bar**: **Search**, **Status**, **Stored in**, **Apply** and clear.
 - **Table**: Sample (link), Lot (link to the lot's requirements and sampling page), Status, Stored in (link to the storage location), Sampled, Received. Sample, Lot, Sampled and Received sort.
 - **Empty state**: "A sample appears here once its sampling is recorded on its lot."
@@ -54,7 +54,7 @@ Follow every lot sample from sampling to disposal: whether it reached the labora
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Search | `Sample.reference`, `Lot.number` | Text, max 100 | No | Case-insensitive contains match on the sample reference or the lot number |
+| Search | `Sample.reference`, `Lot.number`, `SampleAliquot.identifier` | Text, max 100 | No | Case-insensitive contains match on the sample reference, the lot number or the identifier of any aliquot of the sample (a withdrawn one too) |
 | Status | derived | Not received, Awaiting quality assessment, Received, Rejected on receipt, Disposed of | No | Filters on the sample's handling |
 | Stored in | derived | Choice of every storage location, by code | No | Filters on the sample's current place |
 | Sample | `Sample.reference` | Text | — | Opens the record |

@@ -58,8 +58,8 @@ class StartForm(forms.Form):
         "storage-excursions",
         StorageExcursion.objects.exclude(state=StorageExcursion.State.WITHDRAWN),
         label="Storage excursion",
-        help_text="For a storage excursion: the lots of the samples and reserve samples held at "
-        "the location during it, and the studies stored in its chamber, are included.",
+        help_text="For a storage excursion: the lots of the samples, aliquots and reserve samples "
+        "held at the location during it, and the studies stored in its chamber, are included.",
     )
     title = forms.CharField(label="Problem", max_length=160)
     description = forms.CharField(

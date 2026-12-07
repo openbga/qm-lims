@@ -492,3 +492,107 @@ class SampleCustody(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.sample}"
+
+
+class SampleAliquot(models.Model):
+    """A portion of a received lot sample put in a container of its own: the sample it came from,
+    how much was taken, what it is for and the storage location it was put in. Fixed once
+    recorded; where it is now and how it ended follow from its append-only custody records."""
+
+    sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="aliquots")
+    # The aliquot's place among the sample's aliquots, from 1; never reused, even when one is
+    # withdrawn as recorded in error. The identifier is the sample's reference and "-A<number>".
+    number = models.PositiveIntegerField()
+    identifier = models.CharField(max_length=90, unique=True)
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
+    purpose = models.TextField(help_text="What the aliquot is for.")
+    container = models.CharField(max_length=200, blank=True)
+    location = models.ForeignKey(
+        "stability.StorageLocation", on_delete=models.PROTECT, related_name="+"
+    )
+    taken_at = models.DateTimeField()
+    taken_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "sample aliquot"
+        verbose_name_plural = "sample aliquots"
+        ordering = ["sample_id", "number"]
+        constraints = [
+            models.UniqueConstraint(fields=["sample", "number"], name="sample_aliquot_number"),
+            models.CheckConstraint(condition=Q(number__gte=1), name="sample_aliquot_number_from_1"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sample_aliquot_quantity"),
+            models.CheckConstraint(condition=~Q(purpose=""), name="sample_aliquot_purpose"),
+        ]
+
+    @property
+    def amount(self):
+        return f"{plain(self.quantity)} {self.quantity_unit}"
+
+    def __str__(self):
+        return self.identifier
+
+
+class AliquotCustody(models.Model):
+    """One step in the custody of an aliquot, append-only: a move to another storage location,
+    or how it ended (once): used up, disposed of, or withdrawn as recorded in error."""
+
+    class Kind(models.TextChoices):
+        MOVED = "moved", "Moved"
+        USED_UP = "used_up", "Used up"
+        DISPOSED = "disposed", "Disposed of"
+        WITHDRAWN = "withdrawn", "Withdrawn as recorded in error"
+
+    aliquot = models.ForeignKey(SampleAliquot, on_delete=models.PROTECT, related_name="custody")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    from_location = models.ForeignKey(
+        "stability.StorageLocation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    to_location = models.ForeignKey(
+        "stability.StorageLocation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    method = models.CharField(max_length=200, blank=True)
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "aliquot custody record"
+        verbose_name_plural = "aliquot custody records"
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(kind="moved") & Q(to_location__isnull=False) & Q(method=""))
+                | (Q(kind="disposed") & Q(to_location__isnull=True) & ~Q(method=""))
+                | (
+                    Q(kind__in=["used_up", "withdrawn"])
+                    & Q(to_location__isnull=True)
+                    & Q(method="")
+                ),
+                name="aliquot_custody_kind_fields",
+            ),
+            models.CheckConstraint(condition=~Q(reason=""), name="aliquot_custody_reason"),
+            models.UniqueConstraint(
+                fields=["aliquot"], condition=~Q(kind="moved"), name="aliquot_ended_once"
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"{self.aliquot.identifier} {self.get_kind_display().lower()}"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.aliquot}"

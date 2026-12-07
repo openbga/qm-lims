@@ -241,6 +241,11 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         # A sample's receipt and its disposal: written under the lock on its lot and sample.
         "sampling_samplereceipt_sample_id_key",
         "sample_disposed_once",
+        # An aliquot's number and identifier, and how it ended: written under the lock on its
+        # lot and sample (and the aliquot) after the number is read or the end is checked.
+        "sample_aliquot_number",
+        "sampling_samplealiquot_identifier_key",
+        "aliquot_ended_once",
     }
     found = set()
     with connection.cursor() as cursor:

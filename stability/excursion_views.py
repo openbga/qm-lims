@@ -44,8 +44,8 @@ STATE = StorageExcursion.State
 OUTCOME = StorageExcursion.Outcome
 TONES = {STATE.AWAITING: "warning", STATE.CONCLUDED: "success", STATE.WITHDRAWN: "neutral"}
 GATE_TEXT = (
-    "While it awaits review, the QC disposition of a lot whose sample it held and the acceptance "
-    "of a stability pull it affected are refused."
+    "While it awaits review, the QC disposition of a lot whose sample or aliquot it held and the "
+    "acceptance of a stability pull it affected are refused."
 )
 
 
@@ -131,8 +131,8 @@ def excursion_list(request):
         request,
         title="Storage excursions",
         intro="Times a storage location was outside the condition it keeps, with the evidence of "
-        "the monitoring system. Each lists the samples, reserve samples and stability pulls held "
-        "there during it, and awaits the review of quality. " + GATE_TEXT,
+        "the monitoring system. Each lists the samples, aliquots, reserve samples and stability "
+        "pulls held there during it, and awaits the review of quality. " + GATE_TEXT,
         noun="storage excursions",
         columns=[
             ("Excursion", None, False),
@@ -244,6 +244,16 @@ def _studies_section(rows, note=""):
     )
 
 
+def _aliquot_section(rows, note=""):
+    return section(
+        "Aliquots held",
+        [("Aliquot", False), ("Lot", False), ("At the location", False, "low")],
+        rows,
+        "No aliquot of a lot sample was held here during the excursion.",
+        note=note,
+    )
+
+
 def _live_sections(found, chamber):
     return [
         section(
@@ -258,6 +268,22 @@ def _live_sections(found, chamber):
                 for sample, stay in found.samples
             ],
             "No lot sample was held here during the excursion.",
+        ),
+        _aliquot_section(
+            [
+                [
+                    cell(
+                        aliquot.identifier,
+                        reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+                    ),
+                    cell(
+                        aliquot.sample.lot.number,
+                        reverse("quality:lot_detail", args=[aliquot.sample.lot_id]),
+                    ),
+                    _stay(stay.start, stay.end),
+                ]
+                for aliquot, stay in found.aliquots
+            ]
         ),
         section(
             "Reserve samples held",
@@ -308,6 +334,13 @@ def _frozen_sections(evidence):
             reference__in=[row["sample"] for row in evidence.get("lot_samples", [])]
         ).values_list("reference", "pk")
     )
+    from sampling.models import SampleAliquot
+
+    aliquots = dict(
+        SampleAliquot.objects.filter(
+            identifier__in=[row["aliquot"] for row in evidence.get("aliquots", [])]
+        ).values_list("identifier", "pk")
+    )
     reserves = dict(
         ReserveSample.objects.filter(
             identifier__in=[row["reserve"] for row in evidence.get("reserves", [])]
@@ -338,6 +371,24 @@ def _frozen_sections(evidence):
             ],
             "No lot sample was held here during the excursion.",
             note="As frozen with the conclusion.",
+        ),
+        # Evidence frozen before aliquots were recorded has no list of them.
+        *(
+            [
+                _aliquot_section(
+                    [
+                        [
+                            link("sampling:aliquot_detail", row["aliquot"], aliquots),
+                            row["lot"],
+                            stay(row),
+                        ]
+                        for row in evidence["aliquots"]
+                    ],
+                    note="As frozen with the conclusion.",
+                )
+            ]
+            if "aliquots" in evidence
+            else []
         ),
         section(
             "Reserve samples held",
@@ -522,7 +573,8 @@ def _sign_facts(excursion, found):
         ),
         (
             "Records held",
-            f"{len(found.samples)} lot sample(s), {len(found.reserves)} reserve sample(s), "
+            f"{len(found.samples)} lot sample(s), {len(found.aliquots)} aliquot(s), "
+            f"{len(found.reserves)} reserve sample(s), "
             f"{len(found.studies)} stability study(ies) with {len(found.pulls)} pull(s)",
         ),
     ]

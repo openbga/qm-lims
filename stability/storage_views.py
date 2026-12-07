@@ -29,6 +29,7 @@ from laboratory.ui import (
     when,
 )
 from quality.models import Sample
+from sampling import aliquots as lot_aliquots
 from sampling import receipts as lot_samples
 
 from . import excursion_views, gates, reserves, services
@@ -170,6 +171,11 @@ def location_detail(request, pk):
     )
     held = list(reserves.held_at(location).select_related("lot").order_by("identifier"))
     samples = list(lot_samples.held_at(location).select_related("lot").order_by("reference"))
+    aliquots = list(
+        lot_aliquots.held_at(location)
+        .select_related("sample", "sample__lot")
+        .order_by("identifier")
+    )
     retire = None
     if location.state == StorageLocation.State.IN_USE and can(
         request.user, *services.LOCATION_RETIRERS
@@ -181,11 +187,13 @@ def location_detail(request, pk):
                 danger=True,
                 more=True,
             )
-            if not held and not samples
+            if not held and not samples and not aliquots
             else refused(
                 "Move its reserve samples elsewhere before retiring it."
                 if held
                 else "Move its lot samples elsewhere, or record their disposal, before retiring it."
+                if samples
+                else "Move its aliquots elsewhere, or record how they ended, before retiring it."
             )
         )
     return record_page(
@@ -209,6 +217,7 @@ def location_detail(request, pk):
             ),
             ("Reserve samples held", len(held)),
             ("Lot samples held", len(samples)),
+            ("Aliquots held", len(aliquots)),
             ("Recorded by", person(location.created_by)),
             ("Recorded", when(location.created_at)),
             ("Retired", when(location.retired_at)),
@@ -261,6 +270,32 @@ def location_detail(request, pk):
                 ],
                 "No lot sample is held here.",
             ),
+            section(
+                "Aliquots held here",
+                [
+                    ("Aliquot", False),
+                    ("Lot", False),
+                    ("Quantity", True),
+                    ("Taken", False, "low"),
+                ],
+                [
+                    [
+                        cell(
+                            aliquot.identifier,
+                            reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+                            sub=aliquot.purpose,
+                        ),
+                        cell(
+                            aliquot.sample.lot.number,
+                            reverse("quality:lot_detail", args=[aliquot.sample.lot_id]),
+                        ),
+                        cell(aliquot.amount, numeric=True),
+                        when(aliquot.taken_at),
+                    ]
+                    for aliquot in aliquots
+                ],
+                "No aliquot of a lot sample is held here.",
+            ),
             excursion_views.location_section(location),
         ],
         related=[location],
@@ -297,8 +332,8 @@ def location_retire(request, pk):
         submit="Retire location",
         cancel_url=detail,
         intro="Nothing is placed in or moved to a retired location. Its record and the custody "
-        "records that name it stay. A location that holds a retained reserve sample, or a lot "
-        "sample not disposed of, is not retired.",
+        "records that name it stay. A location that holds a retained reserve sample, a lot "
+        "sample not disposed of or an aliquot still stored is not retired.",
         record=location,
     )
 

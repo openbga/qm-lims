@@ -3,7 +3,7 @@ deviation, where they are kept and their disposal. Policy lives in ``sampling.re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -29,9 +29,9 @@ from laboratory.ui import (
 from quality.models import Sample
 from stability.models import StorageLocation
 
-from . import receipts
+from . import aliquot_views, aliquots, receipts
 from .forms import DisposeSampleForm, MoveSampleForm, ReceiptAssessmentForm, ReceiptForm
-from .models import SampleCustody, SampleReceipt
+from .models import SampleAliquot, SampleCustody, SampleReceipt
 from .views import crumbs_for, form_page
 
 State = receipts.State
@@ -76,7 +76,10 @@ def sample_list(request):
     queryset = receipts.with_handling(Sample.objects.select_related("lot"))
     if data.get("q"):
         q = data["q"]
-        queryset = queryset.filter(Q(reference__icontains=q) | Q(lot__number__icontains=q))
+        named = SampleAliquot.objects.filter(sample=OuterRef("pk"), identifier__icontains=q)
+        queryset = queryset.filter(
+            Q(reference__icontains=q) | Q(lot__number__icontains=q) | Exists(named)
+        )
     if data.get("status"):
         queryset = queryset.filter(handling=data["status"])
         if data["status"] == State.PENDING:
@@ -114,7 +117,7 @@ def sample_list(request):
         request,
         title="Sampling",
         intro="The samples of lots: their receipt in the laboratory, a receipt that awaits "
-        "quality assessment, where each is kept and its disposal.",
+        "quality assessment, the aliquots taken from each, where each is kept and its disposal.",
         noun="samples",
         columns=[
             ("Sample", "reference", False),
@@ -206,6 +209,10 @@ def sample_detail(request, pk):
         facts += [
             ("Received", cell(when(receipt.received_at), sub=person(receipt.received_by))),
             ("Quantity received", receipts.received_quantity(receipt)),
+            (
+                "Left after aliquots",
+                aliquots.left_text(sample, receipt) if key == State.ACCEPTED else "",
+            ),
             ("Checks on receipt", _checks(receipt)),
             (
                 "Temperature on receipt",
@@ -280,6 +287,15 @@ def sample_detail(request, pk):
                     primary=True,
                 )
             )
+    if key == State.ACCEPTED and _can(user, *aliquots.KEEPERS):
+        if aliquots.take_refusal(sample, receipt) is None:
+            actions.append(
+                action(
+                    "Take aliquot",
+                    reverse("sampling:aliquot_new", args=[sample.pk]),
+                    primary=True,
+                )
+            )
     if key != State.DISPOSED and _can(user, *receipts.KEEPERS):
         if receipt is not None:
             actions.append(action("Move", reverse("sampling:sample_move", args=[sample.pk])))
@@ -322,6 +338,7 @@ def sample_detail(request, pk):
                 _custody_rows(receipt, steps),
                 "Not received in the laboratory.",
             ),
+            *([aliquot_views.sample_section(sample)] if receipt is not None else []),
             *_excursions(sample),
         ],
         related=[sample, *([receipt] if receipt else []), *steps],

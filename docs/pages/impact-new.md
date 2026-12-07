@@ -78,7 +78,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 | Reagent or standard lot | `Assessment.reagent_lot` | Search of reagent lots | For Reagent | The lot; solutions prepared from it are included |
 | Supplier | `Assessment.supplier` | Search of suppliers | For Supplier | Lots received from it in the period are included |
 | Contract laboratory | `Assessment.contract_laboratory` | Search of contract laboratories | For Contract laboratory | Results it reported in the period are included |
-| Storage excursion | `Assessment.excursion` | Search of storage excursions that were not withdrawn | For Storage excursion | The excursion; the lots of the samples and reserve samples held at the location during it, and the studies stored in its chamber, are included |
+| Storage excursion | `Assessment.excursion` | Search of storage excursions that were not withdrawn | For Storage excursion | The excursion; the lots of the samples, aliquots and reserve samples held at the location during it, and the studies stored in its chamber, are included |
 | Problem | `Assessment.title` | Text, max 160 | Yes | The problem in a few words |
 | What happened | `Assessment.description` | Text, max 4000 | Yes | What failed, how and when it was found; also the audit reason |
 | Date found | `Assessment.found_on` | Date, default today | Yes | Not in the future |

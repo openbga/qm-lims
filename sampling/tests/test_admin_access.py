@@ -54,6 +54,7 @@ READ = {
     "sampling:plan": ("plan",),
     "sampling:sample_list": (),
     "sampling:sample_detail": ("sample_pending",),
+    "sampling:aliquot_detail": ("aliquot",),
 }
 EXTRA_READS = [  # approved versions render differently from drafts
     ("catalog:specification_revision", ("spec_approved",)),
@@ -65,6 +66,7 @@ EXTRA_READS = [  # approved versions render differently from drafts
     ("sampling:sample_detail", ("sample_new",)),
     ("sampling:sample_detail", ("sample_received",)),
     ("sampling:sample_detail", ("sample_rejected",)),
+    ("sampling:aliquot_detail", ("aliquot_decided",)),
 ]
 MUTATIONS = {
     "catalog:specification_new": ((), "approver"),
@@ -120,6 +122,11 @@ MUTATIONS = {
     "sampling:receipt_assess": (("sample_pending",), "approver"),
     "sampling:sample_move": (("sample_received",), "analyst"),
     "sampling:sample_dispose": (("sample_rejected",), "analyst"),
+    "sampling:aliquot_new": (("sample_received",), "analyst"),
+    "sampling:aliquot_move": (("aliquot",), "analyst"),
+    "sampling:aliquot_used_up": (("aliquot",), "approver"),
+    "sampling:aliquot_dispose": (("aliquot_decided",), "analyst"),
+    "sampling:aliquot_withdraw": (("aliquot",), "approver"),
 }
 # A plausible submission for every form; admin must be refused before any of it is used.
 PAYLOAD = {
@@ -129,6 +136,9 @@ PAYLOAD = {
     "expected_revision": "1",
     "decision": "accept",
     "method": "Discarded (synthetic)",
+    "quantity": "1",
+    "quantity_unit": "g",
+    "purpose": "Admin attempt (synthetic)",
     "code": "syn-admin",
     "title": "Synthetic admin attempt",
     "name": "Synthetic admin attempt",
@@ -195,9 +205,13 @@ def lot_with_conflict(people, ready):  # noqa: F811
 
 def handled_samples(people, ready, record):  # noqa: F811
     """Samples of the lot at each step of their handling: ``record``'s sample not received, one
-    received as expected, one whose receipt awaits assessment and one rejected on receipt."""
-    from sampling import receipts
+    received as expected, one whose receipt awaits assessment and one rejected on receipt; an
+    aliquot of the received one, and one of a sample of a rejected lot (nothing keeps it)."""
+    from quality import rejection
+    from quality.services import receive_lot
+    from sampling import aliquots, receipts
     from stability import services as stability
+    from tests.receipts import on_site_receipt
 
     from .test_services import sample
 
@@ -209,8 +223,8 @@ def handled_samples(people, ready, record):  # noqa: F811
         reason="Synthetic register",
     )
 
-    def receive(reference, ok=True):
-        taken = sample(people, ready, reference=reference).sample
+    def receive(reference, ok=True, of=ready):
+        taken = sample(people, of, reference=reference).sample
         return receipts.record_receipt(
             actor=people["analyst"],
             sample=taken,
@@ -235,7 +249,43 @@ def handled_samples(people, ready, record):  # noqa: F811
         accept=False,
         reason="Contents exposed (synthetic).",
     )
+
+    def take(receipt):
+        return aliquots.take_aliquot(
+            actor=people["analyst"],
+            sample=receipt.sample,
+            quantity=Decimal("5"),
+            quantity_unit="g",
+            taken_at=timezone.now(),
+            purpose="Synthetic assay",
+            location=location,
+        )
+
+    decided = receive_lot(
+        actor=people["analyst"],
+        number="SYN-LOT-ALQ",
+        material=ready["material"].name,
+        rules=ready["rules"],
+        reason="Synthetic receipt",
+        receipt=on_site_receipt(),
+    )
+    other = {**ready, "lot": decided}
+    assign(people, other)
+    aliquot_decided = take(receive("SYN-S-ALQ", of=other))
+    decided.refresh_from_db()
+    rejection.reject_lot(
+        actor=people["approver"],
+        pin=PIN,
+        lot=decided,
+        expected_revision=decided.revision,
+        grounds="receipt",
+        reason="Synthetic rejection",
+        reference="NCR-SYN-ALQ",
+        basis=rejection.rejection_preview(decided).basis,
+    )
     return {
+        "aliquot": take(received).pk,
+        "aliquot_decided": aliquot_decided.pk,
         "sample_new": record.sample_id,
         "sample_received": received.sample_id,
         "sample_pending": pending.sample_id,
