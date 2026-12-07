@@ -5,6 +5,7 @@ impact: high
 title: Count what is left in stock of each reagent, standard and solution lot
 area: Laboratory
 link: laboratory:reagent_list
+pr: 119
 ---
 A reagent, reference standard or prepared solution lot can be recorded with its **Quantity received** or **Quantity prepared**, and an older lot starts with **Record stock count**. **Record use** on the lot's page takes a quantity used out of stock, a preparation takes the quantity of each lot it lists, and the lot's **Stock** section keeps every entry. A lot with nothing left is recorded as used up, what is left is written off when a lot is used up or rejected, and a lot at or below its stock reminder level shows as **Low in stock** in the Reagents list and under **Reminders**.
 
