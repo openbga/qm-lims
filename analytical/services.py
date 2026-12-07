@@ -1462,6 +1462,10 @@ def review_state_refusal(actor, test):
         return refusal
     if refusal := mass_variation.review_refusal(test):
         return refusal
+    from .holding import review_refusal as holding_refusal  # holding imports this module
+
+    if refusal := holding_refusal(test):
+        return refusal
     if test.batch_id:
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":

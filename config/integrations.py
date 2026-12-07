@@ -1,6 +1,7 @@
 """Explicit adapters between approved catalog evidence and laboratory execution contracts."""
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from analytical.contracts import RequirementHold, parse_method, parse_requirement
 from catalog.services import ApplicabilityHold, batch_method_requirements
@@ -88,6 +89,34 @@ def method_resources(method_code, method_revision):
             "are held."
         )
     return list(content.get("resources") or [])
+
+
+class MethodHoldingTimes:
+    """The sample holding times of approved method versions (settings.ANALYTICAL_HOLDING_TIMES).
+
+    A method version approved with a holding time (catalog, ``core.holding``) asks that testing
+    starts within it after sampling. The version is the one a test froze; its approved content
+    never changes, so the answer is the same for the test's whole life."""
+
+    def holding_times(self, versions):
+        """{(method code, version): frozen ``holding_time``} for the approved versions among
+        ``versions`` that state one."""
+        from catalog.models import MethodRevision
+
+        versions = {(code, version) for code, version in versions if version is not None}
+        if not versions:
+            return {}
+        query = Q()
+        for code, version in versions:
+            query |= Q(method__code=code, version=version)
+        rows = MethodRevision.objects.filter(query, approved_content__isnull=False).values_list(
+            "method__code", "version", "approved_content"
+        )
+        return {
+            (code, version): content["holding_time"]
+            for code, version, content in rows
+            if content.get("holding_time")
+        }
 
 
 class LaboratoryBench:

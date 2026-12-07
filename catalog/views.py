@@ -592,6 +592,7 @@ def method_version_new(request, pk):
             "requires_equipment": latest.requires_equipment,
             "requires_reagent": latest.requires_reagent,
             "requires_review_qualification": latest.requires_review_qualification,
+            **(latest.holding_time.form_initial() if latest.holding_time else {}),
         }
         if latest
         else {}
@@ -619,8 +620,8 @@ def method_version_new(request, pk):
         submit_label="Create draft version",
         intro="The new draft copies the QC checks (when it runs in a QC batch), the calculation "
         "and its inputs, the file import and the suitable instruments, reagents and standards of "
-        "the latest version. The resource options and the reviewer qualification start as in "
-        "that version.",
+        "the latest version. The resource options, the reviewer qualification and the sample "
+        "holding time start as in that version.",
     )
 
 

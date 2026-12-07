@@ -1074,3 +1074,14 @@ class SyntheticBench:
 
     def contract_notice(self, evidence):
         return ""
+
+
+class SyntheticHoldingTimes:
+    """Holding-time source for explicit test overrides only; never a deployment default.
+
+    ``TIMES`` maps (method code, revision) to a frozen ``holding_time``."""
+
+    TIMES = {}
+
+    def holding_times(self, versions):
+        return {key: self.TIMES[key] for key in versions if key in self.TIMES}

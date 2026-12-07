@@ -4,7 +4,7 @@ urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
 
@@ -19,8 +19,8 @@ summary: Independently review one submitted test and sign it with your PIN as re
 - You cannot review a test whose data you recorded, corrected, submitted or attached, or whose batch QC you recorded, even with the reviewer role.
 - If the method version asks for qualified reviewers, you also need a current qualification to review it. One to perform it does not count.
 - If the test changes after you open this page, the signature is refused and you must review again. Five wrong PINs in a row lock your PIN for 15 minutes.
+- A test that started after its sample's holding time is refused here until quality accepts the late start.
 - Every reagent or standard lot the result rests on is checked again. A lot rejected since holds the review until a concluded impact assessment of that lot decides the test.
-- A signed review does not release the lot. QC disposition is a separate signed decision.
 
 ## Purpose
 
@@ -29,7 +29,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 ## Who can use it
 
 - Sign-in required. **Reviewers** only; others receive 403.
-- Never a user who generated the test's data (observation recorders including superseded ones, whoever recorded or corrected a contract laboratory result, the submitter, recorders of the batch's QC), even with the reviewer role.
+- Never a user who generated the test's data (observation recorders including superseded ones, whoever recorded that testing started, whoever recorded or corrected a contract laboratory result, the submitter, recorders of the batch's QC), even with the reviewer role.
 - Requires an enrolled signature PIN.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
@@ -55,7 +55,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 ## Rules and hidden logic
 
-- **Checked before the PIN form opens** (on opening and on submitting, with the same rules the signature uses): an impossible review never shows a PIN field, so no PIN is checked and no failed attempt is counted. Redirects to the test record with the first applicable warning: "Lot LOT-TEST-001 is no longer in quarantine." (for a stability test the pull's reason: it must be pulled and not yet accepted and its study active); "This test is not awaiting review."; "You cannot review your own test." (you recorded, corrected or submitted its data, including a contract laboratory result, or recorded its batch QC, even if you also hold the reviewer role); for a test judged in stages, a refusal while another time point of the same dosage units has fewer units recorded or goes on to a later stage (for example "T-8 dissolution_8h, tested on the same dosage units, goes on to 12 units. The stages apply to every time point of the same units together: record the units of this test up to 12."; return the test so they are recorded); "Batch QC no longer passes; this test cannot be reviewed."; then the lot messages below. Signing rechecks everything under lock, including the revision.
+- **Checked before the PIN form opens** (on opening and on submitting, with the same rules the signature uses): an impossible review never shows a PIN field, so no PIN is checked and no failed attempt is counted. Redirects to the test record with the first applicable warning: "Lot LOT-TEST-001 is no longer in quarantine." (for a stability test the pull's reason: it must be pulled and not yet accepted and its study active); "This test is not awaiting review."; "You cannot review your own test." (you recorded, corrected or submitted its data, including a contract laboratory result, or recorded its batch QC, even if you also hold the reviewer role); for a test judged in stages, a refusal while another time point of the same dosage units has fewer units recorded or goes on to a later stage (for example "T-8 dissolution_8h, tested on the same dosage units, goes on to 12 units. The stages apply to every time point of the same units together: record the units of this test up to 12."; return the test so they are recorded); then, for a test that started after its sample's holding time and whose late start quality has not accepted, "Testing started N after the sample's holding time of T ended (start by …, started …). A quality person accepts the late start, or records that the test cannot be completed, before it is reviewed."; "Batch QC no longer passes; this test cannot be reviewed."; then the lot messages below. Signing rechecks everything under lock, including the revision.
 - **Qualified reviewer**: when the test's frozen method version was approved with Reviewers qualified for the method, you need an approved qualification to review that method (activity = the method code, case ignored, Qualified for "Reviewing results"), in effect now. Otherwise the review is refused with "No approved, current qualification to review “<code>”." The check repeats when you sign, with those qualifications locked. The qualification relied on is recorded on the test with the review and shown on the test record as Reviewer's qualification. A method version that does not ask for it checks nothing beyond the reviewer role.
 - **Preconditions**: test Submitted ("This test is not awaiting review."); not your own ("You cannot review your own test."); the lot's rule set version approved (not checked for a stability test: a pull is under no rule set, its criteria are the protocol's frozen on the test; "An approved rule revision is required."; it need not be in force still, so a result is reviewed and an investigation proceeds after a later version retired it); lot in quarantine (or, for a stability test, the pull open for testing); batch still Open with QC passed ("Batch QC no longer passes; this test cannot be reviewed."); calculation unchanged: the reportable value, the reportable text frozen at submission (for example "<10" or "Absent") and conformance are recalculated from the current replicates and must match ("Calculated result changed; return the test for resubmission."); every imported replicate still agrees with its stored file, read again with the frozen file import ("An imported replicate no longer agrees with the file it was read from; return the test for correction."). Every instrument reading a current replicate records still agrees with it, read again with the format of the connection it was taken through ("An instrument reading no longer agrees with what the device sent; return the test for correction.").
 - **Lots the result rests on**: the lots recorded with the current replicates, with the plates a count was read from and with the batch's current QC are checked again for the day each was used, and the review is refused (on opening and on signing, with those lots locked so a rejection waits for it) when:
@@ -77,4 +77,5 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 ## Related pages
 
 - Test record (return target).
+- Accept the late start of a test: where quality accepts a start after the holding time.
 - [Signature PIN](/signature-pin/)

@@ -64,6 +64,7 @@ FORM_SURFACES = {
     "analytical:test_return": ("sm", ("reviewer",)),
     "analytical:test_review": ("md", ("reviewer",)),
     "analytical:test_not_completed": ("md", ("quality",)),
+    "analytical:test_late_start": ("md", ("quality",)),
     "analytical:batch_new": ("md", ("analyst",)),
     "analytical:qc_record": ("md", ("analyst",)),
     "analytical:qc_correct": ("md", ("analyst",)),
@@ -300,6 +301,8 @@ NOT_FORM_PAGES = {
     "analytical:test_detail": "a record; its Submit for review form opens in the dialog from the "
     "page (form_page dialog=)",
     "analytical:lot_testing": "a record; its only form is a one-button action without fields",
+    "analytical:test_start": "POST-only: the Record testing started button of a test record; it "
+    "renders no page",
     "labels:scan": "a search: the identifier a scanner types opens its record, or lists the "
     "records that share it; it is a page of its own, opened from the sidebar",
     "planning:take": "POST-only: the Assign to me button of a work list row; it renders no page",

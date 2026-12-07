@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
+from core import holding as core_holding
 from core import stage_tests
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
@@ -23,7 +24,7 @@ from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
-from . import gates, imports, isolate_views, mass_variation, plates, readings, services
+from . import gates, holding, imports, isolate_views, mass_variation, plates, readings, services
 from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
@@ -833,6 +834,17 @@ def test_detail(request, pk):
         and not test.batch_id
         and not observations
     )
+    # The sample's holding time, where the method version states one: testing can be recorded
+    # as started while it has not, and quality accepts a late start before the review.
+    held = holding.of(test)
+    can_start = "analyst" in user_roles and is_open and held is not None
+    can_start = can_start and holding.start_refusal(test, held) is None
+    can_accept_late, late_note = False, ""
+    if held is not None and held.late and held.acceptance is None and "quality" in user_roles:
+        late_note = (
+            services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+        ) or ""
+        can_accept_late = not late_note
     # Isolates picked from a count in CFU or a presence or absence test of a lot, a stability
     # pull or a reassessment.
     takes_isolates = lot_isolates.takes_isolates(test)
@@ -955,6 +967,16 @@ def test_detail(request, pk):
             "contract_note": contract_note,
             "not_completed": not_completed_view(test, children=children),
             "can_return": can_return,
+            "held": held,
+            "held_status": held.status(test.state) if held else None,
+            # A late start not yet accepted, said to everyone; a deadline passed before any start.
+            "late_text": holding.review_refusal(test, held)
+            if held and test.state in holding.OPEN_STATES
+            else "",
+            "held_passed": bool(held and test.state == "open" and held.passed()),
+            "can_start": can_start,
+            "can_accept_late": can_accept_late,
+            "late_note": late_note,
             "submit_form": RevisionReasonForm(
                 initial={"expected_revision": test.revision, "reason": "Results complete"}
             ),
@@ -1148,6 +1170,78 @@ def test_not_completed(request, pk):
             (
                 "What follows",
                 FOLLOW_UP_TEXT[follow].format(investigation=investigation, subject=subject),
+                True,
+            ),
+        ],
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def test_start(request, pk):
+    """An analyst records that testing started on a test whose method version states a sample
+    holding time."""
+    require_role(request.user, "analyst")
+    test = get_test(pk)
+    back = reverse("analytical:test_detail", args=[test.pk])
+    try:
+        expected = int(request.POST.get("expected_revision", ""))
+    except ValueError:
+        expected = None
+    if expected is None:
+        return unavailable(request, services.STALE, back)
+    try:
+        start = holding.record_start(actor=request.user, test=test, expected_revision=expected)
+    except ValidationError as exc:
+        return unavailable(request, " ".join(exc.messages), back)
+    messages.success(request, f"Testing of {test.label} started {holding.when(start.started_at)}.")
+    return redirect(back)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def test_late_start(request, pk):
+    """Quality signs the acceptance of a test started after its sample's holding time."""
+    require_role(request.user, "quality")
+    test = get_test(pk)
+    back = reverse("analytical:test_detail", args=[test.pk])
+    held = holding.of(test)
+    refusal = services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+    if refusal:
+        return unavailable(request, refusal, back)
+    form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
+    if request.method == "POST" and form.is_valid():
+        data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
+        if perform(form, lambda: holding.accept_late_start(actor=request.user, test=test, **data)):
+            messages.success(request, f"Late start of {test.label} accepted.")
+            return redirect("analytical:test_detail", pk=test.pk)
+    condition = f", held at {held.time.condition}" if held.time.condition else ""
+    return sign_page(
+        request,
+        form,
+        title=f"Accept the late start of {test.label}",
+        submit="Sign: accept the late start",
+        meaning="late start accepted",
+        record=test,
+        record_label=test.label,
+        crumbs=test_crumbs(test, "Late start"),
+        cancel_url=back,
+        summary=[
+            *test_summary(test),
+            ("Holding time", f"{held.time.text} from sampling{condition}"),
+            ("Sample taken", held.held_from_text),
+            ("Start by", holding.when(held.start_by)),
+            ("Testing started", held.started_text),
+            (
+                "Late by",
+                core_holding.lateness_text(held.late_by),
+                True,
+            ),
+            (
+                "What follows",
+                "The test can then be reviewed as recorded. If the sample may no longer give a "
+                "valid result, record instead that the test cannot be completed, so that it is "
+                "repeated.",
                 True,
             ),
         ],

@@ -1034,3 +1034,53 @@ class IsolateIdentification(IdentificationRecord):
         verbose_name = "identification of an isolate of a lot's test"
         ordering = ["isolate", "id"]
         constraints = identification_constraints("analytical")
+
+
+class StartOfTesting(models.Model):
+    """That testing started on a test whose method version states a sample holding time
+    (``analytical.holding``): recorded by an analyst at the bench, at the server's time, once.
+    Without it, testing starts when the first replicate or plate set of the test is recorded.
+    Never changed or deleted (migration 0020)."""
+
+    test = models.OneToOneField(AnalyticalTest, on_delete=models.PROTECT, related_name="start")
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "start of testing"
+        verbose_name_plural = "starts of testing"
+
+    def __str__(self):
+        return f"Testing of {self.test.label} started"
+
+
+class LateStartAcceptance(models.Model):
+    """Quality's signed acceptance of a test whose testing started after its sample's holding
+    time ended (``analytical.holding``), so that its result can be reviewed. ``record`` freezes
+    the holding time and the times it was judged by. The signature (meaning
+    ``late_start_accepted``) is on the test. Never changed or deleted (migration 0020)."""
+
+    SCHEMA = "oq.late-start/1"
+
+    test = models.OneToOneField(
+        AnalyticalTest, on_delete=models.PROTECT, related_name="late_start_acceptance"
+    )
+    record = models.JSONField()
+    reason = models.TextField()
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "acceptance of a late start"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="analytical_late_start_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Late start of {self.test.label} accepted"

@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from core import file_imports, formulas, plate_counts, stage_tests
+from core import file_imports, formulas, holding, plate_counts, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
@@ -114,6 +114,25 @@ class MethodRevisionForm(GroupedForm):
         help_text="If set, whoever reviews or returns a result of this version needs an "
         "approved, current qualification to review this method, beyond the reviewer role.",
     )
+    holding_amount = forms.IntegerField(
+        label="Holding time",
+        required=False,
+        min_value=1,
+        help_text="The longest time from sampling to the start of testing, as the validated "
+        "method states it. Leave blank when it states none.",
+    )
+    holding_unit = forms.ChoiceField(
+        label="Holding time in",
+        choices=holding.UNIT_CHOICES,
+        initial=holding.HOURS,
+        required=False,
+    )
+    holding_condition = forms.CharField(
+        label="Held at",
+        required=False,
+        max_length=holding.MAX_CONDITION,
+        help_text="How the sample is kept until testing, e.g. 2–8 °C, protected from light.",
+    )
     reason = reason_field()
 
     def __init__(self, *args, **kwargs):
@@ -124,10 +143,26 @@ class MethodRevisionForm(GroupedForm):
         ("Procedure", ["technique", "document_ref", "summary", "requires_batch"]),
         ("Resources recorded with results", ["requires_equipment", "requires_reagent"]),
         ("Review", ["requires_review_qualification"]),
+        ("Sample holding time", ["holding_amount", "holding_unit", "holding_condition"]),
         ("Suitability", ["suitability_kind", "suitability_ref"]),
         ("Effective period", ["effective_from", "effective_until"]),
         ("Change control", ["reason"]),
     ]
+
+    def clean(self):
+        """The holding time as the service takes it: ``holding_hours`` and
+        ``holding_condition``."""
+        data = super().clean()
+        amount = data.pop("holding_amount", None)
+        unit = data.pop("holding_unit", "") or holding.HOURS
+        condition = data.get("holding_condition", "")
+        try:
+            found = holding.from_amount(amount, unit, condition)
+        except holding.HoldingTimeError as exc:
+            self.add_error("holding_amount", str(exc))
+            return data
+        data["holding_hours"] = found.hours if found else None
+        return data
 
 
 class MethodForm(MethodRevisionForm):

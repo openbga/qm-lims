@@ -64,6 +64,7 @@
     "accounts/tests/test_two_factor.py",
     "analytical/tests/test_admin_access.py",
     "analytical/tests/test_calculations_bench.py",
+    "analytical/tests/test_holding_times.py",
     "e2e/test_account_access.py",
     "e2e/test_decision_authorization_journey.py",
     "e2e/test_login_announcement.py",
@@ -95,6 +96,7 @@
 "OQ-005" = [
     "catalog/tests/",
     "catalog/tests/test_decision_rules.py",
+    "catalog/tests/test_holding_times.py",
     "e2e/test_calculation_bench_journey.py",
     "e2e/test_method_evidence_journey.py",
     "e2e/test_method_resources_journey.py",
@@ -108,7 +110,10 @@
 ]
 "OQ-006" = [
     "analytical/tests/test_contract_results.py",
+    "analytical/tests/test_holding_times.py",
+    "catalog/tests/test_holding_times.py",
     "e2e/test_contract_laboratory_journey.py",
+    "e2e/test_holding_time_journey.py",
     "e2e/test_labels_journey.py",
     "e2e/test_lot_dates_journey.py",
     "e2e/test_reassessment_isolate_journey.py",
@@ -130,6 +135,7 @@
     "sampling/tests/test_views.py",
     "suppliers/tests/test_suppliers.py",
     "tests/test_contract_laboratory_journey.py",
+    "tests/test_holding_times_integrated.py",
     "tests/test_lot_dates.py",
     "tests/test_lot_dates_views.py",
     "tests/test_lot_receipt.py",

@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
+from analytical import holding
 from analytical.models import AnalyticalTest
 from analytical.views import mark_supplier_results
 from core import grids
@@ -166,9 +167,16 @@ def work_list(request):
         sort = "due"
     page = grids.paginate(request, tests.order_by(*SORTS[sort], "pk"))
     mark_supplier_results(page)
+    # The sample's holding time of each test whose method version states one: shown while
+    # testing has not started, and when it started late and quality has not accepted that.
+    held = holding.for_tests(page)
     rows = []
     for test in page:
         plan = plan_of(test)
+        found = held.get(test.pk)
+        held_status = None
+        if found is not None and (not found.started or (found.late and found.acceptance is None)):
+            held_status = found.status(test.state)
         label, tone = services.due_status(test.due, today)
         take = None
         if can_take and test.state == "open" and (plan is None or plan.analyst_id is None):
@@ -189,6 +197,7 @@ def work_list(request):
                 "analyst": plan.analyst if plan else None,
                 "equipment": plan.equipment if plan else None,
                 "take": take,
+                "held": held_status,
             }
         )
     filtered = bool(data) and any(data.values())

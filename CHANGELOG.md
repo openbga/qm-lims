@@ -8,6 +8,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07
+
+  A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. A test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification, or records that the test cannot be completed.
+
+  In the application: **Reminders**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0017_method_holding_time` adds `holding_hours` and `holding_condition` to method versions; an approved version that states them carries `holding_time` (`hours`, `condition`) in its content. Other versions keep their content and hash.
+  > - Migration `analytical.0020_holding_times` adds the append-only `StartOfTesting` and `LateStartAcceptance` records. Audit actions `test.started` and `test.late_start_accepted`; signature meaning `late_start_accepted`.
+  > - New setting `ANALYTICAL_HOLDING_TIMES` (default `config.integrations.MethodHoldingTimes`); without it no test has a holding time.
+  > - The lot's record export adds the sections "Starts of testing" and "Late starts accepted".
+
 - **Added**: Judge numeric results by a decision rule with the laboratory's measurement uncertainty · Specifications · 2026-12-04 · [#116](https://github.com/openbga/qm-lims/pull/116)
 
   When adding a numeric test to a draft specification version, quality can state the laboratory's expanded measurement uncertainty **U** at the limits, its coverage factor **k** and where it was evaluated, with a **Decision rule**. **Simple acceptance** judges results against the limits as stated and shows U beside them. **Guarded acceptance** moves each limit inside by U: a result conforms only when it lies at least U inside every limit, and a result in that guard band is investigated like any result that does not conform. The rule shows with the acceptance criterion on the test, the review and the certificate, which also says how conformity is judged.

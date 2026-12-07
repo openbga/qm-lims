@@ -1,12 +1,12 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import URLValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
-from core import decision_rules, formulas
+from core import decision_rules, formulas, holding
 
 from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS, plain
 
@@ -484,10 +484,29 @@ class MethodRevision(ControlledRevision):
     # incubation and calculated from the colonies of each plate. Changed on a draft by services,
     # like the calculation; frozen with the approved content.
     plate_count = models.JSONField(null=True, blank=True)
+    # The sample's holding time (``core.holding``): the longest time from sampling to the start
+    # of testing, in hours, and the condition the sample is held at. Stated when the draft is
+    # created and fixed with it; frozen with the approved content when stated.
+    holding_hours = models.PositiveIntegerField(
+        "Holding time (hours)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(holding.MAX_HOURS)],
+    )
+    holding_condition = models.CharField("Held at", max_length=holding.MAX_CONDITION, blank=True)
 
     class Meta(ControlledRevision.Meta):
         constraints = ControlledRevision.Meta.constraints + [
             models.UniqueConstraint(fields=["method", "version"], name="method_version_unique"),
+            models.CheckConstraint(
+                condition=Q(holding_hours__isnull=True, holding_condition="")
+                | Q(
+                    holding_hours__isnull=False,
+                    holding_hours__gte=1,
+                    holding_hours__lte=holding.MAX_HOURS,
+                ),
+                name="method_holding_time",
+            ),
             models.CheckConstraint(
                 condition=Q(calculation_decimals__isnull=True)
                 | Q(calculation_decimals__lte=formulas.MAX_DECIMALS),
@@ -525,6 +544,9 @@ class MethodRevision(ControlledRevision):
         # Only a version with a plate count carries the key.
         if self.plate_count:
             content["plate_count"] = self.plate_count
+        # Only a version that states a holding time carries the key.
+        if self.holding_hours is not None:
+            content["holding_time"] = self.holding_time.content()
         # Only a version that relies on a record kept here carries the key.
         if self.evidence_id:
             evidence = self.evidence
@@ -536,6 +558,13 @@ class MethodRevision(ControlledRevision):
                 "content_hash": evidence.content_hash,
             }
         return content
+
+    @property
+    def holding_time(self):
+        """The sample holding time (``core.holding.HoldingTime``), or None."""
+        if self.holding_hours is None:
+            return None
+        return holding.HoldingTime(self.holding_hours, self.holding_condition)
 
     @property
     def has_calculation(self):
