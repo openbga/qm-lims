@@ -20,14 +20,15 @@ The software evaluates no uncertainty: U is entered from the laboratory's own ev
 of this product, not of the sources: the acceptance limits apply wherever the line's limits do
 (the reportable value after its rounding half up and, where the line judges every replicate,
 each replicate, and a result recorded as less than a value), a guarded rule that leaves no result
-that could be accepted is refused, and only a numeric line that is not judged in stages and not
-counted on plates or in tubes states a rule, and under guarded acceptance U has no more decimals
-than the results are rounded to. Non-binary statements (conditional pass or fail) and
-guarded rejection are not offered.
+that could be accepted is refused (in the catalog also when no value at the precision results are
+rounded to could be accepted, as for a line without a guard band), only a numeric line that is
+not judged in stages and not counted on plates or in tubes states a rule, and under guarded
+acceptance U has no more decimals than the results are rounded to. Non-binary statements
+(conditional pass or fail) and guarded rejection are not offered.
 """
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 
 SIMPLE, GUARDED = "simple", "guarded"
 RULES = {SIMPLE: "Simple acceptance", GUARDED: "Guarded acceptance"}
@@ -191,4 +192,46 @@ def zone_problem(rule, lower, upper, lower_inclusive, upper_inclusive):
     return (
         f"A guard band of U = {plain(rule.uncertainty)} inside both limits leaves no result "
         f"that could be accepted (from {plain(low)} to {plain(high)})."
+    )
+
+
+def rounded_values_between(lower, upper, lower_inclusive, upper_inclusive, decimals):
+    """Whether a value rounded to ``decimals`` places can lie between the two limits. A line
+    compared exactly (no rounding) or open at one end always has one."""
+    if decimals is None or lower is None or upper is None:
+        return True
+    step = Decimal(1).scaleb(-decimals)
+    smallest = lower.quantize(step, rounding=ROUND_CEILING)
+    if smallest == lower and not lower_inclusive:
+        smallest += step
+    largest = upper.quantize(step, rounding=ROUND_FLOOR)
+    if largest == upper and not upper_inclusive:
+        largest -= step
+    return smallest <= largest
+
+
+def _places(decimals):
+    return f"{decimals} decimal place{'' if decimals == 1 else 's'}"
+
+
+def rounding_problem(lower, upper, lower_inclusive, upper_inclusive, decimals, rule=None):
+    """Why no result rounded to ``decimals`` places can be accepted between the line's limits
+    (or, under guarded acceptance, between its acceptance limits), or "". The limits themselves
+    may leave room for a value that no rounded result can take, e.g. more than 95.0 and less than
+    95.1 at one decimal place."""
+    if rule is not None and rule.guarded:
+        low, high = rule.limits(lower, upper)
+        if rounded_values_between(low, high, lower_inclusive, upper_inclusive, decimals):
+            return ""
+        accepted = accepted_text(low, high, lower_inclusive, upper_inclusive, "")
+        return (
+            f"A guard band of U = {plain(rule.uncertainty)} inside both limits leaves no result "
+            f"rounded to {_places(decimals)} that could be accepted ({accepted})."
+        )
+    if rounded_values_between(lower, upper, lower_inclusive, upper_inclusive, decimals):
+        return ""
+    limits = accepted_text(lower, upper, lower_inclusive, upper_inclusive, "")
+    return (
+        f"No result rounded to {_places(decimals)} lies within these limits ({limits}): widen "
+        "the limits or round the results to more places."
     )

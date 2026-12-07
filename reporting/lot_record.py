@@ -207,6 +207,15 @@ LOT_SECTIONS = (
     ),
     # The plates of counts read on plates, with each plate's colonies as first read.
     Section("plate_sets", "Plates", "analytical.PlateSet", _of_tests("test")),
+    # Where a test's method states a sample holding time: the start recorded at the bench and
+    # quality's signed acceptance of a start after the holding time ended.
+    Section("test_starts", "Starts of testing", "analytical.StartOfTesting", _of_tests("test")),
+    Section(
+        "late_starts",
+        "Late starts accepted",
+        "analytical.LateStartAcceptance",
+        _of_tests("test"),
+    ),
     # Microorganisms picked from the lot's tests, with every identification of each.
     Section("isolates", "Isolates", "analytical.Isolate", _of_tests("test")),
     Section(

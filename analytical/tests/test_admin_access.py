@@ -55,6 +55,7 @@ MUTATION_PAGES = {
     "test_return",
     "test_review",
     "test_not_completed",
+    "test_late_start",
     "batch_new",
     "qc_record",
     "qc_correct",
@@ -78,7 +79,7 @@ MUTATION_PAGES = {
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
 # POST-only endpoints that answer JSON (a reading from a connected instrument).
-POST_ONLY = {"instrument_read"}
+POST_ONLY = {"instrument_read", "test_start"}
 
 
 def _user(django_user_model, name, *roles, superuser=False):
@@ -231,6 +232,10 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "repeat": "same",
                 "expected_revision": tests2["identity"].revision,
             },
+        ),
+        "test_late_start": (
+            reverse("analytical:test_late_start", args=[identity.pk]),
+            {**review_post, "expected_revision": fresh(identity).revision},
         ),
         "raw_file_new": (
             reverse("analytical:raw_file_new", args=[tests2["assay"].pk]),
@@ -488,6 +493,8 @@ def test_admin_cannot_open_or_post_any_scientific_mutation(client, world, django
         read_url = world["mutations"]["import_new"][0].replace("/import/", "/readings/")
         assert client.get(read_url).status_code == 405, actor
         assert client.post(read_url, {"target": "value", "connection": "1"}).status_code == 403
+        start_url = reverse("analytical:test_start", args=[world["unrecorded"].pk])
+        assert client.post(start_url, {"expected_revision": "1"}).status_code == 403
         assert _state() == before, actor
     assert not AnalyticalTest.objects.filter(sample=world["spare"]).exists()
 

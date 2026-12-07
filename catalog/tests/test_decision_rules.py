@@ -316,3 +316,42 @@ def test_the_add_test_page_adds_a_guarded_line_and_the_version_page_shows_it(cli
     refused = client.post(url, form_data(method, code="assay-2", uncertainty="5.1"))
     assert refused.status_code == 422
     assert "leaves no result that could be accepted" in refused.content.decode()
+
+
+def test_limits_that_no_rounded_result_can_meet_are_refused(people, draft):
+    """Exclusive limits one rounding step apart leave no rounded result inside them, with or
+    without a guard band; one step more leaves one."""
+    from core import decision_rules
+
+    between = decision_rules.rounded_values_between
+    assert not between(Decimal("95.0"), Decimal("95.1"), False, False, 1)
+    assert between(Decimal("95.0"), Decimal("95.2"), False, False, 1)
+    assert between(Decimal("95.0"), Decimal("95.1"), False, False, 2)
+    assert between(Decimal("95.0"), Decimal("95.1"), False, False, None)
+    assert not between(Decimal("95.05"), Decimal("95.05"), True, True, 1)
+    assert between(Decimal("95.05"), Decimal("95.15"), True, True, 1)
+    _, revision, method = draft
+    exclusive = {"lower_inclusive": False, "upper_inclusive": False}
+    with pytest.raises(ValidationError, match="No result rounded to 1 decimal place"):
+        numeric_line(
+            people["author"],
+            revision,
+            method,
+            low="95.0",
+            high="95.1",
+            reporting_decimals=1,
+            **exclusive,
+        )
+    with pytest.raises(ValidationError, match="no result rounded to 1 decimal place"):
+        guarded_line(
+            people,
+            revision,
+            method,
+            low="95.0",
+            high="95.3",
+            uncertainty=Decimal("0.1"),
+            **exclusive,
+        )
+    guarded_line(
+        people, revision, method, low="95.0", high="95.4", uncertainty=Decimal("0.1"), **exclusive
+    )

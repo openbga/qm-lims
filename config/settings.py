@@ -302,6 +302,10 @@ ANALYTICAL_REASSESSMENTS = "config.integrations.Reassessments"
 # qualification to review the method, where the test's approved method version asks for one.
 # The system check analytical.E001 refuses to start without it.
 ANALYTICAL_REVIEWERS = "config.integrations.LaboratoryReviewers"
+# A test whose approved method version states a sample holding time shows the time by which
+# testing starts, and a test started later is reviewed only after quality accepts the late start.
+# Testing asks the catalog for the holding times. Without this setting no test has one.
+ANALYTICAL_HOLDING_TIMES = "config.integrations.MethodHoldingTimes"
 # Replacing a lot's requirements during testing asks the testing module which of the lot's tests
 # carry over and which are superseded. Without this setting requirements cannot be replaced
 # once testing has started.

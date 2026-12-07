@@ -181,6 +181,7 @@ class ReminderFilterForm(forms.Form):
             ("monitoring_trend", "Monitoring trend alerts"),
             ("sampling", "Monitoring samples"),
             ("periodic_review", "Periodic reviews"),
+            ("holding", "Sample holding times"),
         ],
     )
 

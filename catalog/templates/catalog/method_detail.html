@@ -21,6 +21,7 @@
     {% fact label="Instrument" %}{% if revision.requires_equipment %}Recorded with every result{% else %}Not required{% endif %}{% endfact %}
     {% fact label="Reagent or standard" %}{% if revision.requires_reagent %}Recorded with every result{% else %}Not required{% endif %}{% endfact %}
     {% fact label="Review" %}{% if revision.requires_review_qualification %}By a reviewer qualified to review this method{% else %}By any reviewer{% endif %}{% endfact %}
+    {% fact label="Sample holding time" %}{% with held=revision.holding_time %}{% if held %}{{ held.sentence }}<div class="small vr-muted">A test started later is reviewed only after quality accepts the late start.</div>{% else %}<span class="vr-muted">Not stated</span>{% endif %}{% endwith %}{% endfact %}
     {% fact label="Record revision" value=revision.revision %}
     {% fact label="Author" value=revision.author|person %}
   </dl>

@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import decision_rules, file_imports, formulas, plate_counts, stage_tests
+from core import decision_rules, file_imports, formulas, holding, plate_counts, stage_tests
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -164,16 +164,23 @@ def new_method_revision(
     requires_equipment=None,
     requires_reagent=None,
     requires_review_qualification=None,
+    holding_hours=None,
+    holding_condition="",
 ):
     """New draft version; QC checks, the calculation, the file import, the plate count and the
     suitable resources are copied from the latest prior version.
 
     The two resource flags and the reviewer qualification are taken from the prior version when
-    not given.
+    not given. The sample holding time (``core.holding``) is the one given, or none: it is fixed
+    with the draft.
     """
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
     _check_interval(effective_from, effective_until)
+    try:
+        holding.make(holding_hours, holding_condition)
+    except holding.HoldingTimeError as exc:
+        raise ValidationError({"holding_hours": str(exc)}) from exc
     Method.objects.select_for_update().get(pk=method.pk)
     previous = MethodRevision.objects.filter(method=method).order_by("-version").first()
     if requires_equipment is None:
@@ -201,6 +208,8 @@ def new_method_revision(
         calculation_decimals=previous.calculation_decimals if previous else None,
         file_import=copy.deepcopy(previous.file_import) if previous else None,
         plate_count=copy.deepcopy(previous.plate_count) if previous else None,
+        holding_hours=holding_hours,
+        holding_condition=holding_condition or "",
         effective_from=effective_from,
         effective_until=effective_until,
         change_reason=reason,
@@ -811,6 +820,10 @@ def validate_test_line(line):
                     "Equal lower and upper limits must both be inclusive; otherwise no result "
                     "can conform."
                 )
+            elif problem := decision_rules.rounding_problem(
+                low, high, line.lower_inclusive, line.upper_inclusive, line.reporting_decimals
+            ):
+                errors["reporting_decimals"] = problem
         if kind == "count":
             for field, value in (("lower_limit", low), ("upper_limit", high)):
                 if value is not None and not _whole_non_negative(value):
@@ -886,9 +899,20 @@ def _validate_decision_rule(line, errors):
         )
         errors[field] = message
         return
-    if problem := decision_rules.zone_problem(
-        rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
-    ) or decision_rules.precision_problem(rule, line.reporting_decimals):
+    if (
+        problem := decision_rules.zone_problem(
+            rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
+        )
+        or decision_rules.precision_problem(rule, line.reporting_decimals)
+        or decision_rules.rounding_problem(
+            line.lower_limit,
+            line.upper_limit,
+            line.lower_inclusive,
+            line.upper_inclusive,
+            line.reporting_decimals,
+            rule,
+        )
+    ):
         errors["uncertainty"] = problem
         return
     method = line.method if line.method_id else None

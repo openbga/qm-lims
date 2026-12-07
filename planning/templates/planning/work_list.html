@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Open work: every test open or awaiting review with its due date, analyst and planned instrument. Context from planning.views.work_list: page_title, tabs, columns, sort, page_obj, rows ({test, due, due_label, due_tone, from_target, analyst, equipment, take}), filters, query, inline_fields, more_fields, filtered, invalid, can_plan.{% endcomment %}
-{% block page_intro %}<p class="vr-page-intro">Every test still open or awaiting review, earliest due first. A test is due by the date a planner set or by the turnaround target in force when it was assigned. Planning never authorizes work: recording a result still checks the analyst's qualification, the instrument and every lot used.</p>{% endblock %}
+{% comment %}Open work: every test open or awaiting review with its due date, analyst and planned instrument. Context from planning.views.work_list: page_title, tabs, columns, sort, page_obj, rows ({test, due, due_label, due_tone, from_target, analyst, equipment, take, held}), filters, query, inline_fields, more_fields, filtered, invalid, can_plan.{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">Every test still open or awaiting review, earliest due first. A test is due by the date a planner set or by the turnaround target in force when it was assigned; a test whose method states a sample holding time also shows when testing must start. Planning never authorizes work: recording a result still checks the analyst's qualification, the instrument and every lot used.</p>{% endblock %}
 {% block page_actions %}{% if can_plan %}<button class="btn btn-primary" type="submit" form="plan-selection">{% icon name="calendar3" %}Plan selected tests</button>{% endif %}{% endblock %}
 {% block content %}
 {% if can_plan %}<form id="plan-selection" method="get" action="{% url 'planning:plan' %}" aria-label="Plan the selected tests"></form>{% endif %}
@@ -16,7 +16,7 @@
         <tr>
           {% if can_plan %}<td>{% with pk=t.pk|stringformat:'s' %}{% row_select name="test" value=pk form_id="plan-selection" label="Select "|add:t.label %}{% endwith %}</td>{% endif %}
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}<span class="vr-sub">{{ t.spec.name }}</span></th>
-          <td class="vr-nowrap">{% if row.due %}{{ row.due|date:"Y-m-d" }} {% endif %}{% status label=row.due_label tone=row.due_tone plain=True %}{% if row.from_target %}<span class="vr-sub">From the target</span>{% endif %}</td>
+          <td class="vr-nowrap">{% if row.due %}{{ row.due|date:"Y-m-d" }} {% endif %}{% status label=row.due_label tone=row.due_tone plain=True %}{% if row.from_target %}<span class="vr-sub">From the target</span>{% endif %}{% if row.held %}<span class="vr-sub">{% status label=row.held.0 tone=row.held.1 plain=True %}</span>{% endif %}</td>
           <td class="vr-nowrap">{% include "analytical/_test_status.html" with test=t only %}</td>
           {% if t.pull_id %}
           <td><a href="{% url 'stability:pull_detail' t.pull_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">stability pull {{ t.pull.label }}</span></td>

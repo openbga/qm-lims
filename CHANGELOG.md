@@ -4,9 +4,23 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-06)
+## December 2026 (2026-12-01 to 2026-12-07)
 
 ### High impact
+
+- **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
+
+  A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.
+
+  In the application: **Reminders**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0017_method_holding_time` adds `holding_hours` and `holding_condition` to method versions; an approved version that states them carries `holding_time` (`hours`, `condition`) in its content. Other versions keep their content and hash.
+  > - Migration `analytical.0020_holding_times` adds the append-only `StartOfTesting` and `LateStartAcceptance` records. Audit actions `test.started` and `test.late_start_accepted`; signature meaning `late_start_accepted`.
+  > - New setting `ANALYTICAL_HOLDING_TIMES` (default `config.integrations.MethodHoldingTimes`); the system check `analytical.E002` refuses a deployment without it.
+  > - A result reported by a contract laboratory is not held for the holding time.
+  > - The lot's record export adds the sections "Starts of testing" and "Late starts accepted".
 
 - **Added**: Judge numeric results by a decision rule with the laboratory's measurement uncertainty · Specifications · 2026-12-04 · [#116](https://github.com/openbga/qm-lims/pull/116)
 
@@ -397,6 +411,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
+
+  A numeric test whose limits leave no value at the precision its results are rounded to, such as more than 95.0 and less than 95.1 at one decimal place, is now refused when it is added to a draft specification version and again at approval. Under guarded acceptance the same check applies to the limits moved inside by U.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Requirements already frozen on lots are not checked again: the `oq.test-requirement` contract is unchanged.
 
 - **Fixed**: Page help corrected on 23 pages · Page help · 2026-12-06 · [#117](https://github.com/openbga/qm-lims/pull/117)
 

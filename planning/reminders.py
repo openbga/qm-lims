@@ -2,9 +2,11 @@
 proficiency testing results and scheduled monitoring samples that fall due within a window of
 days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
 monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
-with no reason recorded, and the periodic reviews and their findings falling due (shown only to
-the people who read periodic reviews), read from the same queries as their lists. Nothing is
-stored or sent: the page lists what is due, and each row opens the record that resolves it."""
+with no reason recorded, the open tests that must start before their sample's holding time ends
+(or whose holding time has ended), and the periodic reviews and their findings falling due
+(shown only to the people who read periodic reviews), read from the same queries as their lists.
+Nothing is stored or sent: the page lists what is due, and each row opens the record that
+resolves it."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -31,6 +33,7 @@ KINDS = {
     "monitoring_trend": "Monitoring trend alert",
     "sampling": "Monitoring sample",
     "periodic_review": "Periodic review",
+    "holding": "Sample holding time",
 }
 # Kinds shown only to people who may read the records they open (planning's readers are wider).
 RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
@@ -342,6 +345,66 @@ def _scheduled_samples(today, until):
         )
 
 
+def _holding_times(today, until):
+    """Open tests whose method version states a sample holding time and on which testing has
+    not started, when the holding time ends by the end of ``until`` or has ended: dated by the
+    day it ends. A test whose requirement a supplier's result stands in for takes no work and is
+    left out."""
+    from analytical import holding
+    from analytical.models import AnalyticalTest, Observation, PlateSet, StartOfTesting
+    from analytical.services import IN_PROGRESS_SUBJECT
+    from analytical.views import mark_supplier_results
+
+    source = holding.source()
+    if source is None:
+        return
+    candidates = (
+        AnalyticalTest.objects.filter(IN_PROGRESS_SUBJECT, state=AnalyticalTest.State.OPEN)
+        .exclude(Exists(StartOfTesting.objects.filter(test=OuterRef("pk"))))
+        .exclude(Exists(Observation.objects.filter(test=OuterRef("pk"))))
+        .exclude(Exists(PlateSet.objects.filter(test=OuterRef("pk"))))
+    )
+    # Only the tests whose method version states a holding time are loaded in full.
+    versions = {
+        pk: (code, revision)
+        for pk, code, revision in candidates.values_list(
+            "pk", "requirement__method__code", "requirement__method__revision"
+        )
+    }
+    held = source.holding_times(set(versions.values()))
+    wanted = [pk for pk, version in versions.items() if version in held]
+    if not wanted:
+        return
+    tests = mark_supplier_results(
+        AnalyticalTest.objects.filter(pk__in=wanted)
+        .select_related(
+            "lot", "sample", "pull__study__lot", "pull__timepoint__condition", "reassessment__lot"
+        )
+        .order_by("pk")
+    )
+    found = holding.for_tests(tests)
+    now = timezone.now()
+    for test in tests:
+        held = found.get(test.pk)
+        if held is None or test.supplier_result or held.started:
+            continue
+        ends = timezone.localdate(held.start_by)
+        if ends > until:
+            continue
+        status, tone = held.status(test.state, now)
+        material = test.material_text
+        yield Reminder(
+            "holding",
+            ends,
+            f"{test.label} · {test.test_code}",
+            f"{material[:1].upper()}{material[1:]}: start testing within {held.time.text} of "
+            f"sampling ({held.held_from_text}), by {holding.when(held.start_by)}",
+            reverse("analytical:test_detail", args=[test.pk]),
+            status,
+            tone,
+        )
+
+
 def _status(due, today):
     days = (due - today).days
     if days < 0:
@@ -423,6 +486,7 @@ SOURCES = {
     "monitoring_trend": _monitoring_trends,
     "sampling": _scheduled_samples,
     "periodic_review": _periodic_reviews,
+    "holding": _holding_times,
 }
 
 

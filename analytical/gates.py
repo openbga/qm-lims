@@ -29,6 +29,7 @@ from .models import (
     PlateSet,
     QCResult,
     RawDataFile,
+    StartOfTesting,
 )
 
 EVIDENCE_SCHEMA = "analytical.lot-evidence/1"
@@ -235,6 +236,10 @@ def _authors(tests):
         ids.add(started)
         if ended:
             ids.add(ended)
+    # Whoever recorded that testing started is part of the test's work, like its plates.
+    ids.update(
+        StartOfTesting.objects.filter(test__in=tests).values_list("started_by_id", flat=True)
+    )
     return ids
 
 
