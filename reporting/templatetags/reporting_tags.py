@@ -66,6 +66,15 @@ def decision_rule():
 
 
 @register.filter
+def states_decision_rule(results):
+    """Whether a result of the certificate was judged under a decision rule its specification
+    line states with the laboratory's measurement uncertainty."""
+    return isinstance(results, list) and any(
+        isinstance(result, dict) and result.get("decision_rule") for result in results
+    )
+
+
+@register.filter
 def distinct_methods(methods):
     """The methods a certificate names, each version once: the evidence lists the method of
     every required test, so a method used by several tests appears once per test there."""

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load sampling_tags ui %}
 {% comment %}A lot's requirements and sampling. Context from sampling.views.lot_detail.{% endcomment %}
 {% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
 {% block page_meta %}{% page_meta %}<li>{% include "quality/includes/lot_status.html" with lot=lot only %}</li><li>{% if current.material %}{% material_tag material=current.material size="lg" %}{% else %}{% material_tag material=lot.material size="lg" sub=False %}{% endif %}</li><li>Record revision <strong>{{ lot.revision }}</strong></li><li><a href="{% url 'quality:lot_detail' lot.pk %}">Open lot record</a></li>{% endpage_meta %}{% endblock %}
@@ -58,7 +58,7 @@
           {% for test in payload.tests %}
           <tr>
             <th scope="row"><span class="vr-id">{{ test.code }}</span><br>{{ test.name }}</th>
-            <td>{% if test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% endif %}</td>
+            <td>{% if test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% if test.decision_rule %}<span class="d-block vr-muted small">{{ test|decision_text|capfirst }}</span>{% endif %}{% endif %}</td>
             <td>{{ test.method.code }} v{{ test.method.version }}<br><span class="vr-muted">{{ test.method.document_ref }}</span></td>
             <td>{{ test.method.suitability_ref }}</td>
             <td>{% if test.required %}Required{% else %}Information only{% endif %}</td>

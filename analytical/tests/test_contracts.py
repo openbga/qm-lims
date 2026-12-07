@@ -68,7 +68,8 @@ def test_v1_payload_parses_unchanged():
         ({"schema": "oq.test-requirement/4"}, "keys differ"),
         ({"schema": "oq.test-requirement/5"}, "keys differ"),
         ({"schema": "oq.test-requirement/6"}, "keys differ"),
-        ({"schema": "oq.test-requirement/7"}, "Unsupported"),
+        ({"schema": "oq.test-requirement/7"}, "keys differ"),
+        ({"schema": "oq.test-requirement/8"}, "Unsupported"),
     ],
 )
 def test_v1_unsupported_shapes_still_hold(change, message):

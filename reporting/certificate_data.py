@@ -116,6 +116,17 @@ def _laboratory_result(result, statement=None):
         },
         "review": _review(result.get("review")),
     }
+    # Only a result of a line that states its measurement uncertainty carries its decision rule.
+    if statement is None and result.get("decision_rule"):
+        item["limits"]["decision_rule"] = _pick(
+            result["decision_rule"],
+            "rule",
+            "uncertainty",
+            "coverage_factor",
+            "basis",
+            "acceptance_lower",
+            "acceptance_upper",
+        )
     # Only a result judged in stages carries the stage its units reached.
     if result.get("stage"):
         item["stage"] = _pick(result["stage"], "reached", "of", "units")
@@ -472,7 +483,10 @@ def build(snapshot, *, synthetic=False):
             }
             for row in native.get("conformity") or []
         ]
-        data["decision_rule"] = conformity.DECISION_RULE if native.get("conformity") else None
+        states_rule = native.get("conformity") or any(
+            r.get("decision_rule") for r in analytical.get("results") or []
+        )
+        data["decision_rule"] = conformity.DECISION_RULE if states_rule else None
         investigations = analytical.get("investigations") or []
     if not native:
         data["sample_results"] = _sample_results(snapshot)

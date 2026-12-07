@@ -8,6 +8,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Judge numeric results by a decision rule with the laboratory's measurement uncertainty · Specifications · 2026-12-04 · [#116](https://github.com/openbga/qm-lims/pull/116)
+
+  When adding a numeric test to a draft specification version, quality can state the laboratory's expanded measurement uncertainty **U** at the limits, its coverage factor **k** and where it was evaluated, with a **Decision rule**. **Simple acceptance** judges results against the limits as stated and shows U beside them. **Guarded acceptance** moves each limit inside by U: a result conforms only when it lies at least U inside every limit, and a result in that guard band is investigated like any result that does not conform. The rule shows with the acceptance criterion on the test, the review and the certificate, which also says how conformity is judged.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0016_specification_test_decision_rule` adds `decision_rule`, `uncertainty`, `coverage_factor` and `uncertainty_basis` to specification tests, with a database check that a rule is complete and only on a numeric line not judged in stages.
+  > - A line that states U is frozen as `oq.test-requirement/7` (the `/2` keys and `decision_rule`: `rule`, `uncertainty`, `coverage_factor`, `basis`); its approved content and the audit event `specification_revision.test_added` carry `decision_rule`. Lines without U keep their content, hash and payload.
+  > - The lot's release evidence and the certificate data add `decision_rule` (with `acceptance_lower` and `acceptance_upper`) to such a result's limits. The printed "How conformity is judged" text now describes guarded acceptance, and a certificate prints it whenever a result carries a rule.
+  > - Two specifications of a lot that state a test with another rule or U differ ("measurement uncertainty and decision rule") and are decided by quality.
+
 - **Added**: Judge uniformity of dosage units by mass variation, from each unit's mass and the assay result · Testing · 2026-12-04 · [#113](https://github.com/openbga/qm-lims/pull/113)
 
   A numeric test in % of label claim can now carry the mass-variation table in **Acceptance table in stages**, with **Masses weighed in** (mg or g) and the **Assay line** of the same specification whose result is A. Analysts record each unit's mass (**Mass of the unit**); once the reviewed assay result of the same sample counts, the test record shows each unit's estimated content, w × A / W̄, and the acceptance value is judged as for content uniformity: 10 units, then 20 more when it exceeds L1. A is frozen with the result when it is submitted, and a result whose assay result no longer counts is not reviewed or counted toward the lot's disposition.

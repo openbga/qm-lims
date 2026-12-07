@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
-from core import formulas
+from core import decision_rules, formulas
 
 from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS, plain
 
@@ -820,6 +820,13 @@ class ExpectedResult(models.TextChoices):
     PRESENT = "present", "Present"
 
 
+class DecisionRule(models.TextChoices):
+    """How a numeric line's results are judged against its limits (``core.decision_rules``)."""
+
+    SIMPLE = "simple", "Simple acceptance"
+    GUARDED = "guarded", "Guarded acceptance (guard band of U)"
+
+
 class SpecificationTest(models.Model):
     """One required test line. Editable only while its revision is a draft (database enforced)."""
 
@@ -867,6 +874,19 @@ class SpecificationTest(models.Model):
     # units of each stage and the criteria judged on them. Set when the line is added; its limits
     # are then the table's mean at the last stage and its replicates the first stage's units.
     stages = models.JSONField(null=True, blank=True)
+    # The laboratory's expanded measurement uncertainty U at the limits, in the line's unit, and
+    # the decision rule it is used with (``core.decision_rules``). A line without U states none:
+    # its results are judged against its limits as stated.
+    decision_rule = models.CharField(
+        max_length=8, choices=DecisionRule.choices, default=DecisionRule.SIMPLE
+    )
+    uncertainty = models.DecimalField(
+        "Expanded uncertainty U", max_digits=20, decimal_places=8, null=True, blank=True
+    )
+    coverage_factor = models.DecimalField(
+        "Coverage factor k", max_digits=6, decimal_places=3, null=True, blank=True
+    )
+    uncertainty_basis = models.CharField("Where U was evaluated", max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -905,10 +925,37 @@ class SpecificationTest(models.Model):
                 condition=Q(replicates__gte=1, replicates__lte=10, max_retests__lte=3),
                 name="specification_test_replication",
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(uncertainty__isnull=True)
+                    & Q(coverage_factor__isnull=True)
+                    & Q(uncertainty_basis="")
+                    & Q(decision_rule="simple")
+                )
+                | (
+                    Q(result_type="numeric")
+                    & Q(stages__isnull=True)
+                    & Q(uncertainty__gt=0)
+                    & Q(coverage_factor__gte=1)
+                    & Q(coverage_factor__lte=10)
+                    & ~Q(uncertainty_basis="")
+                    & Q(decision_rule__in=["simple", "guarded"])
+                ),
+                name="specification_test_decision_rule",
+            ),
         ]
 
     def __str__(self):
         return f"{self.code} · {self.name}"
+
+    @property
+    def decision(self):
+        """The line's decision rule with its uncertainty, or None when it states no U."""
+        if self.uncertainty is None:
+            return None
+        return decision_rules.DecisionRule(
+            self.decision_rule, self.uncertainty, self.coverage_factor, self.uncertainty_basis
+        )
 
     def content(self):
         content = {
@@ -934,6 +981,9 @@ class SpecificationTest(models.Model):
         # other line stays as it was.
         if self.stages:
             content["stages"] = self.stages
+        # Likewise only a line that states its measurement uncertainty carries its decision rule.
+        if (decision := self.decision) is not None:
+            content["decision_rule"] = decision.content()
         return content
 
     @property
