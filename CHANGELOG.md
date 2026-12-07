@@ -33,7 +33,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A quantity recorded as used counts as a use of the lot: such a lot is rejected only with a quality person's signature.
   > - New reminder kind `stock` ("Low stock", also a choice of the Kind filter) on the Reminders page and status filter `low_stock` on the Reagents list.
 
-- **Added**: Divide a received sample into aliquots and follow each one · Sampling · 2026-12-07
+- **Added**: Divide a received sample into aliquots and follow each one · Sampling · 2026-12-07 · [#122](https://github.com/openbga/qm-lims/pull/122)
 
   **Take aliquot** on a received sample's page records a portion of it in a container of its own: the quantity taken, what it is for, the container and where it is stored. Each aliquot gets its own identifier and label, and is moved, recorded used up, disposed of once nothing keeps it, or withdrawn when recorded in error. The sample's page lists its aliquots and what is left. Storage excursions and the lot record export include aliquots.
 

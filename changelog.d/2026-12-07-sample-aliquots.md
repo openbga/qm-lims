@@ -5,6 +5,7 @@ impact: high
 title: Divide a received sample into aliquots and follow each one
 area: Sampling
 link: sampling:sample_list
+pr: 122
 ---
 **Take aliquot** on a received sample's page records a portion of it in a container of its own: the quantity taken, what it is for, the container and where it is stored. Each aliquot gets its own identifier and label, and is moved, recorded used up, disposed of once nothing keeps it, or withdrawn when recorded in error. The sample's page lists its aliquots and what is left. Storage excursions and the lot record export include aliquots.
 
