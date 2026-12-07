@@ -5,6 +5,7 @@ impact: high
 title: Add up a reagent's stock across its lots and see when to reorder
 area: Laboratory
 link: laboratory:stock_item_list
+pr: 121
 ---
 **Stock items** under Laboratory list the reagents, reference standards and prepared solutions kept in stock, each with a reorder level. A lot names its stock item when it is recorded (**New lot** on the item's page starts the form from it) or later with **Set stock item** on the lot's page. The item's page adds up what is left of its released lots and its lots awaiting release in its unit, and an item at or below its reorder level shows **Reorder** in the list, on the laboratory overview and under **Reminders**.
 

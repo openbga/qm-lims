@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Add up a reagent's stock across its lots and see when to reorder · Laboratory · 2026-12-07
+- **Added**: Add up a reagent's stock across its lots and see when to reorder · Laboratory · 2026-12-07 · [#121](https://github.com/openbga/qm-lims/pull/121)
 
   **Stock items** under Laboratory list the reagents, reference standards and prepared solutions kept in stock, each with a reorder level. A lot names its stock item when it is recorded (**New lot** on the item's page starts the form from it) or later with **Set stock item** on the lot's page. The item's page adds up what is left of its released lots and its lots awaiting release in its unit, and an item at or below its reorder level shows **Reorder** in the list, on the laboratory overview and under **Reminders**.
 
