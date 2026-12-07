@@ -397,3 +397,64 @@ class DisposeSampleForm(forms.Form):
         help_text="For example: discarded as chemical waste, or used up in testing.",
     )
     reason = reason_field("Reason")
+
+
+class AliquotForm(GroupedForm):
+    quantity = forms.DecimalField(
+        label="Quantity taken",
+        max_digits=14,
+        decimal_places=4,
+        min_value=0,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+    quantity_unit = forms.ChoiceField(label="Unit", choices=())
+    taken_at = forms.DateTimeField(
+        label=f"Taken at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    purpose = forms.CharField(
+        label="What it is for",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the tests it is taken for, or a laboratory it is sent to.",
+    )
+    container = forms.CharField(
+        required=False,
+        max_length=200,
+        help_text="Optional: the container it was put in, for example a sterile 100 mL bottle.",
+    )
+    location = location_field(
+        "Stored in", help_text="Where the aliquot is put, from the storage location register."
+    )
+    groups = [
+        ("Aliquot", ["quantity", "quantity_unit", "taken_at"]),
+        ("Use", ["purpose", "container"]),
+        ("Storage", ["location"]),
+    ]
+
+    def __init__(self, *args, units=(), unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["quantity_unit"].choices = list(units)
+        self.fields["quantity_unit"].initial = unit
+
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if value <= 0:
+            raise forms.ValidationError("Enter the quantity taken, more than zero.")
+        return value
+
+
+class MoveAliquotForm(MoveSampleForm):
+    pass
+
+
+class AliquotReasonForm(forms.Form):
+    reason = reason_field("Reason")
+
+
+class DisposeAliquotForm(forms.Form):
+    method = forms.CharField(
+        max_length=200,
+        label="How it was disposed of",
+        help_text="For example: discarded as chemical waste, or autoclaved and discarded.",
+    )
+    reason = reason_field("Reason")

@@ -694,6 +694,10 @@ LOT_SAMPLES_HELD = (
     "{location} holds {count} lot sample(s) not disposed of. Move them to another location or "
     "record their disposal before retiring it."
 )
+ALIQUOTS_HELD = (
+    "{location} holds {count} aliquot(s) of lot samples. Move them to another location, or "
+    "record them used up or disposed of, before retiring it."
+)
 
 
 def _usable_location(location):
@@ -728,8 +732,9 @@ def record_location(*, actor, reason, **values):
 
 @transaction.atomic
 def retire_location(*, actor, location, expected_revision, reason):
-    """Retire a storage location that holds no retained reserve sample and no lot sample not
-    disposed of: nothing is placed in it or moved to it afterwards. Its history stays."""
+    """Retire a storage location that holds no retained reserve sample, no lot sample not
+    disposed of and no aliquot not ended: nothing is placed in it or moved to it afterwards. Its
+    history stays."""
     require_role(actor, *LOCATION_RETIRERS)
     _need_reason(reason)
     lock_account(actor)
@@ -744,6 +749,10 @@ def retire_location(*, actor, location, expected_revision, reason):
 
     if count := lot_samples_held_at(location).count():
         raise ValidationError(LOT_SAMPLES_HELD.format(location=location.code, count=count))
+    from sampling.aliquots import held_at as aliquots_held_at
+
+    if count := aliquots_held_at(location).count():
+        raise ValidationError(ALIQUOTS_HELD.format(location=location.code, count=count))
     before = snapshot(location)
     location.state = StorageLocation.State.RETIRED
     location.retired_at = timezone.now()

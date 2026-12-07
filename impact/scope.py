@@ -8,8 +8,9 @@ Read-only. The cause gives the first records:
 - a reagent or standard lot: the same, for the lot and every solution prepared from it;
 - a supplier: the lots whose receipt in force names it, received in the period;
 - a contract laboratory: the tests whose results it reported in the period;
-- a storage excursion: the lots of the lot samples and reserve samples held at the location
-  during it, and the stability studies stored in its chamber (``stability.excursions``);
+- a storage excursion: the lots of the lot samples, their aliquots and reserve samples held at
+  the location during it, and the stability studies stored in its chamber
+  (``stability.excursions``);
 - anything else: nothing; quality adds the records.
 
 Then every test leads to its lot (a lot's own test or a reassessment's) or to its stability
@@ -197,6 +198,15 @@ def _from_excursion(assessment, add):
                 KIND.LOT,
                 sample.lot_id,
                 f"Its sample {sample.reference} was held at {where} during {excursion.identifier}.",
+            )
+        )
+    for aliquot, _ in excursions.held_aliquots(excursion):
+        add(
+            Candidate(
+                KIND.LOT,
+                aliquot.sample.lot_id,
+                f"Its aliquot {aliquot.identifier} was held at {where} during "
+                f"{excursion.identifier}.",
             )
         )
     for reserve, _ in excursions.held_reserves(excursion):

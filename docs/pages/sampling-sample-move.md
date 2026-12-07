@@ -4,7 +4,7 @@ urls: sampling:sample_move
 views: sampling.sample_views.sample_move
 templates: catalog/form.html
 models: sampling.SampleCustody, sampling.SampleReceipt, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: Record that a received lot sample was moved to another storage location in use. The move is kept in its custody; earlier places stay on record.
 ---
 
@@ -54,7 +54,7 @@ Keep the custody of a lot sample complete: each move records where it was, where
 - **Where it is now**: the destination of the latest move, else the place of the receipt.
 - **Refusals**: "Sample <ref> was disposed of." and "Sample <ref> was not received; record its receipt first." (returned to the sample); under lock, "Storage location <code> is retired." and "Sample <ref> is already in <code>."
 - **Effect**: one custody record (kind Moved, from and to) and event `sample.moved` are written together. Not a signature: no PIN is asked. The lot's revision does not change.
-- **Storage locations**: a location that holds a lot sample not disposed of cannot be retired.
+- **Storage locations**: a location that holds a lot sample not disposed of, or an aliquot not ended, cannot be retired.
 
 ## Related pages
 

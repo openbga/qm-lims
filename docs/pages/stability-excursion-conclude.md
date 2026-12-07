@@ -4,7 +4,7 @@ urls: stability:excursion_conclude
 views: stability.excursion_views.excursion_conclude
 templates: ops/sign.html
 models: stability.StorageExcursion, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: Sign the review of a storage excursion: no effect on what was stored, or the effect assessed in a concluded impact assessment. Quality only, never the person who recorded the excursion or its end.
 ---
 
@@ -50,7 +50,7 @@ Quality's signed review of a storage excursion, with meaning **excursion_reviewe
 
 - Title "Conclude". A signing dialog (a plain card without JavaScript, medium): the identifier and revision, the meaning, the facts, the signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and the sign button. Opening the page never signs.
 - Meaning text: "You sign that you reviewed the excursion, the evidence of the monitoring system and the records held at the location during it, with the conclusion chosen. The records are frozen with your signature."
-- Facts: Location (code, name and storage condition), Began, Ended, What went outside, Monitoring evidence (system and reference), Records held ("<n> lot sample(s), <n> reserve sample(s), <n> stability study(ies) with <n> pull(s)").
+- Facts: Location (code, name and storage condition), Began, Ended, What went outside, Monitoring evidence (system and reference), Records held ("<n> lot sample(s), <n> aliquot(s), <n> reserve sample(s), <n> stability study(ies) with <n> pull(s)").
 
 ## Actions
 

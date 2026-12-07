@@ -4,7 +4,7 @@ urls: stability:excursion_new
 views: stability.excursion_views.excursion_new
 templates: ops/form.html
 models: stability.StorageExcursion, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: Record a time a storage location was outside the condition it keeps, with the evidence of the monitoring system. Analysts, reviewers and quality users. Quality then reviews it.
 ---
 
@@ -29,12 +29,12 @@ summary: Record a time a storage location was outside the condition it keeps, wi
 
 - Once recorded, an excursion cannot be edited; only its end can be added, once. A mistaken one is withdrawn by a quality person.
 - You can record the end of an excursion you recorded, but then you cannot review it. Another quality person concludes it.
-- While it awaits review, the QC disposition of a lot whose sample it held and the acceptance of a stability pull it affected are refused.
+- While it awaits review, the QC disposition of a lot whose sample or aliquot it held and the acceptance of a stability pull it affected are refused.
 - One excursion covers one time outside the condition. A time that overlaps another excursion at the same location is refused.
 
 ## Purpose
 
-Record a storage excursion with what the monitoring system shows. The system then finds the lot samples, reserve samples and stability pulls held at the location during it, for quality to review.
+Record a storage excursion with what the monitoring system shows. The system then finds the lot samples, aliquots, reserve samples and stability pulls held at the location during it, for quality to review.
 
 ## Who can use it
 

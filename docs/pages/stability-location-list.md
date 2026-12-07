@@ -4,7 +4,7 @@ urls: stability:location_list
 views: stability.storage_views.location_list
 templates: ops/list.html
 models: stability.StorageLocation, stability.ReserveSample
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: The register of places where reserve samples and lot samples are kept, each with the storage condition it keeps and how many of each it holds now. Find a location, open it or record a new one.
 ---
 
@@ -21,7 +21,7 @@ summary: The register of places where reserve samples and lot samples are kept, 
 ## Good to know
 - [[Reserve samples]] counts retained reserves whose current place is that location, after any moves. Disposed reserves are not counted.
 - [[Lot samples]] counts lot samples not disposed of whose current place is that location, after any moves.
-- A location cannot be changed once recorded. It can only be retired, and only while it holds no retained reserve and no lot sample not disposed of.
+- A location cannot be changed once recorded. It can only be retired, and only while it holds no retained reserve, no lot sample not disposed of and no aliquot not ended.
 - A retired location stays in the register and in the custody records that name it. Nothing is placed or moved there afterwards.
 - The list is ordered by location code unless you sort by another column.
 

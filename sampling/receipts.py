@@ -342,34 +342,44 @@ def disposal_blockers(sample, lot=None):
     its lot is still in quarantine, or an investigation is open on it (an accepted sample may
     still be retested); an active hold on the lot. A sample rejected on receipt took no tests:
     only a hold keeps it."""
-    from stability.gates import active_holds
-
     lot = lot or Lot.objects.get(pk=sample.lot_id)
     if disposal_of(sample) is not None:
         return [f"Sample {sample.reference} was disposed of."]
     receipt = receipt_of(sample)
     rejected = receipt is not None and receipt.status == ReceiptStatus.REJECTED
-    blockers = []
-    if not rejected:
-        if lot.state == "quarantine":
-            blockers.append(
-                f"Lot {lot.number} is in quarantine: its tests may still be repeated on this "
-                "sample."
-            )
-        blockers += [
-            f"{label} is open on lot {lot.number}: its tests may be repeated on this sample."
-            for label in _testing().open_investigations(lot)
-        ]
+    blockers = [] if rejected else retest_blockers(lot, "sample")
     blockers += [
         f"Stability pull {pull} takes its material from this sample and is not accepted yet."
         for pull in open_pulls(sample)
     ]
+    return blockers + hold_blockers(lot)
+
+
+def retest_blockers(lot, what):
+    """Why material of the lot's accepted samples (``what``: "sample" or "aliquot") is kept:
+    the lot is in quarantine, or an investigation is open on it, so its tests may still be
+    repeated on the same material."""
+    blockers = []
+    if lot.state == "quarantine":
+        blockers.append(
+            f"Lot {lot.number} is in quarantine: its tests may still be repeated on this {what}."
+        )
     blockers += [
+        f"{label} is open on lot {lot.number}: its tests may be repeated on this {what}."
+        for label in _testing().open_investigations(lot)
+    ]
+    return blockers
+
+
+def hold_blockers(lot):
+    """The active holds on the lot (not those on one reserve sample), each keeping its samples."""
+    from stability.gates import active_holds
+
+    return [
         f"{hold.identifier} ({hold.get_kind_display().lower()} hold) is active on lot "
         f"{lot.number}: {hold.reason}"
         for hold in active_holds(lot).filter(reserve__isnull=True)
     ]
-    return blockers
 
 
 # --- Recording -------------------------------------------------------------------------------

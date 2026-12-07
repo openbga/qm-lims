@@ -162,6 +162,18 @@ LOT_SECTIONS = (
         "sampling.SampleCustody",
         _in("sample", "samples"),
     ),
+    Section(
+        "sample_aliquots",
+        "Aliquots of samples",
+        "sampling.SampleAliquot",
+        _in("sample", "samples"),
+    ),
+    Section(
+        "aliquot_custody",
+        "Custody of aliquots",
+        "sampling.AliquotCustody",
+        _in("aliquot", "sample_aliquots"),
+    ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),

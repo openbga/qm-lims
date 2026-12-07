@@ -4,7 +4,7 @@ urls: stability:excursion_list
 views: stability.excursion_views.excursion_list
 templates: ops/list.html
 models: stability.StorageExcursion, stability.StorageLocation
-reviewed: 2026-12-04
+reviewed: 2026-12-07
 summary: Every time a storage location was outside the condition it keeps, newest first, with its status. Find an excursion, open it or record a new one.
 ---
 
@@ -28,7 +28,7 @@ summary: Every time a storage location was outside the condition it keeps, newes
 
 ## Good to know
 
-- An excursion that awaits review holds back the QC disposition of a lot whose sample it held and the acceptance of a stability pull it affected, until quality concludes or withdraws it.
+- An excursion that awaits review holds back the QC disposition of a lot whose sample or aliquot it held and the acceptance of a stability pull it affected, until quality concludes or withdraws it.
 - [[Ended]] shows Still going on until the end is recorded. An excursion cannot be concluded before then.
 - A concluded excursion shows No effect or Effect assessed. A withdrawn one stays in the list and holds nothing back.
 - The list is ordered by when the excursion began, newest first, unless you sort by Location.
@@ -45,7 +45,7 @@ The register of storage excursions: times a refrigerator, freezer, room or chamb
 ## Layout
 
 - **Section tabs**: the Stability and retention tabs with **Excursions** highlighted, after Storage.
-- **Header**: title "Storage excursions", an introduction (times a storage location was outside the condition it keeps, that each lists the samples, reserve samples and stability pulls held there during it, and that while it awaits review the QC disposition of a lot whose sample it held and the acceptance of a stability pull it affected are refused) and the **New storage excursion** button.
+- **Header**: title "Storage excursions", an introduction (times a storage location was outside the condition it keeps, that each lists the samples, aliquots, reserve samples and stability pulls held there during it, and that while it awaits review the QC disposition of a lot whose sample or aliquot it held and the acceptance of a stability pull it affected are refused) and the **New storage excursion** button.
 - **Toolbar**: **Search**, **Status** (All, Awaiting review, Concluded, Withdrawn), **Location** (every storage location by code), **Apply**, **Clear all**.
 - **Table**: Excursion (EXC-n, linking to the record), Location (code, with the storage condition under it), Began, Ended (hidden early on narrow panels; "Still going on" in red until the end is recorded), What went outside (hidden early; for example "Temperature · 12.500 °C"), Status. Sort by Location or Began.
 - **Empty state**: "No records yet" with "Record a time a refrigerator, freezer, room or chamber was outside the condition it keeps, from the alarm or report of the monitoring system."; "Nothing matches these filters".

@@ -26,7 +26,7 @@ def test_every_kind_names_an_identifier_field_and_a_record_page():
         model = apps.get_model(kind.model)
         assert model._meta.get_field(kind.field).unique, kind.key
         assert reverse(kind.url, args=[1])
-    assert set(kinds.LABELS) == {"sample", "reserve", "location", "reagent", "equipment"}
+    assert set(kinds.LABELS) == {"sample", "aliquot", "reserve", "location", "reagent", "equipment"}
 
 
 def test_one_record_opens_at_once(people, client):

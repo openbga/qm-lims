@@ -33,6 +33,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A quantity recorded as used counts as a use of the lot: such a lot is rejected only with a quality person's signature.
   > - New reminder kind `stock` ("Low stock", also a choice of the Kind filter) on the Reminders page and status filter `low_stock` on the Reagents list.
 
+- **Added**: Divide a received sample into aliquots and follow each one · Sampling · 2026-12-07 · [#122](https://github.com/openbga/qm-lims/pull/122)
+
+  **Take aliquot** on a received sample's page records a portion of it in a container of its own: the quantity taken, what it is for, the container and where it is stored. Each aliquot gets its own identifier and label, and is moved, recorded used up, disposed of once nothing keeps it, or withdrawn when recorded in error. The sample's page lists its aliquots and what is left. Storage excursions and the lot record export include aliquots.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0007_sample_aliquots` adds `SampleAliquot` and `AliquotCustody`. Database triggers keep an aliquot as recorded and its custody append-only. They allow an aliquot only from a sample whose receipt is accepted and which was not disposed of, into a storage location in use, identified as the sample's reference and `-A` with its number. An aliquot ends once, and is withdrawn only before any move. A storage location that holds an aliquot still stored is not retired.
+  > - Audit actions `aliquot.taken`, `aliquot.moved`, `aliquot.used_up`, `aliquot.disposed` and `aliquot.withdrawn`.
+  > - A storage excursion now finds the aliquots held at its location, holds the QC disposition of their lot while it awaits review, offers their lots to its impact assessment, and freezes them under a new `aliquots` key in its `stability.storage-excursion/1` evidence. Evidence frozen before has no such key. An aliquot found by an excursion awaiting review is not withdrawn.
+  > - New label kind `aliquot`; the Scan page finds aliquot identifiers. The lot record export adds the sections `sample_aliquots` and `aliquot_custody`.
+
 - **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
 
   A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.
