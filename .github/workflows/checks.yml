@@ -39,10 +39,11 @@ jobs:
     # Not on main: the same tree passed on develop before the release merge.
     if: github.ref != 'refs/heads/main'
     # The PostgreSQL suite hashes with the deployed PBKDF2 hasher at a reduced work factor
-    # (conftest.py); the browser job keeps the work factor of a deployment. The suite took 11 to
-    # 14 minutes on the runner in late 2026, so the cap that stops a hung run leaves room for it.
+    # (conftest.py); the browser job keeps the work factor of a deployment. The suite took 16 to
+    # 25 minutes on the runner in December 2026 (a run whose tests had all passed was cancelled
+    # at 25), so the cap that stops a hung run leaves room for it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17
