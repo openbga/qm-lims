@@ -59,6 +59,7 @@ from .models import (
     ResourceUse,
     Standardization,
     StockEntry,
+    StockItem,
     TrainingRecord,
 )
 
@@ -630,6 +631,7 @@ def receive_reagent(*, actor, reason, **values):
     if values.get("culture_medium") and values["kind"] != ReagentLot.Kind.REAGENT:
         raise ValidationError("A reference standard is not a culture medium.")
     lock_account(actor)
+    values["item"] = _lot_item(values.get("item"), values["kind"], unit)
     values["supplier"] = registered.name
     reagent = ReagentLot(recorded_by=actor, **values)
     reagent.full_clean()
@@ -769,6 +771,8 @@ def prepare_solution(
     }
     if len(lots) != len(ids):
         raise ValidationError("A selected lot does not exist.")
+    # After the lots, as a lot's stock item is changed (lot, then item).
+    values["item"] = _lot_item(values.get("item"), ReagentLot.Kind.PREPARED, prepared_unit)
     at = preparation_moment(received_on)
     refusals = [component_refusal(lots[pk], received_on, at) for pk in ids]
     if any(refusals):
@@ -1254,6 +1258,25 @@ def _lot_in_use(lot):
         raise ValidationError("The lot is recorded as used up: nothing is left in stock.")
 
 
+def lock_stock_item(item):
+    """Lock a stock item FOR NO KEY UPDATE: two changes to it wait on each other, and a lot
+    recorded with it (whose foreign key takes FOR KEY SHARE at commit) does not wait on them."""
+    return StockItem.objects.select_for_update(no_key=True).get(pk=item.pk)
+
+
+def _lot_item(item, kind, unit=""):
+    """The locked stock item of a lot being recorded, so its unit cannot change meanwhile;
+    refused when it is of another kind than the lot, or added up in another kind of unit than
+    the lot's stock is counted in. None without one."""
+    if item is None:
+        return None
+    item = lock_stock_item(item)
+    refusal = stock.item_refusal(item, kind, unit)
+    if refusal:
+        raise ValidationError(refusal)
+    return item
+
+
 @transaction.atomic
 def record_stock_use(*, actor, reagent, quantity, unit, note):
     """Record a quantity of a released lot used, with what it was used for: what is left goes
@@ -1316,6 +1339,9 @@ def record_stock_count(*, actor, reagent, quantity, unit, note, expected_positio
     if latest is None:
         if unit not in dict(stock.STOCK_UNITS):
             raise ValidationError("Choose the unit the lot's stock is counted in from the list.")
+        refusal = stock.item_refusal(lot.item, lot.kind, unit)
+        if refusal:
+            raise ValidationError(refusal)
         if quantity == 0:
             raise ValidationError(
                 "Nothing found: record the lot used up, or reject it, instead of starting to "

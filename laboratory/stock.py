@@ -114,3 +114,22 @@ def quantity_text(value, unit):
     if unit == "units":
         return f"{text} unit" if Decimal(value) == 1 else f"{text} units"
     return f"{text} {unit}"
+
+
+def item_refusal(item, kind, unit=""):
+    """Why a lot of ``kind`` counted in ``unit`` (empty while not counted) cannot name the stock
+    item ``item``, or "" when it can: the lot is of the item's kind and counted in a unit of the
+    same kind as the item's (mass, volume or units)."""
+    if item is None:
+        return ""
+    if item.kind != kind:
+        return (
+            f"Stock item {item.code} is a {item.get_kind_display().lower()}: choose a stock item "
+            "of the lot's own kind."
+        )
+    if unit and kind_of(unit) != kind_of(item.unit):
+        return (
+            f"Stock item {item.code} is added up in {item.unit}: count the lot's stock in "
+            f"{either(units_like(item.unit))}."
+        )
+    return ""

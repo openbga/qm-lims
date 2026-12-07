@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
 from django.db.models import Case, F, Func, Q, When
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from core import device_formats
@@ -477,6 +478,68 @@ def last_day_with(lot, requalified, opened):
     return lot.expiry_date, "expiry"
 
 
+class ReagentKind(models.TextChoices):
+    REAGENT = "reagent", "Reagent"
+    STANDARD = "reference_standard", "Reference standard"
+    PREPARED = "prepared_solution", "Prepared solution"
+
+
+class StockItem(models.Model):
+    """A reagent, reference standard or prepared solution the laboratory keeps in stock, whatever
+    the lot: its lots (``lots``) name it, and what is left of them is added up in its unit
+    (``stock_items.item_stock``). Planning reminds the laboratory to reorder, or prepare again,
+    once that is at or below the reorder level. Never deleted (trigger of migration 0015); its
+    kind never changes, and its unit only while no lot names it."""
+
+    code = models.CharField(
+        max_length=60, help_text="The laboratory's code for it, for example RG-ACN-HPLC."
+    )
+    name = models.CharField(max_length=160, help_text="For example acetonitrile, HPLC grade.")
+    kind = models.CharField(max_length=24, choices=ReagentKind)
+    unit = models.CharField(
+        "unit the stock is added up in",
+        max_length=8,
+        choices=STOCK_UNITS,
+        help_text="Its lots are counted in this unit or another of the same kind (mass, volume "
+        "or units), which is converted exactly.",
+    )
+    reorder_level = models.DecimalField(
+        max_digits=22,
+        decimal_places=9,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        help_text="Planning reminds the laboratory once this much or less is in stock across "
+        "the item's lots, in the item's unit.",
+    )
+    catalogue_number = models.CharField(
+        max_length=120, blank=True, help_text="The supplier's catalogue or article number."
+    )
+    note = models.TextField(blank=True, help_text="For example the usual supplier or pack size.")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["code", "pk"]
+        constraints = [
+            models.UniqueConstraint(Lower("code"), name="stock_item_code_unique"),
+            models.CheckConstraint(
+                condition=Q(reorder_level__isnull=True) | Q(reorder_level__gt=0),
+                name="stock_item_reorder_level_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+    @property
+    def identifier(self):
+        return self.code
+
+
 class ReagentLot(models.Model):
     """Reagent, reference standard or prepared solution with provenance and independent release.
 
@@ -497,10 +560,7 @@ class ReagentLot(models.Model):
     A culture medium (a reagent bought ready to use, or a solution prepared in the laboratory)
     is released only once a growth-promotion check of it passed (``growth_checks``)."""
 
-    class Kind(models.TextChoices):
-        REAGENT = "reagent", "Reagent"
-        STANDARD = "reference_standard", "Reference standard"
-        PREPARED = "prepared_solution", "Prepared solution"
+    Kind = ReagentKind
 
     class State(models.TextChoices):
         RECEIVED = "received", "Awaiting release"
@@ -524,6 +584,16 @@ class ReagentLot(models.Model):
         related_name="reagent_lots",
         verbose_name="supplier",
         help_text="The supplier of a purchased lot, from the supplier register.",
+    )
+    # The stock item the lot is a lot of: what is left of it is added up with the item's other
+    # lots. Changed only on a lot neither rejected nor used up (trigger of migration 0015).
+    item = models.ForeignKey(
+        StockItem,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="lots",
+        verbose_name="stock item",
     )
     lot_number = models.CharField(max_length=80)
     received_on = models.DateField(help_text="Receipt or preparation date.")

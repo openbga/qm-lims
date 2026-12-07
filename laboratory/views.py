@@ -61,10 +61,12 @@ from .models import (
     ReagentLot,
     Requalification,
     ResourceUse,
+    StockItem,
     TrainingRecord,
 )
 from .services import ANY_SCIENTIFIC, UseBlocked
 from .stock import quantity_text
+from .stock_items import items_to_reorder
 from .ui import (
     access,
     action,
@@ -165,6 +167,12 @@ def overview(request):
             reagent_filter(ReagentLot.objects.all(), "expired", today).count(),
             "danger",
             reverse("laboratory:reagent_list") + "?status=expired",
+        ),
+        (
+            "Stock items to reorder",
+            len(items_to_reorder(today)),
+            "warning",
+            reverse("laboratory:stock_item_list") + "?status=reorder",
         ),
         (
             "Qualifications awaiting approval",
@@ -1587,10 +1595,21 @@ def reagent_list(request):
     )
 
 
+def _from_item(request, purchased):
+    """Initial values of a new lot started from a stock item (``?item=``): the item, and its
+    kind and name; a stock item of the other form's kind starts nothing. The stock unit is left
+    to the person, as a unit given without a quantity is refused."""
+    pk = request.GET.get("item", "")
+    item = StockItem.objects.filter(pk=pk).first() if pk.isdigit() else None
+    if item is None or (item.kind != ReagentLot.Kind.PREPARED) != purchased:
+        return {}
+    return {"item": item.pk, "name": item.name} | ({"kind": item.kind} if purchased else {})
+
+
 @login_required
 def reagent_new(request):
     require_role(request.user, *services.RECORDERS)
-    form = ReagentForm(request.POST or None)
+    form = ReagentForm(request.POST or None, initial=_from_item(request, purchased=True))
     if request.method == "POST" and form.is_valid():
         lot, _ = run_form(
             request,
@@ -1623,7 +1642,10 @@ def reagent_new(request):
 def reagent_prepare(request):
     require_role(request.user, *services.RECORDERS)
     data = request.POST or None
-    form = PreparationForm(data, initial={"received_on": timezone.localdate()})
+    form = PreparationForm(
+        data,
+        initial={"received_on": timezone.localdate(), **_from_item(request, purchased=False)},
+    )
     formset = ComponentFormSet(data, prefix="components")
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         values = {k: v for k, v in form.cleaned_data.items() if k != "reason"}
@@ -1676,7 +1698,7 @@ def reagent_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(
         ReagentLot.objects.select_related(
-            "registered_supplier", "recorded_by", "opened_by", "used_up_by"
+            "registered_supplier", "recorded_by", "opened_by", "used_up_by", "item"
         ),
         pk=pk,
     )
@@ -1838,6 +1860,13 @@ def reagent_detail(request, pk):
         )
         if live and latest is not None and can(user, *services.RECORDERS)
         else None,
+        action(
+            "Change stock item" if lot.item_id else "Set stock item",
+            reverse("laboratory:reagent_stock_item", args=[lot.pk]),
+            more=True,
+        )
+        if live and can(user, *services.RECORDERS)
+        else None,
         action("Attach certificate", reverse("laboratory:reagent_certificate_new", args=[lot.pk]))
         if live and can(user, *services.RECORDERS)
         else None,
@@ -1924,6 +1953,16 @@ def reagent_detail(request, pk):
                 (
                     "Stock reminder" if live and lot.stock_reminder is not None else "",
                     quantity_text(lot.stock_reminder, latest.unit if latest else ""),
+                ),
+                (
+                    "Stock item" if lot.item_id else "",
+                    cell(
+                        lot.item.code,
+                        reverse("laboratory:stock_item_detail", args=[lot.item_id]),
+                        sub=lot.item.name,
+                    )
+                    if lot.item_id
+                    else "",
                 ),
                 (
                     "In-use period after opening" if lot.purchased else "",

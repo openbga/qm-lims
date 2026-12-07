@@ -33,6 +33,7 @@ SECTION_TABS = {
         ("Qualifications", "qualification_list"),
         ("Training", "training_list"),
         ("Reagents and standards", "reagent_list"),
+        ("Stock items", "stock_item_list"),
         ("Contract laboratories", "contract_laboratory_list"),
         ("Resource use", "use_list"),
     ],

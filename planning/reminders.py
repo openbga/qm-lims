@@ -3,9 +3,9 @@ proficiency testing results and scheduled monitoring samples that fall due withi
 days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
 monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
 with no reason recorded, the open tests that must start before their sample's holding time ends
-(or whose holding time has ended), the reagent, standard and solution lots low in stock, and the
-periodic reviews and their findings falling due (shown only to the people who read periodic
-reviews), read from the same queries as their lists.
+(or whose holding time has ended), the reagent, standard and solution lots low in stock, the stock
+items to reorder, and the periodic reviews and their findings falling due (shown only to the
+people who read periodic reviews), read from the same queries as their lists.
 Nothing is stored or sent: the page lists what is due, and each row opens the record that
 resolves it."""
 
@@ -36,6 +36,7 @@ KINDS = {
     "periodic_review": "Periodic review",
     "holding": "Sample holding time",
     "stock": "Low stock",
+    "reorder": "Stock to reorder",
 }
 # Kinds shown only to people who may read the records they open (planning's readers are wider).
 RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
@@ -427,6 +428,25 @@ def _low_stock(today, until):
         )
 
 
+def _reorder(today, until):
+    """Stock items with a reorder level at or below it across their lots, dated today: what is
+    in stock now is what is low."""
+    from laboratory.stock_items import items_to_reorder, left_out_text, level_text, stock_text
+
+    for item, held in items_to_reorder(today):
+        left_out = left_out_text(held)
+        yield Reminder(
+            "reorder",
+            today,
+            f"{item.code} · {item.name}",
+            f"{item.get_kind_display()}: {stock_text(item, held)} in stock, reorder at "
+            f"{level_text(item)}" + (f"; lots not added: {left_out}" if left_out else ""),
+            reverse("laboratory:stock_item_detail", args=[item.pk]),
+            "Reorder",
+            "warning",
+        )
+
+
 def _status(due, today):
     days = (due - today).days
     if days < 0:
@@ -510,6 +530,7 @@ SOURCES = {
     "periodic_review": _periodic_reviews,
     "holding": _holding_times,
     "stock": _low_stock,
+    "reorder": _reorder,
 }
 
 

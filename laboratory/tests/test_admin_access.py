@@ -1,6 +1,7 @@
 """Admin role boundary for laboratory pages: read everything, mutate nothing without a role."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -24,9 +25,11 @@ from laboratory.models import (
     ResourceUse,
     Standardization,
     StockEntry,
+    StockItem,
     TrainingRecord,
 )
 from laboratory.reagent_files import attach_certificate
+from laboratory.stock_items import add_stock_item
 
 from .access import check_boundary, make_user, route_names
 from .helpers import (
@@ -56,6 +59,8 @@ READ_ROUTES = {
     "laboratory:reagent_list",
     "laboratory:reagent_detail",
     "laboratory:reagent_certificate_download",
+    "laboratory:stock_item_list",
+    "laboratory:stock_item_detail",
     "laboratory:use_list",
     "laboratory:contract_laboratory_list",
     "laboratory:contract_laboratory_detail",
@@ -85,6 +90,9 @@ MUTATION_ROUTES = {
     "laboratory:reagent_stock_use",
     "laboratory:reagent_stock_count",
     "laboratory:reagent_stock_reminder",
+    "laboratory:reagent_stock_item",
+    "laboratory:stock_item_new",
+    "laboratory:stock_item_edit",
     "laboratory:reagent_certificate_new",
     "laboratory:reagent_requalify",
     "laboratory:requalification_approve",
@@ -110,6 +118,7 @@ TRACKED = [
     GrowthPromotionCheck,
     ResourceUse,
     StockEntry,
+    StockItem,
     TrainingRecord,
     ContractLaboratory,
     ContractApproval,
@@ -183,6 +192,15 @@ def world(people, django_user_model):
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
     signed = approve_contract_laboratory(people, outside, "ASSAY-B")
+    item = add_stock_item(
+        actor=people["analyst"],
+        code="SI-BUF",
+        name="Synthetic buffer",
+        kind="reagent",
+        unit="mL",
+        reorder_level=Decimal("500"),
+        reason="Synthetic stock item",
+    )
     users = dict(people)
     for name, roles in {
         "admin_analyst": ["admin", "analyst"],
@@ -209,6 +227,7 @@ def world(people, django_user_model):
         "outside": outside,
         "waiting": waiting,
         "signed": signed,
+        "item": item,
     }
 
 
@@ -230,6 +249,8 @@ def routes(world):
         ("laboratory:reagent_detail", [world["volumetric"].pk], None),
         ("laboratory:reagent_detail", [world["medium"].pk], None),
         ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
+        ("laboratory:stock_item_list", [], None),
+        ("laboratory:stock_item_detail", [world["item"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
         ("laboratory:contract_laboratory_detail", [world["outside"].pk], None),
@@ -261,6 +282,9 @@ def routes(world):
         ("laboratory:reagent_stock_use", [world["released"].pk], "reviewer"),
         ("laboratory:reagent_stock_count", [world["released"].pk], "analyst"),
         ("laboratory:reagent_stock_reminder", [world["released"].pk], "quality"),
+        ("laboratory:reagent_stock_item", [world["released"].pk], "analyst"),
+        ("laboratory:stock_item_new", [], "quality"),
+        ("laboratory:stock_item_edit", [world["item"].pk], "analyst"),
         ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
         ("laboratory:reagent_requalify", [world["released"].pk], "analyst"),
         # Recorded by "analyst": a quality person approves it or withdraws it.

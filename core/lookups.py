@@ -221,6 +221,14 @@ register(
 )
 register(
     Lookup(
+        "stock-items",
+        lambda: _model("laboratory.StockItem").objects.all(),
+        ("code", "name", "catalogue_number"),
+        ("code", "pk"),
+    )
+)
+register(
+    Lookup(
         "reference-media",
         lambda: _laboratory_services().reference_media(),
         ("identifier", "name", "lot_number"),

@@ -3,9 +3,9 @@ title: Reminders
 urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
-models: laboratory.StockEntry, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
+models: laboratory.StockEntry, laboratory.StockItem, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
 reviewed: 2026-12-07
-summary: What falls due soon: calibrations, pulls, reagent lots and lots low in stock, qualifications, proficiency testing, monitoring samples and alerts, and for quality, auditor and admin periodic reviews and findings. Each row opens the record.
+summary: What falls due soon: calibrations, pulls, reagent lots, low stock and stock to reorder, qualifications, proficiency testing, monitoring samples and alerts, and periodic reviews for some roles. Each row opens the record.
 ---
 
 ## Common tasks
@@ -28,7 +28,7 @@ summary: What falls due soon: calibrations, pulls, reagent lots and lots low in 
 
 - Nothing is sent: open this page or the dashboard to see reminders. A sample holding time stays listed until testing starts, even after it ended.
 - Overdue calibrations, pulls and proficiency testing rounds stay listed until resolved, as does an out-of-trend alert (lot or stability result) until an evaluation covers it. Expired lots get a notice.
-- A pull counts once its window opens within the days shown. A lot low in stock is listed as Low stock, dated today, whatever the window.
+- A pull counts once its window opens within the days shown. A lot low in stock is listed as Low stock, a stock item at its reorder level as Stock to reorder, both dated today.
 - Periodic review reminders (the next review of each kind and open review findings) show only to quality, auditor and admin; the Kind filter offers them only to those roles.
 - A qualification is listed only until an approved renewal for the same person or instrument, activity and work takes over, so renewing it removes the reminder.
 
@@ -61,9 +61,9 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Within | — | 7, 14, 30, 60 or 90 days | No | How far ahead to look; default 30 days |
-| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Sample holding times; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin); Low stock |
+| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Sample holding times; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin); Low stock; Stock to reorder |
 | Date | `Calibration.due_date`, `Pull.due_date`, `ReagentLot.last_use_on`, `Qualification.valid_until`, `ProficiencyParticipation.results_due` | Date | — | Calibration valid until, the pull's due date, the lot's last day of use, the qualification's last valid day, the day proficiency testing results are due, the day a sample holding time ends, the day the review of an out-of-trend result was signed, the day a monitoring sample with an excursion or trend alert was taken, or the first day of a scheduled sample's period; the list is sorted by it |
-| Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral). Periodic review and review finding: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral); "In progress: PR-n" (neutral) when a review of that kind is open. Low stock: "Low in stock" (amber) |
+| Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral). Periodic review and review finding: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral); "In progress: PR-n" (neutral) when a review of that kind is open. Low stock: "Low in stock" (amber). Stock to reorder: "Reorder" (amber) |
 
 ## Rules and hidden logic
 
@@ -79,12 +79,13 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 - Periodic reviews (quality, auditor and admin only): for each kind (access, audit trail, system), the next review after the latest concluded one, when its next due date is on or before the last day shown, overdue included. The row reads "<Kind> review" with "Next <kind> review after PR-n (<period>), due <date>"; the date column is the next due date. When a review of that kind was opened after that conclusion and is still open, the status reads "In progress: PR-n" and the row opens it; otherwise it opens the concluded review. A kind never concluded has no reminder. Also each open finding of a review not cancelled whose due date is on or before the last day shown (no earlier limit), "Finding PR-n/m" with "<kind> review: <what was found, cut at 120 characters>", opening the review. A finding leaves the list when closed or withdrawn.
 - Sample holding times: open tests whose frozen method version states a holding time, on which no start, replicate or plate set is recorded, when the time ends by the last day shown or has ended (no earlier limit). Tests a supplier's result stands in for are left out. The row reads "T-n · test code" with "<Material>: start testing within <time> of sampling (sampled <when>, or pulled or sampled on a day), by <date time>"; the date column is the day the holding time ends. Status: "Start by DATE TIME" (amber within 24 hours, otherwise neutral) or "Holding time ended N ago" (red). The row opens the test.
 - Low stock: lots neither rejected nor used up whose latest stock balance is at or below their stock reminder level, listed whatever the window and dated today. The row reads "IDENTIFIER · NAME" with "Reagent, lot NUMBER: 12.5 mL left, reminder at 50 mL" (kind, quantity left and level, in the stock's unit), status "Low in stock" (amber), and opens the lot. A lot with no level, or whose stock is not counted, is not listed. The Kind filter shows them alone as "Low stock".
+- Stock to reorder: stock items with a reorder level whose stock across their lots is at or below it, listed whatever the window and dated today. Stock adds up the released lots and the lots awaiting release, neither used up nor past their last day of use, in the item's unit; lots not counted, past their last day or counted in a unit of another kind are left out. The row reads "CODE · NAME" with "Reagent: 0.45 L (0.2 L released, 0.25 L awaiting release) in stock, reorder at 1 L", followed by "; lots not added: …" (for example "1 not counted") when lots in use were left out, status "Reorder" (amber), and opens the stock item. An item with no level is not listed. The Kind filter shows them alone as "Stock to reorder".
 - Dates are calendar days in the deployment time zone. Twenty-five rows per page by default.
 - Not enforced by this page: no message, e-mail or task is created, and nothing here stops work; the result pages check equipment, calibration and lots when they are used.
 
 ## Related pages
 
-- [Equipment](/laboratory/equipment/), [Reagents and standards](/laboratory/reagents/) and [Stability pulls](/stability/pulls/): the records behind each reminder.
+- [Equipment](/laboratory/equipment/), [Reagents and standards](/laboratory/reagents/), [Stock items](/laboratory/stock-items/) and [Stability pulls](/stability/pulls/): the records behind each reminder.
 - [Proficiency testing](/catalog/proficiency/): the participations behind these reminders.
 - [Trend charts](/trends/): the charts behind the out-of-trend alerts.
 - [Excursions](/monitoring/excursions/) and [Trend alerts](/monitoring/trend-alerts/): the monitoring excursions and trend alerts and their investigations.

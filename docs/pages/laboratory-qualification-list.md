@@ -40,7 +40,7 @@ Approved qualification evidence by activity or method, for people (performing th
 
 ## Layout
 
-- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
+- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - **Header**: title and a **New qualification** button for Analyst, Reviewer, Quality. The introduction is below the title and action row.
 - **Introduction**: "Approved qualification evidence by activity or method, for performing the work, reviewing its results, or the release decisions and certificates a rule set reserves. Group membership alone never qualifies anyone."
 - **Toolbar**: **Search** (activity, the person's username, or the equipment asset ID; case-insensitive "contains") and **Status** (All, Awaiting approval, Approved, starts later, Approved and effective, Expiring within 30 days, Expired, Revoked) and **Qualified for** (All, Performing the work, Reviewing results, Release decisions, Issuing certificates). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.

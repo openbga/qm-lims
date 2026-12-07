@@ -15,7 +15,15 @@ from catalog.models import Material
 from core.lookups import LOOKUPS, RemoteSelect
 from core.models import RuleSet
 from impact.forms import StartForm
-from laboratory.forms import ComponentForm, GrowthCheckForm, QualificationForm, TrainingForm
+from laboratory.forms import (
+    ComponentForm,
+    GrowthCheckForm,
+    LotItemForm,
+    PreparationForm,
+    QualificationForm,
+    ReagentForm,
+    TrainingForm,
+)
 from laboratory.models import ReagentLot
 from monitoring import forms as monitoring_forms
 from planning import forms as planning_forms
@@ -203,6 +211,9 @@ REMOTE_FIELDS = [
     (lambda: StartForm(), "reagent_lot"),
     (lambda: ComponentForm(), "lot"),
     (lambda: GrowthCheckForm(lot=ReagentLot(name="Synthetic agar")), "reference_medium"),
+    (lambda: ReagentForm(), "item"),
+    (lambda: PreparationForm(), "item"),
+    (lambda: LotItemForm(), "item"),
     (lambda: StartForm(), "supplier"),
     (lambda: StartForm(), "contract_laboratory"),
     (lambda: StartForm(), "excursion"),
