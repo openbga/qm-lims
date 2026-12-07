@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-06)
+## December 2026 (2026-12-01 to 2026-12-07)
 
 ### High impact
 
@@ -397,6 +397,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07
+
+  A numeric test whose limits leave no value at the precision its results are rounded to, such as more than 95.0 and less than 95.1 at one decimal place, is now refused when it is added to a draft specification version and again at approval. Under guarded acceptance the same check applies to the limits moved inside by U.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Requirements already frozen on lots are not checked again: the `oq.test-requirement` contract is unchanged.
 
 - **Fixed**: Page help corrected on 23 pages · Page help · 2026-12-06 · [#117](https://github.com/openbga/qm-lims/pull/117)
 

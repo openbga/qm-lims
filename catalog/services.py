@@ -811,6 +811,12 @@ def validate_test_line(line):
                     "Equal lower and upper limits must both be inclusive; otherwise no result "
                     "can conform."
                 )
+            elif kind == "numeric" and (
+                problem := decision_rules.rounding_problem(
+                    low, high, line.lower_inclusive, line.upper_inclusive, line.reporting_decimals
+                )
+            ):
+                errors["reporting_decimals"] = problem
         if kind == "count":
             for field, value in (("lower_limit", low), ("upper_limit", high)):
                 if value is not None and not _whole_non_negative(value):
@@ -886,9 +892,20 @@ def _validate_decision_rule(line, errors):
         )
         errors[field] = message
         return
-    if problem := decision_rules.zone_problem(
-        rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
-    ) or decision_rules.precision_problem(rule, line.reporting_decimals):
+    if (
+        problem := decision_rules.zone_problem(
+            rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
+        )
+        or decision_rules.precision_problem(rule, line.reporting_decimals)
+        or decision_rules.rounding_problem(
+            line.lower_limit,
+            line.upper_limit,
+            line.lower_inclusive,
+            line.upper_inclusive,
+            line.reporting_decimals,
+            rule,
+        )
+    ):
         errors["uncertainty"] = problem
         return
     method = line.method if line.method_id else None
