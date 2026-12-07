@@ -236,7 +236,7 @@ def _authors(tests):
         ids.add(started)
         if ended:
             ids.add(ended)
-    # Whoever recorded that testing started took the sample for the test.
+    # Whoever recorded that testing started is part of the test's work, like its plates.
     ids.update(
         StartOfTesting.objects.filter(test__in=tests).values_list("started_by_id", flat=True)
     )

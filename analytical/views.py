@@ -1239,9 +1239,12 @@ def test_late_start(request, pk):
             ),
             (
                 "What follows",
-                "The test can then be reviewed as recorded. If the sample may no longer give a "
-                "valid result, record instead that the test cannot be completed, so that it is "
-                "repeated.",
+                "The result can then be reviewed as recorded; the investigation decides whether "
+                "it is valid."
+                if test.conforms is False
+                else "The result can then be reviewed as recorded. If the sample may no longer "
+                "give a valid result, do not sign: a reviewer returns the test and quality records "
+                "that it cannot be completed, so that it is repeated.",
                 True,
             ),
         ],

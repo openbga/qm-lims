@@ -170,6 +170,7 @@ def test_starts_and_acceptances_are_never_changed_or_deleted(people, make_lot):
     test = identity(people, make_lot, hours_ago=30)
     begun = record_start(people, test)
     record(people, test, "1.00")
+    submit(people, test)
     accepted = accept(people, test)
     for row, change in ((begun, "started_at"), (accepted, "reason")):
         with pytest.raises(Exception, match="append-only"), transaction.atomic():
@@ -193,6 +194,7 @@ def test_a_late_start_holds_the_review_until_quality_accepts_it(people, make_lot
     assert found.late and found.started_how == holding.REPLICATE
     refusal = services.review_state_refusal(people["reviewer"], fresh(test))
     assert refusal.startswith("Testing started 6 h") and "holding time of 1 day" in refusal
+    assert "a reviewer returns it and quality records" in refusal
     with pytest.raises(ValidationError, match="accepts the late start"):
         review(people, test)
     acceptance = accept(people, test)
@@ -217,13 +219,18 @@ def test_a_late_start_holds_the_review_until_quality_accepts_it(people, make_lot
 def test_the_acceptance_of_a_late_start_is_refused_where_it_does_not_apply(people, make_lot):
     in_time = identity(people, make_lot, number="SYN-HOLD-OK")
     record(people, in_time, "1.00")
+    submit(people, in_time)
     with pytest.raises(ValidationError, match="within the holding time"):
         accept(people, in_time)
     late = identity(people, make_lot, number="SYN-HOLD-LATE", hours_ago=30)
-    with pytest.raises(ValidationError, match="has not started"):
+    with pytest.raises(ValidationError, match="once the test's results are submitted"):
         accept(people, late)
     record_start(people, late, who="multi")  # analyst, reviewer and quality
     record(people, late, "1.00")
+    with pytest.raises(ValidationError, match="once the test's results are submitted"):
+        accept(people, late)
+    assert "Once the results are submitted" in holding.review_refusal(fresh(late))
+    submit(people, late)
     # Whoever recorded the start or the data does not accept the late start, whatever roles.
     with pytest.raises(ValidationError, match="Another quality person"):
         accept(people, late, who="multi")
@@ -239,7 +246,6 @@ def test_the_acceptance_of_a_late_start_is_refused_where_it_does_not_apply(peopl
     with pytest.raises(ValidationError, match="already accepted"):
         accept(people, late, who="quality")
     # The reviewer who recorded the start is one of its authors.
-    submit(people, late)
     with pytest.raises(ValidationError, match="your own test"):
         review(people, late, who="multi")
 
@@ -259,7 +265,7 @@ def test_a_late_test_can_be_recorded_as_not_completed_instead(people, make_lot):
         repeat="same",
     )
     assert closed.state == AnalyticalTest.State.NOT_COMPLETED
-    with pytest.raises(ValidationError, match="open or submitted"):
+    with pytest.raises(ValidationError, match="once the test's results are submitted"):
         accept(people, closed)
 
 
@@ -291,6 +297,7 @@ def test_the_test_page_shows_the_deadline_and_offers_the_start(client, people, m
 def test_quality_accepts_a_late_start_from_the_test_page(client, people, make_lot):
     test = identity(people, make_lot, hours_ago=30)
     record(people, test, "1.00")
+    submit(people, test)
     url = reverse("analytical:test_late_start", args=[test.pk])
     html = (
         login(client, people["analyst"])
@@ -366,3 +373,56 @@ def test_the_work_list_shows_when_testing_must_start(client, people, make_lot):
     html = login(client, people["analyst"]).get(reverse("planning:work_list")).content.decode()
     assert f"T-{waiting.pk}" in html and "Start by " in html
     assert "after the holding time" in html
+
+
+def test_a_late_result_out_of_specification_goes_on_to_its_investigation(people, make_lot):
+    test = identity(people, make_lot, hours_ago=30)
+    record(people, test, "0.50")  # outside 0.90 to 1.10
+    _, investigation = submit(people, test)
+    assert investigation is not None
+    refusal = services.review_state_refusal(people["reviewer"], fresh(test))
+    assert "the investigation then decides whether the result is valid" in refusal
+    accept(people, test)
+    assert fresh(review(people, test)).state == AnalyticalTest.State.REVIEWED
+
+
+def test_a_result_reported_by_a_contract_laboratory_is_not_held(people, make_lot):
+    from analytical.tests.test_contract_results import report
+
+    test = identity(people, make_lot, hours_ago=30)
+    report(people, test, "1.00")
+    found = holding.of(test)
+    assert found.contract and not found.late and not found.passed()
+    assert found.status("open")[0].startswith("Reported by a contract laboratory")
+    submit(people, test)
+    assert holding.review_refusal(fresh(test)) is None
+    with pytest.raises(ValidationError, match="its report states when it tested"):
+        accept(people, test)
+
+
+def test_nothing_is_started_or_accepted_once_the_lot_left_quarantine(people, make_lot):
+    from quality import rejection
+
+    test = identity(people, make_lot, hours_ago=30)
+    lot = fresh(test).lot
+    rejection.reject_lot(
+        actor=people["quality"],
+        pin=PIN,
+        lot=lot,
+        expected_revision=lot.revision,
+        grounds="other",
+        reason="Synthetic rejection",
+        basis=rejection.rejection_preview(lot).basis,
+    )
+    with pytest.raises(ValidationError, match="no longer in quarantine"):
+        record_start(people, test)
+    assert not StartOfTesting.objects.exists()
+
+
+def test_a_deployment_without_the_holding_time_source_fails_the_system_check(settings):
+    from analytical.apps import holding_times_configured
+
+    assert holding_times_configured(None) == []
+    settings.ANALYTICAL_HOLDING_TIMES = ""
+    (error,) = holding_times_configured(None)
+    assert error.id == "analytical.E002"

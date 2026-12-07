@@ -820,10 +820,8 @@ def validate_test_line(line):
                     "Equal lower and upper limits must both be inclusive; otherwise no result "
                     "can conform."
                 )
-            elif kind == "numeric" and (
-                problem := decision_rules.rounding_problem(
-                    low, high, line.lower_inclusive, line.upper_inclusive, line.reporting_decimals
-                )
+            elif problem := decision_rules.rounding_problem(
+                low, high, line.lower_inclusive, line.upper_inclusive, line.reporting_decimals
             ):
                 errors["reporting_decimals"] = problem
         if kind == "count":

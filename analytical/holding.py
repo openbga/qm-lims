@@ -10,10 +10,12 @@ recorded; the times are the server's. Every one of them is read again when asked
 is stored but the start recorded and the acceptance.
 
 A test started after the deadline is reviewed only after a quality person who recorded none of its
-data signs the acceptance of the late start (``LateStartAcceptance``, meaning
-``late_start_accepted``); otherwise quality records that the test cannot be completed and it is
-repeated, on a new sample where the lot has one. A test not yet started shows the deadline, and
-the reminders list the tests whose holding time ends soon or has ended.
+data signs the acceptance of the late start once its results are submitted
+(``LateStartAcceptance``, meaning ``late_start_accepted``); otherwise quality records that the
+test cannot be completed and it is repeated (a submitted test is returned first; for a result out
+of specification the investigation decides whether it is valid). A result reported by a contract
+laboratory is not held: its report states when it tested the sample. A test not yet started
+shows the deadline, and the reminders list the tests whose holding time ends soon or has ended.
 """
 
 from dataclasses import dataclass
@@ -32,6 +34,7 @@ from core import holding as core_holding
 from core.audit import record_event
 from core.services import require_role, sign_transition
 
+from .contracts import CONTRACT
 from .gates import data_author_ids
 from .models import AnalyticalTest, LateStartAcceptance, Observation, PlateSet, StartOfTesting
 
@@ -75,6 +78,9 @@ class Holding:
     started_at: datetime | None
     started_how: str  # RECORDED, REPLICATE, PLATES or ""
     acceptance: LateStartAcceptance | None
+    # Reported by a contract laboratory: its report, which the reviewer checks, states when it
+    # tested the sample; the time the report was entered here is not a start.
+    contract: bool = False
 
     @property
     def start_by(self):
@@ -86,7 +92,7 @@ class Holding:
 
     @property
     def late(self):
-        return self.started and self.started_at > self.start_by
+        return not self.contract and self.started and self.started_at > self.start_by
 
     @property
     def late_by(self):
@@ -94,7 +100,7 @@ class Holding:
 
     def passed(self, now=None):
         """Not started and the deadline is behind."""
-        return not self.started and (now or timezone.now()) > self.start_by
+        return not self.contract and not self.started and (now or timezone.now()) > self.start_by
 
     @property
     def held_from_text(self):
@@ -112,6 +118,8 @@ class Holding:
     def status(self, test_state, now=None):
         """(label, tone) of the holding time for display."""
         now = now or timezone.now()
+        if self.contract:
+            return "Reported by a contract laboratory: its report states when it tested", "neutral"
         if self.late:
             late = core_holding.lateness_text(self.late_by)
             if self.acceptance is not None:
@@ -210,6 +218,16 @@ def _starts(test_ids):
     return starts
 
 
+def _reported(test_ids):
+    """The tests holding a result reported by a contract laboratory (a test never mixes the
+    two origins)."""
+    return set(
+        Observation.objects.filter(test_id__in=test_ids, eligibility__has_key=CONTRACT)
+        .values_list("test_id", flat=True)
+        .distinct()
+    )
+
+
 def for_tests(tests):
     """{test pk: Holding} of the tests whose method version states a holding time."""
     tests = list(tests)
@@ -219,6 +237,7 @@ def for_tests(tests):
     ids = list(times)
     held = _held_from(ids)
     starts = _starts(ids)
+    reported = _reported(ids)
     accepted = {a.test_id: a for a in LateStartAcceptance.objects.filter(test_id__in=ids)}
     result = {}
     for pk, holding_time in times.items():
@@ -227,7 +246,14 @@ def for_tests(tests):
         moment, from_day, words = held[pk]
         started_at, how = starts.get(pk, (None, ""))
         result[pk] = Holding(
-            holding_time, moment, from_day, words, started_at, how, accepted.get(pk)
+            holding_time,
+            moment,
+            from_day,
+            words,
+            started_at,
+            how,
+            accepted.get(pk),
+            contract=pk in reported,
         )
     return result
 
@@ -246,8 +272,26 @@ def review_refusal(test, found=None):
     return (
         f"Testing started {core_holding.lateness_text(found.late_by)} after the sample's "
         f"holding time of {found.time.text} ended (start by {when(found.start_by)}, started "
-        f"{when(found.started_at)}). A quality person accepts the late start, or records that "
-        "the test cannot be completed, before it is reviewed."
+        f"{when(found.started_at)}). {next_step(test)}"
+    )
+
+
+def next_step(test):
+    """What follows a late start, by where the test stands."""
+    if test.state == AnalyticalTest.State.OPEN:
+        return (
+            "Once the results are submitted, a quality person accepts the late start before "
+            "they are reviewed. If the sample may no longer give a valid result, quality records "
+            "now that the test cannot be completed."
+        )
+    if test.conforms is False:
+        return (
+            "A quality person accepts the late start before the result is reviewed; the "
+            "investigation then decides whether the result is valid."
+        )
+    return (
+        "A quality person accepts the late start before the result is reviewed. To repeat the "
+        "test instead, a reviewer returns it and quality records that it cannot be completed."
     )
 
 
@@ -265,11 +309,18 @@ def start_refusal(test, found=None):
 
 def accept_refusal(actor, test, found=None):
     """Why ``actor`` cannot accept the test's late start now, or None."""
-    if test.state not in OPEN_STATES:
-        return "Only the late start of an open or submitted test is accepted."
+    if test.state != AnalyticalTest.State.SUBMITTED:
+        return (
+            "A late start is accepted once the test's results are submitted, before their review."
+        )
     found = found or of(test)
     if found is None:
         return "This test's method version states no sample holding time."
+    if found.contract:
+        return (
+            "A result reported by a contract laboratory is not held for the holding time: its "
+            "report states when it tested the sample."
+        )
     if found.acceptance is not None:
         return "Quality already accepted this test's late start."
     if not found.started:

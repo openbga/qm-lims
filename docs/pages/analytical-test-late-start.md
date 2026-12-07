@@ -14,7 +14,8 @@ summary: Quality signs that a test started after its sample's holding time may s
 2. Read the holding time, when the sample was taken, when testing started and how late it was.
 3. Give the reason, enter your signing username and PIN and select [[Sign: accept the late start]].
 ### Decide against accepting it
-1. If the sample may no longer give a valid result, select [[Cancel]] and record on the test record that it cannot be completed, so that it is repeated.
+1. If the sample may no longer give a valid result, select [[Cancel]]. A reviewer returns a conforming test, then quality records that it cannot be completed, so that it is repeated.
+2. For a result out of specification, accept the late start: the investigation then decides whether the result is valid.
 ## Good to know
 - Only a quality person who recorded or submitted none of the test's data, and did not record that testing started, can sign this. Holding other roles never waives it.
 - Accepting does not review the test: a reviewer still signs the review afterwards, and the late start stays on the test record.
@@ -42,7 +43,7 @@ A quality person signs that a test whose testing started after the sample's hold
   - **Start by**: the deadline, sampling time plus the holding time.
   - **Testing started**: the time and how it was recorded: "recorded at the bench", "when its first replicate was recorded" or "when its first plates or tubes went into the incubator".
   - **Late by**: how late testing started.
-  - **What follows**: "The test can then be reviewed as recorded. If the sample may no longer give a valid result, record instead that the test cannot be completed, so that it is repeated."
+  - **What follows**: for a conforming result, "The result can then be reviewed as recorded. If the sample may no longer give a valid result, do not sign: a reviewer returns the test and quality records that it cannot be completed, so that it is repeated."; for a result out of specification, "The result can then be reviewed as recorded; the investigation decides whether it is valid."
 
 ## Actions
 
@@ -63,7 +64,8 @@ A quality person signs that a test whose testing started after the sample's hold
 ## Rules and hidden logic
 
 - **Refused when opening** (redirects to the test with the message, and again under lock when signing):
-  - "Only the late start of an open or submitted test is accepted."
+  - "A late start is accepted once the test's results are submitted, before their review."
+  - "A result reported by a contract laboratory is not held for the holding time: its report states when it tested the sample."
   - "This test's method version states no sample holding time."
   - "Quality already accepted this test's late start."
   - "Testing has not started on this test."

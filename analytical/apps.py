@@ -18,9 +18,26 @@ def reviewer_check_configured(app_configs, **kwargs):
     ]
 
 
+def holding_times_configured(app_configs, **kwargs):
+    """A method version can state a sample holding time. Without its source no test would show
+    the deadline or hold the review of a late start, without a sign, so its absence is an
+    error."""
+    if getattr(settings, "ANALYTICAL_HOLDING_TIMES", ""):
+        return []
+    return [
+        checks.Error(
+            "ANALYTICAL_HOLDING_TIMES names no source, so the holding times method versions state "
+            "would be ignored.",
+            hint="Set ANALYTICAL_HOLDING_TIMES = 'config.integrations.MethodHoldingTimes'.",
+            id="analytical.E002",
+        )
+    ]
+
+
 class AnalyticalConfig(AppConfig):
     name = "analytical"
     verbose_name = "Testing, QC and OOS"
 
     def ready(self):
         checks.register(reviewer_check_configured)
+        checks.register(holding_times_configured)
