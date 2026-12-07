@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07
+- **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
 
   A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.
 
@@ -412,7 +412,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
-- **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07
+- **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
 
   A numeric test whose limits leave no value at the precision its results are rounded to, such as more than 95.0 and less than 95.1 at one decimal place, is now refused when it is added to a draft specification version and again at approval. Under guarded acceptance the same check applies to the limits moved inside by U.
 

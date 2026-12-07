@@ -5,6 +5,7 @@ impact: high
 title: Start each test within the sample holding time its method states
 area: Testing
 link: planning:reminders
+pr: 118
 ---
 A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.
 
