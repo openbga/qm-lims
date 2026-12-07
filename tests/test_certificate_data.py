@@ -85,14 +85,33 @@ def attachments(pdf, tmp_path):
 
 
 def pdf_objects(pdf):
-    """The PDF's objects as text, object streams decompressed (where the file keeps them)."""
+    """The PDF's objects as text, object streams decompressed (where the file keeps them).
+
+    A compressed stream whose last byte is a carriage return loses it to the end-of-line the
+    pattern takes before ``endstream``; that byte belongs to the checksum after the data, so the
+    stream is read with a decompressor that does not need it (``zlib.decompress`` refuses it).
+    """
     parts = [pdf]
     for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
         try:
-            parts.append(zlib.decompress(stream))
+            parts.append(zlib.decompressobj().decompress(stream))
         except zlib.error:
             continue
     return b"\n".join(parts)
+
+
+def test_the_object_reader_keeps_a_stream_ending_in_a_carriage_return():
+    # The issued PDF's bytes change with each issue; about one compressed stream in 256 ends
+    # with a carriage return, which made the PDF checks of this module miss an object at times.
+    content = next(
+        text
+        for n in range(256)
+        if zlib.compress(text := b"<</AFRelationship /Data>> %" + bytes([n])).endswith(b"\r")
+    )
+    compressed = zlib.compress(content)
+    pdf = b"1 0 obj\n<</Length %d /Filter /FlateDecode>>\nstream\n" % len(compressed)
+    pdf += compressed + b"\nendstream\nendobj\n"
+    assert re.search(rb"/AFRelationship\s*/Data", pdf_objects(pdf))
 
 
 def keys(value):
