@@ -99,6 +99,15 @@ def _training():
     return forms
 
 
+def _stock_left(lot):
+    """ " · 350 mL left" for a lot annotated with what is left in stock (``with_stock``)."""
+    if getattr(lot, "stock_left", None) is None:
+        return ""
+    from laboratory.stock import quantity_text
+
+    return f" · {quantity_text(lot.stock_left, lot.stock_unit)} left"
+
+
 def _laboratory_services():
     from laboratory import services
 
@@ -207,7 +216,7 @@ register(
         lambda: _training().preparation_sources(),  # laboratory.forms
         ("identifier", "name", "lot_number"),
         ("identifier", "pk"),
-        label=lambda item: f"{item.identifier} · {item.name}",
+        label=lambda item: f"{item.identifier} · {item.name}" + _stock_left(item),
     )
 )
 register(

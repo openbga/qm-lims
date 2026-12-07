@@ -4,7 +4,7 @@ urls: laboratory:reagent_open
 views: laboratory.views.reagent_open
 templates: ops/form.html
 models: laboratory.ReagentLot, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-07
 summary: Record the day a purchased reagent or reference standard lot was first opened, once. A lot with an in-use period is not used until this is recorded, and its last day of use follows from it.
 ---
 
@@ -17,7 +17,7 @@ summary: Record the day a purchased reagent or reference standard lot was first 
 ## Good to know
 - The opening is recorded once and cannot be changed.
 - With an in-use period, the opening day counts as the first day. The last day of use becomes the earlier of the expiry date (or requalified day) and the period's last day.
-- The opening cannot be dated in the future, before the lot was received, or after the lot was first used or a solution was prepared from it.
+- The opening cannot be dated in the future, before the lot was received, or after the lot was first used, a quantity of it recorded as used or a solution prepared from it.
 - A lot with an in-use period cannot be used until its opening is recorded. A lot without one keeps its expiry date or requalified day.
 
 ## Purpose
@@ -51,7 +51,7 @@ Record when a purchased lot was opened, so its in-use period and last day of use
 
 ## Rules and hidden logic
 
-- **Refusals**: "This lot changed since you opened it. Review it and try again."; "A prepared solution is not opened: its preparation and expiry dates are its dates."; "A rejected lot is not opened."; "A used-up lot is not opened."; "The opening was already recorded: YYYY-MM-DD."; "The opening cannot be dated in the future."; "The lot was received on YYYY-MM-DD: it was not opened before."; "The lot was first used on YYYY-MM-DD: it was opened that day or before." (the first use is the earliest recorded use or the earliest solution prepared from the lot).
+- **Refusals**: "This lot changed since you opened it. Review it and try again."; "A prepared solution is not opened: its preparation and expiry dates are its dates."; "A rejected lot is not opened."; "A used-up lot is not opened."; "The opening was already recorded: YYYY-MM-DD."; "The opening cannot be dated in the future."; "The lot was received on YYYY-MM-DD: it was not opened before."; "The lot was first used on YYYY-MM-DD: it was opened that day or before." (the first use is the earliest recorded use, the earliest quantity recorded as used from its stock or the earliest solution prepared from the lot).
 - A lot requalified before it was opened ends its in-use period first when that comes before the requalified day.
 - **Effect**: in one transaction the opening day, the person and the time are stored, the revision rises by 1, the last day of use is recomputed and the audit event `reagent.opened` is written with the lot before and after.
 - A lot awaiting release can be opened; the record button is offered on any purchased lot that is not rejected, not used up and not yet opened.

@@ -3,8 +3,9 @@ proficiency testing results and scheduled monitoring samples that fall due withi
 days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
 monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
 with no reason recorded, the open tests that must start before their sample's holding time ends
-(or whose holding time has ended), and the periodic reviews and their findings falling due
-(shown only to the people who read periodic reviews), read from the same queries as their lists.
+(or whose holding time has ended), the reagent, standard and solution lots low in stock, and the
+periodic reviews and their findings falling due (shown only to the people who read periodic
+reviews), read from the same queries as their lists.
 Nothing is stored or sent: the page lists what is due, and each row opens the record that
 resolves it."""
 
@@ -34,6 +35,7 @@ KINDS = {
     "sampling": "Monitoring sample",
     "periodic_review": "Periodic review",
     "holding": "Sample holding time",
+    "stock": "Low stock",
 }
 # Kinds shown only to people who may read the records they open (planning's readers are wider).
 RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
@@ -405,6 +407,26 @@ def _holding_times(today, until):
         )
 
 
+def _low_stock(today, until):
+    """Lots neither rejected nor used up whose stock is at or below their reminder level, dated
+    today: what is left now is what is low."""
+    from laboratory.eligibility import low_in_stock
+    from laboratory.stock import quantity_text
+
+    for lot in low_in_stock(ReagentLot.objects.all()).order_by("identifier", "pk"):
+        yield Reminder(
+            "stock",
+            today,
+            f"{lot.identifier} · {lot.name}",
+            f"{lot.get_kind_display()}, lot {lot.lot_number}: "
+            f"{quantity_text(lot.stock_left, lot.stock_unit)} left, reminder at "
+            f"{quantity_text(lot.stock_reminder, lot.stock_unit)}",
+            reverse("laboratory:reagent_detail", args=[lot.pk]),
+            "Low in stock",
+            "warning",
+        )
+
+
 def _status(due, today):
     days = (due - today).days
     if days < 0:
@@ -487,6 +509,7 @@ SOURCES = {
     "sampling": _scheduled_samples,
     "periodic_review": _periodic_reviews,
     "holding": _holding_times,
+    "stock": _low_stock,
 }
 
 

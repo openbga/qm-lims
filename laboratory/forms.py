@@ -6,8 +6,8 @@ from core.lookups import LOOKUPS, RemoteSelect, RemoteSelectMultiple
 from quality.models import Sample
 from suppliers.models import Supplier
 
-from . import growth
-from .eligibility import users_with_roles
+from . import growth, stock
+from .eligibility import users_with_roles, with_stock
 from .models import (
     COMPONENTS_MAX,
     IN_USE_DAYS_MAX,
@@ -306,6 +306,58 @@ class QualificationForm(forms.Form):
         return data
 
 
+DECIMAL = {"inputmode": "decimal"}
+
+
+def stock_fields(verb):
+    """The optional stock of a lot recorded: the quantity ``verb`` (received or prepared), its
+    unit, and the level at which planning reminds the laboratory."""
+    return {
+        "stock_quantity": forms.DecimalField(
+            label=f"Quantity {verb}",
+            required=False,
+            max_digits=16,
+            decimal_places=6,
+            min_value=0,
+            widget=forms.TextInput(attrs=DECIMAL),
+            help_text="Optional: what the lot holds in all, for example 2.5 L, or 4 units for "
+            "four bottles. With it, the lot's stock is counted: uses, preparations and counts "
+            "change what is left.",
+        ),
+        "stock_unit": forms.ChoiceField(
+            label="Unit the stock is counted in",
+            required=False,
+            choices=[("", "Not counted"), *stock.STOCK_UNITS],
+            help_text="A lot counted in units (containers or items) goes down only by uses and "
+            "counts given in units, not by the amounts taken out of a container.",
+        ),
+        "stock_reminder": forms.DecimalField(
+            label="Remind when this much is left",
+            required=False,
+            max_digits=22,
+            decimal_places=9,
+            min_value=0,
+            widget=forms.TextInput(attrs=DECIMAL),
+            help_text="Optional, in the same unit: planning lists the lot once this much or less "
+            "is left.",
+        ),
+    }
+
+
+def clean_stock(form, data):
+    """The quantity and its unit come together; a reminder level needs them and is above zero."""
+    quantity, unit = data.get("stock_quantity"), data.get("stock_unit")
+    reminder = data.get("stock_reminder")
+    if quantity is not None and quantity <= 0:
+        form.add_error("stock_quantity", "The quantity is above zero.")
+    elif (quantity is None) != (not unit):
+        form.add_error("stock_unit", "Give the quantity and the unit together.")
+    if reminder is not None and reminder <= 0:
+        form.add_error("stock_reminder", "The reminder level is above zero.")
+    elif reminder is not None and quantity is None:
+        form.add_error("stock_reminder", "A reminder needs the quantity and its unit.")
+
+
 PURCHASED_KINDS = [
     (ReagentLot.Kind.REAGENT.value, ReagentLot.Kind.REAGENT.label),
     (ReagentLot.Kind.STANDARD.value, ReagentLot.Kind.STANDARD.label),
@@ -344,7 +396,23 @@ class ReagentForm(forms.ModelForm):
         help_text="A microbiological medium bought ready to use: it is released only once a "
         "growth-promotion check of it passed. Not for a reference standard.",
     )
+    stock_quantity, stock_unit, stock_reminder = stock_fields("received").values()
     reason = reason_field(max_length=2000)
+    field_order = [
+        "identifier",
+        "kind",
+        "culture_medium",
+        "name",
+        "registered_supplier",
+        "lot_number",
+        "received_on",
+        "expiry_date",
+        "storage_condition",
+        "in_use_days",
+        "stock_quantity",
+        "stock_unit",
+        "stock_reminder",
+    ]
 
     class Meta:
         model = ReagentLot
@@ -377,14 +445,16 @@ class ReagentForm(forms.ModelForm):
             self.add_error("purity_unit", "Give the purity and its unit together.")
         if data.get("culture_medium") and data.get("kind") == ReagentLot.Kind.STANDARD:
             self.add_error("culture_medium", "A reference standard is not a culture medium.")
+        clean_stock(self, data)
         return data
 
 
 def preparation_sources():
-    """The lots a solution may be prepared from: released and not used up. Whether each was fit
-    on the day of preparation is checked when the preparation is recorded."""
-    return ReagentLot.objects.filter(
-        state=ReagentLot.State.RELEASED, used_up_at__isnull=True
+    """The lots a solution may be prepared from: released and not used up, with what is left of
+    each (``with_stock``). Whether each was fit on the day of preparation is checked when the
+    preparation is recorded."""
+    return with_stock(
+        ReagentLot.objects.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
     ).order_by("identifier", "pk")
 
 
@@ -435,12 +505,14 @@ class PreparationForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
         help_text="Diluent, final volume and calculation.",
     )
+    stock_quantity, stock_unit, stock_reminder = stock_fields("prepared").values()
     reason = reason_field(max_length=2000)
 
     def clean(self):
         data = super().clean()
         if data.get("culture_medium") and data.get("volumetric"):
             self.add_error("culture_medium", "A volumetric solution is not a culture medium.")
+        clean_stock(self, data)
         return data
 
     def sections(self):
@@ -454,10 +526,12 @@ class PreparationForm(forms.Form):
             "culture_medium",
         )
         dates = ("received_on", "period_days", "expiry_date")
+        quantity = ("stock_quantity", "stock_unit", "stock_reminder")
         rest = ("preparation_note", "reason")
         return [
             ("Solution", [self[name] for name in solution]),
             ("Dates", [self[name] for name in dates]),
+            ("Stock", [self[name] for name in quantity]),
             ("Record", [self[name] for name in rest]),
         ]
 
@@ -478,7 +552,11 @@ class ComponentForm(forms.Form):
         min_value=0,
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
     )
-    unit = forms.CharField(max_length=20, help_text="For example g, mL or µL.")
+    unit = forms.CharField(
+        max_length=20,
+        help_text="For example g, mL or µL. For a lot whose stock is counted, a unit of the same "
+        "kind, mass or volume: the quantity is taken from what is left.",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -575,6 +653,104 @@ class OpeningForm(forms.Form):
 
 class UsedUpForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+def unit_choices(stock_unit):
+    """The units a quantity of a lot counted in ``stock_unit`` is given in; every stock unit
+    while its stock is not counted."""
+    if not stock_unit:
+        return list(stock.STOCK_UNITS)
+    labels = dict(stock.STOCK_UNITS)
+    return [(unit, labels.get(unit, unit)) for unit in stock.units_like(stock_unit)]
+
+
+class StockUseForm(forms.Form):
+    quantity = forms.DecimalField(
+        label="Quantity used",
+        max_digits=16,
+        decimal_places=6,
+        min_value=0,
+        widget=forms.TextInput(attrs=DECIMAL),
+    )
+    unit = forms.ChoiceField(choices=())
+    note = forms.CharField(
+        label="What it was used for",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the test, the batch of tests or the preparation it was used for.",
+    )
+
+    def __init__(self, *args, stock_unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["unit"].choices = unit_choices(stock_unit)
+        self.fields["unit"].initial = stock_unit or None
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        if quantity is not None and quantity <= 0:
+            raise forms.ValidationError("The quantity used is above zero.")
+        return quantity
+
+
+class StockCountForm(forms.Form):
+    quantity = forms.DecimalField(
+        label="Quantity found",
+        max_digits=16,
+        decimal_places=6,
+        min_value=0,
+        widget=forms.TextInput(attrs=DECIMAL),
+        help_text="Everything of this lot found in the laboratory, in all its containers.",
+    )
+    unit = forms.ChoiceField(choices=())
+    note = forms.CharField(
+        label="Why it was counted",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the monthly stock count, or a container found broken.",
+    )
+    expected_position = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, stock_unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["unit"].choices = unit_choices(stock_unit)
+        self.fields["unit"].initial = stock_unit or None
+        if not stock_unit:
+            self.fields["unit"].label = "Unit the stock is counted in"
+            self.fields["unit"].help_text = (
+                "From this count on, the lot's stock is counted in this unit. A lot counted in "
+                "units (containers or items) goes down only by uses and counts given in units."
+            )
+
+
+class StockReminderForm(forms.Form):
+    level = forms.DecimalField(
+        label="Remind when this much is left",
+        required=False,
+        max_digits=22,
+        decimal_places=9,
+        min_value=0,
+        help_text="Planning lists the lot once this much or less is left. Leave empty for no "
+        "reminder.",
+    )
+    reason = forms.CharField(
+        label="Reason",
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, stock_unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        # The number widget shows the unit beside the value (templates/django/forms/widgets).
+        attrs = {"inputmode": "decimal", **({"unit": stock_unit} if stock_unit else {})}
+        self.fields["level"].widget = forms.NumberInput(attrs=attrs)
+
+    def clean_level(self):
+        level = self.cleaned_data["level"]
+        if level is not None and level <= 0:
+            raise forms.ValidationError("The reminder level is above zero.")
+        return level
 
 
 class RequalificationForm(forms.Form):
