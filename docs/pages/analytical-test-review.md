@@ -16,7 +16,7 @@ summary: Independently review one submitted test and sign it with your PIN as re
 ### Set or change your signature PIN
 1. Select [[Enroll or change your signature PIN]] if you have no PIN yet.
 ## Good to know
-- You cannot review a test whose data you recorded, corrected, submitted or attached, or whose batch QC you recorded, even with the reviewer role.
+- You cannot review a test whose data you recorded, corrected, submitted or attached, whose sample use you recorded or withdrew, or whose batch QC you recorded, even as a reviewer.
 - If the method version asks for qualified reviewers, you also need a current qualification to review it. One to perform it does not count.
 - If the test changes after you open this page, the signature is refused and you must review again. Five wrong PINs in a row lock your PIN for 15 minutes.
 - A test that started after its sample's holding time is refused here until quality accepts the late start.
@@ -29,13 +29,13 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 ## Who can use it
 
 - Sign-in required. **Reviewers** only; others receive 403.
-- Never a user who generated the test's data (observation recorders including superseded ones, whoever recorded that testing started, whoever recorded or corrected a contract laboratory result, the submitter, recorders of the batch's QC), even with the reviewer role.
+- Never a user who generated the test's data (observation recorders including superseded ones, whoever recorded that testing started, whoever recorded or corrected a contract laboratory result, the submitter, recorders of the batch's QC, whoever recorded or withdrew a quantity of sample used), even with the reviewer role.
 - Requires an enrolled signature PIN.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
 ## Layout
 
-- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification as code and version with its hash, Acceptance, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Assay result A for mass variation (the assay test, code, value and unit frozen with the result), Reported by contract laboratory ("code · name · report NUMBER dated DATE") when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"; Imported, when replicates were imported from an instrument export: "replicate N from FILE row R" for each, then " · read again from the stored file: agrees" or " · DOES NOT AGREE WITH THE STORED FILE:" with the reasons; Instrument readings, when a reading was taken for the test: "replicate N NAME VALUE UNIT from ASSET" for each reading the current replicates record (or "none recorded in the current replicates"), then "N readings not recorded:" with each, then " · read again: agrees" or " · DOES NOT AGREE WITH WHAT THE DEVICE SENT:" with the reasons), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and **Sign and review**.
+- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification as code and version with its hash, Sample used (the uses that stand, such as "250 mg of S-1-A1; 1.2 g of S-1", or "Not recorded"; only for a test of a lot), Acceptance, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Assay result A for mass variation (the assay test, code, value and unit frozen with the result), Reported by contract laboratory ("code · name · report NUMBER dated DATE") when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"; Imported, when replicates were imported from an instrument export: "replicate N from FILE row R" for each, then " · read again from the stored file: agrees" or " · DOES NOT AGREE WITH THE STORED FILE:" with the reasons; Instrument readings, when a reading was taken for the test: "replicate N NAME VALUE UNIT from ASSET" for each reading the current replicates record (or "none recorded in the current replicates"), then "N readings not recorded:" with each, then " · read again: agrees" or " · DOES NOT AGREE WITH WHAT THE DEVICE SENT:" with the reasons), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and **Sign and review**.
 
 ## Actions
 

@@ -111,6 +111,7 @@
 "OQ-006" = [
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_holding_times.py",
+    "analytical/tests/test_sample_use_views.py",
     "catalog/tests/test_holding_times.py",
     "e2e/test_aliquot_journey.py",
     "e2e/test_contract_laboratory_journey.py",
@@ -121,6 +122,7 @@
     "e2e/test_reassessment_journey.py",
     "e2e/test_receipt_journey.py",
     "e2e/test_sample_receipt_journey.py",
+    "e2e/test_sample_use_journey.py",
     "e2e/test_supplier_certificate_journey.py",
     "e2e/test_supplier_reliance_journey.py",
     "labels/tests/test_labels.py",
@@ -134,6 +136,7 @@
     "sampling/tests/test_preflight.py",
     "sampling/tests/test_sample_receipt.py",
     "sampling/tests/test_sample_receipt_views.py",
+    "sampling/tests/test_sample_use.py",
     "sampling/tests/test_services.py",
     "sampling/tests/test_views.py",
     "suppliers/tests/test_suppliers.py",

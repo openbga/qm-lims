@@ -17,7 +17,7 @@ summary: Withdraw an aliquot recorded in error, before it was moved. Its quantit
 
 ## Good to know
 - Withdraw only when the aliquot was never taken or was entered wrongly. A real aliquot that is gone is recorded used up or disposed of.
-- Once the aliquot has been moved, it cannot be withdrawn; nor while a storage excursion awaiting review found it.
+- An aliquot that has been moved or that a test used cannot be withdrawn, nor while an excursion awaiting review found it. Withdraw the test's use first, if it was an error.
 - The quantity counts as left of the sample again, and the number is not reused.
 - Record a correct aliquot afterwards if one was taken.
 
@@ -29,7 +29,7 @@ Correct an aliquot recorded in error without erasing it.
 
 - Sign-in required. Analyst or Quality roles; others receive 403. An unknown aliquot returns 404.
 - An account holding only the Admin role is refused (403).
-- An aliquot that already ended, was moved, or was found by an excursion awaiting review returns you to its record with an error.
+- An aliquot that already ended, was moved, was used by a test, or was found by an excursion awaiting review returns you to its record with an error.
 
 ## Layout
 
@@ -50,7 +50,7 @@ Correct an aliquot recorded in error without erasing it.
 
 ## Rules and hidden logic
 
-- **Refusals**: "Aliquot <id> was <used up, disposed of or withdrawn>.", "Aliquot <id> was moved, so it exists: record it used up or dispose of it." and "<EXC-n> awaits review and found aliquot <id>: it is withdrawn only once the excursion is reviewed."
+- **Refusals**: "Aliquot <id> was <used up, disposed of or withdrawn>.", "Aliquot <id> was moved, so it exists: record it used up or dispose of it.", "<T-n> used aliquot <id>, so it exists: record it used up or dispose of it." (while a test's use of it stands; a withdrawn use does not count) and "<EXC-n> awaits review and found aliquot <id>: it is withdrawn only once the excursion is reviewed."
 - **Effect**: one custody record (kind Withdrawn) and event `aliquot.withdrawn` are written together. Not a signature: no PIN is asked.
 - **Afterwards**: the quantity is no longer deducted from what is left of the sample; the aliquot does not count as held at its place, and a storage excursion no longer lists it.
 

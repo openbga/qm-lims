@@ -10,7 +10,7 @@ summary: Record a portion taken from a received lot sample, put in a container o
 
 ## Common tasks
 ### Record an aliquot
-1. Read [[Left after aliquots]] above the form, then enter [[Quantity taken]], [[Unit]] and [[Taken at]].
+1. Read [[Left after aliquots and tests]] above the form, then enter [[Quantity taken]], [[Unit]] and [[Taken at]].
 2. Say what it is for in [[What it is for]], optionally name the [[Container]], and choose [[Stored in]].
 3. Select [[Record aliquot]]. The aliquot record opens with its identifier.
 ### Back out
@@ -18,7 +18,7 @@ summary: Record a portion taken from a received lot sample, put in a container o
 
 ## Good to know
 - Label the container with the identifier shown on the aliquot record. [[Print label]] on that record prints it with a QR code.
-- You cannot take more than is left. Tests done on the sample itself are not deducted, because the quantity a test used is not recorded.
+- You cannot take more than is left after the aliquots and what tests used from the sample itself. A withdrawn aliquot or a withdrawn use counts as left.
 - Give the quantity in a unit of the same kind as the sample was received in; the page converts it exactly.
 - The time cannot be before the sample arrived or in the future. An aliquot recorded by mistake is withdrawn, not edited.
 
@@ -34,7 +34,7 @@ Record each portion taken from a lot sample so that what is left of the sample, 
 
 ## Layout
 
-- Breadcrumbs (Samples, the sample, Take aliquot), title "Take aliquot", the introduction ("Record a portion of the sample put in a container of its own. It is identified by the sample's reference and its number; label its container with that identifier."), the facts Sample, Lot, Quantity received and Left after aliquots, then the form in groups Aliquot, Use and Storage, with **Cancel** and **Record aliquot**. With JavaScript the form opens in the shared form dialog (large).
+- Breadcrumbs (Samples, the sample, Take aliquot), title "Take aliquot", the introduction ("Record a portion of the sample put in a container of its own. It is identified by the sample's reference and its number; label its container with that identifier."), the facts Sample, Lot, Quantity received and Left after aliquots and tests, then the form in groups Aliquot, Use and Storage, with **Cancel** and **Record aliquot**. With JavaScript the form opens in the shared form dialog (large).
 
 ## Actions
 
@@ -53,7 +53,7 @@ Record each portion taken from a lot sample so that what is left of the sample, 
 | What it is for | `SampleAliquot.purpose`, `AuditEvent.reason` | Text, max 2000 | Yes | For example the tests, or a laboratory it is sent to |
 | Container | `SampleAliquot.container` | Text, max 200 | No | The container it was put in |
 | Stored in | `SampleAliquot.location` | Choice of storage locations in use | Yes | Where the aliquot is put |
-| Sample, Lot, Quantity received, Left after aliquots | — | Display | — | Left is the quantity received less the aliquots taken, those withdrawn left out |
+| Sample, Lot, Quantity received, Left after aliquots and tests | — | Display | — | Quantity received less the aliquots taken and what tests used from the sample itself; withdrawn aliquots and uses left out |
 
 ## Rules and hidden logic
 

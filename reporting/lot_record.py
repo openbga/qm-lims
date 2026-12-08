@@ -228,6 +228,20 @@ LOT_SECTIONS = (
         "analytical.LateStartAcceptance",
         _of_tests("test"),
     ),
+    # The quantity of sample each test used, from the sample or one of its aliquots, and the
+    # withdrawal of one recorded in error.
+    Section(
+        "sample_uses",
+        "Quantities of samples used",
+        "analytical.SampleUse",
+        _of_tests("test"),
+    ),
+    Section(
+        "sample_use_withdrawals",
+        "Withdrawals of quantities of samples used",
+        "analytical.SampleUseWithdrawal",
+        _in("use", "sample_uses"),
+    ),
     # Microorganisms picked from the lot's tests, with every identification of each.
     Section("isolates", "Isolates", "analytical.Isolate", _of_tests("test")),
     Section(

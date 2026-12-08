@@ -46,6 +46,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A storage excursion now finds the aliquots held at its location, holds the QC disposition of their lot while it awaits review, offers their lots to its impact assessment, and freezes them under a new `aliquots` key in its `stability.storage-excursion/1` evidence. Evidence frozen before has no such key. An aliquot found by an excursion awaiting review is not withdrawn.
   > - New label kind `aliquot`; the Scan page finds aliquot identifiers. The lot record export adds the sections `sample_aliquots` and `aliquot_custody`.
 
+- **Added**: Record the quantity of sample each test used and what it was taken from · Testing · 2026-12-07 · [#123](https://github.com/openbga/qm-lims/pull/123)
+
+  **Record sample used** on an open test of a lot records the quantity of sample the test used and whether it was taken from the sample itself or one of its aliquots. A quantity is refused beyond what is left, and one recorded in error is withdrawn with a reason. The test's page and review page show what the test used; the sample and aliquot pages show what is left after aliquots and tests and which tests used them.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Migration `analytical.0021_sample_uses` adds `SampleUse` and `SampleUseWithdrawal`, both append-only. Database triggers allow a use only on an open test of a lot in quarantine, naming that test's sample, and an aliquot of that sample that was neither disposed of nor withdrawn; a withdrawal only while the test is open.
+  > - New setting `ANALYTICAL_SAMPLE_MATERIAL` (default `config.integrations.SampleMaterial`): without it no quantity is recorded. `SAMPLING_TESTING` gains `uses(sample)`.
+  > - Audit actions `sample_use.recorded` and `sample_use.withdrawn`, on the test. Recording or withdrawing advances the test's and the lot's revisions; whoever does it is an author of the test's data and does not review it.
+  > - An aliquot a standing use names is no longer withdrawn as recorded in error. A test with a recorded use counts as tested in the laboratory, so a supplier's result no longer stands in for its requirement.
+  > - The lot record export adds the sections `sample_uses` and `sample_use_withdrawals`.
+
 - **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
 
   A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.

@@ -1,8 +1,10 @@
 from django import forms
+from django.utils import timezone
 from django.utils.html import escape
 
-from catalog.forms import GroupedForm, _text
+from catalog.forms import TZ, GroupedForm, LocalDateTimeInput, _text
 from core.forms import SignatureIdentityForm
+from laboratory.stock import STOCK_UNITS
 from nonconformances import forms as nonconformance_fields
 from nonconformances import services as nonconformances
 
@@ -614,3 +616,60 @@ class IsolateForm(GroupedForm):
 
     colony = _text("Colony", help_text=Isolate._meta.get_field("colony").help_text)
     groups = [("Isolate", ["colony"])]
+
+
+class SampleUseForm(GroupedForm):
+    """The quantity of sample a test used and what it was taken from
+    (``analytical.sample_use.record_use``)."""
+
+    source = forms.ChoiceField(
+        label="Taken from",
+        choices=(),
+        help_text="The sample itself, or the aliquot of it the portion was taken from.",
+    )
+    quantity = forms.DecimalField(
+        label="Quantity used",
+        max_digits=14,
+        decimal_places=4,
+        min_value=0,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+    quantity_unit = forms.ChoiceField(label="Unit", choices=())
+    used_at = forms.DateTimeField(
+        label=f"Used at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    note = forms.CharField(
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Optional: for example the preparation it was weighed for, or the balance used.",
+    )
+    groups = [
+        ("Portion", ["source", "quantity", "quantity_unit", "used_at"]),
+        ("Note", ["note"]),
+    ]
+
+    def __init__(self, *args, sources=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        usable = [s for s in sources if not s.refusal]
+        self.fields["source"].choices = [(s.key, s.label) for s in usable]
+        if usable:
+            self.fields["source"].initial = usable[0].key
+        # Every unit any source is given in; the service refuses one of another kind.
+        units = {}
+        for found in usable:
+            units.update(found.units())
+        self.fields["quantity_unit"].choices = [
+            (unit, label) for unit, label in STOCK_UNITS if unit in units
+        ]
+        self.fields["quantity_unit"].initial = next((s.unit for s in usable if s.unit), "g")
+
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if value <= 0:
+            raise forms.ValidationError("Enter the quantity used, more than zero.")
+        return value
+
+
+class SampleUseWithdrawForm(forms.Form):
+    reason = _reason(help_text="Why this quantity was recorded in error.")

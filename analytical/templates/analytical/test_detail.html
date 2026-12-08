@@ -231,6 +231,33 @@
   {% if isolate_waits %}<p class="vr-form-note mt-2 mb-0">{{ isolate_waits }}</p>{% endif %}
 {% endpanel %}
 {% endif %}
+{% if sample_use %}
+{% panel title="Sample used" heading_id="sample-use-heading" count=sample_use.standing table=True %}
+  {% fill actions %}{% if sample_use.new_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ sample_use.new_url }}">{% icon name="plus-lg" %}Record sample used</a>{% endif %}{% endfill %}
+  {% if sample_use.rows %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="sample-use-heading">
+      <thead><tr><th scope="col">Taken from</th><th scope="col" class="text-end">Quantity</th><th scope="col">Used</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for row in sample_use.rows %}{% with u=row.use %}
+        <tr>
+          <th scope="row">{% include "ops/_cell.html" with cell=row.source first=True only %}</th>
+          <td class="text-end vr-nowrap">{% if row.withdrawal %}<del class="vr-prior">{{ u.amount }}</del>{% else %}{{ u.amount }}{% endif %}</td>
+          <td class="vr-nowrap"><time datetime="{{ u.used_at|date:'c' }}">{{ u.used_at|date:"Y-m-d H:i T" }}</time><div class="small vr-muted">{{ u.recorded_by|person }}</div></td>
+          <td class="vr-wrap">{{ u.note }}{% if row.withdrawal %}<div>{% status label="Withdrawn" tone="neutral" plain=True %} <span class="small vr-muted">{{ row.withdrawal.reason }} · {{ row.withdrawal.withdrawn_by|person }}, <time datetime="{{ row.withdrawal.withdrawn_at|date:'c' }}">{{ row.withdrawal.withdrawn_at|date:"Y-m-d H:i T" }}</time></span></div>{% endif %}</td>
+          <td class="vr-nowrap">{% if row.withdraw_url %}<a href="{{ row.withdraw_url }}">Withdraw<span class="visually-hidden"> {{ u.amount }} of {{ u.taken_from }}</span></a>{% endif %}</td>
+        </tr>
+        {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% empty_state title="No quantity recorded" body=sample_use.empty %}
+  {% endif %}
+  {% if sample_use.left %}<p class="vr-form-note mt-2 mb-0">Left: {% for s in sample_use.left %}<span class="vr-nowrap"><span class="vr-id">{{ s.identifier }}</span> {{ s.left_text }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if sample_use.note %}<p class="vr-form-note mt-2 mb-0" data-refused="sample-use">{{ sample_use.note }}</p>{% endif %}
+{% endpanel %}
+{% endif %}
 {% include "analytical/_raw_files.html" with test=test can_correct=can_correct can_import=can_import imported_files=imported_files only %}
 {% if instrument_readings %}
 {% panel title="Instrument readings" heading_id="readings-heading" count=instrument_readings|length table=True %}

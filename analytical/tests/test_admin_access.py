@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from analytical import isolates, rawdata, services, urls
+from analytical import isolates, rawdata, sample_use, services, urls
 from analytical.models import (
     AnalyticalTest,
     Investigation,
@@ -24,6 +24,8 @@ from analytical.models import (
     Observation,
     QCBatch,
     QCResult,
+    SampleUse,
+    SampleUseWithdrawal,
 )
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import set_pin
@@ -75,6 +77,8 @@ MUTATION_PAGES = {
     "isolate_new",
     "identification_record",
     "identification_review",
+    "sample_use_new",
+    "sample_use_withdraw",
 }
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
@@ -135,6 +139,15 @@ def world(people, assigned, batch, make_lot, django_user_model):
         description="Export",
     )
     obs = Observation.objects.filter(test=assay).first()
+    # A quantity of sample used by an open test, which can be withdrawn.
+    used = sample_use.record_use(
+        actor=people["analyst"],
+        test=tests2["assay"],
+        source="sample",
+        quantity="2",
+        quantity_unit="g",
+        used_at=timezone.now(),
+    )
     # A test counted on plates, with plates in the incubator.
     _, sample3 = make_lot("SYN-LOT-3", tests=("plate_tamc",))
     (plated,), _ = services.assign_tests(actor=people["analyst"], sample=sample3, reason="Assign")
@@ -351,6 +364,19 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "expected_revision": identification.revision,
             },
         ),
+        "sample_use_new": (
+            reverse("analytical:sample_use_new", args=[tests2["identity"].pk]),
+            {
+                "source": "sample",
+                "quantity": "1",
+                "quantity_unit": "g",
+                "used_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+            },
+        ),
+        "sample_use_withdraw": (
+            reverse("analytical:sample_use_withdraw", args=[used.pk]),
+            {"reason": "Admin"},
+        ),
     }
     w["read_posts"] = {
         "lot_testing": (w["read"]["lot_testing"], {"sample": spare.pk, "reason": "Assign"}),
@@ -371,6 +397,8 @@ def _state():
         "qc": QCResult.objects.count(),
         "entries": InvestigationEntry.objects.count(),
         "nonconformances": Nonconformance.objects.count(),
+        "sample_uses": SampleUse.objects.count(),
+        "withdrawals": SampleUseWithdrawal.objects.count(),
         "isolates": sorted(Isolate.objects.values_list("pk", "revision")),
         "identifications": sorted(IsolateIdentification.objects.values_list("pk", "state")),
         "tests": sorted(AnalyticalTest.objects.values_list("pk", "state", "revision", "batch_id")),
@@ -438,7 +466,14 @@ def _action_markers(w):
             reverse("analytical:observation_correct", args=[w["assay"].observations.first().pk]),
         ],
         "identity": [reverse("analytical:test_review", args=[w["identity"].pk])],
-        "unbatched": [reverse("analytical:test_batch", args=[w["unbatched"].pk])],
+        "unbatched": [
+            reverse("analytical:test_batch", args=[w["unbatched"].pk]),
+            reverse("analytical:sample_use_new", args=[w["unbatched"].pk]),
+            reverse(
+                "analytical:sample_use_withdraw",
+                args=[SampleUse.objects.get(test=w["unbatched"]).pk],
+            ),
+        ],
         "unrecorded": [
             reverse("analytical:observation_new", args=[w["unrecorded"].pk]),
             reverse("analytical:contract_result", args=[w["unrecorded"].pk]),
