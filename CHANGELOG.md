@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-07)
+## December 2026 (2026-12-01 to 2026-12-08)
 
 ### High impact
 
@@ -451,6 +451,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08
+
+  **Record sample used** now works on the open tests of a stability pull and of a reassessment: the quantity comes from the material pulled or the sample taken for the reassessment, and is refused beyond what is left of it across its tests. A pull recorded in a unit the laboratory does not count in, such as tablets, takes any unit and nothing is deducted. The pull and the reassessment show **Left after tests** and a **Used by tests** list.
+
+  In the application: **Stability pulls**
+
+  > **Technical notes**
+  >
+  > - Migration `analytical.0022_pull_sample_uses` makes `SampleUse.sample` optional (empty for a test of a pull or a reassessment), adds a check that an aliquot is named only with its sample, and replaces the insert and withdrawal guards of 0021: a use of a pull's test is accepted while the pull is pulled in an active study, a use of a reassessment's test while it is open, and neither names a sample or an aliquot.
+  > - The adapters named by `ANALYTICAL_STABILITY_PULLS` and `ANALYTICAL_REASSESSMENTS` gain `material(subject)`, returning `analytical.contracts.Material`; an adapter without it records no quantity for those tests.
+  > - Recording or withdrawing a use on such a test advances the pull's or the reassessment's revision; whoever does it is an author of the test's data, so does not accept the pull or conclude the reassessment. Audit actions are `sample_use.recorded` and `sample_use.withdrawn`, as for a lot's test.
+  > - The lot record export already lists these uses in `sample_uses`.
 
 - **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 

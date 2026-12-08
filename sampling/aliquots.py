@@ -44,7 +44,15 @@ from django.utils import timezone
 from catalog.units import QUANTITY_UNITS, plain
 from core.audit import record_event, snapshot
 from core.services import require_role
-from laboratory.stock import STOCK_UNITS, convert, either, kind_of, quantity_text, units_like
+from laboratory.stock import (
+    convert,
+    either,
+    kind_of,
+    portion_refusal,
+    portion_units,
+    quantity_text,
+    units_like,
+)
 
 from . import receipts
 from .models import AliquotCustody, ReceiptStatus, SampleAliquot
@@ -308,25 +316,11 @@ class Source:
 
     def units(self):
         """The units a portion of it is given in: of the kind it is counted in, or any."""
-        return [
-            (unit, label)
-            for unit, label in STOCK_UNITS
-            if not self.unit or kind_of(unit) == kind_of(self.unit)
-        ]
+        return portion_units(self.unit)
 
     def quantity_refusal(self, quantity, unit):
         """{field: message} when ``quantity`` in ``unit`` cannot be taken from it, else {}."""
-        if unit not in dict(self.units()):
-            return {
-                "quantity_unit": f"{self.identifier} is counted in {self.unit}: give the "
-                f"quantity in {either([u for u, _ in self.units()])}."
-            }
-        if self.left is not None and convert(quantity, unit, self.unit) > self.left:
-            return {
-                "quantity": f"Only {quantity_text(self.left, self.unit)} is left of "
-                f"{self.identifier}."
-            }
-        return {}
+        return portion_refusal(self.identifier, self.unit, self.left, quantity, unit)
 
 
 def _sample_source(sample, receipt, rows):

@@ -62,6 +62,11 @@ same three doors: the requirements are those of the specifications in force for 
 reassessment takes no more testing once concluded or withdrawn, and ``lock`` locks the
 reassessments a transition changes.
 
+Both sources also describe, through ``material``, what the tests of a pull or a reassessment take
+their portions from (``Material``): the material pulled or the sample taken for the
+reassessment, with its quantity as recorded. ``analytical.sample_use`` works out what is left of
+it from the quantities its tests used.
+
 settings.ANALYTICAL_REVIEWERS names the check (``check``) of who may review a test's results
 beyond the reviewer role: given the reviewer and the method and version the test is frozen to,
 it returns the evidence relied on (empty where that method version asks for no qualified
@@ -249,6 +254,26 @@ def plain(value):
 
 def _whole(value):
     return value >= 0 and value == value.to_integral_value()
+
+
+@dataclass(frozen=True)
+class Material:
+    """What the tests of a stability pull or a reassessment take their portions from, as its
+    source describes it (``material`` of settings.ANALYTICAL_STABILITY_PULLS and of
+    settings.ANALYTICAL_REASSESSMENTS): the material pulled, or the sample taken for the
+    reassessment.
+
+    ``quantity`` and ``unit`` are as recorded (a pull's unit is typed freely, so it may name no
+    unit the laboratory counts in); ``since`` is the first moment a portion of it may have been
+    used, described by ``since_words``; ``url`` is its page."""
+
+    identifier: str
+    title: str  # "Stability pull" or "Reassessment sample", for the cell under the identifier
+    quantity: Decimal | None
+    unit: str
+    since: object  # an aware datetime, or None before the pull is pulled
+    since_words: str
+    url: str
 
 
 @dataclass(frozen=True)

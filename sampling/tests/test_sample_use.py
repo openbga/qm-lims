@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -278,6 +278,7 @@ def test_the_database_keeps_uses_as_recorded(people, in_testing):
     }
     refused = [
         ({**row, "sample": elsewhere}, "names the sample of a test of a lot"),
+        ({**row, "sample": None}, "names the sample of a test of a lot"),
         ({**row, "aliquot": foreign}, "aliquot of the test's own sample"),
     ]
     withdrawn = take(people, in_testing, quantity=Decimal("1"))
@@ -286,6 +287,14 @@ def test_the_database_keeps_uses_as_recorded(people, in_testing):
     for fields, message in refused:
         with pytest.raises(DatabaseError, match=message), transaction.atomic():
             SampleUse.objects.create(**fields)
+    # An aliquot is named only with its sample, also where no trigger would say so.
+    with pytest.raises(IntegrityError, match="analytical_sample_use_aliquot_sample"):
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "ALTER TABLE analytical_sampleuse DISABLE TRIGGER analytical_sample_use_guard"
+                )
+            SampleUse.objects.create(**{**row, "sample": None}, aliquot=aliquot)
     standing = SampleUse.objects.create(**row, aliquot=aliquot)
     with transaction.atomic():
         AnalyticalTest.objects.filter(pk=test.pk).update(state="superseded")

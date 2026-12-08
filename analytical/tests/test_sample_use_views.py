@@ -9,7 +9,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from analytical import gates, sample_use, sample_use_views, services
+from analytical import gates, sample_use, services
 from analytical.models import SampleUse, SampleUseWithdrawal
 
 from .conftest import PIN, fresh, login, record, submit
@@ -161,11 +161,3 @@ def test_a_use_marks_the_requirement_tested_here(people, assigned):
     (used,) = SampleUse.objects.filter(test=tests["identity"])
     sample_use.withdraw_use(actor=people["analyst"], use=used, reason="Wrong test")
     assert gates.tested_here(lot, "identity") == ""
-
-
-def test_the_panel_belongs_to_the_tests_of_a_lot(people, assigned):
-    _, _, tests = assigned
-    test = tests["identity"]
-    test.lot_id = None  # as a stability pull's or a reassessment's test
-    assert sample_use_views.test_panel(test, people["analyst"]) is None
-    assert "tests of a lot" in sample_use.record_refusal(test)

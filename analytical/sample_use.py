@@ -1,6 +1,6 @@
-"""The quantity of a lot sample each test used, and what it was taken from: the test's own sample
-or one of its aliquots (21 CFR 211.194(a)(3), "a statement of the weight or measure of sample used
-for each test, where appropriate").
+"""The quantity of sample each test used, and what it was taken from: for a test of a lot, the
+test's own sample or one of its aliquots (21 CFR 211.194(a)(3), "a statement of the weight or
+measure of sample used for each test, where appropriate"; 211.194(e) for stability testing).
 
 An analyst records it on an open test of a lot in quarantine: what the portion was taken from,
 the quantity in a unit of the kind the sample was received in (converted exactly; in any unit for
@@ -19,8 +19,16 @@ lot's revisions and are audited. Uses are never changed or deleted (migration 00
 
 Testing never imports sampling: what a portion is taken from and what is left of it come from
 settings.ANALYTICAL_SAMPLE_MATERIAL (``sources``, ``lock``); sampling reads the uses back through
-``of_sample`` (settings.SAMPLING_TESTING). Tests of stability pulls and of reassessments record no
-quantity here.
+``of_sample`` (settings.SAMPLING_TESTING).
+
+A test of a stability pull takes its portion from the material pulled, and a test of a
+reassessment from the sample taken for it, as their sources describe them (``material`` of
+settings.ANALYTICAL_STABILITY_PULLS and settings.ANALYTICAL_REASSESSMENTS): recorded while the test
+is open and the pull or reassessment still takes testing. What is left of it is the quantity
+recorded less what every test of that pull or reassessment used, in a unit of its kind; a pull
+recorded in a unit the laboratory does not count in (tablets, for example) takes any unit and
+nothing is deducted. Recording and withdrawing lock the account, the test and the pull (with its
+study) or the reassessment, so what is left is read under the lock every writer takes.
 """
 
 from dataclasses import dataclass
@@ -38,12 +46,16 @@ from catalog.units import plain
 from core.audit import record_event
 from core.services import require_role
 from laboratory.services import lock_account
+from laboratory.stock import convert, portion_refusal, portion_units, quantity_text, unit_of
 
+from .contracts import reassessments, stability_pulls
 from .models import AnalyticalTest, SampleUse, SampleUseWithdrawal
 
 ANALYST = "analyst"
 SAMPLE = "sample"
 ALIQUOT = "aliquot-"
+# What a test of a stability pull or a reassessment takes its portion from.
+MATERIAL = "material"
 
 
 def material():
@@ -108,11 +120,44 @@ def withdrawal_of(use):
         return None
 
 
+READ_WITH = (
+    "sample",
+    "aliquot",
+    "recorded_by",
+    "withdrawal__withdrawn_by",
+    "test__pull__study",
+    "test__pull__timepoint__condition",
+    "test__reassessment",
+)
+
+
 def of_test(test):
     """The test's uses, withdrawn ones included, in the order used."""
     return list(
         SampleUse.objects.filter(test_id=test.pk)
-        .select_related("sample", "aliquot", "recorded_by", "withdrawal__withdrawn_by")
+        .select_related(*READ_WITH)
+        .order_by("used_at", "pk")
+    )
+
+
+def _subject_uses(pull_id=None, reassessment_id=None):
+    """The uses of every test of the pull or of the reassessment (one of them is given)."""
+    if pull_id is not None:
+        return SampleUse.objects.filter(test__pull_id=pull_id)
+    if reassessment_id is None:
+        raise ValueError("Name the stability pull or the reassessment whose uses are read.")
+    return SampleUse.objects.filter(test__reassessment_id=reassessment_id)
+
+
+def of_subject(*, pull=None, reassessment=None):
+    """Every use of the tests of the stability pull or of the reassessment, withdrawn ones
+    included, in the order used: what the pull's and the reassessment's pages list."""
+    return list(
+        _subject_uses(
+            pull_id=pull.pk if pull is not None else None,
+            reassessment_id=reassessment.pk if reassessment is not None else None,
+        )
+        .select_related(*READ_WITH)
         .order_by("used_at", "pk")
     )
 
@@ -124,21 +169,121 @@ def summary(uses):
     )
 
 
+# --- What a test of a stability pull or a reassessment takes its portion from ----------------
+
+
+def _door(test=None, *, pull=None, reassessment=None):
+    """The configured source of the pull or the reassessment (the test's, or the one given)
+    when it describes the material its tests use (``material``), else None."""
+    is_pull = pull is not None or (test is not None and test.pull_id is not None)
+    try:
+        door = stability_pulls() if is_pull else reassessments()
+    except ValidationError:
+        return None
+    return door if hasattr(door, "material") else None
+
+
+@dataclass(frozen=True)
+class Held:
+    """What a test of a stability pull or a reassessment takes its portion from: the material
+    pulled or the sample taken for the reassessment, with what is left of it. It answers as
+    ``sampling.aliquots.Source`` does, so the form and the panel treat both alike."""
+
+    key: str
+    aliquot_id: None
+    identifier: str
+    title: str
+    url: str
+    unit: str  # the unit it is counted in; "" when its recorded unit is not one the lab counts
+    recorded: str  # the quantity as recorded: "30 tablets"
+    left: Decimal | None  # None when not counted: nothing is deducted from it
+    since: datetime | None
+    since_words: str
+    ended: str
+    refusal: str | None
+
+    @property
+    def label(self):
+        what = f"{self.title} {self.identifier}"
+        if self.left is None:
+            return f"{what} · {self.recorded or 'quantity not recorded'}, nothing deducted"
+        return f"{what} · {quantity_text(self.left, self.unit)} left"
+
+    @property
+    def left_text(self):
+        return quantity_text(self.left, self.unit) if self.left is not None else ""
+
+    def units(self):
+        """The units a portion of it is given in: of the kind it is counted in, or any."""
+        return portion_units(self.unit)
+
+    def quantity_refusal(self, quantity, unit):
+        """{field: message} when ``quantity`` in ``unit`` cannot be taken from it, else {}."""
+        return portion_refusal(self.identifier, self.unit, self.left, quantity, unit)
+
+
+def _held(found, uses):
+    """``found`` (a ``contracts.Material``) with what is left of it after the standing ``uses``
+    of its tests."""
+    counted = unit_of(found.unit) if found.quantity is not None else ""
+    left = None
+    if counted:
+        left = convert(found.quantity, found.unit, counted)
+        for quantity, unit in uses.filter(withdrawal__isnull=True).values_list(
+            "quantity", "quantity_unit"
+        ):
+            used = convert(quantity, unit, counted)
+            if used is None:  # a unit of another kind: what is left is not known
+                left = None
+                break
+            left -= used
+    recorded = f"{plain(found.quantity)} {found.unit}".strip() if found.quantity is not None else ""
+    return Held(
+        key=MATERIAL,
+        aliquot_id=None,
+        identifier=found.identifier,
+        title=found.title,
+        url=found.url,
+        unit=counted if left is not None else "",
+        recorded=recorded,
+        left=left,
+        since=found.since,
+        since_words=found.since_words,
+        ended="",
+        refusal=f"Nothing is left of {found.identifier}."
+        if left is not None and left <= 0
+        else None,
+    )
+
+
+def held(*, pull=None, reassessment=None):
+    """What is left of the stability pull or of the reassessment's sample after what its tests
+    used (``Held``), or None where its source describes no material."""
+    door = _door(pull=pull, reassessment=reassessment)
+    if door is None:
+        return None
+    subject = pull if pull is not None else reassessment
+    uses = _subject_uses(
+        pull_id=pull.pk if pull is not None else None,
+        reassessment_id=reassessment.pk if reassessment is not None else None,
+    )
+    return _held(door.material(subject), uses)
+
+
+def _subject(test):
+    return test.pull if test.pull_id is not None else test.reassessment
+
+
 def record_refusal(test):
     """Why no quantity of sample is recorded on the test now, or None. Read again under the
     locks by ``record_use``."""
     from .services import subject_refusal, supplier_refusal  # services imports testing modules
 
-    if test.lot_id is None:
-        return (
-            "The quantity of sample used is recorded on the tests of a lot, not on those of a "
-            "stability pull or a reassessment."
-        )
     if test.state != AnalyticalTest.State.OPEN:
         return f"{test.label} is {test.get_state_display().lower()}: it records nothing more."
     if refusal := subject_refusal(test) or supplier_refusal(test):
         return refusal
-    if material() is None:
+    if (material() if test.lot_id is not None else _door(test)) is None:
         return "Sample quantities are not configured in this deployment."
     return None
 
@@ -158,7 +303,18 @@ def withdraw_refusal(use, test=None):
 
 
 def sources(test):
-    """What the test may take its portion from, each with what is left and why not, if so."""
+    """What the test may take its portion from, each with what is left and why not, if so: the
+    sample or its aliquots for a test of a lot, the pull or the reassessment's sample otherwise."""
+    if test.lot_id is None:
+        door = _door(test)
+        if door is None:
+            return []
+        return [
+            _held(
+                door.material(_subject(test)),
+                _subject_uses(pull_id=test.pull_id, reassessment_id=test.reassessment_id),
+            )
+        ]
     found = material()
     return found.sources(test.sample) if found is not None else []
 
@@ -180,7 +336,12 @@ def _quantity(quantity):
     return quantity
 
 
-def _aliquot_id(source):
+def _aliquot_id(source, test):
+    if test.lot_id is None:
+        if source == MATERIAL:
+            return None
+        what = "the stability pull" if test.pull_id is not None else "the reassessment sample"
+        raise ValidationError({"source": f"Choose {what}: the test takes its portion from it."})
     if source == SAMPLE:
         return None
     if isinstance(source, str) and source.startswith(ALIQUOT) and source[len(ALIQUOT) :].isdigit():
@@ -189,15 +350,31 @@ def _aliquot_id(source):
 
 
 def _lock(actor, test):
-    """The account, the test and its lot; the test must still take a use."""
+    """The account, the test and what it belongs to (its lot, its stability pull with the
+    pull's study, or its reassessment), refused when that takes no more testing."""
     from .services import _bump, _lock_subjects  # services imports testing modules
 
     lock_account(actor)
     locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
-    if locked.lot_id is None:
-        _raise(record_refusal(locked))
     subjects = _lock_subjects(locked)
-    return locked, lambda: _bump(*subjects)
+    return locked, subjects, lambda: _bump(*subjects)
+
+
+def _source_now(locked, subjects, aliquot_id=None):
+    """What the locked test takes its portion from, with what is left of it, read under the
+    locks: for a test of a lot the sample and the aliquot are locked after the lot, as every
+    writer of what is left takes them; for a test of a pull or a reassessment, ``_lock``
+    already holds it. None where the deployment describes no material."""
+    if locked.lot_id is not None:
+        found = material()
+        return found.lock(locked.sample, aliquot_id) if found is not None else None
+    door = _door(locked)
+    if door is None:
+        return None
+    return _held(
+        door.material(subjects[0]),
+        _subject_uses(pull_id=locked.pull_id, reassessment_id=locked.reassessment_id),
+    )
 
 
 def _touch(test):
@@ -206,15 +383,16 @@ def _touch(test):
 
 
 def record_use(*, actor, test, source, quantity, quantity_unit, used_at, note=""):
-    """Record the quantity of sample an open test of a lot used, and what it was taken from
-    (``source``: "sample" or "aliquot-<id>")."""
+    """Record the quantity of sample an open test used, and what it was taken from
+    (``source``: "sample" or "aliquot-<id>" for a test of a lot, ``MATERIAL`` for a test of a
+    stability pull or a reassessment)."""
     require_role(actor, ANALYST)
-    aliquot_id = _aliquot_id(source)
+    aliquot_id = _aliquot_id(source, test)
     quantity = _quantity(quantity)
     with transaction.atomic():
-        locked, bump = _lock(actor, test)
+        locked, subjects, bump = _lock(actor, test)
         _raise(record_refusal(locked))
-        found = material().lock(locked.sample, aliquot_id)
+        found = _source_now(locked, subjects, aliquot_id)
         if found.refusal:
             raise ValidationError({"source": found.refusal})
         if errors := found.quantity_refusal(quantity, quantity_unit):
@@ -224,7 +402,7 @@ def record_use(*, actor, test, source, quantity, quantity_unit, used_at, note=""
         if used_at > timezone.now():
             raise ValidationError({"used_at": "The time used cannot be in the future."})
         # Times are entered to the minute: the minute the source arrived or was taken counts.
-        if used_at < found.since.replace(second=0, microsecond=0):
+        if found.since is not None and used_at < found.since.replace(second=0, microsecond=0):
             raise ValidationError(
                 {"used_at": f"Nothing was used from {found.identifier} before {found.since_words}."}
             )
@@ -242,14 +420,14 @@ def record_use(*, actor, test, source, quantity, quantity_unit, used_at, note=""
         use.save()
         _touch(locked)
         bump()
-        left = material().lock(locked.sample, aliquot_id)
+        left = _source_now(locked, subjects, aliquot_id)
         record_event(
             actor=actor,
             action="sample_use.recorded",
             obj=locked,
             after={
                 "sample_use": use.pk,
-                "sample": locked.sample.reference,
+                "sample": locked.sample.reference if locked.sample_id else None,
                 "taken_from": found.identifier,
                 "quantity": plain(use.quantity),
                 "unit": use.quantity_unit,
@@ -270,19 +448,17 @@ def withdraw_use(*, actor, use, reason):
     if not (reason or "").strip():
         raise ValidationError({"reason": "A reason is required."})
     with transaction.atomic():
-        locked, bump = _lock(actor, use.test)
+        locked, subjects, bump = _lock(actor, use.test)
         # The sample and the aliquot after the lot, as every writer of what is left takes them.
-        source = material()
-        if source is not None:
-            source.lock(locked.sample, use.aliquot_id)
-        use = SampleUse.objects.select_related("sample", "aliquot").get(pk=use.pk)
+        _source_now(locked, subjects, use.aliquot_id)
+        use = SampleUse.objects.select_related(*READ_WITH).get(pk=use.pk)
         _raise(withdraw_refusal(use, locked))
         withdrawal = SampleUseWithdrawal.objects.create(
             use=use, reason=reason.strip(), withdrawn_by=actor
         )
         _touch(locked)
         bump()
-        left = source.lock(locked.sample, use.aliquot_id) if source is not None else None
+        left = _source_now(locked, subjects, use.aliquot_id)
         record_event(
             actor=actor,
             action="sample_use.withdrawn",

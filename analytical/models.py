@@ -1088,17 +1088,23 @@ class LateStartAcceptance(models.Model):
 
 
 class SampleUse(models.Model):
-    """The quantity of a lot sample a test used (``analytical.sample_use``): taken from the
-    test's own sample or from one of its aliquots, when, and how much, in a unit of the kind
-    the sample was received in. Recorded by an analyst while the test is open; never changed or
-    deleted (migration 0021). A use recorded in error is withdrawn (``SampleUseWithdrawal``) and
-    its quantity counts as left again. What is left of a sample or an aliquot is worked out by
-    ``sampling.aliquots`` from the receipt, the aliquots and these uses."""
+    """The quantity of sample a test used (``analytical.sample_use``), when, and how much. A
+    test of a lot takes it from its own sample or from one of its aliquots, in a unit of the
+    kind the sample was received in; a test of a stability pull from the material pulled, and a
+    test of a reassessment from the sample taken for it. Recorded by an analyst while the test
+    is open; never changed or deleted (migrations 0021 and 0022). A use recorded in error is
+    withdrawn (``SampleUseWithdrawal``) and its quantity counts as left again. What is left of a
+    lot sample or an aliquot is worked out by ``sampling.aliquots`` from the receipt, the
+    aliquots and these uses; what is left of a pull or a reassessment's sample by
+    ``analytical.sample_use``."""
 
     test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="sample_uses")
-    # Always the test's own sample; kept on the row so the sample's uses are read without
-    # its tests.
-    sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="+")
+    # The test's own sample, for a test of a lot; kept on the row so the sample's uses are read
+    # without its tests. Empty for a test of a stability pull or a reassessment, whose portion
+    # is taken from what the test belongs to.
+    sample = models.ForeignKey(
+        "quality.Sample", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     # Empty when the portion was taken from the sample itself.
     aliquot = models.ForeignKey(
         "sampling.SampleAliquot",
@@ -1122,6 +1128,11 @@ class SampleUse(models.Model):
         ordering = ["test_id", "used_at", "pk"]
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="analytical_sample_use_qty"),
+            # An aliquot is one of a lot sample's: a use that names one names its sample.
+            models.CheckConstraint(
+                condition=Q(aliquot__isnull=True) | Q(sample__isnull=False),
+                name="analytical_sample_use_aliquot_sample",
+            ),
         ]
 
     @property
@@ -1130,8 +1141,15 @@ class SampleUse(models.Model):
 
     @property
     def taken_from(self):
-        """The identifier of what the portion was taken from: the aliquot, or the sample."""
-        return self.aliquot.identifier if self.aliquot_id else self.sample.reference
+        """The identifier of what the portion was taken from: the aliquot or the sample of a
+        test of a lot, the stability pull, or the sample taken for the reassessment."""
+        if self.aliquot_id:
+            return self.aliquot.identifier
+        if self.sample_id:
+            return self.sample.reference
+        if self.test.pull_id is not None:
+            return self.test.pull.label
+        return self.test.reassessment.sample_reference
 
     def __str__(self):
         return f"{self.amount} of {self.taken_from} used by T-{self.test_id}"
@@ -1140,7 +1158,7 @@ class SampleUse(models.Model):
 class SampleUseWithdrawal(models.Model):
     """That a quantity of sample used was recorded in error, with the reason: its quantity
     counts as left again and the use stays in the record, marked withdrawn. Recorded while the
-    test is open; once per use; never changed or deleted (migration 0021)."""
+    test is open; once per use; never changed or deleted (migrations 0021 and 0022)."""
 
     use = models.OneToOneField(SampleUse, on_delete=models.PROTECT, related_name="withdrawal")
     reason = models.TextField()

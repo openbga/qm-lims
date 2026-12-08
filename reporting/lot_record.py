@@ -228,8 +228,8 @@ LOT_SECTIONS = (
         "analytical.LateStartAcceptance",
         _of_tests("test"),
     ),
-    # The quantity of sample each test used, from the sample or one of its aliquots, and the
-    # withdrawal of one recorded in error.
+    # The quantity of sample each test used (from the sample or one of its aliquots, or from the
+    # material pulled or the reassessment's sample), and the withdrawal of one recorded in error.
     Section(
         "sample_uses",
         "Quantities of samples used",

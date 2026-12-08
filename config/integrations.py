@@ -480,7 +480,8 @@ class StabilityPulls:
     stands where the lot stands: ``requirements`` are the acceptance criteria of its protocol,
     ``refusal`` says why it takes no more testing, and ``lock`` locks the pulls a transition
     changes, refusing one that takes none (or, with ``refuse`` false, marking it ``closed``),
-    so that the transition can advance their revision.
+    so that the transition can advance their revision. ``material`` describes the material
+    pulled, which the pull's tests take their portions from.
     """
 
     def requirements(self, pull):
@@ -498,6 +499,11 @@ class StabilityPulls:
 
         return testing.lock(pull_ids, refuse=refuse)
 
+    def material(self, pull):
+        from stability import testing
+
+        return testing.material(pull)
+
 
 class Reassessments:
     """Reassessments of released lots as the testing module sees them
@@ -505,7 +511,8 @@ class Reassessments:
     the lot stands, as a pull does: ``requirements`` are the required tests of the
     specifications in force for the lot, ``refusal`` says why it takes no more testing, and
     ``lock`` locks the reassessments a transition changes (with ``refuse`` false, marking each
-    ``closed`` instead of refusing it)."""
+    ``closed`` instead of refusing it). ``material`` describes the sample taken for it, which
+    its tests take their portions from."""
 
     def requirements(self, reassessment):
         from quality import reassessment as module
@@ -521,6 +528,11 @@ class Reassessments:
         from quality import reassessment as module
 
         return module.lock(reassessment_ids, refuse=refuse)
+
+    def material(self, reassessment):
+        from quality import reassessment as module
+
+        return module.material(reassessment)
 
 
 class LaboratoryReviewers:
