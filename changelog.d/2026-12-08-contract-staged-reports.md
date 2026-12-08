@@ -5,6 +5,7 @@ impact: medium
 title: Record a contract laboratory's report of a test judged in stages
 area: Testing
 link: analytical:test_list
+pr: 127
 ---
 **Record contract laboratory result** now takes a report of dissolution, content uniformity, disintegration or a sampling plan: every unit of each stage the report reached (or the count of each sample it inspected) is entered at once, stage by stage, and the same acceptance table judges them. A report that stops before a stage decides the test, or states units past a stage that decided it, is refused. A correction keeps every unit recorded and may add those of a later stage. Mass variation is still not recorded from a report, because its contents are estimated here with the lot's reviewed assay result.
 
