@@ -133,6 +133,7 @@
     "laboratory/tests/test_contract.py",
     "sampling/tests/test_aliquot_views.py",
     "sampling/tests/test_aliquots.py",
+    "sampling/tests/test_aliquots_of_aliquots.py",
     "sampling/tests/test_gate.py",
     "sampling/tests/test_preflight.py",
     "sampling/tests/test_sample_receipt.py",

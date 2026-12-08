@@ -360,7 +360,7 @@ def test_the_sample_the_aliquot_and_the_lot_record_show_what_tests_used(client, 
     assert "Left after aliquots and tests" in page and "45.5 g" in page
     assert "Used by tests" in page and "1.5 g" in page and "Withdrawn" in page
     page = client.get(reverse("sampling:aliquot_detail", args=[aliquot.pk])).content.decode()
-    assert "Left after tests" in page and "8.5 g" in page
+    assert "Left after aliquots and tests" in page and "8.5 g" in page
     assert in_testing["tests"][0].label in page
     package = lot_record.export_lot_record(
         actor=people["approver"], lot_pk=in_testing["lot"].pk, purpose="Synthetic record check"

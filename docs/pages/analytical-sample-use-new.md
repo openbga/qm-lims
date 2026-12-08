@@ -10,7 +10,7 @@ summary: Record the quantity of sample an open test used: for a lot, from the sa
 
 ## Common tasks
 ### Record the sample a test used
-1. Choose [[Taken from]]: the sample or one of its aliquots, or for a pull or reassessment its one choice. Each says how much is left.
+1. Choose [[Taken from]]: the sample or one of its aliquots (including one taken from an aliquot), or for a pull or reassessment its one choice. Each says how much is left.
 2. Enter [[Quantity used]], [[Unit]] and [[Used at]]. Add a [[Note]] such as the preparation it was weighed for.
 3. Select [[Record sample used]]. The test record opens with the use in its Sample used panel.
 ### Record another portion
@@ -19,7 +19,7 @@ summary: Record the quantity of sample an open test used: for a lot, from the sa
 1. Select [[Cancel]]. Nothing is recorded.
 
 ## Good to know
-- You cannot use more than is left. A sample loses its aliquots and direct uses; a pull or a reassessment sample loses what all its tests used.
+- You cannot use more than is left. A sample loses its aliquots and direct uses; an aliquot loses the aliquots taken from it and its uses; a pull or a reassessment sample loses what all its tests used.
 - Give a unit of the kind the source is counted in. A sample without a receipt, or a pull recorded in another unit (tablets), takes any unit and nothing is deducted.
 - The time cannot be in the future, before the sample was received (or taken) or the aliquot taken, or before the pull date or day sampled. Times count to the minute.
 - Whoever records a use becomes an author of the test's data and cannot review the test. A use recorded in error is withdrawn, not edited.

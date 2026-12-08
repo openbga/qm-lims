@@ -4,7 +4,7 @@ urls: sampling:sample_detail
 views: sampling.sample_views.sample_detail
 templates: ops/record.html
 models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SampleAliquot, sampling.SamplingRecord, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, the aliquots taken from it, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
 ---
 
@@ -25,7 +25,7 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 ## Good to know
 - A deviation on receipt holds the sample's tests and the lot's QC disposition until quality accepts it. A rejected sample takes no tests, and the lot is sampled again.
 - Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
-- [[Left after aliquots and tests]] is the quantity received less the aliquots and the tests' uses of the sample itself; withdrawn ones are left out. Receipt, moves and disposal are never edited.
+- [[Left after aliquots and tests]] is the quantity received less the aliquots taken from the sample itself and the tests' uses of it. Receipt, moves and disposal are never edited.
 - A storage excursion that held the sample appears under [[Storage excursions]]. While it awaits review, the lot's QC disposition is refused.
 - A sample is disposed of only when nothing may need it: its lot in Quarantine, an open investigation or an active hold on the lot blocks it. A sample rejected on receipt waits only for a hold.
 
@@ -45,7 +45,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests and answers for nothing in its lot's testing; sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
 - **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Left after aliquots and tests (shown while the sample is Received, that is accepted and not disposed of), Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
 - **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
-- **Aliquots** (once the sample has a receipt): Aliquot (link to its record), Quantity, What it is for, Status (Stored, Used up, Disposed of or Withdrawn), Stored in (link), Taken (time and person). Empty state: "No aliquot was taken from this sample."
+- **Aliquots** (once the sample has a receipt; the aliquots taken from its aliquots too, in lineage order: each aliquot, then those taken from it): Aliquot (link to its record), Quantity, What it is for, Status (Stored, Used up, Disposed of or Withdrawn), Stored in (link), Taken (time and person). Empty state: "No aliquot was taken from this sample."
 - **Used by tests** (only when a test used the sample or one of its aliquots): Test (T-n link with its code), Taken from (the sample reference or an aliquot identifier), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note.
 - **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the lot is in quarantine and one of them awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
 - **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
@@ -72,7 +72,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 | Amount sampled | `SamplingRecord.quantity`, `.quantity_unit` | Decimal with unit | — | What was collected |
 | Received | `SampleReceipt.received_at`, `.received_by` | Time, user | — | When it reached the laboratory and who recorded it |
 | Quantity received | `SampleReceipt.quantity`, `.quantity_unit` | Decimal; the unit of the sampling record | — | As received |
-| Left after aliquots and tests | `SampleReceipt.quantity`, `SampleAliquot.quantity` | Decimal in the unit received | — | Quantity received less the aliquots taken and the uses by tests taken from the sample itself; withdrawn aliquots and uses left out. Uses of an aliquot are deducted from that aliquot |
+| Left after aliquots and tests | `SampleReceipt.quantity`, `SampleAliquot.quantity` | Decimal in the unit received | — | Quantity received less the aliquots taken from the sample itself and the uses by tests taken from it; withdrawn aliquots and uses left out. Uses of an aliquot, and aliquots taken from it, are deducted from that aliquot |
 | Checks on receipt | `SampleReceipt.identity_ok`, `.container_ok`, `.quantity_ok`, `.condition` | Text | — | "Every check as expected", or what was not as expected |
 | Temperature on receipt | `SampleReceipt.temperature` | Decimal, °C | — | Blank when not measured |
 | Observations | `SampleReceipt.observations` | Text | — | What the checks found |

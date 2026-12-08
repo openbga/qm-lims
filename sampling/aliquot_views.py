@@ -1,5 +1,5 @@
-"""Aliquots of lot samples: taking one, its page, its moves and how it ends. Policy lives in
-``sampling.aliquots``."""
+"""Aliquots of lot samples: taking one from a sample or from an aliquot, its page, its moves and
+how it ends. Policy lives in ``sampling.aliquots``."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -49,7 +49,9 @@ def _location_cell(location):
 
 def _aliquot(pk):
     return get_object_or_404(
-        SampleAliquot.objects.select_related("sample", "sample__lot", "location", "taken_by"),
+        SampleAliquot.objects.select_related(
+            "sample", "sample__lot", "parent", "location", "taken_by"
+        ),
         pk=pk,
     )
 
@@ -58,11 +60,26 @@ def _detail(aliquot):
     return reverse("sampling:aliquot_detail", args=[aliquot.pk])
 
 
+def _lineage(aliquot):
+    """The aliquots ``aliquot`` descends from, the one taken from the sample first, read in one
+    query."""
+    if aliquot.parent_id is None:
+        return []
+    by_pk = SampleAliquot.objects.filter(sample_id=aliquot.sample_id).in_bulk()
+    found = []
+    parent = by_pk.get(aliquot.parent_id)
+    while parent is not None:
+        found.append(parent)
+        parent = by_pk.get(parent.parent_id)
+    return found[::-1]
+
+
 def _crumbs(aliquot, current=None):
     sample = aliquot.sample
     trail = [
         ("Samples", reverse("sampling:sample_list")),
         (sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
+        *[(item.identifier, _detail(item)) for item in _lineage(aliquot)],
     ]
     if current:
         return crumbs_for(*trail, (aliquot.identifier, _detail(aliquot)), (current, None))
@@ -70,10 +87,14 @@ def _crumbs(aliquot, current=None):
 
 
 def sample_section(sample):
-    """The panel of the sample's aliquots on its page."""
+    """The panel of the sample's aliquots on its page, those taken from its aliquots included,
+    in the order of their lineage."""
+    return _aliquots_section(aliquots.of_sample(sample), "No aliquot was taken from this sample.")
+
+
+def _aliquots_section(found, empty):
     from stability.models import StorageLocation
 
-    found = aliquots.of_sample(sample)
     places = StorageLocation.objects.in_bulk(
         {item.location_now_id for item in found if item.location_now_id}
     )
@@ -98,7 +119,7 @@ def sample_section(sample):
             ]
             for item in found
         ],
-        "No aliquot was taken from this sample.",
+        empty,
     )
 
 
@@ -195,13 +216,16 @@ def aliquot_detail(request, pk):
     key = ending.kind if ending is not None else State.STORED
     location = aliquots.current_location(aliquot)
     rows = aliquots.uses(sample)
+    parent = aliquot.parent
+    children = aliquots.taken_from(aliquot)
     facts = [
         ("Sample", cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk]))),
+        *([("Taken from", cell(parent.identifier, _detail(parent)))] if parent else []),
         ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
         ("Material", str(lot.material)),
         ("Quantity taken", aliquot.amount),
         (
-            "Left after tests",
+            "Left after aliquots and tests",
             aliquots.aliquot_left_text(aliquot, rows)
             if key in (State.STORED, State.USED_UP)
             else "",
@@ -225,11 +249,20 @@ def aliquot_detail(request, pk):
         notice = {
             "tone": "info",
             "label": "Withdrawn",
-            "text": "This aliquot was recorded in error. Its quantity counts as left of sample "
-            f"{sample.reference} again; the record stays.",
+            "text": "This aliquot was recorded in error. Its quantity counts as left of "
+            + (f"aliquot {parent.identifier}" if parent else f"sample {sample.reference}")
+            + " again; the record stays.",
         }
     actions = []
     if key == State.STORED and _can(request.user):
+        if aliquots.take_from_refusal(aliquot, rows) is None:
+            actions.append(
+                action(
+                    "Take aliquot",
+                    reverse("sampling:aliquot_take", args=[aliquot.pk]),
+                    more=True,
+                )
+            )
         actions.append(action("Move", reverse("sampling:aliquot_move", args=[aliquot.pk])))
         blockers = aliquots.disposal_blockers(aliquot, lot)
         if blockers and lot.state == "quarantine":
@@ -263,7 +296,7 @@ def aliquot_detail(request, pk):
     return record_page(
         request,
         identifier=aliquot.identifier,
-        title=f"Aliquot of {sample.reference}",
+        title=f"Aliquot of {parent.identifier if parent else sample.reference}",
         crumbs=_crumbs(aliquot),
         state=state_cell(key),
         notice=notice,
@@ -283,6 +316,7 @@ def aliquot_detail(request, pk):
                 _custody_rows(aliquot, steps),
                 "",
             ),
+            _aliquots_section(children, "No aliquot was taken from this aliquot."),
             uses_section(sample, rows, aliquot),
             *_excursions(aliquot),
         ],
@@ -330,6 +364,47 @@ def aliquot_new(request, pk):
             ("Lot", sample.lot.number),
             ("Quantity received", receipts.received_quantity(receipt)),
             ("Left after aliquots and tests", aliquots.left_text(sample, receipt)),
+        ],
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def aliquot_take(request, pk):
+    """Take an aliquot from a stored aliquot."""
+    require_role(request.user, *aliquots.KEEPERS)
+    parent = _aliquot(pk)
+    rows = aliquots.uses(parent.sample)
+    if stop := _guarded(request, parent, aliquots.take_from_refusal(parent, rows)):
+        return stop
+    form = AliquotForm(
+        request.POST or None,
+        units=aliquots.units_of_kind(parent.quantity_unit),
+        unit=parent.quantity_unit,
+    )
+    if request.method == "POST" and form.is_valid():
+        done = run(
+            form,
+            lambda: aliquots.take_aliquot(actor=request.user, parent=parent, **form.cleaned_data),
+        )
+        if done:
+            messages.success(request, f"Aliquot {done.identifier} recorded.")
+            return redirect("sampling:aliquot_detail", pk=done.pk)
+    return form_page(
+        request,
+        form,
+        title="Take aliquot",
+        crumbs=_crumbs(parent, "Take aliquot"),
+        cancel_url=_detail(parent),
+        submit_label="Record aliquot",
+        intro="Record a portion of this aliquot put in a container of its own. It is identified "
+        "by this aliquot's identifier and its number; label its container with that identifier.",
+        facts=[
+            ("Aliquot", parent.identifier),
+            ("Sample", parent.sample.reference),
+            ("Lot", parent.sample.lot.number),
+            ("Quantity taken", parent.amount),
+            ("Left after aliquots and tests", aliquots.aliquot_left_text(parent, rows)),
         ],
     )
 
@@ -458,6 +533,6 @@ def aliquot_withdraw(request, pk):
         submit_label="Withdraw aliquot",
         submit_tone="danger",
         intro="Withdraw an aliquot that was recorded in error, before it was moved. Its quantity "
-        "counts as left of the sample again; the record stays, marked withdrawn. Record a "
-        "correct aliquot afterwards if one was taken.",
+        "counts as left of what it was taken from again; the record stays, marked withdrawn. "
+        "Record a correct aliquot afterwards if one was taken.",
     )

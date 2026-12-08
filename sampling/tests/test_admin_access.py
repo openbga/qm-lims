@@ -123,6 +123,7 @@ MUTATIONS = {
     "sampling:sample_move": (("sample_received",), "analyst"),
     "sampling:sample_dispose": (("sample_rejected",), "analyst"),
     "sampling:aliquot_new": (("sample_received",), "analyst"),
+    "sampling:aliquot_take": (("aliquot",), "analyst"),
     "sampling:aliquot_move": (("aliquot",), "analyst"),
     "sampling:aliquot_used_up": (("aliquot",), "approver"),
     "sampling:aliquot_dispose": (("aliquot_decided",), "analyst"),

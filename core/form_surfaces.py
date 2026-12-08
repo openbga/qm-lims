@@ -134,6 +134,7 @@ FORM_SURFACES = {
     "sampling:sample_move": ("sm", ("analyst", "quality")),
     "sampling:sample_dispose": ("sm", ("analyst", "quality")),
     "sampling:aliquot_new": ("lg", ("analyst", "quality")),
+    "sampling:aliquot_take": ("lg", ("analyst", "quality")),
     "sampling:aliquot_move": ("sm", ("analyst", "quality")),
     "sampling:aliquot_used_up": ("sm", ("analyst", "quality")),
     "sampling:aliquot_dispose": ("sm", ("analyst", "quality")),

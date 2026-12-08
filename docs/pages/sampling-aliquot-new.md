@@ -4,7 +4,7 @@ urls: sampling:aliquot_new
 views: sampling.aliquot_views.aliquot_new
 templates: catalog/form.html
 models: sampling.SampleAliquot, sampling.SampleReceipt, quality.Sample, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Record a portion taken from a received lot sample, put in a container of its own and stored in a place in use. The aliquot gets an identifier from the sample's reference.
 ---
 
@@ -17,6 +17,7 @@ summary: Record a portion taken from a received lot sample, put in a container o
 1. Select [[Cancel]]. Nothing is recorded.
 
 ## Good to know
+- An aliquot taken from one of its aliquots is recorded from that aliquot's record, with [[Take aliquot]], and comes out of that aliquot, not out of this sample.
 - Label the container with the identifier shown on the aliquot record. [[Print label]] on that record prints it with a QR code.
 - You cannot take more than is left after the aliquots and what tests used from the sample itself. A withdrawn aliquot or a withdrawn use counts as left.
 - Give the quantity in a unit of the same kind as the sample was received in; the page converts it exactly.
@@ -53,13 +54,13 @@ Record each portion taken from a lot sample so that what is left of the sample, 
 | What it is for | `SampleAliquot.purpose`, `AuditEvent.reason` | Text, max 2000 | Yes | For example the tests, or a laboratory it is sent to |
 | Container | `SampleAliquot.container` | Text, max 200 | No | The container it was put in |
 | Stored in | `SampleAliquot.location` | Choice of storage locations in use | Yes | Where the aliquot is put |
-| Sample, Lot, Quantity received, Left after aliquots and tests | — | Display | — | Quantity received less the aliquots taken and what tests used from the sample itself; withdrawn aliquots and uses left out |
+| Sample, Lot, Quantity received, Left after aliquots and tests | — | Display | — | Quantity received less the aliquots taken from the sample itself and what tests used from it directly; withdrawn aliquots and uses left out |
 
 ## Rules and hidden logic
 
 - **Refused before the form** (back to the sample record with an error): "Sample <ref> was disposed of."; "Sample <ref> was not received; record its receipt first."; "The receipt of sample <ref> awaits quality assessment; aliquots are taken once it is accepted."; "Sample <ref> was rejected on receipt; no aliquot is taken from it."; "Nothing is left of sample <ref> to take an aliquot from."
 - **Checked again on saving, under a lock** on the lot and sample: the quantity is more than zero, in a unit of the kind received ("Sample <ref> was received in <unit>: give the quantity in ..."), at most 4 decimals, and not more than is left ("Only <quantity> is left of sample <ref>."). "An aliquot is not taken before the sample arrived." and "The time taken cannot be in the future." The place must still be in use. A purpose is required ("Say what the aliquot is for.").
-- **Identifier**: "<sample reference>-A<n>". Numbers count up from 1 per sample and are never reused, even after a withdrawal.
+- **Identifier**: "<sample reference>-A<n>". Numbers count up from 1 among the aliquots taken from the sample itself and are never reused, even after a withdrawal. Aliquots taken from its aliquots are numbered under those aliquots. A number whose identifier an aliquot of another sample already has (sample references are typed) is passed over.
 - **Effect**: the aliquot and the event `aliquot.taken` (with the quantity left) are written together. Not a signature: no PIN is asked. The sample, its receipt and the lot do not change.
 
 ## Related pages

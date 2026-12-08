@@ -494,16 +494,33 @@ class SampleCustody(models.Model):
         return f"{self.get_kind_display()} {self.sample}"
 
 
+# An aliquot's identifier is at most this long: its sample's reference and "-A<number>" for
+# each step from the sample.
+ALIQUOT_IDENTIFIER_MAX = 120
+
+
 class SampleAliquot(models.Model):
     """A portion of a received lot sample put in a container of its own: the sample it came from,
-    how much was taken, what it is for and the storage location it was put in. Fixed once
-    recorded; where it is now and how it ended follow from its append-only custody records."""
+    or the aliquot of that sample it was taken from (``parent``), how much was taken, what it is
+    for and the storage location it was put in. Fixed once recorded; where it is now and how it
+    ended follow from its append-only custody records."""
 
     sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="aliquots")
-    # The aliquot's place among the sample's aliquots, from 1; never reused, even when one is
-    # withdrawn as recorded in error. The identifier is the sample's reference and "-A<number>".
+    # The aliquot it was taken from; None for one taken from the sample itself. Either way it is
+    # an aliquot of the same sample.
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="aliquots",
+        verbose_name="taken from",
+    )
+    # The aliquot's place among the aliquots taken from the same sample or the same aliquot,
+    # from 1; never reused, even when one is withdrawn as recorded in error. The identifier is
+    # the identifier of what it was taken from and "-A<number>".
     number = models.PositiveIntegerField()
-    identifier = models.CharField(max_length=90, unique=True)
+    identifier = models.CharField(max_length=ALIQUOT_IDENTIFIER_MAX, unique=True)
     quantity = models.DecimalField(max_digits=14, decimal_places=4)
     quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
     purpose = models.TextField(help_text="What the aliquot is for.")
@@ -522,7 +539,16 @@ class SampleAliquot(models.Model):
         verbose_name_plural = "sample aliquots"
         ordering = ["sample_id", "number"]
         constraints = [
-            models.UniqueConstraint(fields=["sample", "number"], name="sample_aliquot_number"),
+            models.UniqueConstraint(
+                fields=["sample", "number"],
+                condition=Q(parent__isnull=True),
+                name="sample_aliquot_number",
+            ),
+            models.UniqueConstraint(
+                fields=["parent", "number"],
+                condition=Q(parent__isnull=False),
+                name="sample_aliquot_parent_number",
+            ),
             models.CheckConstraint(condition=Q(number__gte=1), name="sample_aliquot_number_from_1"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="sample_aliquot_quantity"),
             models.CheckConstraint(condition=~Q(purpose=""), name="sample_aliquot_purpose"),

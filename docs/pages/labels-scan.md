@@ -4,7 +4,7 @@ urls: labels:scan, labels:label
 views: labels.views.scan, labels.views.label
 templates: labels/scan.html
 models: quality.Lot, quality.Sample, sampling.SampleAliquot, quality.Reassessment, stability.ReserveSample, stability.Study, stability.StorageLocation, laboratory.ReagentLot, laboratory.Equipment, analytical.QCBatch
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Scan a label's QR code, or type an identifier, to open its record. Also how Print label on a record page gives that record's label as a PDF. Scanning and printing change nothing.
 ---
 
@@ -60,7 +60,7 @@ Open a record from the identifier on its label, and print a label for a record. 
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Identifier | — | Text, max 100 | Yes | The code on a label or a typed identifier. Hint: "Scan the code on a label, or type a lot number, a sample reference or another identifier, then press Enter." Empty gives "Scan a label, or type an identifier." |
+| Identifier | — | Text, max 120 | Yes | The code on a label or a typed identifier. Hint: "Scan the code on a label, or type a lot number, a sample reference or another identifier, then press Enter." Empty gives "Scan a label, or type an identifier." |
 | Identifier (result) | `Lot.number`, `Sample.reference`, `SampleAliquot.identifier`, `Reassessment.sample_reference`, `ReserveSample.identifier`, `Study.identifier`, `StorageLocation.code`, `ReagentLot.identifier`, `Equipment.asset_id`, `QCBatch.number` | Text | — | The identifier each kind of record is found by |
 | Record | — | Text | — | The kind: Lot, Sample, Aliquot, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch |
 | Details | — | Text | — | A short description of the record, such as its lot, material and state |

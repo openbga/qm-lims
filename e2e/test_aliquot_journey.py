@@ -1,6 +1,7 @@
 """Aliquots of a lot sample, in Chromium: an analyst takes an aliquot from a received sample into
-a container of its own, is refused a second one larger than what is left, moves the aliquot to
-the bench and records it used up; the sample's record shows its aliquots and what is left."""
+a container of its own, is refused a second one larger than what is left, takes an aliquot of the
+aliquot from its record, moves the first aliquot to the bench and records it used up; the
+sample's record shows its aliquots in the order of their lineage and what is left."""
 
 import re
 from datetime import timedelta
@@ -87,7 +88,7 @@ def world(db):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_an_aliquot_is_taken_moved_and_used_up(live_server, world, artifacts):
+def test_an_aliquot_is_taken_divided_moved_and_used_up(live_server, world, artifacts):
     people, taken = world["people"], world["sample"]
     detail = live_server.url + reverse("sampling:sample_detail", args=[taken.pk])
     errors = []
@@ -143,6 +144,35 @@ def test_an_aliquot_is_taken_moved_and_used_up(live_server, world, artifacts):
             expect(dialog.get_by_text("Only 46 g is left of sample SYN-ALQ-S1.")).to_be_visible()
             page.screenshot(path=str(artifacts / "aliquot-new-refused.png"), full_page=True)
 
+            # From the aliquot's record (under More, beside Print label in view), a portion of it
+            # goes into a tube named after it.
+            page.goto(record)
+            expect(main.get_by_role("link", name="Print label", exact=True)).to_be_visible()
+            page.locator(".vr-page-actions").get_by_role("button", name="More").click()
+            main.get_by_role("link", name="Take aliquot", exact=True).click()
+            expect_form(page, live_server.url + reverse("sampling:aliquot_take", args=[aliquot.pk]))
+            expect(dialog).to_contain_text("Left after aliquots and tests")
+            labelled(dialog, "Quantity taken").fill("2.5")
+            labelled(dialog, "What it is for").fill("Retest portion kept cold")
+            pick(
+                labelled(dialog, "Stored in"),
+                label="FRIDGE-QC-1 · QC sample refrigerator 1 (2–8 °C)",
+            )
+            dialog.get_by_role("button", name="Record aliquot", exact=True).click()
+            expect(page.get_by_text("Aliquot SYN-ALQ-S1-A1-A1 recorded.")).to_be_visible()
+            child = db_call(lambda: SampleAliquot.objects.get(identifier="SYN-ALQ-S1-A1-A1"))
+            expect(page).to_have_url(
+                live_server.url + reverse("sampling:aliquot_detail", args=[child.pk])
+            )
+            expect(main).to_contain_text("Aliquot of SYN-ALQ-S1-A1")
+            assert "Taken from" in page.content()
+            shots("aliquot-of-aliquot")
+            page.goto(record)
+            content = page.content()
+            assert "Left after aliquots and tests" in content and "10 g" in content
+            taken_from_it = page.get_by_role("region", name="Aliquots", exact=True)
+            expect(taken_from_it).to_contain_text("SYN-ALQ-S1-A1-A1")
+
             # The analyst moves the aliquot to the bench, then records it used up.
             page.goto(record)
             main.get_by_role("link", name="Move", exact=True).click()
@@ -168,11 +198,13 @@ def test_an_aliquot_is_taken_moved_and_used_up(live_server, world, artifacts):
             aliquots = page.locator("section", has=page.get_by_role("heading", name="Aliquots"))
             expect(aliquots).to_contain_text("SYN-ALQ-S1-A1")
             expect(aliquots).to_contain_text("Used up")
+            expect(aliquots).to_contain_text("SYN-ALQ-S1-A1-A1")
+            # The aliquot taken from the aliquot comes out of it, not out of the sample again.
             assert "46 g" in page.content()
             shots("sample-aliquots")
 
             assert db_call(lambda: AliquotCustody.objects.filter(aliquot=aliquot).count()) == 2
-            assert db_call(lambda: SampleAliquot.objects.count()) == 1
+            assert db_call(lambda: SampleAliquot.objects.count()) == 2
             assert errors == []
         finally:
             browser.close()
