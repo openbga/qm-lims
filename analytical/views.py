@@ -745,8 +745,14 @@ def test_detail(request, pk):
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
+    shown = []
     for obs in observations:
         obs.is_current = obs.pk not in superseded
+        # A report's evidence is shown once, under the first row that names it: a test judged in
+        # stages can hold 24 units of one report, and a correction naming another report as many.
+        obs.repeats_contract = obs.contract is not None and obs.contract in shown
+        if obs.contract is not None and not obs.repeats_contract:
+            shown.append(obs.contract)
         obs.in_limits = spec.conforms(obs.reading)
         # The cells read, under the names of the file's columns.
         cells = obs.source.get("cells", {})
@@ -911,6 +917,7 @@ def test_detail(request, pk):
                 stages
                 and stages["progress"].optional
                 and not spec.stages.by_outcome
+                and contract is None
                 and "analyst" in user_roles
                 and is_open
                 and current_count < spec.most_units
@@ -959,6 +966,9 @@ def test_detail(request, pk):
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,
             "contract": contract,
+            # A contract laboratory result of a time point of a dissolution test whose other time
+            # points are tested on the same dosage units: a correction may add later units.
+            "time_points": bool(contract is not None and stages and services.stage_siblings(test)),
             "contract_notice": contract_notice(contract),
             "supplier_result": supplier_label,
             "can_contract": can_contract and not current,
@@ -1456,6 +1466,7 @@ def contract_result(request, pk):
         spec=spec,
         laboratories=laboratories,
         correcting=correcting,
+        recorded=len(current),
         initial=initial,
     )
     if request.method == "POST" and form.is_valid():
@@ -1474,6 +1485,23 @@ def contract_result(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
     action = "Correct" if correcting else "Record"
     replicates = spec.replicates
+    if spec.is_staged:
+        # The acceptance table itself is the summary's Acceptance.
+        time_points = bool(services.stage_siblings(test))
+        units = [
+            (
+                "What the report states",
+                services.contract_units_text(spec, len(current), time_points),
+            )
+        ]
+    else:
+        units = [
+            (
+                "Replicates",
+                f"{replicates}: the report must state "
+                + ("it" if replicates == 1 else "each of them"),
+            )
+        ]
     return action_page(
         request,
         form,
@@ -1484,11 +1512,7 @@ def contract_result(request, pk):
         summary=[
             *test_summary(test),
             ("Method", f"{spec.method.code} revision {spec.method.revision}"),
-            (
-                "Replicates",
-                f"{replicates}: the report must state "
-                + ("it" if replicates == 1 else "each of them"),
-            ),
+            *units,
             *(
                 [
                     ("Result being corrected", readings_text(test)),

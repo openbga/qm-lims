@@ -192,10 +192,11 @@ def test_a_stage_not_met_is_not_outside_the_limits(people, staged):
     assert services.outside_limits(fresh(test)) == []
 
 
-def test_contract_reports_and_supplier_results_are_refused(people, staged):
+def test_a_contract_report_states_every_unit_of_the_stages_it_reached(people, staged):
+    # Contract laboratory reports of staged tests: analytical/tests/test_contract_staged.py.
     _, tests = staged
-    assert services.contract_refusal(tests["dissolution"]) == services.STAGED_CONTRACT
-    with pytest.raises(ValidationError, match="recorded unit by unit"):
+    assert services.contract_refusal(tests["dissolution"]) is None
+    with pytest.raises(ValidationError, match="Enter every unit of each stage"):
         services.record_contract_result(
             actor=people["analyst"],
             test=tests["dissolution"],

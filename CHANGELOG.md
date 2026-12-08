@@ -465,6 +465,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Record a contract laboratory's report of a test judged in stages · Testing · 2026-12-08 · [#127](https://github.com/openbga/qm-lims/pull/127)
+
+  **Record contract laboratory result** now takes a report of dissolution, content uniformity, disintegration or a sampling plan: every unit of each stage the report reached (or the count of each sample it inspected) is entered at once, stage by stage, and the same acceptance table judges them. A report that stops before a stage decides the test, or states units past a stage that decided it, is refused. A correction keeps every unit recorded and may add those of a later stage. Mass variation is still not recorded from a report, because its contents are estimated here with the lot's reviewed assay result.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - No migration. `contract_result.recorded` and `contract_result.corrected` list every unit in `replicates`, as for any replicate; a correction that adds units adds observations that supersede nothing.
+  > - The time points of a dissolution test tested on the same units go on to a stage together at submission, also when a contract laboratory reported them; the refusal then asks for a correction of the contract laboratory result.
+  > - The test record shows a report's evidence (Reported by, Approval relied on) once for each report, under the first replicate that names it, instead of under each one.
+  > - A correction that adds units is checked against an approval again (a new acceptance on the approval's list), as a correction naming another report is.
+
 - **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08 · [#124](https://github.com/openbga/qm-lims/pull/124)
 
   **Record sample used** now works on the open tests of a stability pull and of a reassessment: the quantity comes from the material pulled or the sample taken for the reassessment, and is refused beyond what is left of it across its tests. A pull recorded in a unit the laboratory does not count in, such as tablets, takes any unit and nothing is deducted. The pull and the reassessment show **Left after tests** and a **Used by tests** list.

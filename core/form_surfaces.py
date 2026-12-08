@@ -59,7 +59,7 @@ FORM_SURFACES = {
     # Testing
     "analytical:observation_new": ("md", ("analyst",)),
     "analytical:observation_correct": ("md", ("analyst",)),
-    "analytical:contract_result": ("md", ("analyst",)),
+    "analytical:contract_result": ("lg", ("analyst",)),
     "analytical:test_batch": ("sm", ("analyst",)),
     "analytical:test_return": ("sm", ("reviewer",)),
     "analytical:test_review": ("md", ("reviewer",)),

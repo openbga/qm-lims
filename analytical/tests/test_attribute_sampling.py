@@ -241,7 +241,7 @@ def test_a_count_is_recorded_here_by_an_analyst_only(people, inspection):
     _, tests = inspection
     test = tests["inspection_major"]
     assert "record each replicate by hand" in imports.import_refusal(test)
-    assert services.contract_refusal(test) == services.STAGED_CONTRACT
+    assert services.contract_refusal(test) is None  # a report is recorded as a whole
     with pytest.raises(PermissionDenied):
         count(people, test, 0, who="reviewer")
     assert not fresh(test).current_observations().exists()
