@@ -745,8 +745,13 @@ def test_detail(request, pk):
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
+    previous = None
     for obs in observations:
         obs.is_current = obs.pk not in superseded
+        # A report's evidence is shown under its first unit, and again only where it changes: a
+        # test judged in stages can hold 24 units of one report.
+        obs.repeats_contract = obs.contract is not None and obs.contract == previous
+        previous = obs.contract
         obs.in_limits = spec.conforms(obs.reading)
         # The cells read, under the names of the file's columns.
         cells = obs.source.get("cells", {})
@@ -911,6 +916,7 @@ def test_detail(request, pk):
                 stages
                 and stages["progress"].optional
                 and not spec.stages.by_outcome
+                and contract is None
                 and "analyst" in user_roles
                 and is_open
                 and current_count < spec.most_units
@@ -1456,6 +1462,7 @@ def contract_result(request, pk):
         spec=spec,
         laboratories=laboratories,
         correcting=correcting,
+        recorded=len(current),
         initial=initial,
     )
     if request.method == "POST" and form.is_valid():
@@ -1474,6 +1481,17 @@ def contract_result(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
     action = "Correct" if correcting else "Record"
     replicates = spec.replicates
+    if spec.is_staged:
+        # The acceptance table itself is the summary's Acceptance.
+        units = [("What the report states", services.contract_units_text(spec, len(current)))]
+    else:
+        units = [
+            (
+                "Replicates",
+                f"{replicates}: the report must state "
+                + ("it" if replicates == 1 else "each of them"),
+            )
+        ]
     return action_page(
         request,
         form,
@@ -1484,11 +1502,7 @@ def contract_result(request, pk):
         summary=[
             *test_summary(test),
             ("Method", f"{spec.method.code} revision {spec.method.revision}"),
-            (
-                "Replicates",
-                f"{replicates}: the report must state "
-                + ("it" if replicates == 1 else "each of them"),
-            ),
+            *units,
             *(
                 [
                     ("Result being corrected", readings_text(test)),

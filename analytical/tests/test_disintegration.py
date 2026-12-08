@@ -264,7 +264,7 @@ def test_a_unit_is_an_outcome_and_the_test_is_not_imported_or_contracted(people,
             raw_reference="NB-DT-1 p1",
         )
     assert "record each replicate by hand" in imports.import_refusal(test)
-    assert services.contract_refusal(test) == services.STAGED_CONTRACT
+    assert services.contract_refusal(test) is None  # a report is recorded as a whole
     with pytest.raises(PermissionDenied):
         units(people, test, OK, who="reviewer")
     assert not fresh(test).current_observations().exists()

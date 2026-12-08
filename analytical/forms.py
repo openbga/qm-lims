@@ -282,13 +282,16 @@ class ContractResultForm(forms.Form):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
-    def __init__(self, *args, spec, laboratories, correcting=False, **kwargs):
+    def __init__(self, *args, spec, laboratories, correcting=False, recorded=0, **kwargs):
         super().__init__(*args, **kwargs)
         self.spec = spec
         self.fields["laboratory_id"].choices = [
             ("", "Select the laboratory"),
             *[(str(pk), label) for pk, label in laboratories],
         ]
+        if spec.is_staged:
+            self._unit_fields(correcting, recorded)
+            return
         fields = {}
         for number in range(1, spec.replicates + 1):
 
@@ -337,8 +340,144 @@ class ContractResultForm(forms.Form):
             )
         self.fields["expected_revision"] = hidden
 
+    def _unit_fields(self, correcting, recorded):
+        """A test judged in stages: a row for every unit of every stage (a count for every
+        sample of a sampling plan). The first stage, and the units a correction already holds,
+        are required; the report fills the later stages it reached."""
+        spec = self.spec
+        stages = spec.stages
+        plan = stages.by_count
+        self.units = len(stages.stages) if plan else stages.total
+        first = 1 if plan else stages.totals[0]
+        fields = {}
+        for number in range(1, self.units + 1):
+            required = number <= max(first, recorded)
+            if spec.is_qualitative:
+                fields[f"outcome_{number}"] = forms.ChoiceField(
+                    label=f"Unit {number}: reported result",
+                    choices=spec.outcomes,
+                    required=required,
+                    widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
+                )
+                fields[f"observed_text_{number}"] = forms.CharField(
+                    label=f"Unit {number}: wording on the report",
+                    max_length=200,
+                    required=required,
+                    help_text="The unit's result in the report's own words, e.g. Disintegrated "
+                    "in 7 minutes."
+                    if number == 1
+                    else "",
+                )
+            elif plan:
+                sample = stages.stages[number - 1].sample
+                fields[f"value_{number}"] = forms.DecimalField(
+                    label=f"Count found in sample {number}",
+                    required=required,
+                    help_text=f"The {stages.counted} the report found in the {sample} units of "
+                    "this sample: a whole number of zero or more.",
+                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    **VALUE,
+                )
+            else:
+                fields[f"value_{number}"] = forms.DecimalField(
+                    label=f"Unit {number}",
+                    required=required,
+                    help_text="As the report states it; at most 8 decimal places. Do not convert "
+                    "a result stated in another unit."
+                    if number == 1
+                    else "",
+                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    **VALUE,
+                )
+        hidden = self.fields.pop("expected_revision")
+        self.fields.update(fields)
+        if correcting:
+            self.fields["reason"] = _reason(
+                "Reason for correction", "The result recorded before stays visible in the record."
+            )
+        self.fields["expected_revision"] = hidden
+
+    def _unit_names(self, number):
+        if self.spec.is_qualitative:
+            return [f"outcome_{number}", f"observed_text_{number}"]
+        return [f"value_{number}"]
+
+    def grouped(self):
+        """A test judged in stages: the report, then the units of each stage in its own section.
+        Any other test lists its fields as they come (None)."""
+        if not self.spec.is_staged:
+            return None
+        stages = self.spec.stages
+        groups = [
+            (
+                "Report",
+                [
+                    self[name]
+                    for name in ("laboratory_id", "report_number", "report_date", "raw_reference")
+                ],
+            )
+        ]
+        if stages.by_count:
+            for number, stage in enumerate(stages.stages, start=1):
+                legend = f"Sample {number}: {stage.sample} units"
+                if number > 1:
+                    legend += ", when the report inspected it"
+                groups.append((legend, [self[name] for name in self._unit_names(number)]))
+        else:
+            start = 1
+            for number, total in enumerate(stages.totals, start=1):
+                legend = f"Stage {number}: units {start} to {total}"
+                if number > 1:
+                    legend += ", when the report reached it"
+                names = [n for unit in range(start, total + 1) for n in self._unit_names(unit)]
+                groups.append((legend, [self[name] for name in names]))
+                start = total + 1
+        if "reason" in self.fields:
+            groups.append(("Correction", [self["reason"]]))
+        return groups
+
+    def _clean_units(self, data):
+        """The units entered, in order, up to the last one filled: a unit left blank before a
+        filled one, or a qualitative unit with half its fields, is refused on its row."""
+        rows = []
+        for number in range(1, self.units + 1):
+            if self.spec.is_qualitative:
+                outcome = data.pop(f"outcome_{number}", "") or ""
+                wording = (data.pop(f"observed_text_{number}", "") or "").strip()
+                blank = not outcome and not wording
+                if not blank and not (outcome and wording):
+                    missing = f"outcome_{number}" if not outcome else f"observed_text_{number}"
+                    self.add_error(
+                        missing,
+                        "Choose the reported result." if not outcome else "Enter the wording.",
+                    )
+                reading = {
+                    "value": None,
+                    "qualifier": "",
+                    "outcome": outcome,
+                    "observed_text": wording,
+                }
+            else:
+                value = data.pop(f"value_{number}", None)
+                blank = value is None and f"value_{number}" not in self.errors
+                reading = {"value": value, "qualifier": "", "outcome": "", "observed_text": ""}
+            rows.append((number, blank, reading))
+        last = max((number for number, blank, _ in rows if not blank), default=0)
+        what = "sample" if self.spec.stages.by_count else "unit"
+        for number, blank, _ in rows[:last]:
+            if blank and self._unit_names(number)[0] not in self.errors:
+                self.add_error(
+                    self._unit_names(number)[0],
+                    f"Enter {what} {number}, or leave every later {what} blank: the report "
+                    f"states each {what} of every stage it reached.",
+                )
+        return [reading for _, _, reading in rows[:last]]
+
     def clean(self):
         data = super().clean()
+        if self.spec.is_staged:
+            data["readings"] = self._clean_units(data)
+            return data
         readings = []
         for number in range(1, self.spec.replicates + 1):
             if self.spec.is_qualitative:
@@ -383,7 +522,8 @@ class ContractResultForm(forms.Form):
                 initial[f"observed_text_{number}"] = observation.observed_text
             else:
                 initial[f"value_{number}"] = observation.value_text.removeprefix("<")
-                initial[f"less_than_{number}"] = observation.qualifier == "<"
+                if not test.spec.is_staged:
+                    initial[f"less_than_{number}"] = observation.qualifier == "<"
         return initial
 
 
