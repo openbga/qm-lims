@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Keep consumables such as vials, filters and pipette tips in stock · Laboratory · 2026-12-08
+- **Added**: Keep consumables such as vials, filters and pipette tips in stock · Laboratory · 2026-12-08 · [#126](https://github.com/openbga/qm-lims/pull/126)
 
   A stock item can now be a **Consumable**. Each lot received is recorded from the new **Consumables** list or the consumable's page with the quantity received, the supplier's lot number and an optional expiry date, then goes down by **Record use**, is set again by **Record stock count** and ends with **Write off**; it needs no release and is not used after its expiry date. What is left of the lots not past their expiry date is added up against the consumable's reorder level, and the **Reminders** page lists lots that expire soon.
 
