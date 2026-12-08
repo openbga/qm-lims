@@ -17,8 +17,10 @@ from .models import (
     Qualification,
     ReagentLot,
     StockItem,
+    StockItemKind,
     TrainingRecord,
 )
+from .stock_items import has_lots
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M"
@@ -363,7 +365,7 @@ def item_field():
     """The stock item a lot is a lot of, from the stock items (optional)."""
     return forms.ModelChoiceField(
         label="Stock item",
-        queryset=StockItem.objects.all(),
+        queryset=StockItem.objects.exclude(kind=StockItemKind.CONSUMABLE),
         required=False,
         widget=RemoteSelect("stock-items"),
         help_text="Optional: what is left of the lot is then added up with the item's other "
@@ -781,6 +783,70 @@ class StockReminderForm(forms.Form):
         return level
 
 
+class ConsumableLotForm(forms.Form):
+    """A lot of a consumable received into stock."""
+
+    item = forms.ModelChoiceField(
+        label="Consumable",
+        queryset=StockItem.objects.filter(kind=StockItemKind.CONSUMABLE),
+        widget=RemoteSelect("consumable-items"),
+        help_text="A stock item of the consumable kind. Add it under Stock items first.",
+    )
+    quantity = forms.DecimalField(
+        label="Quantity received",
+        max_digits=16,
+        decimal_places=6,
+        min_value=0,
+        widget=forms.TextInput(attrs=DECIMAL),
+        help_text="Everything received of this lot, for example 10 boxes of 100 vials as "
+        "1000 units.",
+    )
+    unit = forms.ChoiceField(
+        choices=[("", "Choose the unit"), *stock.STOCK_UNITS],
+        help_text="Of the kind the consumable is added up in (mass, volume or units). The lot's "
+        "stock is counted in this unit.",
+    )
+    received_on = date_field(label="Received on")
+    expiry_date = date_field(
+        label="Expiry date",
+        required=False,
+        help_text="From the packaging, when it has one. The lot is not used after it.",
+    )
+    lot_number = forms.CharField(
+        label="Supplier lot",
+        max_length=80,
+        required=False,
+        help_text="The lot number on the packaging, when it has one.",
+    )
+    supplier = forms.CharField(max_length=200, required=False)
+    location = forms.CharField(
+        label="Where it is kept",
+        max_length=160,
+        required=False,
+        help_text="For example the store room, a cupboard or a shelf.",
+    )
+    note = forms.CharField(
+        max_length=2000,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the order or delivery note number.",
+    )
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        if quantity is not None and quantity <= 0:
+            raise forms.ValidationError("The quantity received is above zero.")
+        return quantity
+
+
+class ConsumableWriteOffForm(forms.Form):
+    reason = reason_field(
+        max_length=2000,
+        help_text="For example past its expiry date, damaged packaging or a supplier recall.",
+    )
+    expected_position = forms.IntegerField(widget=forms.HiddenInput)
+
+
 class StockItemForm(forms.Form):
     """A stock item added: its code and kind never change afterwards."""
 
@@ -789,8 +855,9 @@ class StockItemForm(forms.Form):
     )
     name = forms.CharField(max_length=160, help_text="For example acetonitrile, HPLC grade.")
     kind = forms.ChoiceField(
-        choices=ReagentLot.Kind.choices,
-        help_text="Its lots are of this kind: a prepared solution's lots are its preparations.",
+        choices=StockItemKind.choices,
+        help_text="Its lots are of this kind: a prepared solution's lots are its preparations, "
+        "and a consumable's lots are recorded from the item.",
     )
     unit = forms.ChoiceField(
         label="Unit the stock is added up in",
@@ -848,7 +915,7 @@ class StockItemEditForm(StockItemForm):
         self.item = item
         self.fields["reason"].label = "Reason for the change"
         level = self.fields["reorder_level"]
-        if item.lots.exists():
+        if has_lots(item):
             self.fields["unit"].disabled = True
             self.fields["unit"].help_text = "Lots name this stock item: its unit no longer changes."
             # The number widget shows the unit beside the value (templates/django/forms/widgets).
@@ -878,7 +945,7 @@ class LotItemForm(forms.Form):
 
     item = forms.ModelChoiceField(
         label="Stock item",
-        queryset=StockItem.objects.all(),
+        queryset=StockItem.objects.exclude(kind=StockItemKind.CONSUMABLE),
         required=False,
         widget=RemoteSelect("stock-items"),
         help_text="Of the lot's kind. Leave empty for none: the lot is then added up with no item.",

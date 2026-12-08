@@ -1,13 +1,15 @@
-"""Stock items: the reagents, reference standards and prepared solutions the laboratory keeps in
-stock, whatever the lot, and what is left of them across their lots.
+"""Stock items: the reagents, reference standards, prepared solutions and consumables the
+laboratory keeps in stock, whatever the lot, and what is left of them across their lots.
 
-A lot names its stock item when it is recorded or later, while it is neither rejected nor used
-up. What is in stock of an item is what is left of its lots neither rejected nor used up and
-within their last day of use, converted exactly to the item's unit: the released lots and the
-lots awaiting release, which are on their way to use (a lot rejected later writes its stock off).
-A lot past its last day of use, or whose stock is not counted, is listed and not added. An item
-is to reorder (or to prepare again) once that is at or below its reorder level. These are product
-choices: none of the sources read sets a stock level or a reorder point (docs/regulations.md).
+A reagent lot names its stock item when it is recorded or later, while it is neither rejected nor
+used up; a consumable lot is recorded from its item (``consumables``). What is in stock of an
+item is what is left of its lots neither rejected nor used up and within their last day of use,
+converted exactly to the item's unit: the released lots and the lots awaiting release, which are
+on their way to use (a lot rejected later writes its stock off), and for a consumable its lots
+not past their expiry date, which need no release. A lot past its last day of use, or whose stock
+is not counted, is listed and not added. An item is to reorder (or to prepare again) once that is
+at or below its reorder level. These are product choices: none of the sources read sets a stock
+level or a reorder point (docs/regulations.md).
 """
 
 from dataclasses import dataclass, field
@@ -22,8 +24,9 @@ from core.audit import record_event, snapshot
 from core.services import require_role
 
 from . import stock
+from .consumables import with_left
 from .eligibility import with_stock
-from .models import ReagentLot, StockItem
+from .models import ConsumableLot, ReagentLot, StockItem, StockItemKind
 from .services import (
     RECORDERS,
     _bump,
@@ -48,9 +51,11 @@ EDITABLE = ("name", "unit", "reorder_level", "catalogue_number", "note")
 @dataclass
 class ItemStock:
     """What is in stock of one item, in its unit: the released lots and the lots awaiting release
-    added up, and how many lots neither rejected nor used up were left out, and why."""
+    added up (a consumable's lots, which need no release, count as released), and how many lots
+    neither rejected nor used up were left out, and why."""
 
     unit: str
+    consumable: bool = False
     released: Decimal = Decimal(0)
     awaiting: Decimal = Decimal(0)
     added: int = 0
@@ -74,20 +79,50 @@ def to_reorder(item, held):
 
 
 ADDED = {ReagentLot.State.RELEASED: "Released", ReagentLot.State.RECEIVED: "Awaiting release"}
+IN_STOCK = "In stock"
 NOT_COUNTED = "Not added: its stock is not counted"
 PAST_LAST_DAY = "Not added: past its last day of use"
+PAST_EXPIRY = "Not added: past its expiry date"
 OTHER_UNIT = "Not added: counted in a unit of another kind"
 
 
+def _consumable_stock(held, today):
+    """Add up the consumable lots not used up of the items in ``held``: those past their expiry
+    date are listed, not added."""
+    lots = with_left(
+        ConsumableLot.objects.filter(item_id__in=held, used_up_at__isnull=True)
+    ).values("pk", "item_id", "expiry_date", "left", "left_unit")
+    for lot in lots:
+        found = held[lot["item_id"]]
+        if lot["expiry_date"] is not None and lot["expiry_date"] < today:
+            found.past_last_day += 1
+            found.standing[lot["pk"]] = PAST_EXPIRY
+            continue
+        value = stock.convert(lot["left"], lot["left_unit"], found.unit)
+        if value is None:  # not expected: a lot is received in a unit of its item's kind
+            found.other_unit += 1
+            found.standing[lot["pk"]] = OTHER_UNIT
+            continue
+        found.released += value
+        found.added += 1
+        found.standing[lot["pk"]] = IN_STOCK
+
+
 def item_stock(items, today=None):
-    """``{item id: ItemStock}`` for ``items``, read in one query over their lots neither rejected
-    nor used up (``with_stock``)."""
+    """``{item id: ItemStock}`` for ``items``, read in one query over their reagent lots neither
+    rejected nor used up (``with_stock``) and one over their consumable lots not used up."""
     today = today or timezone.localdate()
-    held = {item.pk: ItemStock(unit=item.unit) for item in items}
+    held = {
+        item.pk: ItemStock(unit=item.unit, consumable=item.kind == StockItemKind.CONSUMABLE)
+        for item in items
+    }
+    consumables = {pk: found for pk, found in held.items() if found.consumable}
+    if consumables:
+        _consumable_stock(consumables, today)
     lots = with_stock(
-        ReagentLot.objects.filter(item_id__in=held, used_up_at__isnull=True).exclude(
-            state=ReagentLot.State.REJECTED
-        )
+        ReagentLot.objects.filter(
+            item_id__in=[pk for pk in held if pk not in consumables], used_up_at__isnull=True
+        ).exclude(state=ReagentLot.State.REJECTED)
     ).values("pk", "item_id", "state", "last_use_on", "stock_left", "stock_unit")
     for lot in lots:
         found = held[lot["item_id"]]
@@ -138,7 +173,10 @@ def left_out_text(held):
     """The lots in use not added, in words: "1 not counted; 2 past the last day of use"."""
     parts = [
         (held.not_counted, "not counted"),
-        (held.past_last_day, "past the last day of use"),
+        (
+            held.past_last_day,
+            "past the expiry date" if held.consumable else "past the last day of use",
+        ),
         (held.other_unit, "counted in a unit of another kind"),
     ]
     return "; ".join(f"{count} {what}" for count, what in parts if count)
@@ -169,13 +207,13 @@ def _unit(unit):
 def add_stock_item(
     *, actor, code, name, kind, unit, reorder_level=None, catalogue_number="", note="", reason
 ):
-    """Add a reagent, reference standard or prepared solution to the stock items, with the unit
-    its lots' stock is added up in and an optional reorder level. Its code and kind never change
-    afterwards."""
+    """Add a reagent, reference standard, prepared solution or consumable to the stock items,
+    with the unit its lots' stock is added up in and an optional reorder level. Its code and kind
+    never change afterwards."""
     require_role(actor, *RECORDERS)
     reason = _reason(reason, "adding the stock item")
     code = (code or "").strip()
-    if kind not in ReagentLot.Kind.values:
+    if kind not in StockItemKind.values:
         raise ValidationError({"kind": "Choose the kind from the list."})
     _unit(unit)
     _level(reorder_level)
@@ -236,7 +274,7 @@ def change_stock_item(*, actor, item, expected_revision, reason, **values):
         raise ValidationError("Nothing was changed.")
     if "unit" in changes:
         _unit(changes["unit"])
-        if item.lots.exists():
+        if has_lots(item):
             raise ValidationError(
                 {"unit": "Lots name this stock item: its unit no longer changes."}
             )
@@ -257,6 +295,11 @@ def change_stock_item(*, actor, item, expected_revision, reason, **values):
         reason=reason,
     )
     return item
+
+
+def has_lots(item):
+    """Whether any lot names ``item``: a reagent lot, or a consumable lot of a consumable."""
+    return item.lots.exists() or item.consumable_lots.exists()
 
 
 # --- The stock item of a lot ----------------------------------------------------------------------

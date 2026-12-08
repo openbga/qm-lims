@@ -3,8 +3,8 @@ title: Laboratory operations
 urls: laboratory:overview
 views: laboratory.views.overview
 templates: ops/overview.html
-models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.StockItem, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
-reviewed: 2026-12-07
+models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.StockItem, laboratory.ConsumableLot, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
+reviewed: 2026-12-08
 summary: Work queues for laboratory fitness: equipment calibration and service, reagent lots, qualifications, training and contract laboratory approvals. Each queue opens the list that resolves it.
 ---
 
@@ -16,12 +16,12 @@ summary: Work queues for laboratory fitness: equipment calibration and service, 
 1. Select [[Calibrations awaiting acceptance]], [[Reagent lots awaiting release]], [[Stock items to reorder]], [[Qualifications awaiting approval]] or [[Training awaiting acknowledgement]].
 2. Open a record from that list. You cannot sign evidence you recorded yourself, and only the trainee acknowledges training.
 ### Open a laboratory list
-1. Select a tab: [[Equipment]], [[Calibrations]], [[Qualifications]], [[Training]], [[Reagents and standards]], [[Stock items]], [[Contract laboratories]] or [[Resource use]].
+1. Select a tab: [[Equipment]], [[Calibrations]], [[Qualifications]], [[Training]], [[Reagents and standards]], [[Stock items]], [[Consumables]], [[Contract laboratories]] or [[Resource use]].
 ## Good to know
 - The counts cover everyone's records, not only your own work.
 - Equipment that is not calibrated, has failed or is not qualified has no queue here. Use the Not calibrated or qualified status on the Equipment list.
 - The two contract laboratory queues count laboratories, not approvals, so each count matches the list it opens.
-- Stock items to reorder counts items, not lots, and is amber when above zero.
+- Stock items to reorder counts items, not lots, and is amber when above zero. Consumable lots past their expiry date counts lots and is red when above zero.
 - A qualification approved to start later is not counted as expiring until it is in effect.
 
 ## Purpose
@@ -35,7 +35,7 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 
 ## Layout
 
-- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
+- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - Dateline, title and introduction ("Equipment fitness, reagent and standard provenance, analyst qualification and contract laboratory approvals: the gates for laboratory work."), then one table of queues: **Queue**, **Records** (count) and **Attention** ("Needs attention" or "Clear").
 - Queues, in this order, with what each counts and the list it opens:
 
@@ -49,6 +49,7 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 | Released lots expiring within 30 days | Released lots not used up whose last day of use is today to 30 days ahead | Reagents, Expiring within 30 days |
 | Released lots past their last day of use | Released lots not used up and past their last day of use | Reagents, Released but expired |
 | Stock items to reorder | Stock items with a reorder level that what is in stock across their lots has reached or fallen below | Stock items, To reorder (at or below the reorder level) |
+| Consumable lots past their expiry date | Consumable lots not used up whose expiry date has passed | Consumables, Past the expiry date, not written off |
 | Qualifications awaiting approval | Qualifications in state Awaiting approval | Qualifications, Awaiting approval |
 | Training awaiting acknowledgement | Training records in state Awaiting acknowledgement | Training, Awaiting acknowledgement |
 | Qualifications expiring within 30 days | Approved qualifications already in effect and ending today to 30 days ahead (future-dated approvals are not counted until they start) | Qualifications, Expiring within 30 days |
@@ -82,6 +83,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 - [Calibrations](/laboratory/calibrations/)
 - [Reagents and standards](/laboratory/reagents/)
 - [Stock items](/laboratory/stock-items/)
+- [Consumables](/laboratory/consumables/)
 - [Qualifications](/laboratory/qualifications/)
 - [Contract laboratories](/laboratory/contract-laboratories/)
 - [Resource use](/laboratory/uses/)

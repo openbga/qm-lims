@@ -222,7 +222,16 @@ register(
 register(
     Lookup(
         "stock-items",
-        lambda: _model("laboratory.StockItem").objects.all(),
+        # The items a reagent lot names: a consumable's lots are recorded from the consumable.
+        lambda: _model("laboratory.StockItem").objects.exclude(kind="consumable"),
+        ("code", "name", "catalogue_number"),
+        ("code", "pk"),
+    )
+)
+register(
+    Lookup(
+        "consumable-items",
+        lambda: _model("laboratory.StockItem").objects.filter(kind="consumable"),
         ("code", "name", "catalogue_number"),
         ("code", "pk"),
     )

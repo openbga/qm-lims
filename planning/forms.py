@@ -184,6 +184,7 @@ class ReminderFilterForm(forms.Form):
             ("holding", "Sample holding times"),
             ("stock", "Low stock"),
             ("reorder", "Stock to reorder"),
+            ("consumable", "Consumables"),
         ],
     )
 

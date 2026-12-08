@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import (
+    consumable_views,
     contract_views,
     growth_views,
     reagent_files,
@@ -87,6 +88,16 @@ urlpatterns = [
     path("stock-items/new/", stock_item_views.stock_item_new, name="stock_item_new"),
     path("stock-items/<int:pk>/", stock_item_views.stock_item_detail, name="stock_item_detail"),
     path("stock-items/<int:pk>/edit/", stock_item_views.stock_item_edit, name="stock_item_edit"),
+    path("consumables/", consumable_views.consumable_list, name="consumable_list"),
+    path("consumables/new/", consumable_views.consumable_new, name="consumable_new"),
+    path("consumables/<int:pk>/", consumable_views.consumable_detail, name="consumable_detail"),
+    path("consumables/<int:pk>/use/", consumable_views.consumable_use, name="consumable_use"),
+    path("consumables/<int:pk>/count/", consumable_views.consumable_count, name="consumable_count"),
+    path(
+        "consumables/<int:pk>/write-off/",
+        consumable_views.consumable_write_off,
+        name="consumable_write_off",
+    ),
     path(
         "reagents/<int:pk>/standardize/",
         views.reagent_standardize,
