@@ -5,6 +5,7 @@ impact: medium
 title: Take an aliquot from an aliquot
 area: Sampling
 link: sampling:sample_list
+pr: 125
 ---
 **Take aliquot** on a stored aliquot's page records a portion of it in a container of its own, identified by the aliquot's identifier and its number, for example SYN-S-1-A1-A1. It never takes more than is left of the aliquot, and tests of the sample can use it like any aliquot. The aliquot's page shows **Taken from**, **Left after aliquots and tests** and the aliquots taken from it; the sample's page lists every aliquot in the order of its lineage.
 

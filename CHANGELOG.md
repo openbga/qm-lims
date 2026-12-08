@@ -465,7 +465,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Recording or withdrawing a use on such a test advances the pull's or the reassessment's revision; whoever does it is an author of the test's data, so does not accept the pull or conclude the reassessment. Audit actions are `sample_use.recorded` and `sample_use.withdrawn`, as for a lot's test.
   > - The lot record export already lists these uses in `sample_uses`.
 
-- **Added**: Take an aliquot from an aliquot · Sampling · 2026-12-08
+- **Added**: Take an aliquot from an aliquot · Sampling · 2026-12-08 · [#125](https://github.com/openbga/qm-lims/pull/125)
 
   **Take aliquot** on a stored aliquot's page records a portion of it in a container of its own, identified by the aliquot's identifier and its number, for example SYN-S-1-A1-A1. It never takes more than is left of the aliquot, and tests of the sample can use it like any aliquot. The aliquot's page shows **Taken from**, **Left after aliquots and tests** and the aliquots taken from it; the sample's page lists every aliquot in the order of its lineage.
 
