@@ -4,9 +4,13 @@ An analyst or a quality person takes an aliquot from a lot sample whose receipt 
 that was not disposed of: how much was taken, in a unit of the same kind as the quantity
 received (mass, volume or items, converted exactly), when, what it is for, the container and the
 storage location it was put in. It is identified by the sample's reference and "-A" with its
-number. Aliquots never take more than is left of the sample: the quantity received less the
-aliquots taken and the quantities its tests used from it directly, those withdrawn as recorded
-in error left out. What is left of an aliquot is its quantity less what tests used from it. Testing
+number. An aliquot is also taken from a stored aliquot of the sample, in a unit of the aliquot's
+kind, no earlier than that aliquot was taken; it is identified by that aliquot's identifier and
+"-A" with its number among the aliquots taken from it, so the identifier shows the lineage.
+Aliquots never take more than is left of what they are taken from: of the sample, the quantity
+received less the aliquots taken from it directly and the quantities its tests used from it
+directly; of an aliquot, its quantity less the aliquots taken from it and what tests used from
+it; those withdrawn as recorded in error left out. Testing
 records what each test used (``analytical.sample_use``) and is read only through
 ``settings.SAMPLING_TESTING`` (``uses``); it learns what it may take from (``sources``) and locks
 it (``lock_source``) through ``config.integrations.SampleMaterial``.
@@ -16,7 +20,8 @@ tested elsewhere), disposed of, or withdrawn as recorded in error before it was 
 no storage excursion awaiting review found it. Its disposal is kept back as a sample's is: while
 the lot is in quarantine or an investigation is open on it (its tests may be repeated on the same
 material) and while a hold is active on it. Being used up is a fact and is recorded at any time.
-An aliquot a test used is not withdrawn while that use stands.
+An aliquot a test used, or another aliquot was taken from, is not withdrawn while that use or
+that aliquot stands.
 Every step is append-only; the database refuses any other change (migration
 ``sampling.0007``).
 """
@@ -55,7 +60,7 @@ from laboratory.stock import (
 )
 
 from . import receipts
-from .models import AliquotCustody, ReceiptStatus, SampleAliquot
+from .models import ALIQUOT_IDENTIFIER_MAX, AliquotCustody, ReceiptStatus, SampleAliquot
 
 KEEPERS = receipts.KEEPERS
 ENDINGS = (
@@ -140,25 +145,71 @@ def held_at(location):
     )
 
 
+def in_lineage(found):
+    """The aliquots of one sample in the order of their lineage: each aliquot taken from the
+    sample by its number, followed by the aliquots taken from it, by theirs."""
+    by_pk = {item.pk: item for item in found}
+
+    def path(item):
+        steps = []
+        while item is not None:
+            steps.append(item.number)
+            item = by_pk.get(item.parent_id)
+        return steps[::-1]
+
+    return sorted(found, key=path)
+
+
 def of_sample(sample):
+    """Every aliquot of the sample, those taken from its aliquots included, annotated as
+    ``with_state`` does, in the order of their lineage."""
+    return in_lineage(
+        list(
+            with_state(SampleAliquot.objects.filter(sample_id=sample.pk)).select_related("taken_by")
+        )
+    )
+
+
+def taken_from(aliquot):
+    """The aliquots taken from the aliquot, annotated as ``with_state`` does, by number."""
     return list(
-        with_state(SampleAliquot.objects.filter(sample_id=sample.pk))
+        with_state(SampleAliquot.objects.filter(parent_id=aliquot.pk))
         .select_related("taken_by")
         .order_by("number")
     )
 
 
-def taken(sample, unit):
-    """The quantity taken from the sample in aliquots not withdrawn, in ``unit``, exactly."""
+def _taken(rows, unit):
     total = Decimal(0)
-    rows = (
-        SampleAliquot.objects.filter(sample_id=sample.pk)
-        .exclude(custody__kind=AliquotCustody.Kind.WITHDRAWN)
-        .values_list("quantity", "quantity_unit")
-    )
     for quantity, quantity_unit in rows:
         total += convert(quantity, quantity_unit, unit)
     return total
+
+
+def _standing(queryset):
+    return queryset.exclude(custody__kind=AliquotCustody.Kind.WITHDRAWN)
+
+
+def taken(sample, unit):
+    """The quantity taken from the sample itself in aliquots not withdrawn, in ``unit``,
+    exactly. Aliquots taken from its aliquots come out of those aliquots, not out of it."""
+    return _taken(
+        _standing(
+            SampleAliquot.objects.filter(sample_id=sample.pk, parent__isnull=True)
+        ).values_list("quantity", "quantity_unit"),
+        unit,
+    )
+
+
+def taken_out_of(aliquot, unit=None):
+    """The quantity taken from the aliquot in aliquots not withdrawn, in ``unit`` (the
+    aliquot's own by default), exactly."""
+    return _taken(
+        _standing(SampleAliquot.objects.filter(parent_id=aliquot.pk)).values_list(
+            "quantity", "quantity_unit"
+        ),
+        unit or aliquot.quantity_unit,
+    )
 
 
 def uses(sample):
@@ -191,10 +242,23 @@ def left(sample, receipt=None, rows=None):
     )
 
 
-def aliquot_left(aliquot, rows=None):
-    """What is left of the aliquot after what tests used from it, in the unit it was taken in."""
+def aliquot_left(aliquot, rows=None, found=None):
+    """What is left of the aliquot after the aliquots taken from it and what tests used from it,
+    in the unit it was taken in. ``found``, the sample's aliquots as ``of_sample`` reads them,
+    saves reading the aliquots taken from it again."""
     rows = uses(aliquot.sample) if rows is None else rows
-    return aliquot.quantity - _used(rows, aliquot.quantity_unit, aliquot.pk)
+    if found is None:
+        out = taken_out_of(aliquot)
+    else:
+        out = _taken(
+            (
+                (item.quantity, item.quantity_unit)
+                for item in found
+                if item.parent_id == aliquot.pk and item.handling != State.WITHDRAWN
+            ),
+            aliquot.quantity_unit,
+        )
+    return aliquot.quantity - out - _used(rows, aliquot.quantity_unit, aliquot.pk)
 
 
 def aliquot_left_text(aliquot, rows=None):
@@ -207,10 +271,36 @@ def left_text(sample, receipt=None, rows=None):
     return quantity_text(value, receipt.quantity_unit) if value is not None else ""
 
 
+def units_of_kind(counted_in):
+    """The units of the kind of ``counted_in`` (mass, volume or items): those an aliquot of
+    something counted in it is taken in."""
+    like = set(units_like(counted_in))
+    return [(unit, label) for unit, label in QUANTITY_UNITS if unit in like]
+
+
 def units_for(receipt):
     """The units an aliquot of a sample received in ``receipt.quantity_unit`` is taken in."""
-    like = set(units_like(receipt.quantity_unit))
-    return [(unit, label) for unit, label in QUANTITY_UNITS if unit in like]
+    return units_of_kind(receipt.quantity_unit)
+
+
+def identifier_of(parent, number):
+    """The identifier of the aliquot numbered ``number`` among those taken from ``parent``."""
+    return f"{parent.identifier}-A{number}"
+
+
+def take_from_refusal(parent, rows=None):
+    """Why no aliquot is taken from the aliquot ``parent`` now, or None."""
+    if refusal := end_refusal(parent):
+        return refusal
+    if aliquot_left(parent, rows) <= 0:
+        return f"Nothing is left of aliquot {parent.identifier} to take an aliquot from."
+    if len(identifier_of(parent, 99)) > ALIQUOT_IDENTIFIER_MAX:
+        return (
+            f"An aliquot of {parent.identifier} would have an identifier longer than "
+            f"{ALIQUOT_IDENTIFIER_MAX} characters: take it from the aliquot this one was taken "
+            "from, or from the sample."
+        )
+    return None
 
 
 def take_refusal(sample, receipt=None):
@@ -262,6 +352,12 @@ def withdraw_refusal(aliquot):
         return (
             f"{standing[0].test_label} used aliquot {aliquot.identifier}, so it exists: record "
             "it used up or dispose of it."
+        )
+    child = _standing(SampleAliquot.objects.filter(parent_id=aliquot.pk)).order_by("number")
+    if child := child.first():
+        return (
+            f"Aliquot {child.identifier} was taken from aliquot {aliquot.identifier}, so it "
+            "exists: record it used up or dispose of it."
         )
     if waiting := [e for e in for_aliquot(aliquot) if e.awaiting]:
         return (
@@ -346,8 +442,8 @@ def _sample_source(sample, receipt, rows):
     )
 
 
-def _aliquot_source(aliquot, kind, rows):
-    value = aliquot_left(aliquot, rows)
+def _aliquot_source(aliquot, kind, rows, found=None):
+    value = aliquot_left(aliquot, rows, found)
     refusal = None
     if kind in (State.DISPOSED, State.WITHDRAWN):
         refusal = f"Aliquot {aliquot.identifier} was {State.LABELS[kind][0].lower()}."
@@ -374,9 +470,10 @@ def sources(sample):
     receipt = receipts.receipt_of(sample)
     rows = uses(sample)
     found = [_sample_source(sample, receipt, rows)]
-    for aliquot in of_sample(sample):
+    every = of_sample(sample)
+    for aliquot in every:
         if aliquot.handling not in (State.DISPOSED, State.WITHDRAWN):
-            found.append(_aliquot_source(aliquot, aliquot.handling, rows))
+            found.append(_aliquot_source(aliquot, aliquot.handling, rows, every))
     return found
 
 
@@ -403,59 +500,118 @@ def lock_source(sample, aliquot_id=None):
 # --- Recording -------------------------------------------------------------------------------
 
 
-def _quantity(quantity, unit, receipt, sample):
+def _quantity(quantity, unit, *, counted_in, what, verb, remaining):
+    """``quantity`` in ``unit`` checked against what it is taken from: ``what`` (for example
+    "sample S-1"), which ``verb`` (received or taken) in ``counted_in``, and of which
+    ``remaining`` is left."""
     quantity = Decimal(quantity)
     if not quantity.is_finite() or quantity <= 0:
         raise ValidationError({"quantity": "Enter the quantity taken, more than zero."})
-    if unit not in dict(QUANTITY_UNITS) or kind_of(unit) != kind_of(receipt.quantity_unit):
+    if unit not in dict(QUANTITY_UNITS) or kind_of(unit) != kind_of(counted_in):
+        units = [u for u, _ in units_of_kind(counted_in)]
         raise ValidationError(
             {
-                "quantity_unit": f"Sample {sample.reference} was received in "
-                f"{receipt.quantity_unit}: give the quantity in "
-                f"{either([u for u, _ in units_for(receipt)])}."
+                "quantity_unit": f"{what[:1].upper()}{what[1:]} was {verb} in {counted_in}: "
+                f"give the quantity in {either(units)}."
             }
         )
     if quantity.as_tuple().exponent < -4:
         raise ValidationError({"quantity": "Give the quantity with at most 4 decimals."})
-    remaining = left(sample, receipt)
-    if convert(quantity, unit, receipt.quantity_unit) > remaining:
+    if convert(quantity, unit, counted_in) > remaining:
         raise ValidationError(
-            {
-                "quantity": f"Only {quantity_text(remaining, receipt.quantity_unit)} is left of "
-                f"sample {sample.reference}."
-            }
+            {"quantity": f"Only {quantity_text(remaining, counted_in)} is left of {what}."}
         )
     return quantity
 
 
 @transaction.atomic
 def take_aliquot(
-    *, actor, sample, quantity, quantity_unit, taken_at, purpose, location, container=""
+    *,
+    actor,
+    quantity,
+    quantity_unit,
+    taken_at,
+    purpose,
+    location,
+    container="",
+    sample=None,
+    parent=None,
 ):
-    """Record an aliquot taken from a received lot sample into a container of its own and put in
-    a storage location in use. Its lot and sample are locked first, so two aliquots taken at
-    once never take more than is left and never share a number."""
+    """Record an aliquot taken from a received lot sample, or from a stored aliquot of it
+    (``parent``), into a container of its own and put in a storage location in use. Its lot and
+    sample are locked first, then the aliquot it is taken from, so two aliquots taken at once
+    never take more than is left and never share a number."""
     require_role(actor, *KEEPERS)
+    if (sample is None) == (parent is None):
+        raise ValueError("Take an aliquot from a sample or from an aliquot.")
     if not (purpose or "").strip():
         raise ValidationError({"purpose": "Say what the aliquot is for."})
     receipts._lock_account(actor)
-    lot, sample = receipts._lock_sample(sample)
+    if parent is not None:
+        lot, sample, parent = _lock_aliquot(parent)
+    else:
+        lot, sample = receipts._lock_sample(sample)
     receipt = receipts.receipt_of(sample)
-    if refusal := take_refusal(sample, receipt):
-        raise ValidationError(refusal)
-    quantity = _quantity(quantity, quantity_unit, receipt, sample)
-    if taken_at < receipt.received_at:
-        raise ValidationError({"taken_at": "An aliquot is not taken before the sample arrived."})
+    if parent is None:
+        if refusal := take_refusal(sample, receipt):
+            raise ValidationError(refusal)
+        quantity = _quantity(
+            quantity,
+            quantity_unit,
+            counted_in=receipt.quantity_unit,
+            what=f"sample {sample.reference}",
+            verb="received",
+            remaining=left(sample, receipt),
+        )
+        if taken_at < receipt.received_at:
+            raise ValidationError(
+                {"taken_at": "An aliquot is not taken before the sample arrived."}
+            )
+        siblings = SampleAliquot.objects.filter(sample_id=sample.pk, parent__isnull=True)
+    else:
+        rows = uses(sample)
+        if refusal := take_from_refusal(parent, rows):
+            raise ValidationError(refusal)
+        quantity = _quantity(
+            quantity,
+            quantity_unit,
+            counted_in=parent.quantity_unit,
+            what=f"aliquot {parent.identifier}",
+            verb="taken",
+            remaining=aliquot_left(parent, rows),
+        )
+        # The form gives the time to the minute: within the minute the aliquot was taken is
+        # not before it.
+        if taken_at < parent.taken_at.replace(second=0, microsecond=0):
+            raise ValidationError(
+                {
+                    "taken_at": f"An aliquot is not taken before aliquot {parent.identifier} "
+                    "was taken."
+                }
+            )
+        siblings = SampleAliquot.objects.filter(parent_id=parent.pk)
     if taken_at > timezone.now():
         raise ValidationError({"taken_at": "The time taken cannot be in the future."})
     location = receipts._usable_location(location)
-    number = (
-        SampleAliquot.objects.filter(sample_id=sample.pk).aggregate(last=Max("number"))["last"] or 0
-    ) + 1
+    number = (siblings.aggregate(last=Max("number"))["last"] or 0) + 1
+
+    def named(number):
+        return identifier_of(parent, number) if parent else f"{sample.reference}-A{number}"
+
+    # Sample references are typed, so an identifier may already name an aliquot of another
+    # sample (aliquot A1 of sample "X-A1" and aliquot A1 of aliquot "X-A1" are both "X-A1-A1"):
+    # the number goes on to the next free one rather than block the sample or the aliquot.
+    while SampleAliquot.objects.filter(identifier=named(number)).exists():
+        number += 1
+    if len(named(number)) > ALIQUOT_IDENTIFIER_MAX:
+        raise ValidationError(
+            f"The aliquot's identifier would be longer than {ALIQUOT_IDENTIFIER_MAX} characters."
+        )
     aliquot = SampleAliquot(
         sample=sample,
+        parent=parent,
         number=number,
-        identifier=f"{sample.reference}-A{number}",
+        identifier=named(number),
         quantity=quantity,
         quantity_unit=quantity_unit,
         purpose=purpose.strip(),
@@ -466,17 +622,19 @@ def take_aliquot(
     )
     aliquot.full_clean()
     aliquot.save()
+    if parent is None:
+        remaining = {"left": plain(left(sample, receipt)), "left_unit": receipt.quantity_unit}
+    else:
+        remaining = {
+            "taken_from": parent.identifier,
+            "left": plain(aliquot_left(parent)),
+            "left_unit": parent.quantity_unit,
+        }
     record_event(
         actor=actor,
         action="aliquot.taken",
         obj=aliquot,
-        after={
-            **snapshot(aliquot),
-            "lot": lot.number,
-            "sample": sample.reference,
-            "left": plain(left(sample, receipt)),
-            "left_unit": receipt.quantity_unit,
-        },
+        after={**snapshot(aliquot), "lot": lot.number, "sample": sample.reference, **remaining},
         reason=aliquot.purpose,
     )
     return aliquot
@@ -589,7 +747,8 @@ def dispose_aliquot(*, actor, aliquot, method, reason):
 @transaction.atomic
 def withdraw_aliquot(*, actor, aliquot, reason):
     """Withdraw an aliquot recorded in error, before it was moved: its quantity counts as left
-    of the sample again. The record stays, marked withdrawn."""
+    of the sample, or of the aliquot it was taken from, again. The record stays, marked
+    withdrawn."""
     require_role(actor, *KEEPERS)
     receipts._need_reason(reason)
     receipts._lock_account(actor)

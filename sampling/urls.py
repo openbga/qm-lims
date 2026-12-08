@@ -20,6 +20,7 @@ urlpatterns = [
     path("samples/<int:pk>/dispose/", sample_views.sample_dispose, name="sample_dispose"),
     path("samples/<int:pk>/aliquots/new/", aliquot_views.aliquot_new, name="aliquot_new"),
     path("aliquots/<int:pk>/", aliquot_views.aliquot_detail, name="aliquot_detail"),
+    path("aliquots/<int:pk>/aliquots/new/", aliquot_views.aliquot_take, name="aliquot_take"),
     path("aliquots/<int:pk>/move/", aliquot_views.aliquot_move, name="aliquot_move"),
     path("aliquots/<int:pk>/used-up/", aliquot_views.aliquot_used_up, name="aliquot_used_up"),
     path("aliquots/<int:pk>/dispose/", aliquot_views.aliquot_dispose, name="aliquot_dispose"),

@@ -4,7 +4,7 @@ urls: sampling:aliquot_dispose
 views: sampling.aliquot_views.aliquot_dispose
 templates: catalog/form.html
 models: sampling.AliquotCustody, sampling.SampleAliquot, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Record the disposal of an aliquot once it has gone. Refused while the lot is in quarantine, an investigation is open or a hold is active. The record and custody stay.
 ---
 
@@ -33,7 +33,7 @@ Close the custody of an aliquot that was discarded, once nothing may need it.
 
 ## Layout
 
-- Breadcrumbs (Samples, the sample, the aliquot, Dispose of), title "Dispose of", the introduction ("Record the disposal once the aliquot has gone. Nothing more is recorded on it afterwards; its record and custody stay."), the form and **Cancel** / **Record disposal** (danger style). With JavaScript the form opens in the shared form dialog (small).
+- Breadcrumbs (Samples, the sample, the aliquots it descends from if any, the aliquot, Dispose of), title "Dispose of", the introduction ("Record the disposal once the aliquot has gone. Nothing more is recorded on it afterwards; its record and custody stay."), the form and **Cancel** / **Record disposal** (danger style). With JavaScript the form opens in the shared form dialog (small).
 
 ## Actions
 

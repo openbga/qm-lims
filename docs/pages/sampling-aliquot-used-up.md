@@ -4,7 +4,7 @@ urls: sampling:aliquot_used_up
 views: sampling.aliquot_views.aliquot_used_up
 templates: catalog/form.html
 models: sampling.AliquotCustody, sampling.SampleAliquot, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Record that nothing is left of an aliquot: it was used in tests or sent to be tested elsewhere. The aliquot ends and takes nothing more.
 ---
 
@@ -33,7 +33,7 @@ Close the custody of an aliquot that was consumed or sent on, with the reason.
 
 ## Layout
 
-- Breadcrumbs (Samples, the sample, the aliquot, Record used up), title "Record used up", the introduction ("Record that nothing is left of the aliquot: it was used in tests, or sent to be tested elsewhere. Say which in the reason. Nothing more is recorded on it afterwards."), the form and **Cancel** / **Record used up**. With JavaScript the form opens in the shared form dialog (small).
+- Breadcrumbs (Samples, the sample, the aliquots it descends from if any, the aliquot, Record used up), title "Record used up", the introduction ("Record that nothing is left of the aliquot: it was used in tests, or sent to be tested elsewhere. Say which in the reason. Nothing more is recorded on it afterwards."), the form and **Cancel** / **Record used up**. With JavaScript the form opens in the shared form dialog (small).
 
 ## Actions
 
@@ -52,7 +52,7 @@ Close the custody of an aliquot that was consumed or sent on, with the reason.
 
 - **Effect**: one custody record (kind Used up, from the place it was in) and event `aliquot.used_up` are written together. Not a signature: no PIN is asked.
 - **Refusal**: "Aliquot <id> was <used up, disposed of or withdrawn>."
-- **Left of the sample**: unchanged; the aliquot still counts as taken.
+- **Left of what it was taken from**: unchanged; the aliquot still counts as taken.
 - The aliquot no longer counts as held at its place, so that place may be retired.
 
 ## Related pages

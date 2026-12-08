@@ -1,6 +1,6 @@
 from django import forms
 
-MAX_CODE = 100  # longer than any identifier the records hold
+MAX_CODE = 120  # as long as the longest identifier the records hold (an aliquot's)
 
 
 class ScanForm(forms.Form):

@@ -4,7 +4,7 @@ urls: sampling:aliquot_move
 views: sampling.aliquot_views.aliquot_move
 templates: catalog/form.html
 models: sampling.AliquotCustody, sampling.SampleAliquot, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Record that an aliquot was moved to another storage location in use. The move is kept in its custody; earlier places stay on record.
 ---
 
@@ -34,7 +34,7 @@ Keep the custody of an aliquot complete: each move records where it was, where i
 
 ## Layout
 
-- Breadcrumbs (Samples, the sample, the aliquot, Move), title "Move", the introduction ("Now in <place>. Record the move once the aliquot is in its new location; it is kept in its custody."), the form and **Cancel** / **Record move**. With JavaScript the form opens in the shared form dialog (small).
+- Breadcrumbs (Samples, the sample, the aliquots it descends from if any, the aliquot, Move), title "Move", the introduction ("Now in <place>. Record the move once the aliquot is in its new location; it is kept in its custody."), the form and **Cancel** / **Record move**. With JavaScript the form opens in the shared form dialog (small).
 
 ## Actions
 

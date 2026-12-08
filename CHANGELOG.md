@@ -465,6 +465,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Recording or withdrawing a use on such a test advances the pull's or the reassessment's revision; whoever does it is an author of the test's data, so does not accept the pull or conclude the reassessment. Audit actions are `sample_use.recorded` and `sample_use.withdrawn`, as for a lot's test.
   > - The lot record export already lists these uses in `sample_uses`.
 
+- **Added**: Take an aliquot from an aliquot · Sampling · 2026-12-08
+
+  **Take aliquot** on a stored aliquot's page records a portion of it in a container of its own, identified by the aliquot's identifier and its number, for example SYN-S-1-A1-A1. It never takes more than is left of the aliquot, and tests of the sample can use it like any aliquot. The aliquot's page shows **Taken from**, **Left after aliquots and tests** and the aliquots taken from it; the sample's page lists every aliquot in the order of its lineage.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0008_aliquots_of_aliquots` adds `SampleAliquot.parent` (the aliquot it was taken from, of the same sample), widens `identifier` to 120 characters and numbers aliquots per sample (`sample_aliquot_number`, now for aliquots taken from the sample) or per parent (`sample_aliquot_parent_number`). It replaces the insert guard of 0007: an aliquot taken from an aliquot names one that has not ended and is identified as its identifier and `-A` with its number. The custody guard now refuses to withdraw an aliquot while an aliquot taken from it is not withdrawn.
+  > - The `aliquot.taken` audit event of an aliquot taken from an aliquot adds `taken_from`, and `left` is what is left of that aliquot.
+  > - The lot record export's `sample_aliquots` section carries the new `parent` field, and the Scan page accepts identifiers of up to 120 characters.
+
 - **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
 
   The package from **Export record** on the lot page now includes the plates of every count read on plates (incubator, temperatures, dilutions and each plate's colonies as first read, or why they gave no count), in a section **Plates**. Earlier packages held the counts calculated from them but not the plates.
