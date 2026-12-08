@@ -46,7 +46,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A storage excursion now finds the aliquots held at its location, holds the QC disposition of their lot while it awaits review, offers their lots to its impact assessment, and freezes them under a new `aliquots` key in its `stability.storage-excursion/1` evidence. Evidence frozen before has no such key. An aliquot found by an excursion awaiting review is not withdrawn.
   > - New label kind `aliquot`; the Scan page finds aliquot identifiers. The lot record export adds the sections `sample_aliquots` and `aliquot_custody`.
 
-- **Added**: Record the quantity of sample each test used and what it was taken from · Testing · 2026-12-07
+- **Added**: Record the quantity of sample each test used and what it was taken from · Testing · 2026-12-07 · [#123](https://github.com/openbga/qm-lims/pull/123)
 
   **Record sample used** on an open test of a lot records the quantity of sample the test used and whether it was taken from the sample itself or one of its aliquots. A quantity is refused beyond what is left, and one recorded in error is withdrawn with a reason. The test's page and review page show what the test used; the sample and aliquot pages show what is left after aliquots and tests and which tests used them.
 

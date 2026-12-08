@@ -5,6 +5,7 @@ impact: high
 title: Record the quantity of sample each test used and what it was taken from
 area: Testing
 link: analytical:test_list
+pr: 123
 ---
 **Record sample used** on an open test of a lot records the quantity of sample the test used and whether it was taken from the sample itself or one of its aliquots. A quantity is refused beyond what is left, and one recorded in error is withdrawn with a reason. The test's page and review page show what the test used; the sample and aliquot pages show what is left after aliquots and tests and which tests used them.
 
