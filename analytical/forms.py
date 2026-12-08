@@ -353,9 +353,10 @@ class ContractResultForm(forms.Form):
         for number in range(1, self.units + 1):
             required = number <= max(first, recorded)
             if spec.is_qualitative:
+                # A unit of a later stage starts as not reported, and can be set back to it.
                 fields[f"outcome_{number}"] = forms.ChoiceField(
                     label=f"Unit {number}: reported result",
-                    choices=spec.outcomes,
+                    choices=spec.outcomes if required else [("", "Not reported"), *spec.outcomes],
                     required=required,
                     widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
                 )
@@ -445,8 +446,9 @@ class ContractResultForm(forms.Form):
                 outcome = data.pop(f"outcome_{number}", "") or ""
                 wording = (data.pop(f"observed_text_{number}", "") or "").strip()
                 blank = not outcome and not wording
-                if not blank and not (outcome and wording):
-                    missing = f"outcome_{number}" if not outcome else f"observed_text_{number}"
+                missing = f"outcome_{number}" if not outcome else f"observed_text_{number}"
+                if not blank and not (outcome and wording) and missing not in self.errors:
+                    # A required field left empty already says so.
                     self.add_error(
                         missing,
                         "Choose the reported result." if not outcome else "Enter the wording.",

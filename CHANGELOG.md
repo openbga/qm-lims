@@ -475,7 +475,8 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - No migration. `contract_result.recorded` and `contract_result.corrected` list every unit in `replicates`, as for any replicate; a correction that adds units adds observations that supersede nothing.
   > - The time points of a dissolution test tested on the same units go on to a stage together at submission, also when a contract laboratory reported them; the refusal then asks for a correction of the contract laboratory result.
-  > - The test record shows a report's evidence (Reported by, Approval relied on) once, under its first replicate, instead of under each one.
+  > - The test record shows a report's evidence (Reported by, Approval relied on) once for each report, under the first replicate that names it, instead of under each one.
+  > - A correction that adds units is checked against an approval again (a new acceptance on the approval's list), as a correction naming another report is.
 
 - **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08 · [#124](https://github.com/openbga/qm-lims/pull/124)
 

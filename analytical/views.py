@@ -745,13 +745,14 @@ def test_detail(request, pk):
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
-    previous = None
+    shown = []
     for obs in observations:
         obs.is_current = obs.pk not in superseded
-        # A report's evidence is shown under its first unit, and again only where it changes: a
-        # test judged in stages can hold 24 units of one report.
-        obs.repeats_contract = obs.contract is not None and obs.contract == previous
-        previous = obs.contract
+        # A report's evidence is shown once, under the first row that names it: a test judged in
+        # stages can hold 24 units of one report, and a correction naming another report as many.
+        obs.repeats_contract = obs.contract is not None and obs.contract in shown
+        if obs.contract is not None and not obs.repeats_contract:
+            shown.append(obs.contract)
         obs.in_limits = spec.conforms(obs.reading)
         # The cells read, under the names of the file's columns.
         cells = obs.source.get("cells", {})
@@ -965,6 +966,9 @@ def test_detail(request, pk):
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,
             "contract": contract,
+            # A contract laboratory result of a time point of a dissolution test whose other time
+            # points are tested on the same dosage units: a correction may add later units.
+            "time_points": bool(contract is not None and stages and services.stage_siblings(test)),
             "contract_notice": contract_notice(contract),
             "supplier_result": supplier_label,
             "can_contract": can_contract and not current,
@@ -1483,7 +1487,13 @@ def contract_result(request, pk):
     replicates = spec.replicates
     if spec.is_staged:
         # The acceptance table itself is the summary's Acceptance.
-        units = [("What the report states", services.contract_units_text(spec, len(current)))]
+        time_points = bool(services.stage_siblings(test))
+        units = [
+            (
+                "What the report states",
+                services.contract_units_text(spec, len(current), time_points),
+            )
+        ]
     else:
         units = [
             (

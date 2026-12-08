@@ -3,6 +3,7 @@ stage the report reached recorded at once behind the laboratory's approval, judg
 acceptance table as units recorded here, the reports the table cannot judge refused, corrections
 that keep every unit recorded, and the page that records it."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -11,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from analytical import fixtures, gates, services
+from analytical.contracts import WorkRefused
 from analytical.models import AnalyticalTest, Investigation, Observation
 from core.models import AuditEvent
 
@@ -59,6 +61,13 @@ def values(test):
     return [o.value_text for o in fresh(test).current_observations().order_by("replicate")]
 
 
+def returned(people, test):
+    test = fresh(test)
+    return services.return_test(
+        actor=people["reviewer"], test=test, expected_revision=test.revision, reason="Correct it"
+    )
+
+
 # Dissolution by the table of a quantity Q --------------------------------------------------------
 
 
@@ -80,6 +89,14 @@ def test_a_report_met_at_stage_1_is_the_test_s_result(people, make_lot):
     assert result["stage"] == {"reached": 1, "of": 3, "units": 6}
     # A test reported by a contract laboratory takes no unit recorded here.
     assert services.contract_refusal(fresh(test)) == services.NOT_ACCEPTING
+
+
+def test_a_single_time_point_takes_no_units_past_a_stage_met(people, make_lot):
+    test = assigned(people, make_lot, "SYN-CS-Q1B", "dissolution")["dissolution"]
+    assert services.stage_siblings(test) == []
+    with pytest.raises(ValidationError, match="Stage 1 of the acceptance table is met with the"):
+        report(people, test, *STAGE_1_MET, *(["80"] * 6))
+    assert not Observation.objects.filter(test=test).exists()
 
 
 def test_a_report_that_reached_stage_2_is_judged_there(people, make_lot):
@@ -177,6 +194,37 @@ def test_time_points_of_the_same_units_are_held_to_one_stage(people, make_lot):
         assert investigation is None and submitted.stage_record()["units"] == 12
 
 
+def test_a_time_point_under_review_is_returned_before_its_units_change(people, make_lot):
+    tests = assigned(people, make_lot, "SYN-CS-ER3", "dissolution_er", "dissolution_er_8h")
+    four, eight = tests["dissolution_er"], tests["dissolution_er_8h"]
+    report(people, four, *(["30"] * 6))
+    report(people, eight, *(["85"] * 6))
+    submit(people, four)
+    submit(people, eight)
+    returned(people, eight)
+    report(people, eight, *(["85"] * 5), "70", *(["85"] * 6), reason="Unit 6 misread")
+    with pytest.raises(ValidationError, match=r"units up to 12 \(return it first\)"):
+        review(people, four)
+
+
+def test_a_correction_adding_units_is_checked_against_the_approval(people, make_lot, monkeypatch):
+    tests = assigned(people, make_lot, "SYN-CS-ER4", "dissolution_er", "dissolution_er_8h")
+    four = tests["dissolution_er"]
+    report(people, four, *(["30"] * 6))
+    monkeypatch.setitem(
+        fixtures.CONTRACT_LABORATORIES,
+        1,
+        ("SYN-CL-01", "Synthetic Contract Analytics", "Synthetic City", "revoked"),
+    )
+    # A transcription error of the units accepted is still corrected on the evidence relied on.
+    report(people, four, *(["30"] * 5), "31", reason="Unit 6 misread")
+    before = Observation.objects.count()
+    # Units of a later stage rely on the report for more: the approval is checked again.
+    with pytest.raises(WorkRefused):
+        report(people, four, *(["30"] * 12), reason="Report states 12 units")
+    assert Observation.objects.count() == before
+
+
 def test_a_time_point_with_fewer_units_says_to_correct_its_report(people, make_lot):
     tests = assigned(people, make_lot, "SYN-CS-ER2", "dissolution_er", "dissolution_er_8h")
     four, eight = tests["dissolution_er"], tests["dissolution_er_8h"]
@@ -249,6 +297,37 @@ def test_disintegration_units_are_recorded_with_their_wording(people, make_lot):
     assert submitted.conforms is True and submitted.stage_record()["units"] == 18
 
 
+@pytest.mark.usefixtures("plain_static")
+def test_a_later_disintegration_unit_starts_as_not_reported(client, people, make_lot):
+    from analytical.forms import ContractResultForm
+
+    test = assigned(people, make_lot, "SYN-CS-DT3", "disintegration")["disintegration"]
+    login(client, people["analyst"])
+    page = client.get(reverse("analytical:contract_result", args=[test.pk])).content.decode()
+    # Units 7 to 18 of stage 2 each offer Not reported, chosen until the report says otherwise.
+    assert page.count("Not reported") == 12
+    assert len(re.findall(r'<input[^>]*name="outcome_7"[^>]*value=""[^>]*checked', page)) == 1
+    spec = fresh(test).spec
+    form = ContractResultForm(spec=spec, laboratories=[(1, "SYN-CL-01")])
+    assert ("", "Not reported") not in form.fields["outcome_6"].choices
+    assert form.fields["outcome_7"].choices[0] == ("", "Not reported")
+    data = {
+        "laboratory_id": "1",
+        "report_number": REPORT,
+        "report_date": timezone.localdate().isoformat(),
+        "raw_reference": KEPT,
+        "expected_revision": "1",
+        **{f"outcome_{n}": "conforms" for n in range(1, 7)},
+        **{f"observed_text_{n}": "Disintegrated" for n in range(1, 6)},
+        "outcome_7": "",
+    }
+    form = ContractResultForm(data, spec=spec, laboratories=[(1, "SYN-CL-01")])
+    assert not form.is_valid()
+    # A required unit's empty wording says so once; unit 7, not reported, is left alone.
+    assert form.errors["observed_text_6"] == ["This field is required."]
+    assert "outcome_7" not in form.errors
+
+
 def test_a_stage_that_decides_disintegration_takes_no_further_units(people, make_lot):
     test = assigned(people, make_lot, "SYN-CS-DT2", "disintegration")["disintegration"]
     failing = [unit("conforms")] * 3 + [unit("does_not_conform", "Intact")] * 3
@@ -319,11 +398,28 @@ def test_the_page_records_the_units_of_the_stages_the_report_reached(client, peo
     assert "Correct contract laboratory result" in page
     # A contract laboratory's result takes no further unit recorded here.
     assert reverse("analytical:observation_new", args=[test.pk]) not in page
-    assert "The contract laboratory result is corrected to state the units of stage 3" in page
+    # A single time point: no other time point of the same units can need later units.
+    assert "The report states no units of a later stage." in page
     # The report's evidence is shown once, under its first unit, not under each of the 12.
     assert page.count("Approval relied on:") == 1
     correction = client.get(url).content.decode()
     assert "The correction states the 12 units recorded and may add more." in correction
+    assert "another time point" not in correction
+    assert services.contract_units_text(fresh(test).spec, 24).endswith("the 24 units recorded.")
+
+
+@pytest.mark.usefixtures("plain_static")
+def test_the_pages_of_a_time_point_say_later_units_follow_the_others(client, people, make_lot):
+    tests = assigned(people, make_lot, "SYN-CS-PG4", "dissolution_er", "dissolution_er_8h")
+    four = tests["dissolution_er"]
+    login(client, people["analyst"])
+    url = reverse("analytical:contract_result", args=[four.pk])
+    assert "or where another time point tested on the same units needs them." in (
+        client.get(url).content.decode()
+    )
+    report(people, four, *(["30"] * 6))
+    page = client.get(reverse("analytical:test_detail", args=[four.pk])).content.decode()
+    assert "The contract laboratory result is corrected to state the units of stage 2" in page
 
 
 @pytest.mark.usefixtures("plain_static")

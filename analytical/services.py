@@ -989,6 +989,8 @@ def stage_refusal(test, current=None):
             )
         due = other.units_due(other_current)
         if due > count:
+            # At review the test is submitted: it is returned before its units change.
+            returned = " (return it first)" if test.state == AnalyticalTest.State.SUBMITTED else ""
             what = (
                 f"correct the contract laboratory result of this test to state its units up to "
                 f"{due}"
@@ -998,7 +1000,7 @@ def stage_refusal(test, current=None):
             return (
                 f"{other.label} {other.test_code}, tested on the same dosage units, goes on to "
                 f"{due} units. The stages apply to every time point of the same units together: "
-                f"{what}."
+                f"{what}{returned}."
             )
     return None
 
@@ -1035,9 +1037,10 @@ def fewer_units(spec, recorded):
     )
 
 
-def contract_units_text(spec, recorded=0):
+def contract_units_text(spec, recorded=0, time_points=False):
     """What a contract laboratory's report of a test judged in stages is recorded with, for the
-    page that records it."""
+    page that records it. ``time_points``: other time points are tested on the same units
+    (``stage_siblings``)."""
     totals = contract_stage_totals(spec)
     if spec.stages.by_count:
         text = (
@@ -1051,13 +1054,15 @@ def contract_units_text(spec, recorded=0):
             "units of a further stage only where the stage before is not met"
             + (
                 ", or where another time point tested on the same units needs them."
-                if spec.stages.couples
+                if time_points
                 else "."
             )
         )
     if recorded:
         what = "samples" if spec.stages.by_count else "units"
-        text += f" The correction states the {recorded} {what} recorded and may add more."
+        text += f" The correction states the {recorded} {what} recorded"
+        # Every unit of the last stage recorded: nothing can be added.
+        text += " and may add more." if recorded < totals[-1] else "."
     return text
 
 
@@ -1082,16 +1087,17 @@ def _in_words(numbers):
     return numbers[0] if len(numbers) == 1 else f"{', '.join(numbers[:-1])} or {numbers[-1]}"
 
 
-def contract_stage_refusal(spec, readings, recorded=0):
+def contract_stage_refusal(spec, readings, recorded=0, time_points=False):
     """Why the units a contract laboratory's report states cannot be recorded as its result of a
     test judged in stages, or None. The report is complete: it states every unit of each stage
     it reached, and the acceptance table decides the test with them (a stage met, the last
     stage, or a stage that leaves no later one open), as the units recorded here would. A report
-    states no units past a stage that decided the test, nor past a stage met, except on a table
-    whose lines are tested on the same dosage units (the time points of a dissolution test),
-    where another line may need them; the stages then apply to all of them together when the
-    result is submitted (``stage_refusal``). A correction that states no more units than the
-    ``recorded`` ones is judged on all of them, as a correction of units recorded here is."""
+    states no units past a stage that decided the test, nor past a stage met, except where other
+    time points of a dissolution test are tested on the same dosage units (``time_points``, from
+    ``stage_siblings``), one of which may need them; the stages then apply to all of them
+    together when the result is submitted (``stage_refusal``). A correction that states no more
+    units than the ``recorded`` ones is judged on all of them, as a correction of units recorded
+    here is."""
     plan = spec.stages.by_count
     totals = contract_stage_totals(spec)
     count = len(readings)
@@ -1107,7 +1113,7 @@ def contract_stage_refusal(spec, readings, recorded=0):
             if total >= count or count <= recorded:
                 break
             early = spec.progress(readings[:total])
-            if not early.complete or (early.optional and spec.stages.couples):
+            if not early.complete or (early.optional and time_points):
                 continue
             if plan:
                 verdict = "accepts" if early.conforms else "rejects"
@@ -1140,7 +1146,7 @@ def contract_stage_refusal(spec, readings, recorded=0):
     )
 
 
-def _contract_readings(spec, readings, recorded=0):
+def _contract_readings(spec, readings, recorded=0, time_points=False):
     """Observation fields for each replicate a report states, checked against the requirement.
 
     The value is entered as reported, also when the method has a calculation: the inputs stay in
@@ -1191,7 +1197,8 @@ def _contract_readings(spec, readings, recorded=0):
             ) from exc
         fields.append(field)
     if spec.is_staged:
-        _raise(contract_stage_refusal(spec, [_field_reading(f) for f in fields], recorded))
+        stated = [_field_reading(f) for f in fields]
+        _raise(contract_stage_refusal(spec, stated, recorded, time_points))
     return fields
 
 
@@ -1268,7 +1275,10 @@ def record_contract_result(
             # Each unit recorded stays in the record: a correction can only add the units of a
             # later stage the report reached.
             raise ValidationError(fewer_units(spec, len(current)))
-        fields = _contract_readings(spec, readings, len(current))
+        # Units past a stage met are stated only where another time point of the same dosage
+        # units may need them.
+        time_points = spec.is_staged and bool(stage_siblings(locked))
+        fields = _contract_readings(spec, readings, len(current), time_points)
         if current:
             _require_reason(reason)
             if not spec.is_staged and len(current) != spec.replicates:
@@ -1276,10 +1286,13 @@ def record_contract_result(
 
         report = {"number": report_number, "date": report_date.isoformat()}
         before = current[0].contract if current else None
+        # A correction that adds the units of a later stage relies on the report for more than
+        # was accepted: like another report, it is checked against an approval again.
         same_report = (
             before is not None
             and before["laboratory"].get("id") == laboratory_id
             and before["report"] == report
+            and len(fields) <= len(current)
         )
         if same_report:
             # The same report of the same laboratory: the acceptance already made stands and
