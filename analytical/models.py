@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from core.device_formats import visible
 from laboratory.organisms import IdentificationRecord, identification_constraints
+from laboratory.stock import STOCK_UNITS, quantity_text
 
 from .contracts import (
     LESS_THAN,
@@ -1084,3 +1085,78 @@ class LateStartAcceptance(models.Model):
 
     def __str__(self):
         return f"Late start of {self.test.label} accepted"
+
+
+class SampleUse(models.Model):
+    """The quantity of a lot sample a test used (``analytical.sample_use``): taken from the
+    test's own sample or from one of its aliquots, when, and how much, in a unit of the kind
+    the sample was received in. Recorded by an analyst while the test is open; never changed or
+    deleted (migration 0021). A use recorded in error is withdrawn (``SampleUseWithdrawal``) and
+    its quantity counts as left again. What is left of a sample or an aliquot is worked out by
+    ``sampling.aliquots`` from the receipt, the aliquots and these uses."""
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="sample_uses")
+    # Always the test's own sample; kept on the row so the sample's uses are read without
+    # its tests.
+    sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="+")
+    # Empty when the portion was taken from the sample itself.
+    aliquot = models.ForeignKey(
+        "sampling.SampleAliquot",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    quantity_unit = models.CharField(max_length=8, choices=STOCK_UNITS)
+    used_at = models.DateTimeField()
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "quantity of sample used"
+        verbose_name_plural = "quantities of samples used"
+        ordering = ["test_id", "used_at", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="analytical_sample_use_qty"),
+        ]
+
+    @property
+    def amount(self):
+        return quantity_text(self.quantity, self.quantity_unit)
+
+    @property
+    def taken_from(self):
+        """The identifier of what the portion was taken from: the aliquot, or the sample."""
+        return self.aliquot.identifier if self.aliquot_id else self.sample.reference
+
+    def __str__(self):
+        return f"{self.amount} of {self.taken_from} used by T-{self.test_id}"
+
+
+class SampleUseWithdrawal(models.Model):
+    """That a quantity of sample used was recorded in error, with the reason: its quantity
+    counts as left again and the use stays in the record, marked withdrawn. Recorded while the
+    test is open; once per use; never changed or deleted (migration 0021)."""
+
+    use = models.OneToOneField(SampleUse, on_delete=models.PROTECT, related_name="withdrawal")
+    reason = models.TextField()
+    withdrawn_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    withdrawn_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "withdrawal of a quantity of sample used"
+        verbose_name_plural = "withdrawals of quantities of samples used"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="analytical_sample_use_withdrawal_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Withdrawal of {self.use}"

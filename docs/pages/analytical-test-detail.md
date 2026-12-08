@@ -3,7 +3,7 @@ title: Test record
 urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html
-models: analytical.AnalyticalTest, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
+models: analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-07
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
@@ -12,8 +12,8 @@ summary: One analytical test: its frozen specification, replicate observations, 
 ### Record the replicates
 1. If the method runs in a QC batch, select [[Add to QC batch]] first. When no open batch of the test's method revision accepts tests, the header says so and offers [[New QC batch]] instead.
 2. Select [[Record observation]] for each replicate, with where its original record is kept. Counts on plates or tubes start with [[Plates into the incubator]] or [[Tubes into the incubator]] instead.
-3. Select [[Attach raw data]] for a notebook page or export, [[Import results]] to read an instrument export, or [[Record contract laboratory result]] (before any data) when an outside lab tested it.
-4. To change a replicate while the test is open, select [[Correct]] on its row. The earlier value stays, struck through.
+3. Select [[Attach raw data]], [[Import results]] or, before any data, [[Record contract laboratory result]] when an outside lab tested it.
+4. On a test of a lot, select [[Record sample used]] for each portion taken. To change a replicate while open, select [[Correct]] on its row; the earlier value stays.
 ### Submit the results for review
 1. When every replicate is recorded, select [[Submit for review]], enter a [[Reason]] in the dialog and select [[Submit for review]] there.
 2. An out-of-specification result opens an investigation and holds the lot, the stability pull or the reassessment.
@@ -30,11 +30,11 @@ summary: One analytical test: its frozen specification, replicate observations, 
 1. As quality, select [[Record not completed]] when the sample was lost or the test cannot be finished, and sign on that page.
 2. The test is kept and repeated, or an investigation decides what follows.
 ## Good to know
-- You cannot review or return a test whose data you recorded, corrected, submitted or attached, or whose batch QC you recorded, even with the reviewer role.
+- You cannot review or return a test whose data you recorded, corrected, submitted or attached, whose sample use you recorded or withdrew, or whose batch QC you recorded, even as a reviewer.
 - Where the method version asks for qualified reviewers, reviewing or returning also needs a current qualification to review it.
 - An out-of-specification result cannot be corrected or returned. The investigation decides whether it is invalid.
 - A test started after its sample's holding time cannot be reviewed until quality accepts the late start. Whoever recorded that testing started cannot review it either.
-- Observations, raw data files and instrument readings are never overwritten or deleted. A correction adds a linked row. A test counted on plates or tubes takes no typed result.
+- Observations, raw data, readings and sample uses are never overwritten or deleted. A correction adds a linked row; a wrong use is withdrawn. A test counted on plates or tubes takes no typed result.
 
 ## Purpose
 
@@ -43,11 +43,11 @@ One analytical test: its frozen specification, replicate observations (made here
 ## Who can use it
 
 - Sign-in required. Viewing requires **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
-- **Add to QC batch**, **Record observation**, **Plates into the incubator**, **Tubes into the incubator**, **Read**, **Set aside**, **Correct colonies**, **Correct positive tubes**, **Import results**, **Record contract laboratory result**, **Correct contract laboratory result**, **Correct**, **Attach raw data**, **Submit for review**: analysts.
+- **Add to QC batch**, **Record observation**, **Record sample used**, **Withdraw** (a sample use), **Plates into the incubator**, **Tubes into the incubator**, **Read**, **Set aside**, **Correct colonies**, **Correct positive tubes**, **Import results**, **Record contract laboratory result**, **Correct contract laboratory result**, **Correct**, **Attach raw data**, **Submit for review**: analysts.
 - **Record testing started**: analysts, on an open test whose method version states a sample holding time and that has not started.
 - **Accept late start**: quality, and never a user who recorded or submitted data on the test or recorded that testing started (see that page).
 - **Record not completed**: quality, and never a user who authored the test's data (see that page).
-- **Sign review**, **Return test**: reviewers, and never a user who generated the test's data (observation recorders including superseded ones, whoever recorded or corrected a contract laboratory result, the submitter, and recorders of the batch's QC, and uploaders of raw-data files), even with the reviewer role.
+- **Sign review**, **Return test**: reviewers, and never a user who generated the test's data (observation recorders including superseded ones, whoever recorded or corrected a contract laboratory result, the submitter, and recorders of the batch's QC, uploaders of raw-data files, and whoever recorded or withdrew a quantity of sample used), even with the reviewer role.
 - Links show whenever their state condition holds for the role; the server enforces the rest.
 - **Admin** alone is a read role: no action buttons or submit form, and a posted submission is refused with 403. Admin together with a lab role gets that role's actions; it is never an exemption from the authorship rules.
 
@@ -79,6 +79,7 @@ One analytical test: its frozen specification, replicate observations (made here
 - **Plates**, titled **Tubes** for a most probable number (count; only for a test counted on plates or tubes, between the Specification panel and Raw data files): table Replicate, State, Plates (Tubes) and an actions column. State is the status (Incubating, Ready to read, Reading window closed, Read, Not countable, Set aside) with, while they incubate, "Read from <time> to <time>", or once ended who ended them, when, the temperature at reading and the note. Plates shows the dilutions with each plate's colonies (Tubes: "1 in 10, 1 mL × 3 tubes: 3 positive; ..."), the replicate's result when read, then "Incubator <asset> at <temp> °C", who and when, and the other equipment and lots. The actions column has **Read** and **Set aside**. Empty: "No plates yet" ("No tubes yet") with "Plates are recorded for each replicate as they go into the incubator." ("Tubes are recorded ...").
 - **Isolates** (count; for a test of a lot, a stability pull or a reassessment that is a count in CFU or a presence or absence test, also when empty; after the Plates panel): table Isolate (LI-n link), Colony, Organism (with how far it was identified beneath, or "Not identified yet"), State (Awaiting identification, Awaiting review, Identified), oldest first. Empty: "No isolate recorded" with "An analyst records each colony picked for identification: from a count once a replicate shows colonies, or from a presence or absence test's suspect colonies before its result is decided." Beneath, while the decision is still to take: "The lot is released only once every isolate of its tests has a reviewed identification.", "The pull is not accepted until every isolate of its tests has a reviewed identification." or "The reassessment is not concluded until every isolate of its tests has a reviewed identification." Other tests show the panel only when they somehow have isolates.
 - **File import** (in that panel, when the method version reads an instrument file): Export, Format and Rows read as approved with the method version, and "Approved with the method version. Imported replicates are read again from their stored file at submission and review."
+- **Sample used** (count of the uses that stand; only for a test of a lot, never for a stability pull or a reassessment test; between Isolates and Raw data files): table Taken from (the sample or aliquot, linked, with "Sample" or "Aliquot" under it), Quantity (struck through once withdrawn), Used (time and who recorded it), Note and a **Withdraw** link. A withdrawn use shows the tag "Withdrawn" with the reason, who withdrew it and when. Empty state: "No quantity recorded". Under the table "Left:" gives what is left of each source still counted, and a note gives why nothing can be taken now. **Record sample used** is in the panel header.
 - **Raw data files** (count): File, Size, SHA-256 (shortened), Description, Attached (who and when) and **Download**, with **Import results** under it while the test takes an import and no replicate was read from that file, or "Results imported" once one was; **Attach raw data** at the right of the card header. Empty state "No raw data attached".
 - **Instrument readings** (count), when a reading was taken for the test: Read (who, and the server's time to the second), Value (what was read, value and unit), Instrument (with the serial number it reported), As the device sent it (line endings shown as ␍␊) and Recorded in ("Replicate N", "(correction)", or "Not recorded"), with the note "Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived."
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash (a not-completed record reads "not completed"); "No signatures yet. …" when there are none. **History** (a long structured value in a change is shortened to "structured record with N entries, kept in full in the audit trail").
@@ -105,6 +106,8 @@ One analytical test: its frozen specification, replicate observations (made here
 | **Submit for review** | Open, test open for work, current values equal replicates (for a test judged in stages: a stage met or the last stage judged, or for disintegration 3 of the first 6 not conforming), and QC ready (no batch needed, the result was reported by a contract laboratory, or its batch is open with QC passed) | Analyst | Posts to this page; freezes the calculation; "Results submitted for independent review." |
 | **Return test** | Submitted and conforming, and returning would be accepted (you recorded none of its data; its lot, pull or reassessment still takes testing) | Reviewer | Opens the Return test form |
 | **Sign review** | Submitted, and reviewing would be accepted (QC passes, you recorded none of its data, its lot, pull or reassessment still takes testing, and you hold the reviewer qualification the method version asks for, if any) | Reviewer | Opens the Sign review page. Otherwise the header says why, for example "You cannot review your own test." or a lot message (a lot not fit that day, or rejected since and not yet decided by a concluded impact assessment) |
+| **Record sample used** (panel header) | Test of a lot, Open, lot in quarantine, no supplier result in place, and a sample or aliquot that can still be used | Analyst | Opens Record sample used |
+| **Withdraw** (row of Sample used) | The use stands, the test is Open and the lot in quarantine | Analyst | Opens Withdraw sample used for that use |
 | **Record isolate** | A test of a lot, a stability pull or a reassessment that is a count in CFU with a current replicate showing colonies, or a presence or absence test; its isolates still change | Analyst | Opens the Record isolate form |
 | **Record testing started** | Test Open, its method version states a sample holding time and no start is recorded yet (no start recorded, no replicate, no plate set) | Analyst | Records the start at the server's time and returns here with "Testing of T-n started DATE TIME." It is a POST that carries the revision shown; a stale page is refused |
 | **Accept late start** | The test is submitted, started after the holding time, not yet accepted, and you recorded none of its data and did not record its start | Quality | Opens the Accept the late start page. Otherwise a note beside it says why |
@@ -169,6 +172,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 - **Instrument readings**: the page, submission and review read each recorded reading again with the format of the connection it was taken through and compare it with the replicate. When they differ the notice shows and submission is refused with "An instrument reading no longer agrees with what the device sent; correct the replicate before submitting." (review: "...; return the test for correction."). Readings no replicate records are listed and change nothing.
 - **Audit**: events such as `instrument.read`, `observation.recorded`, `observation.imported`, `contract_result.recorded`, `contract_result.corrected`, `test.submitted`, `test.returned`, `rawdata.attached`, `signed.reviewed`, `signed.not_completed`, `test.assigned` (a repeat), `test.superseded` appear under History.
 
+- **Sample used**: an analyst records the quantity of sample a test of a lot used and what it was taken from, while the test is Open and the lot in quarantine. Each use and withdrawal raises the test and lot revision and is audited (`sample_use.recorded`, `sample_use.withdrawn`). Whoever records or withdraws one generated the test's data and cannot review it. When no source can be used, the panel note explains why instead of offering the action.
 - **Isolates**: **Record isolate** is offered to an analyst when recording would be accepted: a count in CFU once a current replicate is equal to a value above 0 (a less-than value shows none), or a presence or absence test at any time; never once the lot is released, the pull accepted or missed (or its study closed) or the reassessment concluded or withdrawn. A rejected lot still takes isolates. A count with an isolate cannot be corrected to no growth.
 
 ## Related pages
@@ -179,6 +183,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 - Record that a test cannot be completed.
 - Accept the late start of a test (quality).
 - Plates or tubes into the incubator, Read the plates or tubes, Set aside the plates or tubes, Correct the colonies or positive tubes, Record observation, Correct observation, Record contract laboratory result, Attach raw data, Add to QC batch, Return test, Sign review.
+- Record sample used, Withdraw sample used, Sample record and Aliquot record (from the Sample used panel).
 - Record isolate, Isolate record, [Isolates](/testing/isolates/).
 - Lot record and Supplier result acceptance record (when a supplier result stands in place of the test).
 - [Contract laboratories](/laboratory/contract-laboratories/) (register and approvals).

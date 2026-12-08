@@ -311,9 +311,14 @@ ANALYTICAL_HOLDING_TIMES = "config.integrations.MethodHoldingTimes"
 # once testing has started.
 REQUIREMENT_REPLACEMENT_TESTING = "config.integrations.TestingUnderReplacement"
 # Recording the receipt of a lot sample asks the testing module whether the sample has tests
-# (a receipt comes first), and disposing of one asks which investigations are open on its lot.
-# Without this setting no sample is received or disposed of.
+# (a receipt comes first), and disposing of one asks which investigations are open on its lot;
+# what is left of a sample or an aliquot asks what its tests used from it. Without this setting
+# no sample is received or disposed of.
 SAMPLING_TESTING = "config.integrations.SampleTesting"
+# Recording the quantity of sample a test used asks the sampling module what it may be taken
+# from (the sample or one of its aliquots) and what is left of it. Without this setting no
+# quantity is recorded.
+ANALYTICAL_SAMPLE_MATERIAL = "config.integrations.SampleMaterial"
 # Raw-data files are stored in PostgreSQL with their test. This is the largest file accepted,
 # in bytes; each upload is held in memory while its checksum is calculated.
 RAW_DATA_MAX_BYTES = int(os.environ.get("RAW_DATA_MAX_BYTES", str(10 * 1024 * 1024)))

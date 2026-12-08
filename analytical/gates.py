@@ -29,6 +29,7 @@ from .models import (
     PlateSet,
     QCResult,
     RawDataFile,
+    SampleUse,
     StartOfTesting,
 )
 
@@ -58,7 +59,8 @@ def _root(test, by_pk):
 def tested_here(lot, test_code):
     """Why a supplier's result cannot stand in for this requirement of the lot, or "": the
     laboratory has started testing it. A test that is still open, in no QC batch, without any
-    observation (corrected ones included), without plates and without a raw-data file has not
+    observation (corrected ones included), without plates, without a raw-data file and without a
+    quantity of sample used that stands (one withdrawn as recorded in error is no work) has not
     started; nor has one that was superseded in that condition when the lot's requirements were
     replaced, or recorded in that condition as not completed.
     Laboratory work on a superseded test still counts: replacing a requirement does not make
@@ -72,11 +74,12 @@ def tested_here(lot, test_code):
             or Observation.objects.filter(test=test).exists()
             or RawDataFile.objects.filter(test=test).exists()
             or PlateSet.objects.filter(test=test).exists()
+            or SampleUse.objects.filter(test=test, withdrawal__isnull=True).exists()
         ):
             return (
                 f"{test.label} {test_code} already holds laboratory work (a result, a raw-data "
-                "file, a QC batch or a decision). A supplier's result cannot stand in for a "
-                "requirement the laboratory has started testing."
+                "file, a quantity of sample used, a QC batch or a decision). A supplier's result "
+                "cannot stand in for a requirement the laboratory has started testing."
             )
     return ""
 
@@ -240,6 +243,13 @@ def _authors(tests):
     ids.update(
         StartOfTesting.objects.filter(test__in=tests).values_list("started_by_id", flat=True)
     )
+    # So is whoever recorded, or withdrew, the quantity of sample it used.
+    for recorded, withdrawn in SampleUse.objects.filter(test__in=tests).values_list(
+        "recorded_by_id", "withdrawal__withdrawn_by_id"
+    ):
+        ids.add(recorded)
+        if withdrawn:
+            ids.add(withdrawn)
     return ids
 
 

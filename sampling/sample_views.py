@@ -189,6 +189,7 @@ def sample_detail(request, pk):
     record = receipts.current_record(sample)
     location = receipts.current_location(sample, receipt)
     disposal = next((s for s in steps if s.kind == SampleCustody.Kind.DISPOSED), None)
+    used = aliquots.uses(sample)
     facts = [
         ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
         (
@@ -210,8 +211,8 @@ def sample_detail(request, pk):
             ("Received", cell(when(receipt.received_at), sub=person(receipt.received_by))),
             ("Quantity received", receipts.received_quantity(receipt)),
             (
-                "Left after aliquots",
-                aliquots.left_text(sample, receipt) if key == State.ACCEPTED else "",
+                "Left after aliquots and tests",
+                aliquots.left_text(sample, receipt, used) if key == State.ACCEPTED else "",
             ),
             ("Checks on receipt", _checks(receipt)),
             (
@@ -339,6 +340,7 @@ def sample_detail(request, pk):
                 "Not received in the laboratory.",
             ),
             *([aliquot_views.sample_section(sample)] if receipt is not None else []),
+            *([aliquot_views.uses_section(sample, used)] if used else []),
             *_excursions(sample),
         ],
         related=[sample, *([receipt] if receipt else []), *steps],

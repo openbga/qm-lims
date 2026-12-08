@@ -24,7 +24,18 @@ from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
-from . import gates, holding, imports, isolate_views, mass_variation, plates, readings, services
+from . import (
+    gates,
+    holding,
+    imports,
+    isolate_views,
+    mass_variation,
+    plates,
+    readings,
+    sample_use,
+    sample_use_views,
+    services,
+)
 from . import isolates as lot_isolates
 from . import lots as reagent_lots
 from .contracts import (
@@ -647,6 +658,14 @@ def assay_summary(test):
     return [("Assay result A", mass_variation.described(test.assay_result))]
 
 
+def sample_use_summary(test):
+    """The quantity of sample a lot's test used and what it was taken from, for the review
+    page; nothing for a test of a stability pull or a reassessment."""
+    if test.lot_id is None:
+        return []
+    return [("Sample used", sample_use.summary(sample_use.of_test(test)) or "Not recorded")]
+
+
 def readings_summary(test):
     """Which values were read from instruments, which readings no replicate records, and whether
     the recorded ones still agree with what the devices sent: for the review page."""
@@ -977,6 +996,8 @@ def test_detail(request, pk):
             "can_start": can_start,
             "can_accept_late": can_accept_late,
             "late_note": late_note,
+            # The quantity of sample a lot's test used and what it was taken from.
+            "sample_use": sample_use_views.test_panel(test, request.user),
             "submit_form": RevisionReasonForm(
                 initial={"expected_revision": test.revision, "reason": "Results complete"}
             ),
@@ -1642,6 +1663,7 @@ def test_review(request, pk):
             *assay_summary(test),
             *imported_summary(test),
             *readings_summary(test),
+            *sample_use_summary(test),
             *(
                 [
                     ("Reported by contract laboratory", contract_text(source)),

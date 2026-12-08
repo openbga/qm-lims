@@ -440,6 +440,12 @@ class SampleTesting:
 
         return AnalyticalTest.objects.filter(sample_id=sample.pk).exists()
 
+    def uses(self, sample):
+        """What the sample's tests used from it and from its aliquots, withdrawn uses included."""
+        from analytical.sample_use import of_sample
+
+        return of_sample(sample)
+
     def open_investigations(self, lot):
         from analytical.models import Investigation
 
@@ -448,6 +454,23 @@ class SampleTesting:
             for investigation in Investigation.objects.filter(lot_id=lot.pk).order_by("pk")
             if investigation.is_open
         ]
+
+
+class SampleMaterial:
+    """What a test of a lot sample takes its portion from, as the testing module sees it
+    (settings.ANALYTICAL_SAMPLE_MATERIAL): the sample itself or one of its aliquots, with what
+    is left of each (``sampling.aliquots.Source``). ``lock`` locks the sample and the aliquot
+    after the lot, the order aliquots are taken and withdrawn in."""
+
+    def sources(self, sample):
+        from sampling.aliquots import sources
+
+        return sources(sample)
+
+    def lock(self, sample, aliquot_id=None):
+        from sampling.aliquots import lock_source
+
+        return lock_source(sample, aliquot_id)
 
 
 class StabilityPulls:

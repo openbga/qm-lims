@@ -84,6 +84,8 @@ FORM_SURFACES = {
     "analytical:isolate_new": ("md", ("analyst",)),
     "analytical:identification_record": ("lg", ("analyst",)),
     "analytical:identification_review": ("lg", ("reviewer",)),
+    "analytical:sample_use_new": ("md", ("analyst",)),
+    "analytical:sample_use_withdraw": ("sm", ("analyst",)),
     # Planning
     "planning:plan": ("lg", ("quality", "reviewer")),
     "planning:targets_change": ("md", ("quality",)),

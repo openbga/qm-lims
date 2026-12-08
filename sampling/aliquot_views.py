@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods
 
 from catalog.web import read_access, run
 from core.services import require_role
+from laboratory.stock import quantity_text
 from laboratory.ui import (
     action,
     cell,
@@ -101,6 +102,43 @@ def sample_section(sample):
     )
 
 
+def uses_section(sample, rows, aliquot=None):
+    """The panel of what tests used from the sample and its aliquots, or from one aliquot."""
+    names = dict(SampleAliquot.objects.filter(sample_id=sample.pk).values_list("pk", "identifier"))
+    shown = [r for r in rows if aliquot is None or r.aliquot_id == aliquot.pk]
+    columns = [("Test", False)]
+    if aliquot is None:
+        columns.append(("Taken from", False))
+    columns += [
+        ("Quantity", True),
+        ("Used", False),
+        ("Status", False),
+        ("Note", False, "low"),
+    ]
+    return section(
+        "Used by tests",
+        columns,
+        [
+            [
+                cell(row.test_label, row.test_url, sub=row.test_code),
+                *(
+                    [names.get(row.aliquot_id, "") if row.aliquot_id else sample.reference]
+                    if aliquot is None
+                    else []
+                ),
+                cell(quantity_text(row.quantity, row.unit), numeric=True),
+                cell(when(row.used_at), sub=person(row.recorded_by)),
+                status("Withdrawn", "neutral") if row.withdrawn else status("Used", "success"),
+                cell(row.note, wrap=True),
+            ]
+            for row in shown
+        ],
+        "No test recorded a quantity used from this aliquot."
+        if aliquot is not None
+        else "No test recorded a quantity used from this sample or its aliquots.",
+    )
+
+
 def _custody_rows(aliquot, steps):
     rows = [
         [
@@ -156,11 +194,18 @@ def aliquot_detail(request, pk):
     ending = next((s for s in steps if s.kind != AliquotCustody.Kind.MOVED), None)
     key = ending.kind if ending is not None else State.STORED
     location = aliquots.current_location(aliquot)
+    rows = aliquots.uses(sample)
     facts = [
         ("Sample", cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk]))),
         ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
         ("Material", str(lot.material)),
         ("Quantity taken", aliquot.amount),
+        (
+            "Left after tests",
+            aliquots.aliquot_left_text(aliquot, rows)
+            if key in (State.STORED, State.USED_UP)
+            else "",
+        ),
         ("Taken", cell(when(aliquot.taken_at), sub=person(aliquot.taken_by))),
         ("What it is for", cell(aliquot.purpose, wrap=True)),
         ("Container", aliquot.container),
@@ -238,6 +283,7 @@ def aliquot_detail(request, pk):
                 _custody_rows(aliquot, steps),
                 "",
             ),
+            uses_section(sample, rows, aliquot),
             *_excursions(aliquot),
         ],
         related=[aliquot, *steps],
@@ -283,7 +329,7 @@ def aliquot_new(request, pk):
             ("Sample", sample.reference),
             ("Lot", sample.lot.number),
             ("Quantity received", receipts.received_quantity(receipt)),
-            ("Left after aliquots", aliquots.left_text(sample, receipt)),
+            ("Left after aliquots and tests", aliquots.left_text(sample, receipt)),
         ],
     )
 
