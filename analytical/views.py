@@ -659,10 +659,7 @@ def assay_summary(test):
 
 
 def sample_use_summary(test):
-    """The quantity of sample a lot's test used and what it was taken from, for the review
-    page; nothing for a test of a stability pull or a reassessment."""
-    if test.lot_id is None:
-        return []
+    """The quantity of sample the test used and what it was taken from, for the review page."""
     return [("Sample used", sample_use.summary(sample_use.of_test(test)) or "Not recorded")]
 
 
@@ -996,7 +993,7 @@ def test_detail(request, pk):
             "can_start": can_start,
             "can_accept_late": can_accept_late,
             "late_note": late_note,
-            # The quantity of sample a lot's test used and what it was taken from.
+            # The quantity of sample the test used and what it was taken from.
             "sample_use": sample_use_views.test_panel(test, request.user),
             "submit_form": RevisionReasonForm(
                 initial={"expected_revision": test.revision, "reason": "Results complete"}

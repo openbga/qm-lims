@@ -106,6 +106,31 @@ def in_stock_unit(quantity, unit, stock_unit, identifier):
     return value
 
 
+def portion_units(counted):
+    """The stock units a portion of sample is given in: those of the kind ``counted`` is (the
+    unit what it is taken from is counted in), or every one when it is not counted ("")."""
+    return [
+        (unit, label)
+        for unit, label in STOCK_UNITS
+        if not counted or kind_of(unit) == kind_of(counted)
+    ]
+
+
+def portion_refusal(identifier, counted, left, quantity, unit):
+    """{field: message} when ``quantity`` in ``unit`` cannot be taken from what ``identifier``
+    names, counted in ``counted`` with ``left`` of it (None: not counted, nothing deducted);
+    else {}. Shared by the portions of lot samples, aliquots, pulls and reassessment samples."""
+    allowed = portion_units(counted)
+    if unit not in dict(allowed):
+        return {
+            "quantity_unit": f"{identifier} is counted in {counted}: give the quantity in "
+            f"{either([u for u, _ in allowed])}."
+        }
+    if left is not None and convert(quantity, unit, counted) > left:
+        return {"quantity": f"Only {quantity_text(left, counted)} is left of {identifier}."}
+    return {}
+
+
 def quantity_text(value, unit):
     """A quantity with its unit, without padded decimals: "12.5 mL", "1 unit", "3 units"."""
     if value is None:

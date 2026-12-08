@@ -273,7 +273,8 @@ def test_stability_pull_is_tested_in_the_system_and_the_lot_record_is_left_alone
         expect(page.get_by_text("Pull accepted.").first).to_be_visible()
         expect(page).to_have_url(pull_url)
         expect(page.locator("dl.vr-facts")).to_contain_text("Meets the acceptance criteria")
-        tests = section("Tests")
+        # Exactly "Tests": the pull also has a "Used by tests" section.
+        tests = page.get_by_role("region", name="Tests", exact=True)
         expect(tests).to_contain_text("99.4")
         expect(tests).to_contain_text(CRITERION)
         expect(tests).to_contain_text("Accepted: meets the acceptance criteria")

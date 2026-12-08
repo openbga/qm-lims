@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
-from analytical import isolate_views
+from analytical import isolate_views, sample_use, sample_use_views
 from analytical import isolates as test_isolates
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_pull
@@ -1215,6 +1215,8 @@ def pull_detail(request, pk):
                 action("Mark missed", reverse("stability:pull_missed", args=[p.pk]), danger=True)
             )
     tested = has_tests(p)
+    # What is left of the material pulled after what its tests used, where it is counted.
+    held = sample_use.held(pull=p) if tested else None
     blockers, rows, outcome = pull_results(p) if tested else ([], [], "")
     assignable, unassigned = _assignable(p, rows if tested else None)
     if assignable and can(user, "analyst"):
@@ -1253,6 +1255,9 @@ def pull_detail(request, pk):
         )
         if isolates:
             sections.append(isolates)
+        sections.append(
+            sample_use_views.subject_section(sample_use.of_subject(pull=p), held, what="this pull")
+        )
         from trending.notices import alerts_text
         from trending.studies import study_alerts
 
@@ -1349,6 +1354,7 @@ def pull_detail(request, pk):
                     if p.quantity is not None
                     else "",
                 ),
+                ("Left after tests", held.left_text if held is not None else ""),
                 ("Held at", p.storage_location),
                 ("Chamber", str(p.chamber or "")),
                 ("Sample", p.sample.reference if p.sample_id else ""),

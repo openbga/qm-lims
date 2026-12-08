@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from analytical import sample_use, sample_use_views
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_reassessment
 from analytical.isolate_views import subject_section
@@ -232,6 +233,8 @@ def reassessment_detail(request, pk):
         elif found.in_progress:  # a failure is explained by the notice
             actions.append(refused("Withdrawal waits until no testing is in progress."))
     basis = item.dates_basis
+    # What is left of the sample taken after what the tests used.
+    held = sample_use.held(reassessment=item)
     return record_page(
         request,
         identifier=item.label,
@@ -245,6 +248,11 @@ def reassessment_detail(request, pk):
             ("Sample", item.sample_reference),
             ("Date sampled", day(item.sampled_on)),
             ("Quantity taken", f"{item.quantity_text} {item.quantity_unit}"),
+            *(
+                [("Left after tests", held.left_text)]
+                if held is not None and held.left_text and found.assigned
+                else []
+            ),
             ("Containers sampled", item.containers),
             ("Reason", item.reason),
             ("Started by", person(item.started_by)),
@@ -263,6 +271,15 @@ def reassessment_detail(request, pk):
         actions=actions,
         sections=[
             _tests_section(item, found),
+            *(
+                [
+                    sample_use_views.subject_section(
+                        sample_use.of_subject(reassessment=item), held, what="this sample"
+                    )
+                ]
+                if found.assigned
+                else []
+            ),
             *filter(
                 None,
                 [

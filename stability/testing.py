@@ -9,14 +9,17 @@ the version of it in force when a pull's tests are assigned is frozen on each te
 release testing freezes a lot's requirements. A protocol that names no specification is not
 tested here: its pulls link a sample of a lot still in quarantine, or external evidence.
 
-`config.integrations.StabilityPulls` publishes `requirements`, `refusal` and `lock` to the
-testing module (settings.ANALYTICAL_STABILITY_PULLS).
+`config.integrations.StabilityPulls` publishes `requirements`, `refusal`, `lock` and
+`material` to the testing module (settings.ANALYTICAL_STABILITY_PULLS).
 """
 
+from datetime import datetime, time
+
 from django.core.exceptions import ValidationError
+from django.urls import reverse
 from django.utils import timezone
 
-from analytical.contracts import RequirementHold, parse_requirement
+from analytical.contracts import Material, RequirementHold, parse_requirement
 from catalog.services import Applicable, test_requirement
 
 from .models import Pull, Study
@@ -57,6 +60,22 @@ def lock(pull_ids, refuse=True):
         if refuse and pull.closed:
             raise ValidationError(pull.closed)
     return pulls
+
+
+def material(pull):
+    """What the pull's tests take their portions from: the material pulled, with the quantity
+    and unit recorded when it was pulled. Nothing was used from it before the pull date."""
+    return Material(
+        identifier=pull.label,
+        title="Stability pull",
+        quantity=pull.quantity,
+        unit=pull.quantity_unit,
+        since=timezone.make_aware(datetime.combine(pull.pulled_on, time.min))
+        if pull.pulled_on
+        else None,
+        since_words=f"the pull date, {pull.pulled_on.isoformat()}" if pull.pulled_on else "",
+        url=reverse("stability:pull_detail", args=[pull.pk]),
+    )
 
 
 def linked_elsewhere(pull):

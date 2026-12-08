@@ -3,9 +3,9 @@ title: Pull record
 urls: stability:pull_detail
 views: stability.views.pull_detail
 templates: ops/record.html
-models: stability.Pull, stability.StorageExcursion, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-12-06
-summary: One stability pull: its due date and window, collection details, its tests or linked evidence, and acceptance. Analysts record and test it; a reviewer accepts it.
+models: stability.Pull, stability.StorageExcursion, analytical.AnalyticalTest, analytical.SampleUse, core.ElectronicSignature
+reviewed: 2026-12-08
+summary: One stability pull: its due date and window, collection details, its tests or linked evidence, what its tests used, and acceptance. Analysts record and test it; a reviewer accepts it.
 ---
 
 ## Common tasks
@@ -13,7 +13,7 @@ summary: One stability pull: its due date and window, collection details, its te
 1. Select [[Record pull]]. It shows to analysts while the pull is scheduled and the study is active.
 ### Test the pull in the system
 1. Select [[Assign tests]] once the pull is recorded. It shows to analysts when the protocol names a specification.
-2. Open each test from the [[Tests]] section to record, review and sign it on its own page.
+2. Open each test from the [[Tests]] section to record, review and sign it, and to record the quantity it used, on its own page.
 ### Link a sample or external evidence instead
 1. Select [[Link evidence]]. It shows to analysts once the pull is recorded, while it has no tests.
 ### Accept the pull
@@ -46,6 +46,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Tests**, in three forms. (1) When the pull has tests of its own: one row for each test of its time point, including reruns and retests, with columns Test (label, name and code; links to the test), Result and status ("Not completed" for a test quality signed as not completed; it is repeated by a linked test of the kind "Repeat of a test not completed" or left to its investigation), Acceptance criterion (the one frozen on that test) and Kind; a time-point test without a test shows "No test assigned". Above the table a note says "The pull cannot be accepted yet: …" with each blocker, "Every test is reviewed: the pull meets the acceptance criteria. A reviewer can accept it." (or "does not meet"), or after acceptance "Accepted: <outcome>." (2) When the pull is Pulled with no sample or tests and tests cannot be assigned: a status giving the reason, with the note "This pull is not tested in the system." (3) When it is Pulled with nothing linked and nothing prevents assigning: "No tests assigned yet. An analyst assigns the tests of this time point to test the pull in the system, or links a sample or external evidence instead."
 - **Notice** "Out-of-trend alerts" (amber), on a pull tested in the system when results of this pull have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record. "Criteria not met" replaces it when it applies.
 - **Testing evidence** (only when the pull is Pulled and has a linked sample): each current blocker, or "Required tests reviewed and conforming", with a note that acceptance needs every required test reviewed, conforming and free of open investigations.
+- **Used by tests** (a pull with tests of its own, after the Tests and Isolates sections): columns Test (T-n link with the code under it), Quantity, Used (time and who recorded it), Status (Used, or Withdrawn for a use recorded in error) and Note; empty state "No test recorded a quantity used of this pull." The note gives "Left after tests: <quantity>." or, for a pull recorded in a unit that is not counted, "Recorded as <quantity>: not a unit counted here, so nothing is deducted."
 - **Isolates** (only when a test of the pull is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The pull is accepted only once every isolate has a reviewed identification." (the second sentence only while the pull is Pulled)
 - **Storage excursions** (only when an excursion that is not withdrawn affected the pull; see [[Storage excursions]]): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the pull is Pulled the note says "Acceptance waits for the review of an excursion awaiting it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
@@ -71,6 +72,7 @@ For a pull tested in the system the button is hidden while testing is incomplete
 | Study | `Pull.study` | Link | — | Parent study |
 | Due / Window / Required tests | `Pull.due_date`, `ProtocolTimepoint.window_days`, `.test_codes` | Dates, codes | — | Schedule; window is due date minus/plus window days |
 | Pulled on / Pulled by / Quantity / Held at / Chamber | `Pull.pulled_on`, `.pulled_by`, `.quantity` with `.quantity_unit`, `.storage_location`, `.chamber` | Date, user, decimal with unit, text, equipment | — | Collection; blank until recorded |
+| Left after tests | `Pull.quantity` less `SampleUse.quantity` of the pull's tests | Decimal with unit | — | Shown for a pull with tests whose unit is counted (µg, mg, g, kg, µL, mL, L or units, however typed, such as mcg or ml): the quantity pulled less what its tests used, uses withdrawn as recorded in error not counted |
 | Sample | `Pull.sample` | Sample reference | — | Linked testing-spine sample |
 | External sample / External evidence | `Pull.external_sample_ref`, `.evidence_ref`, `.evidence_url` | Text, link | — | External stability system; shown as a link when a URL is given |
 | Deviation / Missed reason | `Pull.deviation_reason`, `.missed_reason` | Text | — | Exceptions |
@@ -87,6 +89,7 @@ For a pull tested in the system the button is hidden while testing is incomplete
 - **Out-of-trend alerts**: worked out from the record each time the page opens, from the trend charts that follow this study (results that conform to their specification, broke a rule of the approved rules in force when their review was signed, and are covered by no evaluation).
 - **State**: Scheduled (Upcoming, Due now or Overdue by window; the status label of a pulled pull reads "Awaiting acceptance") -> Pulled -> Accepted, Scheduled -> Missed, or Pulled -> Missed when its material cannot be tested. Accepted and Missed are final.
 - **Independence**: the Reviewer who accepts must not be the user who recorded the pull, anyone who ever linked its evidence (from the audit history, so re-linking does not clear an earlier recorder), for a linked sample its creator or a data or investigation author of its tests, or a data, investigation or isolate author of the pull's own tests (including their investigations, and whoever recorded an isolate picked from them or an identification of one).
+- **Quantity used**: each test of the pull records on its own page the quantity of the material pulled it used. Together they never take more than is left where the pull's unit is counted; a pull in another unit (tablets, for example) takes any unit and nothing is deducted. Each use and withdrawal raises the pull's revision, and whoever records or withdraws one does not accept the pull. A quantity recorded without results does not stop Mark missed.
 - **Isolates**: analysts record isolates and their identifications from the tests of the pull, and reviewers review them, only while the pull is pulled in an active study; each change raises the pull's revision. Accepted, missed and closed-study pulls take none.
 - **Audit**: events `pull.recorded`, `pull.evidence_linked`, `pull.missed` and the signed acceptance appear in History and Signatures. Assigning tests records `test.assigned` on each test (see the test's History), not on the pull; long structured values, such as the results frozen with the acceptance, are named in History rather than printed, and the audit trail keeps them in full.
 
@@ -95,4 +98,5 @@ For a pull tested in the system the button is hidden while testing is incomplete
 - Storage excursion record (from the Storage excursions section)
 - Study record
 - Assign pull tests, Record pull, Link pull evidence, Mark pull missed, Accept pull (from the actions)
+- Test record, where a test's quantity used is recorded (from the Tests and Used by tests sections)
 - [Stability pulls](/stability/pulls/)

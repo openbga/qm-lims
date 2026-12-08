@@ -662,7 +662,15 @@ class SampleUseForm(GroupedForm):
         self.fields["quantity_unit"].choices = [
             (unit, label) for unit, label in STOCK_UNITS if unit in units
         ]
-        self.fields["quantity_unit"].initial = next((s.unit for s in usable if s.unit), "g")
+        # The unit it is counted in when offered (a count in µg is given in mg, g or kg).
+        self.fields["quantity_unit"].initial = next(
+            (s.unit for s in usable if s.unit in units), "g" if "g" in units else None
+        )
+        if usable and usable[0].key == "material":  # a test of a pull or a reassessment
+            self.fields["source"].help_text = (
+                "What the test belongs to: the material pulled or the sample taken for the "
+                "reassessment."
+            )
 
     def clean_quantity(self):
         value = self.cleaned_data["quantity"]

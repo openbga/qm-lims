@@ -89,6 +89,26 @@ def lock(reassessment_ids, refuse=True):
     return found
 
 
+def material(reassessment):
+    """What the reassessment's tests take their portions from: the sample taken for it, with
+    the quantity recorded when it started. Nothing was used from it before the day sampled."""
+    from django.urls import reverse
+
+    from analytical.contracts import Material
+
+    return Material(
+        identifier=reassessment.sample_reference,
+        title="Reassessment sample",
+        quantity=reassessment.quantity,
+        unit=reassessment.quantity_unit,
+        since=timezone.make_aware(
+            datetime.datetime.combine(reassessment.sampled_on, datetime.time.min)
+        ),
+        since_words=f"the day it was sampled, {reassessment.sampled_on.isoformat()}",
+        url=reverse("quality:reassessment_detail", args=[reassessment.pk]),
+    )
+
+
 def requirements(reassessment):
     """{test_code: oq.test-requirement payload} for the reassessment's tests, or
     ``RequirementHold``: the required tests of the specifications in force for the lot."""
