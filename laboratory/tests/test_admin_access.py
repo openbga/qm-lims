@@ -6,11 +6,15 @@ from decimal import Decimal
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import AuditEvent
 from laboratory import services, urls
+from laboratory.consumables import receive_consumable
 from laboratory.models import (
     Calibration,
+    ConsumableLot,
+    ConsumableStockEntry,
     ContractApproval,
     ContractLaboratory,
     ContractUse,
@@ -61,6 +65,8 @@ READ_ROUTES = {
     "laboratory:reagent_certificate_download",
     "laboratory:stock_item_list",
     "laboratory:stock_item_detail",
+    "laboratory:consumable_list",
+    "laboratory:consumable_detail",
     "laboratory:use_list",
     "laboratory:contract_laboratory_list",
     "laboratory:contract_laboratory_detail",
@@ -93,6 +99,10 @@ MUTATION_ROUTES = {
     "laboratory:reagent_stock_item",
     "laboratory:stock_item_new",
     "laboratory:stock_item_edit",
+    "laboratory:consumable_new",
+    "laboratory:consumable_use",
+    "laboratory:consumable_count",
+    "laboratory:consumable_write_off",
     "laboratory:reagent_certificate_new",
     "laboratory:reagent_requalify",
     "laboratory:requalification_approve",
@@ -119,6 +129,8 @@ TRACKED = [
     ResourceUse,
     StockEntry,
     StockItem,
+    ConsumableLot,
+    ConsumableStockEntry,
     TrainingRecord,
     ContractLaboratory,
     ContractApproval,
@@ -201,6 +213,20 @@ def world(people, django_user_model):
         reorder_level=Decimal("500"),
         reason="Synthetic stock item",
     )
+    consumable = receive_consumable(
+        actor=people["analyst"],
+        item=add_stock_item(
+            actor=people["analyst"],
+            code="CN-VIAL",
+            name="Synthetic vial",
+            kind="consumable",
+            unit="units",
+            reason="Synthetic consumable",
+        ),
+        quantity=Decimal("100"),
+        unit="units",
+        received_on=timezone.localdate(),
+    )
     users = dict(people)
     for name, roles in {
         "admin_analyst": ["admin", "analyst"],
@@ -228,6 +254,7 @@ def world(people, django_user_model):
         "waiting": waiting,
         "signed": signed,
         "item": item,
+        "consumable": consumable,
     }
 
 
@@ -251,6 +278,8 @@ def routes(world):
         ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
         ("laboratory:stock_item_list", [], None),
         ("laboratory:stock_item_detail", [world["item"].pk], None),
+        ("laboratory:consumable_list", [], None),
+        ("laboratory:consumable_detail", [world["consumable"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
         ("laboratory:contract_laboratory_detail", [world["outside"].pk], None),
@@ -285,6 +314,10 @@ def routes(world):
         ("laboratory:reagent_stock_item", [world["released"].pk], "analyst"),
         ("laboratory:stock_item_new", [], "quality"),
         ("laboratory:stock_item_edit", [world["item"].pk], "analyst"),
+        ("laboratory:consumable_new", [], "quality"),
+        ("laboratory:consumable_use", [world["consumable"].pk], "reviewer"),
+        ("laboratory:consumable_count", [world["consumable"].pk], "analyst"),
+        ("laboratory:consumable_write_off", [world["consumable"].pk], "analyst"),
         ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
         ("laboratory:reagent_requalify", [world["released"].pk], "analyst"),
         # Recorded by "analyst": a quality person approves it or withdraws it.

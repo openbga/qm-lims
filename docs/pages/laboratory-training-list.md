@@ -4,7 +4,7 @@ urls: laboratory:training_list
 views: laboratory.views.training_list
 templates: ops/list.html
 models: laboratory.TrainingRecord
-reviewed: 2026-11-19
+reviewed: 2026-12-08
 summary: Every person's training in a method or activity, with the trainee's acknowledgement. Find a record, or record new training. Training qualifies nobody; a qualification relies on it.
 ---
 
@@ -36,7 +36,7 @@ Training records of people by method or activity: the evidence that qualificatio
 
 ## Layout
 
-- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Contract laboratories, Resource use. These links stay in one row above the header. The current page is highlighted.
+- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. These links stay in one row above the header. The current page is highlighted.
 - **Header**: title and a **New training record** button for Analyst, Reviewer and Quality. The introduction reads "Training records of each person by method or activity. A record qualifies nobody: once the trainee acknowledges it, a qualification can rely on it."
 - **Toolbar**: **Search** (activity, procedure or course, trainer, or the trainee's username, first name or last name; case-insensitive "contains"), **Status** (All, Awaiting acknowledgement, Acknowledged), **Kind** (All, Read and understood, Instruction or demonstration, Supervised practice, Assessment of competence) and **Outcome** (All, Completed, Competent, Not yet competent). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - **Table**: Training (TRN-n, links to the record, with the procedure or course under it), Trainee, Activity, Kind, Outcome, Completed on, State. Sort by Completed on (newest first by default) or Activity.

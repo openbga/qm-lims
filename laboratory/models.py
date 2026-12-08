@@ -484,18 +484,29 @@ class ReagentKind(models.TextChoices):
     PREPARED = "prepared_solution", "Prepared solution"
 
 
+class StockItemKind(models.TextChoices):
+    """The kinds of stock item: a reagent lot's kinds, and consumables (vials, filters, pipette
+    tips, swabs ...), whose lots are ``ConsumableLot`` rows rather than reagent lots."""
+
+    REAGENT = ReagentKind.REAGENT.value, ReagentKind.REAGENT.label
+    STANDARD = ReagentKind.STANDARD.value, ReagentKind.STANDARD.label
+    PREPARED = ReagentKind.PREPARED.value, ReagentKind.PREPARED.label
+    CONSUMABLE = "consumable", "Consumable"
+
+
 class StockItem(models.Model):
-    """A reagent, reference standard or prepared solution the laboratory keeps in stock, whatever
-    the lot: its lots (``lots``) name it, and what is left of them is added up in its unit
-    (``stock_items.item_stock``). Planning reminds the laboratory to reorder, or prepare again,
-    once that is at or below the reorder level. Never deleted (trigger of migration 0015); its
-    kind never changes, and its unit only while no lot names it."""
+    """A reagent, reference standard, prepared solution or consumable the laboratory keeps in
+    stock, whatever the lot: its lots (``lots``, or ``consumable_lots`` for a consumable) name
+    it, and what is left of them is added up in its unit (``stock_items.item_stock``). Planning
+    reminds the laboratory to reorder, or prepare again, once that is at or below the reorder
+    level. Never deleted (trigger of migration 0015); its kind never changes, and its unit only
+    while no lot names it (migration 0016)."""
 
     code = models.CharField(
         max_length=60, help_text="The laboratory's code for it, for example RG-ACN-HPLC."
     )
     name = models.CharField(max_length=160, help_text="For example acetonitrile, HPLC grade.")
-    kind = models.CharField(max_length=24, choices=ReagentKind)
+    kind = models.CharField(max_length=24, choices=StockItemKind)
     unit = models.CharField(
         "unit the stock is added up in",
         max_length=8,
@@ -919,6 +930,139 @@ class StockEntry(models.Model):
                 condition=Q(entered_quantity__isnull=True, entered_unit="")
                 | Q(entered_quantity__gte=0) & ~Q(entered_unit=""),
                 name="stock_entry_entered",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"{self.lot.identifier} stock {self.position}"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.lot_id} #{self.position}"
+
+
+class ConsumableLot(models.Model):
+    """A lot of a consumable received into stock (``laboratory.consumables``): a delivery, or one
+    supplier lot of it, of a stock item of the consumable kind. Its identifier is the item's code
+    and a number never reused among the item's lots. It needs no release; it is used, counted
+    and written off from stock until nothing is left, when it is recorded as used up, and it is
+    not used after its expiry date, when it has one. Never deleted; only its used-up columns
+    change, once, each change advancing its revision (trigger of migration 0016)."""
+
+    item = models.ForeignKey(
+        StockItem, on_delete=models.PROTECT, related_name="consumable_lots", verbose_name="item"
+    )
+    number = models.PositiveIntegerField()
+    identifier = models.CharField(max_length=80, unique=True)
+    lot_number = models.CharField(
+        "supplier lot", max_length=80, blank=True, help_text="The lot number on the packaging."
+    )
+    supplier = models.CharField(max_length=200, blank=True)
+    received_on = models.DateField()
+    expiry_date = models.DateField(
+        null=True, blank=True, help_text="From the packaging, when it has one."
+    )
+    location = models.CharField(
+        "where it is kept",
+        max_length=160,
+        blank=True,
+        help_text="For example the store room, a cupboard or a shelf.",
+    )
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    used_up_at = models.DateTimeField(null=True, blank=True)
+    used_up_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["identifier", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["item", "number"], name="consumable_lot_number"),
+            models.CheckConstraint(condition=Q(number__gte=1), name="consumable_lot_number_set"),
+            models.CheckConstraint(
+                condition=Q(expiry_date__isnull=True) | Q(expiry_date__gte=F("received_on")),
+                name="consumable_lot_expiry_after_receipt",
+            ),
+            models.CheckConstraint(
+                condition=Q(used_up_at__isnull=True, used_up_by__isnull=True)
+                | Q(used_up_at__isnull=False, used_up_by__isnull=False),
+                name="consumable_lot_used_up_by",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identifier} · {self.item.name}"
+
+    def expired(self, today):
+        """Whether its expiry date has passed on ``today``."""
+        return self.expiry_date is not None and self.expiry_date < today
+
+
+class ConsumableStockEntry(models.Model):
+    """One change to what is left of a consumable lot, in the unit it was received in. Append-only
+    (trigger of migration 0016): the first entry is the quantity received; each later one
+    follows the previous one, in the same unit, and its balance is the previous balance plus its
+    change, never below zero. A quantity given in another unit is kept as given beside its
+    conversion. Nothing is added to a lot used up."""
+
+    class Kind(models.TextChoices):
+        RECEIVED = "received", "Received"
+        COUNTED = "counted", "Stock count"
+        USED = "used", "Used"
+        WRITTEN_OFF = "written_off", "Written off"
+
+    lot = models.ForeignKey(ConsumableLot, on_delete=models.PROTECT, related_name="stock_entries")
+    position = models.PositiveIntegerField()
+    kind = models.CharField(max_length=12, choices=Kind)
+    change = models.DecimalField(max_digits=22, decimal_places=9)
+    balance = models.DecimalField(max_digits=22, decimal_places=9)
+    unit = models.CharField(max_length=8, choices=STOCK_UNITS)
+    entered_quantity = models.DecimalField(
+        "quantity as given", max_digits=16, decimal_places=6, null=True, blank=True
+    )
+    entered_unit = models.CharField("unit as given", max_length=20, blank=True)
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "consumable stock entries"
+        ordering = ["lot_id", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot", "position"], name="consumable_stock_entry_position"
+            ),
+            models.CheckConstraint(
+                condition=Q(position__gte=1), name="consumable_stock_entry_position_set"
+            ),
+            models.CheckConstraint(
+                condition=Q(balance__gte=0), name="consumable_stock_entry_balance_not_negative"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="received", position=1, change__gt=0, balance=F("change"))
+                | Q(kind="counted", position__gt=1)
+                | Q(kind="used", position__gt=1, change__lt=0)
+                | Q(kind="written_off", position__gt=1, change__lt=0, balance=0),
+                name="consumable_stock_entry_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="received") | ~Q(note=""), name="consumable_stock_entry_note"
+            ),
+            models.CheckConstraint(
+                condition=Q(entered_quantity__isnull=True, entered_unit="")
+                | Q(entered_quantity__gte=0) & ~Q(entered_unit=""),
+                name="consumable_stock_entry_entered",
             ),
         ]
 

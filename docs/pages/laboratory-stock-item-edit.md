@@ -4,7 +4,7 @@ urls: laboratory:stock_item_edit
 views: laboratory.stock_item_views.stock_item_edit
 templates: ops/form.html
 models: laboratory.StockItem, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Change the name, unit, reorder level, catalogue number or note of a stock item, with the reason. The code and kind never change. Analyst and quality roles only.
 ---
 
@@ -18,7 +18,7 @@ summary: Change the name, unit, reorder level, catalogue number or note of a sto
 ### Leave without saving
 1. Select [[Cancel]] to return to the stock item. Nothing changes.
 ## Good to know
-- The unit can change only while no lot names the item. Once one does, the field is disabled.
+- The unit can change only while no lot names the item. A reagent lot or a consumable lot naming it locks the unit.
 - The code and kind do not appear: they never change.
 - If someone else changed the item since you opened the page, the save is refused. Reopen the item and try again.
 - Saving without a change is refused.
@@ -58,7 +58,7 @@ Correct a stock item's name, unit, reorder level, catalogue number or note, keep
 
 ## Rules and hidden logic
 
-- **Refusals**: "This stock item changed since you opened it. Review it and try again."; "Nothing was changed."; "Lots name this stock item: its unit no longer changes." (also when a lot named the item after the page offered its unit, so the unit chosen is never dropped silently); "The reorder level is above zero."; "Give the reason for the change."
+- **Refusals**: "This stock item changed since you opened it. Review it and try again."; "Nothing was changed."; "Lots name this stock item: its unit no longer changes." (a reagent lot or a consumable lot; also when a lot named the item after the page offered its unit, so the unit chosen is never dropped silently); "The reorder level is above zero."; "Give the reason for the change."
 - **Effect**: in one transaction the changed values are stored, the revision rises by 1 and the audit event `stock_item.changed` is written with the item before and after and your reason. The database also refuses a change of code or kind and any change that does not advance the revision.
 - Spaces around text values are removed. The item is locked while it is saved, so two changes at once wait for each other.
 

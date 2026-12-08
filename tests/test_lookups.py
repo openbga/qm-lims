@@ -17,6 +17,7 @@ from core.models import RuleSet
 from impact.forms import StartForm
 from laboratory.forms import (
     ComponentForm,
+    ConsumableLotForm,
     GrowthCheckForm,
     LotItemForm,
     PreparationForm,
@@ -214,6 +215,7 @@ REMOTE_FIELDS = [
     (lambda: ReagentForm(), "item"),
     (lambda: PreparationForm(), "item"),
     (lambda: LotItemForm(), "item"),
+    (lambda: ConsumableLotForm(), "item"),
     (lambda: StartForm(), "supplier"),
     (lambda: StartForm(), "contract_laboratory"),
     (lambda: StartForm(), "excursion"),

@@ -1,6 +1,6 @@
-"""Stock items: the reagents, reference standards and prepared solutions kept in stock, what is
-in stock of each across its lots against its reorder level, and the stock item of a lot (HTTP
-only; rules in ``stock_items``)."""
+"""Stock items: the reagents, reference standards, prepared solutions and consumables kept in
+stock, what is in stock of each across its lots against its reorder level, and the stock item of
+a lot (HTTP only; rules in ``stock_items``)."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -13,10 +13,10 @@ from django.views.decorators.http import require_http_methods
 from catalog.units import plain
 from core.services import require_role
 
-from . import stock_items
+from . import consumables, stock_items
 from .eligibility import reagent_status, with_stock
 from .forms import LotItemForm, StockItemEditForm, StockItemForm
-from .models import ReagentLot, StockItem
+from .models import ReagentLot, StockItem, StockItemKind
 from .services import RECORDERS
 from .stock import quantity_text
 from .ui import (
@@ -48,6 +48,10 @@ ITEM_STATUS = [
 WHAT_IS_ADDED = (
     "In stock adds up what is left of the item's lots neither rejected nor used up and within "
     "their last day of use: the released lots and the lots awaiting release."
+)
+WHAT_IS_ADDED_CONSUMABLE = (
+    "In stock adds up what is left of the consumable's lots not used up and not past their "
+    "expiry date."
 )
 
 
@@ -81,12 +85,11 @@ def _state(item, held):
 
 
 def _new_lot_url(item):
-    """New reagent lot, or new prepared solution, started from the item."""
-    name = (
-        "laboratory:reagent_prepare"
-        if item.kind == ReagentLot.Kind.PREPARED
-        else "laboratory:reagent_new"
-    )
+    """New reagent lot, new prepared solution or new consumable lot, started from the item."""
+    name = {
+        StockItemKind.PREPARED: "laboratory:reagent_prepare",
+        StockItemKind.CONSUMABLE: "laboratory:consumable_new",
+    }.get(item.kind, "laboratory:reagent_new")
     return reverse(name) + f"?item={item.pk}"
 
 
@@ -123,8 +126,9 @@ def stock_item_list(request):
     return list_page(
         request,
         title=SECTION,
-        intro="The reagents, reference standards and prepared solutions kept in stock, whatever "
-        f"the lot, with what is in stock across their lots and the reorder level. {WHAT_IS_ADDED}",
+        intro="The reagents, reference standards, prepared solutions and consumables kept in "
+        "stock, whatever the lot, with what is in stock across their lots and the reorder level. "
+        f"{WHAT_IS_ADDED} A consumable's lots count until their expiry date.",
         noun="stock items",
         columns=[
             ("Code", "code", False),
@@ -142,8 +146,8 @@ def stock_item_list(request):
         new={"label": "stock item", "href": reverse("laboratory:stock_item_new")}
         if _recorder(request.user)
         else None,
-        empty_body="Add the reagents, standards and solutions you keep in stock, then name the "
-        "item when you record each lot.",
+        empty_body="Add the reagents, standards, solutions and consumables you keep in stock, "
+        "then name the item when you record each lot.",
     )
 
 
@@ -168,10 +172,10 @@ def stock_item_new(request):
         crumbs=_crumbs(("New stock item", None)),
         submit="Add stock item",
         cancel_url=reverse("laboratory:stock_item_list"),
-        intro="A stock item is a reagent, reference standard or prepared solution you keep in "
-        "stock, whatever the lot. Its code and kind cannot be changed after it is added. Name it "
-        "when you record each of its lots, or from a lot's page; what is left of its lots is "
-        "then added up in its unit.",
+        intro="A stock item is a reagent, reference standard, prepared solution or consumable you "
+        "keep in stock, whatever the lot. Its code and kind cannot be changed after it is added. "
+        "Name it when you record each of its lots, or from a lot's page; a consumable's lots are "
+        "recorded from the item. What is left of its lots is then added up in its unit.",
     )
 
 
@@ -182,37 +186,16 @@ def stock_item_detail(request, pk):
     item = get_object_or_404(StockItem.objects.select_related("recorded_by"), pk=pk)
     today = timezone.localdate()
     held = stock_items.item_stock([item], today)[item.pk]
-    # Lots in stock first, then the others, the latest received first.
-    lots = with_stock(item.lots.all()).order_by("-received_on", "-pk")
-    in_stock = [lot for lot in lots if lot.pk in held.standing]
-    others = [lot for lot in lots if lot.pk not in held.standing]
-    shown = (in_stock + others)[:LOTS_SHOWN]
-    rows = []
-    for lot in shown:
-        label, tone = reagent_status(lot, today)
-        left = (
-            quantity_text(lot.stock_left, lot.stock_unit)
-            if lot.stock_left is not None and lot.pk in held.standing
-            else ""
-        )
-        rows.append(
-            [
-                cell(
-                    lot.identifier,
-                    reverse("laboratory:reagent_detail", args=[lot.pk]),
-                    sub=lot.lot_number,
-                ),
-                day(lot.last_use_on),
-                cell(left, numeric=True),
-                held.standing.get(lot.pk, ""),
-                status(label, tone),
-            ]
-        )
-    note = WHAT_IS_ADDED
-    if len(in_stock) + len(others) > len(shown):
-        note += f" Showing {len(shown)} of {len(in_stock) + len(others)} lots."
+    consumable = item.kind == StockItemKind.CONSUMABLE
+    if consumable:
+        section_lots, note = _consumable_lots(item, held, today)
+    else:
+        section_lots, note = _reagent_lots(item, held, today)
     recorder = _recorder(request.user)
-    lot_word = "prepared solution" if item.kind == ReagentLot.Kind.PREPARED else "lot"
+    lot_word = {
+        StockItemKind.PREPARED: "prepared solution",
+        StockItemKind.CONSUMABLE: "consumable lot",
+    }.get(item.kind, "lot")
     return record_page(
         request,
         identifier=item.code,
@@ -250,19 +233,87 @@ def stock_item_detail(request, pk):
                 "Lots",
                 [
                     ("Lot", False),
-                    ("Last day of use", False),
+                    ("Expiry date" if consumable else "Last day of use", False),
                     ("In stock", True),
                     ("Added up", False),
                     ("State", False),
                 ],
-                rows,
-                "No lot names this stock item. Name it when you record a lot, or from the lot's "
-                "page.",
+                section_lots,
+                "No lot of this consumable is recorded. Record each lot as it is received."
+                if consumable
+                else "No lot names this stock item. Name it when you record a lot, or from the "
+                "lot's page.",
                 note=note,
             )
         ],
         related=[item],
     )
+
+
+def _shown_note(note, shown, total):
+    if total > shown:
+        note += f" Showing {shown} of {total} lots."
+    return note
+
+
+def _consumable_lots(item, held, today):
+    """The rows of a consumable's lots, those not used up first, the latest received first."""
+    lots = consumables.with_left(item.consumable_lots.all()).order_by("-received_on", "-pk")
+    in_stock = [lot for lot in lots if lot.pk in held.standing]
+    others = [lot for lot in lots if lot.pk not in held.standing]
+    shown = (in_stock + others)[:LOTS_SHOWN]
+    rows = []
+    for lot in shown:
+        state = consumables.standing(lot, today)
+        rows.append(
+            [
+                cell(
+                    lot.identifier,
+                    reverse("laboratory:consumable_detail", args=[lot.pk]),
+                    sub=lot.lot_number,
+                ),
+                day(lot.expiry_date) if lot.expiry_date else "",
+                cell(
+                    quantity_text(lot.left, lot.left_unit) if lot.pk in held.standing else "",
+                    numeric=True,
+                ),
+                held.standing.get(lot.pk, ""),
+                status(state.label, state.tone),
+            ]
+        )
+    return rows, _shown_note(WHAT_IS_ADDED_CONSUMABLE, len(shown), len(lots))
+
+
+def _reagent_lots(item, held, today):
+    """The rows of a reagent, standard or solution item's lots, those in stock first, the latest
+    received first."""
+    # Lots in stock first, then the others, the latest received first.
+    lots = with_stock(item.lots.all()).order_by("-received_on", "-pk")
+    in_stock = [lot for lot in lots if lot.pk in held.standing]
+    others = [lot for lot in lots if lot.pk not in held.standing]
+    shown = (in_stock + others)[:LOTS_SHOWN]
+    rows = []
+    for lot in shown:
+        label, tone = reagent_status(lot, today)
+        left = (
+            quantity_text(lot.stock_left, lot.stock_unit)
+            if lot.stock_left is not None and lot.pk in held.standing
+            else ""
+        )
+        rows.append(
+            [
+                cell(
+                    lot.identifier,
+                    reverse("laboratory:reagent_detail", args=[lot.pk]),
+                    sub=lot.lot_number,
+                ),
+                day(lot.last_use_on),
+                cell(left, numeric=True),
+                held.standing.get(lot.pk, ""),
+                status(label, tone),
+            ]
+        )
+    return rows, _shown_note(WHAT_IS_ADDED, len(shown), len(in_stock) + len(others))
 
 
 @login_required

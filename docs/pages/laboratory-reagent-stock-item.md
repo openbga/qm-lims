@@ -4,7 +4,7 @@ urls: laboratory:reagent_stock_item
 views: laboratory.stock_item_views.reagent_stock_item
 templates: ops/form.html
 models: laboratory.ReagentLot, laboratory.StockItem, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Name, change or remove the stock item a reagent, standard or prepared solution lot is a lot of, so what is left of it is added up with the item's other lots.
 ---
 
@@ -18,7 +18,7 @@ summary: Name, change or remove the stock item a reagent, standard or prepared s
 ### Leave without saving
 1. Select [[Cancel]] to return to the lot record. Nothing changes.
 ## Good to know
-- The stock item must be of the lot's own kind. A lot whose stock is counted needs an item added up in a unit of the same kind.
+- The stock item must be of the lot's own kind. Consumables are not offered: their lots are recorded as consumable lots. A lot whose stock is counted needs an item added up in a unit of the same kind.
 - A reason is needed only to change or remove the item the lot names, not to name one first.
 - Only a lot that is neither rejected nor used up can change its stock item.
 - Saving the item the lot already names is refused.

@@ -4,7 +4,7 @@ urls: laboratory:reagent_list
 views: laboratory.views.reagent_list
 templates: ops/list.html
 models: laboratory.ReagentLot, laboratory.StockEntry
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 summary: Reagent, reference standard and prepared solution lots with their state and last day of use. Find a lot, open its record record a new lot or record a prepared solution.
 ---
 
@@ -40,7 +40,7 @@ Reagent, reference-standard and prepared-solution lots with provenance, independ
 
 ## Layout
 
-- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
+- **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - **Header**: title, a secondary **New prepared solution** button and the primary **New reagent lot** button, both for Analyst, Quality. The introduction is below the title and action row.
 - **Toolbar**: **Search** (identifier, name or supplier lot; case-insensitive "contains") and **Status** (All, Awaiting release, Released for use, Expiring within 30 days, Released but expired, Used up, Rejected, Low in stock (at or below its reminder level), Requalification awaiting approval, Culture medium awaiting a passing growth-promotion check). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - **Table**: Identifier (links to the record, with the name under it), Kind, Supplier lot, Last day of use, In stock, State. Sort by Identifier (default) or Last day of use; In stock is not sortable. Sortable headers toggle ascending/descending.

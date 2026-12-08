@@ -4,8 +4,8 @@ urls: laboratory:stock_item_new
 views: laboratory.stock_item_views.stock_item_new
 templates: ops/form.html
 models: laboratory.StockItem, core.AuditEvent
-reviewed: 2026-12-07
-summary: Add a reagent, reference standard or prepared solution you keep in stock, with the unit its stock is added up in and an optional reorder level. Analyst and quality roles only.
+reviewed: 2026-12-08
+summary: Add a reagent, reference standard, prepared solution or consumable you keep in stock, with the unit its stock is added up in and an optional reorder level. Analyst and quality roles only.
 ---
 
 ## Common tasks
@@ -19,11 +19,11 @@ summary: Add a reagent, reference standard or prepared solution you keep in stoc
 - The code and kind cannot be changed after the item is added, and the item cannot be deleted. Its unit changes only while no lot names it.
 - Codes are unique; codes differing only in upper or lower case count as the same code.
 - The reorder level is in the item's unit. Planning lists the item once what is in stock across its lots is at or below it.
-- Adding the item records no lot. Name the item when you record each of its lots, or from a lot's page.
+- Adding the item records no lot. Name the item when you record each lot, or from a lot's page. A consumable's lots are recorded from the item with New consumable lot.
 
 ## Purpose
 
-Adds a reagent, reference standard or prepared solution to the stock items, so that what is left of its lots can be added up against a reorder level.
+Adds a reagent, reference standard, prepared solution or consumable to the stock items, so that what is left of its lots can be added up against a reorder level.
 
 ## Who can use it
 
@@ -33,7 +33,7 @@ Adds a reagent, reference standard or prepared solution to the stock items, so t
 
 ## Layout
 
-- Breadcrumbs (Laboratory, Stock items, New stock item), title "New stock item", the introduction "A stock item is a reagent, reference standard or prepared solution you keep in stock, whatever the lot. Its code and kind cannot be changed after it is added. Name it when you record each of its lots, or from a lot's page; what is left of its lots is then added up in its unit.", the form in one panel, and a **Cancel** / submit row.
+- Breadcrumbs (Laboratory, Stock items, New stock item), title "New stock item", the introduction "A stock item is a reagent, reference standard, prepared solution or consumable you keep in stock, whatever the lot. Its code and kind cannot be changed after it is added. Name it when you record each of its lots, or from a lot's page; a consumable's lots are recorded from the item. What is left of its lots is then added up in its unit.", the form in one panel, and a **Cancel** / submit row.
 
 ## Actions
 
@@ -48,7 +48,7 @@ Adds a reagent, reference standard or prepared solution to the stock items, so t
 |---|---|---|---|---|
 | Code | `StockItem.code` | Text, max 60, unique ignoring case | Yes | "The laboratory's code for it, for example RG-ACN-HPLC." |
 | Name | `StockItem.name` | Text, max 160 | Yes | "For example acetonitrile, HPLC grade." |
-| Kind | `StockItem.kind` | Reagent / Reference standard / Prepared solution | Yes | "Its lots are of this kind: a prepared solution's lots are its preparations." |
+| Kind | `StockItem.kind` | Reagent / Reference standard / Prepared solution / Consumable | Yes | "Its lots are of this kind: a prepared solution's lots are its preparations, and a consumable's lots are recorded from the item." |
 | Unit the stock is added up in | `StockItem.unit` | Choice of the stock units (mg, g, kg, µL, mL, L, units) | Yes | "Lots counted in another unit of the same kind (mass, volume or units) are converted exactly. It no longer changes once a lot names the item." |
 | Reorder level | `StockItem.reorder_level` | Decimal above zero, up to 22 digits with 9 decimals | No | "Optional, in the item's unit: planning lists the item once this much or less is in stock across its lots." |
 | Catalogue number | `StockItem.catalogue_number` | Text, max 120 | No | "The supplier's catalogue or article number." |

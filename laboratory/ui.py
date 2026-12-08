@@ -34,6 +34,7 @@ SECTION_TABS = {
         ("Training", "training_list"),
         ("Reagents and standards", "reagent_list"),
         ("Stock items", "stock_item_list"),
+        ("Consumables", "consumable_list"),
         ("Contract laboratories", "contract_laboratory_list"),
         ("Resource use", "use_list"),
     ],

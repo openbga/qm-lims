@@ -8,6 +8,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Keep consumables such as vials, filters and pipette tips in stock · Laboratory · 2026-12-08 · [#126](https://github.com/openbga/qm-lims/pull/126)
+
+  A stock item can now be a **Consumable**. Each lot received is recorded from the new **Consumables** list or the consumable's page with the quantity received, the supplier's lot number and an optional expiry date, then goes down by **Record use**, is set again by **Record stock count** and ends with **Write off**; it needs no release and is not used after its expiry date. What is left of the lots not past their expiry date is added up against the consumable's reorder level, and the **Reminders** page lists lots that expire soon.
+
+  In the application: **Consumables**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0016_consumable_lots` adds the `consumable` stock item kind and the tables `ConsumableLot` and `ConsumableStockEntry`, with database guards: a lot is a lot of a consumable item, is never deleted and only its used-up columns change, once; stock entries are append-only and follow each other; the stock item guard now keeps the unit of an item that a consumable lot names.
+  > - A lot's identifier is the item's code and a number never reused among its lots (`CN-VIAL-3`).
+  > - Audit actions: `consumable.received`, `consumable.used`, `consumable.counted`, `consumable.written_off` and `consumable.used_up`.
+  > - The `stock-items` lookup no longer offers consumables (reagent lots never name one); the new `consumable-items` lookup does. Planning reminders gain the kind `consumable`.
+
 - **Added**: Add up a reagent's stock across its lots and see when to reorder · Laboratory · 2026-12-07 · [#121](https://github.com/openbga/qm-lims/pull/121)
 
   **Stock items** under Laboratory list the reagents, reference standards and prepared solutions kept in stock, each with a reorder level. A lot names its stock item when it is recorded (**New lot** on the item's page starts the form from it) or later with **Set stock item** on the lot's page. The item's page adds up what is left of its released lots and its lots awaiting release in its unit, and an item at or below its reorder level shows **Reorder** in the list, on the laboratory overview and under **Reminders**.

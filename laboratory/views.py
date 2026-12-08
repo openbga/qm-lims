@@ -16,7 +16,7 @@ from core.services import require_role
 from core.uploads import size_text
 from quality.models import Sample
 
-from . import growth, services
+from . import consumables, growth, services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
@@ -55,6 +55,7 @@ from .forms import (
 )
 from .models import (
     Calibration,
+    ConsumableLot,
     ContractApproval,
     Equipment,
     Qualification,
@@ -62,6 +63,7 @@ from .models import (
     Requalification,
     ResourceUse,
     StockItem,
+    StockItemKind,
     TrainingRecord,
 )
 from .services import ANY_SCIENTIFIC, UseBlocked
@@ -173,6 +175,12 @@ def overview(request):
             len(items_to_reorder(today)),
             "warning",
             reverse("laboratory:stock_item_list") + "?status=reorder",
+        ),
+        (
+            "Consumable lots past their expiry date",
+            consumables.lot_filter(ConsumableLot.objects.all(), "expired", today).count(),
+            "danger",
+            reverse("laboratory:consumable_list") + "?status=expired",
         ),
         (
             "Qualifications awaiting approval",
@@ -1600,7 +1608,11 @@ def _from_item(request, purchased):
     kind and name; a stock item of the other form's kind starts nothing. The stock unit is left
     to the person, as a unit given without a quantity is refused."""
     pk = request.GET.get("item", "")
-    item = StockItem.objects.filter(pk=pk).first() if pk.isdigit() else None
+    item = (
+        StockItem.objects.exclude(kind=StockItemKind.CONSUMABLE).filter(pk=pk).first()
+        if pk.isdigit()
+        else None
+    )
     if item is None or (item.kind != ReagentLot.Kind.PREPARED) != purchased:
         return {}
     return {"item": item.pk, "name": item.name} | ({"kind": item.kind} if purchased else {})

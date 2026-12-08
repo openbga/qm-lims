@@ -4,8 +4,9 @@ days, and the out-of-trend alerts no evaluation covers yet, the monitoring excur
 monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
 with no reason recorded, the open tests that must start before their sample's holding time ends
 (or whose holding time has ended), the reagent, standard and solution lots low in stock, the stock
-items to reorder, and the periodic reviews and their findings falling due (shown only to the
-people who read periodic reviews), read from the same queries as their lists.
+items to reorder, the consumable lots reaching their expiry date, and the periodic reviews and
+their findings falling due (shown only to the people who read periodic reviews), read from the
+same queries as their lists.
 Nothing is stored or sent: the page lists what is due, and each row opens the record that
 resolves it."""
 
@@ -37,6 +38,7 @@ KINDS = {
     "holding": "Sample holding time",
     "stock": "Low stock",
     "reorder": "Stock to reorder",
+    "consumable": "Consumable",
 }
 # Kinds shown only to people who may read the records they open (planning's readers are wider).
 RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
@@ -447,6 +449,26 @@ def _reorder(today, until):
         )
 
 
+def _consumables(today, until):
+    """Consumable lots not used up whose expiry date falls from today to ``until``: once it has
+    passed they are not used, and the Consumables list's expiry filter shows them."""
+    from laboratory.consumables import expiring_lots
+
+    for lot in expiring_lots(today, until).order_by("expiry_date", "identifier"):
+        days = (lot.expiry_date - today).days
+        yield Reminder(
+            "consumable",
+            lot.expiry_date,
+            f"{lot.identifier} · {lot.item.name}",
+            "Consumable"
+            + (f", supplier lot {lot.lot_number}" if lot.lot_number else "")
+            + f", expiry date {lot.expiry_date.isoformat()}",
+            reverse("laboratory:consumable_detail", args=[lot.pk]),
+            "Expires today" if days == 0 else f"Expires in {_days(days)}",
+            "warning" if days <= 7 else "neutral",
+        )
+
+
 def _status(due, today):
     days = (due - today).days
     if days < 0:
@@ -531,6 +553,7 @@ SOURCES = {
     "holding": _holding_times,
     "stock": _low_stock,
     "reorder": _reorder,
+    "consumable": _consumables,
 }
 
 
