@@ -452,7 +452,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
-- **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08
+- **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08 · [#124](https://github.com/openbga/qm-lims/pull/124)
 
   **Record sample used** now works on the open tests of a stability pull and of a reassessment: the quantity comes from the material pulled or the sample taken for the reassessment, and is refused beyond what is left of it across its tests. A pull recorded in a unit the laboratory does not count in, such as tablets, takes any unit and nothing is deducted. The pull and the reassessment show **Left after tests** and a **Used by tests** list.
 

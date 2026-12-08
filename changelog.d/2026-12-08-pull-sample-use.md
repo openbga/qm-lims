@@ -5,6 +5,7 @@ impact: medium
 title: Record the quantity used by the tests of stability pulls and reassessments
 area: Stability
 link: stability:pull_list
+pr: 124
 ---
 **Record sample used** now works on the open tests of a stability pull and of a reassessment: the quantity comes from the material pulled or the sample taken for the reassessment, and is refused beyond what is left of it across its tests. A pull recorded in a unit the laboratory does not count in, such as tablets, takes any unit and nothing is deducted. The pull and the reassessment show **Left after tests** and a **Used by tests** list.
 
