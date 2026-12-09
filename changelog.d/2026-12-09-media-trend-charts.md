@@ -5,6 +5,7 @@ impact: high
 title: Follow the performance of culture media on trend charts
 area: Trends
 link: trending:chart_list
+pr: 129
 ---
 Under **Trends**, quality can now select **New trend chart of media performance** to follow one test organism on a culture medium: the productivity ratio against the reference medium, or the recovery of a counted check as a percentage of the expected count, from every growth-promotion check of the medium's lots in the order the media were read. Limits are drafted and approved as on other trend charts, computed from at least 10 results or entered. A result that breaks a rule raises an out-of-trend alert on the chart, in **Reminders**, and on the medium lot's page and its release page, where it never blocks the release. Quality evaluates it like any other out-of-trend alert.
 
