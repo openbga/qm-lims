@@ -56,8 +56,26 @@ and 9):
   colonies at t1 are within ±30 % of those at t0 (9.2.1.3 and 9.3.2.2), judged exactly; no
   colonies at t0 makes the test not valid.
 
-The minimum of a ratio or factor, and the colonies a subcultured liquid medium is judged
-against, are never a default of the software: the laboratory states them from its procedure with
+the semi-quantitative ecometric technique (Mossel, Int J Food Microbiol 2 (1985) 27-32): a solid
+medium streaked in its quadrants and centre, the absolute growth index (AGI) n when the streaks
+of quadrant n and below show full growth and those beyond virtually none, n - 1/2 when about
+half of quadrant n grew, from 0 to 5:
+
+- ``ecometric_growth``: a target organism; it passes at or above the index the procedure
+  states;
+- ``ecometric_inhibition``: a non-target organism, inoculated with at least 100 CFU; it passes at
+  or below the index the procedure states;
+
+and the sterility of the uninoculated medium (``sterility``): units of the batch (plates or
+tubes) incubated without inoculation, as the procedure states; it passes when no more of them
+show growth than the procedure allows (the pharmacopoeial media for the test for sterility: no
+growth after 14 days, JP 4.06 3.1). It names no organism, strain or inoculum. It is not a
+check of growth promotion: a culture medium is released only on a check in force with a result
+of a test organism (``tests_growth``).
+
+The minimum of a ratio, factor or index, the maximum of an index, the units with growth a
+sterility check allows and the colonies a subcultured liquid medium is judged against are never
+a default of the software: the laboratory states them from its procedure with
 each result (a new check carries the minimums of the laboratory's own
 latest check of the medium, to be checked against the procedure). An inoculum of a non-target
 organism (inhibition, selectivity, specificity) is at least 100 CFU, as the pharmacopoeial
@@ -96,12 +114,18 @@ SUBCULTURE_LIMIT_MAX = 1000
 INOCULUM_LIQUID_CHALLENGE = Decimal(10000)
 # Survival in a diluent or a liquid transport medium: t1 within ±30 % of t0 (9.2.1.3, 9.3.2.2).
 SURVIVAL_PERCENT = 30
+# The ecometric absolute growth index runs from 0 to 5 (four quadrants and the centre).
+INDEX_MAX = Decimal(5)
+# Units of a medium incubated for sterility: a typing guard, not a sampling plan.
+UNITS_MAX = 10_000
 
 COUNTED, GROWTH, INHIBITION, INDICATION = "counted", "growth", "inhibition", "indication"
 PRODUCTIVITY, SELECTIVITY = "productivity", "selectivity"
 SCORED_GROWTH, SCORED_INHIBITION, SPECIFICITY = "scored_growth", "scored_inhibition", "specificity"
 LIQUID_GROWTH, LIQUID_INHIBITION = "liquid_growth", "liquid_inhibition"
 TURBIDITY, SURVIVAL = "turbidity", "survival"
+ECOMETRIC_GROWTH, ECOMETRIC_INHIBITION = "ecometric_growth", "ecometric_inhibition"
+STERILITY = "sterility"
 PROPERTIES = [
     (COUNTED, "Growth on a solid medium, counted"),
     (GROWTH, "Growth in a liquid medium"),
@@ -116,18 +140,25 @@ PROPERTIES = [
     (LIQUID_INHIBITION, "Inhibition in a liquid medium, subcultured (fewer colonies than stated)"),
     (TURBIDITY, "Turbidity scored 0 to 2 (2 passes)"),
     (SURVIVAL, "Survival in a diluent or transport medium (within ±30 % of the start)"),
+    (ECOMETRIC_GROWTH, "Ecometric growth index (at least the index stated)"),
+    (ECOMETRIC_INHIBITION, "Ecometric growth index of a non-target organism (at most stated)"),
+    (STERILITY, "Sterility of the uninoculated medium (no organism)"),
 ]
 PROPERTY_LABELS = dict(PROPERTIES)
 # The pharmacopoeial checks of growth take not more than 100 CFU; a non-target organism is
 # challenged with at least 100 CFU.
 SMALL_INOCULUM = {COUNTED, GROWTH, INDICATION, LIQUID_GROWTH}
-CHALLENGE = {INHIBITION, SELECTIVITY, SCORED_INHIBITION, SPECIFICITY}
+CHALLENGE = {INHIBITION, SELECTIVITY, SCORED_INHIBITION, SPECIFICITY, ECOMETRIC_INHIBITION}
 # A non-target organism in a selective liquid medium takes at least 10 000 CFU.
 LIQUID_CHALLENGE = {LIQUID_INHIBITION}
 # Judged on the colonies of one subculture plate, or on confluent growth.
 SUBCULTURED = {LIQUID_GROWTH, LIQUID_INHIBITION}
 # Compared with the reference medium the check names.
 AGAINST_REFERENCE = {PRODUCTIVITY, SELECTIVITY}
+# Judged on the ecometric absolute growth index.
+ECOMETRIC = {ECOMETRIC_GROWTH, ECOMETRIC_INHIBITION}
+# Without a test organism: not a check of growth promotion.
+UNINOCULATED = {STERILITY}
 
 SEEN_GROWTH, NO_GROWTH, AS_APPROVED, DIFFERENT = "growth", "no_growth", "as_approved", "different"
 SCORE_0, SCORE_1, SCORE_2 = "score_0", "score_1", "score_2"
@@ -171,6 +202,9 @@ FIELDS = {
     LIQUID_GROWTH: {"colonies", "observation", "minimum", "mixed_with"},
     LIQUID_INHIBITION: {"colonies", "observation", "fewer_than"},
     SURVIVAL: {"initial_colonies", "colonies"},
+    ECOMETRIC_GROWTH: {"index", "minimum"},
+    ECOMETRIC_INHIBITION: {"index", "maximum"},
+    STERILITY: {"units", "units_grown", "maximum"},
 }
 FIELD_LABELS = {
     "colonies": "colonies on the medium",
@@ -184,6 +218,10 @@ FIELD_LABELS = {
     "fewer_than": "colonies it passes below",
     "mixed_with": "organisms in the same tube",
     "initial_colonies": "colonies at the start",
+    "index": "growth index",
+    "maximum": "maximum",
+    "units": "units incubated",
+    "units_grown": "units with growth",
 }
 MIXED_WITH_MAX = 200
 NO_DILUTION = "none"  # the form's value for "no growth on the medium at any dilution"
@@ -476,14 +514,128 @@ def _survival(row, prefix):
     }
 
 
+def _index(value, prefix, what, low):
+    """An ecometric growth index, or the minimum or maximum the procedure states for one: from
+    ``low`` to 5 with at most one decimal place."""
+    if value is None or value == "":
+        raise ValidationError(f"{prefix}give {what}.")
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise ValidationError(f"{prefix}{what} is a number.") from exc
+    if not number.is_finite() or not low <= number <= INDEX_MAX:
+        raise ValidationError(f"{prefix}{what} is from {plain(low)} to {plain(INDEX_MAX)}.")
+    if number != number.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP):
+        raise ValidationError(f"{prefix}{what} has at most one decimal place.")
+    return number
+
+
+def _ecometric(row, prefix, kind):
+    """A medium streaked by the ecometric technique: its absolute growth index against the
+    minimum (a target organism) or the maximum (a non-target organism) the procedure states. A
+    minimum of 0 or a maximum of 5 would pass every index, so neither is taken."""
+    index = _index(row.get("index"), prefix, "the absolute growth index", Decimal(0))
+    if kind == ECOMETRIC_GROWTH:
+        minimum = _index(
+            row.get("minimum"), prefix, "the least index your procedure states", Decimal("0.1")
+        )
+        return {"index": plain(index), "minimum": plain(minimum), "passed": index >= minimum}
+    maximum = _index(
+        row.get("maximum"), prefix, "the highest index your procedure states", Decimal(0)
+    )
+    if maximum >= INDEX_MAX:
+        raise ValidationError(
+            f"{prefix}the highest index your procedure states is below {plain(INDEX_MAX)}: every "
+            "index passes at 5."
+        )
+    return {"index": plain(index), "maximum": plain(maximum), "passed": index <= maximum}
+
+
+def _whole(value, prefix, what, low, high):
+    """A whole number from ``low`` to ``high``."""
+    if value is None or value == "":
+        raise ValidationError(f"{prefix}give {what}.")
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise ValidationError(f"{prefix}{what} is a whole number.") from exc
+    if not number.is_finite() or number != number.to_integral_value() or not low <= number <= high:
+        raise ValidationError(f"{prefix}{what} is a whole number from {low} to {high:,}.")
+    return int(number)
+
+
+def _sterility(row, prefix):
+    """The uninoculated medium: the units incubated, those that showed growth and the most with
+    growth the procedure allows (fewer than those incubated, or every result would pass)."""
+    units = _whole(row.get("units"), prefix, "the units incubated", 1, UNITS_MAX)
+    grown = _whole(row.get("units_grown"), prefix, "the units with growth", 0, UNITS_MAX)
+    if grown > units:
+        raise ValidationError(f"{prefix}no more units show growth than were incubated.")
+    allowed = _whole(
+        row.get("maximum"),
+        prefix,
+        "the most units with growth your procedure allows",
+        0,
+        UNITS_MAX,
+    )
+    if allowed >= units:
+        raise ValidationError(
+            f"{prefix}the most units with growth your procedure allows is fewer than the units "
+            "incubated."
+        )
+    return {
+        "units": units,
+        "units_grown": grown,
+        "maximum": str(allowed),
+        "passed": grown <= allowed,
+    }
+
+
+def tests_growth(results):
+    """Whether stored results include one of a test organism: a check of sterility alone does
+    not show the medium's growth promotion."""
+    return any(result["property"] not in UNINOCULATED for result in results)
+
+
+def subject(result):
+    """What a stored result was found on: the organism and strain, or the uninoculated
+    medium."""
+    if result["property"] in UNINOCULATED:
+        return "Uninoculated medium"
+    return f"{result['organism']} {result['strain']}"
+
+
+def _uninoculated(row, prefix, kind, incubation):
+    """A result with no organism: the organism, strain and inoculum stay empty."""
+    if any(_given(row, key) for key in ("organism", "strain", "inoculum")):
+        raise ValidationError(
+            f'{prefix}"{PROPERTY_LABELS[kind]}" names no organism, strain or inoculum: clear them.'
+        )
+    for key in sorted(set(FIELD_LABELS) - FIELDS[kind]):
+        if _given(row, key):
+            raise ValidationError(
+                f'{prefix}"{PROPERTY_LABELS[kind]}" takes no {FIELD_LABELS[key]}: clear it.'
+            )
+    return {
+        "property": kind,
+        "organism": "",
+        "strain": "",
+        "incubation": incubation,
+        "inoculum": None,
+        **_sterility(row, prefix),
+    }
+
+
 def evaluate(row, position, compared_with=None, reference_medium=None):
     """Check one result as typed and return it as stored: its fields, what was calculated and
     whether it passed. ``row`` holds ``property``, ``organism``, ``strain``, ``incubation``,
     ``inoculum`` and, as the property needs (``FIELDS``), the ``colonies`` on each plate (a list
     of whole numbers) and the ``reference`` count on the approved lot, the
     ``reference_colonies`` and the ``minimum`` ratio, the dilutions and the ``minimum`` factor,
-    or the ``observation``. ``compared_with`` and ``reference_medium`` are the lots the check
-    names. Raises ValidationError naming the result."""
+    the ecometric ``index`` with its ``minimum`` or ``maximum``, the ``units`` incubated for
+    sterility with the ``units_grown`` and the ``maximum`` allowed (no organism, strain or
+    inoculum), or the ``observation``. ``compared_with`` and ``reference_medium`` are the lots
+    the check names. Raises ValidationError naming the result."""
     prefix = f"Result {position}: "
     kind = row.get("property")
     if kind not in PROPERTY_LABELS:
@@ -491,6 +643,12 @@ def evaluate(row, position, compared_with=None, reference_medium=None):
     organism = (row.get("organism") or "").strip()
     strain = (row.get("strain") or "").strip()
     incubation = (row.get("incubation") or "").strip()
+    if kind in UNINOCULATED:
+        if not incubation:
+            raise ValidationError(f"{prefix}state the incubation, temperature and time.")
+        if len(incubation) > 120:
+            raise ValidationError(f"{prefix}the incubation is too long.")
+        return _uninoculated(row, prefix, kind, incubation)
     if not organism:
         raise ValidationError(f"{prefix}name the test organism.")
     if not strain:
@@ -544,6 +702,8 @@ def evaluate(row, position, compared_with=None, reference_medium=None):
         return {**result, **_subcultured(row, prefix, kind)}
     if kind == SURVIVAL:
         return {**result, **_survival(row, prefix)}
+    if kind in ECOMETRIC:
+        return {**result, **_ecometric(row, prefix, kind)}
     colonies = row.get("colonies") or []
     reference = _decimal(row.get("reference"), "The count on the approved lot", prefix)
     observation = row.get("observation") or ""
@@ -585,9 +745,16 @@ def evaluate_all(rows, compared_with=None, reference_medium=None):
     results = [
         evaluate(row, n, compared_with, reference_medium) for n, row in enumerate(rows, start=1)
     ]
-    keys = [(r["property"], r["organism"].casefold(), r["strain"].casefold()) for r in results]
+    keys = [
+        (r["property"], r["organism"].casefold(), r["strain"].casefold())
+        for r in results
+        if r["property"] not in UNINOCULATED
+    ]
     if len(keys) != len(set(keys)):
         raise ValidationError("Each organism and strain is checked once for each property.")
+    incubations = [r["incubation"].casefold() for r in results if r["property"] in UNINOCULATED]
+    if len(incubations) != len(set(incubations)):
+        raise ValidationError("The sterility of the medium is checked once for each incubation.")
     return results, all(r["passed"] for r in results)
 
 
@@ -641,5 +808,15 @@ def result_text(result):
             f"({_plates_text(result['colonies'])}) against {sum(result['initial_colonies'])} "
             f"at the start ({_plates_text(result['initial_colonies'])}): "
             f"{survival_change(result)} %; within ±{SURVIVAL_PERCENT} % passes"
+        )
+    if kind in ECOMETRIC:
+        if kind == ECOMETRIC_GROWTH:
+            return f"Absolute growth index {result['index']}; at least {result['minimum']} passes"
+        return f"Absolute growth index {result['index']}; at most {result['maximum']} passes"
+    if kind == STERILITY:
+        grown, units, allowed = result["units_grown"], result["units"], result["maximum"]
+        passes = "none" if allowed == "0" else f"{allowed} or fewer"
+        return (
+            f"{grown} of {units} unit{'' if units == 1 else 's'} with growth; passes with {passes}"
         )
     return OBSERVATION_LABELS[result["observation"]]

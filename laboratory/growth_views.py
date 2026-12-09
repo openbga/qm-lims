@@ -15,6 +15,7 @@ from django.views.decorators.http import require_http_methods
 from core.services import require_role
 
 from . import growth, services
+from .eligibility import GROWTH_STERILITY_ONLY, growth_refusal
 from .forms import GrowthCheckForm, LotSigningForm, growth_result_formset
 from .models import GrowthPromotionCheck, ReagentLot
 from .ui import day, person, run_form, sign_page, when
@@ -50,15 +51,29 @@ def _prefill_checks(lot, purpose):
     return checks.filter(Q(purpose=purpose) | Q(lot_id=lot.pk))
 
 
+# How many of the latest checks are searched for one with a result of a test organism.
+PREFILL_SCAN = 20
+
+
+def _latest(checks):
+    """The newest of ``checks`` with a result of a test organism, otherwise the newest: a check
+    of sterility alone, often read days after the others, carries no organisms to start from."""
+    newest = list(checks.order_by("-recorded_at", "-pk")[:PREFILL_SCAN])
+    return next((c for c in newest if growth.tests_growth(c.results)), None) or (
+        newest[0] if newest else None
+    )
+
+
 def latest_check_of_medium(lot, purpose=GrowthPromotionCheck.Purpose.RELEASE):
     """The check whose organisms, strains and incubation a new check of ``lot`` starts from
-    (``_prefill_checks``): checks in use first for a check in use."""
+    (``_prefill_checks``): checks in use first for a check in use; among them, the newest with
+    a result of a test organism (``_latest``)."""
     checks = _prefill_checks(lot, purpose)
     if purpose == GrowthPromotionCheck.Purpose.IN_USE:
-        found = checks.filter(purpose=purpose).order_by("-recorded_at", "-pk").first()
+        found = _latest(checks.filter(purpose=purpose))
         if found is not None:
             return found
-    return checks.order_by("-recorded_at", "-pk").first()
+    return _latest(checks)
 
 
 def _prefill_source(request, lot, purpose):
@@ -75,7 +90,7 @@ def _prefill_source(request, lot, purpose):
 
 def _rows_from(check):
     """The rows a new check starts from: each result's property, organism, strain and
-    incubation, and the minimum a ratio or factor was judged against."""
+    incubation, and the minimum or maximum it was judged against."""
     if check is None:
         return []
     rows = []
@@ -89,6 +104,8 @@ def _rows_from(check):
         if result.get("minimum"):
             # A Decimal, as the field cleans it: a row left as it came is then unchanged.
             row["minimum"] = Decimal(result["minimum"])
+        if result.get("maximum"):
+            row["maximum"] = Decimal(result["maximum"])
         if result.get("fewer_than"):
             row["fewer_than"] = int(result["fewer_than"])
         if result.get("mixed_with"):
@@ -156,6 +173,11 @@ def reagent_growth_check(request, pk):
                     "quality person who did not record the check sets it aside when the test "
                     "itself was not valid."
                 )
+            elif check.passed and growth_refusal(check.lot) == GROWTH_STERILITY_ONLY:
+                follow = (
+                    " It checks sterility only: the lot is released once a check of its growth "
+                    "promotion passes."
+                )
             elif check.passed:
                 follow = " A reviewer who did not record it may release the lot."
             else:
@@ -168,7 +190,8 @@ def reagent_growth_check(request, pk):
         intro = (
             f"Record a check of {lot.identifier} ({lot.name}, {which}) in use, after storage "
             "or handling, as your procedure sets: one result for each test organism and "
-            "property it lists, judged as for its release. A check that fails stops the lot's "
+            "property it lists, judged as for its release, or the sterility of uninoculated "
+            "units incubated alongside its use. A check that fails stops the lot's "
             "use until the lot is rejected, or a quality person who did not record the check "
             "sets it aside when the test itself was not valid; a later check that passes does "
             "not undo it."
@@ -184,13 +207,17 @@ def reagent_growth_check(request, pk):
             "minimum your procedure states; a score passes at 2 for growth and at 0 or 1 for "
             "inhibition. A liquid medium subcultured passes on the colonies your procedure "
             "states, turbidity at 2, and a diluent or transport medium when the colonies after "
-            "holding are within 30 % of those at the start. The check passes when every result "
-            "does. Whoever records it does not release the lot."
+            "holding are within 30 % of those at the start. An ecometric growth index passes "
+            "at or above the minimum, or for a non-target organism at or below the maximum, "
+            "your procedure states, and the sterility of the uninoculated medium when no more "
+            "units grew than it allows. The check passes when every result does; a check of "
+            "sterility alone does not show growth promotion. Whoever records it does not "
+            "release the lot."
         )
     if previous is not None:
         intro += (
-            f" The organisms, strains, incubation and minimums come from the latest check of "
-            f"{previous.lot.identifier}; a row you leave as it is is not recorded."
+            " The organisms, strains, incubation, minimums and maximums come from the latest "
+            f"check of {previous.lot.identifier}; a row you leave as it is is not recorded."
         )
     title = "Record check of medium in use" if in_use else "Record growth-promotion check"
     return render(
@@ -218,7 +245,7 @@ def reagent_growth_check(request, pk):
 def results_text(check):
     """The check's results in one line each, for the signing page."""
     return "; ".join(
-        f"{r['organism']} {r['strain']}, {growth.PROPERTY_LABELS[r['property']].lower()}: "
+        f"{growth.subject(r)}, {growth.PROPERTY_LABELS[r['property']].lower()}: "
         f"{growth.result_text(r)} ({'passed' if r['passed'] else 'failed'})"
         for r in check.results
     )

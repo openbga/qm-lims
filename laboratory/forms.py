@@ -1062,13 +1062,21 @@ class GrowthResultForm(forms.Form):
         label="Checks",
         choices=[("", "Choose what it checks")] + growth.PROPERTIES,
         help_text="What the organism checks: the harmonised pharmacopoeial growth, inhibition "
-        "and reactions; a ratio, factor, score or specificity your procedure states; a liquid "
-        "medium subcultured or scored for turbidity; or the survival of an organism in a "
-        "diluent or transport medium.",
+        "and reactions; a ratio, factor, score, specificity or ecometric growth index your "
+        "procedure states; a liquid medium subcultured or scored for turbidity; the survival of "
+        "an organism in a diluent or transport medium; or, with no organism, the sterility of "
+        "the uninoculated medium.",
     )
-    organism = forms.CharField(max_length=120, help_text="For example Staphylococcus aureus.")
+    # Required for every property but sterility: ``growth.evaluate`` says which is missing.
+    organism = forms.CharField(
+        max_length=120,
+        required=False,
+        help_text="For example Staphylococcus aureus. Empty for sterility.",
+    )
     strain = forms.CharField(
-        max_length=60, help_text="Culture collection number, for example ATCC 6538."
+        max_length=60,
+        required=False,
+        help_text="Culture collection number, for example ATCC 6538. Empty for sterility.",
     )
     incubation = forms.CharField(
         max_length=120,
@@ -1077,11 +1085,12 @@ class GrowthResultForm(forms.Form):
     )
     # Digits and decimal places are checked by ``growth.evaluate``, with the result's number.
     inoculum = forms.DecimalField(
+        required=False,
         widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
         help_text="The calculated value of the inoculum: not more than 100 CFU for counted "
         "growth, growth in a liquid medium (subcultured or not) or reactions; at least 100 CFU "
-        "for a non-target organism (inhibition, selectivity, specificity), and at least "
-        "10 000 CFU in a liquid medium subcultured.",
+        "for a non-target organism (inhibition, selectivity, specificity, an ecometric index), "
+        "and at least 10 000 CFU in a liquid medium subcultured. Empty for sterility.",
     )
     colonies = forms.CharField(
         label="Colonies on each plate",
@@ -1138,14 +1147,46 @@ class GrowthResultForm(forms.Form):
         help_text="Only when no dilution grew on this medium: the factor is then at least the "
         "reference medium's power of ten less this one, plus one.",
     )
+    units = forms.IntegerField(
+        label="Units incubated",
+        required=False,
+        min_value=1,
+        max_value=growth.UNITS_MAX,
+        help_text="Sterility only: the plates or tubes of the batch incubated without "
+        "inoculation, as your procedure sets.",
+    )
+    units_grown = forms.IntegerField(
+        label="Units with growth",
+        required=False,
+        min_value=0,
+        max_value=growth.UNITS_MAX,
+        help_text="Sterility only: how many of them showed growth, 0 for none.",
+    )
+    index = forms.DecimalField(
+        label="Absolute growth index",
+        required=False,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+        help_text="An ecometric growth index only: from 0 to 5 as your procedure scores the "
+        "streaks, for example 4 when the four quadrants grew and the centre did not, 3.5 when "
+        "about half of the fourth quadrant grew.",
+    )
     minimum = forms.DecimalField(
         label="Minimum your procedure states",
         required=False,
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
-        help_text="A productivity ratio (at most two decimal places), a selectivity factor "
-        "(at most one) or the colonies a liquid medium subcultured shows for growth (a whole "
-        "number): the result passes at or above it. A new check starts with the minimum of the "
-        "latest check of this medium; check it against your procedure.",
+        help_text="A productivity ratio (at most two decimal places), a selectivity factor or "
+        "an ecometric growth index (at most one), or the colonies a liquid medium subcultured "
+        "shows for growth (a whole number): the result passes at or above it. A new check "
+        "starts with the minimum of the latest check of this medium; check it against your "
+        "procedure.",
+    )
+    maximum = forms.DecimalField(
+        label="Maximum your procedure states",
+        required=False,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+        help_text="The ecometric growth index of a non-target organism (below 5, at most one "
+        "decimal place), or the units with growth a sterility check allows (a whole number, "
+        "fewer than the units incubated, 0 for no growth): the result passes at or below it.",
     )
     fewer_than = forms.IntegerField(
         label="Passes with fewer colonies than",
