@@ -87,3 +87,77 @@ def alerts_text(alerts):
         )
         + ". Quality evaluates them; a stability result changes no lot's record."
     )
+
+
+def medium_trends(lot):
+    """(section, alerts) for a culture medium lot's page: the charts of media performance that
+    follow its medium, and the alerts its own checks raised that no evaluation has concluded,
+    as (point, chart, evaluation or None)."""
+    from django.urls import reverse
+
+    from laboratory.ui import cell, section, status
+
+    from .media import lot_charts
+    from .series import all_series
+
+    rows, alerts = [], []
+    for series in all_series(lot_charts(lot)):
+        chart = series.chart
+        mine = [point for point in series.alerts if point.check.lot_id == lot.pk]
+        unconcluded = [
+            point
+            for point in mine
+            if point.covered is None
+            or point.covered.evaluation.state == point.covered.evaluation.State.OPEN
+        ]
+        alerts += [
+            (point, chart, point.covered.evaluation if point.covered else None)
+            for point in unconcluded
+        ]
+        if unconcluded:
+            count = len(unconcluded)
+            state = status(f"{count} alert{'' if count == 1 else 's'} not concluded", "danger")
+        elif series.current is None:
+            state = status("No approved limits", "neutral")
+        else:
+            state = status("No open alert", "success")
+        rows.append(
+            [
+                cell(chart.identifier, reverse("trending:chart_detail", args=[chart.pk])),
+                chart.strain_text,
+                chart.name,
+                state,
+            ]
+        )
+    return (
+        section(
+            "Trend charts",
+            [("Chart", False), ("Test organism", False), ("Quantity", False), ("This lot", False)],
+            rows,
+            "No trend chart of media performance follows this medium yet.",
+            note="Charts of the growth-promotion results of every lot of this medium; the state "
+            "counts the alerts this lot's checks raised that no evaluation has concluded.",
+        ),
+        alerts,
+    )
+
+
+def medium_alerts_text(alerts):
+    """The alerts a culture medium lot's checks raised, in words, for its notice."""
+    parts = []
+    for point, chart, evaluation in alerts:
+        state = (
+            f"under evaluation in {evaluation.identifier}, not concluded"
+            if evaluation
+            else "not evaluated"
+        )
+        value = f"{point.text} {chart.unit}".strip()
+        parts.append(
+            f"{chart.name} of {chart.strain_text} ({value}, read "
+            f"{point.read_on.isoformat()}) on {chart.identifier}, {state}"
+        )
+    return (
+        "Out-of-trend alerts of this lot's growth-promotion results: "
+        + "; ".join(parts)
+        + ". Quality evaluates them; they do not block the release."
+    )

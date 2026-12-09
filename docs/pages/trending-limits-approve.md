@@ -4,8 +4,8 @@ urls: trending:limits_approve
 views: trending.views.limits_approve
 templates: ops/sign.html
 models: trending.Limits, trending.Chart, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-11-30
-summary: Sign the approval of a draft limits or stability rules version. Quality only, and never the person who drafted or changed it. The version in force until now stops applying; results reviewed from then on are judged by this one.
+reviewed: 2026-12-09
+summary: Sign the approval of a draft limits or stability rules version. Quality only, and never the person who drafted or changed it. The version in force until now stops applying; results from then on are judged by this one.
 ---
 
 ## Common tasks
@@ -22,7 +22,7 @@ summary: Sign the approval of a draft limits or stability rules version. Quality
 
 ## Good to know
 
-- Approval takes effect when you sign: results whose review is signed from then on are judged by this version. Earlier results keep the version that judged them.
+- Approval takes effect when you sign: results whose review is signed (on media performance, checks recorded) from then on are judged by this version. Earlier results keep theirs.
 - The version in force until now is marked Superseded and stays in the record.
 - You cannot approve a draft you drafted or changed. Another quality person does.
 - Five wrong PINs in a row lock your PIN for 15 minutes. Failed attempts are recorded.
@@ -34,7 +34,7 @@ Signs the approval of a draft limits version, or of a draft rules version of a c
 ## Who can use it
 
 - Sign-in required. **quality** role only; others, including admin alone, receive 403.
-- Refused with a reason, no PIN control and status 403: "TC-n vN is already approved.", "You drafted or changed this version; another quality person approves it." or, for a computed draft, "The results of the baseline changed since the draft was saved (a result was invalidated or its lot assigned again). Save the draft again to work out its limits from them."
+- Refused with a reason, no PIN control and status 403: "TC-n vN is already approved.", "You drafted or changed this version; another quality person approves it." or, for a computed draft, "The results of the baseline changed since the draft was saved (a result was invalidated or its lot assigned again). Save the draft again to work out its limits from them." (on a chart of media performance the brackets read "(a check of the period was set aside)").
 
 ## Layout
 
@@ -61,9 +61,9 @@ Signs the approval of a draft limits version, or of a draft rules version of a c
 
 ## Rules and hidden logic
 
-- Meaning text: "You approve these limits and rules for this chart. From the moment you sign, every result whose review is signed is judged by them, and the version in force before stops applying." For stability results it reads "You approve these rules and settings for this chart. ..." and the rest is the same.
+- Meaning text: "You approve these limits and rules for this chart. From the moment you sign, every result whose review is signed is judged by them, and the version in force before stops applying." For stability results it reads "You approve these rules and settings for this chart. ..." and the rest is the same. On a chart of media performance it reads "... From the moment you sign, every result of a growth-promotion check recorded is judged by them, and the version in force before stops applying."
 - **Checks at signing** (again under the chart's lock): the version is a draft; you did not draft or change it (403 with the independence reason); the baseline results are unchanged; and the rules still fit the figures (for stability rules, the settings: confidence, time points, studies, change amount and shelf life). A stale record is refused with "Record changed. Reload and review before signing."
-- **Effect**: one transaction ends the version in force (superseded time set, audit event `trend_limits.superseded` with "Superseded by version N: <reason>"), stores the frozen content (schema `oq.trend-limits/1`; `oq.stability-trend-rules/1` for stability rules) and its hash, sets the state to Approved with the signing time, raises the revision, and writes audit event `signed.approved` and an immutable signature bound to the new revision.
+- **Effect**: one transaction ends the version in force (superseded time set, audit event `trend_limits.superseded` with "Superseded by version N: <reason>"), stores the frozen content (schema `oq.trend-limits/1`; `oq.stability-trend-rules/1` for stability rules; on a chart of media performance the chart is named by its medium, organism, strain, quantity and unit, and each baseline result by its check and lot) and its hash, sets the state to Approved with the signing time, raises the revision, and writes audit event `signed.approved` and an immutable signature bound to the new revision.
 - **PIN and session**: the usual refusals (no PIN, wrong PIN, lock, different username, expired session); failed attempts are audited though the approval is refused.
 - **Database guards**: an approved version cannot be changed except for its superseded time.
 

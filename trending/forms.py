@@ -138,6 +138,24 @@ class StabilityChartForm(GroupedForm):
         ]
 
 
+class MediaChartForm(GroupedForm):
+    """A chart of media performance: the medium, test organism, strain and quantity, from those
+    the growth-promotion checks in force hold a result of and no chart follows yet."""
+
+    combination = forms.ChoiceField(
+        label="Medium, organism and quantity",
+        help_text="The culture medium (its lots of the same name), the test organism and strain, "
+        "and the productivity ratio against the reference medium or the recovery of a counted "
+        "check. Listed from the growth-promotion checks in force.",
+    )
+    reason = reason_field("Reason")
+    groups = [("Chart", ["combination"]), ("Change control", ["reason"])]
+
+    def __init__(self, *args, combinations=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["combination"].choices = [(c.value, c.label) for c in combinations]
+
+
 class StabilityRulesForm(GroupedForm):
     """A draft of the rules of a chart of stability results and their settings."""
 
@@ -206,7 +224,8 @@ class StabilityRulesForm(GroupedForm):
 
 
 class AlertsForm(GroupedForm):
-    """The open alerts of a chart to evaluate: ``choices`` are (test id, label)."""
+    """The open alerts of a chart to evaluate: ``choices`` are (key, label), the key a test id
+    or, on a chart of media performance (``media``), "check-place"."""
 
     expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
     alerts = forms.TypedMultipleChoiceField(
@@ -219,9 +238,11 @@ class AlertsForm(GroupedForm):
     reason = reason_field("Reason")
     groups = [("Alerts", ["alerts"]), ("Change control", ["reason"])]
 
-    def __init__(self, *args, choices=(), **kwargs):
+    def __init__(self, *args, choices=(), media=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["alerts"].choices = list(choices)
+        if media:
+            self.fields["alerts"].coerce = str
 
 
 class FindingsForm(GroupedForm):

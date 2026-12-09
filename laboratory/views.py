@@ -1751,6 +1751,7 @@ def reagent_detail(request, pk):
     )
     in_force = [c for c in growth_checks if c.in_force]
     awaiting_growth = lot.state == "received" and bool(growth_refusal(lot, in_force))
+    trends, trend_alerts = _medium_trends(lot)
     growth_recordable = (
         lot.culture_medium and lot.state == "received" and can(user, *services.RECORDERS)
     )
@@ -1803,6 +1804,13 @@ def reagent_detail(request, pk):
             more=to_set_aside.passed,
         )
         if to_set_aside is not None
+        else None,
+        action(
+            "Trend chart of media performance",
+            reverse("trending:media_chart_new"),
+            more=True,
+        )
+        if lot.culture_medium and growth_checks and can(user, "quality")
         else None,
         # A requalification awaiting approval is the lot's next step for whoever may sign it.
         action(
@@ -2084,6 +2092,7 @@ def reagent_detail(request, pk):
                 else []
             ),
             *(_growth_sections(growth_checks) if lot.culture_medium else []),
+            *([trends] if trends is not None else []),
             *(
                 [
                     section(
@@ -2200,13 +2209,37 @@ def reagent_detail(request, pk):
             ),
         ],
         related=[lot, *requalifications, *growth_checks],
-        notice=_requalification_notice(
-            _reagent_notice(lot, label, today, first_used, assessed, in_force),
-            lot,
-            pending,
-            pending_refusal,
+        notice=_trend_notice(
+            _requalification_notice(
+                _reagent_notice(lot, label, today, first_used, assessed, in_force),
+                lot,
+                pending,
+                pending_refusal,
+            ),
+            trend_alerts,
         ),
     )
+
+
+def _medium_trends(lot):
+    """(section or None, alerts) of a culture medium's trend charts (trending.notices)."""
+    if not lot.culture_medium:
+        return None, []
+    from trending.notices import medium_trends
+
+    return medium_trends(lot)
+
+
+def _trend_notice(notice, alerts):
+    """The lot's notice, with the out-of-trend alerts of its checks said after it."""
+    if not alerts:
+        return notice
+    from trending.notices import medium_alerts_text
+
+    text = medium_alerts_text(alerts)
+    if notice is None:
+        return {"tone": "warning", "label": "Out-of-trend alerts", "text": text}
+    return {**notice, "text": f"{notice['text']} {text}"}
 
 
 # Stock entries shown on a lot's page, newest first.
@@ -2658,6 +2691,7 @@ def reagent_release(request, pk):
     )
     passing = [c for c in checks if c.in_force and c.passed]
     set_aside = [c for c in checks if not c.in_force]
+    trend_alerts = _medium_trends(lot)[1] if lot.state == ReagentLot.State.RECEIVED else []
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
     return sign_page(
         request,
@@ -2704,6 +2738,22 @@ def reagent_release(request, pk):
                     )
                 ]
                 if set_aside
+                else []
+            ),
+            # Must be seen before signing; whether an alert holds the release is the laboratory's
+            # decision, taken by the person who signs knowing it.
+            *(
+                [
+                    (
+                        "Trend alerts",
+                        critical(
+                            f"{len(trend_alerts)} not concluded",
+                            "warning",
+                            _trend_notice(None, trend_alerts)["text"],
+                        ),
+                    )
+                ]
+                if trend_alerts
                 else []
             ),
             ("Recorded by", person(lot.recorded_by)),

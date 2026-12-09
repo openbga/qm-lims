@@ -68,7 +68,7 @@ def test_a_chart_is_drawn_its_limits_approved_and_an_alert_evaluated(
             # Quality creates the chart from the Trends item and drafts computed limits.
             login(people["author"])
             page.get_by_role("navigation").get_by_role("link", name="Trends").click()
-            page.get_by_role("link", name="New trend chart").first.click()
+            page.get_by_role("link", name="New trend chart", exact=True).first.click()
             line = "syn-trend-api · Incoming material · assay (%) · syn-trend-spec v1"
             pick(field("Test"), label=line)
             field("Reason").fill("Follow the assay")

@@ -1,5 +1,6 @@
 """The results a trend chart of release results plots and the alerts they raise, read from the
-record (a chart of stability results reads its own in ``trending.studies``). Nothing here
+record (a chart of stability results reads its own in ``trending.studies``, a chart of media
+performance in ``trending.media``). Nothing here
 writes: a result is plotted, judged and flagged from what testing, sampling and the chart's
 approved limits already hold, so the alerts can never disagree with the record.
 
@@ -48,6 +49,11 @@ class Point:
     limits: Limits | None = None
     rules: list = field(default_factory=list)  # the rules broken under ``limits``
     covered: EvaluationAlert | None = None  # the evaluation that covers its alert
+
+    @property
+    def key(self):
+        """What names the result among the chart's: its test (``EvaluationAlert.key``)."""
+        return self.test.pk
 
     @property
     def text(self):
@@ -194,6 +200,10 @@ def series_of(chart, tests=None, versions=None, covered=None):
         from . import studies
 
         return studies.series_of(chart, versions=versions, covered=covered)
+    if chart.is_media:
+        from . import media
+
+        return media.series_of(chart, versions=versions, covered=covered)
     if tests is None:
         tests = reviewed_tests([chart])
     if versions is None:
@@ -251,16 +261,22 @@ def all_series(charts=None):
     for alert in EvaluationAlert.objects.filter(evaluation__chart_id__in=ids).select_related(
         "evaluation", "limits"
     ):
-        covered[alert.evaluation.chart_id][alert.test_id] = alert
-    from . import studies
+        covered[alert.evaluation.chart_id][alert.key] = alert
+    from . import media, studies
 
-    release = [chart for chart in charts if not chart.is_stability]
+    release = [chart for chart in charts if chart.kind == Chart.Kind.RELEASE]
     found = {
         series.chart.pk: series
         for series in studies.all_series(
             [chart for chart in charts if chart.is_stability], versions, covered
         )
     }
+    found.update(
+        (series.chart.pk, series)
+        for series in media.all_series(
+            [chart for chart in charts if chart.is_media], versions, covered
+        )
+    )
     if release:
         tests = list(reviewed_tests(release))
         for chart in release:
@@ -303,9 +319,10 @@ def broken_text(point):
         return ""
     from .rules import describe, describe_finding
 
-    limits, unit = point.limits, point.test.requirement.get("unit", "")
+    limits = point.limits
     findings = getattr(point, "findings", None)
     if findings:
+        unit = point.test.requirement.get("unit", "")
         return "; ".join(
             describe_finding(rule, findings.get(rule, {}), unit) for rule in point.rules
         )
