@@ -522,7 +522,9 @@ def test_a_new_check_starts_with_the_minimums_of_the_latest_check(client, people
     form = client.get(reverse("laboratory:reagent_growth_check", args=[lot.pk])).content.decode()
     assert 'name="results-0-minimum" value="0.7"' in form
     assert 'name="results-1-minimum" value="2"' in form
-    assert "organisms, strains, incubation and minimums come from the latest check" in form
+    assert (
+        "organisms, strains, incubation, minimums and maximums come from the latest check" in form
+    )
 
 
 @on_db

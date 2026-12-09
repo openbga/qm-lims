@@ -53,7 +53,7 @@ Take a growth-promotion check out of force when the test was not valid, with mea
 | Read on / Outcome / Procedure | `GrowthPromotionCheck.read_on`, `.passed`, `.procedure` | Display | — | Outcome reads Passed or Failed |
 | Approved lot compared with | `GrowthPromotionCheck.compared_with` | Display | — | Identifier of the lot; blank when none |
 | Reference medium | `GrowthPromotionCheck.reference_medium` | Display | — | Identifier and name of the culture medium a ratio or factor was calculated against; blank when none |
-| Results | `GrowthPromotionCheck.results` | Display | — | One entry for each result: organism, strain, what it checks, what was found (a ratio or factor with its minimum, a score or an observation) and Passed or Failed |
+| Results | `GrowthPromotionCheck.results` | Display | — | One entry for each result: organism and strain ("Uninoculated medium" for sterility), what it checks, what was found (a ratio or factor with its minimum, an ecometric index or sterility count with its limit, a score or an observation) and Passed or Failed |
 | Note | `GrowthPromotionCheck.note` | Display | — | Blank when none |
 | Recorded | `GrowthPromotionCheck.recorded_at`, `.recorded_by` | Time and person | — | Who recorded the check and when |
 | Signing username | — | Text | Yes | Must equal your own username |

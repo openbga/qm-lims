@@ -8,9 +8,11 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.db.models import BooleanField, Exists, F, OuterRef, Q, Subquery
+from django.db.models.expressions import RawSQL
 from django.utils import timezone
 
+from . import growth
 from .models import (
     Calibration,
     Equipment,
@@ -139,6 +141,10 @@ def factor_text(standardization):
 GROWTH_NONE = (
     "Culture medium with no growth-promotion check: record one, read before the lot is released."
 )
+GROWTH_STERILITY_ONLY = (
+    "Culture medium checked for sterility only: record a growth-promotion check of it, read "
+    "before the lot is released."
+)
 GROWTH_FAILED = (
     "A growth-promotion check of this culture medium, read on {day}, failed: reject the lot, or "
     "a quality person who did not record the check sets it aside when the test itself was not "
@@ -150,6 +156,16 @@ IN_USE_FAILED = (
     "A check of this culture medium in use, read on {day}, failed: it is not used. Reject the "
     "lot, or a quality person who did not record the check sets it aside when the test itself "
     "was not valid."
+)
+
+
+# A check with a result of a test organism (``growth.tests_growth``), in SQL: the database
+# guard of a medium's release (laboratory migration 0018) reads it the same way.
+TESTS_GROWTH = RawSQL(
+    "EXISTS (SELECT 1 FROM jsonb_array_elements(results) AS result "
+    "WHERE result->>'property' <> %s)",
+    [growth.STERILITY],
+    output_field=BooleanField(),
 )
 
 
@@ -205,7 +221,8 @@ def failed_in_use_exists():
 
 def growth_refusal(lot, checks=None):
     """Why a culture medium cannot be released for its growth promotion: no check in force,
-    or a check in force that failed. Empty when it can, and for any other lot."""
+    a check in force that failed (sterility included), or checks of its sterility alone. Empty
+    when it can, and for any other lot."""
     if not lot.culture_medium:
         return ""
     checks = growth_checks_in_force(lot) if checks is None else checks
@@ -214,14 +231,23 @@ def growth_refusal(lot, checks=None):
         return GROWTH_FAILED.format(day=failed[0].read_on.isoformat())
     if not checks:
         return GROWTH_NONE
+    if not any(growth.tests_growth(check.results) for check in checks):
+        return GROWTH_STERILITY_ONLY
     return ""
 
 
 def passing_growth_check(lot, at=None):
     """The check a culture medium was released on: the latest passing check in force recorded
-    by ``at``, or None."""
+    by ``at`` with a result of a test organism (not sterility alone), or None."""
     at = at or timezone.now()
-    return next((c for c in growth_checks_in_force(lot) if c.passed and c.recorded_at <= at), None)
+    return next(
+        (
+            c
+            for c in growth_checks_in_force(lot)
+            if c.passed and c.recorded_at <= at and growth.tests_growth(c.results)
+        ),
+        None,
+    )
 
 
 def awaits_standardization(lot, at=None):
@@ -696,7 +722,7 @@ def reagent_filter(queryset, key, today=None):
                 Exists(
                     GrowthPromotionCheck.objects.filter(
                         lot=OuterRef("pk"), state=GrowthPromotionCheck.State.RECORDED, passed=True
-                    )
+                    ).filter(TESTS_GROWTH)
                 )
                 & ~Exists(
                     GrowthPromotionCheck.objects.filter(

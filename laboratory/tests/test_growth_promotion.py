@@ -159,7 +159,7 @@ def test_each_property_takes_its_own_findings():
     with pytest.raises(ValidationError, match="whole number"):
         growth.evaluate(counted("50", [-1]), 1)
     with pytest.raises(ValidationError, match="choose what the organism checks"):
-        growth.evaluate({**counted("50", [50]), "property": "sterility"}, 1)
+        growth.evaluate({**counted("50", [50]), "property": "ph"}, 1)
     for field, message in (
         ("organism", "name the test organism"),
         ("strain", "culture collection"),

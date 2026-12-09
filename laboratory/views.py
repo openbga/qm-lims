@@ -2410,9 +2410,11 @@ def _growth_sections(checks):
             ],
             [
                 [
-                    cell(r["organism"], sub=r["strain"]),
+                    cell(growth.subject(r))
+                    if r["property"] in growth.UNINOCULATED
+                    else cell(r["organism"], sub=r["strain"]),
                     growth.PROPERTY_LABELS[r["property"]],
-                    cell(f"{r['inoculum']} CFU", numeric=True),
+                    cell(f"{r['inoculum']} CFU" if r["inoculum"] else "", numeric=True),
                     cell(growth.result_text(r), wrap=True),
                     status(*GROWTH_CHECK_STATUS[r["passed"]]),
                     f"{day(c.read_on)}" + ("" if c.in_force else " (set aside)"),
@@ -2763,6 +2765,7 @@ def reagent_release(request, pk):
                         "; ".join(
                             f"Passed, read on {day(c.read_on)}, recorded by "
                             f"{person(c.recorded_by)} ({c.procedure})"
+                            + ("" if growth.tests_growth(c.results) else ", sterility only")
                             for c in passing
                         ),
                     )
