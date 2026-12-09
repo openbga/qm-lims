@@ -10,10 +10,11 @@ one culture medium (``Chart.medium``, the name the lots share):
 - ``recovery``: the mean count of a result "Growth on a solid medium, counted" as a whole
   percentage of its expected count (``laboratory.growth.recovery_percent``).
 
-It plots each such result of every growth-promotion check in force of a culture medium lot of
-that name, organism and strain (each compared without regard to case or surrounding spaces,
-``normal``), in the order the media were read, the check
-recorded first coming first on the same day. A check set aside is listed as not plotted, with
+It plots each such result of every growth-promotion check for release in force of a culture
+medium lot of that name, organism and strain (each compared without regard to case or
+surrounding spaces, ``normal``), in the order the media were read, the check recorded first
+coming first on the same day. A check of a medium in use is not plotted: it follows one lot after
+storage, not the medium from lot to lot. A check set aside is listed as not plotted, with
 its reason.
 
 Each result is judged by the limits version in force when its check was recorded (approved at or
@@ -141,11 +142,13 @@ class MediaUnplotted:
 
 
 def checks_of(charts):
-    """The growth-promotion checks of culture media lots named as the media of ``charts``, set
-    aside or not, in the order the media were read."""
+    """The growth-promotion checks for release of culture media lots named as the media of
+    ``charts``, set aside or not, in the order the media were read."""
     names = {normal(chart.medium) for chart in charts}
     return (
-        GrowthPromotionCheck.objects.filter(lot__culture_medium=True)
+        GrowthPromotionCheck.objects.filter(
+            lot__culture_medium=True, purpose=GrowthPromotionCheck.Purpose.RELEASE
+        )
         .annotate(medium_key=Lower(Trim("lot__name")))
         .filter(medium_key__in=names)
         .select_related("lot", "recorded_by", "set_aside_by", "reference_medium", "compared_with")
@@ -264,7 +267,9 @@ def combinations(uncharted=True):
     found = {}
     checks = (
         GrowthPromotionCheck.objects.filter(
-            lot__culture_medium=True, state=GrowthPromotionCheck.State.RECORDED
+            lot__culture_medium=True,
+            state=GrowthPromotionCheck.State.RECORDED,
+            purpose=GrowthPromotionCheck.Purpose.RELEASE,
         )
         .select_related("lot")
         .order_by("read_on", "recorded_at", "pk")

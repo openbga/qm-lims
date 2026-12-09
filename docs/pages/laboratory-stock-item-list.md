@@ -4,7 +4,7 @@ urls: laboratory:stock_item_list
 views: laboratory.stock_item_views.stock_item_list
 templates: ops/list.html
 models: laboratory.StockItem, laboratory.ReagentLot, laboratory.StockEntry, laboratory.ConsumableLot
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 summary: The reagents, reference standards, prepared solutions and consumables kept in stock, whatever the lot, with what is in stock across their lots against the reorder level. Find an item to reorder or add a new one.
 ---
 
@@ -66,7 +66,7 @@ Register of the reagents, reference standards, prepared solutions and consumable
 
 ## Rules and hidden logic
 
-- **What is added**: lots naming the item that are neither rejected nor used up, released or awaiting release, not past their last day of use and whose stock is counted, each converted exactly to the item's unit. A lot counted in a unit of another kind is not added. For a consumable, the lots it adds up are its consumable lots not used up and not past their expiry date; they need no release. The item's record says why each lot is or is not added.
+- **What is added**: lots naming the item that are neither rejected nor used up, released or awaiting release, not past their last day of use and whose stock is counted, each converted exactly to the item's unit. A lot counted in a unit of another kind, or a culture medium with a failed check of it in use in force, is not added. For a consumable, the lots it adds up are its consumable lots not used up and not past their expiry date; they need no release. The item's record says why each lot is or is not added.
 - **To reorder**: the item has a reorder level and In stock is at or below it. It is the same rule as the Reminders kind "Stock to reorder" and the queue on the laboratory overview.
 - **Order**: by code unless you sort; unknown sort keys fall back to the default.
 - Not enforced by this page: nothing is ordered or sent; the list only shows the position.

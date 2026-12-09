@@ -4,13 +4,13 @@ urls: laboratory:reagent_prepare
 views: laboratory.views.reagent_prepare
 templates: ops/preparation_form.html, ops/_component_row.html
 models: laboratory.ReagentLot, laboratory.StockItem, laboratory.PreparationComponent, laboratory.StockEntry, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-09
 summary: Record a solution prepared in the laboratory from one or more released lots, with the quantity taken of each. Its last day of use follows from the lots and its period. A different reviewer must release it.
 ---
 
 ## Common tasks
 ### Record a prepared solution
-1. Fill in the [[Solution]] section: [[Identifier]], [[Name]], [[Batch number]] and [[Storage condition]]. Tick [[Volumetric solution]] for titration, or [[Culture medium]] for a microbiological medium.
+1. In [[Solution]] enter [[Identifier]], [[Name]], [[Batch number]] and [[Storage condition]]. Tick [[Volumetric solution]] for titration, or [[Culture medium]] for a medium, diluent or transport medium.
 2. In each lot section choose the [[Lot used]], enter the [[Quantity taken]] and its [[Unit]]. Select [[Add a lot]] for another lot.
 3. In [[Dates]] enter [[Prepared on]] and [[Period from preparation]]. Leave [[Earlier last day of use]] empty unless you need an earlier day.
 4. In [[Stock]] optionally enter [[Quantity prepared]] and its unit. Add a [[Reason]] and select [[Record solution]].
@@ -65,8 +65,8 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 | Batch number | `ReagentLot.lot_number` | Text, max 80 | Yes | As on the solution's label |
 | Storage condition | `ReagentLot.storage_condition` | Text, max 200 | Yes | For example 2–8 °C, protected from light |
 | Volumetric solution | `ReagentLot.volumetric` | Checkbox | No | A solution of known concentration for titration: used only once its standardization, with its factor, is recorded |
-| Culture medium | `ReagentLot.culture_medium` | Checkbox | No | "A microbiological medium prepared in the laboratory: it is released only once a growth-promotion check of this batch passed." Not with Volumetric solution: "A volumetric solution is not a culture medium." |
-| Lot used | `PreparationComponent.source` | Search of released lots not used up | Yes, each row | A released lot, fit for use on the day of preparation. Each choice reads "IDENTIFIER · NAME", followed by " · 350 mL left" when its stock is counted |
+| Culture medium | `ReagentLot.culture_medium` | Checkbox | No | "A microbiological medium, diluent or transport medium prepared in the laboratory: it is released only once a growth-promotion check of this batch passed." Not with Volumetric solution: "A volumetric solution is not a culture medium." |
+| Lot used | `PreparationComponent.source` | Search of released lots not used up, leaving out a culture medium with a failed check of it in use in force | Yes, each row | A released lot, fit for use on the day of preparation. Each choice reads "IDENTIFIER · NAME", followed by " · 350 mL left" when its stock is counted |
 | Quantity taken | `PreparationComponent.quantity` | Decimal above zero, up to 16 digits with 6 decimals | Yes, each row | Quantity of that lot taken |
 | Unit | `PreparationComponent.unit` | Text, max 20 | Yes, each row | "For example g, mL or µL. For a lot whose stock is counted, a unit of the same kind, mass or volume: the quantity is taken from what is left." |
 | Prepared on | `ReagentLot.received_on` | Date, starts as today | Yes | The preparation day, the first day of the period |
@@ -81,7 +81,7 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 ## Rules and hidden logic
 
 - **Lots**: at least one, at most 10, each once; any filled section counts and blank ones are left out; each with a quantity above zero (at most 10 digits before the decimal point and 6 after it) and a unit. Messages: "List at least one lot used.", "A preparation lists at most 10 lots.", "List each lot once, with the whole quantity taken of it.", "The quantity taken is above zero.", "Give the unit of the quantity taken of each lot."
-- **Fitness of each lot** is checked for the day of preparation (now, for today; the end of that day for an earlier date). A lot is refused when it is rejected ("Lot X was rejected."), used up ("Lot X is recorded as used up: no solution is prepared from it."), opened after the preparation day ("Lot X was opened on YYYY-MM-DD: a solution is not prepared from it before."), or was not fit that day ("Lot X was not fit for use on YYYY-MM-DD: …" with the reasons, such as not yet released, past its last day of use or a volumetric solution not yet standardized). A lot prepared from a rejected lot is refused too. Refusals of all lots are listed together.
+- **Fitness of each lot** is checked for the day of preparation (now, for today; the end of that day for an earlier date). A lot is refused when it is rejected ("Lot X was rejected."), used up ("Lot X is recorded as used up: no solution is prepared from it."), opened after the preparation day ("Lot X was opened on YYYY-MM-DD: a solution is not prepared from it before."), or was not fit that day ("Lot X was not fit for use on YYYY-MM-DD: …" with the reasons, such as not yet released, past its last day of use, a volumetric solution not yet standardized or a culture medium whose check in use had failed: "A check of it in use, read on YYYY-MM-DD, had failed."). A lot prepared from a rejected lot is refused too. Refusals of all lots are listed together.
 - **Last day of use**: the earliest of each lot's last day of use in force at the moment of preparation (a requalification counts from its approval) and the last day of the solution's own period (the preparation day being the first). "A prepared solution cannot outlive the lots it was prepared from or its own period: its last day of use is at most YYYY-MM-DD, WHAT SETS IT. Leave the day empty or choose an earlier one." and "The last day of use cannot be before the preparation day." Each lot keeps its last day of use at preparation.
 - **Stock item**: refused when it is of another kind: "Stock item X is a reagent: choose a stock item of the lot's own kind." (kind in lower case); and, when the solution's stock is counted, in a unit of another kind than the item's: "Stock item X is added up in mL: count the lot's stock in µL, mL or L." Checked again on the server with the item locked.
 - **Started from a stock item** (`?item=` in the address, from New prepared solution on the item's record): the form starts with the item, its name and its unit as the stock unit, still editable. An unknown item, or one that is not a prepared solution, starts nothing.

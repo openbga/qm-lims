@@ -4,13 +4,13 @@ urls: laboratory:reagent_new
 views: laboratory.views.reagent_new
 templates: ops/form.html
 models: laboratory.ReagentLot, laboratory.StockItem, laboratory.StockEntry, suppliers.Supplier, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-09
 summary: Record a received reagent or reference standard lot, with its supplier from the register. No lot can be used until a different reviewer releases it.
 ---
 
 ## Common tasks
 ### Record a received reagent or standard
-1. Enter [[Identifier]], choose [[Kind]], and enter [[Name]] and [[Lot number]]. Choose [[Supplier]] from the register. Tick [[Culture medium]] for a microbiological medium bought ready to use.
+1. Enter [[Identifier]], choose [[Kind]], and enter [[Name]] and [[Lot number]]. Choose [[Supplier]] from the register. Tick [[Culture medium]] for a ready-to-use medium, diluent or transport medium.
 2. Enter [[Received on]], [[Expiry date]] and [[Storage condition]]. Add [[In-use period after opening]] if your procedure sets one, and [[Assigned purity]] with [[Purity unit]] if certified.
 3. To count the lot's stock, enter [[Quantity received]] with [[Unit the stock is counted in]], and optionally [[Remind when this much is left]].
 4. Add [[Certificate ref]] or [[Certificate url]], give a [[Reason]] and select [[Record lot]].
@@ -54,7 +54,7 @@ Record a received reagent or standard lot with its provenance. A prepared soluti
 | Identifier | `ReagentLot.identifier` | Text, max 60, unique | Yes | Your internal ID |
 | Kind | `ReagentLot.kind` | Reagent / Reference standard | Yes | A prepared solution is not offered here |
 | Stock item | `ReagentLot.item` | Search of stock items (code, name, catalogue number) | No | "Optional: what is left of the lot is then added up with the item's other lots, against its reorder level. The item is of the lot's kind." Comes after Kind. Can also be set later from the lot |
-| Culture medium | `ReagentLot.culture_medium` | Checkbox | No | "A microbiological medium bought ready to use: it is released only once a growth-promotion check of it passed. Not for a reference standard." Refused with a reference standard: "A reference standard is not a culture medium." (also by a database check) |
+| Culture medium | `ReagentLot.culture_medium` | Checkbox | No | "A microbiological medium, diluent or transport medium bought ready to use: it is released only once a growth-promotion check of it passed. Not for a reference standard." Refused with a reference standard: "A reference standard is not a culture medium." (also by a database check) |
 | Name, Lot number | `ReagentLot.name`, `.lot_number` | Text, max 160 / 80 | Yes | Identity and supplier lot |
 | Supplier | `ReagentLot.registered_supplier`, `.supplier` | Choice from the supplier register (search) | Yes | The register's name is kept with the lot. "From the supplier register. A quality user adds suppliers to the register." |
 | Received on | `ReagentLot.received_on` | Date | Yes | Receipt date |

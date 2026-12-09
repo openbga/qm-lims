@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -28,33 +29,48 @@ def _lot_crumbs(lot, page):
     )
 
 
-def latest_check_of_medium(lot):
-    """The latest check in force of another lot of the same medium (``services.same_medium``),
-    whose organisms, strains and incubation a new check starts from."""
-    return (
-        GrowthPromotionCheck.objects.filter(
-            lot__in=services.same_medium(lot), state=GrowthPromotionCheck.State.RECORDED
-        )
-        .exclude(lot_id=lot.pk)
-        .order_by("-recorded_at", "-pk")
-        .first()
+def purpose_of(lot):
+    """What a check recorded now is for: the lot's release while it awaits release, otherwise
+    the medium in use (the service refuses a lot in neither state)."""
+    if lot.state == ReagentLot.State.RECEIVED:
+        return GrowthPromotionCheck.Purpose.RELEASE
+    return GrowthPromotionCheck.Purpose.IN_USE
+
+
+def _prefill_checks(lot, purpose):
+    """The checks a new one may start from: a check for release starts from the latest check
+    for release of another lot of the same medium (``services.same_medium``); a check of the
+    medium in use from the latest check in use of the medium, this lot's included, otherwise
+    from the check this lot was released on."""
+    checks = GrowthPromotionCheck.objects.filter(
+        lot__in=services.same_medium(lot), state=GrowthPromotionCheck.State.RECORDED
     )
+    if purpose == GrowthPromotionCheck.Purpose.RELEASE:
+        return checks.filter(purpose=purpose).exclude(lot_id=lot.pk)
+    return checks.filter(Q(purpose=purpose) | Q(lot_id=lot.pk))
 
 
-def _prefill_source(request, lot):
+def latest_check_of_medium(lot, purpose=GrowthPromotionCheck.Purpose.RELEASE):
+    """The check whose organisms, strains and incubation a new check of ``lot`` starts from
+    (``_prefill_checks``): checks in use first for a check in use."""
+    checks = _prefill_checks(lot, purpose)
+    if purpose == GrowthPromotionCheck.Purpose.IN_USE:
+        found = checks.filter(purpose=purpose).order_by("-recorded_at", "-pk").first()
+        if found is not None:
+            return found
+    return checks.order_by("-recorded_at", "-pk").first()
+
+
+def _prefill_source(request, lot, purpose):
     """The check the rows were filled from: on a submitted form, the one the page named (so
     rows left as they came still match it), otherwise the medium's latest check."""
     if request.method != "POST":
-        return latest_check_of_medium(lot)
+        return latest_check_of_medium(lot, purpose)
     try:
         named = int(request.POST.get("prefilled_from") or 0)
     except ValueError:
         return None
-    return (
-        GrowthPromotionCheck.objects.filter(pk=named, lot__in=services.same_medium(lot))
-        .exclude(lot_id=lot.pk)
-        .first()
-    )
+    return _prefill_checks(lot, purpose).filter(pk=named).first()
 
 
 def _rows_from(check):
@@ -73,6 +89,10 @@ def _rows_from(check):
         if result.get("minimum"):
             # A Decimal, as the field cleans it: a row left as it came is then unchanged.
             row["minimum"] = Decimal(result["minimum"])
+        if result.get("fewer_than"):
+            row["fewer_than"] = int(result["fewer_than"])
+        if result.get("mixed_with"):
+            row["mixed_with"] = result["mixed_with"]
         rows.append(row)
     return rows
 
@@ -83,7 +103,9 @@ def reagent_growth_check(request, pk):
     require_role(request.user, *services.RECORDERS)
     lot = get_object_or_404(ReagentLot, pk=pk)
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
-    previous = _prefill_source(request, lot)
+    purpose = purpose_of(lot)
+    in_use = purpose == GrowthPromotionCheck.Purpose.IN_USE
+    previous = _prefill_source(request, lot, purpose)
     data = request.POST or None
     form = GrowthCheckForm(
         data,
@@ -99,8 +121,10 @@ def reagent_growth_check(request, pk):
     refusal = ""
     if not lot.culture_medium:
         refusal = services.GROWTH_NOT_MEDIUM
-    elif lot.state != ReagentLot.State.RECEIVED:
-        refusal = services.GROWTH_NOT_AWAITING
+    elif lot.state == ReagentLot.State.REJECTED:
+        refusal = "This lot is rejected: it is not checked."
+    elif in_use and (lot.state != ReagentLot.State.RELEASED or lot.used_up_at is not None):
+        refusal = services.IN_USE_NOT_RELEASED
     if refusal:
         messages.error(request, refusal)
         return redirect(detail)
@@ -119,44 +143,68 @@ def reagent_growth_check(request, pk):
                 note=values["note"],
                 results=formset.results(),
                 expected_revision=values["expected_revision"],
+                purpose=purpose,
             ),
         )
         if check:
             outcome = "passed" if check.passed else "failed"
-            messages.success(
-                request,
-                f"Growth-promotion check recorded: it {outcome}."
-                + (
-                    " A reviewer who did not record it may release the lot."
+            if in_use:
+                follow = (
+                    " The lot stays in use."
                     if check.passed
-                    else " The lot cannot be released while this check is in force."
-                ),
-            )
+                    else " The lot is not used while this check is in force: reject it, or a "
+                    "quality person who did not record the check sets it aside when the test "
+                    "itself was not valid."
+                )
+            elif check.passed:
+                follow = " A reviewer who did not record it may release the lot."
+            else:
+                follow = " The lot cannot be released while this check is in force."
+            what = "Check of the medium in use" if in_use else "Growth-promotion check"
+            messages.success(request, f"{what} recorded: it {outcome}.{follow}")
             return redirect(detail)
-    intro = (
-        f"Record the growth-promotion check of {lot.identifier} ({lot.name}, "
-        f"{'batch' if lot.kind == ReagentLot.Kind.PREPARED else 'lot'} {lot.lot_number}): one "
-        "result for each test organism and property your procedure lists. The harmonised "
-        "pharmacopoeial checks are judged as those texts do: counted growth within a factor of "
-        "2 of the expected count, clearly visible growth, no growth for inhibition, and "
-        "reactions comparable to an approved lot. A productivity ratio or a selectivity factor "
-        "is calculated against the reference medium and passes at the minimum your procedure "
-        "states; a score passes at 2 for growth and at 0 or 1 for inhibition. The check passes "
-        "when every result does. Whoever records it does not release the lot."
-    )
+    which = f"{'batch' if lot.kind == ReagentLot.Kind.PREPARED else 'lot'} {lot.lot_number}"
+    if in_use:
+        intro = (
+            f"Record a check of {lot.identifier} ({lot.name}, {which}) in use, after storage "
+            "or handling, as your procedure sets: one result for each test organism and "
+            "property it lists, judged as for its release. A check that fails stops the lot's "
+            "use until the lot is rejected, or a quality person who did not record the check "
+            "sets it aside when the test itself was not valid; a later check that passes does "
+            "not undo it."
+        )
+    else:
+        intro = (
+            f"Record the growth-promotion check of {lot.identifier} ({lot.name}, {which}): one "
+            "result for each test organism and property your procedure lists. The harmonised "
+            "pharmacopoeial checks are judged as those texts do: counted growth within a "
+            "factor of 2 of the expected count, clearly visible growth, no growth for "
+            "inhibition, and reactions comparable to an approved lot. A productivity ratio or a "
+            "selectivity factor is calculated against the reference medium and passes at the "
+            "minimum your procedure states; a score passes at 2 for growth and at 0 or 1 for "
+            "inhibition. A liquid medium subcultured passes on the colonies your procedure "
+            "states, turbidity at 2, and a diluent or transport medium when the colonies after "
+            "holding are within 30 % of those at the start. The check passes when every result "
+            "does. Whoever records it does not release the lot."
+        )
     if previous is not None:
         intro += (
             f" The organisms, strains, incubation and minimums come from the latest check of "
             f"{previous.lot.identifier}; a row you leave as it is is not recorded."
         )
+    title = "Record check of medium in use" if in_use else "Record growth-promotion check"
     return render(
         request,
         "ops/growth_check_form.html",
         {
-            "page_title": f"Record growth-promotion check of {lot.identifier}",
+            "page_title": (
+                f"Record check of {lot.identifier} in use"
+                if in_use
+                else f"Record growth-promotion check of {lot.identifier}"
+            ),
             "form": form,
             "formset": formset,
-            "crumbs": _lot_crumbs(lot, "Record growth-promotion check"),
+            "crumbs": _lot_crumbs(lot, title),
             "submit": "Record check",
             "cancel_url": detail,
             "intro": intro,
@@ -187,13 +235,15 @@ def growth_check_set_aside(request, pk):
         pk=pk,
     )
     lot = check.lot
+    in_use = check.of_medium_in_use
     denial = ""
     if check.recorded_by_id == request.user.pk:
         denial = services.SELF_SET_ASIDE
     elif check.state != GrowthPromotionCheck.State.RECORDED:
         denial = services.GROWTH_NOT_IN_FORCE
-    elif lot.state != ReagentLot.State.RECEIVED:
-        denial = services.GROWTH_NOT_AWAITING
+    else:
+        denial = services.set_aside_state_refusal(check, lot)
+    counts_for = "the lot's use" if in_use else "the lot's release"
     form = LotSigningForm(
         request.POST or None,
         initial={"expected_revision": check.revision, "lot_revision": lot.revision},
@@ -207,10 +257,11 @@ def growth_check_set_aside(request, pk):
         meaning="set_aside",
         meaning_text="You reviewed the check and find that the test itself was not valid (for "
         "example the inoculum's count, the incubation or a control). It no longer counts for "
-        "the lot's release and stays in the lot's record; a new check is recorded.",
+        f"{counts_for} and stays in the lot's record; a new check is recorded.",
         button="Sign and set aside",
         facts=[
             ("Name", lot.name),
+            ("For", check.get_purpose_display()),
             ("Read on", day(check.read_on)),
             ("Outcome", "Passed" if check.passed else "Failed"),
             ("Procedure", check.procedure),
@@ -238,7 +289,7 @@ def growth_check_set_aside(request, pk):
             lot_revision=d["lot_revision"],
             reason=d["reason"],
         ),
-        success="Growth-promotion check set aside; it no longer counts for the lot's release.",
+        success=f"Growth-promotion check set aside; it no longer counts for {counts_for}.",
         success_url=detail,
         denial=denial,
         crumbs=_lot_crumbs(lot, "Set aside growth-promotion check"),

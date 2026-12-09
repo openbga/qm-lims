@@ -238,14 +238,17 @@ def test_only_analysts_and_quality_record_a_check_of_a_medium_awaiting_release(c
     plain = make_reagent(people, "RG-PLAIN", release=False)
     response = client.get(reverse("laboratory:reagent_growth_check", args=[plain.pk]))
     assert response.status_code == 302
-    released = make_medium(people, "MED-REL", release=True)
+    # A rejected medium is checked neither for release nor in use.
+    rejected = make_medium(people, "MED-REJ")
+    services.reject_reagent(actor=people["analyst"], reagent=rejected, reason="Synthetic")
+    rejected = ReagentLot.objects.get(pk=rejected.pk)
     response = client.post(
-        reverse("laboratory:reagent_growth_check", args=[released.pk]),
-        check_values(released, [AGAR]),
+        reverse("laboratory:reagent_growth_check", args=[rejected.pk]),
+        check_values(rejected, [AGAR]),
         follow=True,
     )
-    assert "while the lot awaits release" in response.content.decode()
-    assert GrowthPromotionCheck.objects.filter(lot=released).count() == 1
+    assert "This lot is rejected: it is not checked." in response.content.decode()
+    assert not GrowthPromotionCheck.objects.filter(lot=rejected).exists()
 
 
 def test_a_failed_check_is_set_aside_by_quality_with_a_signature(client, people):

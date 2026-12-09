@@ -146,12 +146,60 @@ GROWTH_FAILED = (
 )
 
 
+IN_USE_FAILED = (
+    "A check of this culture medium in use, read on {day}, failed: it is not used. Reject the "
+    "lot, or a quality person who did not record the check sets it aside when the test itself "
+    "was not valid."
+)
+
+
 def growth_checks_in_force(lot):
-    """The lot's growth-promotion checks not set aside, newest first."""
+    """The lot's growth-promotion checks for release not set aside, newest first."""
     return list(
         GrowthPromotionCheck.objects.filter(
-            lot_id=lot.pk, state=GrowthPromotionCheck.State.RECORDED
+            lot_id=lot.pk,
+            state=GrowthPromotionCheck.State.RECORDED,
+            purpose=GrowthPromotionCheck.Purpose.RELEASE,
         ).order_by("-recorded_at", "-pk")
+    )
+
+
+def in_use_checks(lot, at=None):
+    """The lot's checks of the medium in use not set aside, recorded by ``at``, the latest read
+    first."""
+    at = at or timezone.now()
+    return GrowthPromotionCheck.objects.filter(
+        lot_id=lot.pk,
+        state=GrowthPromotionCheck.State.RECORDED,
+        purpose=GrowthPromotionCheck.Purpose.IN_USE,
+        recorded_at__lte=at,
+    ).order_by("-read_on", "-recorded_at", "-pk")
+
+
+def failed_in_use_check(lot, at=None):
+    """The latest check of the medium in use in force, recorded by ``at``, that failed, or
+    None. While there is one the lot is not used: a later check that passed does not undo it,
+    only setting it aside does (the test itself was not valid)."""
+    if not lot.culture_medium:
+        return None
+    return in_use_checks(lot, at).filter(passed=False).first()
+
+
+def in_use_failure_refusal(lot, at=None):
+    """Why ``lot`` is not used for a failed check of it in use, or empty."""
+    failed = failed_in_use_check(lot, at)
+    return IN_USE_FAILED.format(day=failed.read_on.isoformat()) if failed else ""
+
+
+def failed_in_use_exists():
+    """Annotation: a check of the medium in use in force that failed (``failed_in_use``)."""
+    return Exists(
+        GrowthPromotionCheck.objects.filter(
+            lot=OuterRef("pk"),
+            state=GrowthPromotionCheck.State.RECORDED,
+            purpose=GrowthPromotionCheck.Purpose.IN_USE,
+            passed=False,
+        )
     )
 
 
@@ -283,6 +331,14 @@ def reagent_eligibility(reagent, at=None):
             reasons.append("Culture medium with no passing growth-promotion check.")
         else:
             evidence["growth_promotion"] = check.pk
+        in_use = list(in_use_checks(reagent, at))
+        failed = next((c for c in in_use if not c.passed), None)
+        if failed is not None:
+            reasons.append(
+                f"A check of the medium in use, read on {failed.read_on.isoformat()}, failed."
+            )
+        elif in_use:
+            evidence["in_use_check"] = in_use[0].pk
     if reagent.opened_on is not None:
         evidence["opened_on"] = reagent.opened_on.isoformat()
     evidence["last_use_on"] = last.day.isoformat()
@@ -307,7 +363,8 @@ def reagent_fitness(reagent, at):
 
     ``reasons`` say why it was not: it was not yet released, already recorded as used up, not
     yet received, not yet opened although it has an in-use period, past its last day of use, or
-    a volumetric solution with no standardization recorded by then; or one of the lots it was
+    a volumetric solution with no standardization recorded by then, or a culture medium with a
+    failed check of it in use recorded by then and not set aside; or one of the lots it was
     prepared from was not yet released or past its own last day of use. The last day of use is
     the one in force at ``at`` (``last_day_at``): a lot's dates never change once it is recorded
     and a requalification counts only from its approval, so these agree with the check made
@@ -334,6 +391,8 @@ def reagent_fitness(reagent, at):
         reasons.append(f"Its last day of use was {last.isoformat()}.")
     if reagent.volumetric and standardization_at(reagent, at) is None:
         reasons.append("It was a volumetric solution with no standardization recorded.")
+    if failed := failed_in_use_check(reagent, at):
+        reasons.append(f"A check of it in use, read on {failed.read_on.isoformat()}, had failed.")
     ancestors = reagent_lineage(reagent)
     for source in ancestors:
         if source.released_at is None or source.released_at > at:
@@ -538,14 +597,22 @@ def equipment_status(equipment, today=None):
 
 def reagent_status(lot, today):
     """The lot's one status, (label, tone): awaiting release, released (expiring soon within
-    ``DUE_SOON_DAYS`` of its last day of use), expired, used up or rejected. Expired follows from
-    the last day of use; it is never set by hand. Agrees with ``reagent_filter``."""
+    ``DUE_SOON_DAYS`` of its last day of use), expired, used up, rejected, or failed in use (a
+    released culture medium with a failed check of it in use in force). Expired follows from the
+    last day of use; it is never set by hand. Agrees with ``reagent_filter``."""
     if lot.state == "rejected":
         return "Rejected", "danger"
     if lot.state == "received":
         return "Awaiting release", "progress"
     if lot.used_up_at is not None:
         return "Used up", "neutral"
+    if lot.culture_medium:
+        # Annotated by lists (``failed_in_use_exists``); read for a lot shown on its own.
+        failed = getattr(lot, "failed_in_use", None)
+        if failed is None:
+            failed = failed_in_use_check(lot) is not None
+        if failed:
+            return "Failed in use", "danger"
     if lot.last_use_on < today:
         return "Expired", "danger"
     if (lot.last_use_on - today).days <= DUE_SOON_DAYS:
@@ -589,12 +656,18 @@ def low_in_stock(queryset):
     )
 
 
+def _failed_in_use():
+    return Q(culture_medium=True) & Q(failed_in_use_exists())
+
+
 def reagent_filter(queryset, key, today=None):
     """SQL equivalent of ``reagent_status`` labels, for server-side filtering: received,
     released (not expired), expiring (within ``DUE_SOON_DAYS``), expired, used_up, rejected;
     low_stock: at or below the lot's stock reminder level (``low_in_stock``); requalification:
-    a requalification awaits approval; and growth: a culture medium awaiting release that
-    cannot be released for its growth promotion (``growth_refusal``)."""
+    a requalification awaits approval; growth: a culture medium awaiting release that
+    cannot be released for its growth promotion (``growth_refusal``); and in_use_failed: a
+    released culture medium not used up with a failed check of it in use in force (shown as
+    failed in use, whatever its dates)."""
     from datetime import timedelta
 
     today = today or timezone.localdate()
@@ -604,13 +677,20 @@ def reagent_filter(queryset, key, today=None):
         case "used_up":
             return queryset.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=False)
         case "released":
-            return in_use(queryset).filter(last_use_on__gte=today)
+            return in_use(queryset).filter(last_use_on__gte=today).exclude(_failed_in_use())
         case "expiring":
-            return in_use(queryset).filter(
-                last_use_on__gte=today, last_use_on__lte=today + timedelta(days=DUE_SOON_DAYS)
+            return (
+                in_use(queryset)
+                .filter(
+                    last_use_on__gte=today,
+                    last_use_on__lte=today + timedelta(days=DUE_SOON_DAYS),
+                )
+                .exclude(_failed_in_use())
             )
         case "expired":
-            return in_use(queryset).filter(last_use_on__lt=today)
+            return in_use(queryset).filter(last_use_on__lt=today).exclude(_failed_in_use())
+        case "in_use_failed":
+            return in_use(queryset).filter(_failed_in_use())
         case "growth":
             return queryset.filter(culture_medium=True, state=ReagentLot.State.RECEIVED).exclude(
                 Exists(

@@ -176,7 +176,7 @@ def reserve_label(reserve):
 
 # Reagent statuses (laboratory.eligibility.reagent_status) in which a lot is not to be used:
 # printed on its label, as the record page shows them.
-REAGENT_UNUSABLE = ("Awaiting release", "Rejected", "Used up", "Expired")
+REAGENT_UNUSABLE = ("Awaiting release", "Rejected", "Used up", "Failed in use", "Expired")
 
 
 def reagent_label(lot):

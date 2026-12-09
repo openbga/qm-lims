@@ -4,7 +4,7 @@ urls: laboratory:stock_item_detail
 views: laboratory.stock_item_views.stock_item_detail
 templates: ops/record.html
 models: laboratory.StockItem, laboratory.ReagentLot, laboratory.StockEntry, laboratory.ConsumableLot, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 summary: One stock item: what is in stock across its lots, its reorder level, and its lots with why each is or is not added up. Edit it or start a new lot of it, or of a consumable a new consumable lot.
 ---
 
@@ -20,7 +20,7 @@ summary: One stock item: what is in stock across its lots, its reorder level, an
 2. Change the fields, give a reason and save.
 ## Good to know
 - In stock adds up released lots and lots awaiting release that are counted and within their last day of use, in the item's unit. A consumable adds up lots not used up and not past their expiry date.
-- Lots not added is shown only when some lot was left out, and says how many and why: not counted, past the last day of use (the expiry date for a consumable), or in a unit of another kind.
+- Lots not added shows only when a lot was left out, with how many and why: not counted, past the last day of use (expiry date for a consumable), in a unit of another kind, or failed a check in use.
 - The item is never deleted, and its code and kind never change.
 - The list shows at most 50 lots: lots neither rejected nor used up first, then the others, latest received first.
 
@@ -56,16 +56,16 @@ One stock item: what is in stock of it across its lots, set against its reorder 
 | In stock | `StockEntry.balance`, `.unit` | Decimal with the item's unit | — | Released lots plus lots awaiting release that are added up, shown as "X (Y released, Z awaiting release)" when both exist |
 | Reorder level | `StockItem.reorder_level` | Decimal with the item's unit | — | At or below it the item is listed to reorder |
 | Kind, Unit | `StockItem.kind`, `.unit` | Text | — | As added. The unit is the one the stock is added up in |
-| Lots not added | `ReagentLot` | Text | — | "N not counted; N past the last day of use; N counted in a unit of another kind" |
+| Lots not added | `ReagentLot` | Text | — | "N not counted; N past the last day of use; N counted in a unit of another kind; N failed a check in use" |
 | Catalogue number, Note | `StockItem.catalogue_number`, `.note` | Text | — | As entered |
 | Added by / Added | `StockItem.recorded_by`, `.recorded_at` | User, time with zone | — | Who added the item and when |
 | Revision | `StockItem.revision` | Integer | — | Rises by 1 with each change |
-| Added up | — | Label | — | "Released" or "Awaiting release" (added; "In stock" for a consumable lot), "Not added: its stock is not counted", "Not added: past its last day of use" ("Not added: past its expiry date" for a consumable), "Not added: counted in a unit of another kind"; blank for a rejected or used-up lot |
+| Added up | — | Label | — | "Released" or "Awaiting release" (added; "In stock" for a consumable lot), "Not added: its stock is not counted", "Not added: past its last day of use" ("Not added: past its expiry date" for a consumable), "Not added: it failed a check of it in use" (a culture medium with a failed check of it in use in force), "Not added: counted in a unit of another kind"; blank for a rejected or used-up lot |
 
 ## Rules and hidden logic
 
 - **Consumable**: its lots not used up and not past their expiry date are added up, whatever their release, since they need none; each is already counted in a unit of the item's kind. A lot written off or used up is not added.
-- **Added up**: only lots neither rejected nor used up, released or awaiting release, counted, within their last day of use today, and counted in a unit of the item's kind. Quantities are converted exactly to the item's unit. A lot rejected later writes its stock off.
+- **Added up**: only lots neither rejected nor used up, released or awaiting release, counted, within their last day of use today, not a culture medium with a failed check of it in use in force, and counted in a unit of the item's kind. The reasons are checked in that order. Quantities are converted exactly to the item's unit. A lot rejected later writes its stock off.
 - **Reorder**: a reorder level is set and In stock is at or below it. This is a product choice, not a rule taken from a source.
 - **Lots list**: lots neither rejected nor used up first, then the rest, each latest received first, up to 50.
 - History shows `stock_item.added` and `stock_item.changed`; a lot's naming of the item is audited on the lot (`reagent.stock_item`). An unknown ID returns 404.

@@ -602,6 +602,46 @@ def test_the_alert_guard_refuses_a_result_not_of_the_chart(people, charted):
     assert GrowthPromotionCheck.objects.filter(pk=check.pk).exists()
 
 
+def test_a_check_of_a_medium_in_use_is_not_plotted_and_raises_no_alert(people, charted):
+    chart, reference = charted["chart"], charted["reference"]
+    lot = make_medium(
+        people,
+        "MED-INUSE",
+        name=MEDIUM,
+        received_on=timezone.localdate() - timedelta(days=60),
+    )
+    record_growth_check(people, lot, [productivity(90)], reference_medium=reference)
+    lot = release_lot(people, ReagentLot.objects.get(pk=lot.pk))
+    in_use = record_growth_check(
+        people,
+        lot,
+        [productivity(150)],  # far beyond the chart's upper limit 1.1
+        reference_medium=reference,
+        purpose=GrowthPromotionCheck.Purpose.IN_USE,
+    )
+    points = series_of(chart).points
+    assert in_use not in [p.check for p in points] and len(points) == 6
+    assert not any(c.check == in_use for c in media.combinations(uncharted=False))
+    # Not chosen to create a chart from, by its key either.
+    assert services.media_combination(f"productivity:{in_use.pk}:1") is None
+    _, beyond = checked(people, reference, 30, [productivity(125)])
+    evaluation = services.open_evaluation(
+        actor=people["quality"], chart=chart, tests=[f"{beyond.pk}-1"], reason="Look"
+    )
+    with transaction.atomic(), pytest.raises(DatabaseError, match="check for release"):
+        EvaluationAlert.objects.create(
+            evaluation=evaluation,
+            limits=chart.versions.get(),
+            growth_check=in_use,
+            position=1,
+            value=Decimal("1.5"),
+            reviewed_at=timezone.now(),
+            rules=["beyond"],
+            details={"lot": "MED-INUSE", "read_on": "2026-01-01", "found": ""},
+            added_by=people["quality"],
+        )
+
+
 # --- Pages --------------------------------------------------------------------------------------
 
 
