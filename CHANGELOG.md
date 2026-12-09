@@ -488,7 +488,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
-- **Added**: Record the sterility of culture media and the ecometric growth index · Laboratory · 2026-12-09
+- **Added**: Record the sterility of culture media and the ecometric growth index · Laboratory · 2026-12-09 · [#131](https://github.com/openbga/qm-lims/pull/131)
 
   A check of a culture medium can now record the **sterility of the uninoculated medium**: the plates or tubes incubated without inoculation, how many showed growth and the most your procedure allows. It can also record the **ecometric growth index** of a solid medium, from 0 to 5, against the minimum your procedure states for a target organism or the maximum for a non-target organism. A check of sterility alone does not release a medium: the lot is released only on a passing check with a result of a test organism, and sterility read once the medium is in use is recorded as a check in use, which stops the lot's use when it fails.
 
