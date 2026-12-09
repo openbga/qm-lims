@@ -4,7 +4,7 @@ urls: laboratory:reagent_stock_use
 views: laboratory.stock_views.reagent_stock_use
 templates: ops/form.html
 models: laboratory.ReagentLot, laboratory.StockEntry
-reviewed: 2026-12-07
+reviewed: 2026-12-09
 summary: Take a quantity out of the counted stock of a released reagent, standard or prepared solution lot, with what it was used for. Using the last of it records the lot used up.
 ---
 
@@ -55,7 +55,7 @@ Reduce what is left of a lot by a quantity used, and keep who took it, when, and
 
 ## Rules and hidden logic
 
-- **Refusals, in the order the server checks them**: "Say what the quantity was used for."; "The quantity used is above zero."; "The lot is rejected: its stock is no longer counted."; "The lot is recorded as used up: nothing is left in stock."; "A lot awaiting release is not used: its release comes first."; "Lot X is not fit for use now." followed by the reasons (not released by now, not opened, past its last day of use, not standardized, a lot it was prepared from not released or past its own last day of use) and "Lot Y it was prepared from was rejected."; "The stock of this lot is not counted yet: record a stock count to start counting it."; "Lot X is counted in mL: give the quantity in µL, mL or L." (a unit of another kind; no density is assumed); "Lot X is counted in mL: N unit is too small a quantity to count in it." (the converted quantity would need more than 9 decimals); "Only 12.5 mL of lot X is left in stock. Record a stock count first if more is there."
+- **Refusals, in the order the server checks them**: "Say what the quantity was used for."; "The quantity used is above zero."; "The lot is rejected: its stock is no longer counted."; "The lot is recorded as used up: nothing is left in stock."; "A lot awaiting release is not used: its release comes first."; "Lot X is not fit for use now." followed by the reasons (not released by now, not opened, past its last day of use, not standardized, a failed check of it in use not set aside: "A check of it in use, read on YYYY-MM-DD, had failed.", a lot it was prepared from not released or past its own last day of use) and "Lot Y it was prepared from was rejected."; "The stock of this lot is not counted yet: record a stock count to start counting it."; "Lot X is counted in mL: give the quantity in µL, mL or L." (a unit of another kind; no density is assumed); "Lot X is counted in mL: N unit is too small a quantity to count in it." (the converted quantity would need more than 9 decimals); "Only 12.5 mL of lot X is left in stock. Record a stock count first if more is there."
 - **Units**: only units of the same kind convert, exactly, by a power of ten. A lot counted in units (containers or items) goes down only by uses and counts given in units, never by an amount in g or mL.
 - **Effect**: in one transaction a stock entry of kind "Used" is added (negative change, the balance after it, the quantity as given and its unit) and the audit event `reagent.stock_used` is written with the entry and your reason. The lot's revision does not change.
 - **Emptied lot**: when the balance reaches zero on a released lot, it is recorded used up in the same transaction, in your name, with the audit event `reagent.used_up` (reason "Nothing is left in stock."), and a requalification awaiting approval is withdrawn.

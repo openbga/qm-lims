@@ -309,7 +309,10 @@ def media_combination(value):
         return None
     check = (
         GrowthPromotionCheck.objects.filter(
-            pk=check, lot__culture_medium=True, state=GrowthPromotionCheck.State.RECORDED
+            pk=check,
+            lot__culture_medium=True,
+            state=GrowthPromotionCheck.State.RECORDED,
+            purpose=GrowthPromotionCheck.Purpose.RELEASE,
         )
         .select_related("lot")
         .first()

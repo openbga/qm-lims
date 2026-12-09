@@ -5,7 +5,7 @@ views: trending.views.media_chart_new
 templates: catalog/form.html
 models: trending.Chart, laboratory.GrowthPromotionCheck, laboratory.ReagentLot, core.AuditEvent
 reviewed: 2026-12-09
-summary: Create a trend chart that follows one test organism and strain on the lots of one culture medium: the productivity ratio, or the recovery of a counted check, of its growth-promotion checks in force. Quality only.
+summary: Create a trend chart that follows one test organism and strain on the lots of one culture medium: the productivity ratio, or the recovery of a counted check, of its growth-promotion checks for release. Quality only.
 ---
 
 ## Common tasks
@@ -26,7 +26,7 @@ summary: Create a trend chart that follows one test organism and strain on the l
 
 ## Good to know
 
-- Only what a growth-promotion check in force holds a result of, and no chart follows yet, is offered. When nothing is left, the introduction says no chart can be created.
+- Only what a check for release in force holds a result of, and no chart follows yet, is offered; checks of a medium in use are never charted. When nothing is left, no chart can be created.
 - The chart follows every lot with the medium's name, whatever the case or surrounding spaces, lots received later included, not only the lot you came from.
 - Productivity is the ratio against the reference medium. Recovery is a counted check's mean count as a whole percentage of its expected count.
 - Results are plotted at once, but no alert is raised until another quality person approves a version of the limits.
@@ -34,7 +34,7 @@ summary: Create a trend chart that follows one test organism and strain on the l
 
 ## Purpose
 
-Starts the trend chart of one quantity (productivity ratio or recovery) of one test organism and strain on the lots of one culture medium, from the results of growth-promotion checks in force.
+Starts the trend chart of one quantity (productivity ratio or recovery) of one test organism and strain on the lots of one culture medium, from the results of growth-promotion checks for release in force.
 
 ## Who can use it
 
@@ -43,7 +43,7 @@ Starts the trend chart of one quantity (productivity ratio or recovery) of one t
 
 ## Layout
 
-- **Header**: breadcrumbs (Trends, New trend chart of media performance), title "New trend chart of media performance" and an introduction: "A trend chart of media performance follows one test organism and strain on the lots of one culture medium: the productivity ratio, or the recovery of a counted check, of each growth-promotion check in force, in the order the media were read, judged by the limits and rules quality approved. The chart follows every lot of the medium, those received later included. Results are plotted at once; alerts start when limits are approved." When nothing can be charted it adds "No growth-promotion check in force holds a productivity ratio or a counted result that no chart follows yet, so no chart can be created."
+- **Header**: breadcrumbs (Trends, New trend chart of media performance), title "New trend chart of media performance" and an introduction: "A trend chart of media performance follows one test organism and strain on the lots of one culture medium: the productivity ratio, or the recovery of a counted check, of each growth-promotion check for release in force, in the order the media were read, judged by the limits and rules quality approved. The chart follows every lot of the medium, those received later included. Results are plotted at once; alerts start when limits are approved." When nothing can be charted it adds "No growth-promotion check for release in force holds a productivity ratio or a counted result that no chart follows yet, so no chart can be created."
 - **Form sections**: Chart (Medium, organism and quantity), Change control (Reason). Buttons **Cancel** (to the trend chart list) and **Create chart**.
 
 ## Actions
@@ -62,7 +62,7 @@ Starts the trend chart of one quantity (productivity ratio or recovery) of one t
 
 ## Rules and hidden logic
 
-- **Choices offered**: the results of growth-promotion checks in force (recorded, not set aside) of culture medium lots that are a "Productivity ratio against the reference medium" or a "Growth on a solid medium, counted" result, grouped by lot name, organism and strain (compared without regard to case or surrounding spaces) and quantity, leaving out those a chart follows. Ordered by medium. The count and the last day read are of those checks; the latest result stands for the choice.
+- **Choices offered**: the results of growth-promotion checks for release in force (recorded, not set aside) of culture medium lots that are a "Productivity ratio against the reference medium" or a "Growth on a solid medium, counted" result, grouped by lot name, organism and strain (compared without regard to case or surrounding spaces) and quantity, leaving out those a chart follows. A check of the medium in use is never offered, even named directly. Ordered by medium. The count and the last day read are of those checks; the latest result stands for the choice.
 - **What the chart takes**: the medium name of the lot of that result, the organism and strain as recorded (surrounding spaces removed), and the quantity: test code `productivity` ("Productivity ratio", no unit, 2 decimals) or `recovery` ("Recovery of the expected count", %, 0 decimals). The chart has no material and no stage.
 - **Checked again on saving**: the choices are read again, so a choice that a chart now follows, or whose latest check changed, is refused by the form. Then, under a lock that lets one chart of media performance be created at a time: "Choose a medium, organism and quantity that a growth-promotion check in force holds a result of."; "<quantity> of <organism> <strain> on <medium> has a chart."; "A reason is required."
 - **Audit**: event `trend_chart.created` with the chart snapshot, the check, lot identifier and place of the result chosen, and your reason.

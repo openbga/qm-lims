@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 
 from core import device_formats
 from core.forms import SignatureIdentityForm
@@ -416,8 +417,9 @@ class ReagentForm(forms.ModelForm):
     culture_medium = forms.BooleanField(
         label="Culture medium",
         required=False,
-        help_text="A microbiological medium bought ready to use: it is released only once a "
-        "growth-promotion check of it passed. Not for a reference standard.",
+        help_text="A microbiological medium, diluent or transport medium bought ready to use: "
+        "it is released only once a growth-promotion check of it passed. Not for a reference "
+        "standard.",
     )
     item = item_field()
     stock_quantity, stock_unit, stock_reminder = stock_fields("received").values()
@@ -477,12 +479,18 @@ class ReagentForm(forms.ModelForm):
 
 
 def preparation_sources():
-    """The lots a solution may be prepared from: released and not used up, with what is left of
-    each (``with_stock``). Whether each was fit on the day of preparation is checked when the
-    preparation is recorded."""
-    return with_stock(
-        ReagentLot.objects.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
-    ).order_by("identifier", "pk")
+    """The lots a solution may be prepared from: released, not used up and not a culture medium
+    that failed a check of it in use, with what is left of each (``with_stock``). Whether each
+    was fit on the day of preparation is checked when the preparation is recorded."""
+    from .eligibility import failed_in_use_exists
+
+    return (
+        with_stock(
+            ReagentLot.objects.filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
+        )
+        .exclude(Q(culture_medium=True) & Q(failed_in_use_exists()))
+        .order_by("identifier", "pk")
+    )
 
 
 class PreparationForm(forms.Form):
@@ -523,8 +531,8 @@ class PreparationForm(forms.Form):
     culture_medium = forms.BooleanField(
         label="Culture medium",
         required=False,
-        help_text="A microbiological medium prepared in the laboratory: it is released only "
-        "once a growth-promotion check of this batch passed.",
+        help_text="A microbiological medium, diluent or transport medium prepared in the "
+        "laboratory: it is released only once a growth-promotion check of this batch passed.",
     )
     preparation_note = forms.CharField(
         label="Preparation",
@@ -1054,28 +1062,42 @@ class GrowthResultForm(forms.Form):
         label="Checks",
         choices=[("", "Choose what it checks")] + growth.PROPERTIES,
         help_text="What the organism checks: the harmonised pharmacopoeial growth, inhibition "
-        "and reactions, or a ratio, factor, score or specificity your procedure states.",
+        "and reactions; a ratio, factor, score or specificity your procedure states; a liquid "
+        "medium subcultured or scored for turbidity; or the survival of an organism in a "
+        "diluent or transport medium.",
     )
     organism = forms.CharField(max_length=120, help_text="For example Staphylococcus aureus.")
     strain = forms.CharField(
         max_length=60, help_text="Culture collection number, for example ATCC 6538."
     )
     incubation = forms.CharField(
-        max_length=120, help_text="Temperature and time, for example 30–35 °C for 3 days."
+        max_length=120,
+        help_text="Temperature and time, for example 30–35 °C for 3 days. For a diluent or "
+        "transport medium, how long it was held and at what temperature.",
     )
     # Digits and decimal places are checked by ``growth.evaluate``, with the result's number.
     inoculum = forms.DecimalField(
         widget=forms.TextInput(attrs={"inputmode": "decimal", "unit": "CFU"}),
         help_text="The calculated value of the inoculum: not more than 100 CFU for counted "
-        "growth, growth in a liquid medium or reactions; at least 100 CFU for a non-target "
-        "organism (inhibition, selectivity, specificity).",
+        "growth, growth in a liquid medium (subcultured or not) or reactions; at least 100 CFU "
+        "for a non-target organism (inhibition, selectivity, specificity), and at least "
+        "10 000 CFU in a liquid medium subcultured.",
     )
     colonies = forms.CharField(
         label="Colonies on each plate",
         required=False,
         max_length=60,
         help_text=f"Counted growth or a productivity ratio: the colonies on each plate of this "
-        f"medium, separated by commas, up to {growth.PLATES_MAX} plates.",
+        f"medium, separated by commas, up to {growth.PLATES_MAX} plates. A liquid medium "
+        "subcultured: the colonies on the one subculture plate. Survival: the colonies on each "
+        "plate after holding (t1).",
+    )
+    initial_colonies = forms.CharField(
+        label="Colonies on each plate at the start (t0)",
+        required=False,
+        max_length=60,
+        help_text="Survival in a diluent or transport medium only: the colonies on each plate "
+        "spread at once, on as many plates as after holding.",
     )
     reference_colonies = forms.CharField(
         label="Colonies on each plate of the reference medium",
@@ -1120,17 +1142,35 @@ class GrowthResultForm(forms.Form):
         label="Minimum your procedure states",
         required=False,
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
-        help_text="A productivity ratio (at most two decimal places) or a selectivity factor "
-        "(at most one): the result passes at or above it. A new check starts with the minimum "
-        "of the latest check of this medium; check it against your procedure.",
+        help_text="A productivity ratio (at most two decimal places), a selectivity factor "
+        "(at most one) or the colonies a liquid medium subcultured shows for growth (a whole "
+        "number): the result passes at or above it. A new check starts with the minimum of the "
+        "latest check of this medium; check it against your procedure.",
+    )
+    fewer_than = forms.IntegerField(
+        label="Passes with fewer colonies than",
+        required=False,
+        min_value=1,
+        max_value=growth.SUBCULTURE_LIMIT_MAX,
+        help_text="A liquid medium subcultured for inhibition only: the result passes with fewer "
+        "colonies of the non-target organism than this on the subculture plate (1 for total "
+        "inhibition), as your procedure states.",
     )
     observation = forms.ChoiceField(
         label="Observed",
         required=False,
         choices=[("", "Not for this result")] + growth.OBSERVATIONS,
         help_text="Growth in a liquid medium or inhibition: growth or no growth. Indicative "
-        "reactions: comparable to the approved lot or not. A score: 0, 1 or 2. Specificity: "
-        "whether the colonies are typical of the target.",
+        "reactions: comparable to the approved lot or not. A score or turbidity: 0, 1 or 2. "
+        "Specificity: whether the colonies are typical of the target. A liquid medium "
+        "subcultured: confluent growth, in place of a count.",
+    )
+    mixed_with = forms.CharField(
+        label="Organisms in the same tube",
+        required=False,
+        max_length=growth.MIXED_WITH_MAX,
+        help_text="Growth in a liquid medium subcultured, when the tube also held non-target "
+        "organisms: name them with their strains and inocula.",
     )
 
     def clean_colonies(self):
@@ -1138,6 +1178,9 @@ class GrowthResultForm(forms.Form):
 
     def clean_reference_colonies(self):
         return growth.colonies_from_text(self.cleaned_data["reference_colonies"])
+
+    def clean_initial_colonies(self):
+        return growth.colonies_from_text(self.cleaned_data["initial_colonies"])
 
 
 class BaseGrowthResultFormSet(forms.BaseFormSet):

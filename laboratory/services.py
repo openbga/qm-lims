@@ -31,6 +31,8 @@ from .eligibility import (
     check_use,
     equipment_queryset,
     equipment_status,
+    failed_in_use_check,
+    failed_in_use_exists,
     first_use,
     growth_checks_in_force,
     growth_refusal,
@@ -1615,6 +1617,10 @@ GROWTH_NOT_MEDIUM = "Only a culture medium has a growth-promotion check."
 GROWTH_NOT_AWAITING = (
     "Growth-promotion checks are recorded and set aside while the lot awaits release."
 )
+IN_USE_NOT_RELEASED = (
+    "A check of the medium in use is recorded and set aside while the lot is released, and "
+    "recorded only while it is not used up."
+)
 GROWTH_NOT_IN_FORCE = "This check is already set aside."
 SELF_SET_ASIDE = "You recorded this check, so you cannot set it aside. Another quality person does."
 
@@ -1627,11 +1633,13 @@ def same_medium(lot):
 
 def comparison_lots(lot):
     """The approved lots a check of ``lot`` may compare with: other lots of the same medium,
-    released and not used up. Whether one was within its last day of use on the day read is
-    checked when the check is recorded (``compared_with_refusal``)."""
+    released, not used up and without a failed check of them in use in force. Whether one was
+    within its last day of use on the day read is checked when the check is recorded
+    (``compared_with_refusal``)."""
     return (
         same_medium(lot)
         .filter(state=ReagentLot.State.RELEASED, used_up_at__isnull=True)
+        .exclude(failed_in_use_exists())
         .exclude(pk=lot.pk)
         .order_by("-released_at", "-pk")
     )
@@ -1651,6 +1659,11 @@ def compared_with_refusal(lot, compared_with, read_on):
         return f"The lot compared with is a lot of the same medium, {lot.name}."
     if compared_with.state != ReagentLot.State.RELEASED or compared_with.used_up_at is not None:
         return "The lot compared with is an approved lot in use: released and not used up."
+    if failed := failed_in_use_check(compared_with):
+        return (
+            f"Lot {compared_with.identifier} failed a check of it in use, read on "
+            f"{failed.read_on.isoformat()}: it is not an approved lot in use."
+        )
     if compared_with.last_use_on < read_on:
         return (
             f"Lot {compared_with.identifier} was last used on "
@@ -1665,8 +1678,11 @@ def reference_media():
     (a non-selective reference medium or an approved lot of the medium checked), those recorded
     used up too, since the last plates may have gone into the check being recorded. Whether one
     was in use on the day read is checked when the check is recorded
-    (``reference_medium_refusal``); the lot checked awaits release, so it is never offered."""
-    return ReagentLot.objects.filter(culture_medium=True, state=ReagentLot.State.RELEASED)
+    (``reference_medium_refusal``); a lot with a failed check of it in use in force is not
+    offered."""
+    return ReagentLot.objects.filter(culture_medium=True, state=ReagentLot.State.RELEASED).exclude(
+        failed_in_use_exists()
+    )
 
 
 def reference_medium_refusal(lot, reference_medium, read_on):
@@ -1701,6 +1717,11 @@ def reference_medium_refusal(lot, reference_medium, read_on):
             f"Lot {reference_medium.identifier} was last used on "
             f"{reference_medium.last_use_on.isoformat()}: it was not in use on the day read."
         )
+    if failed := failed_in_use_check(reference_medium):
+        return (
+            f"Lot {reference_medium.identifier} failed a check of it in use, read on "
+            f"{failed.read_on.isoformat()}: it is not used as a reference medium."
+        )
     return ""
 
 
@@ -1716,15 +1737,22 @@ def record_growth_check(
     compared_with=None,
     reference_medium=None,
     note="",
+    purpose=GrowthPromotionCheck.Purpose.RELEASE,
 ):
-    """Record a growth-promotion check of a culture medium awaiting release: the day it was
-    read, the procedure, the approved lot compared with and the reference medium, if any, and
-    the results, each evaluated by ``growth.evaluate``. The lot's revision advances, so a
-    release page opened before shows the change. Whoever records a check does not release the
-    lot."""
+    """Record a growth-promotion check of a culture medium: the day it was read, the procedure,
+    the approved lot compared with and the reference medium, if any, and the results, each
+    evaluated by ``growth.evaluate``. A check for release (``purpose`` release) is recorded
+    while the lot awaits release, and whoever records one does not release the lot; a check of
+    the medium in use (``in_use``), after storage or handling, while the lot is released and not
+    used up, read from the day it was released (also after its last day of use: plates are read
+    after incubation, and a check at the end of storage evaluates its shelf life). The lot's
+    revision advances, so a page opened before shows the change."""
     require_role(actor, *RECORDERS)
     procedure = (procedure or "").strip()
     note = (note or "").strip()
+    if purpose not in GrowthPromotionCheck.Purpose.values:
+        raise ValidationError("A check is for release or of the medium in use.")
+    in_use = purpose == GrowthPromotionCheck.Purpose.IN_USE
     if not procedure:
         raise ValidationError("Name the procedure the check followed, with its version.")
     if read_on > timezone.localdate():
@@ -1735,7 +1763,16 @@ def record_growth_check(
         raise ValidationError("This lot changed since you opened it. Review it and try again.")
     if not lot.culture_medium:
         raise ValidationError(GROWTH_NOT_MEDIUM)
-    if lot.state != ReagentLot.State.RECEIVED:
+    if in_use:
+        if lot.state != ReagentLot.State.RELEASED or lot.used_up_at is not None:
+            raise ValidationError(IN_USE_NOT_RELEASED)
+        released_on = timezone.localdate(lot.released_at)
+        if read_on < released_on:
+            raise ValidationError(
+                f"The lot was released on {released_on.isoformat()}: a check of it in use is "
+                "read from that day."
+            )
+    elif lot.state != ReagentLot.State.RECEIVED:
         raise ValidationError(GROWTH_NOT_AWAITING)
     if read_on < lot.received_on:
         raise ValidationError(
@@ -1760,27 +1797,39 @@ def record_growth_check(
         passed=passed,
         note=note,
         recorded_by=actor,
+        purpose=purpose,
     )
     check.full_clean()
     check.save()
     _bump(lot)
+    what = "Check of the medium in use" if in_use else "Growth-promotion check"
     record_event(
         actor=actor,
         action="reagent.growth_check_recorded",
         obj=check,
         after=snapshot(check),
-        reason=note or f"Growth-promotion check read on {read_on.isoformat()}.",
+        reason=note or f"{what} read on {read_on.isoformat()}.",
     )
     return check
+
+
+def set_aside_state_refusal(check, lot):
+    """Why ``check`` cannot be set aside for the state of its ``lot``: a check for release while
+    the lot awaits release, a check of the medium in use while it is released. Empty when it
+    can."""
+    if check.purpose == GrowthPromotionCheck.Purpose.IN_USE:
+        return "" if lot.state == ReagentLot.State.RELEASED else IN_USE_NOT_RELEASED
+    return "" if lot.state == ReagentLot.State.RECEIVED else GROWTH_NOT_AWAITING
 
 
 @sensitive_variables("pin")
 def set_aside_growth_check(*, actor, pin, check, expected_revision, lot_revision, reason):
     """Set a growth-promotion check aside with quality's signature (meaning ``set_aside``),
-    when the test itself was not valid: it no longer counts for the lot's release, and stays in
-    its record. The signer did not record it, whatever roles they hold; the lot awaits release
-    and is at the revision the signer reviewed. The lot is locked before the check, and its
-    revision advances."""
+    when the test itself was not valid: it no longer counts for the lot's release, or for its
+    use, and stays in its record. The signer did not record it, whatever roles they hold; the
+    lot is in the state the check was recorded in (awaiting release for a check for release,
+    released for a check of the medium in use) and at the revision the signer reviewed. The lot
+    is locked before the check, and its revision advances."""
     locked_lot = {}
 
     def prepare():
@@ -1792,8 +1841,8 @@ def set_aside_growth_check(*, actor, pin, check, expected_revision, lot_revision
             raise ValidationError(GROWTH_NOT_IN_FORCE)
         if locked.recorded_by_id == actor.pk:
             raise PermissionDenied(SELF_SET_ASIDE)
-        if lot.state != ReagentLot.State.RECEIVED:
-            raise ValidationError(GROWTH_NOT_AWAITING)
+        if refusal := set_aside_state_refusal(locked, lot):
+            raise ValidationError(refusal)
         if lot.revision != lot_revision:
             raise ValidationError(
                 "The lot changed since you opened this page. Review it and sign again."
@@ -1807,7 +1856,12 @@ def set_aside_growth_check(*, actor, pin, check, expected_revision, lot_revision
             actor=actor,
             action="reagent.growth_check_set_aside",
             obj=lot,
-            after={"check": locked.pk, "passed": locked.passed, "read_on": str(locked.read_on)},
+            after={
+                "check": locked.pk,
+                "purpose": locked.purpose,
+                "passed": locked.passed,
+                "read_on": str(locked.read_on),
+            },
             reason=reason,
         )
 
@@ -2262,6 +2316,7 @@ def bench_choices(suitable=None, activity=""):
         )
         for lot in ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED)
         .filter(used_up_at__isnull=True)
+        .annotate(failed_in_use=failed_in_use_exists())
         .order_by("identifier", "pk")
     ]
     choices = {"equipment": equipment, "reagents": reagents}

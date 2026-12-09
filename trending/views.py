@@ -69,8 +69,8 @@ WHAT_STABILITY_IS = (
 WHAT_MEDIA_IS = (
     "A trend chart of media performance follows one test organism and strain on the lots of one "
     "culture medium: the productivity ratio, or the recovery of a counted check, of each "
-    "growth-promotion check in force, in the order the media were read, judged by the limits and "
-    "rules quality approved."
+    "growth-promotion check for release in force, in the order the media were read, judged by the "
+    "limits and rules quality approved."
 )
 CHART_FILTER = [
     ("alerts", "Open alerts"),
@@ -400,8 +400,8 @@ def media_chart_new(request):
     )
     if not combinations:
         intro += (
-            " No growth-promotion check in force holds a productivity ratio or a counted result "
-            "that no chart follows yet, so no chart can be created."
+            " No growth-promotion check for release in force holds a productivity ratio or a "
+            "counted result that no chart follows yet, so no chart can be created."
         )
     return form_page(
         request,
@@ -685,7 +685,7 @@ def chart_detail(request, pk):
             "Results",
             columns,
             _rows(chart, list(reversed(shown)))[1],
-            "No result of a growth-promotion check in force yet."
+            "No result of a growth-promotion check for release in force yet."
             if chart.is_media
             else "No reviewed result of this test yet.",
             note="Newest first. "
@@ -737,8 +737,8 @@ def chart_detail(request, pk):
                 "Results appear here once a review of this test is signed for a pull of these "
                 "studies at this condition."
                 if chart.is_stability
-                else "Results appear here once a growth-promotion check of a lot of this medium "
-                "records this organism's result."
+                else "Results appear here once a growth-promotion check for release of a lot of "
+                "this medium records this organism's result."
                 if chart.is_media
                 else "Results appear here once a review of this test is signed for a lot of this "
                 "material and stage."

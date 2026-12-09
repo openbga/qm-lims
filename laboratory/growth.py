@@ -38,11 +38,31 @@ reference medium or an approved lot of the medium) are inoculated alongside, and
   inhibited);
 - ``specificity``: the colonies of a non-target organism are not typical of the target.
 
-The minimum of a ratio or factor is never a default of the software: the laboratory states it
-from its procedure with each result (a new check carries the minimums of the laboratory's own
+and the tests of liquid media, diluents and liquid transport media of ISO 11133:2014 (clauses 8
+and 9):
+
+- ``liquid_growth``: a selective liquid medium inoculated with not more than 100 CFU of the
+  target organism, alone or with non-target organisms in the same tube (named as typed), and
+  one 10 µl loopful subcultured to a plate (8.3): it passes when the plate shows at least the
+  colonies the procedure states (8.3.3 states 10) or a line of confluent growth;
+- ``liquid_inhibition``: the same medium inoculated with at least 10 000 CFU of a non-target
+  organism and subcultured (8.3.2 as Amendment 1:2018 replaced it): it passes when the plate
+  shows fewer colonies than the procedure states (8.3.3 as amended: fewer than 10 or fewer than
+  100 as the medium's criteria specify, 1 for no growth); confluent growth fails;
+- ``turbidity``: a clear liquid medium scored 0 (no turbidity), 1 (slight) or 2 (good); the
+  target organism passes on 2 (8.4.3);
+- ``survival``: a diluent or a liquid transport medium inoculated and plated at once (t0) and
+  again after it was held as in use (t1, usually 45 min for a diluent): it passes when the
+  colonies at t1 are within ±30 % of those at t0 (9.2.1.3 and 9.3.2.2), judged exactly; no
+  colonies at t0 makes the test not valid.
+
+The minimum of a ratio or factor, and the colonies a subcultured liquid medium is judged
+against, are never a default of the software: the laboratory states them from its procedure with
+each result (a new check carries the minimums of the laboratory's own
 latest check of the medium, to be checked against the procedure). An inoculum of a non-target
 organism (inhibition, selectivity, specificity) is at least 100 CFU, as the pharmacopoeial
-inhibition is; productivity and scored growth take the inoculum the procedure sets.
+inhibition is, and at least 10 000 CFU in a liquid medium (8.3.2 as amended); productivity,
+scored growth, turbidity and survival take the inoculum the procedure sets.
 
 The check passes when every result does. Which organisms a medium is checked with, the
 incubation, the minimum of each ratio or factor and whether a lot may be released are the
@@ -69,10 +89,19 @@ FACTOR = 2
 RATIO_MINIMUM_MAX = Decimal(2)
 FACTOR_MINIMUM_MAX = Decimal(10)
 DILUTION_MAX = 10
+# The colonies a subcultured liquid medium is judged against: a typing guard, not a criterion.
+SUBCULTURE_LIMIT_MAX = 1000
+# A non-target organism in a selective liquid medium: at least 10^4 CFU (ISO 11133 8.3.2, as
+# Amendment 1:2018 replaced it; the 2014 text said more than 1 000).
+INOCULUM_LIQUID_CHALLENGE = Decimal(10000)
+# Survival in a diluent or a liquid transport medium: t1 within ±30 % of t0 (9.2.1.3, 9.3.2.2).
+SURVIVAL_PERCENT = 30
 
 COUNTED, GROWTH, INHIBITION, INDICATION = "counted", "growth", "inhibition", "indication"
 PRODUCTIVITY, SELECTIVITY = "productivity", "selectivity"
 SCORED_GROWTH, SCORED_INHIBITION, SPECIFICITY = "scored_growth", "scored_inhibition", "specificity"
+LIQUID_GROWTH, LIQUID_INHIBITION = "liquid_growth", "liquid_inhibition"
+TURBIDITY, SURVIVAL = "turbidity", "survival"
 PROPERTIES = [
     (COUNTED, "Growth on a solid medium, counted"),
     (GROWTH, "Growth in a liquid medium"),
@@ -83,18 +112,28 @@ PROPERTIES = [
     (SCORED_GROWTH, "Growth scored 0 to 2 (2 passes)"),
     (SCORED_INHIBITION, "Inhibition scored 0 to 2 (0 or 1 passes)"),
     (SPECIFICITY, "Specificity (colonies not typical of the target)"),
+    (LIQUID_GROWTH, "Growth in a liquid medium, subcultured (at least the colonies stated)"),
+    (LIQUID_INHIBITION, "Inhibition in a liquid medium, subcultured (fewer colonies than stated)"),
+    (TURBIDITY, "Turbidity scored 0 to 2 (2 passes)"),
+    (SURVIVAL, "Survival in a diluent or transport medium (within ±30 % of the start)"),
 ]
 PROPERTY_LABELS = dict(PROPERTIES)
 # The pharmacopoeial checks of growth take not more than 100 CFU; a non-target organism is
 # challenged with at least 100 CFU.
-SMALL_INOCULUM = {COUNTED, GROWTH, INDICATION}
+SMALL_INOCULUM = {COUNTED, GROWTH, INDICATION, LIQUID_GROWTH}
 CHALLENGE = {INHIBITION, SELECTIVITY, SCORED_INHIBITION, SPECIFICITY}
+# A non-target organism in a selective liquid medium takes at least 10 000 CFU.
+LIQUID_CHALLENGE = {LIQUID_INHIBITION}
+# Judged on the colonies of one subculture plate, or on confluent growth.
+SUBCULTURED = {LIQUID_GROWTH, LIQUID_INHIBITION}
 # Compared with the reference medium the check names.
 AGAINST_REFERENCE = {PRODUCTIVITY, SELECTIVITY}
 
 SEEN_GROWTH, NO_GROWTH, AS_APPROVED, DIFFERENT = "growth", "no_growth", "as_approved", "different"
 SCORE_0, SCORE_1, SCORE_2 = "score_0", "score_1", "score_2"
 TYPICAL, NOT_TYPICAL = "typical", "not_typical"
+CONFLUENT = "confluent"
+TURBIDITY_0, TURBIDITY_1, TURBIDITY_2 = "turbidity_0", "turbidity_1", "turbidity_2"
 OBSERVATIONS = [
     (SEEN_GROWTH, "Clearly visible growth"),
     (NO_GROWTH, "No growth"),
@@ -105,6 +144,10 @@ OBSERVATIONS = [
     (SCORE_2, "Score 2, good growth"),
     (TYPICAL, "Colonies typical of the target"),
     (NOT_TYPICAL, "Colonies not typical of the target"),
+    (CONFLUENT, "Confluent growth on the subculture"),
+    (TURBIDITY_0, "Turbidity 0, none"),
+    (TURBIDITY_1, "Turbidity 1, slight"),
+    (TURBIDITY_2, "Turbidity 2, good"),
 ]
 OBSERVATION_LABELS = dict(OBSERVATIONS)
 SCORES = (SCORE_0, SCORE_1, SCORE_2)
@@ -116,6 +159,7 @@ OBSERVED = {
     SCORED_GROWTH: (SCORES, {SCORE_2}),
     SCORED_INHIBITION: (SCORES, {SCORE_0, SCORE_1}),
     SPECIFICITY: ((TYPICAL, NOT_TYPICAL), {NOT_TYPICAL}),
+    TURBIDITY: ((TURBIDITY_0, TURBIDITY_1, TURBIDITY_2), {TURBIDITY_2}),
 }
 # What each property records beside the organism, strain, incubation and inoculum. Anything else
 # given for it is refused, so a value typed in the wrong row's field is never silently dropped.
@@ -124,6 +168,9 @@ FIELDS = {
     PRODUCTIVITY: {"colonies", "reference_colonies", "minimum"},
     SELECTIVITY: {"reference_dilution", "medium_dilution", "lowest_dilution", "minimum"},
     **{kind: {"observation"} for kind in OBSERVED},
+    LIQUID_GROWTH: {"colonies", "observation", "minimum", "mixed_with"},
+    LIQUID_INHIBITION: {"colonies", "observation", "fewer_than"},
+    SURVIVAL: {"initial_colonies", "colonies"},
 }
 FIELD_LABELS = {
     "colonies": "colonies on the medium",
@@ -134,7 +181,11 @@ FIELD_LABELS = {
     "medium_dilution": "dilution on the medium",
     "lowest_dilution": "lowest dilution tested",
     "observation": "observation",
+    "fewer_than": "colonies it passes below",
+    "mixed_with": "organisms in the same tube",
+    "initial_colonies": "colonies at the start",
 }
+MIXED_WITH_MAX = 200
 NO_DILUTION = "none"  # the form's value for "no growth on the medium at any dilution"
 SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 
@@ -332,6 +383,99 @@ def _selectivity(row, prefix):
     }
 
 
+def _subculture_limit(value, prefix, what):
+    """A number of colonies the procedure states for a subcultured liquid medium: a whole number
+    from 1 to ``SUBCULTURE_LIMIT_MAX``."""
+    if value is None or value == "":
+        raise ValidationError(f"{prefix}give {what} your procedure states.")
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise ValidationError(f"{prefix}{what} is a whole number.") from exc
+    if (
+        not number.is_finite()
+        or number != number.to_integral_value()
+        or not 1 <= number <= SUBCULTURE_LIMIT_MAX
+    ):
+        raise ValidationError(
+            f"{prefix}{what} is a whole number from 1 to {SUBCULTURE_LIMIT_MAX:,}."
+        )
+    return int(number)
+
+
+def _subcultured(row, prefix, kind):
+    """A liquid medium subcultured to one plate (ISO 11133 8.3): the colonies on that plate, or
+    confluent growth, against the colonies the procedure states."""
+    colonies = row.get("colonies") or []
+    observation = row.get("observation") or ""
+    if observation not in ("", CONFLUENT):
+        raise ValidationError(
+            f"{prefix}record the colonies on the subculture plate, or confluent growth."
+        )
+    confluent = observation == CONFLUENT
+    if confluent and colonies:
+        raise ValidationError(
+            f"{prefix}give either the colonies on the subculture plate or confluent growth, "
+            "not both."
+        )
+    if not confluent:
+        if len(colonies) != 1:
+            raise ValidationError(
+                f"{prefix}give the colonies on the one subculture plate, or record confluent "
+                "growth."
+            )
+        _plates(colonies, prefix)
+    found = {"colonies": list(colonies), "observation": observation}
+    if kind == LIQUID_GROWTH:
+        minimum = _subculture_limit(row.get("minimum"), prefix, "the least colonies")
+        mixed = (row.get("mixed_with") or "").strip()
+        if len(mixed) > MIXED_WITH_MAX:
+            raise ValidationError(
+                f"{prefix}the organisms in the same tube take at most {MIXED_WITH_MAX} characters."
+            )
+        return {
+            **found,
+            "minimum": str(minimum),
+            "mixed_with": mixed,
+            "passed": confluent or colonies[0] >= minimum,
+        }
+    fewer = _subculture_limit(row.get("fewer_than"), prefix, "the colonies it passes below")
+    return {
+        **found,
+        "fewer_than": str(fewer),
+        "passed": not confluent and colonies[0] < fewer,
+    }
+
+
+def survival_change(result):
+    """The change in colonies from the start (t0) to after holding (t1), as a percentage of the
+    start with one decimal place, rounded half up and signed (display only: the result is
+    judged on the exact counts)."""
+    start, end = sum(result["initial_colonies"]), sum(result["colonies"])
+    text = _one_place(Fraction(end - start, start) * 100)
+    return text if text.startswith("-") or end == start else f"+{text}"
+
+
+def _survival(row, prefix):
+    """A diluent or a liquid transport medium (ISO 11133 9.2.1 and 9.3.2): the colonies at the
+    start (t0) and after it was held (t1), on as many plates; t1 within ±30 % of t0."""
+    initial = _plates(row.get("initial_colonies") or [], prefix, " at the start (t0)")
+    held = _plates(row.get("colonies") or [], prefix, " after holding (t1)")
+    if len(initial) != len(held):
+        raise ValidationError(f"{prefix}count as many plates after holding as at the start.")
+    start, end = sum(initial), sum(held)
+    if not start:
+        raise ValidationError(
+            f"{prefix}no colonies grew from the start (t0), so no change can be judged: the "
+            "test is not valid. Repeat it."
+        )
+    return {
+        "initial_colonies": initial,
+        "colonies": held,
+        "passed": abs(end - start) * 100 <= SURVIVAL_PERCENT * start,
+    }
+
+
 def evaluate(row, position, compared_with=None, reference_medium=None):
     """Check one result as typed and return it as stored: its fields, what was calculated and
     whether it passed. ``row`` holds ``property``, ``organism``, ``strain``, ``incubation``,
@@ -365,6 +509,11 @@ def evaluate(row, position, compared_with=None, reference_medium=None):
             f"{prefix}a non-target organism (inhibition, selectivity or specificity) is "
             "inoculated with at least 100 CFU."
         )
+    if kind in LIQUID_CHALLENGE and inoculum < INOCULUM_LIQUID_CHALLENGE:
+        raise ValidationError(
+            f"{prefix}a non-target organism in a liquid medium is inoculated with at least "
+            "10 000 CFU."
+        )
     if kind in SMALL_INOCULUM and inoculum > INOCULUM_SMALL:
         raise ValidationError(
             f"{prefix}a check of growth or of indicative reactions is inoculated with not "
@@ -391,6 +540,10 @@ def evaluate(row, position, compared_with=None, reference_medium=None):
         return {**result, **_productivity(row, prefix)}
     if kind == SELECTIVITY:
         return {**result, **_selectivity(row, prefix)}
+    if kind in SUBCULTURED:
+        return {**result, **_subcultured(row, prefix, kind)}
+    if kind == SURVIVAL:
+        return {**result, **_survival(row, prefix)}
     colonies = row.get("colonies") or []
     reference = _decimal(row.get("reference"), "The count on the approved lot", prefix)
     observation = row.get("observation") or ""
@@ -469,5 +622,24 @@ def result_text(result):
         return (
             f"Factor {factor}: growth on the reference medium to {reference}, {medium}; "
             f"minimum {result['minimum']}"
+        )
+    if kind in SUBCULTURED:
+        if result["observation"] == CONFLUENT:
+            found = "Confluent growth on the subculture"
+        else:
+            count = result["colonies"][0]
+            found = f"{count} colon{'y' if count == 1 else 'ies'} on the subculture"
+        if kind == LIQUID_INHIBITION:
+            return f"{found}; fewer than {result['fewer_than']} pass"
+        text = f"{found}; at least {result['minimum']} pass"
+        if result.get("mixed_with"):
+            text += f"; in the same tube: {result['mixed_with']}"
+        return text
+    if kind == SURVIVAL:
+        return (
+            f"{sum(result['colonies'])} colonies after holding "
+            f"({_plates_text(result['colonies'])}) against {sum(result['initial_colonies'])} "
+            f"at the start ({_plates_text(result['initial_colonies'])}): "
+            f"{survival_change(result)} %; within ±{SURVIVAL_PERCENT} % passes"
         )
     return OBSERVATION_LABELS[result["observation"]]

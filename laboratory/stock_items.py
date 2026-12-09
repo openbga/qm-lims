@@ -17,6 +17,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
@@ -25,7 +26,7 @@ from core.services import require_role
 
 from . import stock
 from .consumables import with_left
-from .eligibility import with_stock
+from .eligibility import failed_in_use_exists, with_stock
 from .models import ConsumableLot, ReagentLot, StockItem, StockItemKind
 from .services import (
     RECORDERS,
@@ -62,6 +63,7 @@ class ItemStock:
     not_counted: int = 0
     past_last_day: int = 0
     other_unit: int = 0
+    failed_in_use: int = 0
     standing: dict = field(default_factory=dict)  # {lot id: why it is or is not added}
 
     @property
@@ -70,7 +72,7 @@ class ItemStock:
 
     @property
     def left_out(self):
-        return self.not_counted + self.past_last_day + self.other_unit
+        return self.not_counted + self.past_last_day + self.other_unit + self.failed_in_use
 
 
 def to_reorder(item, held):
@@ -84,6 +86,7 @@ NOT_COUNTED = "Not added: its stock is not counted"
 PAST_LAST_DAY = "Not added: past its last day of use"
 PAST_EXPIRY = "Not added: past its expiry date"
 OTHER_UNIT = "Not added: counted in a unit of another kind"
+FAILED_IN_USE = "Not added: it failed a check of it in use"
 
 
 def _consumable_stock(held, today):
@@ -123,7 +126,10 @@ def item_stock(items, today=None):
         ReagentLot.objects.filter(
             item_id__in=[pk for pk in held if pk not in consumables], used_up_at__isnull=True
         ).exclude(state=ReagentLot.State.REJECTED)
-    ).values("pk", "item_id", "state", "last_use_on", "stock_left", "stock_unit")
+    ).annotate(failed_in_use=failed_in_use_exists() & Q(culture_medium=True))
+    lots = lots.values(
+        "pk", "item_id", "state", "last_use_on", "stock_left", "stock_unit", "failed_in_use"
+    )
     for lot in lots:
         found = held[lot["item_id"]]
         if lot["stock_left"] is None:
@@ -133,6 +139,10 @@ def item_stock(items, today=None):
         if lot["last_use_on"] < today:
             found.past_last_day += 1
             found.standing[lot["pk"]] = PAST_LAST_DAY
+            continue
+        if lot["failed_in_use"]:
+            found.failed_in_use += 1
+            found.standing[lot["pk"]] = FAILED_IN_USE
             continue
         value = stock.convert(lot["stock_left"], lot["stock_unit"], found.unit)
         if value is None:
@@ -178,6 +188,7 @@ def left_out_text(held):
             "past the expiry date" if held.consumable else "past the last day of use",
         ),
         (held.other_unit, "counted in a unit of another kind"),
+        (held.failed_in_use, "failed a check in use"),
     ]
     return "; ".join(f"{count} {what}" for count, what in parts if count)
 

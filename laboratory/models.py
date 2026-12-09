@@ -1216,18 +1216,34 @@ class Requalification(models.Model):
 
 
 class GrowthPromotionCheck(models.Model):
-    """A growth-promotion check of a culture medium lot awaiting release: the procedure, the day
-    the media were read, the approved lot compared with and the reference medium, if any, and
-    one result per test organism and property (``results``, evaluated by ``growth.evaluate``).
-    The check passed when every result did. What it records never changes (trigger of migration
-    0012); a quality person who did not record it may set it aside, with a signature and the
-    reason, while the lot awaits release, when the test itself was not valid."""
+    """A growth-promotion check of a culture medium lot: the procedure, the day the media were
+    read, the approved lot compared with and the reference medium, if any, and one result per
+    test organism and property (``results``, evaluated by ``growth.evaluate``). The check passed
+    when every result did. What it records never changes (triggers of migrations 0012 and 0017).
+
+    A check for release (``purpose`` release) is recorded while the lot awaits release; a check
+    of the medium in use (``in_use``), after storage or handling, while the lot is released and
+    not used up, and a failed one in force stops the lot's use. A quality person who did not
+    record a check may set it aside, with a signature and the reason, while the lot is in the
+    state it was recorded in, when the test itself was not valid."""
 
     class State(models.TextChoices):
         RECORDED = "recorded", "Recorded"
         SET_ASIDE = "set_aside", "Set aside"
 
+    class Purpose(models.TextChoices):
+        RELEASE = "release", "For release"
+        IN_USE = "in_use", "Medium in use"
+
     lot = models.ForeignKey(ReagentLot, on_delete=models.PROTECT, related_name="growth_checks")
+    purpose = models.CharField(
+        max_length=12,
+        choices=Purpose,
+        default=Purpose.RELEASE,
+        db_default=Purpose.RELEASE,
+        help_text="For the lot's release, or a check of the medium in use after storage or "
+        "handling.",
+    )
     read_on = models.DateField("read on", help_text="The day the inoculated media were read.")
     procedure = models.CharField(
         max_length=200, help_text="The laboratory's procedure for the check, with its version."
@@ -1301,8 +1317,12 @@ class GrowthPromotionCheck(models.Model):
 
     @property
     def in_force(self):
-        """Not set aside: it counts for the lot's release."""
+        """Not set aside: it counts for the lot's release, or its use."""
         return self.state == self.State.RECORDED
+
+    @property
+    def of_medium_in_use(self):
+        return self.purpose == self.Purpose.IN_USE
 
     @property
     def label(self):

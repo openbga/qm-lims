@@ -4,7 +4,7 @@ urls: laboratory:use_new
 views: laboratory.views.use_new
 templates: ops/form.html
 models: laboratory.ResourceUse, quality.Sample, core.AuditEvent
-reviewed: 2026-12-06
+reviewed: 2026-12-09
 summary: Record the equipment and reagent lots you use for work on a sample. Each resource and your own qualification for the activity must be eligible now. Analyst role only.
 ---
 
@@ -55,7 +55,7 @@ Record the equipment and reagents used for a sample, gated by their fitness and 
 
 ## Rules and hidden logic
 
-- Eligible now means: you have an approved, current qualification for the activity and an active account; each equipment is in service, has a counting calibration that is a pass and not expired, and current approved qualification if it requires one; each lot is released, not rejected, not used up, opened where it has an in-use period, within its last day of use, not dated in the future, standardized where it is a volumetric solution, with a passing growth-promotion check where it is a culture medium, and every lot it was prepared from (at any depth) is released, unrejected and within its last day of use. Other errors: "A reason is required."
+- Eligible now means: you have an approved, current qualification for the activity and an active account; each equipment is in service, has a counting calibration that is a pass and not expired, and current approved qualification if it requires one; each lot is released, not rejected, not used up, opened where it has an in-use period, within its last day of use, not dated in the future, standardized where it is a volumetric solution, with a passing growth-promotion check and no failed check of it in use in force where it is a culture medium, and every lot it was prepared from (at any depth) is released, unrejected and within its last day of use. Other errors: "A reason is required."
 - Every selected resource and you must be eligible now. If any is not, nothing is recorded as a use and the page shows "Work is blocked: …" naming each refusal (status 422). The refusal is audited as `resource.use_blocked` even though the action is rejected. The check runs with your account record, the selected equipment, the reagent lots and the lots they were prepared from, and your and the equipment's qualification records locked, so a qualification revocation or lot rejection being signed at the same moment is waited for and then applies.
 - On success one use row is written per resource with the evidence relied on, plus the audit event `resource.used`.
 

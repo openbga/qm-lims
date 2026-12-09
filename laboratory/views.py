@@ -26,8 +26,10 @@ from .eligibility import (
     equipment_queryset,
     equipment_status,
     factor_text,
+    failed_in_use_exists,
     first_use,
     growth_refusal,
+    in_use_failure_refusal,
     preparations,
     reagent_eligibility,
     reagent_filter,
@@ -58,6 +60,7 @@ from .models import (
     ConsumableLot,
     ContractApproval,
     Equipment,
+    GrowthPromotionCheck,
     Qualification,
     ReagentLot,
     Requalification,
@@ -169,6 +172,12 @@ def overview(request):
             reagent_filter(ReagentLot.objects.all(), "expired", today).count(),
             "danger",
             reverse("laboratory:reagent_list") + "?status=expired",
+        ),
+        (
+            "Culture media that failed a check in use",
+            reagent_filter(ReagentLot.objects.all(), "in_use_failed", today).count(),
+            "danger",
+            reverse("laboratory:reagent_list") + "?status=in_use_failed",
         ),
         (
             "Stock items to reorder",
@@ -1528,6 +1537,7 @@ REAGENT_STATUS = [
     ("low_stock", "Low in stock (at or below its reminder level)"),
     ("requalification", "Requalification awaiting approval"),
     ("growth", "Culture medium awaiting a passing growth-promotion check"),
+    ("in_use_failed", "Culture medium that failed a check of it in use"),
 ]
 
 
@@ -1543,7 +1553,9 @@ def reagent_list(request):
         queryset = queryset.filter(
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
-    queryset = with_stock(reagent_filter(queryset, data.get("status"), today))
+    queryset = with_stock(reagent_filter(queryset, data.get("status"), today)).annotate(
+        failed_in_use=failed_in_use_exists()
+    )
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1749,13 +1761,20 @@ def reagent_detail(request, pk):
         if lot.culture_medium
         else []
     )
-    in_force = [c for c in growth_checks if c.in_force]
+    in_force = [c for c in growth_checks if c.in_force and not c.of_medium_in_use]
     awaiting_growth = lot.state == "received" and bool(growth_refusal(lot, in_force))
     trends, trend_alerts = _medium_trends(lot)
     growth_recordable = (
         lot.culture_medium and lot.state == "received" and can(user, *services.RECORDERS)
     )
-    to_set_aside = _check_to_set_aside(lot, in_force, user)
+    # A released medium in use, after storage or handling, until it is recorded used up.
+    in_use_recordable = (
+        lot.culture_medium
+        and lot.state == "released"
+        and lot.used_up_at is None
+        and can(user, *services.RECORDERS)
+    )
+    to_set_aside = _check_to_set_aside(lot, growth_checks, user)
     # The latest stock entries, newest first; positions run from 1 without a gap, so the latest
     # one's is the number of entries.
     entries = list(
@@ -1797,6 +1816,14 @@ def reagent_detail(request, pk):
             primary=awaiting_growth,
         )
         if growth_recordable
+        else None,
+        # A periodic check: under More, so the lot's own next steps stay in view.
+        action(
+            "Record check of medium in use",
+            reverse("laboratory:reagent_growth_check", args=[lot.pk]),
+            more=True,
+        )
+        if in_use_recordable
         else None,
         action(
             f"Set aside check read {day(to_set_aside.read_on)}",
@@ -2292,13 +2319,20 @@ GROWTH_CHECK_STATUS = {
 }
 
 
-def _check_to_set_aside(lot, in_force, user):
-    """The check in force a quality person may set aside from the lot's page, while the lot
-    awaits release: the latest failed one they did not record, otherwise the latest one they
-    did not record. None when there is none."""
-    if lot.state != "received" or not can(user, "quality"):
+def _check_to_set_aside(lot, checks, user):
+    """The check in force a quality person may set aside from the lot's page: a check for
+    release while the lot awaits release, a check of the medium in use while it is released;
+    the latest failed one they did not record, otherwise the latest one they did not record.
+    None when there is none."""
+    purpose = {
+        "received": GrowthPromotionCheck.Purpose.RELEASE,
+        "released": GrowthPromotionCheck.Purpose.IN_USE,
+    }.get(lot.state)
+    if purpose is None or not can(user, "quality"):
         return None
-    theirs = [c for c in in_force if c.recorded_by_id != user.pk]
+    theirs = [
+        c for c in checks if c.in_force and c.purpose == purpose and c.recorded_by_id != user.pk
+    ]
     return next((c for c in theirs if not c.passed), None) or next(iter(theirs), None)
 
 
@@ -2324,6 +2358,7 @@ def _growth_sections(checks):
             "Growth-promotion checks",
             [
                 ("Read on", False),
+                ("For", False),
                 ("Procedure", False, "medium"),
                 ("Outcome", False),
                 ("Approved lot compared with", False, "low"),
@@ -2335,6 +2370,7 @@ def _growth_sections(checks):
             [
                 [
                     day(c.read_on),
+                    c.get_purpose_display(),
                     c.procedure,
                     _check_status(c),
                     cell(
@@ -2358,7 +2394,7 @@ def _growth_sections(checks):
                 for c in checks
             ],
             "No growth-promotion check is recorded. The medium is released only once a check "
-            "of it passed.",
+            "of it passed; once released, checks of it in use follow its storage and handling.",
         ),
         section(
             "Growth-promotion results",
@@ -2496,6 +2532,14 @@ def _reagent_notice(lot, label, today, first_used=None, assessed=False, growth_c
             if not assessed:
                 text += " No assessment of this lot has been started."
         return {"tone": "danger", "label": "Rejected", "text": text}
+    if label == "Failed in use":
+        text = in_use_failure_refusal(lot)
+        if first_used is not None:
+            text += (
+                f" It was used from {day(first_used)}: whether work done with it is affected "
+                "is decided in an impact assessment once it is rejected."
+            )
+        return {"tone": "danger", "label": "Failed in use", "text": text}
     if label == "Used up":
         return {
             "tone": "info",

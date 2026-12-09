@@ -4,7 +4,7 @@ urls: labels:scan, labels:label
 views: labels.views.scan, labels.views.label
 templates: labels/scan.html
 models: quality.Lot, quality.Sample, sampling.SampleAliquot, quality.Reassessment, stability.ReserveSample, stability.Study, stability.StorageLocation, laboratory.ReagentLot, laboratory.Equipment, analytical.QCBatch
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 summary: Scan a label's QR code, or type an identifier, to open its record. Also how Print label on a record page gives that record's label as a PDF. Scanning and printing change nothing.
 ---
 
@@ -78,7 +78,7 @@ Open a record from the identifier on its label, and print a label for a record. 
 - **Aliquot label**: the identifier, Material, Lot, Sample (the sample it was taken from), Quantity, Taken, By and For (what it is for; left off when the label is too small). Status "Used up", "Disposed of" or "Withdrawn" once ended.
 - **Reserve sample label**: the identifier, Material, Lot, Container, Quantity, Retained and the Storage condition of its current location; once disposed of, Status "Disposed of" instead of Storage.
 - **Storage location label**: the code, Name, Condition and the Equipment asset number, when it has one; Status "Retired" once retired.
-- **Reagent label**: titled Volumetric solution, or the kind of lot. A purchased lot shows Supplier, Received and Opened; a prepared solution shows Prepared (the day) and Recorded by. Then Purity when assigned, Factor and the day it was standardized for a volumetric solution, Expiry, Use until when it differs from the expiry, Storage, and Status when the lot is awaiting release, rejected, used up or expired.
+- **Reagent label**: titled Volumetric solution, or the kind of lot. A purchased lot shows Supplier, Received and Opened; a prepared solution shows Prepared (the day) and Recorded by. Then Purity when assigned, Factor and the day it was standardized for a volumetric solution, Expiry, Use until when it differs from the expiry, Storage, and Status when the lot is awaiting release, rejected, used up, failed in use or expired.
 - **Equipment label**: the asset number, Description, Category and Location. A passing calibration shows Calibrated and Due; a failed one shows "Calibration" with "failed" and its day; none accepted shows "Calibration none accepted". Status appears when the equipment is not in service. Calibration is read when the label is printed.
 - **Empty values** are left off the label. Copies and the printer are chosen in the browser's print dialog.
 - Not enforced by this page: that the scanner sends Enter or matches the keyboard layout. Assumption: set the scanner to the computer's layout and to send Enter after the code.

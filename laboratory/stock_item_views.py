@@ -14,7 +14,7 @@ from catalog.units import plain
 from core.services import require_role
 
 from . import consumables, stock_items
-from .eligibility import reagent_status, with_stock
+from .eligibility import failed_in_use_exists, reagent_status, with_stock
 from .forms import LotItemForm, StockItemEditForm, StockItemForm
 from .models import ReagentLot, StockItem, StockItemKind
 from .services import RECORDERS
@@ -288,7 +288,11 @@ def _reagent_lots(item, held, today):
     """The rows of a reagent, standard or solution item's lots, those in stock first, the latest
     received first."""
     # Lots in stock first, then the others, the latest received first.
-    lots = with_stock(item.lots.all()).order_by("-received_on", "-pk")
+    lots = (
+        with_stock(item.lots.all())
+        .annotate(failed_in_use=failed_in_use_exists())
+        .order_by("-received_on", "-pk")
+    )
     in_stock = [lot for lot in lots if lot.pk in held.standing]
     others = [lot for lot in lots if lot.pk not in held.standing]
     shown = (in_stock + others)[:LOTS_SHOWN]

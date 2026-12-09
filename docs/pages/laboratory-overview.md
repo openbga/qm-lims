@@ -4,7 +4,7 @@ urls: laboratory:overview
 views: laboratory.views.overview
 templates: ops/overview.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.StockItem, laboratory.ConsumableLot, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 summary: Work queues for laboratory fitness: equipment calibration and service, reagent lots, qualifications, training and contract laboratory approvals. Each queue opens the list that resolves it.
 ---
 
@@ -46,8 +46,9 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 | Equipment out of service | Equipment not in service | Equipment, Out of service |
 | Calibrations awaiting acceptance | Calibrations in state Awaiting acceptance | Calibrations, Awaiting acceptance |
 | Reagent lots awaiting release | Lots in state Awaiting release | Reagents, Awaiting release |
-| Released lots expiring within 30 days | Released lots not used up whose last day of use is today to 30 days ahead | Reagents, Expiring within 30 days |
-| Released lots past their last day of use | Released lots not used up and past their last day of use | Reagents, Released but expired |
+| Released lots expiring within 30 days | Released lots not used up whose last day of use is today to 30 days ahead, leaving out a culture medium that failed a check of it in use | Reagents, Expiring within 30 days |
+| Released lots past their last day of use | Released lots not used up and past their last day of use, leaving out a culture medium that failed a check of it in use | Reagents, Released but expired |
+| Culture media that failed a check in use | Released culture media not used up with a failed check of the medium in use in force, whatever their dates | Reagents, Culture medium that failed a check of it in use |
 | Stock items to reorder | Stock items with a reorder level that what is in stock across their lots has reached or fallen below | Stock items, To reorder (at or below the reorder level) |
 | Consumable lots past their expiry date | Consumable lots not used up whose expiry date has passed | Consumables, Past the expiry date, not written off |
 | Qualifications awaiting approval | Qualifications in state Awaiting approval | Qualifications, Awaiting approval |

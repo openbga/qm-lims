@@ -25,6 +25,7 @@ from .eligibility import (
     awaits_standardization,
     equipment_queryset,
     equipment_status,
+    failed_in_use_exists,
     qualification_valid,
     reagent_lineage,
     reagent_status,
@@ -304,6 +305,7 @@ def register(lines, *, activity, today=None):
     lots = list(
         ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED)
         .filter(used_up_at__isnull=True, last_use_on__gte=today)
+        .annotate(failed_in_use=failed_in_use_exists())
         .order_by("identifier", "pk")
     )
     parents = _parents() if lots else {}
@@ -334,7 +336,9 @@ def register(lines, *, activity, today=None):
                 if (line["kind"], key) not in _chain_keys(lot.pk, parents):
                     continue
                 label, tone = reagent_status(lot, today)
-                if lot.state == ReagentLot.State.RELEASED and awaits_opening(lot, today):
+                if label == "Failed in use":
+                    pass
+                elif lot.state == ReagentLot.State.RELEASED and awaits_opening(lot, today):
                     label, tone = "Opening not recorded", "warning"
                 elif lot.state == ReagentLot.State.RELEASED and awaits_standardization(lot):
                     label, tone = "Standardization not recorded", "warning"
