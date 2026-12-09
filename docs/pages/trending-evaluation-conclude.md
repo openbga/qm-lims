@@ -3,9 +3,9 @@ title: Conclude evaluation
 urls: trending:evaluation_conclude
 views: trending.views.evaluation_conclude
 templates: ops/sign.html
-models: trending.Evaluation, trending.EvaluationAlert, impact.Assessment, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-11-30
-summary: Sign the conclusion of an out-of-trend evaluation, of release or stability results, as Out of trend confirmed or Not confirmed. Quality only, and not whoever recorded its findings or data of a covered result. The signature freezes it.
+models: trending.Evaluation, trending.EvaluationAlert, laboratory.GrowthPromotionCheck, impact.Assessment, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+reviewed: 2026-12-09
+summary: Sign the conclusion of an out-of-trend evaluation of any trend chart as Out of trend confirmed or Not confirmed. Quality only, and not whoever recorded its findings or data of a covered result. The signature freezes it.
 ---
 
 ## Common tasks
@@ -24,7 +24,7 @@ summary: Sign the conclusion of an out-of-trend evaluation, of release or stabil
 
 - Before any PIN is asked, the page says what is missing: laboratory check, cause, lots and results affected, or an impact assessment that is not concluded.
 - Out of trend confirmed also needs actions recorded. That is checked when you sign.
-- You cannot conclude an evaluation whose findings you recorded, or one covering a result whose data you recorded. Signing freezes each stability alert with its study, time point and findings.
+- You cannot conclude if you recorded its findings, or the data or growth-promotion check of a covered result. Signing freezes each alert as it stood, a stability alert with its findings.
 - Five wrong PINs in a row lock your PIN for 15 minutes. Failed attempts are recorded.
 
 ## Purpose
@@ -39,7 +39,7 @@ Signs the conclusion of an open evaluation, with meaning **concluded**.
 ## Layout
 
 - Breadcrumbs (Trends, Evaluations, OOT-n, Conclude evaluation), then a signing dialog (a plain card without JavaScript): the evaluation and revision, what the signature means, the facts, the signer, the link "Enroll or change your signature PIN", the form, **Cancel** and **Sign and conclude**. Opening the page never signs.
-- **Facts**: Chart (for stability results its title names the protocol and storage condition), Alerts covered (count), Laboratory check, Cause, Lots and results affected, Actions, Quality-system reference, Impact assessment.
+- **Facts**: Chart (for stability results its title names the protocol and storage condition; for media performance the quantity, organism and strain, and medium), Alerts covered (count), Laboratory check, Cause, Lots and results affected, Actions, Quality-system reference, Impact assessment.
 - **Denied**: a red "Not permitted" notice with the reason and **Back to record**.
 
 ## Actions
@@ -63,9 +63,9 @@ Signs the conclusion of an open evaluation, with meaning **concluded**.
 ## Rules and hidden logic
 
 - Meaning text: "You conclude this out-of-trend evaluation with the outcome you choose. Your signature freezes the alerts it covers, the findings and your conclusion."
-- **Checks at signing** (again under the chart's lock and the impact assessment's lock): the evaluation is open; you recorded no findings and no data of a covered result (403 with the independence reason); "Choose the outcome."; "State the conclusion."; the laboratory check, cause and lots and results affected are recorded; for Out of trend confirmed the actions are recorded ("Record the actions taken on a confirmed out-of-trend result."); a named impact assessment is not withdrawn and is concluded. A stale record is refused with "Record changed. Reload and review before signing."
-- **Effect**: one transaction stores the outcome, the conclusion, the frozen content (schema `oq.out-of-trend/1`, with the alerts and findings; a stability alert carries its study, lot, time point and what each rule found) and its hash and the conclusion time, sets the state to Concluded, raises the revision, and writes audit event `signed.concluded` and an immutable signature bound to the new revision.
-- **Result of concluding**: the lot notices of its alerts on the disposition page end. Nothing holds or releases a lot.
+- **Checks at signing** (again under the chart's lock and the impact assessment's lock): the evaluation is open; you recorded no findings and no data of a covered result, nor, on a chart of media performance, a growth-promotion check whose result is covered (403 with the independence reason); "Choose the outcome."; "State the conclusion."; the laboratory check, cause and lots and results affected are recorded; for Out of trend confirmed the actions are recorded ("Record the actions taken on a confirmed out-of-trend result."); a named impact assessment is not withdrawn and is concluded. A stale record is refused with "Record changed. Reload and review before signing."
+- **Effect**: one transaction stores the outcome, the conclusion, the frozen content (schema `oq.out-of-trend/1`, with the alerts and findings; a stability alert carries its study, lot, time point and what each rule found; a media performance alert carries its check, place in the check, lot, day read and what the result found) and its hash and the conclusion time, sets the state to Concluded, raises the revision, and writes audit event `signed.concluded` and an immutable signature bound to the new revision.
+- **Result of concluding**: the lot notices of its alerts on the disposition page end; for media performance, the notices of its alerts on the culture medium lot's page and its release page end. Nothing holds or releases a lot.
 - **PIN and session**: the usual refusals (no PIN, wrong PIN, lock, different username, expired session); failed attempts are audited though the conclusion is refused.
 - **Database guards**: a concluded evaluation and its alerts can no longer be changed.
 

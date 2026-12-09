@@ -3,7 +3,8 @@ trend_chart.html): coordinates in the SVG's own units, worked out in ``Decimal``
 else, and the words of every mark. Presentation only: the values, limits and flags come from
 ``series``.
 
-Results are plotted one after another in the order their reviews were signed, evenly spaced.
+Results are plotted one after another in the order their reviews were signed (a chart of media
+performance: the order the media were read), evenly spaced.
 The center line and the limits are drawn as steps, each version over the results it judged; the
 specification limits likewise, from each result's frozen requirement. The vertical range covers
 the results and the chart's limits; a specification limit far outside them is named instead of
@@ -88,15 +89,24 @@ def _shape(kind, cx, cy):
 
 
 def _point_title(point, unit):
-    test = point.test
-    when = timezone.localtime(point.reviewed_at).strftime("%Y-%m-%d")
-    parts = [
-        f"{test.label}, lot {test.lot.number}",
-        f"{point.text} {unit}",
-        f"reviewed {when}",
-    ]
-    if not point.conforms:
-        parts.append("out of specification")
+    if point.test is None:
+        # A result of a growth-promotion check (trending.media).
+        parts = [
+            f"Lot {point.lot.identifier}, read {point.read_on.isoformat()}",
+            f"{point.text} {unit}".strip(),
+        ]
+        if not point.conforms:
+            parts.append("failed its check's criterion")
+    else:
+        test = point.test
+        when = timezone.localtime(point.reviewed_at).strftime("%Y-%m-%d")
+        parts = [
+            f"{test.label}, lot {test.lot.number}",
+            f"{point.text} {unit}",
+            f"reviewed {when}",
+        ]
+        if not point.conforms:
+            parts.append("out of specification")
     if point.raised:
         limits = point.limits
         rules = "; ".join(
@@ -181,10 +191,12 @@ def geometry(chart, points, *, caption=""):
         for name, value in (("Upper", limits.upper), ("Lower", limits.lower)):
             if value is not None:
                 line("limit", first, last, value, f"{name} {plain(value)} ({version})", latest)
+    media = chart.is_media
     specs = _segments(points, lambda p: p.spec_limits)
+    names = ("Upper criterion", "Lower criterion") if media else ("Upper spec", "Lower spec")
     for number, (first, last, (lower, upper)) in enumerate(specs):
         latest = number == len(specs) - 1
-        for name, value in (("Upper spec", upper), ("Lower spec", lower)):
+        for name, value in zip(names, (upper, lower), strict=True):
             if value is not None and bottom_value <= value <= top_value:
                 line("spec", first, last, value, f"{name} {plain(value)}", latest)
 
@@ -197,7 +209,9 @@ def geometry(chart, points, *, caption=""):
     x_ticks = [
         {
             "x": _c(x(index)),
-            "label": timezone.localtime(points[index].reviewed_at).strftime("%Y-%m-%d"),
+            "label": points[index].read_on.isoformat()
+            if media
+            else timezone.localtime(points[index].reviewed_at).strftime("%Y-%m-%d"),
         }
         for index in shown
     ]
@@ -230,9 +244,18 @@ def geometry(chart, points, *, caption=""):
         "y_ticks": ticks,
         "x_ticks": x_ticks,
         "unit": unit,
-        "title": f"{chart.name} ({unit}) of {chart.material.code}, {len(points)} results",
+        "title": (
+            f"{chart.name}{f' ({unit})' if unit else ''} of {chart.strain_text} on "
+            f"{chart.medium}, {len(points)} results"
+            if media
+            else f"{chart.name} ({unit}) of {chart.material.code}, {len(points)} results"
+        ),
         "caption": caption,
         "named_specs": named,
+        # The words of the specification marks: a check's own criterion on a chart of media
+        # performance.
+        "oos_label": "Failed its criterion" if media else "Out of specification",
+        "spec_label": "Check criteria" if media else "Specification limits",
         "kinds": sorted({marker["kind"] for marker in markers} | {line["kind"] for line in lines}),
     }
 

@@ -1,43 +1,62 @@
-"""Trend charts of release and stability results, the limits and rules they are judged by, and
-out-of-trend evaluations.
+"""Trend charts of release results, stability results and media performance, the limits and rules
+they are judged by, and out-of-trend evaluations.
 
 A chart of release results follows one test of one material at one stage: the reviewed results of
 the lots assigned to that material and stage, in the order their reviews were signed. A chart of
 stability results follows one test at one storage condition of the studies of one protocol code
-and container closure, by study and months on stability. Its limits (or, for stability results,
-its rules) are versions that quality drafts and another quality person approves with a signature;
-each result is judged by the version in force when its review was signed. A result that breaks a
-rule of that version raises an out-of-trend alert. Alerts are worked out from the record
+and container closure, by study and months on stability. A chart of media performance follows one
+quantity of one test organism and strain on the lots of one culture medium: the productivity
+ratio, or the recovery of a counted check, of each growth-promotion check in force, in the order
+the media were read. Its limits (or, for stability results, its rules) are versions that quality
+drafts and another quality person approves with a signature; each result is judged by the
+version in force when its review was signed (a check's, when it was recorded). A result that
+breaks a rule of that version raises an out-of-trend alert. Alerts are worked out from the record
 whenever they are read, so none is missed and none needs storing until quality evaluates it: an
 evaluation names the alerts it covers and is concluded with a signature. The database refuses
 deleting any of these rows and changing an approved version, a concluded evaluation or the alerts
-an evaluation covers (migrations 0002 and 0004).
+an evaluation covers (migrations 0002, 0004 and 0005).
 """
 
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 
 from catalog.models import Stage
 
 DECIMAL = {"max_digits": 20, "decimal_places": 8}
 
+# What a chart of media performance can follow: its test code, the property of the
+# growth-promotion result it reads (laboratory.growth), its name, unit and reporting decimals.
+PRODUCTIVITY, RECOVERY = "productivity", "recovery"
+MEDIA_QUANTITIES = {
+    PRODUCTIVITY: ("productivity", "Productivity ratio", "", 2),
+    RECOVERY: ("counted", "Recovery of the expected count", "%", 0),
+}
+
 
 class Chart(models.Model):
     """One test of one material at one stage (release results), or one test at one storage
     condition of the studies of one protocol code and container closure (stability results), as
-    the specification in force stated it when the chart was created. Never changed or deleted."""
+    the specification in force stated it when the chart was created; or one quantity of one test
+    organism and strain on the lots of one culture medium (media performance), as the
+    growth-promotion checks named them. Never changed or deleted."""
 
     class Kind(models.TextChoices):
         RELEASE = "release", "Release results"
         STABILITY = "stability", "Stability results"
+        MEDIA = "media", "Media performance"
 
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.RELEASE)
-    material = models.ForeignKey("catalog.Material", on_delete=models.PROTECT, related_name="+")
-    stage = models.CharField(max_length=16, choices=Stage.choices)
+    # Empty on a chart of media performance: culture media are lots, not catalog materials.
+    material = models.ForeignKey(
+        "catalog.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    stage = models.CharField(max_length=16, choices=Stage.choices, blank=True)
     test_code = models.SlugField("Test code", max_length=80)
     name = models.CharField("Test", max_length=160)
-    unit = models.CharField(max_length=24)
+    # Empty only on a chart of the productivity ratio (``trending_chart_stated``).
+    unit = models.CharField(max_length=24, blank=True)
     decimals = models.PositiveSmallIntegerField(
         "Reporting decimals",
         null=True,
@@ -50,6 +69,15 @@ class Chart(models.Model):
     product = models.CharField(max_length=160, blank=True)
     container_closure = models.CharField("Container closure", max_length=200, blank=True)
     condition = models.CharField("Storage condition", max_length=80, blank=True)
+    # A chart of media performance: the name the medium's lots share (compared without regard to
+    # case or surrounding spaces, as a check's approved lot is), the test organism and its strain.
+    # Database defaults, so the previous release can still insert charts while a deployment
+    # migrates.
+    medium = models.CharField(
+        "Culture medium", max_length=160, blank=True, default="", db_default=""
+    )
+    organism = models.CharField(max_length=120, blank=True, default="", db_default="")
+    strain = models.CharField(max_length=60, blank=True, default="", db_default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -69,16 +97,63 @@ class Chart(models.Model):
                 condition=Q(kind="stability"),
                 name="trending_stability_chart_unique",
             ),
+            models.UniqueConstraint(
+                Lower("medium"),
+                Lower("organism"),
+                Lower("strain"),
+                F("test_code"),
+                condition=Q(kind="media"),
+                name="trending_media_chart_unique",
+            ),
             models.CheckConstraint(
                 condition=~Q(test_code="")
-                & ~Q(unit="")
                 & (
-                    Q(kind="release", protocol_code="", container_closure="", condition="")
-                    & ~Q(stage="stability")
-                    | Q(kind="stability", stage="stability")
-                    & ~Q(protocol_code="")
-                    & ~Q(container_closure="")
-                    & ~Q(condition="")
+                    (
+                        Q(
+                            kind="release",
+                            material__isnull=False,
+                            protocol_code="",
+                            container_closure="",
+                            condition="",
+                            medium="",
+                            organism="",
+                            strain="",
+                        )
+                        & ~Q(stage="stability")
+                        & ~Q(unit="")
+                    )
+                    | (
+                        Q(
+                            kind="stability",
+                            stage="stability",
+                            material__isnull=False,
+                            medium="",
+                            organism="",
+                            strain="",
+                        )
+                        & ~Q(protocol_code="")
+                        & ~Q(container_closure="")
+                        & ~Q(condition="")
+                        & ~Q(unit="")
+                    )
+                    | (
+                        Q(
+                            kind="media",
+                            material__isnull=True,
+                            stage="",
+                            protocol_code="",
+                            product="",
+                            container_closure="",
+                            condition="",
+                        )
+                        & ~Q(medium__regex=r"^\s*$")
+                        & ~Q(organism__regex=r"^\s*$")
+                        & ~Q(strain__regex=r"^\s*$")
+                        & (
+                            Q(test_code=PRODUCTIVITY, unit="", decimals=2)
+                            | Q(test_code=RECOVERY, unit="%", decimals=0)
+                        )
+                    )
                 ),
                 name="trending_chart_stated",
             ),
@@ -96,9 +171,20 @@ class Chart(models.Model):
         return self.kind == self.Kind.STABILITY
 
     @property
+    def is_media(self):
+        return self.kind == self.Kind.MEDIA
+
+    @property
+    def strain_text(self):
+        """The test organism with its strain: "Escherichia coli ATCC 8739"."""
+        return f"{self.organism} {self.strain}"
+
+    @property
     def title(self):
         if self.is_stability:
             return f"{self.name} · {self.protocol_code} · {self.condition}"
+        if self.is_media:
+            return f"{self.name} · {self.strain_text} · {self.medium}"
         return f"{self.name} · {self.material.code}"
 
 
@@ -449,11 +535,27 @@ class Evaluation(models.Model):
 class EvaluationAlert(models.Model):
     """One alert an evaluation covers: the result, the limits version it was judged by and the
     rules it broke, as they stood when the alert was added. Added only while the evaluation is
-    open; never changed or removed. A result is covered by one evaluation at most."""
+    open; never changed or removed. A result is covered by one evaluation at most. The result is
+    a test (release and stability results) or one result of a growth-promotion check, by its
+    position in the check (media performance)."""
 
     evaluation = models.ForeignKey(Evaluation, on_delete=models.PROTECT, related_name="alerts")
     test = models.OneToOneField(
-        "analytical.AnalyticalTest", on_delete=models.PROTECT, related_name="+"
+        "analytical.AnalyticalTest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    growth_check = models.ForeignKey(
+        "laboratory.GrowthPromotionCheck",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    position = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="The result's place in the check, from 1."
     )
     limits = models.ForeignKey(Limits, on_delete=models.PROTECT, related_name="+")
     value = models.DecimalField(**DECIMAL)
@@ -469,6 +571,29 @@ class EvaluationAlert(models.Model):
     class Meta:
         verbose_name = "alert"
         ordering = ["reviewed_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(test__isnull=False, growth_check__isnull=True, position__isnull=True)
+                | Q(test__isnull=True, growth_check__isnull=False, position__gte=1),
+                name="trending_alert_names_one_result",
+            ),
+            models.UniqueConstraint(
+                fields=["growth_check", "position"], name="trending_alert_check_result_once"
+            ),
+        ]
 
     def __str__(self):
-        return f"T-{self.test_id} in {self.evaluation.identifier}"
+        return f"{self.result_label} in {self.evaluation.identifier}"
+
+    @property
+    def key(self):
+        """The result's key, as its point on the chart has it (``Point.key``)."""
+        if self.test_id is None:
+            return f"{self.growth_check_id}-{self.position}"
+        return self.test_id
+
+    @property
+    def result_label(self):
+        if self.test_id is None:
+            return f"result {self.position} of growth check {self.growth_check_id}"
+        return f"T-{self.test_id}"

@@ -228,7 +228,7 @@ def _proficiency(today, until):
 def _trend_alerts(today, until):
     """Results that raised an out-of-trend alert no evaluation covers yet, whatever the window:
     like an overdue item, an alert stays listed until quality evaluates it. Dated by the day its
-    review was signed."""
+    review was signed (a result of media performance: the day its check was recorded)."""
     from trending.series import all_series, broken_text
 
     for series in all_series():
@@ -239,13 +239,20 @@ def _trend_alerts(today, until):
                     f"{chart.name} at {chart.condition} of {chart.protocol_code}, study "
                     f"{point.study.identifier} at {point.pull.timepoint.label}"
                 )
+            elif chart.is_media:
+                where = (
+                    f"{chart.name} of {chart.strain_text} on {chart.medium}, lot "
+                    f"{point.lot.identifier} read {point.read_on.isoformat()}"
+                )
             else:
                 where = f"{chart.name} of {chart.material.code}, lot {point.test.lot.number}"
+            value = f"{point.text} {chart.unit}".strip()
+            result = point.lot.identifier if chart.is_media else point.test.label
             yield Reminder(
                 "trend",
                 timezone.localtime(point.reviewed_at).date(),
-                f"{chart.identifier} · {point.test.label}",
-                f"{where}: {point.text} {chart.unit}. {broken_text(point)}",
+                f"{chart.identifier} · {result}",
+                f"{where}: {value}. {broken_text(point)}",
                 reverse("trending:chart_detail", args=[chart.pk]),
                 "Not evaluated",
                 "danger",

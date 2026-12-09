@@ -242,6 +242,7 @@
     "analytical/tests/test_stage_tests.py",
     "analytical/tests/test_views.py",
     "e2e/test_impact_assessment_journey.py",
+    "e2e/test_media_trend_journey.py",
     "e2e/test_nonconformance_journey.py",
     "e2e/test_product_review_journey.py",
     "e2e/test_reassessment_journey.py",
@@ -264,6 +265,7 @@
     "tests/test_stability_testing.py",
     "tests/test_test_not_completed.py",
     "trending/tests/test_chart_kinds.py",
+    "trending/tests/test_media_charts.py",
     "trending/tests/test_product_review.py",
     "trending/tests/test_rules.py",
     "trending/tests/test_services.py",
@@ -339,6 +341,7 @@
     "e2e/test_figures_journey.py",
     "e2e/test_growth_promotion_journey.py",
     "e2e/test_media_performance_journey.py",
+    "e2e/test_media_trend_journey.py",
     "e2e/test_method_resources_journey.py",
     "e2e/test_planning_journey.py",
     "e2e/test_prepared_solution_journey.py",
@@ -377,6 +380,7 @@
     "tests/test_method_resources_journey.py",
     "tests/test_plate_count_journey.py",
     "tests/test_reagent_rejected_since.py",
+    "trending/tests/test_media_charts.py",
 ]
 "OQ-012" = [
     "e2e/test_reserve_custody_journey.py",

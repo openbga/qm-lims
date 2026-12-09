@@ -70,6 +70,7 @@ def test_a_person_without_a_laboratory_role_reads_nothing(client, charted, djang
     "name, args",
     [
         ("trending:chart_new", []),
+        ("trending:media_chart_new", []),
         ("trending:limits_new", ["chart"]),
         ("trending:limits_approve", ["limits"]),
         ("trending:evaluation_new", ["chart"]),
