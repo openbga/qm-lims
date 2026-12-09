@@ -126,7 +126,11 @@ def test_only_laboratory_roles_record_and_only_quality_reviews(people):
 def test_the_pages_record_end_review_and_show_an_excursion(client, people):
     lot = make_lot(people)
     location = make_location(people, "FRIDGE-9", "2–8 °C")
-    reserve = make_reserve(people, lot, location)
+    # Retained the day before: a reserve is placed from the start of the day it was retained, so
+    # one retained today would not be held by an excursion that ended just before midnight.
+    reserve = make_reserve(
+        people, lot, location, retained_on=timezone.localdate() - timedelta(days=1)
+    )
     client.force_login(people["analyst"])
     listed = page(client, "stability:excursion_list")
     assert "No storage excursions" in listed or "Record a time" in listed
@@ -261,7 +265,10 @@ def test_readers_see_excursions_but_cannot_record_or_review(client, people):
 def test_frozen_times_are_shown_in_the_laboratory_time_zone(client, people, settings):
     settings.TIME_ZONE = "Europe/Berlin"
     location = make_location(people, "FRIDGE-9", "2–8 °C")
-    reserve = make_reserve(people, make_lot(people), location)
+    # Retained the day before (in Berlin): the excursion ends an hour ago, before today began
+    # there in the first hour of a Berlin day.
+    yesterday = timezone.localdate() - timedelta(days=1)
+    reserve = make_reserve(people, make_lot(people), location, retained_on=yesterday)
     excursion = excursion_at(people, location)
     services.conclude_excursion(
         actor=people["quality"],

@@ -190,12 +190,18 @@ def test_a_count_an_isolate_was_taken_from_is_not_corrected_to_no_growth(people)
         ({"level": "none", "species": "", "genus": ""}, "note"),
         ({"method": ""}, "method"),
         ({"genus": "Staph1"}, "genus"),
-        ({"identified_on": timezone.localdate() + timedelta(days=1)}, "identified_on"),
-        ({"identified_on": timezone.localdate() - timedelta(days=3)}, "identified_on"),
+        # Days from the day the test runs, not the day it was collected: a run that crosses
+        # midnight would otherwise identify "tomorrow" today.
+        ({"identified_on": timedelta(days=1)}, "identified_on"),
+        ({"identified_on": timedelta(days=-3)}, "identified_on"),
         ({"level": "kingdom"}, "level"),
     ],
 )
 def test_each_level_needs_what_it_names_and_nothing_else(people, values, field):
+    values = {
+        key: timezone.localdate() + value if isinstance(value, timedelta) else value
+        for key, value in values.items()
+    }
     isolate = pick(people, grown(people))
     if field is None:
         assert identify(people, isolate, **values).organism == "Gram-positive cocci"
