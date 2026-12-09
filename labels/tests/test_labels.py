@@ -145,7 +145,9 @@ def test_a_volumetric_solution_carries_who_prepared_it_and_its_factor_in_force(p
 def test_equipment_carries_its_calibration_status_and_due_date(people):
     item = make_equipment(people, "BAL-LB-1", requires_qualification=False)
     found = lines(kinds.equipment_label(item))
-    assert found["Calibrated"] == timezone.localdate().isoformat()
+    # The helper calibrates an hour ago: in the first hour of a day that is the day before.
+    performed = item.calibrations.get().performed_at
+    assert found["Calibrated"] == timezone.localdate(performed).isoformat()
     assert found["Due"] == (timezone.localdate() + timedelta(days=90)).isoformat()
     assert "Status" not in found
 
