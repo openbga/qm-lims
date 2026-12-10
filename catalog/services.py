@@ -855,6 +855,7 @@ def validate_test_line(line):
         or line.coverage_factor is not None
         or line.uncertainty_basis
         or line.decision_rule != DecisionRule.SIMPLE
+        or line.guard_band_multiplier is not None
     ):
         _validate_decision_rule(line, errors)
     if errors:
@@ -868,14 +869,17 @@ DECISION_FIELDS = (
     ("The expanded", "uncertainty"),
     ("Enter the coverage", "coverage_factor"),
     ("The coverage", "coverage_factor"),
+    ("The multiplier", "guard_band_multiplier"),
+    ("The guard band", "guard_band_multiplier"),
 )
 
 
 def _validate_decision_rule(line, errors):
     """A line stating its measurement uncertainty: numeric, not judged in stages and not counted
-    on plates or in tubes, with U, k and where U was evaluated, and for guarded acceptance a
-    guard band that leaves results that can be accepted. The same rules hold the frozen
-    requirement (``analytical.contracts``)."""
+    on plates or in tubes, with U, k and where U was evaluated, and for a rule with a guard band
+    (guarded acceptance or a non-binary statement) a multiplier r within its range and a band
+    that leaves results that can pass. The same rules hold the frozen requirement
+    (``analytical.contracts``)."""
     if line.result_type != "numeric":
         errors["uncertainty"] = (
             "Only a numeric test states a measurement uncertainty and a decision rule."
@@ -889,7 +893,12 @@ def _validate_decision_rule(line, errors):
         return
     try:
         rule = decision_rules.make(
-            line.decision_rule, line.uncertainty, line.coverage_factor, line.uncertainty_basis
+            line.decision_rule,
+            line.uncertainty,
+            line.coverage_factor,
+            line.uncertainty_basis,
+            line.guard_band_multiplier,
+            line.reporting_decimals,
         )
     except decision_rules.DecisionRuleError as exc:
         message = str(exc)
@@ -1506,7 +1515,7 @@ PLAIN_KEYS = {
 def _plain(value):
     if isinstance(value, bool):
         return "yes" if value else "no"
-    if isinstance(value, dict) and set(value) == decision_rules.KEYS:
+    if isinstance(value, dict) and set(value) in (decision_rules.KEYS, decision_rules.BAND_KEYS):
         # A decision rule: where U was evaluated is the one part the limits' wording leaves out.
         return f"U = {value['uncertainty']} (k = {value['coverage_factor']}), {value['basis']}"
     return "not stated" if value in (None, "") else str(value)
@@ -2052,6 +2061,8 @@ def decision_text(test):
         rule = decision_rules.parse(test["decision_rule"])
     except decision_rules.DecisionRuleError:
         return "a decision rule this product cannot apply"
+    if problem := decision_rules.band_problem(rule, test.get("reporting_decimals")):
+        return f"a decision rule this product cannot apply ({problem.rstrip('.')})"
 
     def limit(key):
         return None if test[key] is None else Decimal(test[key])

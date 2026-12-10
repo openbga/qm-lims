@@ -853,7 +853,8 @@ class DecisionRule(models.TextChoices):
     """How a numeric line's results are judged against its limits (``core.decision_rules``)."""
 
     SIMPLE = "simple", "Simple acceptance"
-    GUARDED = "guarded", "Guarded acceptance (guard band of U)"
+    GUARDED = "guarded", "Guarded acceptance (binary, with a guard band)"
+    NON_BINARY = "non_binary", "Non-binary statement (pass, conditional pass or fail, fail)"
 
 
 class SpecificationTest(models.Model):
@@ -907,7 +908,11 @@ class SpecificationTest(models.Model):
     # the decision rule it is used with (``core.decision_rules``). A line without U states none:
     # its results are judged against its limits as stated.
     decision_rule = models.CharField(
-        max_length=8, choices=DecisionRule.choices, default=DecisionRule.SIMPLE
+        max_length=12, choices=DecisionRule.choices, default=DecisionRule.SIMPLE
+    )
+    # The multiplier r of the guard band w = r U of a rule with a guard band; blank for r = 1.
+    guard_band_multiplier = models.DecimalField(
+        "Guard band multiplier r", max_digits=3, decimal_places=2, null=True, blank=True
     )
     uncertainty = models.DecimalField(
         "Expanded uncertainty U", max_digits=20, decimal_places=8, null=True, blank=True
@@ -968,9 +973,18 @@ class SpecificationTest(models.Model):
                     & Q(coverage_factor__gte=1)
                     & Q(coverage_factor__lte=10)
                     & ~Q(uncertainty_basis="")
-                    & Q(decision_rule__in=["simple", "guarded"])
+                    & Q(decision_rule__in=["simple", "guarded", "non_binary"])
                 ),
                 name="specification_test_decision_rule",
+            ),
+            models.CheckConstraint(
+                condition=Q(guard_band_multiplier__isnull=True)
+                | Q(
+                    decision_rule__in=["guarded", "non_binary"],
+                    guard_band_multiplier__gt=0,
+                    guard_band_multiplier__lte=3,
+                ),
+                name="specification_test_guard_band",
             ),
         ]
 
@@ -982,8 +996,18 @@ class SpecificationTest(models.Model):
         """The line's decision rule with its uncertainty, or None when it states no U."""
         if self.uncertainty is None:
             return None
+        if self.decision_rule == DecisionRule.SIMPLE:
+            return decision_rules.DecisionRule(
+                self.decision_rule, self.uncertainty, self.coverage_factor, self.uncertainty_basis
+            )
+        multiplier = self.guard_band_multiplier or decision_rules.ONE
         return decision_rules.DecisionRule(
-            self.decision_rule, self.uncertainty, self.coverage_factor, self.uncertainty_basis
+            self.decision_rule,
+            self.uncertainty,
+            self.coverage_factor,
+            self.uncertainty_basis,
+            multiplier,
+            decision_rules.guard_band(self.uncertainty, multiplier, self.reporting_decimals),
         )
 
     def content(self):

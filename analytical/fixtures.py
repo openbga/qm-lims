@@ -737,9 +737,18 @@ SPECIFICATIONS_V6 = {
 
 
 def _with_uncertainty(
-    code, name, rule, uncertainty, low, high, decimals=1, replicates=2, each=True
+    code, name, rule, uncertainty, low, high, decimals=1, replicates=2, each=True, band=None
 ):
-    """A numeric line that states the laboratory's expanded uncertainty and its decision rule."""
+    """A numeric line that states the laboratory's expanded uncertainty and its decision rule;
+    ``band`` (r, w) adds a guard band other than U."""
+    rule_data = {
+        "rule": rule,
+        "uncertainty": uncertainty,
+        "coverage_factor": "2",
+        "basis": "Uncertainty budget UB-SYN-1 rev 2",
+    }
+    if band:
+        rule_data.update(multiplier=band[0], guard_band=band[1])
     return {
         "source": "fixture:syn-spec@v1",
         "test_code": code,
@@ -757,12 +766,7 @@ def _with_uncertainty(
         "replicate_limits": each,
         "max_retests": 1,
         "method": "SYN-KF",
-        "decision_rule": {
-            "rule": rule,
-            "uncertainty": uncertainty,
-            "coverage_factor": "2",
-            "basis": "Uncertainty budget UB-SYN-1 rev 2",
-        },
+        "decision_rule": rule_data,
     }
 
 
@@ -787,6 +791,27 @@ SPECIFICATIONS_V7 = {
     # Simple acceptance with U stated: the limits are not moved.
     "assay_simple_u": _with_uncertainty(
         "assay_simple_u", "Assay, simple acceptance", "simple", "0.8", "95.0", "105.0"
+    ),
+    # Guarded acceptance with w = 1.5 U = 1.2: accepts from 96.2 to 103.8.
+    "assay_guarded_wide": _with_uncertainty(
+        "assay_guarded_wide",
+        "Assay, guarded acceptance, w = 1.5 U",
+        "guarded",
+        "0.8",
+        "95.0",
+        "105.0",
+        band=("1.5", "1.2"),
+    ),
+    # A non-binary statement with w = U = 0.8: a pass from 95.8 to 104.2, a conditional pass up
+    # to the limits, a conditional fail up to 94.2 and 105.8, a fail beyond.
+    "assay_non_binary": _with_uncertainty(
+        "assay_non_binary",
+        "Assay, non-binary statement",
+        "non_binary",
+        "0.8",
+        "95.0",
+        "105.0",
+        band=("1", "0.8"),
     ),
 }
 

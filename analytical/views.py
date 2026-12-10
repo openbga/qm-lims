@@ -13,8 +13,8 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
+from core import decision_rules, stage_tests
 from core import holding as core_holding
-from core import stage_tests
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
@@ -900,6 +900,10 @@ def test_detail(request, pk):
             "test": test,
             "spec": spec,
             "mass": mass,
+            # The guard band of a non-binary decision rule, beside the result's statement.
+            "statement_band": (
+                decision_rules.plain(spec.decision.band) if spec.is_non_binary else ""
+            ),
             "spec_label": source_label(spec.source),
             "subject_closed": subject_closed,
             "observations": observations,

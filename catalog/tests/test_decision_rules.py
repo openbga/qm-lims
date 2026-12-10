@@ -175,7 +175,11 @@ def test_simple_acceptance_states_u_without_moving_the_limits(people, draft):
         ({"coverage_factor": Decimal("0.5")}, "coverage_factor", "from 1 to 10"),
         ({"coverage_factor": None}, "coverage_factor", "Enter the coverage factor"),
         ({"uncertainty_basis": ""}, "uncertainty_basis", "Name the record"),
-        ({"decision_rule": "rejection"}, "decision_rule", "Choose simple or guarded"),
+        (
+            {"decision_rule": "rejection"},
+            "decision_rule",
+            "Choose simple acceptance, guarded acceptance or a non-binary",
+        ),
         ({"uncertainty": Decimal("0.85")}, "uncertainty", "at most the 1 decimal place"),
         (
             {"result_type": "count", "unit": "CFU/g", "low": None, "high": "100"},

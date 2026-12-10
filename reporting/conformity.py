@@ -64,10 +64,14 @@ DECISION_RULE = (
     "plan of sampling by attributes is the count found in every sample inspected and conforms "
     "when the last sample accepts and no sample rejects. "
     "Measurement uncertainty is taken into account only where a specification states guarded "
-    "acceptance for a test: its acceptance limits are its limits moved inside by the expanded "
-    "uncertainty U it states (a guard band of U), as its requirement shows. Every other "
-    "acceptance limit is the specification's limit (simple acceptance, no guard band); an "
-    "uncertainty stated with simple acceptance is reported and does not move the limit."
+    "acceptance for a test: its acceptance limits are its limits moved inside by the guard band "
+    "w it states (the expanded uncertainty U, or a multiple of it), as its requirement shows. "
+    "Where a specification states a non-binary statement for a test, its result conforms "
+    "within its limits and is also stated as a pass (at least w inside every limit), a "
+    "conditional pass (within the limits, closer than w to one), a conditional fail (outside a "
+    "limit by at most w) or a fail. Every other acceptance limit is the specification's limit "
+    "(simple acceptance, no guard band); an uncertainty stated with simple acceptance is "
+    "reported and does not move the limit."
 )
 
 
@@ -249,6 +253,12 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
                 "result": _with_unit(text, requirement.unit),
                 "outcome": CONFORMS if conforms else FAILS,
                 "reason": "",
+                # Only under a non-binary decision rule: the statement of the result.
+                **(
+                    {"statement": requirement.statement(readings)}
+                    if requirement.decision is not None and requirement.is_non_binary
+                    else {}
+                ),
             }
     return {
         **statement,

@@ -1439,10 +1439,37 @@ def _oos_trigger(test, readings):
             lower, upper, spec.lower_inclusive, spec.upper_inclusive, spec.unit
         )
         rule = spec.decision
+        # A guard band other than U, as briefly as the trigger's length allows.
+        band = (
+            ""
+            if rule.band_is_u
+            else f", w = {decision_rules.plain(rule.multiplier)} U"
+            if rule.band == rule.multiplier * rule.uncertainty
+            else f", w = {decision_rules.plain(rule.band)}"
+        )
         text = (
             f"Out-of-specification {test.test_code}: {what} not accepted under guarded "
             f"acceptance, accepted {accepted} (U = {decision_rules.plain(rule.uncertainty)} "
-            f"{spec.unit}, k = {decision_rules.plain(rule.coverage_factor)})"
+            f"{spec.unit}, k = {decision_rules.plain(rule.coverage_factor)}{band})"
+        )
+    elif spec.is_non_binary:
+        # Conformity is judged against the limits as stated; the statement says how far out. What
+        # does not conform is the reportable value or, when it does, the replicate stated worst.
+        what = f"reportable {test.reportable_with_unit}"
+        statement = spec.statement(readings)
+        if test.reportable_value is not None and spec.conforms(test.reportable_value):
+            failing = max(
+                (o for o in test.current_observations() if not spec.conforms(o.reading)),
+                key=lambda o: decision_rules.ORDER.index(spec.stated(o.reading)),
+                default=None,
+            )
+            if failing is not None:
+                what = f"replicate {failing.replicate} {failing.value_text} {spec.unit}"
+                statement = spec.stated(failing.reading)
+        text = (
+            f"Out-of-specification {test.test_code}: {what}, stated as a "
+            f"{decision_rules.STATEMENTS[statement].lower()} under a non-binary decision rule "
+            f"(guard band w = {decision_rules.plain(spec.decision.band)} {spec.unit})"
         )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
@@ -1549,6 +1576,8 @@ def submit_test(*, actor, test, expected_revision, reason):
                 "requirement_hash": test.requirement_hash,
                 # Present only for mass variation: the assay result A it was judged with.
                 **({"assay_result": assay} if assay else {}),
+                # Present only under a non-binary decision rule: the statement of the result.
+                **({"statement": spec.statement(readings)} if spec.is_non_binary else {}),
             },
             reason=reason,
         )

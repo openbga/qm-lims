@@ -4,7 +4,7 @@ urls: analytical:test_list
 views: analytical.views.test_list
 templates: analytical/test_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, quality.SupplierResultAcceptance
-reviewed: 2026-12-06
+reviewed: 2026-12-10
 summary: Every analytical test of lot samples, stability pulls and reassessments of released lots in one list. Find a test by lot, sample, study, reassessment sample or test code, see its status and open it.
 ---
 
@@ -59,7 +59,7 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 | Find | — | Text | No | Case-insensitive match on lot number, sample reference, stability study identifier, the lot number of a stability study, the lot number or the sample reference of a reassessment, or test code. A stability test is not found by its own lot number through the lot field, only through its study's lot |
 | Status | `AnalyticalTest.state`, `conforms` | Choice | No | All tests, Open, Awaiting review, Retests and resamples not done (retest and resample tests still Open or Awaiting review), Out of specification, Reviewed, Invalidated, Superseded, Not completed |
 | Test | — | "T-" and the record number | — | Link to the test |
-| Status (column) | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result", Awaiting review, Reviewed · conforms, Out of specification · awaiting review, Out of specification · reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
+| Status (column) | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result", Awaiting review, Reviewed · conforms, "Awaiting review · conditional pass" or "Reviewed · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), Out of specification · awaiting review, Out of specification · reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
 | Kind (tag after the test) | `AnalyticalTest.kind` | Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed | — | How the test arose |
 | Reportable | `AnalyticalTest.reportable_text` | Text with unit (no unit for qualitative tests) | — | Frozen on submission: a number at the approved reporting precision, a less-than reading such as "<10", or a qualitative outcome; "—" before |
 | Batch | `AnalyticalTest.batch` | Batch number | — | QC batch, or "—" |

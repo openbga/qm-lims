@@ -408,9 +408,12 @@ class TestLineForm(GroupedForm):
         initial=DecisionRule.SIMPLE,
         required=False,
         help_text="Numeric tests with U only. Simple acceptance judges results against the limits "
-        "as stated. Guarded acceptance moves each limit inside by U: a result conforms only when "
-        "it lies at least U inside every limit. Use the rule agreed for this specification; "
-        "pharmacopoeial limits apply as stated.",
+        "as stated. Guarded acceptance moves each limit inside by the guard band w: a result "
+        "conforms only when it lies at least w inside every limit. A non-binary statement judges "
+        "conformity against the limits as stated and states each result as a pass, a "
+        "conditional pass (inside a limit by less than w), a conditional fail (outside by at "
+        "most w) or a fail. Use the rule agreed for this specification; pharmacopoeial limits "
+        "apply as stated.",
     )
     uncertainty = forms.DecimalField(
         label="Expanded uncertainty U",
@@ -433,6 +436,15 @@ class TestLineForm(GroupedForm):
         required=False,
         help_text="With U: the laboratory's record of the evaluation, e.g. uncertainty budget "
         "UB-12 rev 3.",
+    )
+    guard_band_multiplier = forms.DecimalField(
+        label="Guard band multiplier r",
+        max_digits=3,
+        decimal_places=2,
+        required=False,
+        help_text="Guarded acceptance and non-binary statement: the guard band is w = r U, "
+        "rounded up to the precision of the results. Leave blank for w = U; otherwise more than "
+        "0 and at most 3, e.g. 1.5 or 0.83.",
     )
     reason = reason_field()
     groups = [
@@ -464,7 +476,13 @@ class TestLineForm(GroupedForm):
         ),
         (
             "Measurement uncertainty and decision rule",
-            ["decision_rule", "uncertainty", "coverage_factor", "uncertainty_basis"],
+            [
+                "decision_rule",
+                "uncertainty",
+                "coverage_factor",
+                "uncertainty_basis",
+                "guard_band_multiplier",
+            ],
         ),
         ("Change control", ["reason"]),
     ]
@@ -474,11 +492,12 @@ class TestLineForm(GroupedForm):
         data["decision_rule"] = data.get("decision_rule") or DecisionRule.SIMPLE
         data["uncertainty_basis"] = (data.get("uncertainty_basis") or "").strip()
         if data.get("uncertainty") is None:
-            if data.get("decision_rule") == DecisionRule.GUARDED:
-                self.add_error(
-                    "uncertainty", "Guarded acceptance needs the expanded uncertainty U."
+            if data.get("decision_rule") != DecisionRule.SIMPLE:
+                rule = {DecisionRule.GUARDED: "Guarded acceptance"}.get(
+                    data["decision_rule"], "A non-binary statement"
                 )
-            for name in ("coverage_factor", "uncertainty_basis"):
+                self.add_error("uncertainty", f"{rule} needs the expanded uncertainty U.")
+            for name in ("coverage_factor", "uncertainty_basis", "guard_band_multiplier"):
                 if data.get(name) not in (None, ""):
                     self.add_error(name, "Applies only with the expanded uncertainty U.")
         else:

@@ -377,16 +377,20 @@ def _excluded(test):
     return row
 
 
-def decision_evidence(spec):
+def decision_evidence(spec, readings=()):
     """The decision rule of a requirement that states its measurement uncertainty, as frozen
-    evidence: the rule, U, k, where U was evaluated and the acceptance limits (null where the
-    line has no such limit)."""
+    evidence: the rule, U, k, where U was evaluated (with r and the guard band w where it is not
+    U) and the acceptance limits (null where the line has no such limit). Under a non-binary
+    rule, also the statement of the result its ``readings`` give."""
     lower, upper = spec.acceptance_limits
-    return {
+    evidence = {
         **spec.decision.content(),
         "acceptance_lower": None if lower is None else str(lower),
         "acceptance_upper": None if upper is None else str(upper),
     }
+    if spec.is_non_binary:
+        evidence["statement"] = spec.statement(readings)
+    return evidence
 
 
 def lot_evidence(lot):
@@ -450,7 +454,15 @@ def lot_evidence(lot):
                     **({"stage": stage} if (stage := test.stage_record(observations)) else {}),
                     # Present only for a result of a line that states its measurement
                     # uncertainty: the decision rule and the limits it was accepted within.
-                    **({"decision_rule": decision_evidence(spec)} if spec.decision else {}),
+                    **(
+                        {
+                            "decision_rule": decision_evidence(
+                                spec, [o.reading for o in observations]
+                            )
+                        }
+                        if spec.decision
+                        else {}
+                    ),
                 }
             )
     return {

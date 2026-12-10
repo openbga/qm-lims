@@ -55,7 +55,11 @@ def test_the_payload_states_the_rule_and_its_acceptance_limits():
         ({}, {"coverage_factor": "11"}, "coverage factor k is from 1 to 10"),
         ({}, {"coverage_factor": "2.0001"}, "more than 3 decimal places"),
         ({}, {"basis": ""}, "Name the record"),
-        ({}, {"rule": "guarded rejection"}, "Choose simple or guarded acceptance"),
+        (
+            {},
+            {"rule": "guarded rejection"},
+            "Choose simple acceptance, guarded acceptance or a non-binary",
+        ),
         ({}, {"uncertainty": "5.1"}, "leaves no result that could be accepted"),
         ({"lower_inclusive": False}, {"uncertainty": "5"}, "leaves no result"),
     ],
