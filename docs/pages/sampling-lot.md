@@ -4,7 +4,7 @@ urls: sampling:lot
 views: sampling.views.lot_detail
 templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-10
 summary: One lot's requirements and sampling: the approved specification, methods and sampling plan frozen for it or its applicability hold, the sampling records, and what sampling still blocks.
 ---
 
@@ -92,7 +92,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 | Decided | `LotAssignment.origin`, `decision`, `reason`; `ElectronicSignature` (meaning `requirements_decided`) | Text | — | Evidence kept with a decision: for each test the scope that was named, what the statements differ in, the statement that applies, the statements not applied, and who decided it, when and why; the signature and the lot revision it is bound to. |
 | Replaced | `LotAssignment.origin`, `replacement`, `reason`; `ElectronicSignature` (meaning `requirements_replaced`) | Text | — | Evidence kept with a replacement: what changed, the choices between differing statements with who decided each, when and why (the replacement's signer, or whoever decided it earlier when the statement that applies is unchanged), which tests carried over or were superseded, the signature and the lot revision it is bound to. |
 | Frozen hash | `LotAssignment.payload_hash` | SHA-256, shortened | — | Hash of the frozen requirement content. |
-| Acceptance criterion | payload test line | Decimal limits with unit, or expected text | — | "≥" or ">" lower, "≤" or "<" upper, "(rounded to N)" when rounding applies. A line that states the laboratory's uncertainty adds its rule below, e.g. "Guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8 to 104.2 %". |
+| Acceptance criterion | payload test line | Decimal limits with unit, or expected text | — | "≥" or ">" lower, "≤" or "<" upper, "(rounded to N)" when rounding applies. A line that states the laboratory's uncertainty adds its rule below, e.g. "Guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8 to 104.2 %" (a guard band other than U adds "guard band w = 1.5 U = 1.2 %") or, for a non-binary statement, the pass range with the conditional pass and fail zones. |
 | Sample | `Sample.reference` | Text | — | Sample identifier; corrections show "Corrects record N". |
 | Sampled / Sampled by | `SamplingRecord.sampled_at`, `sampled_by`, `location` | Date and time, user, text | — | When (under the sample), by whom and where; "recorded by" appears when another user entered it. When the table does not fit, Amount and then Plan give way first. |
 | Containers | `containers_sampled`, `containers_required`, `containers_total` | Integers | — | Sampled / required by the plan / in the lot, then the container IDs. |

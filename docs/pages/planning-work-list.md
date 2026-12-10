@@ -4,7 +4,7 @@ urls: planning:work_list
 views: planning.views.work_list
 templates: planning/work_list.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, planning.Plan, planning.Target, laboratory.Equipment
-reviewed: 2026-12-07
+reviewed: 2026-12-10
 summary: Every test still open or awaiting review, earliest due first, with its analyst and planned instrument. Find your own work, take an unassigned test, or select tests to plan.
 ---
 
@@ -86,7 +86,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 | Work | — | Choice | No | All work; Lot testing; Stability testing; Reassessment testing |
 | Due (column) | `Plan.due_on`, `Target.days` | Date and status | — | The date a planner set or, without one, the day the test was assigned plus the target for its kind of work in force that day. "From the target" marks a date from the target. Status: "Overdue by N days" (red), "Due today" and "Due in N days" up to 7 days (amber), "Due in N days" later (neutral), "No due date" |
 | Sample holding time (under Due) | — | Status | — | Shown only for a test whose frozen method version states a holding time, while testing has not started or when it started late and quality has not accepted that. "Start by YYYY-MM-DD HH:MM TZ" (amber within 24 hours, otherwise neutral); "Holding time ended N ago" (red); "Started N after the holding time" (red); neutral "Not started" for a test awaiting review. |
-| Status (column) | `AnalyticalTest.state` | Status | — | Open, Not tested · supplier result (a supplier's result is proposed or accepted for it), Awaiting review, or Out of specification · awaiting review |
+| Status (column) | `AnalyticalTest.state` | Status | — | Open, Not tested · supplier result (a supplier's result is proposed or accepted for it), Awaiting review, "Awaiting review · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), or Out of specification · awaiting review |
 | Analyst (column) | `Plan.analyst` | Person | — | Who the test is assigned to; "Not assigned" otherwise |
 | Instrument (column) | `Plan.equipment` | Asset | — | The instrument the test is planned on |
 | Assigned (column) | `AnalyticalTest.created_at` | Date | — | The day the test was assigned to its sample, pull or reassessment: where a turnaround target starts |

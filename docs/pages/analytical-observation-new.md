@@ -4,7 +4,7 @@ urls: analytical:observation_new
 views: analytical.views.observation_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-04
+reviewed: 2026-12-10
 summary: Record the next replicate of an open test, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -81,7 +81,7 @@ Record the next replicate observation of a test, with the location of its origin
 | Reading of a value | `InstrumentReading.observation` (hidden `reading_<field>`) | Id of a reading | No | Set by **Read from**; empty for a typed value |
 | Test (summary) | `AnalyticalTest.id` (shown as T-n), `AnalyticalTest.requirement` name, `AnalyticalTest.test_code` | Text | — | "T-n · name (code)": the test being recorded |
 | Lot and sample (summary) | `Lot.number`, `Sample.reference` | Text | — | "lot / sample" the test belongs to; for a stability test the row reads "Lot and stability pull" with "lot / stability pull <pull>" |
-| Specification (summary) | `AnalyticalTest.requirement` (source, acceptance) | Text | — | Frozen approved requirement: "source · acceptance", e.g. "95.0 to 105.0 unit", "at least L unit", "more than L and at most U unit", "less than U unit" or, for a qualitative test, "Absent in 25 g (expected: Absent)"; a line with uncertainty U ends with its rule, e.g. "; guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8 to 104.2 %" |
+| Specification (summary) | `AnalyticalTest.requirement` (source, acceptance) | Text | — | Frozen approved requirement: "source · acceptance", e.g. "95.0 to 105.0 unit", "at least L unit", "more than L and at most U unit", "less than U unit" or, for a qualitative test, "Absent in 25 g (expected: Absent)"; a line with uncertainty U ends with its rule, e.g. "; guarded acceptance, U = 0.8 % (k = 2): accepted from 95.8 to 104.2 %" or "; non-binary statement, U = 0.8 % (k = 2), guard band w = U = 0.8 %: pass from 95.8 to 104.2 %; conditional pass up to the limits, conditional fail up to 0.8 % beyond them, fail further out" |
 | Record revision (summary) | `AnalyticalTest.revision` | Integer | — | Test revision when the page opened; recording raises it by 1 |
 | Unit (summary) | `AnalyticalTest.requirement` unit | Text | — | Unit the value is stored in (`Observation.unit`); not editable; not shown for qualitative tests, which have no unit |
 | Replicate number (title) | `Observation.replicate` | Integer | — | "Record replicate N": current observations + 1, assigned by the server |

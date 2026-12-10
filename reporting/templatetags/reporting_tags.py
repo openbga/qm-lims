@@ -57,6 +57,14 @@ def outcome_tone(outcome):
     return OUTCOME_TONES.get(outcome, "neutral")
 
 
+@register.filter
+def statement_label(statement):
+    """The words of a non-binary statement of conformity, e.g. "Conditional pass"."""
+    from core.decision_rules import STATEMENTS
+
+    return STATEMENTS.get(statement, "")
+
+
 @register.simple_tag
 def decision_rule():
     """How the certificate judges conformity, in words."""

@@ -77,6 +77,9 @@ def _statement(statement, *, scoped=False):
         "outcome": statement.get("outcome"),
         "reason": statement.get("reason") or None,
     }
+    # Only a result judged under a non-binary decision rule carries its statement.
+    if statement.get("statement"):
+        item["statement"] = statement["statement"]
     if scoped:
         del item["applied"]
     return item
@@ -118,8 +121,9 @@ def _laboratory_result(result, statement=None):
     }
     # Only a result of a line that states its measurement uncertainty carries its decision rule.
     if statement is None and result.get("decision_rule"):
+        rule = result["decision_rule"]
         item["limits"]["decision_rule"] = _pick(
-            result["decision_rule"],
+            rule,
             "rule",
             "uncertainty",
             "coverage_factor",
@@ -127,6 +131,11 @@ def _laboratory_result(result, statement=None):
             "acceptance_lower",
             "acceptance_upper",
         )
+        # Only a rule whose guard band is not U carries r and w, and only a non-binary rule the
+        # statement of the result, so the data of other results keeps its shape.
+        for key in ("multiplier", "guard_band", "statement"):
+            if key in rule:
+                item["limits"]["decision_rule"][key] = rule[key]
     # Only a result judged in stages carries the stage its units reached.
     if result.get("stage"):
         item["stage"] = _pick(result["stage"], "reached", "of", "units")

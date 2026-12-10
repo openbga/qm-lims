@@ -118,3 +118,64 @@ def test_the_certificate_data_states_the_rule_beside_the_limits():
     without = _result()
     del without["decision_rule"]
     assert "decision_rule" not in certificate_data._laboratory_result(without)["limits"]
+
+
+NON_BINARY = {**RULE, "rule": "non_binary", "multiplier": "1", "guard_band": "0.8"}
+
+
+def test_a_statement_with_a_non_binary_rule_states_how_close_the_result_is():
+    line = _guarded(decision_rule=dict(NON_BINARY))
+    statement = conformity._statement(SPEC, line, applied=False)
+    assert (
+        "non-binary statement, U = 0.8 % (k = 2), guard band w = U = 0.8 %: pass from 95.8 to "
+        "104.2 %" in statement["requirement"]
+    )
+    for values, outcome, stated in (
+        (("95.4", "95.6"), conformity.CONFORMS, "conditional_pass"),
+        (("100.0", "100.4"), conformity.CONFORMS, "pass"),
+        (("94.6", "94.8"), conformity.FAILS, "conditional_fail"),
+        (("94.0", "94.0"), conformity.FAILS, "fail"),
+    ):
+        readings = [Reading(value=Decimal(v)) for v in values]
+        judged = conformity._judge_test(_test(), readings, FROZEN, statement, line, SPEC, False)
+        assert (judged["outcome"], judged["statement"]) == (outcome, stated), judged
+    # A statement under another rule carries none, so its data keeps its shape.
+    readings = [Reading(value=Decimal("100.0"))] * 2
+    judged = conformity._judge_test(_test(), readings, FROZEN, statement, _guarded(), SPEC, False)
+    assert "statement" not in judged
+    # A supplier's result is judged against the limits as stated, without a statement.
+    judged = conformity._judge_stated(_stated("95.5"), FROZEN, statement, line, SPEC, False)
+    assert judged["outcome"] == conformity.CONFORMS and "statement" not in judged
+
+
+def test_the_certificate_prints_and_states_a_conditional_pass():
+    result = _result(
+        reportable="95.5",
+        acceptance="95.0 to 105.0 %; non-binary statement, U = 0.8 % (k = 2), guard band w = U "
+        "= 0.8 %: pass from 95.8 to 104.2 %; conditional pass up to the limits, conditional fail "
+        "up to 0.8 % beyond them, fail further out",
+        decision_rule={
+            **NON_BINARY,
+            "acceptance_lower": "95.0",
+            "acceptance_upper": "105.0",
+            "statement": "conditional_pass",
+        },
+    )
+    text = _printed(_snapshot(result))
+    assert (
+        '95.5 %<span class="d-block vr-muted">Conditional pass under the non-binary decision rule'
+        in text
+    )
+    assert "Where a specification states a non-binary statement for a test" in text
+    item = certificate_data._laboratory_result(result)
+    assert item["limits"]["decision_rule"] == {
+        **NON_BINARY,
+        "acceptance_lower": "95.0",
+        "acceptance_upper": "105.0",
+        "statement": "conditional_pass",
+    }
+    scoped = certificate_data._statement(
+        {"specification": "spec-a version 1", "outcome": "conforms", "statement": "pass"}
+    )
+    assert scoped["statement"] == "pass"
+    assert "statement" not in certificate_data._statement({"outcome": "conforms"})

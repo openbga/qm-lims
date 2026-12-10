@@ -1,9 +1,11 @@
 from functools import cached_property
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
+from core.decision_rules import NON_BINARY, STATEMENT_TONES, STATEMENTS
 from core.device_formats import visible
 from laboratory.organisms import IdentificationRecord, identification_constraints
 from laboratory.stock import STOCK_UNITS, quantity_text
@@ -417,6 +419,34 @@ class AnalyticalTest(models.Model):
 
     def current_observations(self):
         return self.observations.filter(correction__isnull=True).select_related("recorded_by")
+
+    @cached_property
+    def statement(self):
+        """Under a non-binary decision rule, the statement of the evaluated result
+        (``core.decision_rules.PASS`` ... ``FAIL``), from the current replicates; None for a
+        test of any other line, a result not evaluated or one no longer standing. Read only
+        where the line states such a rule, so lists of other tests run no query for it."""
+        rule = (self.requirement or {}).get("decision_rule")
+        if (
+            not isinstance(rule, dict)
+            or rule.get("rule") != NON_BINARY
+            or self.conforms is None
+            or self.state not in (self.State.SUBMITTED, self.State.REVIEWED)
+            or not self.spec.is_non_binary
+        ):
+            return None
+        try:
+            return self.spec.statement([o.reading for o in self.current_observations()])
+        except ValidationError:
+            return None
+
+    @property
+    def statement_label(self):
+        return STATEMENTS.get(self.statement, "")
+
+    @property
+    def statement_tone(self):
+        return STATEMENT_TONES.get(self.statement, "neutral")
 
     def units_due(self, current=None):
         """How many replicates the test needs before it can be submitted: the approved

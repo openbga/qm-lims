@@ -24,8 +24,12 @@ requirements lack that line, or state it other than as a numeric, unstaged resul
 unit, holds the line. Testing binds A to the requirement (``with_assay``). ``oq.test-requirement/7``
 is ``/2`` with the line's ``decision_rule`` (``core.decision_rules``) on a numeric line not judged
 in stages, with a four-, seven- or eight-key method that counts no plates: the laboratory's
-expanded uncertainty U at the limits and the rule it is used with, simple acceptance or guarded
-acceptance (each limit moved inside by U wherever the line's limits are applied). Anything this
+expanded uncertainty U at the limits and the rule it is used with, simple acceptance, guarded
+acceptance (each limit moved inside by the guard band w wherever the line's limits are applied)
+or a non-binary statement (conformity as the limits state, and each result stated as a pass, a
+conditional pass, a conditional fail or a fail by the guard band w). A non-binary statement,
+and guarded acceptance whose guard band is not U itself, also freeze the multiplier r and the
+band w, r U rounded up to the line's precision; a band that is not is a hold. Anything this
 contract cannot represent exactly (unknown or missing keys, unsupported result types, inconsistent
 limits, a qualitative line without an expected result, an invalid calculation or a calculated line
 that is not numeric in the calculation's unit) is a hold, never coerced. Batch QC checks stay
@@ -424,16 +428,55 @@ class Requirement:
 
     @property
     def is_guarded(self):
-        """Whether results are judged against limits moved inside by a guard band of U."""
+        """Whether results are judged against limits moved inside by a guard band."""
         return self.decision is not None and self.decision.guarded
+
+    @property
+    def is_non_binary(self):
+        """Whether each result is also stated as a pass, a conditional pass, a conditional fail
+        or a fail (``decision_rules.NON_BINARY``)."""
+        return self.decision is not None and self.decision.non_binary
 
     @property
     def acceptance_limits(self):
         """(lower, upper) a result is judged against: the limits as stated or, for guarded
-        acceptance, each moved inside by U. Each includes its boundary as the limit does."""
+        acceptance, each moved inside by the guard band. Each includes its boundary as the limit
+        does."""
         if self.decision is None:
             return self.lower, self.upper
         return self.decision.limits(self.lower, self.upper)
+
+    def stated(self, reading):
+        """The non-binary statement of one value or reading. A reading less than X is stated as
+        X against an upper limit (its true value is lower, so the statement is never better
+        than it could be); against a lower limit it cannot be shown to conform and is a fail."""
+        reading = _as_reading(reading)
+        if reading.qualifier == LESS_THAN:
+            if self.lower is not None:
+                return decision_rules.FAIL
+            # As ``conforms`` judges it: "<X" lies below X, so X at an upper limit that excludes
+            # its boundary still conforms.
+            return self.decision.statement(reading.value, None, self.upper, True, True)
+        return self.decision.statement(
+            reading.value, self.lower, self.upper, self.lower_inclusive, self.upper_inclusive
+        )
+
+    def statement(self, readings):
+        """Under a non-binary rule, the statement of the result these replicates give: the least
+        favourable of the reportable value's and, where the line judges every replicate, each
+        replicate's; with a replicate less than a value, of every replicate. A pass or a
+        conditional pass exactly when ``evaluate`` finds the result conforms. None for any other
+        line."""
+        if not self.is_non_binary:
+            return None
+        readings = [_as_reading(r) for r in readings]
+        if any(r.qualifier == LESS_THAN for r in readings):
+            return decision_rules.worst(self.stated(r) for r in readings)
+        _, reportable, _, _ = self.evaluate(readings)
+        found = [self.stated(reportable)]
+        if self.replicate_limits:
+            found += [self.stated(r) for r in readings]
+        return decision_rules.worst(found)
 
     @property
     def is_staged(self):
@@ -1025,9 +1068,13 @@ def _decision(data, shape):
         rule = decision_rules.parse(data["decision_rule"])
     except decision_rules.DecisionRuleError as exc:
         raise ValidationError(f"The decision rule is invalid: {exc}") from exc
-    if problem := decision_rules.zone_problem(
-        rule, shape["lower"], shape["upper"], shape["lower_inclusive"], shape["upper_inclusive"]
-    ) or decision_rules.precision_problem(rule, data["reporting_decimals"]):
+    if (
+        problem := decision_rules.zone_problem(
+            rule, shape["lower"], shape["upper"], shape["lower_inclusive"], shape["upper_inclusive"]
+        )
+        or decision_rules.precision_problem(rule, data["reporting_decimals"])
+        or decision_rules.band_problem(rule, data["reporting_decimals"])
+    ):
         raise ValidationError(problem)
     return rule
 
