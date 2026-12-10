@@ -11,7 +11,7 @@ summary: Every analytical test of lot samples, stability pulls and reassessments
 ## Common tasks
 ### Find a test
 1. Type a lot number, sample reference (also the sample of a reassessment), study identifier or test code in [[Find]].
-2. To see only tests in one state, such as [[Awaiting review]] or [[Out of specification]], choose it in [[Status]].
+2. To see only tests in one state, such as [[Awaiting review]], [[Out of specification]] or [[Returned to me]], choose it in [[Status]].
 3. Select [[Apply]], then select a test number to open its record.
 ### See every test again
 1. Select [[Clear all]] to remove the search and the status.
@@ -57,7 +57,7 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Find | — | Text | No | Case-insensitive match on lot number, sample reference, stability study identifier, the lot number of a stability study, the lot number or the sample reference of a reassessment, or test code. A stability test is not found by its own lot number through the lot field, only through its study's lot |
-| Status | `AnalyticalTest.state`, `conforms` | Choice | No | All tests, Open, Awaiting review, Retests and resamples not done (retest and resample tests still Open or Awaiting review), Out of specification, Reviewed, Invalidated, Superseded, Not completed |
+| Status | `AnalyticalTest.state`, `conforms` | Choice | No | All tests, Open, Awaiting review, Returned to me (open tests whose last review action was a return, assigned to you on the work list or submitted by you before the return), Retests and resamples not done (retest and resample tests still Open or Awaiting review), Out of specification, Reviewed, Invalidated, Superseded, Not completed |
 | Test | — | "T-" and the record number | — | Link to the test |
 | Status (column) | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result", Awaiting review, Reviewed · conforms, "Awaiting review · conditional pass" or "Reviewed · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), Out of specification · awaiting review, Out of specification · reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
 | Kind (tag after the test) | `AnalyticalTest.kind` | Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed | — | How the test arose |

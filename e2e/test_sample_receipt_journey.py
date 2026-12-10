@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import ACTION_TIMEOUT_MS, db_call, expect_form, pick
+from helpers import ACTION_TIMEOUT_MS, db_call, expect_form, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -94,7 +94,7 @@ def test_a_sample_is_received_assessed_and_moved(live_server, world, artifacts):
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def answer(name, value):
             dialog.locator(f"input[name='{name}'][value='{value}']").check()

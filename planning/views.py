@@ -112,7 +112,9 @@ def planned_instruments():
     return Equipment.objects.filter(pk__in=ids).order_by("asset_id")
 
 
-def filter_work(tests, data, user, today):
+def filter_work(tests, data, user, today, now=None):
+    """The work list's rows for its filters (``data``: the form's cleaned data): the queryset
+    the list pages and the dashboards count."""
     query = data.get("q", "").strip()
     if query:
         tests = tests.filter(
@@ -145,6 +147,8 @@ def filter_work(tests, data, user, today):
         tests = tests.filter(state=data["state"])
     if data.get("work"):
         tests = tests.filter(services.WORK_SUBJECT[data["work"]])
+    if data.get("holding") == services.HOLDING_SOON:
+        tests = services.holding_filter(tests, now or timezone.now())
     return tests
 
 
@@ -215,7 +219,8 @@ def work_list(request):
             "query": data.get("q", "") if data else request.GET.get("q", ""),
             "filter_fields": [field for field in filters if field.name not in ("q",)],
             "inline_fields": [filters["due"], filters["analyst"], filters["state"]],
-            "more_fields": [filters["equipment"], filters["work"]],
+            "more_fields": [filters["equipment"], filters["work"], filters["holding"]],
+            "more_open": any(filters[name].value() for name in ("equipment", "work", "holding")),
             "filtered": filtered or invalid,
             "invalid": filters.errors if invalid else None,
             "can_plan": can_plan,
@@ -497,7 +502,9 @@ def reminders(request):
     filters = ReminderFilterForm(request.GET if request.GET else None, kinds=kinds)
     data = filters.cleaned_data if filters.is_bound and filters.is_valid() else {}
     invalid = filters.is_bound and not filters.is_valid()
-    within = data.get("within") or DEFAULT_WINDOW
+    within = data.get("within")
+    if within in (None, ""):  # 0 (today) is a window of its own
+        within = DEFAULT_WINDOW
     kind = data.get("kind", "")
     found = reminder_list.reminders(today, within, kind, user=request.user)
     page = grids.paginate(request, found)

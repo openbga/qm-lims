@@ -30,6 +30,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The frozen `decision_rule` of an `oq.test-requirement/7` line gains `multiplier` and `guard_band` (w = r U, rounded up to the line's precision) for a non-binary statement or a guard band other than U. Lines with guarded acceptance and w = U keep the four keys they had. Releases before this one hold a test frozen with the new keys, so add such lines only once every server of the deployment runs this release.
   > - The release evidence and the certificate data (`oq.certificate-data/1`, added keys only) carry `multiplier`, `guard_band` and, for a non-binary statement, the result's `statement`. The `test.submitted` audit event records `statement` for such a line.
 
+- **Added**: The home page opens a dashboard for the analyst, beside the QC flow board · Dashboard · 2026-12-10
+
+  Analysts now land on the **Analyst** tab: their open tests and the tests with no analyst (with the part overdue and due today), tests **Returned to me** for correction, lots to sample, tests whose sample holding time ends within a day, stability pulls and monitoring samples due now or missed, and their training to acknowledge and qualifications expiring within 30 days. Each count opens its list showing the same rows; the lists gained the filters they open (**Returned to me**, **Holding time**, **Within Today** on Reminders and **Mine** on Training and Qualifications). The board of the whole laboratory moves to the **QC flow** tab, and the home page opens the tab you chose last.
+
+  In the application: **Analyst dashboard**
+
+  > **Technical notes**
+  >
+  > - The home address `/` now redirects to the person's tab: `/dashboard/analyst/` (analyst role only, 403 otherwise) or `/flow/` (QC flow, the former dashboard). Links and bookmarks to `/` keep working.
+  > - The tab chosen with the tabs (`/?tab=<key>`) is kept server-side as the user preference `home.tab`, except for the shared demonstration accounts. Nothing else is stored: every figure is calculated when the page is opened, in a fixed number of queries.
+
 - **Added**: Check liquid media, diluents and culture media in use · Laboratory · 2026-12-09 · [#130](https://github.com/openbga/qm-lims/pull/130)
 
   A growth-promotion check can now record a liquid medium **subcultured** for growth or inhibition against the colonies your procedure states, **turbidity** scored 0 to 2, and the **survival** of an organism in a diluent or transport medium, which passes when the colonies after holding are within ±30 % of those at the start. Once a medium is released, an analyst or quality person records a check of it in use with **Record check of medium in use** on the lot's page. A check in use that fails stops the lot's use and shows it as **Failed in use** on its page, its label and the laboratory overview, until a quality person who did not record the check sets it aside with a signature or the lot is rejected.
@@ -1262,7 +1273,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   The **Dashboard** shows the QC flow from lot to sample, result, review, disposition and certificate of analysis, with the number of items waiting at each stage and the date of the oldest. Each count opens the list it counts.
 
-  In the application: **Dashboard**
+  In the application: **QC flow**
 
   > **Technical notes**
   >
@@ -1272,7 +1283,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   Each count on the **Dashboard**, the **Stability** overview and the **Laboratory** overview now opens a list that shows exactly that many rows, and every Dashboard queue is a link. **Material lots** has a new **Queue** filter for the Dashboard's lot queues, **Sampling** a status **Awaiting quality assessment**, **Testing** a status **Retests and resamples not done**, and **Reserve samples** a status **Retention anchor not yet known**.
 
-  In the application: **Dashboard**
+  In the application: **QC flow**
 
   > **Technical notes**
   >

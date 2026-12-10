@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import pick, submit_for_review
+from helpers import home_url, pick, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import services as analytical
@@ -45,7 +45,7 @@ def test_contract_laboratory_from_approval_to_certificate(live_server, integrate
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

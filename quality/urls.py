@@ -14,7 +14,10 @@ from . import (
 
 app_name = "quality"
 urlpatterns = [
-    path("", dashboard.dashboard, name="dashboard"),
+    # The home page opens the person's dashboard tab (quality/role_dashboards.py).
+    path("", dashboard.home, name="dashboard"),
+    path("flow/", dashboard.flow, name="flow"),
+    path("dashboard/analyst/", dashboard.analyst, name="analyst_dashboard"),
     path("lots/", views.lot_list, name="lot_list"),
     path("lots/new/", views.lot_new, name="lot_new"),
     path("lots/<int:pk>/", views.lot_detail, name="lot_detail"),

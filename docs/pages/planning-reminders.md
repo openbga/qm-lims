@@ -4,7 +4,7 @@ urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
 models: laboratory.StockEntry, laboratory.StockItem, laboratory.ConsumableLot, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, laboratory.GrowthPromotionCheck, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 summary: What falls due soon: calibrations, pulls, reagent lots, stock to reorder, consumable expiry, qualifications, proficiency testing, monitoring samples and alerts, and periodic reviews for some roles. Each row opens the record.
 ---
 
@@ -17,7 +17,7 @@ summary: What falls due soon: calibrations, pulls, reagent lots, stock to reorde
 
 ### Look further ahead or at one kind
 
-1. Choose [[Within]] (7 to 90 days) or a [[Kind]] and select [[Apply]].
+1. Choose [[Within]] ([[Today]], or 7 to 90 days) or a [[Kind]] and select [[Apply]].
 
 ### Find tests that must start soon
 
@@ -45,7 +45,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 
 - **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets), title, today's date and the introduction, which names the last day shown.
 - A red notice when released reagent or standard lots that are not used up are already past their last day of use, with **Open the lots past expiry** (shown for All reminders and Reagents and standards).
-- The toolbar: **Within** and **Kind**, **Apply**, and **Clear all** when a filter differs from the default.
+- The toolbar: **Within** (Today, 7 to 90 days) and **Kind**, **Apply**, and **Clear all** when a filter differs from the default.
 - The table: **Reminder** (the equipment, pull, lot, low-stock lot, qualification, participation, alert, sample or schedule, with a detail line), **Date**, **Kind**, **Status**. Empty: "Nothing falls due in this window", with the explanation that nothing falls due in the days shown, no alert, excursion or missed sample waits, "and no periodic review or review finding falls due" (said to everyone, though only quality, auditor and admin see those reminders).
 
 ## Actions
@@ -60,7 +60,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Within | — | 7, 14, 30, 60 or 90 days | No | How far ahead to look; default 30 days |
+| Within | — | Today, 7, 14, 30, 60 or 90 days | No | How far ahead to look; default 30 days. "Today" shows what is due today or overdue |
 | Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Sample holding times; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin); Low stock; Stock to reorder; Consumables |
 | Date | `Calibration.due_date`, `Pull.due_date`, `ReagentLot.last_use_on`, `Qualification.valid_until`, `ProficiencyParticipation.results_due` | Date | — | Calibration valid until, the pull's due date, the lot's last day of use, the qualification's last valid day, the day proficiency testing results are due, the day a sample holding time ends, the day the review of an out-of-trend result was signed (for media performance, the day its check was recorded), the day a monitoring sample with an excursion or trend alert was taken, or the first day of a scheduled sample's period; the list is sorted by it |
 | Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral). Periodic review and review finding: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral); "In progress: PR-n" (neutral) when a review of that kind is open. Low stock: "Low in stock" (amber). Stock to reorder: "Reorder" (amber). Consumable: "Expires today" or "Expires in N days" (amber within 7 days, otherwise neutral) |

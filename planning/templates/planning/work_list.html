@@ -6,7 +6,7 @@
 {% block content %}
 {% if can_plan %}<form id="plan-selection" method="get" action="{% url 'planning:plan' %}" aria-label="Plan the selected tests"></form>{% endif %}
 {% panel title="Open work" heading_id="work-heading" table=True hidden_title=True %}
-  {% grid_toolbar label="Filter the work list" q=query search_label="Find" placeholder="Lot, sample, study or test code" inline=inline_fields more=more_fields more_open=filters.equipment.value|default:filters.work.value active=filtered invalid=invalid sort=sort %}
+  {% grid_toolbar label="Filter the work list" q=query search_label="Find" placeholder="Lot, sample, study or test code" inline=inline_fields more=more_fields more_open=more_open active=filtered invalid=invalid sort=sort %}
   {% if can_plan and page_obj.paginator.count %}{% panel_section %}<p class="mb-0">Tick the tests to plan on this page, then select <strong>Plan selected tests</strong>. <span data-vr-select-count="test"></span></p>{% endpanel_section %}{% endif %}
   {% url 'planning:targets' as targets_url %}
   {% list_results items=page_obj grid="planning.work" noun="tests" filtered=filtered invalid=invalid sizes=True clear_url=request.path empty_title="No open work" empty_body="Every test is reviewed, or none is assigned yet. Tests appear here when they are assigned to a sample, a stability pull or a reassessment." no_results_body="Search covers lot numbers, sample references, stability study identifiers and test codes." %}

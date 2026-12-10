@@ -67,7 +67,7 @@ def test_post_is_rejected(client, analyst):
 def test_shell_contains_toggle_and_panel(client, analyst):
     """Integration check: base template includes the pagedocs head, button and panel."""
     client.force_login(analyst)
-    body = client.get("/").content.decode()
+    body = client.get("/", follow=True).content.decode()
     assert "data-pagedocs-toggle" in body and 'aria-controls="pagedocs-panel"' in body
     assert 'id="pagedocs-panel"' in body and 'role="separator"' in body
     for asset in ("pagedocs/pagedocs-init.js", "pagedocs/pagedocs.js", "pagedocs/pagedocs.css"):

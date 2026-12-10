@@ -1,5 +1,6 @@
-"""Dashboard (quality.dashboard): who may open it, what its queues count, and that its cost does
-not grow with the number of lots."""
+"""QC flow (quality.dashboard.flow), the home page's QC flow tab: who may open it, what its queues
+count, and that its cost does not grow with the number of lots. The home page and the role
+dashboards are planning/tests/test_analyst_dashboard.py."""
 
 import re
 from html import unescape
@@ -65,22 +66,23 @@ def make_lots(rules, count, *, state="quarantine", prefix="SYN-DASH"):
 @pytest.mark.parametrize("role", READERS)
 def test_every_reader_role_opens_it_and_only_analysts_get_new_lot(client, django_user_model, role):
     client.force_login(user_with(django_user_model, f"dash-{role}", role))
-    response = client.get(reverse("quality:dashboard"))
+    response = client.get(reverse("quality:flow"))
     assert response.status_code == 200
     body = response.content.decode()
-    assert '<h1 class="vr-page-title">Dashboard</h1>' in body
+    assert '<h1 class="vr-page-title">QC flow</h1>' in body
     assert (f'href="{reverse("quality:lot_new")}"' in body) == (role == "analyst")
     # The sidebar marks Dashboard, not Lots, on the dashboard.
     current = re.findall(r'aria-current="page">(?:(?!</a>).)*data-label="([^"]+)"', body, re.S)
     assert current == ["Dashboard"]
 
 
-def test_accounts_without_a_role_are_sent_to_account_access(client, django_user_model):
+@pytest.mark.parametrize("name", ["quality:dashboard", "quality:flow"])
+def test_accounts_without_a_role_are_sent_to_account_access(client, django_user_model, name):
     client.force_login(user_with(django_user_model, "dash-none", "unrelated"))
-    response = client.get(reverse("quality:dashboard"))
+    response = client.get(reverse(name))
     assert response.status_code == 302 and response.url == reverse("accounts:access")
     client.logout()
-    response = client.get(reverse("quality:dashboard"))
+    response = client.get(reverse(name))
     assert response.status_code == 302 and response.url.startswith(reverse("login"))
 
 
@@ -89,7 +91,7 @@ def test_queues_count_lots_where_they_wait(client, django_user_model, rules):
     make_lots(rules, 2, state="released", prefix="SYN-DASH-REL")
     make_lots(rules, 1, state="rejected", prefix="SYN-DASH-REJ")
     client.force_login(user_with(django_user_model, "dash-reader", "auditor"))
-    shown = queues(client.get(reverse("quality:dashboard")))
+    shown = queues(client.get(reverse("quality:flow")))
     assert shown["Requirements not assigned"] == 3  # quarantine lots only
     assert shown["Certificates to issue"] == 2  # released, no issued certificate
     assert shown["Tests open"] == 0 and shown["Awaiting review"] == 0
@@ -98,7 +100,7 @@ def test_queues_count_lots_where_they_wait(client, django_user_model, rules):
 
 def test_cost_does_not_grow_with_the_number_of_lots(client, django_user_model, rules):
     client.force_login(user_with(django_user_model, "dash-count", "quality"))
-    url = reverse("quality:dashboard")
+    url = reverse("quality:flow")
     client.get(url)  # the first request also loads the account's preferences into the session
 
     def measured(lots):
@@ -171,7 +173,7 @@ def test_every_queue_count_equals_the_rows_of_the_list_it_opens(
     Lot.objects.filter(pk=released.pk).update(state="released")
 
     client.force_login(user_with(django_user_model, f"dash-queue-{role}", role))
-    page = client.get(reverse("quality:dashboard"))
+    page = client.get(reverse("quality:flow"))
     shown = linked_queues(page)
     assert {label for label, _, _ in shown} == set(queues(page))  # every count is a link
     counts = {label: count for label, _, count in shown}

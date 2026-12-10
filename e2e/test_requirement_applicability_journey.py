@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
-from helpers import expect_form, pick, wait_for_enhanced
+from helpers import expect_form, home_url, pick, wait_for_enhanced
 from playwright.sync_api import expect, sync_playwright
 from test_requirement_replacement_journey import WIDER_THAN_THE_PAGE
 
@@ -76,7 +76,7 @@ def test_conflicting_requirements_hold_a_lot_until_independent_quality_decides(
             page.get_by_label(re.compile(r"^Username\b")).fill(username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

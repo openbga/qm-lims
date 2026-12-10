@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 from django.urls import reverse
-from helpers import expect_form, submit_for_review
+from helpers import expect_form, home_url, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical.models import RawDataFile
@@ -62,7 +62,7 @@ def test_calculated_result_with_bench_checks_and_raw_data_through_the_forms(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def fill_inputs(inputs):
             for code, label in INPUT_LABELS.items():

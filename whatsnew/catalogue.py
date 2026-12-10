@@ -66,8 +66,13 @@ def link_label(url_name):
 
 def reachable(url_name, flags):
     """Whether the sidebar would show the page's navigation home to someone with these flags
-    (accounts.context_processors.account_navigation). Pages without one are not limited here;
-    the page's own view still decides."""
+    (accounts.context_processors.account_navigation), and, for a role dashboard, whether they
+    hold its role. Pages without one are not limited here; the page's own view still decides."""
+    from quality.role_dashboards import DASHBOARDS
+
+    for dashboard in DASHBOARDS.values():
+        if url_name == dashboard.url_name and dashboard.role not in flags.get("account_roles", ()):
+            return False
     namespace = url_name.split(":", 1)[0]
     for section in SECTIONS:
         for item in section.items:

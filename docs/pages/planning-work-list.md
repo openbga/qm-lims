@@ -23,7 +23,8 @@ summary: Every test still open or awaiting review, earliest due first, with its 
 ### Check when testing must start
 
 1. Look under the date in the [[Due]] column: a test whose method states a sample holding time shows when to start.
-2. Select the test number and, at the bench, [[Record testing started]] on the test.
+2. To see only tests whose holding time ends within a day, open [[More filters]], choose [[Ends within 24 hours or has ended]] in [[Holding time]] and select [[Apply]].
+3. Select the test number and, at the bench, [[Record testing started]] on the test.
 
 ### Take a test nobody is assigned to
 
@@ -58,7 +59,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 
 - **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets.
 - Title "Work list", the introduction and, for planners, **Plan selected tests** at the right of the title.
-- The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**), **Apply** and **Clear all** when a filter is active.
+- The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**, **Holding time**), **Apply** and **Clear all** when a filter is active.
 - For planners, a line under the toolbar: "Tick the tests to plan on this page, then select Plan selected tests." with the count selected.
 - The table: (planners) a tick box; **Test** (number, a kind label for a retest or repeat, and the test name under it); **Due** (with the sample holding time status under it, see Fields); **Status**; **Lot** (with the sample, the stability pull or the reassessment under it); **Code**; **Analyst**; **Instrument**; **Assigned** (the day the test was assigned). Code and Assigned give way first on narrow screens. **Columns** chooses and orders the columns; your layout is saved to your account.
 - Empty: "No open work". With filters that match nothing: "No tests match these filters".
@@ -84,6 +85,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 | Status | `AnalyticalTest.state` | Choice | No | Open or awaiting review (default); Open; Awaiting review |
 | Instrument | `Plan.equipment` | Choice | No | Any instrument; No instrument planned; or one instrument some open test is planned on |
 | Work | — | Choice | No | All work; Lot testing; Stability testing; Reassessment testing |
+| Holding time | — | Choice | No | Any (default); "Ends within 24 hours or has ended": open tests whose lot, pull or reassessment is in progress, whose method version states a sample holding time, on which testing has not started, not a supplier's result, and whose holding time ends within 24 hours of opening the page or has ended |
 | Due (column) | `Plan.due_on`, `Target.days` | Date and status | — | The date a planner set or, without one, the day the test was assigned plus the target for its kind of work in force that day. "From the target" marks a date from the target. Status: "Overdue by N days" (red), "Due today" and "Due in N days" up to 7 days (amber), "Due in N days" later (neutral), "No due date" |
 | Sample holding time (under Due) | — | Status | — | Shown only for a test whose frozen method version states a holding time, while testing has not started or when it started late and quality has not accepted that. "Start by YYYY-MM-DD HH:MM TZ" (amber within 24 hours, otherwise neutral); "Holding time ended N ago" (red); "Started N after the holding time" (red); neutral "Not started" for a test awaiting review. |
 | Status (column) | `AnalyticalTest.state` | Status | — | Open, Not tested · supplier result (a supplier's result is proposed or accepted for it), Awaiting review, "Awaiting review · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), or Out of specification · awaiting review |

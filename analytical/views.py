@@ -6,7 +6,8 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import CharField, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -271,12 +272,70 @@ TEST_FILTERS = {
 }
 
 
+# A status choice that depends on who reads the list: the open tests returned for correction
+# that are assigned to the reader or that the reader submitted before the return.
+RETURNED_TO_ME = "returned"
+
+
+def returned_to(user, tests=None):
+    """The open tests whose last review action was a return (``test.returned``), assigned to
+    ``user`` or submitted by ``user`` before the return, annotated with ``returned_at`` (the
+    time of the latest return). A return reopens a test, and nothing else does: an open test
+    with a return in its audit trail has not been submitted again since. The submitter is the
+    actor of the test's latest submission (a return clears ``submitted_by``)."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    events = AuditEvent.objects.filter(
+        object_type=AnalyticalTest._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), output_field=CharField()),
+    ).order_by("-occurred_at", "-id")
+    return (
+        tests.filter(state=AnalyticalTest.State.OPEN)
+        .annotate(
+            returned_at=Subquery(events.filter(action="test.returned").values("occurred_at")[:1]),
+            last_submitter=Subquery(events.filter(action="test.submitted").values("actor")[:1]),
+        )
+        .filter(returned_at__isnull=False)
+        .filter(Q(plan__analyst=user) | Q(last_submitter=user.pk))
+    )
+
+
+def filter_tests(user, state="", query=""):
+    """The test list's rows for a status choice and a search: the queryset the list pages and
+    the dashboards count."""
+    tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL)
+    if state == RETURNED_TO_ME:
+        tests = returned_to(user, tests)
+    else:
+        tests = tests.filter(TEST_FILTERS[state][1])
+    if query:
+        tests = tests.filter(
+            Q(lot__number__icontains=query)
+            | Q(sample__reference__icontains=query)
+            | Q(pull__study__identifier__icontains=query)
+            | Q(pull__study__lot__number__icontains=query)
+            | Q(reassessment__lot__number__icontains=query)
+            | Q(reassessment__sample_reference__icontains=query)
+            | Q(test_code__icontains=query)
+        )
+    return tests
+
+
+def _state_choices():
+    """The Status choices: TEST_FILTERS, with "Returned to me" after "Awaiting review"."""
+    choices = []
+    for key, (label, _) in TEST_FILTERS.items():
+        choices.append((key, label))
+        if key == "submitted":
+            choices.append((RETURNED_TO_ME, "Returned to me"))
+    return choices
+
+
 class TestFilterForm(forms.Form):
     """The test list's status filter; the search box is the toolbar's own (q)."""
 
     state = forms.ChoiceField(
         label="Status",
-        choices=[(key, label) for key, (label, _) in TEST_FILTERS.items()],
+        choices=_state_choices(),
         required=False,
     )
 
@@ -341,20 +400,7 @@ def test_list(request):
         filters = TestFilterForm()
     state = filters.cleaned_data["state"] if filters.is_bound else ""
     query = request.GET.get("q", "").strip()
-    tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL).filter(
-        TEST_FILTERS[state][1]
-    )
-    if query:
-        tests = tests.filter(
-            Q(lot__number__icontains=query)
-            | Q(sample__reference__icontains=query)
-            | Q(pull__study__identifier__icontains=query)
-            | Q(pull__study__lot__number__icontains=query)
-            | Q(reassessment__lot__number__icontains=query)
-            | Q(reassessment__sample_reference__icontains=query)
-            | Q(test_code__icontains=query)
-        )
-    tests = tests.order_by("-created_at", "-pk")
+    tests = filter_tests(request.user, state, query).order_by("-created_at", "-pk")
     page_obj = paginate(request, tests)
     mark_supplier_results(page_obj)
     return render(

@@ -4,7 +4,7 @@ urls: laboratory:qualification_list
 views: laboratory.views.qualification_list
 templates: ops/list.html
 models: laboratory.Qualification
-reviewed: 2026-12-08
+reviewed: 2026-12-10
 summary: Approved qualification evidence for people and equipment, for performing work, reviewing results, release decisions or issuing certificates, with its dates and approval state. Find a record, or record new evidence for an analyst.
 ---
 
@@ -12,7 +12,7 @@ summary: Approved qualification evidence for people and equipment, for performin
 ### Find a qualification
 1. Type an activity, a username or an asset ID in [[Search]].
 2. To narrow by state, choose one in [[Status]], for example [[Awaiting approval]] or [[Expiring within 30 days]].
-3. To see only one kind, such as [[Release decisions]], choose it in [[Qualified for]].
+3. To see only one kind, such as [[Release decisions]], choose it in [[Qualified for]]. To see only your own, choose [[Mine]] in [[Person]].
 4. Select [[Apply]], then select an activity to open its record.
 ### Record evidence for an analyst
 1. Select [[New qualification]]. It shows for the analyst, reviewer and quality roles.
@@ -43,7 +43,7 @@ Approved qualification evidence by activity or method, for people (performing th
 - **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - **Header**: title and a **New qualification** button for Analyst, Reviewer, Quality. The introduction is below the title and action row.
 - **Introduction**: "Approved qualification evidence by activity or method, for performing the work, reviewing its results, or the release decisions and certificates a rule set reserves. Group membership alone never qualifies anyone."
-- **Toolbar**: **Search** (activity, the person's username, or the equipment asset ID; case-insensitive "contains") and **Status** (All, Awaiting approval, Approved, starts later, Approved and effective, Expiring within 30 days, Expired, Revoked) and **Qualified for** (All, Performing the work, Reviewing results, Release decisions, Issuing certificates). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
+- **Toolbar**: **Search** (activity, the person's username, or the equipment asset ID; case-insensitive "contains") and **Status** (All, Awaiting approval, Approved, starts later, Approved and effective, Expiring within 30 days, Expired, Revoked) **Qualified for** (All, Performing the work, Reviewing results, Release decisions, Issuing certificates) and **Person** (All, Mine). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - **Table**: Activity (links to the record), Subject, Type (Person or Equipment), Qualified for (Performing the work, Reviewing results, Release decisions or Issuing certificates; Intended use for equipment), Valid from, Valid until (inclusive), State. Sort by Recorded (newest first by default; there is no Recorded column), Valid until or Activity. Sortable headers toggle ascending/descending.
 - **Footer**: "Showing x–y of N", **Rows per page** (25, 50, 100) and a pager.
 - **Empty states**: "No records yet" ("Record controlled training evidence for an analyst and activity.", with **New qualification**); "Nothing matches these filters" with **Clear filters**; "These filters cannot be applied" for an invalid filter value.
@@ -61,6 +61,7 @@ Approved qualification evidence by activity or method, for people (performing th
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Status | — | Choice | No | Awaiting approval and Revoked match the stored state. Approved, starts later: approved with Valid from after today. Approved and effective: approved with Valid from today or earlier and Valid until today or later. Expiring: effective, with Valid until from today to 30 days ahead. Expired: approved but past Valid until |
+| Person | `Qualification.user` | Choice | No | All (default) or "Mine": only qualifications recorded for you as a person; equipment qualifications are left out |
 | Qualified for (filter) | `Qualification.work` | Choice | No | Shows only the chosen kind of qualification. Equipment qualifications count as performing, so "Performing the work" lists them too |
 | Qualified for (column) | `Qualification.work` | Label | — | Performing the work, Reviewing results, Release decisions or Issuing certificates for a person; Intended use for equipment |
 | Activity / Subject / Type | `Qualification.activity`, `.user`, `.equipment` | Text | — | Subject is the username or the asset ID; Type is Person or Equipment |

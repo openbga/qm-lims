@@ -1,4 +1,5 @@
-"""Dashboard: the QC flow as work queues (lot, samples, results, review, disposition, certificate).
+"""The home page and its tabs. QC flow: the QC flow as work queues (lot, samples, results,
+review, disposition, certificate). The role dashboards' frame is quality/role_dashboards.py.
 
 Every queue is one aggregate query (its count and its oldest date) over the very queryset its
 linked list filters by (LOT_QUEUES for the material lot list, the lists' own filters elsewhere),
@@ -17,17 +18,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from core.services import require_role
+
+from . import role_dashboards
 from .models import Lot, LotReceipt, Sample, SupplierCertificate, SupplierResultAcceptance
-
-
-@dataclass
-class Queue:
-    label: str
-    count: int
-    oldest: object  # a date or datetime, or None
-    tone: str  # status tone shown when count > 0
-    status: str  # the status label of what is queued ("" for none)
-    url: str  # the list (or filtered list) that shows the queue, or ""
+from .role_dashboards import Queue
 
 
 @dataclass
@@ -354,19 +349,36 @@ def gates():
     ]
 
 
-@login_required
-@require_GET
-def dashboard(request):
-    """The home page: the QC flow's queues, recently received lots, stability and lab gates."""
+def has_reader_role(user):
     from accounts.services import ROLES
 
+    return user.groups.filter(name__in=ROLES).exists()
+
+
+@login_required
+@require_GET
+def home(request):
+    """The home page: the tab chosen (``?tab=``, from the tabs) or last chosen while it is still
+    offered, else the first role dashboard the person holds, else QC flow. An account with no
+    role goes to Account access."""
+    if not has_reader_role(request.user):
+        return redirect("accounts:access")
+    chosen = role_dashboards.choose(request, request.GET.get("tab", ""))
+    return redirect(chosen or role_dashboards.home_url(request))
+
+
+@login_required
+@require_GET
+def flow(request):
+    """QC flow: the QC flow's queues, recently received lots, stability and lab gates."""
     from . import route
     from .views import access
 
-    if not request.user.groups.filter(name__in=ROLES).exists():
+    if not has_reader_role(request.user):
         return redirect("accounts:access")
     access(request.user)
-    flow = lanes()
+    held = role_dashboards.held_roles(request.user)
+    lanes_found = lanes()
     recent = list(
         route.annotate_route(Lot.objects.select_related("rules").order_by("-created_at", "-pk"))[:8]
     )
@@ -378,11 +390,32 @@ def dashboard(request):
         request,
         "quality/dashboard.html",
         {
-            "page_title": "Dashboard",
-            "lanes": flow,
-            "total": sum(lane.total for lane in flow),
+            "page_title": "QC flow",
+            "tabs": role_dashboards.tabs(request.user, role_dashboards.FLOW, held),
+            "lanes": lanes_found,
+            "total": sum(lane.total for lane in lanes_found),
             "recent": recent,
             "gates": gates(),
-            "can_receive": request.user.groups.filter(name="analyst").exists(),
+            "can_receive": "analyst" in held,
+        },
+    )
+
+
+@login_required
+@require_GET
+def analyst(request):
+    """The analyst's dashboard, served only to a holder of the analyst role."""
+    from .analyst_dashboard import SECTIONS
+
+    require_role(request.user, "analyst")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Analyst dashboard",
+            "tabs": role_dashboards.tabs(request.user, "analyst", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": True,
         },
     )

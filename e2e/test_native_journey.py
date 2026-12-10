@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from django.urls import reverse
-from helpers import submit_for_review
+from helpers import home_url, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import services as analytical
@@ -45,7 +45,7 @@ def test_native_observation_to_signed_certificate(live_server, integrated, artif
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign(person, reason, button):
             expect(page.get_by_role("dialog")).to_be_visible()

@@ -356,8 +356,11 @@ def list_page(
     new=None,
     empty_body,
     extra=None,
+    more=(),
 ):
-    """`columns`: list of (label, sort_key|None, numeric). `rows`: list of lists of cells."""
+    """`columns`: list of (label, sort_key|None, numeric). `rows`: list of lists of cells.
+    `more`: names of the filters shown behind More filters (the toolbar keeps at most three
+    beside the search)."""
     filtered = any(v for k, v in request.GET.items() if k not in ("page", "per_page", "sort"))
     context = {
         "page_title": title,
@@ -371,7 +374,9 @@ def list_page(
         "filter_form": filter_form,
         # The toolbar's search box is the q field; the other fields sit beside it.
         "query": (filter_form["q"].value() or "") if "q" in filter_form.fields else "",
-        "filter_fields": [field for field in filter_form if field.name != "q"],
+        "filter_fields": [field for field in filter_form if field.name not in ("q", *more)],
+        "more_fields": [filter_form[name] for name in more],
+        "more_open": any(filter_form[name].value() for name in more),
         "filtered": filtered,
         "new": new,
         "empty_body": empty_body,

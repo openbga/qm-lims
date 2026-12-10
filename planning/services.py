@@ -121,6 +121,21 @@ def open_work():
     )
 
 
+# The work list's Holding time filter: open tests not started whose sample's holding time ends
+# within 24 hours or has ended (analytical.holding.awaiting_start).
+HOLDING_SOON = "soon"
+
+
+def holding_filter(tests, now, ending=None):
+    """The tests of the Holding time filter, read at ``now``; ``ending`` is
+    ``holding.awaiting_start(now + holding.ENDS_SOON)`` when the caller already read it."""
+    from analytical import holding
+
+    if ending is None:
+        ending = holding.awaiting_start(now + holding.ENDS_SOON)
+    return tests.filter(pk__in=[test.pk for test, _ in ending])
+
+
 DUE_CHOICES = [
     ("overdue", "Overdue"),
     ("today", "Due today"),
