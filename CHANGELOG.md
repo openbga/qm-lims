@@ -593,7 +593,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
-- **Fixed**: The analyst dashboard shows each holding-time status in full · Dashboard · 2026-12-10
+- **Fixed**: The analyst dashboard shows each holding-time status in full · Dashboard · 2026-12-10 · [#138](https://github.com/openbga/qm-lims/pull/138)
 
   On the **Analyst** tab, the **Soonest to start** list under **Holding times** shows each test's status ("Ends in ..." or "Holding time ended ... ago") under its start-by time, so the whole row stays visible when the section takes a third of the page.
 
