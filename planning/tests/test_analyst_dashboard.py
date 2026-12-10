@@ -151,7 +151,7 @@ def test_the_home_page_opens_the_analyst_tab_for_analysts_and_qc_flow_for_others
         (("analyst",), ANALYST),
         (("analyst", "quality"), ANALYST),  # no quality dashboard yet: the analyst's is first
         (("quality",), FLOW),
-        (("reviewer",), FLOW),
+        (("reviewer",), reverse("quality:reviewer_dashboard")),
         (("auditor",), FLOW),
         (("admin",), FLOW),
     ):
@@ -173,7 +173,9 @@ def test_the_analyst_tab_is_served_only_to_a_holder_of_the_analyst_role(client, 
         client.force_login(user_with(django_user_model, f"tab-{role}", role))
         assert client.get(ANALYST).status_code == 403
         flow = client.get(FLOW)
-        assert flow.status_code == 200 and tab_labels(flow) == []  # one tab is no choice
+        assert flow.status_code == 200
+        if role != "reviewer":  # the reviewer has a dashboard of its own
+            assert tab_labels(flow) == []  # one tab is no choice
     client.force_login(user_with(django_user_model, "tab-analyst", "analyst"))
     page = client.get(ANALYST)
     assert page.status_code == 200

@@ -4,7 +4,7 @@ their investigations (HTTP only; the rules are in ``monitoring.services`` and
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, Max, OuterRef, Q
+from django.db.models import Count, Exists, F, Max, OuterRef, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -76,7 +76,21 @@ POINT_FILTER = [
     ("draft", "Version drafted"),
     ("retired", "Retired"),
 ]
-SAMPLE_FILTER = [(state, label) for state, label in Sample.State.choices]
+MY_REVIEW = ("mine", "Awaiting my review")
+
+
+def with_my_review(choices, after):
+    """``choices`` with the signed-in reviewer's own queue (``MY_REVIEW``) right after the
+    ``after`` choice, the list's existing awaiting choice."""
+    found = []
+    for value, label in choices:
+        found.append((value, label))
+        if value == after:
+            found.append(MY_REVIEW)
+    return found
+
+
+SAMPLE_FILTER = with_my_review(Sample.State.choices, Sample.State.AWAITING_REVIEW)
 EXCURSION_FILTER = [
     ("open", "Not investigated"),
     ("investigating", "Under investigation"),
@@ -1022,6 +1036,33 @@ def _worst(sample_levels):
     return ""
 
 
+def samples_to_review(user, queryset=None):
+    """The samples of ``queryset`` (all samples by default) awaiting review that ``user`` may
+    review, annotated with ``waiting_since`` (a datetime: when the sample's readings, or why it
+    has none, were recorded, ``Sample.readings_at``).
+
+    The rule of ``services.review_sample`` (permission ``reviewer``) and
+    ``services.review_denial``: the sample awaits review and ``user`` is none of
+    ``services.data_authors``, "whoever took or logged them, recorded their readings or
+    corrected one" (``taken_by``, ``logged_by``, ``readings_by`` and the ``recorded_by`` of every
+    reading of the sample, the corrected ones included). None for an inactive account or one
+    without the reviewer role."""
+    queryset = Sample.objects.all() if queryset is None else queryset
+    if not can(user, REVIEWER):
+        return queryset.none()
+    recorded = Reading.objects.filter(sample=OuterRef("pk"), recorded_by=user.pk)
+    return (
+        queryset.filter(state=Sample.State.AWAITING_REVIEW)
+        .exclude(
+            Q(taken_by=user.pk)
+            | Q(logged_by=user.pk)
+            | Q(readings_by=user.pk)
+            | Q(Exists(recorded))
+        )
+        .annotate(waiting_since=F("readings_at"))
+    )
+
+
 @login_required
 def sample_list(request):
     _read(request)
@@ -1040,7 +1081,9 @@ def sample_list(request):
     if point := request.GET.get("point"):
         if point.isdigit():
             queryset = queryset.filter(point_id=int(point))
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = samples_to_review(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     match data.get("level"):
         case Level.ACTION:

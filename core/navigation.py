@@ -32,7 +32,12 @@ class NavSection:
 
 
 # The home page and its tabs (quality/role_dashboards.py).
-HOME_VIEWS = ("quality:dashboard", "quality:flow", "quality:analyst_dashboard")
+HOME_VIEWS = (
+    "quality:dashboard",
+    "quality:flow",
+    "quality:reviewer_dashboard",
+    "quality:analyst_dashboard",
+)
 
 SECTIONS = (
     NavSection(

@@ -51,11 +51,11 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 
 - Sign-in required. Only holders of the **analyst** role can open it; every other account receives 403, including admin and quality accounts without the analyst role.
 - **New material lot** is shown to analysts, which is everyone who can open this page.
-- Choosing a tab keeps it as the one the home address opens next, while it is still offered. Shared demonstration accounts keep none, so each visitor starts on this tab.
+- Choosing a tab keeps it as the one the home address opens next, while it is still offered. Shared demonstration accounts keep none, so each visitor starts on their first dashboard. An analyst who is also a reviewer lands on the **Reviewer** tab, not this one.
 
 ## Layout
 
-- **Tabs** above the header: **Analyst** and **QC flow**. They show only when the person holds two or more tabs; an analyst always has both.
+- **Tabs** above the header: **Reviewer** when the person holds the reviewer role, then **Analyst**, then **QC flow**. They show only when the person holds two or more tabs; an analyst always has **Analyst** and **QC flow**.
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
@@ -81,7 +81,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | **New material lot** | Always on this page | Analyst | Opens the New material lot form |
 | A queue name | Always | Analyst | Opens its list with the filters above |
 | A test in **Soonest to start** | A test's holding time ends within 24 hours or has ended | Analyst | Opens the test |
-| **Analyst** / **QC flow** tab | Two or more tabs | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Reviewer** / **Analyst** / **QC flow** tab | Two or more tabs | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 
@@ -109,6 +109,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 ## Related pages
 
 - [QC flow](/flow/): the other tab, with the laboratory-wide queues.
+- [Reviewer dashboard](/dashboard/reviewer/): the reviewer's tab, for people holding that role.
 - [Work list](/planning/): open tests by due date, analyst and instrument.
 - [Testing](/testing/): every test, including those returned to you.
 - [Material lots](/lots/): lots and their queues.

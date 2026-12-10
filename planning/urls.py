@@ -13,4 +13,5 @@ urlpatterns = [
     path("figures/tests/", views.reviewed, name="reviewed"),
     path("targets/", views.targets, name="targets"),
     path("targets/change/", views.targets_change, name="targets_change"),
+    path("targets/thresholds/", views.thresholds_change, name="thresholds_change"),
 ]

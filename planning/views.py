@@ -39,9 +39,10 @@ from .forms import (
     ReviewedFilterForm,
     TakeForm,
     TargetForm,
+    ThresholdForm,
     WorkFilterForm,
 )
-from .models import Plan, Target, Work
+from .models import Plan, Target, Threshold, Waiting, Work
 
 TITLE = "Planning"
 WORK_LIST = "planning:work_list"
@@ -544,6 +545,7 @@ TARGET_COLUMNS = (
 def targets(request):
     access(request.user)
     current = services.current_targets()
+    thresholds = services.current_thresholds()
     history = grids.paginate(
         request, Target.objects.select_related("set_by").order_by("-set_at", "-id")
     )
@@ -551,11 +553,15 @@ def targets(request):
         request,
         "planning/targets.html",
         {
-            "page_title": "Turnaround targets",
+            "page_title": "Targets and thresholds",
             "tabs": planning_tabs(request),
             "current": [(label, current[work]) for work, label in Work.choices],
             "columns": TARGET_COLUMNS,
             "page_obj": history,
+            "thresholds": [(label, thresholds[queue]) for queue, label in Waiting.choices],
+            "threshold_history": Threshold.objects.select_related("set_by").order_by(
+                "-set_at", "-id"
+            ),
             "can_change": bool(roles(request.user) & set(services.TARGET_SETTERS)),
         },
     )
@@ -587,7 +593,43 @@ def targets_change(request):
         {
             "page_title": "Change targets",
             "crumbs": crumbs(
-                ("Turnaround targets", reverse("planning:targets")), ("Change targets", "")
+                ("Targets and thresholds", reverse("planning:targets")), ("Change targets", "")
+            ),
+            "form": form,
+            "cancel_url": reverse("planning:targets"),
+        },
+        status=422 if request.method == "POST" else 200,
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def thresholds_change(request):
+    access(request.user)
+    require_role(request.user, *services.TARGET_SETTERS)
+    current = services.current_thresholds()
+    form = ThresholdForm(request.POST or None, current=current)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.set_thresholds(
+                actor=request.user,
+                days=form.days(),
+                expected=form.expected_thresholds(),
+                reason=form.cleaned_data["reason"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+        else:
+            messages.success(request, "The attention thresholds are changed.")
+            return redirect("planning:targets")
+    return render(
+        request,
+        "planning/thresholds_change.html",
+        {
+            "page_title": "Change thresholds",
+            "crumbs": crumbs(
+                ("Targets and thresholds", reverse("planning:targets")),
+                ("Change thresholds", ""),
             ),
             "form": form,
             "cancel_url": reverse("planning:targets"),

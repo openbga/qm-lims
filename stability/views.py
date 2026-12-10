@@ -154,6 +154,27 @@ def _pull_filter(queryset, key, today):
     return queryset
 
 
+def pulls_to_accept(user, queryset=None):
+    """The pulls awaiting acceptance (``_pull_filter(queryset, "pulled", today)``: pulled, study
+    active) that ``user`` may accept, annotated with ``waiting_since``: the pull's ``pulled_on``,
+    a date (a pull records the day it was pulled, not a time).
+
+    Mirrors ``stability.services.accept_pull``: permission "reviewer" on an active account, and
+    ``user.pk not in pull_author_ids(pull)`` (the puller, every recorder of its evidence, the
+    linked sample's creator, every data, investigation or isolate author of the sample's tests
+    or of the pull's own tests). ``pull_author_ids`` walks the audit trail and related records,
+    so the allowed pks are computed in Python by calling it for each awaiting pull (pulls
+    awaiting acceptance are few by nature). Refusals that apply to everyone (an excursion
+    awaiting review, testing not complete) are not applied: such a pull still awaits acceptance.
+    Without the role the result is empty."""
+    queryset = Pull.objects.all() if queryset is None else queryset
+    if not (user.pk and user.is_active and user.groups.filter(name="reviewer").exists()):
+        return queryset.none()
+    awaiting = _pull_filter(queryset, "pulled", timezone.localdate())
+    allowed = [pull.pk for pull in awaiting if user.pk not in services.pull_author_ids(pull)]
+    return awaiting.filter(pk__in=allowed).annotate(waiting_since=F("pulled_on"))
+
+
 # --- Overview --------------------------------------------------------------------------------
 
 
@@ -1128,6 +1149,7 @@ PULL_STATUS = [
     ("due", "Due now"),
     ("upcoming", "Upcoming"),
     ("pulled", "Awaiting acceptance"),
+    ("mine", "Awaiting my acceptance"),
     ("accepted", "Accepted"),
     ("fails", "Accepted, acceptance criteria not met"),
     ("missed", "Missed"),
@@ -1145,7 +1167,10 @@ def pull_list(request):
         queryset = queryset.filter(
             Q(study__identifier__icontains=q) | Q(study__lot__number__icontains=q)
         )
-    if data.get("status"):
+    if data.get("status") == "mine":
+        # Who may accept depends on the signed-in person, not only on the pull.
+        queryset = pulls_to_accept(request.user, queryset)
+    elif data.get("status"):
         queryset = _pull_filter(queryset, data["status"], today)
     page, sort, descending = paginate(
         request,

@@ -307,7 +307,7 @@ def test_analysts_do_not_see_the_figures(client, people, django_user_model):
     assert client.get(url("reviewed", export="csv")).status_code == 403
     page = client.get(url("work_list")).content
     assert b"/planning/figures/" not in page
-    assert b"Turnaround targets" in page
+    assert b"Targets and thresholds" in page
     login(client, django_user_model.objects.create_user("roleless", password="Synthetic-1-pass"))
     assert client.get(url("figures")).status_code == 403
 

@@ -4,7 +4,7 @@ urls: planning:reviewed
 views: planning.views.reviewed
 templates: planning/reviewed.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: The tests reviewed in a period, each with its turnaround, its due date kept or missed, and what kept it from being right first time. Filter, sort and export the list as CSV.
 ---
 
@@ -45,7 +45,7 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 
 ## Layout
 
-- **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Turnaround targets), title and the introduction naming the period, with the link Figures for this period.
+- **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Targets and thresholds), title and the introduction naming the period, with the link Figures for this period.
 - **Toolbar**: Find, From, To, First time; More filters: Due date, Work, Material, Method, Analyst, Result; Apply; Export filtered CSV; Clear all when a filter is active; Columns; the note on dates.
 - **Table** (newest review first): Test (with its kind when it is not an original, and the test name), Reviewed, Turnaround (days, and the day it was assigned), Due date (the date and On time, Late by N days or No due date; "From the target" when no planner set it), First time (Right first time, or Not right first time with each reason), Lot (with the sample, stability pull or reassessment), Material, Method, Analyst, Result (Conforms or Out of specification; "Invalidated after investigation" when an investigation concluded that).
 - Empty: "No test was reviewed in this period"; with filters, no results and Clear filters.
@@ -92,4 +92,4 @@ The CSV holds every matching test, not only the page shown, and is sent row by r
 
 - [Figures](/planning/figures/): the counts this list opens.
 - [Work list](/planning/): open work and its due dates.
-- [Turnaround targets](/planning/targets/): the targets behind due dates.
+- [Targets and thresholds](/planning/targets/): the targets behind due dates.

@@ -419,3 +419,23 @@ def analyst(request):
             "can_receive": True,
         },
     )
+
+
+@login_required
+@require_GET
+def reviewer(request):
+    """The reviewer's dashboard, served only to a holder of the reviewer role."""
+    from .reviewer_dashboard import SECTIONS
+
+    require_role(request.user, "reviewer")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Reviewer dashboard",
+            "tabs": role_dashboards.tabs(request.user, "reviewer", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
+        },
+    )

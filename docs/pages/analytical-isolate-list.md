@@ -4,7 +4,7 @@ urls: analytical:isolate_list
 views: analytical.isolate_views.isolate_list
 templates: ops/list.html
 models: analytical.Isolate, analytical.IsolateIdentification, analytical.AnalyticalTest, quality.Lot
-reviewed: 2026-12-03
+reviewed: 2026-12-10
 summary: Every microorganism picked from a count or a presence or absence test of a lot, a stability pull or a reassessment, and what it was identified as. Filter by state, organism, cell form, source and lot state.
 ---
 
@@ -63,7 +63,7 @@ The register of isolates of the microbiological tests of lots, stability pulls a
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches the genus, the species, a genus and species together, the lot number (also of a pull's study or a reassessment), the material, the study identifier of a pull, a pull such as STB-001-P3, a reassessment such as RA-2 or its sample reference, the test code, the colony description, and the isolate number (LI-12 or 12) |
-| Status | — | All, Awaiting identification, Awaiting review, Identified | No | Awaiting identification: no identification yet. Awaiting review: the current identification is not reviewed. Identified: it is reviewed |
+| Status | — | All, Awaiting identification, Awaiting review, Awaiting my review, Identified | No | Awaiting identification: no identification yet. Awaiting review: the current identification is not reviewed. Awaiting my review: it is not reviewed and you recorded neither the isolate nor that identification (reviewer role only; others see no rows). Identified: it is reviewed |
 | Identified to | `IsolateIdentification.level` | All, Species, Genus, Gram stain and cell form only, Not identified | No | Keeps isolates whose current identification is at that level |
 | Cell form | `IsolateIdentification.form` | All, Cocci, Rods, Spore-forming rods, Yeast, Mould, Other | No | Keeps isolates whose current identification records that cell form |
 | Tested for | — | All, Lot testing, Stability pulls, Reassessments | No | Keeps isolates picked from the tests of lots, of stability pulls or of reassessments |
@@ -84,6 +84,7 @@ The register of isolates of the microbiological tests of lots, stability pulls a
 - **Filters**: held in the address. An unknown filter value gives no filter. `?lot=` and `?test=` apply only when they are whole numbers.
 - **Current identification**: the one no later identification replaces. State, Organism, Method, Identified to and Cell form use it.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.
+- **Awaiting my review** (Status `mine`) keeps isolates of tests whose current identification awaits review where you recorded neither the isolate nor that identification. Only holders of the reviewer role get rows; anyone else sees none. The reviewer dashboard counts the same rows.
 
 ## Related pages
 

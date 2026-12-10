@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Turnaround targets. Context from planning.views.targets: page_title, tabs, current ([(work label, Target or None)]), columns, page_obj (every target set, newest first), can_change.{% endcomment %}
-{% block page_intro %}<p class="vr-page-intro">How many calendar days a test of each kind of work is due after it is assigned, unless a planner sets its date. A test keeps the target in force when it was assigned: a change applies to tests assigned after it.</p>{% endblock %}
-{% block page_actions %}{% if can_change %}<a class="btn btn-primary" href="{% url 'planning:targets_change' %}">{% icon name="pencil-square" %}Change targets</a>{% endif %}{% endblock %}
+{% comment %}Targets and thresholds: the turnaround targets, then the attention thresholds. Context from planning.views.targets: page_title, tabs, current ([(work label, Target or None)]), columns, page_obj (every target set, newest first), thresholds ([(queue label, Threshold or None)]), threshold_history (every threshold set, newest first), can_change.{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">How many calendar days a test of each kind of work is due after it is assigned, unless a planner sets its date; a test keeps the target in force when it was assigned. Below, after how many calendar days an item waiting for a signature counts as waiting too long on the dashboards; a threshold applies at once, and without one only the oldest age is shown.</p>{% endblock %}
+{% block page_actions %}{% if can_change %}<a class="btn btn-primary" href="{% url 'planning:targets_change' %}">{% icon name="pencil-square" %}Change targets</a><a class="btn btn-outline-secondary" href="{% url 'planning:thresholds_change' %}">{% icon name="pencil-square" %}Change thresholds</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Targets in force" heading_id="current-heading" table=True %}
   <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="current-heading">
@@ -15,7 +15,7 @@
     </tr>{% endfor %}</tbody>
   </table></div>
 {% endpanel %}
-{% panel title="Changes" heading_id="changes-heading" table=True %}
+{% panel title="Target changes" heading_id="changes-heading" table=True %}
   {% list_results items=page_obj grid="planning.targets" noun="changes" sizes=True empty_title="No target set yet" empty_body="Without a target a test has no due date until a planner sets one." %}
   {% grid_table grid="planning.targets" columns=columns label="changes-heading" %}
       <tbody>
@@ -29,5 +29,32 @@
       </tbody>
   {% endgrid_table %}
   {% endlist_results %}
+{% endpanel %}
+{% panel title="Attention thresholds in force" heading_id="thresholds-heading" table=True %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="thresholds-heading">
+    <thead><tr><th scope="col">Queue</th><th scope="col" class="text-end">Threshold</th><th scope="col">Since</th><th scope="col">Set by</th></tr></thead>
+    <tbody>{% for label, threshold in thresholds %}<tr>
+      <th scope="row">{{ label }}</th>
+      <td class="text-end">{% if threshold.days %}<span class="vr-data">{{ threshold.days }}</span> <span class="vr-unit">days</span>{% else %}<span class="vr-muted">No threshold</span>{% endif %}</td>
+      <td class="vr-nowrap">{% if threshold %}{{ threshold.set_at|when }}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+      <td>{% if threshold %}{{ threshold.set_by|person }}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% panel title="Threshold changes" heading_id="threshold-changes-heading" table=True %}
+  {% if threshold_history %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="threshold-changes-heading">
+    <thead><tr><th scope="col">Set</th><th scope="col">Queue</th><th scope="col">Threshold</th><th scope="col">Set by</th><th scope="col">Reason</th></tr></thead>
+    <tbody>{% for threshold in threshold_history %}<tr>
+      <th scope="row" class="vr-nowrap">{{ threshold.set_at|when }}</th>
+      <td>{{ threshold.get_queue_display }}</td>
+      <td>{% if threshold.days %}{{ threshold.days }} days{% else %}<span class="vr-muted">No threshold</span>{% endif %}</td>
+      <td>{{ threshold.set_by|person }}</td>
+      <td class="vr-wrap">{{ threshold.reason|default:"—" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  {% empty_state title="No threshold set yet" body="Without a threshold nothing is counted as waiting too long." %}
+  {% endif %}
 {% endpanel %}
 {% endblock %}

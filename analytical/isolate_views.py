@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -57,6 +57,16 @@ REVIEWER = isolates.REVIEWER
 SECTION = "Testing"
 ENTRY_NOTE = "What you record is kept in the audit trail under your name."
 LOT_STATES = [(value, label) for value, label in LotState.choices]
+# The isolate states, with the signed-in reviewer's own queue right after "Awaiting review".
+ISOLATE_STATUS = [
+    choice
+    for value, label in STATES
+    for choice in (
+        [(value, label), ("mine", "Awaiting my review")]
+        if value == "awaiting_review"
+        else [(value, label)]
+    )
+]
 LOT_TEST, STABILITY, REASSESSMENT = "lot", "stability", "reassessment"
 TESTED_FOR = [
     (LOT_TEST, "Lot testing"),
@@ -297,12 +307,39 @@ def isolate_offer(user, test):
 # The list -------------------------------------------------------------------------------------
 
 
+def isolates_to_review(user, queryset=None):
+    """The isolates of ``queryset`` (all isolates by default) whose current identification
+    awaits review and ``user`` may review, annotated with ``waiting_since`` (a datetime: when
+    that identification was recorded, ``IsolateIdentification.recorded_at``).
+
+    The rule of ``isolates.review_identification`` (permission ``reviewer``) and
+    ``laboratory.organisms.review_refusal``: the current identification (none replaces it)
+    awaits review, and ``user`` recorded neither it nor its isolate ("actor.pk in
+    (identification.isolate.recorded_by_id, identification.recorded_by_id)" is refused).
+    Whoever recorded an identification it replaced is not excluded. A test whose isolates are
+    closed (``isolates.isolates_closed``) refuses everyone and still counts. None for an inactive
+    account or one without the reviewer role."""
+    queryset = Isolate.objects.all() if queryset is None else queryset
+    if not can(user, REVIEWER):
+        return queryset.none()
+    current = IsolateIdentification.objects.filter(
+        isolate=OuterRef("pk"),
+        replaced_by__isnull=True,
+        state=IsolateIdentification.State.AWAITING_REVIEW,
+    )
+    return (
+        queryset.filter(Exists(current.exclude(recorded_by=user.pk)))
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=Subquery(current.values("recorded_at")[:1]))
+    )
+
+
 @login_required
 def isolate_list(request):
     require_role(request.user, *READ_ROLES)
     form, data = make_filter(
         request,
-        STATES,
+        ISOLATE_STATUS,
         extra={
             "level": ("Identified to", IsolateIdentification.Level.choices),
             "form": ("Cell form", FORMS),
@@ -355,6 +392,8 @@ def isolate_list(request):
             queryset = queryset.filter(current_state=IsolateIdentification.State.AWAITING_REVIEW)
         case "identified":
             queryset = queryset.filter(current_state=IsolateIdentification.State.REVIEWED)
+        case "mine":
+            queryset = isolates_to_review(request.user, queryset)
     if data.get("level"):
         queryset = queryset.filter(current_level=data["level"])
     if data.get("form"):
