@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>OpenBGA QM LIMS · Free, open-source LIMS for manufacturing QC</title>
-  <meta name="description" content="A free, open-source LIMS for manufacturing quality-control laboratories. Each lot goes through sampling, testing and independent review to a signed certificate of analysis.">
+  <meta name="description" content="Free, open-source software for manufacturing quality-control laboratories. Sample and test lots, review results independently, record QC decisions and issue signed certificates of analysis.">
   <meta property="og:title" content="OpenBGA QM LIMS">
-  <meta property="og:description" content="A free, open-source LIMS for manufacturing quality-control laboratories. Each lot goes through sampling, testing and independent review to a signed certificate of analysis.">
+  <meta property="og:description" content="Free, open-source software for manufacturing quality-control laboratories. Sample and test lots, review results independently, record QC decisions and issue signed certificates of analysis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openbga.github.io/qm-lims/">
   <link rel="canonical" href="https://openbga.github.io/qm-lims/">
@@ -17,7 +17,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "OpenBGA QM LIMS",
-    "description": "A free, open-source LIMS for manufacturing quality-control laboratories. Each lot goes through sampling, testing and independent review to a signed certificate of analysis.",
+    "description": "Free, open-source software for manufacturing quality-control laboratories. Sample and test lots, review results independently, record QC decisions and issue signed certificates of analysis.",
     "url": "https://openbga.github.io/qm-lims/",
     "applicationCategory": "BusinessApplication",
     "applicationSubCategory": "Laboratory information management system",
@@ -63,22 +63,21 @@
     <section class="site-hero" aria-labelledby="intro-heading">
       <div class="site-wrap site-grid">
         <div>
-          <h1 class="site-title" id="intro-heading">From raw materials to CoA.</h1>
-          <p class="site-lead">OpenBGA QM LIMS (QM for quality management) is a free, open-source laboratory information management system for manufacturing quality-control laboratories. It records the sampling, testing, independent review and QC disposition of each material lot, and issues the signed certificate of analysis (CoA).</p>
-          <p>There is no license fee and no per-user or per-module pricing. The source is published under the <a href="https://github.com/openbga/qm-lims/blob/main/LICENSE">GNU Affero General Public License v3.0</a> (AGPL-3.0-only), so anyone may use, study, change and share it under that license; the source and documentation are public on GitHub. BGASoft offers optional paid hosting, support, implementation and validation services: see <a href="https://bgasoft.com/openbga/">OpenBGA at BGASoft</a> and <a href="https://bgasoft.com/services/open-source-support/">open-source support</a>.</p>
+          <h1 class="site-title" id="intro-heading">Manufacturing quality control</h1>
+          <p class="site-lead">Laboratory staff use OpenBGA QM LIMS to sample and test lots, review results independently, record QC decisions and issue signed certificates of analysis (CoAs). QM stands for quality management.</p>
+          <p>The software is free, with no per-user or per-module fees. The source and documentation are public on GitHub. You can use, study, change and share the software under the <a href="https://github.com/openbga/qm-lims/blob/main/LICENSE">GNU Affero General Public License v3.0</a> (AGPL-3.0-only).</p>
           <div class="site-actions">
             <a class="site-btn" href="https://fresh-coa-lims.onrender.com/">Open the demo</a>
             <a class="site-link" href="https://github.com/openbga/qm-lims"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-github"/></svg>View source code</a>
           </div>
-          <p class="site-muted site-small site-note">You need an assigned account to sign in to the demo. Use synthetic data only.</p>
-          <p class="site-small site-support">Are you looking for support? Contact <a href="https://bgasoft.com">bgasoft.com</a>.</p>
+          <p class="site-muted site-small site-note">Choose a demo account on the sign-in page. The demo resets daily. Use synthetic data only.</p>
         </div>
         <aside class="site-panel" aria-labelledby="record-heading">
-          <h2 id="record-heading">Evidence kept for each lot</h2>
+          <h2 id="record-heading">What each lot record keeps</h2>
           <dl class="site-facts"><div><dt>Original observation</dt><dd>The result, its units and who recorded it.</dd></div>
-                <div><dt>Applied requirements</dt><dd>The approved specification and method revisions the lot was tested against.</dd></div>
-                <div><dt>Independent review</dt><dd>A signature from someone other than the analyst, on the exact revision reviewed.</dd></div>
-                <div><dt>Issued certificate</dt><dd>A stored PDF. Amendments link to it and leave the original unchanged.</dd></div></dl>
+                <div><dt>Applied requirements</dt><dd>The approved specification and method revisions used in testing.</dd></div>
+                <div><dt>Independent review</dt><dd>An independent reviewer’s signature tied to the exact revision they reviewed.</dd></div>
+                <div><dt>Issued certificate</dt><dd>The original PDF and any linked amendments.</dd></div></dl>
         </aside>
       </div>
     </section>
@@ -86,11 +85,16 @@
     <section class="site-section" id="workflow" aria-labelledby="workflow-heading">
       <div class="site-wrap site-grid">
         <div>
-          <h2 class="site-h2" id="workflow-heading">Workflow</h2>
-          <p>Analysts, reviewers and quality staff all work on the same lot record.</p>
+          <h2 class="site-h2" id="workflow-heading">How a lot moves through the lab</h2>
+          <p>Analysts record testing, an independent reviewer signs the review, and quality staff decide what happens to the lot.</p>
           <div class="site-scene" aria-hidden="true"><img class="site-scene-light" src="assets/scene-light.svg" alt=""><img class="site-scene-dark" src="assets/scene-dark.svg" alt=""></div>
         </div>
-        <ol class="site-route"><li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span><div><h3>Receive and sample</h3><p>Receive the lot into quarantine with its supplier, lot numbers, delivery document, quantity and containers, and what the examination on receipt found. Assign its approved specifications and sampling plan, for the general scope and for each market or customer the lot is for. Where two specifications state a test differently, quality decides with a signature which requirement applies. Record what the supplier's certificate states beside the specification, apart from the laboratory's own tests. Where your rule set allows it and the supplier is qualified for the material, a stated result can be accepted in place of a test, with an independent signature. Record which containers were sampled, where, when and by whom.</p></div></li><li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span><div><h3>Test and investigate</h3><p>Record numeric, count and qualitative observations, replicates and batch QC, or calculate a result from raw measurements with an approved formula. Each entry names the instruments and reagent lots used. A test performed by an approved contract laboratory is recorded from its report. The original result stays on record through any correction or out-of-specification investigation. When a specification or method is revised while a lot is being tested, quality can replace the lot's requirements with a signature; tests whose requirement changed are kept as superseded and repeated.</p></div></li><li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-check"/></svg></span><div><h3>Review and decide</h3><p>A reviewer who did not record the results signs the review. Quality then checks completeness, failures and open holds before signing the QC disposition.</p></div></li><li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span><div><h3>Issue and preserve</h3><p>Issue a versioned certificate of analysis, written as tagged PDF/A-3a, also declaring PDF/UA-1, that carries its data in a machine-readable form. An amendment states its reason and links to the original certificate, which stays as issued.</p></div></li></ol>
+        <ol class="site-route">
+          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span><div><h3>Receive and sample</h3><p>Record the supplier, lot numbers, delivery document, quantity, containers and receipt checks when a lot enters quarantine. Assign the approved specifications and sampling plan for the general scope and each market or customer. Quality signs the decision when specifications differ on a test.</p><p>Record supplier certificate results separately from the laboratory’s tests. If the approved rules allow it and the supplier is qualified for the material, an independent reviewer can sign acceptance of a supplier result in place of a test. Record which containers were sampled, where, when and by whom.</p></div></li>
+          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span><div><h3>Test and investigate</h3><p>Record numeric, count and qualitative observations, replicates and batch QC. Calculate results from raw measurements using an approved formula. Each entry identifies the instruments and reagent lots used. For tests by an approved contract laboratory, record the results from its report.</p><p>The original result stays on record through corrections and out-of-specification investigations. If a specification or method changes during testing, quality can sign a replacement. Keep tests under changed requirements as superseded and repeat them.</p></div></li>
+          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-check"/></svg></span><div><h3>Review and decide</h3><p>An independent reviewer signs the review. Quality checks missing or failed tests and open holds or investigations before signing the QC disposition.</p></div></li>
+          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span><div><h3>Issue and preserve</h3><p>Issue a versioned certificate as a tagged PDF/A-3a that declares PDF/UA-1 and includes machine-readable data. An amendment records its reason and links to the original certificate, which stays as issued.</p></div></li>
+        </ol>
       </div>
     </section>
 
@@ -98,9 +102,9 @@
       <div class="site-wrap site-grid">
         <div><h2 class="site-h2" id="scope-heading">Scope and current status</h2></div>
         <div>
-          <p class="site-lead">One system serves QC laboratories in pharma and biotech, supplements, food, chemicals and medical devices.</p>
-            <p>Approved configuration sets the requirements for each segment. Beyond sampling and testing, the system keeps equipment and reagent records, analyst qualifications and stability records.</p>
-            <p>OpenBGA QM LIMS is in development and uses synthetic data. Whoever deploys it remains responsible for intended-use validation and operational acceptance. A QC disposition recorded here is separate from the manufacturer's batch release.</p>
+          <p class="site-lead">OpenBGA QM LIMS is for QC laboratories in pharma and biotech, dietary supplements, food, chemicals and medical devices.</p>
+            <p>The laboratory sets its requirements in approved configuration. Staff can also track equipment, reagents, analyst qualifications and stability studies.</p>
+            <p>The project is in development. Use synthetic data for evaluation. The organization that deploys the software is responsible for validating its intended use and accepting it for operation. The manufacturer makes the separate decision to release a batch.</p>
           <div class="site-actions is-tight">
             <a class="site-link" href="roadmap.html">See the roadmap<svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-right"/></svg></a>
             <a class="site-link" href="https://github.com/openbga/qm-lims/blob/main/docs/product.md">Read the scope and current limits<svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-right"/></svg></a>
@@ -112,8 +116,11 @@
 
   <footer class="site-footer">
     <div class="site-wrap">
-      <div><strong>OpenBGA QM LIMS</strong><p>Part of <a href="https://github.com/openbga">OpenBGA</a>. Source: <a href="https://github.com/openbga/qm-lims">openbga/qm-lims</a>.</p></div>
-      <p>Are you looking for support? Contact <a href="https://bgasoft.com">bgasoft.com</a>.</p>
+      <div><strong>OpenBGA QM LIMS</strong><p>Part of <a href="https://github.com/openbga">OpenBGA</a>. <a href="https://github.com/openbga/qm-lims">Source code</a> on GitHub.</p></div>
+      <div>
+        <p>Are you looking for support? Contact <a href="https://bgasoft.com">bgasoft.com</a>.</p>
+        <p>For optional paid hosting, support, implementation and validation services, see <a href="https://bgasoft.com/openbga/">OpenBGA at BGASoft</a> and <a href="https://bgasoft.com/services/open-source-support/">open-source support</a>.</p>
+      </div>
     </div>
   </footer>
   <script src="site.js"></script>
