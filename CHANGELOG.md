@@ -593,6 +593,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: The analyst dashboard shows each holding-time status in full · Dashboard · 2026-12-10 · [#138](https://github.com/openbga/qm-lims/pull/138)
+
+  On the **Analyst** tab, the **Soonest to start** list under **Holding times** shows each test's status ("Ends in ..." or "Holding time ended ... ago") under its start-by time, so the whole row stays visible when the section takes a third of the page.
+
+  In the application: **Analyst dashboard**
+
 - **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
 
   A numeric test whose limits leave no value at the precision its results are rounded to, such as more than 95.0 and less than 95.1 at one decimal place, is now refused when it is added to a draft specification version and again at approval. Under guarded acceptance the same check applies to the limits moved inside by U.
