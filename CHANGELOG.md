@@ -30,7 +30,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The frozen `decision_rule` of an `oq.test-requirement/7` line gains `multiplier` and `guard_band` (w = r U, rounded up to the line's precision) for a non-binary statement or a guard band other than U. Lines with guarded acceptance and w = U keep the four keys they had. Releases before this one hold a test frozen with the new keys, so add such lines only once every server of the deployment runs this release.
   > - The release evidence and the certificate data (`oq.certificate-data/1`, added keys only) carry `multiplier`, `guard_band` and, for a non-binary statement, the result's `statement`. The `test.submitted` audit event records `statement` for such a line.
 
-- **Added**: The home page opens a dashboard for the analyst, beside the QC flow board · Dashboard · 2026-12-10
+- **Added**: The home page opens a dashboard for the analyst, beside the QC flow board · Dashboard · 2026-12-10 · [#137](https://github.com/openbga/qm-lims/pull/137)
 
   Analysts now land on the **Analyst** tab: their open tests and the tests with no analyst (with the part overdue and due today), tests **Returned to me** for correction, lots to sample, tests whose sample holding time ends within a day, stability pulls and monitoring samples due now or missed, and their training to acknowledge and qualifications expiring within 30 days. Each count opens its list showing the same rows; the lists gained the filters they open (**Returned to me**, **Holding time**, **Within Today** on Reminders and **Mine** on Training and Qualifications). The board of the whole laboratory moves to the **QC flow** tab, and the home page opens the tab you chose last.
 
