@@ -5,6 +5,7 @@ impact: medium
 title: Attention thresholds for items waiting for a signature
 area: Planning
 link: planning:targets
+pr: 139
 ---
 Quality can set, on the page now called **Targets and thresholds**, after how many calendar days an item waiting for review, a quality assessment, an investigation or an impact assessment counts as waiting too long (**Change thresholds**, with a reason). The reviewer's dashboard shows the part of each queue beyond the review threshold. There is no default: without a threshold only ages are shown. Each change is kept with its history.
 
