@@ -164,5 +164,5 @@ def test_the_sample_list_filters_by_status_and_location(client, people, lot_samp
     _, body = page(client, people["auditor"], "sampling:lot", lot_samples["lot"].pk)
     assert reverse("sampling:sample_detail", args=[lot_samples["new"].pk]) in body
     assert "awaiting quality assessment" in body
-    _, body = page(client, people["approver"], "quality:dashboard")
+    _, body = page(client, people["approver"], "quality:flow")
     assert "Sample receipts to assess" in body

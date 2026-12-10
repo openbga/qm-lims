@@ -7,7 +7,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import ACTION_TIMEOUT_MS, db_call
+from helpers import ACTION_TIMEOUT_MS, db_call, home_url
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -61,7 +61,7 @@ def test_a_label_is_printed_and_scanned_records_open(live_server, world, artifac
             page.get_by_label(re.compile(r"^Username\b")).fill(analyst.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
             # The reagent lot's record offers its label: a PDF the browser prints.
             page.goto(detail)

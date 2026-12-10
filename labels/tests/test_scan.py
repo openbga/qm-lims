@@ -117,5 +117,5 @@ def test_scanning_needs_a_signed_in_reader(people, client):
 
 def test_scan_is_in_the_sidebar(people, client):
     client.force_login(people["analyst"])
-    html = client.get(reverse("quality:dashboard")).content.decode()
+    html = client.get(reverse("quality:flow")).content.decode()
     assert f'href="{reverse(SCAN)}"' in html

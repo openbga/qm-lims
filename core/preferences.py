@@ -9,6 +9,8 @@ Keys and the values they accept:
   pagedocs.width          PAGEDOCS_WIDTH pixels, the panel's width (pagedocs.js)
   whatsnew.seen           id of the newest changelog entry shown to the user ("2026-11-17-slug"),
                           set by the server when What's new is opened (whatsnew/catalogue.py)
+  home.tab                the home page's tab last chosen: a role ("analyst", …) or "flow", set by
+                          the server when a tab is chosen (quality/role_dashboards.py choose)
 
 Every value is checked when written and again when read: a value that no longer fits (an old
 format, a column that was removed) is ignored and the page falls back to its defaults.
@@ -36,6 +38,7 @@ CLIENT_KEYS = re.compile(r"^(grid:|nav\.|pagedocs\.)")  # what the page hands to
 # Settings the browser may write besides grid layouts (page size and sort are server-set).
 CLIENT_SETTINGS = {"nav.collapsed", "pagedocs.open", "pagedocs.width"}
 PAGEDOCS_WIDTH = range(280, 961)  # pagedocs.js MIN..LIMIT
+HOME_TABS = ("quality", "reviewer", "analyst", "auditor", "admin", "flow")  # role_dashboards
 
 
 def _columns(value):
@@ -67,6 +70,8 @@ def clean(key, value):
     if key == "whatsnew.seen":
         valid = isinstance(value, str) and len(value) <= 120 and ENTRY_ID.match(value)
         return value if valid else None
+    if key == "home.tab":
+        return value if isinstance(value, str) and value in HOME_TABS else None
     if key == "pagedocs.width":
         valid = isinstance(value, int) and not isinstance(value, bool) and value in PAGEDOCS_WIDTH
         return value if valid else None

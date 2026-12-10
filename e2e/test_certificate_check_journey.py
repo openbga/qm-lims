@@ -8,7 +8,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import expect_form
+from helpers import expect_form, home_url
 from playwright.sync_api import expect, sync_playwright
 
 from reporting.models import CertificateCheck
@@ -43,7 +43,7 @@ def test_staff_and_a_recipient_check_a_certificate(live_server, world, artifacts
         page.get_by_label(re.compile(r"^Username\b")).fill("rt_reviewer")
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
 
         page.goto(base + reverse("reporting:list"))
         page.get_by_role("link", name="Check a certificate").click()

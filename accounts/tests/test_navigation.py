@@ -99,6 +99,8 @@ def test_menu_matches_destination_access(client, django_user_model, roles, staff
     for path in destinations:
         destination = client.get(path)
         if path in expected:
+            if path == "/":  # the home page opens the person's dashboard tab
+                destination = client.get(path, follow=True)
             assert destination.status_code == 200, path
         elif path in ("/", "/lots/"):  # the dashboard and the lot list send role-less accounts on
             assert destination.status_code == 302

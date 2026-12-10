@@ -19,6 +19,7 @@ from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRe
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
 from planning import services as planning
+from planning.tests.test_analyst_dashboard import check_seeded_dashboards
 from quality import dashboard
 from quality.models import Lot
 from stability.models import Pull
@@ -133,16 +134,17 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     review = PeriodicReview.objects.get(state="open")
     assert ReviewFinding.objects.filter(review=review, state="open").count() == 1
 
-    # Each account opens the present dashboard, and the published accounts are locked as before.
+    # Each account opens its home tab, and the published accounts are locked as before.
     for key in ACCOUNTS:
         client.force_login(people[key])
-        assert client.get(reverse("quality:dashboard")).status_code == 200
+        assert client.get(reverse("quality:dashboard"), follow=True).status_code == 200
         if key != "admin":
             people[key].refresh_from_db()
             assert people[key].credentials_locked
     client.force_login(people["analyst"])
     page = client.get(reverse("planning:work_list") + "?due=overdue").content.decode()
     assert "SYNTHETIC-LOT-0003" in page
+    check_seeded_dashboards(client, people)
 
     # seed_demo --journey on the seeded demonstration leaves it unchanged.
     events = AuditEvent.objects.count()

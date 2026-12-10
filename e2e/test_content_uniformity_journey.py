@@ -13,7 +13,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
-from helpers import db_call, expect_form, field, pick, submit_for_review
+from helpers import db_call, expect_form, field, home_url, pick, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import services as analytical
@@ -193,7 +193,7 @@ def test_content_uniformity_goes_on_to_thirty_units_by_its_acceptance_value(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
             return page
 
         try:

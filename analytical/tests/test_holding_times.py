@@ -3,6 +3,7 @@ testing recorded or read from the first replicate or plate set, the review held 
 start until quality accepts it, and who may record and sign what. Uses the synthetic fixture
 provider and bench, with a synthetic holding-time source (see conftest)."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -364,6 +365,63 @@ def test_reminders_list_the_tests_to_start_before_their_holding_time_ends(people
     week = {r.href for r in reminders(today, 7, kind="holding")}
     assert reverse("analytical:test_detail", args=[soon.pk]) in week
     assert reverse("analytical:test_detail", args=[begun.pk]) not in week
+
+
+def test_the_holding_time_filter_and_the_analyst_dashboard_keep_the_same_tests(
+    client, people, make_lot
+):
+    """The work list's Holding time filter keeps the open tests not started whose holding time
+    ends within 24 hours or has ended; the analyst's dashboard counts them, lists the five
+    soonest, and costs the same number of queries whatever their number."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from planning.tests.test_analyst_dashboard import MAX_QUERIES
+
+    fixtures.SyntheticHoldingTimes.TIMES[("SYN-HPLC", 1)] = {"hours": 48, "condition": ""}
+    passed = identity(people, make_lot, number="SYN-HOLD-PAST", hours_ago=30)
+    begun = identity(people, make_lot, number="SYN-HOLD-BEGUN", hours_ago=20)
+    record_start(people, begun)
+    recorded = identity(people, make_lot, number="SYN-HOLD-REC", hours_ago=20)
+    record(people, recorded, "1.00")
+    lot, _ = make_lot(number="SYN-HOLD-LONG", tests=("assay",))
+    later = add_sample(
+        actor=people["analyst"],
+        lot=lot,
+        reference="SYN-HOLD-LONG-S2",
+        collected_at=timezone.now() - timedelta(hours=1),
+        reason="Synthetic sample",
+    )
+    (longer,), _ = services.assign_tests(actor=people["analyst"], sample=later, reason="Assign")
+    dashboard = reverse("quality:analyst_dashboard")
+    login(client, people["analyst"]).get(dashboard)  # the first page also sets What's new seen
+
+    def measured():
+        with CaptureQueriesContext(connection) as captured:
+            page = client.get(dashboard)
+        return len(captured), page.content.decode()
+
+    few, page = measured()
+    assert "1 ended" in page and f"T-{passed.pk}" in page
+    soon = [
+        identity(people, make_lot, number=f"SYN-HOLD-SOON-{n}", hours_ago=23 - n) for n in range(5)
+    ]
+    many, page = measured()
+    assert few == many <= MAX_QUERIES
+    work = client.get(reverse("planning:work_list") + "?holding=soon")
+    listed = {test.pk for test in work.context["page_obj"]}
+    assert listed == {passed.pk, *(t.pk for t in soon)}
+    assert not listed & {begun.pk, recorded.pk, longer.pk}
+    assert 'aria-expanded="true"' in work.content.decode()  # More filters open: it shows
+    count = re.search(
+        r"Not started, holding time ends within 24 hours</a>"
+        r'<span class="vr-queue-count"[^>]*>(\d+)<',
+        page,
+    )
+    assert int(count.group(1)) == len(listed) == 6
+    table = page[page.index("Soonest to start") :]
+    shown = [int(pk) for pk in re.findall(r'href="/testing/tests/(\d+)/"', table)]
+    assert shown == [passed.pk, *(t.pk for t in soon[:4])]  # the five soonest, soonest first
 
 
 def test_the_work_list_shows_when_testing_must_start(client, people, make_lot):

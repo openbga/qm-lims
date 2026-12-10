@@ -4,7 +4,7 @@ urls: sampling:lots
 views: sampling.views.lot_list
 templates: sampling/lot_list.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord
-reviewed: 2026-12-04
+reviewed: 2026-12-10
 summary: Lots for requirement assignment and sampling. Find a lot, see whether its requirements are assigned or on hold and how many samples it has, and open its sampling page.
 ---
 
@@ -60,7 +60,7 @@ Lists received lots with their requirement status and sample count, so analysts 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text | No | Case-insensitive contains match on lot number or material as received. |
-| Status | `LotAssignment.status` | Requirements assigned, Applicability hold, Not assigned, Awaiting quality assessment | No | Filters on the latest assignment of each lot; "Not assigned" means none yet. "Awaiting quality assessment" shows Quarantine lots with a current sampling record whose deviation quality has not yet assessed: the Dashboard's "Sampling deviations to assess" opens it, and its count equals these rows. |
+| Status | `LotAssignment.status` | Requirements assigned, Applicability hold, Not assigned, Awaiting quality assessment | No | Filters on the latest assignment of each lot; "Not assigned" means none yet. "Awaiting quality assessment" shows Quarantine lots with a current sampling record whose deviation quality has not yet assessed: the QC flow queue "Sampling deviations to assess" opens it, and its count equals these rows. |
 | Lot | `Lot.number` | Text | — | Lot identifier. |
 | Material as received | `Lot.material` | Text | — | Free text recorded when the lot was received. |
 | Lot status | `Lot.state` | Quarantine, Released, Rejected, Cancelled | — | Disposition state. |

@@ -363,43 +363,9 @@ def _holding_times(today, until):
     day it ends. A test whose requirement a supplier's result stands in for takes no work and is
     left out."""
     from analytical import holding
-    from analytical.models import AnalyticalTest, Observation, PlateSet, StartOfTesting
-    from analytical.services import IN_PROGRESS_SUBJECT
-    from analytical.views import mark_supplier_results
 
-    source = holding.source()
-    if source is None:
-        return
-    candidates = (
-        AnalyticalTest.objects.filter(IN_PROGRESS_SUBJECT, state=AnalyticalTest.State.OPEN)
-        .exclude(Exists(StartOfTesting.objects.filter(test=OuterRef("pk"))))
-        .exclude(Exists(Observation.objects.filter(test=OuterRef("pk"))))
-        .exclude(Exists(PlateSet.objects.filter(test=OuterRef("pk"))))
-    )
-    # Only the tests whose method version states a holding time are loaded in full.
-    versions = {
-        pk: (code, revision)
-        for pk, code, revision in candidates.values_list(
-            "pk", "requirement__method__code", "requirement__method__revision"
-        )
-    }
-    held = source.holding_times(set(versions.values()))
-    wanted = [pk for pk, version in versions.items() if version in held]
-    if not wanted:
-        return
-    tests = mark_supplier_results(
-        AnalyticalTest.objects.filter(pk__in=wanted)
-        .select_related(
-            "lot", "sample", "pull__study__lot", "pull__timepoint__condition", "reassessment__lot"
-        )
-        .order_by("pk")
-    )
-    found = holding.for_tests(tests)
     now = timezone.now()
-    for test in tests:
-        held = found.get(test.pk)
-        if held is None or test.supplier_result or held.started:
-            continue
+    for test, held in holding.awaiting_start():
         ends = timezone.localdate(held.start_by)
         if ends > until:
             continue

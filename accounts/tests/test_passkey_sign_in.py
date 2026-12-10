@@ -91,7 +91,7 @@ def test_a_key_that_verifies_its_holder_signs_in_without_the_password(analyst, s
     stored = SecurityKey.objects.get(user=analyst)
     assert stored.sign_count == 1 and stored.last_used_at is not None
     assert counts(analyst) == (0, 0)
-    assert client.get("/").status_code == 200
+    assert client.get("/", follow=True).status_code == 200
     lines = [r.getMessage() for r in signin_records.records if r.name == "openbga.signin"]
     assert lines == ["signin.success user=analyst.passkey request_id=-"]
 
@@ -374,7 +374,7 @@ def test_required_two_factor_is_met_and_a_forced_password_change_still_applies(a
     key, _codes = enable_with_key(analyst)
     client = Client()
     assert use(client, key).status_code == 302
-    assert client.get("/").status_code == 200
+    assert client.get("/", follow=True).status_code == 200
     type(analyst).objects.filter(pk=analyst.pk).update(password_change_required=True)
     other = Client()
     assert use(other, key).status_code == 302

@@ -968,16 +968,16 @@ def qualified_for(q):
     return q.get_work_display() if q.user_id else "Intended use"
 
 
-@login_required
-def qualification_list(request):
-    access(request.user)
-    today, soon = _soon()
-    form, data = make_filter(
-        request,
-        QUALIFICATION_STATUS,
-        extra={"work": ("Qualified for", Qualification.Work.choices)},
-    )
+# The Person filter of the Training and Qualifications lists: the reader's own records.
+MINE = [("me", "Mine")]
+
+
+def filter_qualifications(data, user, today, soon):
+    """The qualification list's rows for its filters (``data``: the form's cleaned data): the
+    queryset the list pages and the dashboards count."""
     queryset = Qualification.objects.select_related("user", "equipment")
+    if data.get("person") == "me":
+        queryset = queryset.filter(user=user)
     if data.get("work"):
         queryset = queryset.filter(work=data["work"])
     if data.get("q"):
@@ -1005,6 +1005,22 @@ def qualification_list(request):
             )
         case "expired":
             queryset = queryset.filter(state="approved", valid_until__lt=today)
+    return queryset
+
+
+@login_required
+def qualification_list(request):
+    access(request.user)
+    today, soon = _soon()
+    form, data = make_filter(
+        request,
+        QUALIFICATION_STATUS,
+        extra={
+            "work": ("Qualified for", Qualification.Work.choices),
+            "person": ("Person", MINE),
+        },
+    )
+    queryset = filter_qualifications(data, request.user, today, soon)
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1291,18 +1307,12 @@ def training_outcome(t):
     return t.get_outcome_display()
 
 
-@login_required
-def training_list(request):
-    access(request.user)
-    form, data = make_filter(
-        request,
-        TRAINING_STATUS,
-        extra={
-            "kind": ("Kind", TrainingRecord.Kind.choices),
-            "outcome": ("Outcome", TrainingRecord.Outcome.choices),
-        },
-    )
+def filter_training(data, user):
+    """The training list's rows for its filters (``data``: the form's cleaned data): the
+    queryset the list pages and the dashboards count."""
     queryset = TrainingRecord.objects.select_related("trainee")
+    if data.get("person") == "me":
+        queryset = queryset.filter(trainee=user)
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(
@@ -1319,6 +1329,22 @@ def training_list(request):
         queryset = queryset.filter(kind=data["kind"])
     if data.get("outcome"):
         queryset = queryset.filter(outcome=data["outcome"])
+    return queryset
+
+
+@login_required
+def training_list(request):
+    access(request.user)
+    form, data = make_filter(
+        request,
+        TRAINING_STATUS,
+        extra={
+            "kind": ("Kind", TrainingRecord.Kind.choices),
+            "outcome": ("Outcome", TrainingRecord.Outcome.choices),
+            "person": ("Person", MINE),
+        },
+    )
+    queryset = filter_training(data, request.user)
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1363,6 +1389,7 @@ def training_list(request):
         sort=sort,
         descending=descending,
         filter_form=form,
+        more=("kind", "outcome"),
         new={"label": "training record", "href": reverse("laboratory:training_new")}
         if can(request.user, *ANY_SCIENTIFIC)
         else None,

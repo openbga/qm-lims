@@ -158,7 +158,15 @@ def decode_expected(text):
         raise ValidationError("The page's targets are not readable. Open it again.") from None
 
 
-WINDOWS = [(7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days"), (90, "90 days")]
+# 0 is "today": what is due today or overdue (the analyst's dashboard links to it).
+WINDOWS = [
+    (0, "Today"),
+    (7, "7 days"),
+    (14, "14 days"),
+    (30, "30 days"),
+    (60, "60 days"),
+    (90, "90 days"),
+]
 DEFAULT_WINDOW = 30
 
 
@@ -217,6 +225,11 @@ class WorkFilterForm(forms.Form):
     equipment = forms.ChoiceField(label="Instrument", required=False)
     work = forms.ChoiceField(
         label="Work", required=False, choices=[("", "All work"), *Work.choices]
+    )
+    holding = forms.ChoiceField(
+        label="Holding time",
+        required=False,
+        choices=[("", "Any"), (services.HOLDING_SOON, "Ends within 24 hours or has ended")],
     )
 
     def __init__(self, *args, instruments=(), **kwargs):

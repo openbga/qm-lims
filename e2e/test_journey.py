@@ -48,7 +48,9 @@ def test_lot_to_signed_disposition(live_server, settings, artifacts):
             page.get_by_label("Username").fill(username)
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page.get_by_role("heading", name="Dashboard", exact=True)).to_be_visible()
+            expect(page.locator("h1.vr-page-title")).to_have_text(
+                re.compile(r"^(Analyst dashboard|QC flow)$")
+            )
 
         login("analyst")
         page.locator(".vr-page-actions").get_by_role("link", name="New material lot").click()

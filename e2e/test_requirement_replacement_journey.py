@@ -5,6 +5,7 @@ import re
 
 import pytest
 from django.urls import reverse
+from helpers import home_url
 from playwright.sync_api import expect, sync_playwright
 
 from analytical.models import AnalyticalTest
@@ -53,7 +54,7 @@ def test_revised_specification_replaces_requirements_and_the_test_is_repeated(
             page.get_by_label(re.compile(r"^Username\b")).fill(username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()
@@ -205,7 +206,7 @@ def test_a_quality_person_who_tested_the_lot_is_told_before_any_pin(
         page.get_by_label(re.compile(r"^Username\b")).fill("rt_analyst")
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
         response = page.goto(base + reverse("sampling:replace", args=[lot.pk]))
         assert response.status == 403
         expect(page.get_by_role("alert")).to_contain_text("Someone who authored none of it")

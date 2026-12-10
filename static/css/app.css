@@ -5003,3 +5003,21 @@ a.vr-queue-label:hover {
     box-shadow: inset 0 calc(-1 * var(--vr-border-width)) 0 var(--vr-print-rule);
   }
 }
+
+/* ================================================================ Role dashboards */
+
+/* A role dashboard's sections: as many columns of panels as fit, one on a phone; the panels of
+   a row share its height, with the time they were calculated at their foot. */
+.vr-dashboard-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: var(--vr-stack);
+}
+
+.vr-dashboard-time {
+  font-size: var(--vr-font-size-3);
+}
+
+.vr-queue-empty {
+  margin: 0;
+}

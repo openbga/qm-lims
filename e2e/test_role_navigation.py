@@ -58,7 +58,12 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            landing = "/" if roles else "/accounts/access/"
+            # The home page opens the analyst's dashboard for analysts, else QC flow.
+            landing = (
+                ("/dashboard/analyst/" if "analyst" in roles else "/flow/")
+                if roles
+                else "/accounts/access/"
+            )
             expect(page).to_have_url(f"{live_server.url}{landing}")
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 900})

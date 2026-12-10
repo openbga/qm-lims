@@ -6,7 +6,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import pick
+from helpers import home_url, pick
 from playwright.sync_api import expect, sync_playwright
 
 from catalog.tests.factories import (
@@ -53,7 +53,7 @@ def test_intended_use_and_rehearsal_are_recorded_and_accepted(
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

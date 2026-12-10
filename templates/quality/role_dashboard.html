@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}A role dashboard (quality/role_dashboards.py): its sections in order, each a panel with its queues, an optional short list and the time its figures were calculated; a section that failed says so in its place. Context: page_title, tabs, sections (role_dashboards.Shown: section, at, body, failed), can_receive.{% endcomment %}
+{% block page_dateline %}{% dateline %}{% endblock %}
+{% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'quality:lot_new' %}">{% icon name="plus-lg" %}New material lot</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="vr-dashboard-sections">
+{% for shown in sections %}
+{% panel title=shown.section.title heading_id=shown.heading_id id=shown.section_id %}
+  {% if shown.failed %}
+  {% notice tone="danger" label="Not calculated" %}This section could not be calculated. The other sections are current: reload the page to try again.{% endnotice %}
+  {% else %}
+  <ul class="vr-queues">{% for queue in shown.body.queues %}{% include "quality/includes/queue.html" with queue=queue only %}{% endfor %}</ul>
+  {% if shown.body.items %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-label="{{ shown.section.title }}: {{ shown.body.items_title|lower }}">
+      <thead><tr><th scope="col">{{ shown.body.items_title }}</th><th scope="col">Start by</th><th scope="col">Status</th></tr></thead>
+      <tbody>{% for item in shown.body.items %}<tr>
+        <th scope="row"><a class="vr-row-link vr-id" href="{{ item.url }}">{{ item.label }}</a></th>
+        <td><time datetime="{{ item.when|date:'c' }}">{{ item.when|date:"Y-m-d H:i T" }}</time></td>
+        <td>{% status label=item.status tone=item.tone %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% fill footer %}<span class="vr-muted vr-dashboard-time">Calculated <time datetime="{{ shown.at|date:'c' }}">{{ shown.at|date:"Y-m-d H:i T" }}</time></span>{% endfill %}
+{% endpanel %}
+{% endfor %}
+</div>
+{% endblock %}
