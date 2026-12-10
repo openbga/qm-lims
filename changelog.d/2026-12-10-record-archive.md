@@ -4,6 +4,7 @@ type: added
 impact: high
 title: Archive the records of lots in one folder and check the archive without the system
 area: Deployment
+pr: 133
 ---
 An operator can archive the records of every lot, or of chosen lots, in one folder: each lot's record as **Export record** builds it, an index and a checksum for every file. The archive carries its own check, which needs only Python and no database, so it can be checked for as long as the records are kept and after the system is retired. Given an earlier archive, for example one taken before an upgrade, the check also confirms that every record, signature, audit event and file the earlier archive held is still there unchanged.
 
