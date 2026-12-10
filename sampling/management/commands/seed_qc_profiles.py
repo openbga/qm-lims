@@ -55,6 +55,12 @@ CALCULATIONS = {
     },
 }
 
+# Methods whose samples must be tested within a holding time: (hours, held at). Illustrative only.
+HOLDING_TIMES = {
+    "micro-tamc": (24, "2–8 °C"),
+    "micro-salmonella": (24, "2–8 °C"),
+}
+
 REASON = "Synthetic segment profile; quality-owner applicability review required."
 
 METHODS = {
@@ -260,6 +266,7 @@ class Command(BaseCommand):
         for code, (title, technique) in METHODS.items():
             method = Method.objects.filter(code=code).first()
             calculation = CALCULATIONS.get(code)
+            holding_hours, holding_condition = HOLDING_TIMES.get(code, (None, ""))
             if method is None:
                 method, _ = catalog.create_method(
                     actor=actor,
@@ -273,6 +280,8 @@ class Command(BaseCommand):
                     requires_batch=code in BATCH_QC,
                     requires_equipment=bool(calculation and calculation["requires_equipment"]),
                     requires_reagent=bool(calculation and calculation["requires_reagent"]),
+                    holding_hours=holding_hours,
+                    holding_condition=holding_condition,
                     reason=REASON,
                     **window,
                 )

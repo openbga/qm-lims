@@ -255,7 +255,8 @@ jobs:
       - name: Back up, restore and check a seeded copy with the image
         # The cycle in docs/operations.md: a manifest and an archive of one snapshot, a restore
         # into a new database and the restore check, which must pass on the copy and fail on
-        # the source. The seeded copy holds accounts, a signed announcement and draft rules.
+        # the source. The seeded copy holds accounts, a signed announcement and the
+        # demonstration laboratory's records (reset_demo seeds them).
         run: |
           backup_dir="$RUNNER_TEMP/backup"
           install -d -m 0777 "$backup_dir"

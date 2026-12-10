@@ -19,7 +19,7 @@ Replace both occurrences of `admin` that identify the account if using another u
 
 `createsuperuser` alone grants no laboratory role. The laboratory `admin` role permits reading every area (including audit export and CoA PDF) and account administration, not scientific mutation; those still require explicit roles and independent actors. It does not grant Django `is_staff` or superuser status. The signed-in **Account access** page explains missing roles and links authorized staff administrators to the existing read-only Django account view. Explicit admins also see **Users and roles**, the signed web management interface. A superuser without the explicit role sees bootstrap guidance but cannot use that interface. Users without a role should ask their organization's account administrator; the access page and sign-out remain available.
 
-For an authorized synthetic demonstration in `DEBUG=true`, run `python manage.py seed_demo --actor admin --journey` only after the bootstrap sequence. The command accepts a superuser actor without the `admin` role but warns that the actor still lacks it; it never assigns roles to that actor. Seeding is deliberate and is not part of deployment or regulated production setup. `--publish-accounts` additionally writes the seeded non-administrator accounts, their shared password and their PIN into the sign-in announcement, signed by `demo_admin`, whose own credentials must differ (`DEMO_ADMIN_PASSWORD`, `DEMO_ADMIN_PIN`). Use it only on an instance meant to be open to anyone who can reach it. The published accounts can no longer change their own password or PIN or set up two-factor sign-in; an administrator's forced password reset or PIN re-enrollment ends that for an account.
+For an authorized synthetic demonstration in `DEBUG=true`, run `python manage.py seed_demo --actor admin --journey` only after the bootstrap sequence. `--journey` has `demo_quality` approve the seeded configuration and then seeds the [demonstration laboratory](#demonstration-laboratory). The command accepts a superuser actor without the `admin` role but warns that the actor still lacks it; it never assigns roles to that actor. Seeding is deliberate and is not part of deployment or regulated production setup. `--publish-accounts` additionally writes the seeded non-administrator accounts, their shared password and their PIN into the sign-in announcement, signed by `demo_admin`, whose own credentials must differ (`DEMO_ADMIN_PASSWORD`, `DEMO_ADMIN_PIN`). Use it only on an instance meant to be open to anyone who can reach it. The published accounts can no longer change their own password or PIN or set up two-factor sign-in; an administrator's forced password reset or PIN re-enrollment ends that for an account.
 
 ## Signed account administration
 
@@ -194,14 +194,32 @@ It asks for confirmation unless `--noinput` is given, never asks for credentials
 | `DEMO_PASSWORD`, `DEMO_PIN`, `DEMO_ADMIN_PASSWORD` and `DEMO_ADMIN_PIN` are set, both PINs have 8–32 digits, and `demo_admin`'s pair differs from the published pair | After a reset `demo_admin` is the only administrator, so nothing published may open it |
 | The database is empty, or holds the `demo_admin` account that `seed_demo` created | A laboratory's database is never erased |
 | No migration is pending and none is unknown to the release | A job from another release than the web service would seed the wrong schema |
-| `--journey` is given only with `DEBUG=true` | The journey's result uses the development-only entry path |
 
 A run has two parts:
 
-1. One transaction erases the tables, creates `demo_admin` (the admin role only, no staff or superuser status) with its private password and PIN, and runs `seed_demo` for the other accounts and the draft rules and catalog/sampling profiles. If any of it fails, the transaction rolls back and nothing changes. Requests that arrive meanwhile wait, then see the fresh demonstration; everyone is signed out.
-2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. With `--publish-accounts` the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`. With `--journey` the chemical rule is approved and the result awaiting review is created. If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step until the next run.
+1. One transaction erases the tables, creates `demo_admin` (the admin role only, no staff or superuser status) with its private password and PIN, and runs `seed_demo` for the other accounts, the draft rules and catalog/sampling profiles, and the register's two synthetic suppliers. If any of it fails, the transaction rolls back and nothing changes. Requests that arrive meanwhile wait, then see the fresh demonstration; everyone is signed out.
+2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. With `--publish-accounts` the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`; then the [demonstration laboratory](#demonstration-laboratory) is seeded (`--accounts-only` leaves it out). If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step, or the rest of the laboratory, until the next run. The accounts are locked before the laboratory starts, so a laboratory that stops part way never leaves published credentials open to change.
 
-`ALLOW_DEMO_RESET=true` also lets `seed_demo` run without `DEBUG`, without `--journey`. `DEMO_RESET_NOTE`, if set, ends the announcement, for example with the time of the reset.
+`ALLOW_DEMO_RESET=true` also lets `seed_demo` run without `DEBUG`. `DEMO_RESET_NOTE`, if set, ends the announcement, for example with the time of the reset.
+
+### Demonstration laboratory
+
+So that the queues and lists have something in them after a reset, `seed_demo --journey` (which `reset_demo` runs) has `demo_quality` approve the five segment rule sets and every seeded method, specification and sampling plan that `demo_config_author` drafted, then creates synthetic work through the same services the pages call. Each step is made by the demonstration account whose role allows it, and nothing is signed by the account that recorded it. Dates are set for the day of the seed, so a daily reset shows the same work overdue, due today or due later each day; between midnight and the next reset everything is a day older.
+
+| Records (the identifiers the seed chooses start with `SYNTHETIC-`) | Where they wait |
+|---|---|
+| Lot 0001 received; lot 0002 with its requirements assigned | Requirements not assigned; Awaiting sampling |
+| Lot 0003: three open tests, one for `demo_analyst` overdue by two days, one due today, one for nobody | Work list, Tests overdue |
+| Lot 0004: a test returned by `demo_reviewer` for correction and two awaiting review | Tests, Awaiting review |
+| Lot 0005 (supplement profile): a total aerobic count whose 24-hour sample holding time runs from the seed | Work list holding times |
+| Lot 0006: three tests awaiting review, one out of specification with its investigation open | Awaiting review, investigations, Blocked by an investigation |
+| Lot 0007 with every result reviewed; lot 0008 released with an issued certificate; lot 0009 released without one; lot 0010 rejected on receipt | All results reviewed; Certificates to issue |
+| A stability study on lot 0009: a pull due now and a pull tested and reviewed, awaiting acceptance | Pulls due now, Pulls awaiting acceptance |
+| A monitoring point with approved limits, a weekly schedule, a sample awaiting review with a reading beyond its alert level | Monitoring samples, excursions |
+| A balance whose calibration runs out in 20 days, a pH meter calibration awaiting acceptance, a reagent lot awaiting release, a released lot that expires in 20 days, a training record awaiting `demo_analyst`'s acknowledgement and `demo_analyst`'s qualification for tensile testing that runs out in 25 days | Equipment, Reagents and standards, Training, Qualifications, Reminders |
+| An access review opened by `demo_auditor` with an open finding | Periodic reviews |
+
+The seed runs once: when the laboratory is complete it leaves the database unchanged, and it refuses a database where the laboratory stopped part way (run the reset again) or where lot 0001 was received by anyone but `demo_analyst`. It approves only the drafts the seed wrote. It takes about a minute, mostly checking PINs. Records spread over earlier months, for figures that compare periods, are not seeded yet.
 
 On Render the schedule is `render.demo.yaml`, a Blueprint separate from `render.yaml`. In the workspace that already runs the demonstration from `render.yaml`:
 

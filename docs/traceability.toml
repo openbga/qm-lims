@@ -498,6 +498,12 @@
 ]
 "Synthetic demonstration seed and reset" = [
     "sampling/tests/test_seed.py",
+    "tests/test_demo_laboratory.py",
+    "tests/test_demo_laboratory_lots.py",
+    "tests/test_demo_laboratory_monitoring.py",
+    "tests/test_demo_laboratory_resources.py",
+    "tests/test_demo_laboratory_reviews.py",
+    "tests/test_demo_laboratory_stability.py",
     "tests/test_demo_reset.py",
     "tests/test_seed_demo.py",
 ]
