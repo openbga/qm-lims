@@ -138,6 +138,40 @@ Paid Render databases provide PITR into a new database instance, allowing valida
 
 For an incident, preserve the original service/database, record the requested recovery time, and restore into a separate instance. Keep it private. Check the recovered instance with matching code. A point-in-time recovery has no manifest of its own moment and is refused by `verify_restore`, so run `backup_manifest --output -` on it for the checks of its stored evidence; a restore of an archive is checked with `verify_restore` and the archive's manifest. Then complete the integrity acceptance, reconcile transactions after the recovery point, and obtain quality-owner acceptance. Switch `DATABASE_URL` only as a coordinated cutover with writers stopped; prevent old and recovered databases from both accepting new scientific records. Keep the previous instance until acceptance and retention decisions are recorded.
 
+## Archive of lot records
+
+`archive_records` writes the records of lots into a new folder to keep outside the system; `verify_archive` checks such a folder and needs neither the database nor the application. Every archive holds a copy of the check, so it can be checked after the system is retired.
+
+```sh
+umask 077
+uv run python manage.py archive_records --operator a.quality \
+  --purpose "Yearly archive of 2026 records" \
+  --output "archives/qm-lims-records-$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+`--operator` is the username of an active account with the quality, auditor or admin role; each lot's export is recorded in its audit trail under that account with the purpose given. Without `--lot NUMBER` or `--state STATE` (both repeatable; states are `quarantine`, `released`, `rejected` and `cancelled`) every lot is archived. The output folder must not exist. The command exports one lot after another, writes the index (`archive.json`) last with `SHA256SUMS`, then runs the check and exits nonzero if it fails; a run that stops part way says how many lots were exported and leaves a folder without an index: remove it and run again. Each lot's package is built as the lot page's export builds it, rendering a PDF per lot, so archiving many lots takes a while and the folder grows with the raw-data files and certificates it copies. Run it where the folder can be kept: on Render, not on the web service's disk, which is not kept; use a machine that reaches the database with the release's code, as for the restore check.
+
+Check an archive from inside it, or name it, with any Python 3.10 or later and nothing else:
+
+```sh
+cd archives/qm-lims-records-20261210T030000Z
+python3 verify_archive.py . --report ../check-20261210.json
+# or, with the application: uv run python manage.py verify_archive <folder> --report <file>
+```
+
+| Check | Passes when |
+|---|---|
+| `index` | `archive.json` is present and is an archive index (`oq.record-archive/1`) |
+| `checksums` | Every file in the folder is in `SHA256SUMS` and matches it, every file listed is there, and nothing in the folder is a symbolic link or another kind of entry: an archive holds its own bytes. Add nothing to the folder (a `.DS_Store` written by a file browser fails too) |
+| `completeness` | The index lists one package per lot selected, each present with its size and SHA-256, and no other package is in `lots/` |
+| `packages` | Each package opens, its members pass their CRC and match its own `SHA256SUMS` and `manifest.json`, and its `record.json` is the export the index names, of the lot it names |
+| `readable` | Each electronic copy and certificate data file reads as JSON, `record.json` is `oq.lot-record/1`, and each printed copy and certificate PDF has a header, a cross-reference and an end-of-file marker where a reader looks for them. Raw-data files are kept as uploaded and checked by their SHA-256 only |
+| `evidence` | Every stored checksum and signature hash recomputed as intact when the lot was exported. A mismatch found in the system then is copied into the archive as found and marked *review*: investigate it as damaged evidence in the system |
+
+With `--earlier <folder>` it also checks an earlier archive and compares the two, as across an upgrade: `retained` fails if a lot, a record of a lot, a field of such a record, a signature, an audit event, an audit review or a stored file (found by the record holding it and its SHA-256) of the earlier archive is missing from this one, or if a signature, an audit event, an audit review or a file differs. `changed values` lists for review every value of a lot's records that changed (a lot's state and revision as work continues, for one) and configuration that changed or is no longer referenced, since configuration is exported as it stands at each export. Archive immediately before and after an upgrade, with no work in between, and there should be none. The command exits 0 when every check passes, 2 when nothing failed but a check is marked *review*, and 1 when a check failed. The report (`--report`, a new file outside the archive, readable by its owner only) lists every check with all its problems; the printed summary shows the first 50 of each. Keep the report, with the SHA-256 printed, as the evidence of the check. A report never replaces a file.
+
+The check proves that the archive is complete and unchanged since it was written, not that every page reads as intended, and a matching checksum shows consistency with the lists, not resistance to someone rewriting both a file and the lists: also open a sample of `record.pdf` files and certificates in a PDF reader and record that in the laboratory's procedure. An archive holds the lots' records with people's names: keep it restricted, in more than one place, as the laboratory's records procedure says. Records that belong to no lot (environmental monitoring, equipment, training and validation records) are not archived here; the database backup and its restore check keep them. Before retiring the system, archive every lot, check the archive, take a last backup with its manifest and keep both.
+
 ## Demonstration deployment from `develop`
 
 The project's synthetic demonstration follows `develop`: the Blueprint sets `branch: develop` and `autoDeployTrigger: checksPass`, so Render deploys a commit only after all of its GitHub checks succeed, and does not deploy a commit with a failed check or with none. Under the workspace's **Wait** overlapping-deploy policy, a deploy triggered while another is running waits for it and only the newest waiting commit is deployed; confirm the policy in the workspace settings. A failed build or pre-deploy leaves the previous version serving. Put `[skip render]` in a commit message to keep that commit from deploying.
@@ -287,7 +321,7 @@ The laboratory keeps two kinds of validation record in the system, under **Valid
 |---|---|---|
 | Recovery from backup | Take a backup with `backup_manifest`, restore it into a new database and run `verify_restore` ([backup](#backup-with-a-manifest), [restore check](#restore-check-in-a-new-local-database)); bring the application up on the copy and check sign-in, reading and a certificate download; measure the recovery time and the work that would be lost against the laboratory's RTO and RPO | The restore check report and the manifest (both hold no record content), the times measured |
 | Downtime and reconciliation | Follow the laboratory's downtime procedure: work on paper or another approved means while the system is unavailable, then enter or attach those records in the system and reconcile them | The reconciliation record: each record made during the downtime and where it now is in the system |
-| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
+| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), [archive the lots' records](#archive-of-lot-records) before and after and check the later archive with `--earlier`, run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the archive check report, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
 
 Files are stored unchanged with their SHA-256 and the same size limit as raw-data files; a download checks the checksum again, and the restore check verifies it with the other stored files. Do not attach database archives, credentials or real personal data. How often to rehearse, the RTO and RPO, and which records to reconcile are the laboratory's decisions.
 
