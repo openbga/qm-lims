@@ -6,7 +6,6 @@ ALLOW_DEMO_RESET=true. Never for a database where a laboratory keeps its records
 
 import os
 import shlex
-from decimal import Decimal
 from getpass import getpass
 
 from django.conf import settings
@@ -17,7 +16,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from accounts.administration import lock_credentials
 from accounts.announcements import ROLE as ANNOUNCEMENT_ROLE
@@ -26,15 +25,14 @@ from accounts.models import LoginAnnouncement
 from accounts.services import ROLES, provision_account
 from core.management.commands.seed_rules import SEED_REASON
 from core.models import AuditEvent, PINCredential, RuleSet
-from core.services import approve_rule, set_pin
-from quality.models import Lot, Result, Sample
-from quality.services import add_sample, receive_lot, record_result
+from core.services import set_pin
+from quality.models import Lot
 from suppliers.models import Supplier
 from suppliers.services import create_supplier
 
 MARKER = "Synthetic seed_demo account; development only."
-LOT_NUMBER = "SYNTHETIC-DEMO-001"
-SAMPLE_REFERENCE = "SYNTHETIC-DEMO-S001"
+# The demonstration laboratory's first lot (core.demo_laboratory.FIRST_LOT).
+FIRST_LOT = "SYNTHETIC-LOT-0001"
 DEMO_ROLES = {role: role for role in ROLES} | {"config_author": "quality"}
 # Synthetic suppliers for the register, so a demonstration lot can name where it came from.
 SUPPLIERS = (
@@ -48,10 +46,6 @@ ANNOUNCEMENT_REASON = "Synthetic demo accounts published by seed_demo --publish-
 LOCK_REASON = (
     "Published in the sign-in announcement by seed_demo --publish-accounts; anyone can sign in "
     "to this account."
-)
-JOURNEY_NEEDS_DEBUG = (
-    "--journey records a result through the development-only entry path and needs DEBUG=true. "
-    "Nothing was changed."
 )
 # What each published account is for, in the order of the work.
 PUBLISHED_USES = {
@@ -136,7 +130,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--journey",
             action="store_true",
-            help="Approve the synthetic chemical preset and create a result awaiting review",
+            help="Approve the seeded configuration and seed the demonstration laboratory: "
+            "synthetic lots, tests, stability, monitoring and laboratory records at every step",
         )
         parser.add_argument(
             "--publish-accounts",
@@ -151,8 +146,6 @@ class Command(BaseCommand):
                 "seed_demo is available only with DEBUG=true, or on a demonstration deployment "
                 "that sets ALLOW_DEMO_RESET=true."
             )
-        if options["journey"] and not settings.DEBUG:
-            raise CommandError(JOURNEY_NEEDS_DEBUG)
         users = get_user_model()
         try:
             actor = users.objects.get(username=options["actor"], is_active=True)
@@ -222,12 +215,9 @@ class Command(BaseCommand):
             if supplier.created_by_id not in known_authors or not seeded:
                 raise CommandError(f"Refusing non-demo supplier collision: {supplier.code}.")
         analyst = existing.get("analyst")
-        lot = Lot.objects.filter(number=LOT_NUMBER).first()
+        lot = Lot.objects.filter(number=FIRST_LOT).first()
         if lot and (analyst is None or lot.created_by_id != analyst.pk):
             raise CommandError("Refusing non-demo lot collision.")
-        sample = Sample.objects.filter(reference=SAMPLE_REFERENCE).first()
-        if sample and (lot is None or sample.lot_id != lot.pk):
-            raise CommandError("Refusing non-demo sample collision.")
         publish = options["publish_accounts"]
         if publish and current_announcement().body:
             # An administrator's text is never replaced, and no credential is asked for.
@@ -289,12 +279,12 @@ class Command(BaseCommand):
                             reason=SUPPLIER_REASON,
                         )
             if options["journey"]:
-                self.seed_journey(existing, pin)
+                self.seed_journey(existing, pin, admin_pin)
             if publish:
                 self.publish_accounts(existing, password, pin, admin_pin)
-        except (PermissionDenied, ValidationError) as exc:
+        except (PermissionDenied, ValidationError, ValueError) as exc:
             # Domain validation messages never include supplied credentials.
-            raise CommandError(str(exc)) from exc
+            raise CommandError(" ".join(getattr(exc, "messages", [str(exc)]))) from exc
         self.stdout.write(
             self.style.SUCCESS(
                 "Synthetic demo ready. Existing credentials and records were preserved. "
@@ -367,64 +357,25 @@ class Command(BaseCommand):
             "Sign-in announcement published for: " + ", ".join(username for username, _ in accounts)
         )
 
-    def seed_journey(self, people, pin):
-        rule = RuleSet.objects.filter(code="chemical").order_by("-version").first()
-        if rule.status == "draft":
-            if not PINCredential.objects.filter(user=people["quality"]).exists():
-                raise CommandError("Enroll the existing demo_quality signature PIN first.")
-            pin = pin or os.environ.get("DEMO_PIN") or getpass("Existing demo_quality PIN: ")
-            rule = approve_rule(
-                actor=people["quality"],
-                pin=pin,
-                rule=rule,
-                expected_revision=rule.revision,
-                reason="Synthetic demo policy review only.",
-            )
-        analyst = people["analyst"]
-        with transaction.atomic():
-            lot = Lot.objects.filter(number=LOT_NUMBER).first()
-            if lot is None:
-                lot = receive_lot(
-                    actor=analyst,
-                    number=LOT_NUMBER,
-                    material="Synthetic reference powder",
-                    rules=rule,
-                    reason="Synthetic demo receipt.",
-                    receipt={
-                        "source": "supplier",
-                        "supplier": Supplier.objects.get(code=SUPPLIERS[0][0]),
-                        "supplier_lot": "SYN-SUP-LOT-0001",
-                        "manufacturer": "",
-                        "manufacturer_location": "",
-                        "manufacturer_lot": "",
-                        "shipment_ref": "DN-SYNTHETIC-0001",
-                        "received_on": timezone.localdate(),
-                        "quantity": Decimal("25"),
-                        "quantity_unit": "kg",
-                        "containers": 1,
-                        "container_description": "Synthetic 25 kg fibre drum",
-                        "condition": "acceptable",
-                        "condition_notes": "",
-                    },
-                )
-            sample = Sample.objects.filter(reference=SAMPLE_REFERENCE).first()
-            if sample is None:
-                sample = add_sample(
-                    actor=analyst,
-                    lot=lot,
-                    reference=SAMPLE_REFERENCE,
-                    collected_at=timezone.now(),
-                    reason="Synthetic demo sampling.",
-                )
-            if not Result.objects.filter(sample=sample, test_code="identity").exists():
-                record_result(
-                    actor=analyst,
-                    sample=sample,
-                    reason="Synthetic demo observation.",
-                    test_code="identity",
-                    value=Decimal("1"),
-                    unit="ratio",
-                    lower_limit=Decimal("0.9"),
-                    upper_limit=Decimal("1.1"),
-                )
-        self.stdout.write("Synthetic lot available; use demo_reviewer and demo_quality to sign.")
+    @sensitive_variables()
+    def seed_journey(self, people, pin, admin_pin):
+        """Approve the seeded configuration and seed the demonstration laboratory, once.
+
+        Each step signs and commits on its own (a PIN is verified outside any transaction), so
+        this runs after the accounts and drafts are committed.
+        """
+        from core.demo_laboratory import Context, seed_laboratory, seeded
+
+        if seeded(people["analyst"]):
+            self.stdout.write("The demonstration laboratory is already seeded; left unchanged.")
+            return
+        signers = [people[key] for key in ("analyst", "reviewer", "quality", "config_author")]
+        if PINCredential.objects.filter(user__in=signers).count() != len(signers):
+            raise CommandError("Enroll the demo accounts' signature PINs first.")
+        pin = pin or _pin("DEMO_PIN", "Existing demo signature PIN: ")
+        pins = dict.fromkeys(people, pin) | {"admin": admin_pin or pin}
+        seed_laboratory(Context(people=people, pins=pins, write=self.stdout.write))
+        self.stdout.write(
+            "Synthetic demonstration laboratory seeded: work waits at every step for the "
+            "demo accounts."
+        )

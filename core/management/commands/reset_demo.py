@@ -8,13 +8,13 @@ published, the database schema is exactly this release's, and the database is em
 seed's demo_admin.
 
 The erase, the accounts and the draft configuration are one transaction. Signing never runs
-inside an enclosing transaction (core.services.verify_pin), so the signed steps, the
-announcement and (with DEBUG) the journey's rule approval, follow in transactions of their own.
+inside an enclosing transaction (core.services.verify_pin), so the signed steps follow in
+transactions of their own: the demonstration laboratory (seed_demo --journey: the configuration
+approved and synthetic work at every step) and the announcement.
 """
 
 import os
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
@@ -31,7 +31,6 @@ from core.models import AuditEvent
 from core.services import set_pin
 
 from .seed_demo import (
-    JOURNEY_NEEDS_DEBUG,
     MARKER,
     _pin,
     check_publishable,
@@ -58,10 +57,10 @@ class Command(BaseCommand):
             help="Do not ask for confirmation (for a scheduled job).",
         )
         parser.add_argument(
-            "--journey",
+            "--accounts-only",
             action="store_true",
-            help="Seed the approved chemical rule and a result awaiting review "
-            "(seed_demo --journey; needs DEBUG=true).",
+            help="Seed the accounts and the draft configuration only, without the demonstration "
+            "laboratory (seed_demo --journey).",
         )
         parser.add_argument(
             "--publish-accounts",
@@ -76,8 +75,6 @@ class Command(BaseCommand):
                 "Refusing to reset: set ALLOW_DEMO_RESET=true on a demonstration deployment. "
                 "Never set it where a laboratory keeps its records."
             )
-        if options["journey"] and not settings.DEBUG:
-            raise CommandError(JOURNEY_NEEDS_DEBUG)
         self._require_this_release()
         admin_password, admin_pin = self._credentials(options["publish_accounts"])
         with transaction.atomic():
@@ -102,12 +99,13 @@ class Command(BaseCommand):
                 ) from exc
             call_command("seed_demo", actor=ADMIN, stdout=self.stdout, stderr=self.stderr)
         self.stdout.write(f"Demonstration erased ({tables} tables) and seeded again.")
-        if options["journey"] or options["publish_accounts"]:
+        journey = not options["accounts_only"]
+        if journey or options["publish_accounts"]:
             try:
                 call_command(
                     "seed_demo",
                     actor=ADMIN,
-                    journey=options["journey"],
+                    journey=journey,
                     publish_accounts=options["publish_accounts"],
                     stdout=self.stdout,
                     stderr=self.stderr,
