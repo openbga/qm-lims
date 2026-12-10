@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}A role dashboard (quality/role_dashboards.py): its sections in order, each a panel with its queues, an optional short list and the time its figures were calculated; a section that failed says so in its place. A short list keeps two columns (its title, and the time it is about headed by items_when), the status under its time, so it fits a third of the page; an item that knows only its day shows no time. Context: page_title, tabs, sections (role_dashboards.Shown: section, at, body, failed), can_receive.{% endcomment %}
+{% comment %}A role dashboard (quality/role_dashboards.py): its sections in order, each a panel with its queues, an optional short list and the time its figures were calculated; a section that failed says so in its place. A short list keeps two columns (its title, and the time it is about headed by items_when), the status under its time, so it fits a third of the page; an item that knows only its day shows no time, and a long item name wraps. Context: page_title, tabs, sections (role_dashboards.Shown: section, at, body, failed), can_receive.{% endcomment %}
 {% block page_dateline %}{% dateline %}{% endblock %}
 {% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'quality:lot_new' %}">{% icon name="plus-lg" %}New material lot</a>{% endif %}{% endblock %}
 {% block content %}
@@ -16,7 +16,7 @@
     <table class="table vr-table" aria-label="{{ shown.section.title }}: {{ shown.body.items_title|lower }}">
       <thead><tr><th scope="col">{{ shown.body.items_title }}</th><th scope="col">{{ shown.body.items_when }}</th></tr></thead>
       <tbody>{% for item in shown.body.items %}<tr>
-        <th scope="row"><a class="vr-row-link vr-id" href="{{ item.url }}">{{ item.label }}</a></th>
+        <th scope="row" class="vr-wrap"><a class="vr-row-link vr-id" href="{{ item.url }}">{{ item.label }}</a></th>
         <td class="vr-wrap"><time datetime="{% if item.dated %}{{ item.when|date:'Y-m-d' }}{% else %}{{ item.when|date:'c' }}{% endif %}">{% if item.dated %}{{ item.when|date:"Y-m-d" }}{% else %}{{ item.when|date:"Y-m-d H:i T" }}{% endif %}</time><br>{% status label=item.status tone=item.tone plain=True %}</td>
       </tr>{% endfor %}</tbody>
     </table>

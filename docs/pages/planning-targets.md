@@ -36,11 +36,11 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 ## Who can use it
 
 - Sign-in required. The roles **analyst**, **reviewer**, **quality**, **admin** and **auditor** can open it; other accounts receive 403.
-- **Change targets** is shown to **quality** only.
+- **Change targets** and **Change thresholds** are shown to **quality** only.
 
 ## Layout
 
-- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets), title, the introduction and, for quality, **Change targets**.
+- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds), title, the introduction and, for quality, **Change targets** and **Change thresholds**.
 - **Targets in force**: Work (Lot testing, Stability testing, Reassessment testing), Target ("N days" or "No target"), Since, Set by.
 - **Target changes**: every target set, newest first: Set, Work, Target, Set by, Reason. Empty: "No target set yet".
 - **Attention thresholds in force**: Queue (Review, Quality assessment, Investigation, Impact assessment), Threshold ("N days" or "No threshold"), Since, Set by ("—" when never set).

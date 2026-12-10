@@ -209,6 +209,38 @@ def test_the_cost_does_not_grow_with_the_tests_waiting(client, people, awaiting)
     assert len(more) == len(few) and len(more) <= MAX_QUERIES
 
 
+def test_each_queue_is_built_once_per_page(client, people, awaiting, monkeypatch):
+    built = []
+    for key, source in list(reviewer_dashboard.SOURCES.items()):
+
+        def counted(user, source=source):
+            built.append(source.key)
+            return source.rows(user)
+
+        monkeypatch.setitem(reviewer_dashboard.SOURCES, key, replace(source, rows=counted))
+    client.force_login(people["reviewer"])
+    client.get(REVIEWER)
+    assert sorted(built) == sorted(reviewer_dashboard.SOURCES)
+
+
+def test_counts_equal_their_lists_for_a_reviewer_without_the_method_qualification(
+    client, people, awaiting, monkeypatch
+):
+    """The identity tests' method version asks for qualified reviewers; nobody holds the
+    qualification, so they are left out of the count and of the list alike."""
+    from config.integrations import LaboratoryReviewers
+
+    monkeypatch.setattr(
+        LaboratoryReviewers,
+        "asks",
+        lambda self, *, method_code, method_revision: method_code == "SYN-IR",
+    )
+    client.force_login(people["reviewer"])
+    page = client.get(REVIEWER)
+    assert queue_counts(page)["Tests awaiting my review"] == 1  # the water test only
+    assert_counts_equal_their_lists(client, page)
+
+
 # --- Waiting too long and the thresholds ------------------------------------------------------
 
 

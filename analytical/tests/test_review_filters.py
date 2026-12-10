@@ -304,3 +304,33 @@ def test_the_test_list_shows_what_the_queue_functions_return(client, crew, world
         ), name
     assert rows(client, crew["reviewer"], "to_review")[0] == 6
     assert rows(client, crew["submitter"], "review_mine")[0] == 1
+
+
+def test_a_refused_method_version_is_left_out_by_its_code_and_its_revision(monkeypatch):
+    """The reviewer check answers per method version: the filter of a refused version names
+    both its code and its revision, so a later version of the same method is not left out with
+    it."""
+    from analytical import views
+
+    class Refusing:
+        def check(self, *, actor, method_code, method_revision):
+            return None, "No approved, current qualification to review this method."
+
+    monkeypatch.setattr(views, "reviewers", Refusing)
+    versions = [("SYN-IR", 1), ("SYN-IR", 2)]
+
+    class Versions:
+        def order_by(self):
+            return self
+
+        def values_list(self, *fields):
+            assert fields == ("requirement__method__code", "requirement__method__revision")
+            return self
+
+        def distinct(self):
+            return versions
+
+    barred = str(views._unqualified(None, Versions()))
+    for code, revision in versions:
+        assert f"('requirement__method__code', '{code}')" in barred
+        assert f"('requirement__method__revision', {revision})" in barred

@@ -35,7 +35,7 @@ summary: What a reviewer may sign next: tests, monitoring samples, isolate ident
 - A queue holds only what you may sign: never a record whose data you recorded. For a test whose method asks for it, you also need a current qualification to review that method.
 - Each count equals the rows of the list it opens at the time you read it. A queue with nothing waiting stays visible, muted, with a sentence saying so.
 - Quality sets the attention threshold on [[Targets and thresholds]]. Without one, only the oldest age is shown.
-- A record that nobody may sign yet (a holding time, a batch's QC, a lot relied on) still counts: it waits for review.
+- A record nobody may sign yet (a holding time, a pull's tests not all reviewed, a medium's growth check) still counts and ages: it waits.
 - "Calculated" at the foot of each section shows when its figures were read. Reload the page for current ones.
 
 ## Purpose
@@ -72,7 +72,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 | Not mine to sign | **Tests awaiting review whose data I recorded**, status "Another reviewer must review them" | Oldest submission | Testing, Status Awaiting review, mine | "No test awaiting review holds data you recorded." |
 
 - **Waiting too long** has two parts. The row **Waiting longer than N days** (status "Beyond the attention threshold") counts the records of every queue above that have waited more than N calendar days. Without a threshold, the row reads "Waiting longer than the attention threshold" with 0 and the sentence "No attention threshold for review is set, so only ages are shown."
-- Under it, the table **Oldest waiting** lists the five oldest records across all queues, with **Waiting since** (date, time, zone; a pull shows its day only) and, under it, "Waiting N days" or "Waiting since today". Older than the threshold it is amber. A test is named by its lot or sample and test code; a calibration by its equipment; other records by their own name.
+- Under it, the table **Oldest waiting** lists the five oldest records across all queues, with **Waiting since** (date, time, zone; a pull shows its day only) and, under it, "Waiting N days" or "Waiting since today". Older than the threshold it is amber. A test is named by its number and test code (T-5 · identity); a calibration by its equipment; other records by their own name.
 
 ## Actions
 

@@ -98,7 +98,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 - **Status**: a new lot always starts in **Quarantine**. **Released**, **Rejected** and **Cancelled** are set only by signed decisions on the lot record.
 - **Requirements**: the list does not show whether approved specification and sampling requirements are assigned; open the lot record to see its assignment status.
 - **Role rule**: the creation button is hidden without the analyst role, and the server independently checks that role.
-- **Supplier results awaiting my acceptance** (Queue `supplier-results-mine`) keeps quarantined lots with a proposed supplier result you may accept: you did not propose it, record its certificate or any correction of it, or record or correct the lot's receipt. Only holders of the reviewer role get rows; anyone else sees none. The reviewer dashboard counts the same rows.
+- **Supplier results awaiting my acceptance** (Queue `supplier-results-mine`) keeps quarantined lots with a proposed supplier result you may accept: you did not propose it, record its certificate or any earlier record that certificate corrects, or record or correct the lot's receipt. Only holders of the reviewer role get rows; anyone else sees none. The reviewer dashboard counts the same rows.
 
 ## Related pages
 

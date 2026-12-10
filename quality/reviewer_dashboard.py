@@ -11,7 +11,7 @@ oldest items come. The counts equal their lists (planning/tests/test_reviewer_da
 figures: a reviewer opens Figures for them.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
@@ -127,7 +127,7 @@ SOURCES = {
             _tests,
             link("analytical:test_list", state="to_review"),
             _test_item,
-            ("lot", "sample", "pull__study", "pull__timepoint__condition", "reassessment__lot"),
+            (),
             "Oldest submission",
             empty="No test awaits your review.",
         ),
@@ -241,11 +241,22 @@ def installed(keys):
     return [SOURCES[k] for k in keys if apps.is_installed(SOURCES[k].module)]
 
 
-def queue(source, user, today, days, *, parts=None):
+def rows_of(source, user):
+    """The rows of ``source`` for ``user``, built once per page: a queue and Waiting too long
+    read the same queryset, so a source that finds its rows in Python (stability pulls, supplier
+    results) or asks the reviewer check per method version does it once. Kept on the request's
+    user object, which lives as long as the page."""
+    built = user.__dict__.setdefault("_reviewer_rows", {})
+    if source.key not in built:
+        built[source.key] = source.rows(user)
+    return built[source.key]
+
+
+def queue(source, user, today, days, *, parts=None, rows=None):
     """One queue row of ``source``: its count, the oldest it has waited from and, with a
     threshold, the part waiting too long. ``parts`` adds aggregates of its own: {name:
     (filter, text, tone)}."""
-    rows = source.rows(user)
+    rows = rows_of(source, user) if rows is None else rows
     extra = {
         name: Count("pk", filter=condition) for name, (condition, _, _) in (parts or {}).items()
     }
@@ -276,7 +287,7 @@ def tests(user, today, now):
     source = SOURCES["tests"]
     days = _threshold()
     rows = queue(
-        replace(source, rows=lambda u: with_due(source.rows(u))),
+        source,
         user,
         today,
         days,
@@ -285,6 +296,7 @@ def tests(user, today, now):
             "overdue": (Q(due__lt=today), "{n} overdue", "danger"),
             "due_today": (Q(due=today), "{n} due today", "warning"),
         },
+        rows=with_due(rows_of(source, user)),
     )
     return Body([rows])
 
@@ -304,7 +316,7 @@ def waiting_too_long(user, today, now):
     candidates = []
     over = 0
     for source in installed(SOURCES):
-        rows = source.rows(user)
+        rows = rows_of(source, user)
         if days:
             over += rows.filter(too_long_filter(source, days, today)).count()
         oldest = rows.select_related(*source.related).order_by("waiting_since", "pk")[:OLDEST]
