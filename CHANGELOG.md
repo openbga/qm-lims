@@ -8,6 +8,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Archive the records of lots in one folder and check the archive without the system · Deployment · 2026-12-10
+
+  An operator can archive the records of every lot, or of chosen lots, in one folder: each lot's record as **Export record** builds it, an index and a checksum for every file. The archive carries its own check, which needs only Python and no database, so it can be checked for as long as the records are kept and after the system is retired. Given an earlier archive, for example one taken before an upgrade, the check also confirms that every record, signature, audit event and file the earlier archive held is still there unchanged.
+
+  > **Technical notes**
+  >
+  > - New commands `archive_records --output DIR --operator USERNAME --purpose TEXT [--lot NUMBER] [--state STATE]` and `verify_archive DIR [--earlier DIR] [--report FILE]`; the procedure is in `docs/operations.md` (Archive of lot records).
+  > - The archive holds `lots/*.zip` (each an `oq.lot-record/1` package), `archive.json` (schema `oq.record-archive/1`), `README.txt`, `SHA256SUMS` and `verify_archive.py` (Python standard library only, 3.10 or later). The check report is `oq.archive-check/1`. Exit status: 0 passed, 2 nothing failed but findings need review, 1 failed.
+  > - Each lot's export is recorded in its audit trail as `lot.record_exported`, as a download from the lot page is. No migration.
+
 - **Added**: State results as a pass, conditional pass, conditional fail or fail, and set the guard band as a multiple of U · Specifications · 2026-12-10 · [#132](https://github.com/openbga/qm-lims/pull/132)
 
   A numeric test of a specification can now use a **Non-binary statement** as its decision rule: results conform within the limits as stated and are also stated as a pass, a conditional pass (closer than the guard band to a limit), a conditional fail or a fail. A conditional pass shows on the test, in its status ("Reviewed · conditional pass"), in the release evidence and on the certificate; a conditional fail opens an investigation. Guarded acceptance and the non-binary statement also take a **Guard band multiplier r**, so the guard band can be 1.5 U or 0.83 U instead of U.
