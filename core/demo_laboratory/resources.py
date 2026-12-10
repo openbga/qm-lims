@@ -4,9 +4,9 @@ from decimal import Decimal
 
 from django.views.decorators.debug import sensitive_variables
 
-from core.management.commands.seed_demo import SUPPLIERS
 from laboratory import services
-from suppliers.models import Supplier
+
+from .context import demo_supplier
 
 # All of it relative to the seed's day, so that the same work is waiting every day.
 BALANCE_CALIBRATED_DAYS_AGO = 70
@@ -20,11 +20,6 @@ NEW_LOT_EXPIRES_DAYS = 300
 OLD_LOT_RECEIVED_DAYS_AGO = 70
 OLD_LOT_EXPIRES_DAYS = 20  # released, expiring inside the 30 days
 TRAINING_COMPLETED_DAYS_AGO = 3
-
-
-def _supplier():
-    """The register's first synthetic supplier, which seed_demo creates."""
-    return Supplier.objects.get(code=SUPPLIERS[0][0])
 
 
 def _calibration(ctx, equipment, *, days_ago, valid_days, note):
@@ -71,7 +66,7 @@ def _lot(ctx, identifier, name, lot_number, *, received_days_ago, expires_in_day
         identifier=ctx.number(identifier),
         kind="reagent",
         name=name,
-        registered_supplier=_supplier(),
+        registered_supplier=demo_supplier(),
         lot_number=ctx.number(lot_number),
         received_on=ctx.day(-received_days_ago),
         expiry_date=ctx.day(expires_in_days),

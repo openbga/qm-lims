@@ -31,8 +31,6 @@ from suppliers.models import Supplier
 from suppliers.services import create_supplier
 
 MARKER = "Synthetic seed_demo account; development only."
-# The demonstration laboratory's first lot (core.demo_laboratory.FIRST_LOT).
-FIRST_LOT = "SYNTHETIC-LOT-0001"
 DEMO_ROLES = {role: role for role in ROLES} | {"config_author": "quality"}
 # Synthetic suppliers for the register, so a demonstration lot can name where it came from.
 SUPPLIERS = (
@@ -214,6 +212,8 @@ class Command(BaseCommand):
             ).exists()
             if supplier.created_by_id not in known_authors or not seeded:
                 raise CommandError(f"Refusing non-demo supplier collision: {supplier.code}.")
+        from core.demo_laboratory import FIRST_LOT
+
         analyst = existing.get("analyst")
         lot = Lot.objects.filter(number=FIRST_LOT).first()
         if lot and (analyst is None or lot.created_by_id != analyst.pk):
@@ -278,10 +278,12 @@ class Command(BaseCommand):
                             location=location,
                             reason=SUPPLIER_REASON,
                         )
-            if options["journey"]:
-                self.seed_journey(existing, pin, admin_pin)
+            # Published accounts are locked first: a laboratory step that fails never leaves
+            # accounts whose credentials are public open to a change of password or PIN.
             if publish:
                 self.publish_accounts(existing, password, pin, admin_pin)
+            if options["journey"]:
+                self.seed_journey(existing, pin)
         except (PermissionDenied, ValidationError, ValueError) as exc:
             # Domain validation messages never include supplied credentials.
             raise CommandError(" ".join(getattr(exc, "messages", [str(exc)]))) from exc
@@ -358,7 +360,7 @@ class Command(BaseCommand):
         )
 
     @sensitive_variables()
-    def seed_journey(self, people, pin, admin_pin):
+    def seed_journey(self, people, pin):
         """Approve the seeded configuration and seed the demonstration laboratory, once.
 
         Each step signs and commits on its own (a PIN is verified outside any transaction), so
@@ -373,8 +375,19 @@ class Command(BaseCommand):
         if PINCredential.objects.filter(user__in=signers).count() != len(signers):
             raise CommandError("Enroll the demo accounts' signature PINs first.")
         pin = pin or _pin("DEMO_PIN", "Existing demo signature PIN: ")
-        pins = dict.fromkeys(people, pin) | {"admin": admin_pin or pin}
-        seed_laboratory(Context(people=people, pins=pins, write=self.stdout.write))
+        # demo_admin signs nothing here, so its private PIN is not passed on.
+        workers = {key: user for key, user in people.items() if key != "admin"}
+        try:
+            seed_laboratory(
+                Context(people=workers, pins=dict.fromkeys(workers, pin), write=self.stdout.write)
+            )
+        except PermissionDenied, ValidationError, ValueError:
+            raise
+        except Exception as exc:
+            # Services raise fixed messages; no credential is part of them.
+            raise CommandError(
+                f"The demonstration laboratory stopped part way: {type(exc).__name__}: {exc}"
+            ) from exc
         self.stdout.write(
             "Synthetic demonstration laboratory seeded: work waits at every step for the "
             "demo accounts."

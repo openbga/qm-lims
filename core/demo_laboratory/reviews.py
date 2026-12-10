@@ -3,6 +3,8 @@
 from validation import services
 from validation.models import PeriodicReview
 
+from .context import LAST_FINDING
+
 PERIOD_DAYS = 30
 FINDING_DUE_DAYS = 14
 
@@ -32,7 +34,7 @@ def seed_reviews(ctx):
             "secret, which is accepted only because the data is synthetic."
         ),
         action="Issue individual credentials before any non-synthetic use.",
-        quality_reference=ctx.number("CAPA-001"),
+        quality_reference=LAST_FINDING,
         due_on=ctx.day(FINDING_DUE_DAYS),
         expected_revision=review.revision,
     )

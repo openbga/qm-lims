@@ -1,18 +1,21 @@
 """The demonstration reset seeds a laboratory with work at every step: each queue it names holds
 seeded records, counted by the same filters as the dashboard and the lists it opens."""
 
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import LoginAnnouncement
 from analytical import holding
 from analytical.models import AnalyticalTest, Investigation
 from core.models import AuditEvent, ElectronicSignature, RuleSet
 from laboratory.eligibility import equipment_filter, equipment_queryset, reagent_filter
-from laboratory.models import Calibration, ReagentLot, TrainingRecord
+from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRecord
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
 from planning import services as planning
@@ -20,6 +23,7 @@ from quality import dashboard
 from quality.models import Lot
 from stability.models import Pull
 from stability.views import _pull_filter
+from tests.demo_laboratory_support import about_noon
 from validation.models import PeriodicReview, ReviewFinding
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -33,6 +37,7 @@ ACCOUNTS = ("analyst", "reviewer", "quality", "config_author", "auditor", "admin
 @pytest.fixture
 def demo_env(settings, monkeypatch):
     settings.DEBUG = False  # The hosted demonstration runs without DEBUG.
+    about_noon(settings)
     monkeypatch.setenv("ALLOW_DEMO_RESET", "true")
     monkeypatch.setenv("DEMO_PASSWORD", PASSWORD)
     monkeypatch.setenv("DEMO_PIN", PIN)
@@ -65,7 +70,8 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         "sampling.samplingplanrevision",
     )
     approvals = ElectronicSignature.objects.filter(object_type__in=configuration)
-    assert approvals.count() >= 5 + 5 + 5  # rule sets, specifications, plans, and methods
+    # Five rule sets, thirteen methods, five specifications and five sampling plans.
+    assert approvals.count() == 5 + 13 + 5 + 5
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -120,6 +126,10 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     assert Calibration.objects.filter(state="recorded").count() == 1
     assert reagent_filter(ReagentLot.objects.all(), "expiring", today).count() == 1
     assert TrainingRecord.objects.filter(state="recorded", trainee=people["analyst"]).count() == 1
+    expiring = Qualification.objects.filter(
+        user=people["analyst"], state="approved", valid_until__lte=today + timedelta(days=30)
+    )
+    assert expiring.count() == 1
     review = PeriodicReview.objects.get(state="open")
     assert ReviewFinding.objects.filter(review=review, state="open").count() == 1
 
@@ -139,3 +149,46 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     again = StringIO()
     call_command("seed_demo", actor="demo_admin", journey=True, stdout=again, stderr=StringIO())
     assert "already seeded" in again.getvalue() and AuditEvent.objects.count() == events
+
+
+def test_a_laboratory_step_that_fails_leaves_the_accounts_locked_and_published(
+    demo_env, django_user_model, monkeypatch
+):
+    def stops(ctx):
+        raise RuntimeError("synthetic failure part way")
+
+    monkeypatch.setattr("core.demo_laboratory.seed_laboratory", stops)
+    with pytest.raises(CommandError, match="stopped part way: RuntimeError"):
+        call_command("reset_demo", interactive=False, publish_accounts=True, stdout=StringIO())
+    listed = django_user_model.objects.exclude(username="demo_admin")
+    assert listed.count() == 5 and all(user.credentials_locked for user in listed)
+    assert LoginAnnouncement.objects.get().published
+
+
+@pytest.mark.parametrize(
+    ("receiver", "message"),
+    [("demo_quality", "non-demo lot collision"), ("demo_analyst", "seeded only in part")],
+)
+def test_the_seed_refuses_a_lot_it_did_not_make_and_a_laboratory_seeded_in_part(
+    demo_env, django_user_model, receiver, message
+):
+    call_command(
+        "reset_demo", interactive=False, accounts_only=True, stdout=StringIO(), stderr=StringIO()
+    )
+    Lot.objects.create(
+        number=seed_demo_first_lot(),
+        material="Synthetic material",
+        rules=RuleSet.objects.first(),
+        created_by=django_user_model.objects.get(username=receiver),
+    )
+    events = AuditEvent.objects.count()
+    with pytest.raises(CommandError, match=message):
+        call_command("seed_demo", actor="demo_admin", journey=True, stdout=StringIO())
+    assert not ElectronicSignature.objects.exists() and Lot.objects.count() == 1
+    assert AuditEvent.objects.count() == events
+
+
+def seed_demo_first_lot():
+    from core.demo_laboratory import FIRST_LOT
+
+    return FIRST_LOT

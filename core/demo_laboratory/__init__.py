@@ -12,29 +12,33 @@ runs it erases everything before it starts again.
 from django.views.decorators.debug import sensitive_variables
 
 from quality.models import Lot
+from validation.models import ReviewFinding
 
 from .configuration import approve_configuration
-from .context import PREFIX, Context
+from .context import FIRST_LOT, LAST_FINDING, Context
 from .lots import seed_lots
 from .monitoring import seed_monitoring
 from .resources import seed_resources
 from .reviews import seed_reviews
 from .stability import seed_stability
 
-__all__ = ["Context", "seeded", "seed_laboratory"]
-
-# The first lot the seed makes: its presence says the laboratory was seeded.
-FIRST_LOT = f"{PREFIX}LOT-0001"
+__all__ = ["FIRST_LOT", "Context", "seeded", "seed_laboratory"]
 
 
 def seeded(analyst):
-    """Whether the laboratory is already there: True when demo_analyst received its first lot;
-    a lot of that number received by anyone else is refused as a collision."""
+    """Whether the laboratory is already there: True when demo_analyst received its first lot
+    and its last step finished. A lot of that number received by anyone else is a collision,
+    and a laboratory that stopped part way is refused: only a reset starts it again."""
     lot = Lot.objects.filter(number=FIRST_LOT).first()
     if lot is None:
         return False
     if lot.created_by_id != analyst.pk:
         raise ValueError(f"Lot {FIRST_LOT} exists and was not received by demo_analyst.")
+    if not ReviewFinding.objects.filter(quality_reference=LAST_FINDING).exists():
+        raise ValueError(
+            "The demonstration laboratory was seeded only in part. Run reset_demo on a "
+            "demonstration, or seed an empty development database."
+        )
     return True
 
 

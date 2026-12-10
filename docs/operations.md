@@ -198,15 +198,15 @@ It asks for confirmation unless `--noinput` is given, never asks for credentials
 A run has two parts:
 
 1. One transaction erases the tables, creates `demo_admin` (the admin role only, no staff or superuser status) with its private password and PIN, and runs `seed_demo` for the other accounts, the draft rules and catalog/sampling profiles, and the register's two synthetic suppliers. If any of it fails, the transaction rolls back and nothing changes. Requests that arrive meanwhile wait, then see the fresh demonstration; everyone is signed out.
-2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. The [demonstration laboratory](#demonstration-laboratory) is seeded first (`--accounts-only` leaves it out), then, with `--publish-accounts`, the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`. If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step until the next run.
+2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. With `--publish-accounts` the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`; then the [demonstration laboratory](#demonstration-laboratory) is seeded (`--accounts-only` leaves it out). If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step, or the rest of the laboratory, until the next run. The accounts are locked before the laboratory starts, so a laboratory that stops part way never leaves published credentials open to change.
 
 `ALLOW_DEMO_RESET=true` also lets `seed_demo` run without `DEBUG`. `DEMO_RESET_NOTE`, if set, ends the announcement, for example with the time of the reset.
 
 ### Demonstration laboratory
 
-So that the queues and lists have something in them after a reset, `seed_demo --journey` (which `reset_demo` runs) has `demo_quality` approve the five segment rule sets and every seeded method, specification and sampling plan that `demo_config_author` drafted, then creates synthetic work through the same services the pages call. Each step is made by the demonstration account whose role allows it, and nothing is signed by the account that recorded it. Dates are counted from the day of the seed, so the same work is overdue, due today or due later on every day the demonstration runs.
+So that the queues and lists have something in them after a reset, `seed_demo --journey` (which `reset_demo` runs) has `demo_quality` approve the five segment rule sets and every seeded method, specification and sampling plan that `demo_config_author` drafted, then creates synthetic work through the same services the pages call. Each step is made by the demonstration account whose role allows it, and nothing is signed by the account that recorded it. Dates are set for the day of the seed, so a daily reset shows the same work overdue, due today or due later each day; between midnight and the next reset everything is a day older.
 
-| Records (all numbers start with `SYNTHETIC-`) | Where they wait |
+| Records (the identifiers the seed chooses start with `SYNTHETIC-`) | Where they wait |
 |---|---|
 | Lot 0001 received; lot 0002 with its requirements assigned | Requirements not assigned; Awaiting sampling |
 | Lot 0003: three open tests, one for `demo_analyst` overdue by two days, one due today, one for nobody | Work list, Tests overdue |
@@ -219,7 +219,7 @@ So that the queues and lists have something in them after a reset, `seed_demo --
 | A balance whose calibration runs out in 20 days, a pH meter calibration awaiting acceptance, a reagent lot awaiting release, a released lot that expires in 20 days, a training record awaiting `demo_analyst`'s acknowledgement and `demo_analyst`'s qualification for tensile testing that runs out in 25 days | Equipment, Reagents and standards, Training, Qualifications, Reminders |
 | An access review opened by `demo_auditor` with an open finding | Periodic reviews |
 
-The seed runs once: when lot 0001 exists it leaves the database unchanged. It takes about a minute, mostly checking PINs. Records spread over earlier months, for figures that compare periods, are not seeded yet.
+The seed runs once: when the laboratory is complete it leaves the database unchanged, and it refuses a database where the laboratory stopped part way (run the reset again) or where lot 0001 was received by anyone but `demo_analyst`. It approves only the drafts the seed wrote. It takes about a minute, mostly checking PINs. Records spread over earlier months, for figures that compare periods, are not seeded yet.
 
 On Render the schedule is `render.demo.yaml`, a Blueprint separate from `render.yaml`. In the workspace that already runs the demonstration from `render.yaml`:
 

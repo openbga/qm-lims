@@ -14,6 +14,18 @@ from django.utils import timezone
 
 REASON = "Synthetic demonstration record"
 PREFIX = "SYNTHETIC-"
+# The first lot the seed makes, and the reference of the finding its last step records: the
+# laboratory is complete when both exist.
+FIRST_LOT = f"{PREFIX}LOT-0001"
+LAST_FINDING = f"{PREFIX}CAPA-001"
+
+
+def demo_supplier():
+    """The register's first synthetic supplier, which seed_demo creates."""
+    from core.management.commands.seed_demo import SUPPLIERS
+    from suppliers.models import Supplier
+
+    return Supplier.objects.get(code=SUPPLIERS[0][0])
 
 
 @dataclass

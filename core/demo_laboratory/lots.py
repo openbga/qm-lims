@@ -8,6 +8,7 @@ methods need no QC batch, instrument or reagent at result entry.
 
 from decimal import Decimal
 
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from analytical import services as analytical
@@ -19,7 +20,8 @@ from quality import services as quality
 from quality.models import Lot
 from reporting import services as reporting
 from sampling import services as sampling
-from suppliers.models import Supplier
+
+from .context import demo_supplier
 
 DEVICE = "syn-housing"
 SUPPLEMENT = "syn-botanical"
@@ -45,7 +47,7 @@ class Lots:
     def receive(self, key, material_code=DEVICE, segment="device", **receipt):
         ctx = self.ctx
         material = ctx.materials[material_code]
-        supplier = Supplier.objects.order_by("code").first()
+        supplier = demo_supplier()
         lot = quality.receive_lot(
             actor=self.analyst,
             number=ctx.number(f"LOT-{key}"),
@@ -53,9 +55,9 @@ class Lots:
             rules=ctx.rules[segment],
             reason=ctx.reason("lot received"),
             receipt={
-                "source": "supplier" if supplier else "on_site",
+                "source": "supplier",
                 "supplier": supplier,
-                "supplier_lot": ctx.number(f"SUP-{key}") if supplier else "",
+                "supplier_lot": ctx.number(f"SUP-{key}"),
                 "manufacturer": "",
                 "manufacturer_location": "",
                 "manufacturer_lot": "",
@@ -91,7 +93,7 @@ class Lots:
             actor=self.analyst,
             lot=lot,
             reference=f"{lot.number}-S1",
-            sampled_at=ctx.now,
+            sampled_at=timezone.now(),
             containers_total=10,
             containers_sampled=8 if device else 3,
             container_ids=", ".join(f"C{n}" for n in range(1, 9 if device else 4)),
@@ -107,8 +109,8 @@ class Lots:
             raise ValueError(f"{lot.number}: requirements on hold ({holds}).")
         return {test.test_code: test for test in tests}
 
-    def received_with_tests(self, key, material_code=DEVICE, segment="device"):
-        lot = self.receive(key, material_code, segment)
+    def received_with_tests(self, key, material_code=DEVICE, segment="device", **receipt):
+        lot = self.receive(key, material_code, segment, **receipt)
         self.assign(lot, material_code)
         return lot, self.sample(lot, material_code)
 
@@ -274,7 +276,8 @@ class Lots:
         certified, tests = self.received_with_tests("0008")
         self.recorded(tests, review=True)
         self.issue(self.dispose(certified))
-        released, tests = self.received_with_tests("0009")
+        # Received before the stability study's time zero, a month and a half back.
+        released, tests = self.received_with_tests("0009", received_on=ctx.day(-45))
         self.recorded(tests, review=True)
         self.dispose(released)
         # Rejected on receipt.

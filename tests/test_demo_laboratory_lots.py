@@ -1,7 +1,10 @@
 """The demonstration laboratory's lots: one at every step of the QC flow."""
 
+from datetime import timedelta
+
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.utils import timezone
 
 from analytical import holding
 from analytical import services as analytical
@@ -50,7 +53,8 @@ def test_the_lots_fill_every_queue_of_the_qc_flow(settings, monkeypatch):
     held = AnalyticalTest.objects.get(lot=lots["0005"], test_code="tamc")
     assert held.state == "open"
     timing = holding.of(held)
-    assert ctx.now < timing.start_by <= ctx.at(hours=24)
+    now = timezone.now()
+    assert now < timing.start_by <= now + timedelta(hours=24)
 
     # Every signature is by someone other than the author of what it signs.
     signers = set(ElectronicSignature.objects.values_list("signer__username", flat=True))

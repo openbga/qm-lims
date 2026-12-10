@@ -1,3 +1,5 @@
+"""The demonstration laboratory's stability study: a pull due now and one awaiting acceptance."""
+
 from decimal import Decimal
 
 import pytest
