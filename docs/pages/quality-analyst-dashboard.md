@@ -72,7 +72,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | Scheduled samples | **Pulls overdue**, **Pulls due now**, **Monitoring samples due now or missed** | Stability pulls, Status Overdue or Due now; Reminders, Kind Monitoring samples, Within Today | "No stability pull is overdue." / "No stability pull is due now." / "No monitoring sample is due now or missed." |
 | My training and qualifications | **Training awaiting my acknowledgement** ("Oldest completed") and **My qualifications expiring within 30 days** ("First last valid day") | Training list, Status Awaiting acknowledgement, Person Mine; Qualifications list, Status Expiring within 30 days, Person Mine | "No training record waits for your acknowledgement." / "None of your qualifications expires within 30 days." |
 
-- **Soonest to start** table: the five tests whose holding time ends first, with Start by (date, time, zone) and a status: "Ends in ..." or "Holding time ended ... ago". The test's number and code link to the test.
+- **Soonest to start** table: the five tests whose holding time ends first, with Start by (date, time, zone) and, under it, a status: "Ends in ..." or "Holding time ended ... ago". The test's number and code link to the test.
 
 ## Actions
 
