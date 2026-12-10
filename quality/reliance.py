@@ -22,12 +22,15 @@ Published for other modules:
 - ``standing_codes(lot)`` -> {test_code: label} of proposals and acceptances that stand.
 - ``acceptance_author_ids(lot)`` -> everyone who proposed one; they must not sign the lot's
   QC disposition.
+- ``lots_with_results_to_accept(user, queryset=None)`` -> lots in quarantine with a proposal
+  this person may accept (``acceptance_denial``), annotated with ``waiting_since``.
 - ``disposition_notices(lot)`` -> what a disposition signer should see; never a blocker.
 """
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 
 from core.audit import record_event
@@ -451,6 +454,32 @@ def acceptance_denial(actor, acceptance):
     if actor.pk in _receipt_author_ids(acceptance.lot):
         return RECEIPT_AUTHOR
     return ""
+
+
+def lots_with_results_to_accept(user, queryset=None):
+    """The lots of ``queryset`` (all lots by default) in quarantine with at least one proposed
+    supplier result that ``user`` may accept, annotated with ``waiting_since``: the earliest
+    ``proposed_at`` (a datetime) among the proposals of that lot this person may accept.
+
+    Mirrors ``accept_result`` through its own predicate ``acceptance_denial``: permission
+    "reviewer" on an active account, and not the proposer, not a recorder of the certificate
+    record or of any record its correction chain corrects, not a recorder or corrector of the
+    lot's receipt details. Those walk the correction chain and the receipt history, so the
+    allowed proposals are found in Python by calling ``acceptance_denial`` for each proposal on
+    a lot in quarantine (proposals awaiting acceptance are few by nature). Refusals that apply
+    to everyone (the basis changed, the qualification no longer covers it) are not applied: the
+    proposal still awaits acceptance. Without the role the result is empty."""
+    queryset = Lot.objects.all() if queryset is None else queryset
+    if not (user.pk and user.is_active and user.groups.filter(name=ACCEPTOR_ROLE).exists()):
+        return queryset.none()
+    proposed = SupplierResultAcceptance.objects.filter(
+        state=STATE.PROPOSED, lot__state="quarantine"
+    ).select_related("lot", "result__certificate")
+    allowed = [acceptance.pk for acceptance in proposed if not acceptance_denial(user, acceptance)]
+    mine = SupplierResultAcceptance.objects.filter(pk__in=allowed, lot=OuterRef("pk"))
+    return queryset.filter(Exists(mine), state="quarantine").annotate(
+        waiting_since=Subquery(mine.order_by("proposed_at").values("proposed_at")[:1])
+    )
 
 
 def accept_result(*, actor, pin, acceptance, expected_revision, reason):

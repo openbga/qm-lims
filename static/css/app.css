@@ -5014,6 +5014,17 @@ a.vr-queue-label:hover {
   gap: var(--vr-stack);
 }
 
+/* A dashboard's short list names records whose names can be long (a stability pull's study and
+   time point): the name wraps in its cell rather than pushing the time column out of the panel. */
+.vr-dashboard-sections .vr-table > tbody > tr > .vr-wrap {
+  min-width: 0;
+}
+
+.vr-dashboard-sections th.vr-wrap .vr-id {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .vr-dashboard-time {
   font-size: var(--vr-font-size-3);
 }

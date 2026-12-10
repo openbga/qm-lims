@@ -8,6 +8,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: A reviewer's dashboard of what waits for that person's signature · Dashboard · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
+
+  Reviewers now open the **Reviewer** tab of the home page. It leaves out what you may not sign yourself: a record whose data you recorded and, where a method version asks for qualified reviewers, a test of a method you are not currently qualified to review. It shows tests awaiting your review (out of specification, overdue, due today), monitoring samples and isolate identifications, stability pulls, supplier results, calibrations and reagent lots awaiting you, the five oldest items waiting, and the tests whose data you recorded that another reviewer must take. Each list it opens has the matching **Awaiting my review**, **Awaiting my acceptance** or **Awaiting my release** choice, and **Testing** has **Awaiting review, mine**.
+
+  In the application: **Reviewer dashboard**
+
+  > **Technical notes**
+  >
+  > - New page `quality:reviewer_dashboard` (`/dashboard/reviewer/`), served only to the reviewer role; the home page opens it before the analyst's tab for a person holding both roles.
+  > - New status values: `state=to_review` and `state=review_mine` on the test list; `status=mine` on the monitoring sample, monitoring isolate, test isolate, calibration, reagent and stability pull lists; `queue=supplier-results-mine` on the material lot list.
+
 - **Added**: Archive the records of lots in one folder and check the archive without the system · Deployment · 2026-12-10 · [#133](https://github.com/openbga/qm-lims/pull/133)
 
   An operator can archive the records of every lot, or of chosen lots, in one folder: each lot's record as **Export record** builds it, an index and a checksum for every file. The archive carries its own check, which needs only Python and no database, so it can be checked for as long as the records are kept and after the system is retired. Given an earlier archive, for example one taken before an upgrade, the check also confirms that every record, signature, audit event and file the earlier archive held is still there unchanged.
@@ -520,6 +531,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Added**: Attention thresholds for items waiting for a signature · Planning · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
+
+  Quality can set, on the page now called **Targets and thresholds**, after how many calendar days an item waiting for review, a quality assessment, an investigation or an impact assessment counts as waiting too long (**Change thresholds**, with a reason). The reviewer's dashboard shows the part of each queue beyond the review threshold. There is no default: without a threshold only ages are shown. Each change is kept with its history.
+
+  In the application: **Targets and thresholds**
+
+  > **Technical notes**
+  >
+  > - Migration `planning.0003_attention_thresholds` adds the append-only `planning.Threshold` table (a trigger refuses updates and deletes). No threshold exists after the upgrade.
+  > - New page `planning:thresholds_change` (quality only). Audit action `attention_threshold.set`, with the queue and days before and after.
 
 - **Added**: The demonstration reset seeds synthetic work at every step · Deployment · 2026-12-10 · [#136](https://github.com/openbga/qm-lims/pull/136)
 

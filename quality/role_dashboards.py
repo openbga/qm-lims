@@ -39,6 +39,7 @@ class Dashboard:
 
 # The role dashboards built so far, by role.
 DASHBOARDS = {
+    "reviewer": Dashboard("reviewer", "Reviewer", "quality:reviewer_dashboard"),
     "analyst": Dashboard("analyst", "Analyst", "quality:analyst_dashboard"),
 }
 
@@ -128,13 +129,15 @@ class Queue:
 
 @dataclass
 class Item:
-    """One row of a section's short list (the five soonest holding times)."""
+    """One row of a section's short list (the five soonest holding times, the five oldest items
+    waiting)."""
 
     label: str
     url: str
     when: object  # a datetime
     status: str
     tone: str
+    dated: bool = False  # only the day of ``when`` is known: shown without a time
 
 
 @dataclass
@@ -142,6 +145,7 @@ class Body:
     queues: list
     items: list = field(default_factory=list)
     items_title: str = ""
+    items_when: str = "Start by"  # the heading of the items' time column
 
 
 @dataclass(frozen=True)

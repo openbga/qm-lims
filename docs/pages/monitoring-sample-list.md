@@ -4,7 +4,7 @@ urls: monitoring:sample_list
 views: monitoring.views.sample_list
 templates: ops/list.html
 models: monitoring.Sample, monitoring.Reading, monitoring.Point
-reviewed: 2026-12-02
+reviewed: 2026-12-10
 summary: Every sample taken at a monitoring point, with its state and any excursion among its readings. Find a sample, see what awaits readings or review, or log a new sample.
 ---
 
@@ -63,7 +63,7 @@ The register of monitoring samples, newest taken first.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches the point code and area, and the sample number (MS-12 or 12) |
-| Status | `Sample.state` | All, Awaiting readings, Awaiting review, Reviewed | No | Keeps one state |
+| Status | `Sample.state` | All, Awaiting readings, Awaiting review, Awaiting my review, Reviewed | No | Keeps one state. Awaiting my review: samples awaiting review that you did not take, log, record readings for, or record or correct any reading of; reviewer role only, others see no rows |
 | Excursion | — | All, Beyond the action limit, Beyond the alert level | No | Keeps samples with a current reading beyond the action limit, or beyond the alert level and none beyond the action limit |
 | Point (address only) | `Sample.point` | Point number | No | `?point=` keeps one point's samples; there is no control for it |
 | Sample | `Sample.pk` | MS-n | — | Identifier |
@@ -79,6 +79,7 @@ The register of monitoring samples, newest taken first.
 - **Order and paging**: newest taken first by default; sort by Point or Taken. Paged on the server.
 - **Filters**: held in the address. An unknown filter value gives no filter.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.
+- **Awaiting my review** (Status `mine`) keeps the samples awaiting review that you may review: you did not take, log, record readings for, or record or correct any reading of them. Only holders of the reviewer role get rows; anyone else sees none. The reviewer dashboard counts the same rows.
 
 ## Related pages
 

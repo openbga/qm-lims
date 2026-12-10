@@ -6,7 +6,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import CharField, OuterRef, Q, Subquery
+from django.db.models import CharField, F, OuterRef, Q, Subquery
 from django.db.models.functions import Cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -45,6 +45,7 @@ from .contracts import (
     bench,
     plain,
     reported_source,
+    reviewers,
     sample_refusal,
     supplier_results,
     supplier_standing,
@@ -299,12 +300,62 @@ def returned_to(user, tests=None):
     )
 
 
+# Status choices that depend on who reads the list: the tests awaiting review that the reader
+# may review, and those whose data the reader recorded, which another reviewer must take.
+TO_REVIEW = "to_review"
+REVIEW_MINE = "review_mine"
+
+
+def _unqualified(user, tests):
+    """A filter of ``tests`` whose method version asks for a reviewer qualified to review it
+    that ``user`` does not hold now: the reviewer check of the review itself
+    (services.reviewer_check), asked once per method version."""
+    check = reviewers()
+    barred = Q(pk__in=[])
+    if check is None:
+        return barred
+    versions = (
+        tests.order_by()
+        .values_list("requirement__method__code", "requirement__method__revision")
+        .distinct()
+    )
+    for code, revision in versions:
+        if check.check(actor=user, method_code=code, method_revision=revision)[1]:
+            barred |= Q(requirement__method__code=code, requirement__method__revision=revision)
+    return barred
+
+
+def reviewable_by(user, tests=None):
+    """The tests awaiting review that ``user`` may review, by the rule of the review itself
+    (services.review_refusal): an active holder of the reviewer role who generated or
+    submitted none of the test's data (gates.authored_by) and, where the test's method version
+    asks for qualified reviewers, holds a current qualification to review that method. What
+    refuses every reviewer alike (a holding time, a batch's QC, a lot relied on) is not part of
+    it: such a test still awaits review. Annotated with ``waiting_since``, the submission."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    if not (user.is_active and user.groups.filter(name=services.REVIEWER).exists()):
+        return tests.none()
+    tests = tests.filter(state=AnalyticalTest.State.SUBMITTED).exclude(gates.authored_by(user.pk))
+    return tests.exclude(_unqualified(user, tests)).annotate(waiting_since=F("evaluated_at"))
+
+
+def awaiting_review_mine(user, tests=None):
+    """The tests awaiting review whose data ``user`` generated or submitted: another reviewer
+    must take them."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    return tests.filter(state=AnalyticalTest.State.SUBMITTED).filter(gates.authored_by(user.pk))
+
+
 def filter_tests(user, state="", query=""):
     """The test list's rows for a status choice and a search: the queryset the list pages and
     the dashboards count."""
     tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL)
     if state == RETURNED_TO_ME:
         tests = returned_to(user, tests)
+    elif state == TO_REVIEW:
+        tests = reviewable_by(user, tests)
+    elif state == REVIEW_MINE:
+        tests = awaiting_review_mine(user, tests)
     else:
         tests = tests.filter(TEST_FILTERS[state][1])
     if query:
@@ -321,11 +372,14 @@ def filter_tests(user, state="", query=""):
 
 
 def _state_choices():
-    """The Status choices: TEST_FILTERS, with "Returned to me" after "Awaiting review"."""
+    """The Status choices: TEST_FILTERS, with the reader's own choices (Awaiting my review,
+    Awaiting review, mine, Returned to me) after "Awaiting review"."""
     choices = []
     for key, (label, _) in TEST_FILTERS.items():
         choices.append((key, label))
         if key == "submitted":
+            choices.append((TO_REVIEW, "Awaiting my review"))
+            choices.append((REVIEW_MINE, "Awaiting review, mine"))
             choices.append((RETURNED_TO_ME, "Returned to me"))
     return choices
 

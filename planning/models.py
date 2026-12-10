@@ -53,6 +53,53 @@ class Target(models.Model):
         return f"{self.get_work_display()}: {self.days or 'no'} days"
 
 
+class Waiting(models.TextChoices):
+    """The kinds of queue an attention threshold applies to: what waits for a signature."""
+
+    REVIEW = "review", "Review"
+    QUALITY_ASSESSMENT = "quality_assessment", "Quality assessment"
+    INVESTIGATION = "investigation", "Investigation"
+    IMPACT_ASSESSMENT = "impact_assessment", "Impact assessment"
+
+
+MAX_THRESHOLD_DAYS = 365
+
+
+class Threshold(models.Model):
+    """An attention threshold for one kind of queue, as quality set it: the calendar days after
+    which an item waiting in such a queue is counted as waiting too long on the dashboards.
+    Append-only (trigger), like the turnaround targets: the newest row of a kind is the threshold
+    in force, and every dashboard reads the one in force when it is opened. ``days`` empty: no
+    threshold from then on. There is no default."""
+
+    queue = models.CharField(max_length=24, choices=Waiting.choices)
+    days = models.PositiveSmallIntegerField(
+        "threshold",
+        null=True,
+        blank=True,
+        help_text="Calendar days an item may wait before it is counted as waiting too long",
+    )
+    reason = models.TextField(blank=True)
+    set_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    set_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["queue", "-set_at", "-id"]
+        verbose_name = "attention threshold"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(days__isnull=True) | Q(days__gte=1, days__lte=MAX_THRESHOLD_DAYS),
+                name="planning_threshold_days_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(queue__in=Waiting.values), name="planning_threshold_queue_known"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_queue_display()}: {self.days or 'no'} days"
+
+
 class Plan(models.Model):
     """The plan of one test: a due date set by a planner (empty: the turnaround target applies),
     the analyst who is to do it and the instrument it is planned on. A test has no plan row until

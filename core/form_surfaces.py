@@ -89,6 +89,7 @@ FORM_SURFACES = {
     # Planning
     "planning:plan": ("lg", ("quality", "reviewer")),
     "planning:targets_change": ("md", ("quality",)),
+    "planning:thresholds_change": ("md", ("quality",)),
     # Stability and retention
     "stability:protocol_new": ("md", ("analyst", "quality")),
     "stability:condition_new": ("md", ("analyst", "quality")),

@@ -5,6 +5,7 @@ evidence change locks and bumps the same lot revision, so the result is consiste
 """
 
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef, Q
 
 from core.models import ElectronicSignature
 from quality.models import Sample
@@ -251,6 +252,30 @@ def _authors(tests):
         if withdrawn:
             ids.add(withdrawn)
     return ids
+
+
+def authored_by(user_id):
+    """A test filter: the tests whose data ``user_id`` generated or submitted, the SQL form of
+    ``_authors`` above (keep the two in step: analytical/tests/test_review_filters.py compares
+    them). For lists that must leave out, or show only, what a person may not review."""
+    test = OuterRef("pk")
+    return (
+        Q(submitted_by_id=user_id)
+        | Exists(Observation.objects.filter(test=test, recorded_by_id=user_id))
+        | Exists(QCResult.objects.filter(batch_id=OuterRef("batch_id"), recorded_by_id=user_id))
+        | Exists(RawDataFile.objects.filter(test=test, uploaded_by_id=user_id))
+        | Exists(
+            PlateSet.objects.filter(test=test).filter(
+                Q(started_by_id=user_id) | Q(ended_by_id=user_id)
+            )
+        )
+        | Exists(StartOfTesting.objects.filter(test=test, started_by_id=user_id))
+        | Exists(
+            SampleUse.objects.filter(test=test).filter(
+                Q(recorded_by_id=user_id) | Q(withdrawal__withdrawn_by_id=user_id)
+            )
+        )
+    )
 
 
 def data_author_ids(test):

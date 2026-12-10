@@ -4,7 +4,7 @@ from django.apps import apps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import CharField, Q
+from django.db.models import CharField, Exists, F, OuterRef, Q
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -62,9 +62,11 @@ from .models import (
     Equipment,
     GrowthPromotionCheck,
     Qualification,
+    ReagentCertificate,
     ReagentLot,
     Requalification,
     ResourceUse,
+    Standardization,
     StockItem,
     StockItemKind,
     TrainingRecord,
@@ -111,6 +113,22 @@ def crumbs(*pairs):
 
 def can(user, *roles):
     return bool(roles_of(user) & set(roles))
+
+
+def may_sign(user, role):
+    """Whether ``user`` is an active account holding ``role`` (``require_role``'s test)."""
+    return bool(user.is_authenticated and user.is_active and user.groups.filter(name=role).exists())
+
+
+def with_mine(choices, after, label):
+    """``choices`` with the signed-in person's own queue (value ``mine``, ``label``) right after
+    the ``after`` choice, the list's existing awaiting choice."""
+    found = []
+    for value, text in choices:
+        found.append((value, text))
+        if value == after:
+            found.append(("mine", label))
+    return found
 
 
 def _soon():
@@ -809,18 +827,41 @@ def equipment_return(request, pk):
 # --- Calibration -----------------------------------------------------------------------------
 
 
+CALIBRATION_STATUS = with_mine(
+    [("recorded", "Awaiting acceptance"), ("accepted", "Accepted"), ("fail", "Failed")],
+    "recorded",
+    "Awaiting my acceptance",
+)
+
+
+def calibrations_to_accept(user, queryset=None):
+    """The calibrations of ``queryset`` (all by default) awaiting acceptance that ``user`` may
+    accept, annotated with ``waiting_since`` (a datetime: ``Calibration.recorded_at``).
+
+    The rule of ``services.accept_calibration`` (permission ``reviewer``): the calibration is
+    recorded and not accepted, and "You cannot accept a calibration you recorded"
+    (``recorded_by``). None for an inactive account or one without the reviewer role."""
+    queryset = Calibration.objects.all() if queryset is None else queryset
+    if not may_sign(user, "reviewer"):
+        return queryset.none()
+    return (
+        queryset.filter(state=Calibration.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=F("recorded_at"))
+    )
+
+
 @login_required
 def calibration_list(request):
     access(request.user)
-    form, data = make_filter(
-        request,
-        [("recorded", "Awaiting acceptance"), ("accepted", "Accepted"), ("fail", "Failed")],
-    )
+    form, data = make_filter(request, CALIBRATION_STATUS)
     queryset = Calibration.objects.select_related("equipment", "recorded_by")
     if data.get("q"):
         queryset = queryset.filter(equipment__asset_id__icontains=data["q"])
     if data.get("status") == "fail":
         queryset = queryset.filter(outcome="fail")
+    elif data.get("status") == "mine":
+        queryset = calibrations_to_accept(request.user, queryset)
     elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
@@ -1556,6 +1597,7 @@ def training_acknowledge(request, pk):
 
 REAGENT_STATUS = [
     ("received", "Awaiting release"),
+    ("mine", "Awaiting my release"),
     ("released", "Released for use"),
     ("expiring", "Expiring within 30 days"),
     ("expired", "Released but expired"),
@@ -1566,6 +1608,39 @@ REAGENT_STATUS = [
     ("growth", "Culture medium awaiting a passing growth-promotion check"),
     ("in_use_failed", "Culture medium that failed a check of it in use"),
 ]
+
+
+def reagents_to_release(user, queryset=None):
+    """The reagent and standard lots of ``queryset`` (all by default) awaiting release that
+    ``user`` may release, annotated with ``waiting_since`` (a datetime: ``ReagentLot.recorded_at``).
+
+    The rule of ``services.release_reagent`` (permission ``reviewer``) and
+    ``services.release_refusal``: the lot is received and not released, and ``user`` did not
+    record it (``recorded_by``), record its opening (``opened_by``), attach one of its certificate
+    files (``ReagentCertificate.uploaded_by``), record one of its standardizations
+    (``Standardization.recorded_by``) or one of its growth-promotion checks
+    (``GrowthPromotionCheck.recorded_by``), or set one of those checks aside
+    (``GrowthPromotionCheck.set_aside_by``). A lot that has expired or still lacks a passing
+    growth-promotion check refuses everyone and still counts. None for an inactive account or
+    one without the reviewer role."""
+    queryset = ReagentLot.objects.all() if queryset is None else queryset
+    if not may_sign(user, "reviewer"):
+        return queryset.none()
+    lot = OuterRef("pk")
+    return (
+        queryset.filter(state=ReagentLot.State.RECEIVED)
+        .exclude(Q(recorded_by=user.pk) | Q(opened_by=user.pk))
+        .exclude(Exists(ReagentCertificate.objects.filter(lot=lot, uploaded_by=user.pk)))
+        .exclude(Exists(Standardization.objects.filter(lot=lot, recorded_by=user.pk)))
+        .exclude(
+            Exists(
+                GrowthPromotionCheck.objects.filter(
+                    Q(recorded_by=user.pk) | Q(set_aside_by=user.pk), lot=lot
+                )
+            )
+        )
+        .annotate(waiting_since=F("recorded_at"))
+    )
 
 
 @login_required
@@ -1580,9 +1655,11 @@ def reagent_list(request):
         queryset = queryset.filter(
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
-    queryset = with_stock(reagent_filter(queryset, data.get("status"), today)).annotate(
-        failed_in_use=failed_in_use_exists()
-    )
+    if data.get("status") == "mine":
+        queryset = reagents_to_release(request.user, queryset)
+    else:
+        queryset = reagent_filter(queryset, data.get("status"), today)
+    queryset = with_stock(queryset).annotate(failed_in_use=failed_in_use_exists())
     page, sort, descending = paginate(
         request,
         queryset,

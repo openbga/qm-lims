@@ -17,7 +17,7 @@ from core.services import require_role
 from laboratory.models import Equipment
 from laboratory.services import lock_account
 
-from .models import MAX_TARGET_DAYS, Plan, Target, Work
+from .models import MAX_TARGET_DAYS, MAX_THRESHOLD_DAYS, Plan, Target, Threshold, Waiting, Work
 
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
 # Who plans tests: due dates, analysts and instruments. An analyst takes an unassigned test.
@@ -230,6 +230,71 @@ def set_targets(*, actor, days, expected, reason=""):
         added.append(target)
     if not added:
         raise ValidationError("Nothing changed: every target is already as entered.")
+    return added
+
+
+def current_thresholds():
+    """{queue: the Threshold in force now, or None}, in the order of Waiting."""
+    found = {queue: None for queue in Waiting.values}
+    for threshold in Threshold.objects.select_related("set_by").order_by("queue", "-set_at", "-id"):
+        if found.get(threshold.queue) is None and threshold.queue in found:
+            found[threshold.queue] = threshold
+    return found
+
+
+def threshold_days(queue):
+    """The days of the attention threshold in force for ``queue``, or None: without a threshold
+    nothing is counted as waiting too long."""
+    found = Threshold.objects.filter(queue=queue).order_by("-set_at", "-id").first()
+    return found.days if found else None
+
+
+def _lock_thresholds():
+    """Serialize changes of the attention thresholds (one setting per kind of queue)."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(681261)")
+
+
+@transaction.atomic
+def set_thresholds(*, actor, days, expected, reason=""):
+    """Set the attention threshold of each kind of queue in ``days`` ({queue: days or None}).
+
+    ``expected`` is {queue: id of the threshold the page showed, or None}: a threshold changed
+    meanwhile refuses the whole change. A kind whose threshold stays the same adds nothing."""
+    require_role(actor, *TARGET_SETTERS)
+    lock_account(actor)
+    _lock_thresholds()
+    current = current_thresholds()
+    if {queue: (t.pk if t else None) for queue, t in current.items()} != expected:
+        raise ValidationError(
+            "The attention thresholds changed after this page was opened. Open it again to see "
+            "the thresholds in force."
+        )
+    if not (reason or "").strip():
+        raise ValidationError("Give the reason for the change.")
+    added = []
+    for queue, value in days.items():
+        if queue not in current:
+            raise ValidationError("Unknown kind of queue.")
+        if value is not None and not 1 <= value <= MAX_THRESHOLD_DAYS:
+            raise ValidationError(f"A threshold is from 1 to {MAX_THRESHOLD_DAYS} days.")
+        before = current[queue].days if current[queue] else None
+        if value == before:
+            continue
+        threshold = Threshold.objects.create(queue=queue, days=value, reason=reason, set_by=actor)
+        record_event(
+            actor=actor,
+            action="attention_threshold.set",
+            obj=threshold,
+            before={"queue": queue, "days": before},
+            after={"queue": queue, "days": value},
+            reason=reason,
+        )
+        added.append(threshold)
+    if not added:
+        raise ValidationError("Nothing changed: every threshold is already as entered.")
     return added
 
 

@@ -4,7 +4,7 @@ urls: monitoring:isolate_list
 views: monitoring.isolate_views.isolate_list
 templates: ops/list.html
 models: monitoring.Isolate, monitoring.Identification, monitoring.Sample, monitoring.Point
-reviewed: 2026-12-02
+reviewed: 2026-12-10
 summary: Every microorganism picked from the plate of a monitoring sample and what it was identified as. Filter by state, organism, cell form, area and period to see the flora found, or open an isolate.
 ---
 
@@ -64,7 +64,7 @@ The register of isolates of monitoring samples, newest isolate first.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches the genus, the species, a genus and species together, the point code and area, the colony description, and the isolate number (IS-12 or 12) |
-| Status | — | All, Awaiting identification, Awaiting review, Identified | No | Awaiting identification: no identification yet. Awaiting review: the current identification is not reviewed. Identified: it is reviewed |
+| Status | — | All, Awaiting identification, Awaiting review, Awaiting my review, Identified | No | Awaiting identification: no identification yet. Awaiting review: the current identification is not reviewed. Awaiting my review: it is not reviewed and you recorded neither the isolate nor that identification (reviewer role only; others see no rows). Identified: it is reviewed |
 | Identified to | `Identification.level` | All, Species, Genus, Gram stain and cell form only, Not identified | No | Keeps isolates whose current identification is at that level |
 | Cell form | `Identification.form` | All, Cocci, Rods, Spore-forming rods, Yeast, Mould, Other | No | Keeps isolates whose current identification records that cell form |
 | Area | `Point.area` | All, each area of the points | No | Keeps isolates of samples taken in that area |
@@ -86,6 +86,7 @@ The register of isolates of monitoring samples, newest isolate first.
 - **Filters**: held in the address. An unknown filter value gives no filter. `?sample=` and `?point=` apply only when they are whole numbers.
 - **Current identification**: the one no later identification replaces. State, Organism, Method and the filters use it.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.
+- **Awaiting my review** (Status `mine`) keeps isolates whose current identification awaits review where you recorded neither the isolate nor that identification. Only holders of the reviewer role get rows; anyone else sees none. The reviewer dashboard counts the same rows.
 
 ## Related pages
 

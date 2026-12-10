@@ -57,7 +57,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 
 ## Layout
 
-- **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets.
+- **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds.
 - Title "Work list", the introduction and, for planners, **Plan selected tests** at the right of the title.
 - The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**, **Holding time**), **Apply** and **Clear all** when a filter is active.
 - For planners, a line under the toolbar: "Tick the tests to plan on this page, then select Plan selected tests." with the count selected.
@@ -106,6 +106,6 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 
 - [Workload](/planning/workload/): open work by due date, analyst and instrument.
 - [Reminders](/planning/reminders/): calibrations, stability pulls and reagent lots falling due.
-- [Turnaround targets](/planning/targets/): the targets that give tests their due dates.
+- [Targets and thresholds](/planning/targets/): the targets that give tests their due dates.
 - [Testing](/testing/): every test, including closed ones.
 - Plan selected tests: reached with the tests ticked here.

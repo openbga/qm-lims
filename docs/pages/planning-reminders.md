@@ -43,7 +43,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 
 ## Layout
 
-- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets), title, today's date and the introduction, which names the last day shown.
+- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds), title, today's date and the introduction, which names the last day shown.
 - A red notice when released reagent or standard lots that are not used up are already past their last day of use, with **Open the lots past expiry** (shown for All reminders and Reagents and standards).
 - The toolbar: **Within** (Today, 7 to 90 days) and **Kind**, **Apply**, and **Clear all** when a filter differs from the default.
 - The table: **Reminder** (the equipment, pull, lot, low-stock lot, qualification, participation, alert, sample or schedule, with a detail line), **Date**, **Kind**, **Status**. Empty: "Nothing falls due in this window", with the explanation that nothing falls due in the days shown, no alert, excursion or missed sample waits, "and no periodic review or review finding falls due" (said to everyone, though only quality, auditor and admin see those reminders).

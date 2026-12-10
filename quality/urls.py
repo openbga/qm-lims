@@ -17,6 +17,7 @@ urlpatterns = [
     # The home page opens the person's dashboard tab (quality/role_dashboards.py).
     path("", dashboard.home, name="dashboard"),
     path("flow/", dashboard.flow, name="flow"),
+    path("dashboard/reviewer/", dashboard.reviewer, name="reviewer_dashboard"),
     path("dashboard/analyst/", dashboard.analyst, name="analyst_dashboard"),
     path("lots/", views.lot_list, name="lot_list"),
     path("lots/new/", views.lot_new, name="lot_new"),

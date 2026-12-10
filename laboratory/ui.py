@@ -84,7 +84,7 @@ SECTION_TABS = {
         ("Reminders", "reminders"),
         ("Figures", "figures"),
         ("Reviewed tests", "reviewed"),
-        ("Turnaround targets", "targets"),
+        ("Targets and thresholds", "targets"),
     ],
     "validation": [
         ("Intended use", "use_list"),

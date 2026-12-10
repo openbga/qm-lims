@@ -4,7 +4,7 @@ urls: planning:targets_change
 views: planning.views.targets_change
 templates: planning/targets_change.html
 models: planning.Target
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: Set the turnaround target of lot, stability and reassessment testing in calendar days, with a reason. Quality only; tests already assigned keep their due dates.
 ---
 
@@ -35,15 +35,15 @@ Changes the turnaround targets that give new tests their due dates.
 
 ## Layout
 
-- Breadcrumbs: Planning / Turnaround targets / Change targets. Title and introduction.
+- Breadcrumbs: Planning / Targets and thresholds / Change targets. Title and introduction.
 - The form: Lot testing, Stability testing and Reassessment testing (each in days, filled with the target in force), Reason, then **Cancel** and **Change targets**.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Change targets** | Always | Quality | Records each changed target and returns to Turnaround targets with "The turnaround targets are changed." |
-| **Cancel** | Always | Quality | Returns to Turnaround targets without changes |
+| **Change targets** | Always | Quality | Records each changed target and returns to Targets and thresholds with "The turnaround targets are changed." |
+| **Cancel** | Always | Quality | Returns to Targets and thresholds without changes |
 
 ## Fields
 
@@ -61,5 +61,5 @@ Changes the turnaround targets that give new tests their due dates.
 
 ## Related pages
 
-- [Turnaround targets](/planning/targets/)
+- [Targets and thresholds](/planning/targets/)
 - [Work list](/planning/)

@@ -4,7 +4,7 @@ urls: planning:workload
 views: planning.views.workload
 templates: planning/workload.html, ops/_cell.html
 models: analytical.AnalyticalTest, planning.Plan, laboratory.Equipment, laboratory.Calibration
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: Open work at a glance: tests overdue and due soon, each analyst's open tests and the tests planned on each instrument beside its calibration. Every count opens the work list.
 ---
 
@@ -41,7 +41,7 @@ An overview of the laboratory's open work: how much is overdue or due soon, how 
 
 ## Layout
 
-- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets), title, today's date and the introduction.
+- **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds), title, today's date and the introduction.
 - **Open work**: Queue, Tests and Attention ("Needs attention" in the queue's tone, or "Clear"). Queues: Overdue; Due today; Due in the next 7 days; No due date; Open, no analyst assigned; Awaiting review.
 - **By analyst**: one row per active analyst (and anyone an open test is still assigned to), then **Not assigned**. Columns: Analyst, Open tests, Overdue, Due today, Due in the next 7 days, No due date.
 - **By instrument**: one row per instrument some open test is planned on. Columns: Instrument (asset and description), Fitness, Calibration valid until, Open tests, Overdue, Latest due date, Check. Empty: "No test is planned on an instrument".
