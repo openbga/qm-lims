@@ -8,6 +8,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: A quality dashboard of the decisions, approvals and investigations waiting for quality · Dashboard · 2026-12-11 · [#146](https://github.com/openbga/qm-lims/pull/146)
+
+  Quality staff now open the **Quality** tab of the home page, before the reviewer's and the analyst's. It shows the lots with every result reviewed that you may decide, certificates to issue and withdrawn certificates whose recipients are not notified; the sampling deviations, sample receipts and storage excursions awaiting quality; one count of everything awaiting your approval with each kind that has some; open investigations, impact assessments and out-of-trend evaluations; signals nobody has picked up; and the dates that block work. A lot or a draft you authored, recorded or edited is never counted as yours to sign, whatever other roles you hold. Each list behind an approval has an **Awaiting my approval** choice (**Awaiting my acceptance** for intended use and rehearsals), the out-of-specification investigations have a **Phase** filter, the material lots have the queue **All results reviewed, awaiting my decision**, and **Reagents and standards** has **Past last day of use, stock left**.
+
+  In the application: **Quality dashboard**
+
+  > **Technical notes**
+  >
+  > - New page `quality:quality_dashboard` (`/dashboard/quality/`), served only to the quality role; the home page opens it first for a person holding it.
+  > - New list values: `status=mine` on the specification, method, sampling plan, rule set, method evidence, monitoring point, trend chart, stability protocol, qualification, contract laboratory, supplier, intended use and rehearsal lists; `phase=laboratory|full` on the investigation list; `queue=results-reviewed-mine` on the material lot list; `status=expired_stock` on the reagent list; a Status filter on the supplier list.
+  > - The attention thresholds for quality assessment, investigation and impact assessment set on **Targets and thresholds** now apply on this dashboard.
+  > - The demonstration laboratory leaves a new version of the chemical rule set and of the solvent's specification, drafted by `demo_config_author`, for approval.
+  > - QC flow's **Sample receipts to assess** now leaves out disposed samples, as the sample list's filter already did.
+
 - **Added**: A reviewer's dashboard of what waits for that person's signature · Dashboard · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
 
   Reviewers now open the **Reviewer** tab of the home page. It leaves out what you may not sign yourself: a record whose data you recorded and, where a method version asks for qualified reviewers, a test of a method you are not currently qualified to review. It shows tests awaiting your review (out of specification, overdue, due today), monitoring samples and isolate identifications, stability pulls, supplier results, calibrations and reagent lots awaiting you, the five oldest items waiting, and the tests whose data you recorded that another reviewer must take. Each list it opens has the matching **Awaiting my review**, **Awaiting my acceptance** or **Awaiting my release** choice, and **Testing** has **Awaiting review, mine**.

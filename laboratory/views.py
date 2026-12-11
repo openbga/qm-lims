@@ -4,7 +4,8 @@ from django.apps import apps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import CharField, Exists, F, OuterRef, Q
+from django.db.models import CharField, Exists, F, Func, JSONField, OuterRef, Q
+from django.db.models.fields.json import DataContains
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -994,14 +995,44 @@ def calibration_accept(request, pk):
 
 # --- Qualifications --------------------------------------------------------------------------
 
-QUALIFICATION_STATUS = [
-    ("recorded", "Awaiting approval"),
-    ("scheduled", "Approved, starts later"),
-    ("approved", "Approved and effective"),
-    ("expiring", "Expiring within 30 days"),
-    ("expired", "Expired"),
-    ("revoked", "Revoked"),
-]
+QUALIFICATION_STATUS = with_mine(
+    [
+        ("recorded", "Awaiting approval"),
+        ("scheduled", "Approved, starts later"),
+        ("approved", "Approved and effective"),
+        ("expiring", "Expiring within 30 days"),
+        ("expired", "Expired"),
+        ("revoked", "Revoked"),
+    ],
+    "recorded",
+    "Awaiting my approval",
+)
+
+
+def qualifications_to_approve(user, queryset=None):
+    """The qualifications of ``queryset`` (all by default) awaiting approval that ``user`` may
+    approve, annotated with ``waiting_since`` (a datetime: ``Qualification.recorded_at``).
+
+    The person rules of ``services.approve_qualification`` (permission ``quality``): the
+    qualification is recorded and not approved, ``user`` is neither its recorder
+    (``recorded_by``) nor the qualified person (``user``; empty for an instrument's), and did not
+    record a training record it relies on (``training``; ``TRAINING_RECORDER_APPROVES``). Holding
+    several roles never lifts them. An expired qualification, or one whose training the service
+    refuses, refuses everyone and still counts. None for an inactive account or one without the
+    quality role."""
+    queryset = Qualification.objects.all() if queryset is None else queryset
+    if not may_sign(user, "quality"):
+        return queryset.none()
+    relied_on = DataContains(
+        OuterRef("training"), Func(F("pk"), function="to_jsonb", output_field=JSONField())
+    )
+    return (
+        queryset.filter(state=Qualification.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .exclude(user=user.pk)
+        .exclude(Exists(TrainingRecord.objects.filter(relied_on, recorded_by=user.pk)))
+        .annotate(waiting_since=F("recorded_at"))
+    )
 
 
 def qualified_for(q):
@@ -1031,6 +1062,8 @@ def filter_qualifications(data, user, today, soon):
     match data.get("status"):
         case "recorded" | "revoked" as state:
             queryset = queryset.filter(state=state)
+        case "mine":
+            queryset = qualifications_to_approve(user, queryset)
         case "scheduled":
             queryset = queryset.filter(state="approved", valid_from__gt=today)
         case "approved":
@@ -1601,6 +1634,7 @@ REAGENT_STATUS = [
     ("released", "Released for use"),
     ("expiring", "Expiring within 30 days"),
     ("expired", "Released but expired"),
+    ("expired_stock", "Past last day of use, stock left"),
     ("used_up", "Used up"),
     ("rejected", "Rejected"),
     ("low_stock", "Low in stock (at or below its reminder level)"),
@@ -1643,6 +1677,16 @@ def reagents_to_release(user, queryset=None):
     )
 
 
+def reagents_past_use_with_stock(today, queryset=None):
+    """The lots of ``queryset`` (all by default) released, not used up and past their last day
+    of use on ``today`` (``reagent_filter`` "expired": a culture medium that failed a check in
+    use is left to that choice) whose latest stock entry leaves more than zero, annotated by
+    ``with_stock`` (``stock_left``, ``stock_unit``). A lot whose stock was never counted has no
+    stock recorded and is left out."""
+    queryset = ReagentLot.objects.all() if queryset is None else queryset
+    return with_stock(reagent_filter(queryset, "expired", today)).filter(stock_left__gt=0)
+
+
 @login_required
 @require_http_methods(["GET"])
 def reagent_list(request):
@@ -1656,10 +1700,12 @@ def reagent_list(request):
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
     if data.get("status") == "mine":
-        queryset = reagents_to_release(request.user, queryset)
+        queryset = with_stock(reagents_to_release(request.user, queryset))
+    elif data.get("status") == "expired_stock":
+        queryset = reagents_past_use_with_stock(today, queryset)
     else:
-        queryset = reagent_filter(queryset, data.get("status"), today)
-    queryset = with_stock(queryset).annotate(failed_in_use=failed_in_use_exists())
+        queryset = with_stock(reagent_filter(queryset, data.get("status"), today))
+    queryset = queryset.annotate(failed_in_use=failed_in_use_exists())
     page, sort, descending = paginate(
         request,
         queryset,

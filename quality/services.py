@@ -373,6 +373,30 @@ def disposition_denial(actor, lot):
     return authority.refusal(actor, lot, authority.RELEASE)
 
 
+def lots_to_decide(user, queryset=None):
+    """The lots of ``queryset`` (all by default) in the QC flow's "All results reviewed" queue
+    (every result reviewed, no open investigation) whose disposition ``user`` may sign,
+    annotated with ``waiting_since``: when the lot was recorded.
+
+    Mirrors ``dispose_lot`` through its own preflight ``disposition_denial``: the quality role on
+    an active account, not an author of any of the lot's records (holding several roles never
+    waives it), and a current qualification for every activity its rule sets reserve the release
+    for. The authors walk every record of the lot, so the allowed lots are found in Python by
+    calling ``disposition_denial`` for each lot of the queue (lots awaiting a decision are few
+    by nature). Blockers that apply to everyone (an active hold, the lot's dates) are not
+    applied: the lot still awaits a decision. Without the role the result is empty."""
+    from django.db.models import F
+
+    from .dashboard import lot_queues
+
+    queryset = Lot.objects.all() if queryset is None else queryset
+    if not (user.pk and user.is_active and user.groups.filter(name="quality").exists()):
+        return queryset.none()
+    ready = lot_queues()["results-reviewed"].select_related("rules")
+    allowed = [lot.pk for lot in ready if not disposition_denial(user, lot)]
+    return queryset.filter(pk__in=allowed).annotate(waiting_since=F("created_at"))
+
+
 def disposition_blockers(lot):
     """Every message that blocks signing the QC disposition of lot, in the order dispose_lot
     reports them: active stability holds, then, for native evidence or outside DEBUG, the

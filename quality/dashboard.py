@@ -121,7 +121,7 @@ def lanes():
     from analytical.models import AnalyticalTest, Investigation
     from analytical.views import TEST_FILTERS
     from reporting.models import RecipientNotification, Report
-    from sampling.models import SampleReceipt
+    from sampling.sample_views import receipts_to_assess
     from sampling.views import deviation_to_assess
 
     lots = lot_queues()
@@ -166,11 +166,11 @@ def lanes():
                     url=reverse("sampling:lots") + "?status=deviation",
                 ),
                 # The sample list's own "Awaiting quality assessment" filter: receipts whose
-                # checks found a deviation, of lots still in quarantine.
+                # checks found a deviation, of samples not disposed of, of lots in quarantine.
                 queue(
                     "Sample receipts to assess",
-                    SampleReceipt.objects.filter(status="pending", sample__lot__state="quarantine"),
-                    "recorded_at",
+                    receipts_to_assess(),
+                    "waiting_since",
                     tone="warning",
                     status="Awaiting quality assessment",
                     url=reverse("sampling:sample_list") + "?status=pending",
@@ -435,6 +435,26 @@ def reviewer(request):
         {
             "page_title": "Reviewer dashboard",
             "tabs": role_dashboards.tabs(request.user, "reviewer", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
+        },
+    )
+
+
+@login_required
+@require_GET
+def quality(request):
+    """The quality dashboard, served only to a holder of the quality role."""
+    from .quality_dashboard import SECTIONS
+
+    require_role(request.user, "quality")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Quality dashboard",
+            "tabs": role_dashboards.tabs(request.user, "quality", held),
             "sections": role_dashboards.calculate(SECTIONS, request.user, held),
             "can_receive": "analyst" in held,
         },

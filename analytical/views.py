@@ -419,6 +419,27 @@ class InvestigationFilterForm(forms.Form):
         required=False,
         initial="open",
     )
+    phase = forms.ChoiceField(
+        label="Phase",
+        choices=[
+            ("", "Any phase"),
+            (Investigation.Phase.LABORATORY, "Phase I laboratory"),
+            (Investigation.Phase.FULL, "Phase II full-scale"),
+        ],
+        required=False,
+    )
+
+
+def filter_investigations(queryset, state, phase=""):
+    """The investigations of ``queryset`` the list shows for its Status (``open``, ``closed`` or
+    ``all``) and Phase (empty: any): the quality dashboard counts the same."""
+    if state == "open":
+        queryset = queryset.exclude(phase=Investigation.Phase.CLOSED)
+    elif state == "closed":
+        queryset = queryset.filter(phase=Investigation.Phase.CLOSED)
+    if phase:
+        queryset = queryset.filter(phase=phase)
+    return queryset
 
 
 def mark_supplier_results(tests):
@@ -533,13 +554,12 @@ def investigation_list(request):
         filters = InvestigationFilterForm({"state": "all"})
         filters.is_valid()
     state = filters.cleaned_data["state"] or "open"
-    investigations = Investigation.objects.select_related(
-        "lot", "test", *(f"test__{name}" for name in PULL)
+    phase = filters.cleaned_data["phase"]
+    investigations = filter_investigations(
+        Investigation.objects.select_related("lot", "test", *(f"test__{name}" for name in PULL)),
+        state,
+        phase,
     )
-    if state == "open":
-        investigations = investigations.exclude(phase="closed")
-    elif state == "closed":
-        investigations = investigations.filter(phase="closed")
     query = request.GET.get("q", "").strip()
     if query:
         investigations = investigations.filter(
@@ -559,7 +579,7 @@ def investigation_list(request):
             "page_obj": paginate(request, investigations),
             "query": query,
             "filters": filters,
-            "filtered": bool(query) or state != "open",
+            "filtered": bool(query or phase) or state != "open",
         },
     )
 

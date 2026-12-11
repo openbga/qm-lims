@@ -4,7 +4,7 @@ urls: trending:chart_list
 views: trending.views.chart_list
 templates: ops/list.html
 models: trending.Chart, trending.Limits, catalog.Material
-reviewed: 2026-12-09
+reviewed: 2026-12-11
 summary: Every trend chart, of release results, stability results or media performance, with the version in force and any open out-of-trend alerts. Find a chart or see which need attention.
 ---
 
@@ -20,6 +20,7 @@ summary: Every trend chart, of release results, stability results or media perfo
 
 1. Choose [[Open alerts]] in [[Status]] for charts with results that broke a rule and that no evaluation covers yet.
 2. Choose [[No approved version]] for charts that raise no alert yet, or [[Version drafted]] for charts waiting for approval of a draft.
+3. Quality: choose [[Awaiting my approval]] for the drafts you may approve yourself.
 
 ### Create a chart
 
@@ -66,7 +67,7 @@ The register of trend charts. A chart of release results follows one test of one
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches test code, test name, material code, material name, protocol code, storage condition, culture medium, organism and strain (contains, any case) |
-| Status | — | All, Open alerts, No approved version, Version drafted | No | Keeps charts with an open alert, with no approved version of limits or rules, or with a draft version |
+| Status | — | All, Open alerts, No approved version, Version drafted, Awaiting my approval | No | Keeps charts with an open alert, with no approved version of limits or rules, with a draft version, or with a draft version you may approve |
 | Chart of | `Chart.kind` | All, Release results, Stability results, Media performance | No | Keeps one kind of chart |
 | Stage | `Chart.stage` | All, Incoming material, In-process, Finished product, Stability | No | Keeps one stage; a chart of media performance has none, so choosing a stage leaves it out |
 | Chart | `Chart.pk`, `name` | TC-n | — | Identifier, with the test name beneath |
@@ -82,6 +83,7 @@ The register of trend charts. A chart of release results follows one test of one
 
 - **State shown**: open alerts come first, then "No approved limits" ("No approved rules" for stability results) when no version is in force, otherwise "No open alert". An open alert is a result that conforms to its specification, broke a rule of the version in force when its review was signed, and is not covered by an evaluation; on a chart of media performance, a result that passed its check's criterion and broke a rule of the version in force when its check was recorded.
 - **Status filter**: Open alerts works out each chart's alerts from the record; No approved version keeps charts without any approved version; Version drafted keeps charts that have a draft.
+- **Awaiting my approval**: keeps the charts with a draft version that you may approve: you hold the quality role on an active account, and you neither drafted the version nor changed it. Holding other roles too does not lift this. Other roles, and inactive accounts, get an empty list. Refusals that apply to every approver are not applied here: a computed draft whose baseline results changed, or a draft whose settings cannot be approved, still shows, and its approval page says why. The quality dashboard counts the same rows, and its count of charts with open alerts is the rows of Open alerts.
 - **Order and paging**: by material code, then culture medium, then test code by default; sort by Chart, Material or Test. Paged on the server.
 - **Filters**: held in the address, so a filtered list can be bookmarked. An unknown filter value gives no filter.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.

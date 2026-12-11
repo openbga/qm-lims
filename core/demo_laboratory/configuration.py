@@ -1,11 +1,18 @@
 """Approve the configuration the seed drafted: demo_config_author wrote it, demo_quality signs."""
 
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from catalog import services as catalog
-from catalog.models import Material, MethodRevision, RevisionStatus, SpecificationRevision
+from catalog.models import (
+    Material,
+    MethodRevision,
+    RevisionStatus,
+    Specification,
+    SpecificationRevision,
+)
 from core.models import RuleSet
-from core.services import approve_rule
+from core.services import approve_rule, save_rule
 from sampling.management.commands.seed_qc_profiles import METHODS, PROFILES
 from sampling.models import SamplingPlanRevision
 
@@ -13,6 +20,12 @@ SEGMENTS = ("pharma", "supplement", "food", "chemical", "device")
 # The segments and materials the laboratory's records use.
 NEEDED_SEGMENTS = ("device", "supplement")
 NEEDED_MATERIALS = ("syn-housing", "syn-botanical")
+# The changes demo_config_author proposes and leaves for demo_quality to approve: a rule set
+# drafted from the chemical one (under a code of its own, so that the seeded presets stay as
+# seed_demo checks them) and a new version of a specification that no seeded lot is under.
+DRAFTED_RULE_SET = "chemical-proposal"
+DRAFTED_FROM = "chemical"
+DRAFTED_SPECIFICATION = "syn-solvent-finished"
 
 
 def seeded_drafts():
@@ -78,3 +91,33 @@ def approve_configuration(ctx):
         )
     ctx.write(f"{approved} seeded configuration records approved by demo_quality.")
     return approved
+
+
+def draft_changes(ctx):
+    """demo_config_author drafts a rule set from the chemical one and a new version of the
+    solvent's specification, unsigned: the quality dashboard shows them under Approvals waiting
+    for me to demo_quality, and not to their author."""
+    author = ctx.people["config_author"]
+    reason = ctx.reason("a proposed change left for demo_quality to approve")
+    now = timezone.now()
+    rule = RuleSet.objects.filter(code=DRAFTED_FROM, status="approved").latest("version")
+    save_rule(
+        actor=author,
+        code=DRAFTED_RULE_SET,
+        segment=rule.segment,
+        policy=rule.policy,
+        effective_from=now,
+        effective_until=rule.effective_until,
+        reason=reason,
+    )
+    specification = Specification.objects.get(code=DRAFTED_SPECIFICATION)
+    approved = specification.revisions.filter(status=RevisionStatus.APPROVED).latest("version")
+    catalog.new_specification_revision(
+        actor=author,
+        specification=specification,
+        basis=approved.basis,
+        effective_from=now,
+        effective_until=approved.effective_until,
+        reason=reason,
+    )
+    ctx.write("2 configuration drafts by demo_config_author left for approval.")

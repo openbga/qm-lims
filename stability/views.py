@@ -25,6 +25,7 @@ from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_pull
 from analytical.models import AnalyticalTest
 from catalog.units import plain
+from catalog.web import can as active_with
 from core.services import require_role
 from laboratory.ui import (
     access,
@@ -273,6 +274,7 @@ def overview(request):
 
 PROTOCOL_STATUS = [
     ("draft", "Draft"),
+    ("mine", "Awaiting my approval"),
     ("approved", "Approved"),
     ("superseded", "Superseded"),
     ("withdrawn", "Withdrawn"),
@@ -289,6 +291,26 @@ def _protocol_state(protocol):
     return status(protocol.get_state_display(), tone)
 
 
+def protocols_to_approve(user, queryset=None):
+    """The protocols of ``queryset`` (all by default) awaiting approval that ``user`` may
+    approve, annotated with ``waiting_since`` (a datetime: when the draft was created,
+    ``Protocol.created_at``).
+
+    The person rule of ``services.approve_protocol`` (permission ``quality``): the protocol is a
+    draft and "The protocol author cannot approve it" (``author``). Refusals that apply to
+    everyone (no conditions or timepoints, changed content, specification problems) are not
+    applied: the draft still waits. None for an inactive account or one without the quality
+    role."""
+    queryset = Protocol.objects.all() if queryset is None else queryset
+    if not active_with(user, "quality"):
+        return queryset.none()
+    return (
+        queryset.filter(state=Protocol.State.DRAFT)
+        .exclude(author=user.pk)
+        .annotate(waiting_since=F("created_at"))
+    )
+
+
 @login_required
 def protocol_list(request):
     access(request.user)
@@ -299,7 +321,9 @@ def protocol_list(request):
         queryset = queryset.filter(
             Q(code__icontains=q) | Q(title__icontains=q) | Q(product__icontains=q)
         )
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = protocols_to_approve(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
         request,

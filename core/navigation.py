@@ -35,6 +35,7 @@ class NavSection:
 HOME_VIEWS = (
     "quality:dashboard",
     "quality:flow",
+    "quality:quality_dashboard",
     "quality:reviewer_dashboard",
     "quality:analyst_dashboard",
 )

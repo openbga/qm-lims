@@ -1,8 +1,9 @@
 """The home page's tabs and the analyst's dashboard in Chromium: an analyst signs in on the analyst
 tab, opens the open tests no analyst has and finds the same number of rows on the work list,
 takes one, sees it under My tests, chooses QC flow and lands there at the next sign-in; a quality
-person is not offered the analyst tab. The page keeps to the viewport on a phone, in both
-themes, and the holding-time list fits its panel at every desktop width."""
+person is not offered the analyst tab and lands on the quality tab. The page keeps to the
+viewport on a phone, in both themes, and the holding-time list fits its panel at every desktop
+width."""
 
 import pytest
 from django.urls import reverse
@@ -110,9 +111,10 @@ def test_an_analyst_starts_from_the_analyst_tab(
             page.screenshot(path=str(artifacts / f"analyst-dashboard-phone-{theme}.png"))
 
     with browser_page() as page:
-        login(page, live_server, people["author"])  # quality only
+        login(page, live_server, people["author"])  # quality only: the quality tab
         expect(page).to_have_url(home_url(base))
-        expect(page).to_have_url(base + reverse("quality:flow"))
-        expect(page.get_by_role("navigation", name="Section navigation")).to_have_count(0)
+        expect(page).to_have_url(base + reverse("quality:quality_dashboard"))
+        tabs = page.get_by_role("navigation", name="Section navigation")
+        expect(tabs.get_by_role("link")).to_have_text(["Quality", "QC flow"])
         response = page.goto(base + reverse("quality:analyst_dashboard"))
         assert response.status == 403

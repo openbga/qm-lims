@@ -74,10 +74,11 @@ def test_a_reviewer_starts_from_what_they_may_sign(live_server, integrated, arti
 
     with browser_page() as page:
         # The analyst recorded the test and also holds the reviewer role: it is not theirs.
-        login(page, live_server, people["analyst"])
-        expect(page).to_have_url(base + REVIEWER)
+        login(page, live_server, people["analyst"])  # also holds quality: the quality tab first
+        expect(page).to_have_url(base + reverse("quality:quality_dashboard"))
+        page.goto(base + REVIEWER)
         tabs = page.get_by_role("navigation", name="Section navigation")
-        expect(tabs.get_by_role("link")).to_have_text(["Reviewer", "Analyst", "QC flow"])
+        expect(tabs.get_by_role("link")).to_have_text(["Quality", "Reviewer", "Analyst", "QC flow"])
         _, mine = queue(page, "Tests awaiting my review")
         expect(mine).to_have_text("0")
         link, not_mine = queue(page, "Tests awaiting review whose data I recorded")

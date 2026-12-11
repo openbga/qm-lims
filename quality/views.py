@@ -69,6 +69,9 @@ DATE_FILTERS = [
 # The lot list's own queue, after the dashboard's: the supplier results awaiting acceptance that
 # the signed-in person may accept (quality.reliance.lots_with_results_to_accept).
 MY_SUPPLIER_RESULTS = "supplier-results-mine"
+# And the lots with every result reviewed whose disposition the signed-in person may sign
+# (quality.services.lots_to_decide).
+MY_DECISIONS = "results-reviewed-mine"
 
 
 def _queue_choices():
@@ -77,6 +80,8 @@ def _queue_choices():
         choices.append((key, label))
         if key == "supplier-results":
             choices.append((MY_SUPPLIER_RESULTS, "Supplier results awaiting my acceptance"))
+        elif key == "results-reviewed":
+            choices.append((MY_DECISIONS, "All results reviewed, awaiting my decision"))
     return choices
 
 
@@ -122,6 +127,8 @@ def lot_list(request):
     if queue == MY_SUPPLIER_RESULTS:
         # Who may accept depends on the signed-in person, not only on the lot.
         lots = reliance.lots_with_results_to_accept(request.user, lots)
+    elif queue == MY_DECISIONS:
+        lots = services.lots_to_decide(request.user, lots)
     elif queue:
         lots = lots.filter(pk__in=dashboard.lot_queues()[queue].values("pk"))
     on = dates.today()
