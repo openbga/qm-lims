@@ -533,6 +533,22 @@ def lot_author_ids(lot):
     return ids
 
 
+def lot_authored_by(user_id):
+    """A lot filter: the lots ``user_id`` sampled, recorded a sampling record of or received a
+    sample of, the SQL form of ``lot_author_ids`` (keep the two in step:
+    tests/test_lot_decision_queue.py compares them)."""
+    from django.db.models import Exists, OuterRef, Q
+
+    from .models import SampleReceipt
+
+    lot = OuterRef("pk")
+    return Exists(
+        SamplingRecord.objects.filter(lot_id=lot).filter(
+            Q(sampled_by_id=user_id) | Q(recorded_by_id=user_id)
+        )
+    ) | Exists(SampleReceipt.objects.filter(sample__lot_id=lot, received_by_id=user_id))
+
+
 def assessment_blocker(review, actor=None):
     """(reason, is_permission) why the deviation cannot be assessed now, or (None, False)."""
     record = SamplingRecord.objects.get(pk=review.record_id)

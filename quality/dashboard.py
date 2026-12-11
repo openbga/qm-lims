@@ -46,7 +46,7 @@ def queue(label, queryset, oldest_field, *, tone, status="", url=""):
 
 
 # The lot queues, by the key the material lot list filters on (?queue=<key>): the dashboard
-# counts lot_queues()[key] and links to the list filtered by the same queryset.
+# counts lot_queue(key) and links to the list filtered by the same queryset.
 LOT_QUEUES = {
     "not-assigned": "Requirements not assigned",
     "applicability-hold": "Applicability hold",
@@ -60,61 +60,116 @@ LOT_QUEUES = {
 }
 
 
-def lot_queues():
-    """{key: Lot queryset} for LOT_QUEUES (lazy; nothing is queried until used)."""
-    from analytical.models import AnalyticalTest, Investigation
-    from reporting.models import Report
-    from sampling.models import LotAssignment, SamplingRecord
-
-    from . import dates
+def _quarantine():
+    from sampling.models import LotAssignment
 
     latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
-    quarantine = Lot.objects.filter(state="quarantine").annotate(
+    return Lot.objects.filter(state="quarantine").annotate(
         requirement_status=Subquery(latest.values("status")[:1])
     )
-    lot_tests = AnalyticalTest.objects.filter(lot=OuterRef("pk"))
+
+
+def _not_assigned():
+    return _quarantine().filter(requirement_status__isnull=True)
+
+
+def _applicability_hold():
+    return _quarantine().filter(requirement_status="hold")
+
+
+def _no_supplier_certificate():
     supplied = LotReceipt.objects.filter(
         lot=OuterRef("pk"), corrected_by__isnull=True, source="supplier"
     )
     certificate = SupplierCertificate.objects.filter(
         lot=OuterRef("pk"), corrected_by__isnull=True, withdrawal__isnull=True
     )
-    return {
-        "not-assigned": quarantine.filter(requirement_status__isnull=True),
-        "applicability-hold": quarantine.filter(requirement_status="hold"),
-        "no-supplier-certificate": quarantine.filter(Exists(supplied), ~Exists(certificate)),
-        "awaiting-sampling": quarantine.filter(requirement_status="ready").filter(
-            ~Exists(Sample.objects.filter(lot=OuterRef("pk"))),
-            ~Exists(SamplingRecord.objects.filter(lot=OuterRef("pk"))),
-        ),
-        # A sample whose receipt awaits assessment or was rejected takes no tests yet or ever.
-        "untested-samples": quarantine.filter(
-            Exists(
-                Sample.objects.filter(lot=OuterRef("pk"))
-                .filter(~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk"))))
-                .exclude(receipt__status__in=("pending", "rejected"))
+    return _quarantine().filter(Exists(supplied), ~Exists(certificate))
+
+
+def _awaiting_sampling():
+    from sampling.models import SamplingRecord
+
+    return _quarantine().filter(
+        ~Exists(Sample.objects.filter(lot=OuterRef("pk"))),
+        ~Exists(SamplingRecord.objects.filter(lot=OuterRef("pk"))),
+        requirement_status="ready",
+    )
+
+
+def _untested_samples():
+    from analytical.models import AnalyticalTest
+
+    # A sample whose receipt awaits assessment or was rejected takes no tests yet or ever.
+    return _quarantine().filter(
+        Exists(
+            Sample.objects.filter(lot=OuterRef("pk"))
+            .filter(~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk"))))
+            .exclude(receipt__status__in=("pending", "rejected"))
+        )
+    )
+
+
+def _supplier_results():
+    return _quarantine().filter(
+        Exists(SupplierResultAcceptance.objects.filter(lot=OuterRef("pk"), state="proposed"))
+    )
+
+
+def _results_reviewed():
+    from analytical.gates import nothing_left_to_answer
+
+    # The release gate's own reading of the lot's tests and supplier results, in SQL: every
+    # result reviewed or accepted from the supplier's certificate, nothing in progress or
+    # awaiting a reviewer, no open investigation (analytical.gates.nothing_left_to_answer).
+    return _quarantine().filter(requirement_status="ready").filter(nothing_left_to_answer())
+
+
+def _investigation():
+    from analytical.models import Investigation
+
+    return _quarantine().filter(
+        Exists(
+            Investigation.objects.filter(lot=OuterRef("pk")).filter(
+                ~Q(phase="closed") | Q(outcome="confirmed")
             )
-        ),
-        "supplier-results": quarantine.filter(
-            Exists(SupplierResultAcceptance.objects.filter(lot=OuterRef("pk"), state="proposed"))
-        ),
-        "results-reviewed": quarantine.filter(requirement_status="ready").filter(
-            Exists(lot_tests.filter(state="reviewed")),
-            ~Exists(lot_tests.filter(state__in=("open", "submitted"))),
-            ~Exists(Investigation.objects.filter(lot=OuterRef("pk")).exclude(phase="closed")),
-        ),
-        "investigation": quarantine.filter(
-            Exists(
-                Investigation.objects.filter(lot=OuterRef("pk")).filter(
-                    ~Q(phase="closed") | Q(outcome="confirmed")
-                )
-            )
-        ),
-        # Lots that can take a certificate: not expired, not due for retest, still in use.
-        "certificate": dates.usable(
-            dates.annotate_in_force(Lot.objects.filter(state="released")), dates.today()
-        ).filter(~Exists(Report.objects.filter(lot=OuterRef("pk"), state="issued"))),
-    }
+        )
+    )
+
+
+def _certificate():
+    from reporting.models import Report
+
+    from . import dates
+
+    # Lots that can take a certificate: not expired, not due for retest, still in use.
+    return dates.usable(
+        dates.annotate_in_force(Lot.objects.filter(state="released")), dates.today()
+    ).filter(~Exists(Report.objects.filter(lot=OuterRef("pk"), state="issued")))
+
+
+_BUILDERS = {
+    "not-assigned": _not_assigned,
+    "applicability-hold": _applicability_hold,
+    "no-supplier-certificate": _no_supplier_certificate,
+    "awaiting-sampling": _awaiting_sampling,
+    "untested-samples": _untested_samples,
+    "supplier-results": _supplier_results,
+    "results-reviewed": _results_reviewed,
+    "investigation": _investigation,
+    "certificate": _certificate,
+}
+
+
+def lot_queue(key):
+    """The Lot queryset of one of LOT_QUEUES (lazy). Each reads only the modules it needs:
+    the certificate queue reporting, the tests and investigation queues testing, and so on."""
+    return _BUILDERS[key]()
+
+
+def lot_queues():
+    """{key: Lot queryset} for every one of LOT_QUEUES (lazy; nothing is queried until used)."""
+    return {key: lot_queue(key) for key in LOT_QUEUES}
 
 
 def lanes():
@@ -232,7 +287,7 @@ def lanes():
                 lot_queue("certificate", tone="neutral", status="Not issued"),
                 # The certificate list's own "Awaiting notification" filter, over the same base.
                 queue(
-                    "Withdrawn, recipients not notified",
+                    "Withdrawn, no recipient notification recorded",
                     Report.objects.filter(state="withdrawn").filter(
                         ~Exists(RecipientNotification.objects.filter(report=OuterRef("pk")))
                     ),

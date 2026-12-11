@@ -30,6 +30,7 @@ from .eligibility import (
     failed_in_use_exists,
     first_use,
     growth_refusal,
+    in_use,
     in_use_failure_refusal,
     preparations,
     reagent_eligibility,
@@ -1005,7 +1006,7 @@ QUALIFICATION_STATUS = with_mine(
         ("revoked", "Revoked"),
     ],
     "recorded",
-    "Awaiting my approval",
+    "Awaiting my approval, staff and equipment",
 )
 
 
@@ -1679,12 +1680,12 @@ def reagents_to_release(user, queryset=None):
 
 def reagents_past_use_with_stock(today, queryset=None):
     """The lots of ``queryset`` (all by default) released, not used up and past their last day
-    of use on ``today`` (``reagent_filter`` "expired": a culture medium that failed a check in
-    use is left to that choice) whose latest stock entry leaves more than zero, annotated by
-    ``with_stock`` (``stock_left``, ``stock_unit``). A lot whose stock was never counted has no
-    stock recorded and is left out."""
+    of use on ``today`` whose latest stock entry leaves more than zero, annotated by
+    ``with_stock`` (``stock_left``, ``stock_unit``). A culture medium that also failed a check
+    in use counts here too: it keeps that status on its row, but its stock is still past its
+    last day. A lot whose stock was never counted has no stock recorded and is left out."""
     queryset = ReagentLot.objects.all() if queryset is None else queryset
-    return with_stock(reagent_filter(queryset, "expired", today)).filter(stock_left__gt=0)
+    return with_stock(in_use(queryset).filter(last_use_on__lt=today)).filter(stock_left__gt=0)
 
 
 @login_required

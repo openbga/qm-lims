@@ -64,6 +64,17 @@ def queue_counts(response):
     return {unescape(label): int(n) for label, n in found}
 
 
+def assert_calculated(page, keys=None):
+    """Every section (or those of ``keys``) is on the page and calculated: a section that
+    failed shows "Not calculated" and its queues vanish, which a count-to-list check alone
+    would not notice."""
+    html = page.content.decode()
+    for key in keys or [s.key for s in quality_dashboard.SECTIONS]:
+        assert f'id="section-{key}-heading"' in html, key
+        part = html.split(f'id="section-{key}-heading"')[1].split('id="section-')[0]
+        assert "Not calculated" not in part, key
+
+
 def section(html, key):
     return html.split(f'id="section-{key}-heading"')[1].split("Calculated")[0]
 
@@ -203,6 +214,7 @@ def test_my_own_drafts_never_wait_for_my_approval_whatever_roles_i_hold(
     assert counts["Awaiting my approval"] == 0
     assert "Rule sets" not in counts and "Specifications" not in counts
     assert "Nothing awaits your approval." in section(page.content.decode(), "approvals")
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
     # Another quality person has both kinds to approve, each opening its list.
     client.force_login(people["quality"])
@@ -213,6 +225,7 @@ def test_my_own_drafts_never_wait_for_my_approval_whatever_roles_i_hold(
     html = section(page.content.decode(), "approvals")
     assert f'href="{reverse("core:rules")}?status=mine"' in html
     assert f'href="{reverse("catalog:specifications")}?status=mine"' in html
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
     # Without the quality role nobody approves anything: the lists say so too.
     client.force_login(people["reviewer"])
@@ -236,6 +249,7 @@ def test_investigations_by_phase_with_and_without_a_threshold(client, people):
     assert counts["Out of specification, phase II full-scale"] == 0
     assert "No attention threshold for investigation or impact assessment is set" in html
     assert "waiting over" not in html
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
 
     set_threshold(people, Waiting.INVESTIGATION, 3)
@@ -258,7 +272,7 @@ def test_without_a_quality_assessment_threshold_only_ages_are_shown(client, peop
 
 
 def test_a_module_not_installed_is_left_out(client, people, monkeypatch):
-    absent = {"monitoring", "trending", "laboratory", "validation", "suppliers"}
+    absent = {"monitoring", "trending", "laboratory", "validation", "suppliers", "reporting"}
     monkeypatch.setattr(quality_dashboard, "installed", lambda module: module not in absent)
     client.force_login(people["quality"])
     page = client.get(QUALITY)
@@ -268,10 +282,30 @@ def test_a_module_not_installed_is_left_out(client, people, monkeypatch):
         "Out-of-trend evaluations open",
         "Monitoring excursions without an investigation",
         "Equipment overdue for calibration",
+        "Certificates to issue",
+        "Withdrawn certificates, no recipient notification recorded",
+        "Staff and equipment qualifications",
     ):
         assert label not in counts, label
     assert "Retest due" in counts and "Lots awaiting my decision" in counts
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
+
+
+def test_a_lot_queue_reads_only_its_own_modules(people, monkeypatch):
+    """Without the certificates module, the lot queues that do not need it still calculate."""
+    import sys
+
+    from quality.dashboard import lot_queue
+
+    monkeypatch.setitem(sys.modules, "reporting.models", None)
+    monkeypatch.setattr(quality_dashboard, "installed", lambda module: module != "reporting")
+    for key in ("not-assigned", "awaiting-sampling", "supplier-results", "results-reviewed"):
+        assert lot_queue(key).count() == 0, key
+    decisions = quality_dashboard.decisions(people["quality"], None, None).queues
+    assert [queue.label for queue in decisions] == ["Lots awaiting my decision"]
+    with pytest.raises(ImportError):
+        lot_queue("certificate")
 
 
 def test_a_section_that_fails_says_so_and_the_others_still_show(client, people, monkeypatch):
@@ -337,26 +371,34 @@ def test_a_lot_whose_data_i_recorded_does_not_wait_for_my_decision(
     client.force_login(people["analyst"])
     page = client.get(QUALITY)
     assert queue_counts(page)["Lots awaiting my decision"] == 0
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
     client.force_login(people["approver"])
     page = client.get(QUALITY)
     assert queue_counts(page)["Lots awaiting my decision"] == 1
     listed = client.get(reverse("quality:lot_list") + "?queue=results-reviewed-mine")
     assert [lot.pk for lot in listed.context["page_obj"]] == [world["lot"].pk]
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
 
 
 @pytest.mark.django_db(transaction=True)
-def test_a_lot_whose_release_is_reserved_waits_only_for_the_qualified(
+def test_a_lot_whose_release_is_reserved_waits_for_the_unqualified_too(
     client, django_user_model, catalog_requirements
 ):
+    """They may reject it (tests/test_lot_decision_queue.py signs the rejection); the release
+    keeps refusing them."""
+    from quality import authority
     from tests.test_decision_authorization import RESERVED, ready
     from tests.test_result_types_journey import build_world
 
     world = ready(build_world(django_user_model, extra_policy=RESERVED))
-    client.force_login(world["people"]["approver"])  # holds no release qualification
+    approver = world["people"]["approver"]  # holds no release qualification
+    assert authority.refusal(approver, world["lot"], authority.RELEASE)
+    client.force_login(approver)
     page = client.get(QUALITY)
-    assert queue_counts(page)["Lots awaiting my decision"] == 0
+    assert queue_counts(page)["Lots awaiting my decision"] == 1
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
 
 
@@ -380,11 +422,13 @@ def check_seeded_quality_dashboard(client, people):
     assert counts["Monitoring excursions without an investigation"] == 1
     assert counts["Rule sets"] == 1 and counts["Specifications"] == 1
     assert counts["Awaiting my approval"] >= 2
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
     client.force_login(people["config_author"])
     page = client.get(QUALITY)
     counts = queue_counts(page)
     assert "Rule sets" not in counts and "Specifications" not in counts
+    assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
 
 

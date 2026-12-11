@@ -5,7 +5,7 @@ views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
 reviewed: 2026-12-11
-summary: What waits for quality: lots to decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work.
+summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work.
 ---
 
 ## Common tasks
@@ -13,7 +13,7 @@ summary: What waits for quality: lots to decide, certificates, assessments, appr
 ### Decide the lots that are ready
 
 1. In [[Decisions waiting]], select [[Lots awaiting my decision]].
-2. Open a lot from the list and sign its decision there.
+2. Open a lot from the list and sign its release or rejection there.
 
 ### Approve what waits for you
 
@@ -31,28 +31,28 @@ summary: What waits for quality: lots to decide, certificates, assessments, appr
 
 ## Good to know
 
-- Decisions and approvals leave out what you may not sign yourself: a lot whose records you made, or a draft you wrote, edited or recorded. Holding other roles does not change that.
-- A record that waits on something everyone waits for (a hold, a missing reference) still counts: open it to see why it cannot be signed yet.
+- Lots to decide and approvals leave out what you may not sign yourself: a lot whose records you made, or a draft you wrote, edited or recorded. Holding other roles does not change that.
+- A lot whose release needs a qualification you lack counts: you may reject it. So does a record held by what holds everyone (a hold, a missing reference): open it to see why.
 - Each count equals the rows of the list it opens at the time you read it. A queue with nothing waiting stays visible, muted, with a sentence saying so.
 - Quality sets the attention thresholds on [[Targets and thresholds]]. Without one, a section shows only ages and says so.
-- Approvals for specifications, methods, sampling plans, suppliers and contract laboratories count the record listed once, even when it has several drafts.
+- [[Awaiting my approval]] is the sum of the kinds under it and opens no list. Each kind counts the row its list shows once, even a record with several drafts.
 
 ## Purpose
 
-The quality tab of the home page: the decisions, assessments and approvals waiting for the signed-in quality person, the investigations still open, the signals nobody has picked up and the dates that block work. It is a set of queues, each linked to the list that shows its rows. No figures are shown here.
+The quality tab of the home page: the lots the signed-in quality person may decide, the approvals they may sign, the laboratory's certificates and assessments waiting for quality, the investigations still open, the signals nobody has picked up and the dates that block work. It is a set of queues, each linked to the list that shows its rows. No figures are shown here.
 
 ## Who can use it
 
 - Sign-in required. Only holders of the **quality** role can open it; every other account receives 403, including admins without the quality role.
 - **New material lot** is shown only to people who also hold the **analyst** role.
-- The home address opens the first dashboard held, in the order quality, reviewer, analyst: a quality person who is also a reviewer or analyst lands here. A tab chosen last is opened instead while it is still offered. Shared demonstration accounts keep none.
+- The home address opens the tab chosen last while it is still offered; otherwise the first dashboard held, in the order quality, reviewer, analyst, so a quality person who is also a reviewer or analyst lands here. Shared demonstration accounts keep no chosen tab.
 - Signing is done on the record, not here: the page records nothing and signs nothing.
 
 ## Layout
 
 - **Tabs** above the header: **Quality**, then **Reviewer** and **Analyst** when the person holds those roles, then **QC flow**. A quality person always has at least **Quality** and **QC flow**.
 - **Header**: title "Quality dashboard", today's date and week, and **New material lot** for analysts.
-- One card per section, in this order (work first, then risk). A queue of a module the deployment does not install is left out.
+- One card per section, in this order (work first, then risk). A queue of a module the deployment does not install is left out (without certificates, both certificate queues).
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows a status, "N waiting over X days" where a threshold applies, and the oldest date with a label. At zero the row is muted and gives a sentence.
 - Under the queues of Assessments waiting and Open investigations, a muted line when a threshold is not set: "No attention threshold for quality assessment is set, so only ages are shown." (for investigation, impact assessment or both, in the same words).
 - A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
@@ -62,11 +62,11 @@ The quality tab of the home page: the decisions, assessments and approvals waiti
 |---|---|---|---|---|
 | Decisions waiting | **Lots awaiting my decision** (status "All results reviewed") | Oldest lot recorded | Material lots, Queue All results reviewed, awaiting my decision | "No lot with every result reviewed awaits your decision." |
 | | **Certificates to issue** | Oldest lot recorded | Material lots, Queue Certificates to issue | "Every released lot in use has its certificate." |
-| | **Withdrawn certificates, recipients not notified** | Oldest withdrawal | Certificates, Status Awaiting notification | "Every withdrawn certificate's recipient has been notified." |
+| | **Withdrawn certificates, no recipient notification recorded** | Oldest withdrawal | Certificates, Status Awaiting notification | "Every withdrawn certificate has a recipient notification recorded." |
 | Assessments waiting | **Sampling deviations to assess** | Oldest deviation recorded | Sampling lots, Status Awaiting quality assessment | "No sampling deviation awaits assessment." |
 | | **Sample receipts to assess** | Oldest receipt | Samples, Status Awaiting quality assessment | "No sample receipt awaits assessment." |
 | | **Storage excursions to review** | Oldest recorded | Storage excursions, Status Awaiting review | "No storage excursion awaits review." |
-| Approvals waiting for me | **Awaiting my approval** (the total, no link), then one row per kind with something waiting: **Specifications**, **Methods**, **Sampling plans**, **Rule sets**, **Method suitability**, **Monitoring limits**, **Trend limits**, **Stability protocols**, **Staff qualifications**, **Supplier qualifications**, **Contract laboratory approvals**, **Intended use**, **Rehearsals** | Oldest | Each kind's list with Awaiting my approval (Awaiting my acceptance for intended use and rehearsals) | "Nothing awaits your approval." |
+| Approvals waiting for me | **Awaiting my approval** (the total, no link), then one row per kind with something waiting: **Specifications**, **Methods**, **Sampling plans**, **Rule sets**, **Method suitability**, **Monitoring limits**, **Trend limits**, **Stability protocols**, **Staff and equipment qualifications**, **Supplier qualifications**, **Contract laboratory approvals**, **Intended use**, **Rehearsals** | Oldest | Each kind's list with Awaiting my approval (Awaiting my approval, staff and equipment for qualifications; Awaiting my acceptance for intended use and rehearsals) | "Nothing awaits your approval." |
 | Open investigations | **Out of specification, phase I laboratory** / **phase II full-scale** | Oldest opened | Investigations, Status Open, Phase I laboratory / Phase II full-scale | "No investigation is open in this phase." |
 | | **Impact assessments open** | Oldest started | Impact assessments, Status Open | "No impact assessment is open." |
 | | **Monitoring investigations open** | Oldest opened | Monitoring investigations, Status Open | "No investigation of an excursion or a trend alert is open." |
@@ -92,14 +92,14 @@ The quality tab of the home page: the decisions, assessments and approvals waiti
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Lots awaiting my decision | `Lot.state`, `created_at` | Count; oldest recorded | — | Lots in quarantine with every result reviewed, nothing open or submitted and no open investigation, whose disposition you may sign |
+| Lots awaiting my decision | `Lot.state`, `created_at` | Count; oldest recorded | — | Lots in quarantine, sampled, with every result reviewed or accepted from the supplier's certificate, nothing in progress or awaiting review and no open investigation, that you may release or reject |
 | Certificates to issue | `Lot.state`, `Report.state` | Count; oldest recorded | — | Released lots in use (not expired, retest not due, use not ended) with no issued certificate |
-| Withdrawn certificates, recipients not notified | `Report.withdrawn_at` | Count; oldest withdrawal | — | Withdrawn certificates with no recipient notification recorded |
+| Withdrawn certificates, no recipient notification recorded | `Report.withdrawn_at` | Count; oldest withdrawal | — | Withdrawn certificates with no recipient notification recorded at all; one notification recorded takes a certificate out, whoever it names |
 | Sampling deviations to assess | `SamplingRecord.deviation`, `recorded_at` | Count of lots; oldest deviation recorded | — | Quarantined lots whose current sampling record has a deviation awaiting assessment |
 | Sample receipts to assess | `SampleReceipt.status`, `recorded_at` | Count of samples; oldest receipt | — | Receipts awaiting assessment of samples not disposed of, of lots in quarantine |
 | Storage excursions to review | `StorageExcursion.state`, `recorded_at` | Count; oldest recorded | — | Excursions awaiting review |
-| Awaiting my approval | — | Count; oldest | — | The sum of the kinds below it |
-| Each approval kind | the draft's author, recorder, drafter or editor | Count of rows of its list; oldest drafted or recorded | — | Records awaiting approval or acceptance that you may sign |
+| Awaiting my approval | — | Count; oldest | — | The sum of the kinds below it; opens no list, since no one list holds every kind |
+| Each approval kind | the draft's author, recorder, drafter or editor | Count of rows of its list; oldest drafted or recorded | — | Records awaiting approval or acceptance by someone allowed to sign them, you included; whether each is ready is checked on the record |
 | Out of specification, phase I / phase II | `Investigation.phase`, `opened_at` | Count; oldest opened | — | Open investigations in that phase |
 | Impact assessments open | `Assessment.state`, `started_at` | Count; oldest started | — | Impact assessments not concluded or withdrawn |
 | Monitoring investigations open | `monitoring.Investigation.state`, `opened_at` | Count; oldest opened | — | Open investigations of monitoring excursions and trend alerts |
@@ -111,10 +111,15 @@ The quality tab of the home page: the decisions, assessments and approvals waiti
 ## Rules and hidden logic
 
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
-- **Lots awaiting my decision** follows the disposition's own refusal: you hold the quality role, you are not an author of any of the lot's records (receipt, supplier certificate or result proposed in its place, dates, sampling, receipt of a sample, test data, investigations, isolates), and you hold a current qualification for every activity the lot's rule sets reserve its release for. Holds and dates that block every signer are not applied.
-- **Approvals** follow each approval's own rule: never the author of a draft rule set, specification, method, sampling plan or stability protocol; never anyone who edited a draft specification, method or sampling plan or a draft of monitoring or trend limits, nor the person who drafted them; never the recorder of method evidence, a staff or supplier qualification, a contract laboratory approval, intended use or a rehearsal; never the person a staff qualification is for, nor the recorder of a training record it relies on. Refusals that apply to everyone (a missing reference, an expired qualification, a missing evidence file) are not applied: the record still waits and counts.
+- **Lots awaiting my decision** holds the lots the release gate finds nothing left to answer for: sampled, every test reviewed or answered by a supplier's result accepted with a signature (an untouched open test of such a requirement is not work left undone), no test in progress or awaiting review, no open investigation and no supplier result awaiting acceptance. The QC flow's **All results reviewed** queue holds the same lots for everyone. The rest of the gate (each sample answered for each requirement, conformity, holds, dates) applies to every signer and is checked when you sign.
+- Of those, it counts the lots you may decide: you hold the quality role and are not an author of any of the lot's records (receipt, supplier certificate or its withdrawal, a supplier result proposed in place of a test, dates, sampling, receipt of a sample, test data, investigations and their entries, isolates and their identifications). Release and rejection both refuse such an author.
+- A lot whose rule sets reserve its release for a qualification you lack still counts: rejecting it takes no qualification. Its release stays refused to you on the lot record, which names the qualification it needs.
+- **Approvals** follow each approval's own rule: never the author of a draft rule set, specification, method, sampling plan or stability protocol; never anyone who edited a draft specification, method or sampling plan or a draft of monitoring or trend limits, nor the person who drafted them; never the recorder of method evidence, nor anyone who edited it; never the recorder of a staff, equipment or supplier qualification, a contract laboratory approval, intended use or a rehearsal; never the person a staff qualification is for, nor the recorder of a training record it relies on. Refusals that apply to everyone (a missing reference, an expired qualification, a missing evidence file) are not applied: the record still waits and counts.
+- **Staff and equipment qualifications** counts every laboratory qualification waiting that you may approve, for people and for instruments alike, as its list's choice does.
+- **Parent records count once**: specifications, methods, sampling plans, monitoring points (monitoring limits), trend charts (trend limits), suppliers and contract laboratories are counted once however many of their drafts or records wait for you, as their lists show them.
 - A kind with nothing waiting for you is not listed under Approvals waiting for me; the total says "Nothing awaits your approval." when nothing waits at all.
-- **Certificates, assessments, investigations, signals and dates** are the laboratory's, not filtered by who you are: who may sign is checked on each record.
+- **Certificates, assessments, investigations, signals and dates** are the laboratory's, not filtered by who you are: who may sign is checked on each record. Issuing a certificate, for example, refuses an author of the lot's evidence and, where the lot's rule sets reserve it, a signer without the qualification.
+- **Withdrawn certificates** leave the queue once any recipient notification is recorded for them, as the certificate list's Awaiting notification does; the software does not know which recipients must be told.
 - **Thresholds**: Assessments waiting uses the attention threshold for quality assessment; the investigations and evaluations use the one for investigation; impact assessments use the one for impact assessment. They apply at once and are read when the page is opened.
 - **Oldest** is the earliest time (or date, for dates and calibrations) in the queue.
 - **Failed sections**: each section is calculated alone; a failure is logged and only that section shows the notice.

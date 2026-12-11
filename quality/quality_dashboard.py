@@ -2,12 +2,15 @@
 investigations are open, which signals nobody has picked up, and which dates block work.
 
 Every queue counts through the function its linked list filters with, so each count is the rows
-the list shows when it is opened (planning/tests/test_quality_dashboard.py). Decisions and
-approvals count only what this person may sign, by the rule of the signing itself: a lot is left
-out when its disposition would refuse them (an author of its records, or without a
-qualification its rule sets reserve the release for), and a draft when its approval would (its
-author or editor, a recorder, the person qualified). Refusals that apply to everyone (a missing
-reference, an active hold) are not applied: the record still waits. Assessments, investigations
+the list shows when it is opened (planning/tests/test_quality_dashboard.py); the approvals total
+is the sum of its kinds and opens no list. Lots and approvals count only what this person may
+decide or sign, by the rule of the signing itself: a lot is left out when both its release and
+its rejection would refuse them (an author of its records; a release reserved for a
+qualification they lack still leaves them the rejection), and a draft when its approval would
+(its author or editor, a recorder, the person qualified). Refusals that apply to everyone (a
+missing reference, an active hold, the rest of the release gate) are not applied: the record
+still waits. Certificates to issue and withdrawn certificates are the laboratory's, not
+filtered by person: issuing checks its signer when it is signed. Assessments, investigations
 and impact assessments show how many wait longer than their attention threshold
 (planning.Threshold); without one, only ages. A queue of a module the deployment does not
 install is left out. No figures: they are the next increment.
@@ -109,7 +112,7 @@ def installed(module):
 
 
 def decisions(user, today, now):
-    from .dashboard import lot_queues
+    from .dashboard import lot_queue
     from .services import lots_to_decide
     from .views import MY_DECISIONS
 
@@ -123,21 +126,21 @@ def decisions(user, today, now):
             status="All results reviewed",
             empty="No lot with every result reviewed awaits your decision.",
         ),
-        counted(
-            "Certificates to issue",
-            lot_queues()["certificate"].annotate(waiting_since=F("created_at")),
-            link("quality:lot_list", queue="certificate"),
-            oldest_label="Oldest lot recorded",
-            empty="Every released lot in use has its certificate.",
-        ),
     ]
     if installed("reporting"):
         from reporting.models import Report
         from reporting.views import STATUS_FILTERS
 
-        queues.append(
+        queues += [
             counted(
-                "Withdrawn certificates, recipients not notified",
+                "Certificates to issue",
+                lot_queue("certificate").annotate(waiting_since=F("created_at")),
+                link("quality:lot_list", queue="certificate"),
+                oldest_label="Oldest lot recorded",
+                empty="Every released lot in use has its certificate.",
+            ),
+            counted(
+                "Withdrawn certificates, no recipient notification recorded",
                 Report.objects.annotate(**_notified())
                 .filter(STATUS_FILTERS["awaiting_notification"])
                 .annotate(waiting_since=F("withdrawn_at")),
@@ -145,9 +148,9 @@ def decisions(user, today, now):
                 oldest_label="Oldest withdrawal",
                 tone="warning",
                 status="Awaiting notification",
-                empty="Every withdrawn certificate's recipient has been notified.",
-            )
-        )
+                empty="Every withdrawn certificate has a recipient notification recorded.",
+            ),
+        ]
     return Body(queues)
 
 
@@ -280,7 +283,7 @@ APPROVALS = (
     ),
     Approval(
         "staff",
-        "Staff qualifications",
+        "Staff and equipment qualifications",
         "laboratory",
         "laboratory.views.qualifications_to_approve",
         "laboratory:qualification_list",
@@ -331,6 +334,8 @@ def approvals(user, today, now):
         )
     waiting = [queue for queue in kinds if queue.count]
     oldest = [queue.oldest for queue in waiting if queue.oldest is not None]
+    # The total is the sum of the kinds below it; no single list holds them all, so it opens
+    # none (docs/pages/quality-quality-dashboard.md).
     total = Queue(
         "Awaiting my approval",
         sum(queue.count for queue in waiting),

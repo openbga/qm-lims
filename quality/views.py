@@ -130,7 +130,7 @@ def lot_list(request):
     elif queue == MY_DECISIONS:
         lots = services.lots_to_decide(request.user, lots)
     elif queue:
-        lots = lots.filter(pk__in=dashboard.lot_queues()[queue].values("pk"))
+        lots = lots.filter(pk__in=dashboard.lot_queue(queue).values("pk"))
     on = dates.today()
     wanted_dates = chosen["dates"]
     if wanted_dates:

@@ -101,9 +101,8 @@ def returned(user, today, now):
 
 
 def lots_to_sample(user, today, now):
-    from .dashboard import LOT_QUEUES, lot_queues
+    from .dashboard import LOT_QUEUES, lot_queue
 
-    lots = lot_queues()
     empty = {
         "awaiting-sampling": "No lot waits to be sampled.",
         "untested-samples": "Every sample has its tests.",
@@ -113,7 +112,7 @@ def lots_to_sample(user, today, now):
         ("awaiting-sampling", "neutral", "Requirements assigned"),
         ("untested-samples", "neutral", ""),
     ):
-        found = lots[key].aggregate(n=Count("pk"), oldest=Min("created_at"))
+        found = lot_queue(key).aggregate(n=Count("pk"), oldest=Min("created_at"))
         queues.append(
             Queue(
                 LOT_QUEUES[key],
