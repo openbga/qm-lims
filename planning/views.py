@@ -538,6 +538,13 @@ TARGET_COLUMNS = (
     Column("by", "Set by"),
     Column("reason", "Reason", priority="low"),
 )
+THRESHOLD_COLUMNS = (
+    Column("set", "Set", locked=True),
+    Column("queue", "Queue"),
+    Column("threshold", "Threshold"),
+    Column("by", "Set by"),
+    Column("reason", "Reason", priority="low"),
+)
 
 
 @login_required
@@ -559,8 +566,13 @@ def targets(request):
             "columns": TARGET_COLUMNS,
             "page_obj": history,
             "thresholds": [(label, thresholds[queue]) for queue, label in Waiting.choices],
-            "threshold_history": Threshold.objects.select_related("set_by").order_by(
-                "-set_at", "-id"
+            "threshold_columns": THRESHOLD_COLUMNS,
+            # Its own ?thresholds-page= and ?thresholds-per_page=: paging one history keeps the
+            # other where it is.
+            "threshold_history": grids.paginate(
+                request,
+                Threshold.objects.select_related("set_by").order_by("-set_at", "-id"),
+                prefix="thresholds",
             ),
             "can_change": bool(roles(request.user) & set(services.TARGET_SETTERS)),
         },

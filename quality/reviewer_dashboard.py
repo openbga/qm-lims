@@ -2,9 +2,10 @@
 for review, and what is waiting that I may not sign myself.
 
 Every queue counts through the function its linked list filters with (the Awaiting my review,
-acceptance or release choice of each list), which keeps only what this person may sign by the
-rule of the signing itself: never a record whose data they recorded and, where a method version
-asks for qualified reviewers, only with a current qualification to review that method. Each such
+acceptance or release choice of each list), which leaves out what this person may not sign by
+the rule of the signing itself: a record whose data they recorded and, where a method version
+asks for qualified reviewers, a test without their current qualification to review that method.
+A record nobody may sign yet still counts and ages. Each such
 function annotates its rows with ``waiting_since``, from which the oldest age, the part waiting
 longer than the laboratory's attention threshold for review (planning.Threshold) and the five
 oldest items come. The counts equal their lists (planning/tests/test_reviewer_dashboard.py). No
@@ -45,7 +46,7 @@ class Source:
     rows: object  # (user) -> the list's queryset, annotated with waiting_since
     url: str  # the list, filtered to the queue
     item: object  # (record) -> (label, address)
-    related: tuple = ()  # select_related for the item labels
+    related: tuple = ()  # select_related for the item labels; none joins nothing (oldest_rows)
     oldest_label: str = "Oldest"
     dated: bool = False  # waiting_since is a date, not a moment
     empty: str = ""
@@ -309,6 +310,16 @@ def _section(*keys):
     return build
 
 
+def oldest_rows(source, user):
+    """The OLDEST rows of ``source`` for ``user``, longest waiting first, joined only to what
+    their labels read (``source.related``): select_related() without fields would follow every
+    non-null foreign key."""
+    rows = rows_of(source, user).order_by("waiting_since", "pk")
+    if source.related:
+        rows = rows.select_related(*source.related)
+    return rows[:OLDEST]
+
+
 def waiting_too_long(user, today, now):
     """The part of every queue waiting longer than the threshold, and the five oldest items
     across the queues with their age."""
@@ -319,8 +330,9 @@ def waiting_too_long(user, today, now):
         rows = rows_of(source, user)
         if days:
             over += rows.filter(too_long_filter(source, days, today)).count()
-        oldest = rows.select_related(*source.related).order_by("waiting_since", "pk")[:OLDEST]
-        candidates.extend((record.waiting_since, source, record) for record in oldest)
+        candidates.extend(
+            (record.waiting_since, source, record) for record in oldest_rows(source, user)
+        )
     candidates.sort(key=lambda found: _moment(found[0]))
     items = []
     for since, source, record in candidates[:OLDEST]:

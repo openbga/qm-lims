@@ -4,15 +4,15 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-10
-summary: What a reviewer may sign next: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
+reviewed: 2026-12-11
+summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
 ## Common tasks
 
 ### See what to review next
 
-1. Read the counts in [[Tests to review]] and the other sections. Each queue counts what you may sign.
+1. Read the counts in [[Tests to review]] and the other sections. Each queue leaves out what you may not sign yourself.
 2. Select a queue name to open its list with that filter set.
 3. Select a record there to open it and sign.
 
@@ -32,7 +32,7 @@ summary: What a reviewer may sign next: tests, monitoring samples, isolate ident
 
 ## Good to know
 
-- A queue holds only what you may sign: never a record whose data you recorded. For a test whose method asks for it, you also need a current qualification to review that method.
+- A queue leaves out what you may not sign yourself: a record whose data you recorded and, for a test whose method asks for it, a method you are not currently qualified to review.
 - Each count equals the rows of the list it opens at the time you read it. A queue with nothing waiting stays visible, muted, with a sentence saying so.
 - Quality sets the attention threshold on [[Targets and thresholds]]. Without one, only the oldest age is shown.
 - A record nobody may sign yet (a holding time, a pull's tests not all reviewed, a medium's growth check) still counts and ages: it waits.
@@ -100,7 +100,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 ## Rules and hidden logic
 
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
-- **What you may sign**: the rule of the signing itself, never a record whose data you recorded. For a test, none of its observations, submission, batch QC, raw data files, plates started or ended, start of testing, sample used or its withdrawal is yours and, where its method version asks for qualified reviewers, you hold a current qualification to review that method. Pulls, supplier results, calibrations, reagent lots and isolates apply their own authorship rule, listed on their lists.
+- **What is left out**: a record the signing itself would refuse you in particular, such as one whose data you recorded. A test stays in your queue only when none of its observations, submission, batch QC, raw data files, plates started or ended, start of testing, sample used or its withdrawal is yours and, where its method version asks for qualified reviewers, you hold a current qualification to review that method. Pulls, supplier results, calibrations, reagent lots and isolates apply their own authorship rule, listed on their lists.
 - **Refusals that apply to everyone** (an expired reagent, a missing growth-promotion check, an excursion awaiting review, closed isolates) are not applied here: the record still awaits review and still counts.
 - **Threshold**: one for all queues, the attention threshold for Review that quality sets on Targets and thresholds. It applies at once; it is read when the page is opened.
 - **Oldest** is the earliest time the records in the queue began waiting. A pull records only the day it was pulled.

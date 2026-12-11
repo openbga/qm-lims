@@ -241,6 +241,41 @@ def test_counts_equal_their_lists_for_a_reviewer_without_the_method_qualificatio
     assert_counts_equal_their_lists(client, page)
 
 
+def test_the_oldest_items_join_only_what_their_labels_read(people, awaiting):
+    """Waiting too long names its five oldest items per queue: a source without related fields
+    reads its own rows and joins nothing more (select_related() without fields would follow
+    every non-null foreign key); a source with them joins exactly those."""
+    reviewer = people["reviewer"]
+    sources = reviewer_dashboard.installed(reviewer_dashboard.SOURCES)
+    plain = {s.key for s in sources if not s.related}
+    assert plain >= {"tests", "test-isolates", "supplier", "reagents"}
+
+    def paths(tree, above=""):
+        for name, below in tree.items():
+            yield above + name
+            yield from paths(below, above + name + "__")
+
+    for source in sources:
+        oldest = reviewer_dashboard.oldest_rows(source, reviewer)
+        if source.related:
+            asked = {
+                "__".join(path.split("__")[: n + 1])
+                for path in source.related
+                for n in range(path.count("__") + 1)
+            }
+            assert set(paths(oldest.query.select_related)) == asked, source.key
+        else:
+            rows = reviewer_dashboard.rows_of(source, reviewer)
+            base = rows.order_by("waiting_since", "pk")[: reviewer_dashboard.OLDEST]
+            assert oldest.query.select_related is False, source.key
+            assert str(oldest.query) == str(base.query), source.key
+    # The tests queue has rows here; following every foreign key would have widened its query.
+    tests = reviewer_dashboard.SOURCES["tests"]
+    rows = reviewer_dashboard.rows_of(tests, reviewer)
+    assert str(rows.select_related().query).count(" JOIN ") > str(rows.query).count(" JOIN ")
+    assert len(reviewer_dashboard.oldest_rows(tests, reviewer)) == 3
+
+
 # --- Waiting too long and the thresholds ------------------------------------------------------
 
 
@@ -339,6 +374,47 @@ def test_the_thresholds_page_shows_them_and_only_quality_changes_them(client, pe
         response.content.decode()
     )
     assert Threshold.objects.count() == 1
+
+
+def test_the_threshold_history_pages_apart_from_the_target_history(client, people):
+    """More changes of each than one page holds: each history has its own pager and rows per
+    page (?thresholds-page=, ?thresholds-per_page=), and moving one leaves the other where it
+    is."""
+    from planning.tests.test_services import targets
+
+    for n in range(26):
+        set_review_threshold(people, n + 1)
+        targets(people, lot=n + 1)
+    client.force_login(people["reviewer"])
+    page = client.get(TARGETS)
+    thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
+    assert (thresholds.number, thresholds.paginator.num_pages, len(thresholds)) == (1, 2, 25)
+    assert (changes.number, changes.paginator.num_pages, len(changes)) == (1, 2, 25)
+    html = page.content.decode()
+    assert html.count('aria-label="Threshold changes pages"') == 1
+    assert html.count('aria-label="Changes pages"') == 1
+    assert 'href="?thresholds-page=2"' in html and 'href="?page=2"' in html
+    assert 'name="thresholds-per_page"' in html and 'name="per_page"' in html
+
+    page = client.get(TARGETS, {"thresholds-page": 2, "page": 1})
+    thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
+    assert (thresholds.number, len(thresholds), changes.number) == (2, 1, 1)
+    assert thresholds[0].days == 1  # the first threshold set, oldest last
+    html = page.content.decode()
+    # The target pager keeps the threshold page, and the reverse.
+    assert 'href="?thresholds-page=2&amp;page=2"' in html
+    assert 'href="?thresholds-page=1&amp;page=1"' in html
+    # Changing the threshold rows per page keeps the target page; and the reverse.
+    assert '<input type="hidden" name="page" value="1">' in html
+    assert '<input type="hidden" name="thresholds-page" value="2">' in html
+
+    page = client.get(TARGETS, {"thresholds-per_page": 50, "page": 2})
+    thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
+    assert (thresholds.paginator.num_pages, len(thresholds)) == (1, 26)
+    assert (changes.number, changes.paginator.per_page, len(changes)) == (2, 25, 1)
+    page = client.get(TARGETS, {"per_page": 50})
+    thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
+    assert (thresholds.paginator.per_page, changes.paginator.per_page) == (25, 50)
 
 
 # --- The demonstration ------------------------------------------------------------------------
