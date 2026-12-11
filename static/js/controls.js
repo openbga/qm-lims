@@ -663,7 +663,9 @@
     this.error = error;
     this.popover = null;
     this.calendar = null;
+    this.arrowObserver = null;
     this.time = null;
+    this.message = null;
 
     native.addEventListener("change", function () { self.commit(); });
     native.addEventListener("keydown", function (event) {
@@ -814,6 +816,11 @@
       });
       time.addEventListener("change", function () { self.applyTime(false); });
       this.time = time;
+      var message = document.createElement("div");
+      message.className = "vr-cal-message";
+      message.setAttribute("role", "alert");
+      popover.append(message);
+      this.message = message;
     }
     var shortcuts = document.createElement("div");
     shortcuts.className = "vr-cal-shortcuts";
@@ -865,6 +872,16 @@
     this.entry = { panel: popover, anchor: this.input, matchWidth: false };
   };
 
+  DateField.prototype.setPopoverMessage = function (message) {
+    if (!this.message) {
+      return;
+    }
+    this.message.textContent = message;
+    if (this.isOpen()) {
+      place(this.popover, this.input, false);
+    }
+  };
+
   // The time box (date-time fields): apply it to the chosen date, and close when asked.
   DateField.prototype.applyTime = function (close) {
     var date = this.parts().date || this.pending || "";
@@ -876,9 +893,14 @@
       return;
     }
     this.time.removeAttribute("aria-invalid");
-    if (date) {
-      this.set(date, time || "");
+    if (!date) {
+      if (close) {
+        this.setPopoverMessage("Pick a day in the calendar.");
+      }
+      return;
     }
+    this.setPopoverMessage("");
+    this.set(date, time || "");
     if (close) {
       this.close(true);
     }
@@ -891,6 +913,7 @@
       return;
     }
     this.pending = date;
+    this.setPopoverMessage("");
     if (time) {
       this.set(date, time);
     } else {
@@ -940,6 +963,13 @@
       },
     });
     this.calendar.init();
+    if (window.MutationObserver) {
+      this.arrowObserver = new MutationObserver(function () {
+        fillArrowIcons(self.host);
+      });
+      this.arrowObserver.observe(this.host, { childList: true });
+    }
+    this.setPopoverMessage("");
     if (this.time) {
       this.time.value = parts.time;
       this.time.removeAttribute("aria-invalid");
@@ -962,6 +992,7 @@
     if (!this.isOpen()) {
       return;
     }
+    this.setPopoverMessage("");
     this.popover.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     floating.delete(this.entry);
@@ -975,20 +1006,33 @@
   };
 
   DateField.prototype.destroy = function () {
+    if (this.arrowObserver) {
+      this.arrowObserver.disconnect();
+      this.arrowObserver = null;
+    }
     if (this.calendar) {
       this.calendar.destroy();
       this.calendar = null;
+      // Vanilla Calendar Pro's destroy() replaces mainElement with a clone of the original host.
+      this.host = this.popover.querySelector(".vr-cal-host") || this.popover.firstElementChild || this.host;
       this.host.replaceChildren();
     }
   };
 
-  // The calendar's month arrows carry Bootstrap Icons chevrons instead of its own images.
-  function arrowIcons(calendar) {
-    calendar.context.mainElement.querySelectorAll("[data-vc-arrow]").forEach(function (arrow) {
+  // The calendar's month and year arrows carry Bootstrap Icons chevrons instead of its own images.
+  function fillArrowIcons(root) {
+    if (!root) {
+      return;
+    }
+    root.querySelectorAll("[data-vc-arrow]").forEach(function (arrow) {
       if (!arrow.querySelector(".vr-icon")) {
         arrow.append(fragment(icon(arrow.getAttribute("data-vc-arrow") === "prev" ? "chevron-left" : "chevron-right")));
       }
     });
+  }
+
+  function arrowIcons(calendar) {
+    fillArrowIcons(calendar.context.mainElement);
   }
 
   function initDate(native) {

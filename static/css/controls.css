@@ -628,6 +628,16 @@
   font-size: var(--vr-font-size-1);
 }
 
+.vr-cal-message {
+  margin-top: var(--vr-space-1-5);
+  color: var(--vr-danger-text);
+  font-size: var(--vr-font-size-2);
+}
+
+.vr-cal-message:empty {
+  margin-top: 0;
+}
+
 .vr-cal-shortcuts {
   display: flex;
   flex-wrap: wrap;
