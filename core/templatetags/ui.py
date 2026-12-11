@@ -30,12 +30,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django import template
+from django.http import QueryDict
 from django.template.base import token_kwargs
 from django.utils.html import strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 
-from core.grids import PageSizeForm
+from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
 
 register = template.Library()
@@ -166,6 +167,33 @@ def list_results_values(values, body, slots, has_body):
         "has_rows": has_rows,
         "paginated": paginator is not None and values["paginate"] is not False,
     }
+
+
+def pagination_values(values, body, slots, has_body):
+    """The pager's links and the rows-per-page form's field names: the list's own parameters
+    (core.grids.page_params, from the Page's prefix), keeping every other one, so a second list
+    on the page pages on its own. Links as {% querystring %} builds them."""
+    page_obj = values["page_obj"]
+    prefix = getattr(page_obj, "page_prefix", "")
+    page_key, size_key = page_params(prefix)
+    request = values["request"]
+    query = request.GET if request else QueryDict()
+
+    def url(number):
+        params = query.copy()
+        params[page_key] = str(number)
+        return f"?{params.urlencode()}"
+
+    links = {}
+    paginator = getattr(page_obj, "paginator", None)
+    if paginator is not None:
+        if page_obj.has_previous():
+            links["first_url"] = url(1)
+            links["previous_url"] = url(page_obj.previous_page_number())
+        if page_obj.has_next():
+            links["next_url"] = url(page_obj.next_page_number())
+            links["last_url"] = url(paginator.num_pages)
+    return {"prefix": prefix, "page_key": page_key, "size_key": size_key, **links}
 
 
 def notice_values(values, body, slots, has_body):
@@ -458,7 +486,9 @@ COMPONENTS = {
         ("label", "asc", "desc", "first", "sort", "class", "col", "locked", "hidden", "priority"),
     ),
     "pagination": Component(
-        I + "pagination.html", ("page_obj", "noun", "filtered", "sizes", "grid"),
+        I + "pagination.html",
+        ("page_obj", "noun", "filtered", "sizes", "grid"),
+        derive=pagination_values,
     ),
     "select_all": Component(I + "select_all.html", ("name", "label", "ready_label")),
     "row_select": Component(
@@ -513,12 +543,13 @@ for _name, _spec in COMPONENTS.items():
 
 
 @register.simple_tag
-def page_size_field(per_page, noun):
-    """The rows-per-page select of includes/pagination.html, as a bound form field.
+def page_size_field(per_page, noun, prefix=""):
+    """The rows-per-page select of includes/pagination.html, as a bound form field; named
+    <prefix>-per_page for a prefixed list (core.grids.page_params).
 
-    {% page_size_field paginator.per_page noun as field %}{{ field }}  (id "per-page-<noun>")
+    {% page_size_field paginator.per_page noun prefix as field %}{{ field }}  (id "per-page-<noun>")
     """
-    form = PageSizeForm(initial={"per_page": per_page})
+    form = PageSizeForm(prefix=prefix or None, initial={"per_page": per_page})
     widget = form.fields["per_page"].widget
     widget.attrs.update(
         {

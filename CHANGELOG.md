@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-10)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
 
@@ -614,6 +614,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
+
+  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
+
+  In the application: **Targets and thresholds**
+
+  > **Technical notes**
+  >
+  > - The threshold history pages on `thresholds-page` and `thresholds-per_page`; the target history keeps `page` and `per_page`. `core.grids.paginate(..., prefix=...)` gives a second list on a page parameters of its own, and the shared pager keeps every other parameter.
 
 - **Fixed**: The analyst dashboard shows each holding-time status in full · Dashboard · 2026-12-10 · [#138](https://github.com/openbga/qm-lims/pull/138)
 
