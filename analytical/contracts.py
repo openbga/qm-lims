@@ -49,8 +49,8 @@ the evidence relied on. That evidence is frozen on each observation under ``CONT
 observation that carries it was reported by the contract laboratory, not made at this bench.
 
 settings.ANALYTICAL_SUPPLIER_RESULTS names the source (``lot``, ``standing``,
-``standing_by_lot``) of supplier certificate results accepted in place of a test. Such a result
-is never an observation: the lot gate counts a signed acceptance as the answer to its
+``standing_by_lot``, ``rows``) of supplier certificate results accepted in place of a test. Such a
+result is never an observation: the lot gate counts a signed acceptance as the answer to its
 requirement, and a test of that requirement takes no result while a proposal or an acceptance
 stands. Without the setting no supplier result answers a requirement.
 
@@ -1411,6 +1411,14 @@ def supplier_standing(lot):
     for; a test of such a requirement takes no result until that is withdrawn."""
     source = _supplier_source()
     return {} if source is None else source.standing(lot)
+
+
+def supplier_rows(accepted):
+    """The supplier results accepted in place of a test (``accepted``), or proposed and
+    awaiting acceptance, as a queryset with ``lot_id`` and ``test_code`` for lot filters in SQL;
+    None without a configured source."""
+    source = _supplier_source()
+    return None if source is None else source.rows(accepted)
 
 
 def supplier_standing_by_lot(lot_ids):

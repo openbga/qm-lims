@@ -96,7 +96,8 @@ def test_the_home_page_opens_the_reviewer_tab_first_for_reviewers(client, django
         (("reviewer",), REVIEWER),
         (("analyst", "reviewer"), REVIEWER),  # the reviewer's tab comes before the analyst's
         (("analyst",), ANALYST),
-        (("quality",), FLOW),
+        (("quality",), reverse("quality:quality_dashboard")),
+        (("quality", "reviewer"), reverse("quality:quality_dashboard")),  # quality's comes first
         (("auditor",), FLOW),
     ):
         client.force_login(user_with(django_user_model, "rhome-" + "-".join(roles), *roles))

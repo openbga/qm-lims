@@ -389,6 +389,15 @@ class AcceptedSupplierResults:
 
         return standing_by_lot(lot_ids)
 
+    def rows(self, accepted):
+        """The signed acceptances (``accepted``) or the proposals awaiting a signature, as a
+        queryset with ``lot_id`` and ``test_code``, for lot filters in SQL."""
+        from quality.models import SupplierResultAcceptance
+        from quality.reliance import STATE
+
+        state = STATE.ACCEPTED if accepted else STATE.PROPOSED
+        return SupplierResultAcceptance.objects.filter(state=state)
+
 
 class TestingUnderReplacement:
     """What replacing a lot's requirements during testing does to the lot's tests.

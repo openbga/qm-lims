@@ -21,11 +21,14 @@ from .contracts import (
     resolve,
     samples_out_of_testing,
     supplier_results,
+    supplier_rows,
 )
 from .models import (
     AnalyticalTest,
     Investigation,
     InvestigationEntry,
+    Isolate,
+    IsolateIdentification,
     Observation,
     PlateSet,
     QCResult,
@@ -274,6 +277,66 @@ def authored_by(user_id):
             SampleUse.objects.filter(test=test).filter(
                 Q(recorded_by_id=user_id) | Q(withdrawal__withdrawn_by_id=user_id)
             )
+        )
+    )
+
+
+def nothing_left_to_answer():
+    """A lot filter: the SQL form of what the release gate (``_status``) reads of the lot's
+    tests, investigations and supplier results, for queues of lots that wait for a decision
+    (keep the two in step: tests/test_lot_decision_queue.py compares them).
+
+    The lot is sampled and holds at least one answer, a reviewed test or a signed acceptance of a
+    supplier's result; no test awaits review; no test is open, except an untouched one (in no QC
+    batch, without observations, raw-data files or plates) of a requirement a supplier's result
+    is accepted for; no investigation is open; no supplier's result awaits acceptance. The rest
+    of the gate (each sample answered for each requirement, conformity, an acceptance that no
+    longer stands on what it relied on, isolates, reagent lots) applies to every signer and is
+    read when the decision is signed."""
+    lot = OuterRef("pk")
+    tests = AnalyticalTest.objects.filter(lot_id=lot)
+    accepted, proposed = supplier_rows(accepted=True), supplier_rows(accepted=False)
+    still_open = Q(state=STATE.OPEN)
+    if accepted is not None:
+        test = OuterRef("pk")
+        covered = (
+            Q(batch_id__isnull=True)
+            & ~Exists(Observation.objects.filter(test=test))
+            & ~Exists(RawDataFile.objects.filter(test=test))
+            & ~Exists(PlateSet.objects.filter(test=test))
+            & Exists(accepted.filter(lot_id=OuterRef("lot_id"), test_code=OuterRef("test_code")))
+        )
+        still_open &= ~covered
+    answered = Exists(tests.filter(state=STATE.REVIEWED))
+    if accepted is not None:
+        answered |= Exists(accepted.filter(lot_id=lot))
+    found = (
+        Exists(Sample.objects.filter(lot_id=lot))
+        & answered
+        & ~Exists(tests.filter(state=STATE.SUBMITTED))
+        & ~Exists(tests.filter(still_open))
+        & ~Exists(Investigation.objects.filter(lot_id=lot).exclude(phase="closed"))
+    )
+    if proposed is not None:
+        found &= ~Exists(proposed.filter(lot_id=lot))
+    return found
+
+
+def lot_authored_by(user_id):
+    """A lot filter: the lots ``user_id`` is an author of, the SQL form of ``lot_author_ids``
+    (keep the two in step: tests/test_lot_decision_queue.py compares them)."""
+    lot = OuterRef("pk")
+    return (
+        Exists(AnalyticalTest.objects.filter(lot_id=lot).filter(authored_by(user_id)))
+        | Exists(Investigation.objects.filter(lot_id=lot, opened_by_id=user_id))
+        | Exists(
+            InvestigationEntry.objects.filter(investigation__lot_id=lot, author_id=user_id).exclude(
+                kind__in=["escalation", "plan"]
+            )
+        )
+        | Exists(Isolate.objects.filter(test__lot_id=lot, recorded_by_id=user_id))
+        | Exists(
+            IsolateIdentification.objects.filter(isolate__test__lot_id=lot, recorded_by_id=user_id)
         )
     )
 

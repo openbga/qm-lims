@@ -20,6 +20,7 @@ from quality.models import Lot, Sample
 from quality.services import receive_lot
 from sampling import services
 from sampling.models import LotAssignment, SamplingPlan, SamplingPlanRevision, SamplingRecord
+from sampling.views import deviation_to_assess
 from tests.receipts import on_site_receipt
 
 from .test_services import plan_revision
@@ -266,3 +267,5 @@ def test_lot_list_shows_the_lot_status_and_a_deviation_awaiting_assessment(clien
     assert "Awaiting quality assessment" in rows()
     # The dashboard's "Sampling deviations to assess" opens this filter.
     assert client.get(url, {"status": "deviation"}).context["page_obj"].paginator.count == 1
+    # The quality dashboard's oldest deviation: when the record awaiting assessment was made.
+    assert deviation_to_assess().get().waiting_since == SamplingRecord.objects.get().recorded_at

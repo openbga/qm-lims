@@ -4,7 +4,7 @@ urls: monitoring:point_list
 views: monitoring.views.point_list
 templates: ops/list.html
 models: monitoring.Point, monitoring.Limits, monitoring.Reading
-reviewed: 2026-12-02
+reviewed: 2026-12-11
 summary: Every monitoring point, where a room, surface, person, water or other utility is sampled, with the limits in force and any excursions or trend alerts not yet investigated. Find a point or start a new one.
 ---
 
@@ -21,6 +21,7 @@ summary: Every monitoring point, where a room, surface, person, water or other u
 1. Choose [[Excursions not investigated]] in [[Status]] for points with a reading beyond a level or limit that no investigation covers.
 2. Choose [[Trend alerts not investigated]] for points with a reading that broke a trend rule and that no investigation covers.
 3. Choose [[No approved limits]] for points that cannot take samples yet, or [[Version drafted]] for points whose draft waits for approval.
+4. Quality: choose [[Awaiting my approval]] for the drafts you may approve yourself.
 
 ### Create a point
 
@@ -33,6 +34,7 @@ summary: Every monitoring point, where a room, surface, person, water or other u
 - [[In use]] keeps every point that is not retired, including points with no approved limits.
 - Samples can be logged only at points that are not retired and have approved limits in force.
 - Points are never deleted. A retired point stays in the list and in the filter [[Retired]].
+- [[Awaiting my approval]] leaves out drafts you drafted or changed, whatever other roles you hold. A draft not ready to approve, or on a retired point, still shows.
 
 ## Purpose
 
@@ -64,7 +66,7 @@ The register of monitoring points. A point is a place the laboratory samples: th
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches point code, name and area (contains, any case) |
-| Status | — | All, In use, Excursions not investigated, Trend alerts not investigated, No approved limits, Version drafted, Retired | No | Keeps points that are not retired, with readings no investigation covers, with trend alerts no investigation covers, with no approved version, with a draft version, or retired |
+| Status | — | All, In use, Excursions not investigated, Trend alerts not investigated, No approved limits, Version drafted, Awaiting my approval, Retired | No | Keeps points that are not retired, with readings no investigation covers, with trend alerts no investigation covers, with no approved version, with a draft version, with a draft version you may approve, or retired |
 | Kind | `Point.kind` | All, Air, active sampling, Air, settle plate, Surface, Personnel, Airborne particles, Water, Compressed gas, Clean steam, Other | No | Keeps one kind |
 | Point | `Point.code`, `name` | Code, with the name beneath | — | Identifier |
 | Area | `Point.area` | Text | — | The room or area, water loop or gas system |
@@ -78,6 +80,7 @@ The register of monitoring points. A point is a place the laboratory samples: th
 
 - **State shown**: Retired first; then excursions not investigated (current readings beyond an alert level or action limit that no investigation covers); then trend alerts not investigated (readings that broke a trend rule of their limits version and that no investigation covers); then No approved limits when no version is in force now; otherwise In use.
 - **Status filter**: Excursions not investigated, Trend alerts not investigated, No approved limits (no approved version at all, so also retired points that never had one) and Version drafted work from the record each time.
+- **Awaiting my approval**: keeps the points with a draft version of limits that you may approve: you hold the quality role on an active account, and you neither drafted the version nor changed it (its classification and basis, its lines or its trend rules). Holding other roles too does not lift this. Other roles, and inactive accounts, get an empty list. Refusals that apply to every approver are not applied here: a draft with no lines or a line problem, or a draft on a retired point, still shows, and its approval page says why it cannot be signed. The quality dashboard counts the same rows.
 - **Order and paging**: by point code by default; sort by Point, Area or Last sample. Paged on the server.
 - **Filters**: held in the address, so a filtered list can be bookmarked. An unknown filter value gives no filter.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.

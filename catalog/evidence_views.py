@@ -3,12 +3,14 @@ the rules are in ``catalog.evidence``)."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import CharField, Count, Exists, F, OuterRef, Q
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from core.models import AuditEvent
 from core.services import require_role
 from laboratory.forms import SigningForm
 from laboratory.ui import (
@@ -28,6 +30,7 @@ from laboratory.ui import (
     status,
 )
 from laboratory.ui import when as stamp
+from laboratory.views import with_mine
 
 from . import evidence as services
 from .forms import (
@@ -69,12 +72,40 @@ def _detail_url(item):
 # List -----------------------------------------------------------------------------------
 
 
+EVIDENCE_STATUS = with_mine(MethodEvidence.State.choices, "draft", "Awaiting my approval")
+
+
+def evidence_to_approve(user, queryset=None):
+    """The evidence records of ``queryset`` (all by default) awaiting approval that ``user`` may
+    approve, annotated with ``waiting_since`` (a datetime: ``MethodEvidence.recorded_at``).
+
+    The person rule of ``evidence.approve_evidence`` (permission ``quality``): the record is a
+    draft and ``user`` is not in ``evidence.changed_by`` (who recorded it, ``recorded_by``, or
+    has an audit event on it other than a signature). Holding several roles never lifts it;
+    refusals that apply to everyone (``evidence.approval_problems``) are not applied. None for
+    an inactive account or one without the quality role."""
+    queryset = MethodEvidence.objects.all() if queryset is None else queryset
+    if not can(user, services.APPROVER):
+        return queryset.none()
+    changed = AuditEvent.objects.filter(
+        object_type=MethodEvidence._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        actor=user.pk,
+    ).exclude(action__startswith="signed.")
+    return (
+        queryset.filter(state=MethodEvidence.State.DRAFT)
+        .exclude(recorded_by=user.pk)
+        .exclude(Exists(changed))
+        .annotate(waiting_since=F("recorded_at"))
+    )
+
+
 @login_required
 def evidence_list(request):
     read_access(request)
     form, data = make_filter(
         request,
-        MethodEvidence.State.choices,
+        EVIDENCE_STATUS,
         extra={
             "kind": ("Kind", MethodEvidence._meta.get_field("kind").choices),
             "conclusion": ("Conclusion", MethodEvidence.Conclusion.choices),
@@ -92,7 +123,11 @@ def evidence_list(request):
             | Q(report_ref__icontains=q)
             | Q(source__icontains=q)
         )
-    for name, field in (("status", "state"), ("kind", "kind"), ("conclusion", "conclusion")):
+    if data.get("status") == "mine":
+        queryset = evidence_to_approve(request.user, queryset)
+    elif data.get("status"):
+        queryset = queryset.filter(state=data["status"])
+    for name, field in (("kind", "kind"), ("conclusion", "conclusion")):
         if data.get(name):
             queryset = queryset.filter(**{field: data[name]})
     page, sort, descending = paginate(

@@ -4,7 +4,7 @@ urls: planning:thresholds_change
 views: planning.views.thresholds_change
 templates: planning/thresholds_change.html
 models: planning.Threshold
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 summary: Set after how many calendar days an item waiting for a signature counts as waiting too long on the dashboards, for each kind of queue, with a reason. Quality only; a threshold applies at once.
 ---
 
@@ -22,7 +22,7 @@ summary: Set after how many calendar days an item waiting for a signature counts
 ## Good to know
 
 - A threshold applies at once to everything waiting. Dashboards read the one in force when they are opened.
-- Without a threshold nothing counts as waiting too long; only the oldest age is shown. There is no default.
+- Without a threshold nothing counts as waiting too long; only the oldest age is shown. There is no default. Review is read by the reviewer dashboard, the other three by the quality dashboard.
 - Only the kinds whose days change get a new record; leaving all as they are is refused.
 - If someone changed the thresholds after you opened the page, nothing is saved. Open it again.
 
@@ -59,9 +59,10 @@ Changes the attention thresholds: the calendar days an item may wait for a signa
 - Each kind whose days differ from the threshold in force gets a new row and the audit event `attention_threshold.set` with the days before and after and the reason. Unchanged kinds add nothing; if none changed: "Nothing changed: every threshold is already as entered."
 - Rows are append-only: the newest row of a kind is the threshold in force. Changes are serialized; when they changed after the page was opened: "The attention thresholds changed after this page was opened. Open it again to see the thresholds in force."
 - Days outside 1 to 365 are refused on the form and by the database. A blank reason is refused.
-- Currently the Review threshold is the one a dashboard reads (the reviewer dashboard). Assumption: the other kinds are kept for the dashboards that will use them; nothing reads them yet.
+- Which dashboard reads which kind: Review is read by the [Reviewer dashboard](/dashboard/reviewer/). On the [Quality dashboard](/dashboard/quality/), Quality assessment is read for sampling deviations, sample receipts and storage excursions; Investigation for out-of-specification investigations, monitoring investigations and out-of-trend evaluations; Impact assessment for open impact assessments. Each shows "N waiting over X days"; for a kind with no threshold the dashboard shows only ages.
 
 ## Related pages
 
 - [Targets and thresholds](/planning/targets/)
 - [Reviewer dashboard](/dashboard/reviewer/): where the Review threshold counts items as waiting too long.
+- [Quality dashboard](/dashboard/quality/): where the Quality assessment, Investigation and Impact assessment thresholds do.

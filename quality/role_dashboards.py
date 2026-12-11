@@ -39,6 +39,7 @@ class Dashboard:
 
 # The role dashboards built so far, by role.
 DASHBOARDS = {
+    "quality": Dashboard("quality", "Quality", "quality:quality_dashboard"),
     "reviewer": Dashboard("reviewer", "Reviewer", "quality:reviewer_dashboard"),
     "analyst": Dashboard("analyst", "Analyst", "quality:analyst_dashboard"),
 }
@@ -146,6 +147,7 @@ class Body:
     items: list = field(default_factory=list)
     items_title: str = ""
     items_when: str = "Start by"  # the heading of the items' time column
+    note: str = ""  # a muted line under the queues ("No attention threshold ... is set")
 
 
 @dataclass(frozen=True)

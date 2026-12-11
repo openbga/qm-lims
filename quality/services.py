@@ -373,6 +373,64 @@ def disposition_denial(actor, lot):
     return authority.refusal(actor, lot, authority.RELEASE)
 
 
+def disposition_authored_by(user_id):
+    """A lot filter: the lots whose disposition ``user_id`` may not sign as an author of their
+    records, the SQL form of ``disposition_authors`` (keep the two in step:
+    tests/test_lot_decision_queue.py compares them)."""
+    from django.db.models import Exists, OuterRef
+
+    from analytical.gates import lot_authored_by as analytical_authored_by
+    from sampling.services import lot_authored_by as sampling_authored_by
+
+    from .models import (
+        LotDates,
+        SupplierCertificate,
+        SupplierCertificateWithdrawal,
+        SupplierResultAcceptance,
+    )
+
+    lot = OuterRef("pk")
+    return (
+        Exists(LotReceipt.objects.filter(lot_id=lot, recorded_by_id=user_id))
+        | Exists(SupplierCertificate.objects.filter(lot_id=lot, recorded_by_id=user_id))
+        | Exists(
+            SupplierCertificateWithdrawal.objects.filter(
+                certificate__lot_id=lot, withdrawn_by_id=user_id
+            )
+        )
+        | Exists(SupplierResultAcceptance.objects.filter(lot_id=lot, proposed_by_id=user_id))
+        | Exists(LotDates.objects.filter(lot_id=lot, recorded_by_id=user_id))
+        | analytical_authored_by(user_id)
+        | sampling_authored_by(user_id)
+        | Exists(Result.objects.filter(sample__lot_id=lot, analyst_id=user_id))
+    )
+
+
+def lots_to_decide(user, queryset=None):
+    """The lots of ``queryset`` (all by default) in the QC flow's "All results reviewed" queue
+    (``analytical.gates.nothing_left_to_answer``: every result reviewed or accepted from the
+    supplier's certificate, nothing in progress, no open investigation) whose disposition
+    ``user`` may decide, annotated with ``waiting_since``: when the lot was recorded.
+
+    The person rules both decisions share: the quality role on an active account and not an
+    author of any of the lot's records (``disposition_authors``, in SQL as
+    ``disposition_authored_by``; holding several roles never waives it). A lot whose rule sets
+    reserve its release for a qualification ``user`` lacks still counts: they may reject it
+    (``rejection.rejection_denial``), and ``dispose_lot`` keeps refusing them the release.
+    Blockers that apply to everyone (an active hold, the lot's dates, the rest of the release
+    gate) are not applied: the lot still awaits a decision. One query whatever the number of
+    lots. Without the role the result is empty."""
+    from django.db.models import F
+
+    from .dashboard import lot_queue
+
+    queryset = Lot.objects.all() if queryset is None else queryset
+    if not (user.pk and user.is_active and user.groups.filter(name="quality").exists()):
+        return queryset.none()
+    ready = lot_queue("results-reviewed").exclude(disposition_authored_by(user.pk))
+    return queryset.filter(pk__in=ready.values("pk")).annotate(waiting_since=F("created_at"))
+
+
 def disposition_blockers(lot):
     """Every message that blocks signing the QC disposition of lot, in the order dispose_lot
     reports them: active stability holds, then, for native evidence or outside DEBUG, the

@@ -4,8 +4,8 @@ urls: catalog:evidence_list
 views: catalog.evidence_views.evidence_list
 templates: ops/list.html
 models: catalog.MethodEvidence, catalog.MethodRevision
-reviewed: 2026-11-19
-summary: Every record of the evidence that a method is suitable for its intended use: validations, verifications, transfers. Find a record, see its conclusion and state, or start a new one.
+reviewed: 2026-12-11
+summary: Every record of the evidence that a method is suitable for its intended use: validations, verifications, transfers. Find a record, see drafts awaiting your approval, or start a new one.
 ---
 
 ## Common tasks
@@ -15,6 +15,11 @@ summary: Every record of the evidence that a method is suitable for its intended
 1. Type a word of the title, the method code or title, the procedure, the report or the source in [[Search]].
 2. Narrow the list with [[Status]], [[Kind]] or [[Conclusion]], then apply the filter.
 3. Select the record number to open it.
+
+### Find records you can approve
+
+1. In [[Status]], choose [[Awaiting my approval]], then apply the filter.
+2. Open a record and approve it there.
 
 ### Record new evidence
 
@@ -31,6 +36,7 @@ summary: Every record of the evidence that a method is suitable for its intended
 - Approved versions counts only approved method versions that rely on the record.
 - A withdrawn record stays in the list. Versions already approved on it keep it as approved.
 - Reading is open to analysts, reviewers, quality, admin and auditor accounts; only the first three can record.
+- Awaiting my approval leaves out drafts you recorded or changed, whatever other roles you hold.
 
 ## Purpose
 
@@ -45,7 +51,7 @@ The register of method evidence records. Each summarizes a report kept in the la
 
 - **Section tabs**: Specifications, Methods, Method evidence (current), Materials.
 - **Header**: title "Method evidence", an introduction and the new button.
-- **Filter**: Search, Status (All, Draft, Approved, Withdrawn), Kind, Conclusion.
+- **Filter**: Search, Status (All, Draft, Awaiting my approval, Approved, Withdrawn), Kind, Conclusion.
 - **Table** columns: Record (MEV-n link with the title beneath), Method (code link with title beneath), Kind, Report, Completed on, Conclusion, Approved versions, State. Report and Approved versions give way first on narrow screens.
 - **Empty state**: "Record the validation, verification or transfer of a method."
 
@@ -62,7 +68,7 @@ The register of method evidence records. Each summarizes a report kept in the la
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches the title, method code, method title, procedure studied, report or source (contains, any case) |
-| Status | `MethodEvidence.state` | Choice: All, Draft, Approved, Withdrawn | No | Keeps one state |
+| Status | `MethodEvidence.state` | Choice: All, Draft, Awaiting my approval, Approved, Withdrawn | No | Keeps one state, or the drafts you may approve |
 | Kind | `MethodEvidence.kind` | Choice: All and the four suitability kinds | No | Keeps one kind |
 | Conclusion | `MethodEvidence.conclusion` | Choice: All, Suitable for the intended use, Not suitable | No | Keeps one conclusion |
 | Record | `MethodEvidence.pk`, `title` | MEV-n | — | Identifier and title |
@@ -76,6 +82,7 @@ The register of method evidence records. Each summarizes a report kept in the la
 
 - **Order and paging**: newest completion date first by default (then newest record). You can sort by Method (code, then completion date) and Completed on. The list is paged on the server.
 - **Filters**: held in the address, so a filtered list can be bookmarked. An unknown filter value gives no filter.
+- **Awaiting my approval**: drafts you may approve by the person rule of approval: you hold the quality role on an active account, you did not record the draft, and you have no audit event on it other than a signature (changing it or adding or removing a characteristic counts). Holding several roles never lifts this. Problems that apply to everyone (no characteristics, an unmet criterion without deviations, a report dated in the future) are not applied here; the record page shows them. Without the quality role the filter lists nothing. The quality dashboard's "Approvals waiting for me" count opens this filter.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action.
 
 ## Related pages

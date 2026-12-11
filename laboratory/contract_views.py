@@ -37,6 +37,7 @@ from .ui import (
     work_cell,
     work_labels,
 )
+from .views import may_sign
 
 HOME = "Laboratory"
 SECTION = "Contract laboratories"
@@ -119,10 +120,31 @@ def _uses_section(uses, total, *, with_approval):
 
 LABORATORY_STATUS = [
     ("waiting", "Approval awaiting signature"),
+    ("mine", "Awaiting my approval"),
     ("expiring", "Approval expiring within 30 days"),
     ("current", "Approved for a method today"),
     ("none", "No approval in force today"),
 ]
+
+
+def laboratories_to_approve(user, queryset=None):
+    """The contract laboratories of ``queryset`` (all by default) with at least one approval
+    awaiting signature that ``user`` may approve, annotated with ``waiting_since`` (a datetime:
+    the earliest ``ContractApproval.recorded_at`` among those approvals).
+
+    The person rule of ``contract.approve_contract_approval`` and ``contract.approval_denial``
+    (permission ``quality``): the approval is recorded and not signed, and "You cannot approve
+    contract laboratory evidence you recorded" (``recorded_by``). Holding several roles never
+    lifts it. None for an inactive account or one without the quality role."""
+    queryset = ContractLaboratory.objects.all() if queryset is None else queryset
+    if not may_sign(user, KEEPER):
+        return queryset.none()
+    mine = ContractApproval.objects.filter(
+        laboratory=OuterRef("pk"), state=ContractApproval.State.RECORDED
+    ).exclude(recorded_by=user.pk)
+    return queryset.filter(Exists(mine)).annotate(
+        waiting_since=Subquery(mine.order_by("recorded_at").values("recorded_at")[:1])
+    )
 
 
 # A laboratory's approvals ranked for its list row: in force first (the soonest to expire, so
@@ -183,6 +205,8 @@ def contract_laboratory_list(request):
     match data.get("status"):
         case "waiting":
             queryset = queryset.filter(Exists(waiting))
+        case "mine":
+            queryset = laboratories_to_approve(request.user, queryset)
         case "expiring":
             queryset = queryset.filter(Exists(in_force.filter(valid_until__lte=soon)))
         case "current":

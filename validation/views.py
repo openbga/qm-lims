@@ -3,7 +3,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_http_methods
 
-from catalog.web import form_status, run
+from catalog.web import can, form_status, run
 from core.services import require_role
 from core.uploads import size_text
 from laboratory.forms import SigningForm
@@ -179,7 +179,39 @@ def _acceptance_notice(acceptance, rows, finding, *, listing):
     }
 
 
-USE_STATUS = [(value, label) for value, label in UseAcceptance.State.choices]
+MY_ACCEPTANCE = ("mine", "Awaiting my acceptance")
+
+
+def with_my_acceptance(choices):
+    """``choices`` with the signed-in person's own queue (``MY_ACCEPTANCE``) right after the
+    awaiting-acceptance choice (``recorded``)."""
+    found = []
+    for value, label in choices:
+        found.append((value, label))
+        if value == "recorded":
+            found.append(MY_ACCEPTANCE)
+    return found
+
+
+USE_STATUS = with_my_acceptance(UseAcceptance.State.choices)
+
+
+def uses_to_accept(user, queryset=None):
+    """The records of the intended use of ``queryset`` (all by default) awaiting acceptance that
+    ``user`` may accept, annotated with ``waiting_since`` (a datetime: when the record was
+    recorded, ``UseAcceptance.recorded_at``).
+
+    The rule of ``services.use_person_refusal`` (accepting; signed with permission ``quality``):
+    the record awaits acceptance and ``user`` did not record it (``recorded_by``). None for an
+    inactive account or one without the quality role."""
+    queryset = UseAcceptance.objects.all() if queryset is None else queryset
+    if not can(user, services.KEEPER):
+        return queryset.none()
+    return (
+        queryset.filter(state=UseAcceptance.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=F("recorded_at"))
+    )
 
 
 @login_required
@@ -190,7 +222,9 @@ def use_list(request):
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(Q(title__icontains=q) | Q(intended_use__icontains=q))
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = uses_to_accept(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
         request,
@@ -631,7 +665,26 @@ def rehearsal_url(rehearsal):
     return reverse("validation:rehearsal_detail", args=[rehearsal.pk])
 
 
-REHEARSAL_STATUS = [(value, label) for value, label in Rehearsal.State.choices]
+REHEARSAL_STATUS = with_my_acceptance(Rehearsal.State.choices)
+
+
+def rehearsals_to_accept(user, queryset=None):
+    """The rehearsals of ``queryset`` (all by default) awaiting acceptance that ``user`` may
+    accept, annotated with ``waiting_since`` (a datetime: when the rehearsal was recorded,
+    ``Rehearsal.recorded_at``).
+
+    The rule of ``services.rehearsal_person_refusal`` (accepting; signed with permission
+    ``quality``): the rehearsal awaits acceptance and ``user`` did not record it
+    (``recorded_by``). Refusals that apply to everyone (no evidence file) are not applied: the
+    record still waits. None for an inactive account or one without the quality role."""
+    queryset = Rehearsal.objects.all() if queryset is None else queryset
+    if not can(user, services.KEEPER):
+        return queryset.none()
+    return (
+        queryset.filter(state=Rehearsal.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=F("recorded_at"))
+    )
 
 
 @login_required
@@ -644,7 +697,9 @@ def rehearsal_list(request):
         queryset = queryset.filter(
             Q(title__icontains=q) | Q(release__icontains=q) | Q(procedure_ref__icontains=q)
         )
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = rehearsals_to_accept(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
         request,
