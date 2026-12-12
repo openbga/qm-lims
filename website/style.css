@@ -60,6 +60,10 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
   font-size: clamp(2.5rem, 5.2vw, 4.5rem); font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title);
   line-height: 1.02; letter-spacing: -0.02em; margin: 0 0 var(--vr-space-6);
 }
+.site-title.is-long {
+  font-size: clamp(var(--vr-font-size-8), 8.75vw, calc(2 * var(--vr-font-size-8)));
+  overflow-wrap: anywhere;
+}
 .site-h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title); line-height: 1.1; margin: 0 0 var(--vr-space-4); }
 .site-lead { font-size: 1.25rem; line-height: 1.6; color: var(--vr-text); }
 .site-muted { color: var(--vr-text-muted); }
