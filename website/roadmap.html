@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Roadmap · OpenBGA QM LIMS</title>
-  <meta name="description" content="See what OpenBGA QM LIMS can do today, what comes next in order, and what is planned for later.">
-  <meta property="og:title" content="OpenBGA QM LIMS roadmap">
-  <meta property="og:description" content="See what OpenBGA QM LIMS can do today, what comes next in order, and what is planned for later.">
+  <title>Manufacturing QC features and roadmap · OpenBGA QM LIMS</title>
+  <meta name="description" content="See how OpenBGA QM LIMS handles lot release testing, failed results and customer certificates of analysis. Check which manufacturing QC features are planned.">
+  <meta property="og:title" content="Manufacturing QC features and roadmap · OpenBGA QM LIMS">
+  <meta property="og:description" content="See how OpenBGA QM LIMS handles lot release testing, failed results and customer certificates of analysis. Check which manufacturing QC features are planned.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openbga.github.io/qm-lims/roadmap.html">
   <link rel="canonical" href="https://openbga.github.io/qm-lims/roadmap.html">
@@ -45,52 +45,52 @@
     <section class="site-hero" aria-labelledby="intro-heading">
       <div class="site-wrap site-grid">
         <div>
-            <h1 class="site-title" id="intro-heading">Roadmap</h1>
-            <p class="site-lead">Manufacturing QC laboratories can already sample and test lots, review results and issue signed certificates. Next are the OpenBGA Lab Ops handoff and dashboards for quality, administrators and auditors.</p>
-            <p>There are no scheduled release dates. Priorities can change as laboratories use the software and report what they need.</p>
-            <p>The roadmap follows the work from lot receipt to certificate issuance. See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md">regulatory matrix</a> for the rules and standards the project considers and the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md">product documentation</a> for current limits.</p>
-            <ul class="site-jump" aria-label="Sections of the roadmap">
-              <li><a href="#done">Done</a></li>
-              <li><a href="#next">Next</a></li>
-              <li><a href="#later">Later</a></li>
-              <li><a href="#exploring">Exploring</a></li>
-              <li><a href="#outside">Outside the current plan</a></li>
-            </ul>
-            <p class="site-muted site-small site-note">Last updated <time datetime="2026-12-09">9 December 2026</time>. To propose a change, <a href="https://github.com/openbga/qm-lims/issues">open an issue on GitHub</a>.</p>
-          </div>
+          <h1 class="site-title is-long" id="intro-heading">Manufacturing QC features and roadmap</h1>
+          <p class="site-lead">OpenBGA QM LIMS is free, open-source software for manufacturing quality control (QC) labs. Each lot record shows which tests the lab ran, who reviewed the results and what still stands in the way of release.</p>
+          <p>In the <a href="#demo-workload">demo laboratory</a>, compare two lots of molded housings. One has a signed certificate of analysis (CoA). The other is still in quarantine after a failed test.</p>
+          <p>The lab can already record a nonconformance number. Opening the record directly in <a href="#lab-ops-nonconformance">OpenBGA Lab Ops</a> is planned, along with <a href="#quality-figures">lot turnaround figures</a>.</p>
+          <ul class="site-jump" aria-label="Sections of the roadmap">
+            <li><a href="#map-heading">Feature index</a></li>
+            <li><a href="#done">Done</a></li>
+            <li><a href="#next">Next</a></li>
+            <li><a href="#later">Later</a></li>
+            <li><a href="#exploring">Exploring</a></li>
+            <li><a href="#outside">Outside the current plan</a></li>
+          </ul>
+          <p class="site-muted site-small site-note">Updated <time datetime="2026-12-12">12 December 2026</time>. Priorities can change. There are no scheduled release dates. <a href="https://github.com/openbga/qm-lims/issues">Suggest a change on GitHub</a>.</p>
+        </div>
         <aside class="site-panel" aria-labelledby="reading-heading">
-          <h2 id="reading-heading">Roadmap status</h2>
+          <h2 id="reading-heading">Lot release testing</h2>
           <dl class="site-facts">
-                <div><dt>Done</dt><dd>Available and covered by automated tests. The deploying organization validates the software for its intended use and is responsible for regulatory compliance.</dd></div>
-                <div><dt>Next</dt><dd>The first work planned, in order.</dd></div>
-                <div><dt>Later</dt><dd>Planned without a fixed order. The project defines each area before work starts.</dd></div>
-                <div><dt>Exploring</dt><dd>Ideas under consideration.</dd></div>
-                <div><dt>Outside the current plan</dt><dd>Work outside the current scope.</dd></div>
-              </dl>
+            <div><dt>Can we use a supplier’s test result?</dt><dd>Your rules must allow it. The supplier needs a qualification for the material and test, and an independent reviewer must <a href="#supplier-reliance">accept the result</a>.</dd></div>
+            <div><dt>Does a passing retest clear a failure?</dt><dd>The original stays on file. Quality staff need a documented cause as well as a reviewed, passing result to <a href="#investigations">invalidate the failure</a>.</dd></div>
+            <div><dt>What if a customer has tighter limits?</dt><dd>A lot can meet the general specification and still fail the checks for a <a href="#customer-certificates">customer-specific CoA</a>.</dd></div>
+            <div><dt>Who releases the batch?</dt><dd>Quality staff sign the <a href="#review-disposition">lab’s QC disposition</a>. The manufacturer decides whether to release the batch to market.</dd></div>
+          </dl>
         </aside>
       </div>
     </section>
 
     <section class="site-section site-band" aria-labelledby="map-heading">
       <div class="site-wrap">
-        <h2 class="site-h2" id="map-heading">Browse by status</h2>
-        <p class="site-muted">Focus or point to an item for a short summary. Select it for the details.</p>
+        <h2 class="site-h2" id="map-heading">Feature index</h2>
+        <p class="site-muted">Select a feature for details. Next lists priorities in order. Later has no fixed order. Ideas under Exploring are still open for discussion.</p>
         <div class="site-map">
           <div class="site-zone" data-zone="done"><a class="site-zone-head" href="#done"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-check-circle-fill"/></svg></span><span><span class="site-zone-name">Done</span><span class="site-zone-count">48 areas</span></span></a><ul class="site-chips">
               <li><a class="site-chip" id="map-configuration" href="#configuration" aria-describedby="tip-configuration"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-sliders"/></svg></span>Approved configuration<span class="site-tip" id="tip-configuration" role="tooltip">Approve and date each revision of the rules used to test lots.</span></a></li>
               <li><a class="site-chip" id="map-revised-requirements" href="#revised-requirements" aria-describedby="tip-revised-requirements"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-repeat"/></svg></span>Revised requirements<span class="site-tip" id="tip-revised-requirements" role="tooltip">Change a lot's assigned requirements with an independent quality signature.</span></a></li>
               <li><a class="site-chip" id="map-applicability" href="#applicability" aria-describedby="tip-applicability"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-diagram-3"/></svg></span>Product, market, customer<span class="site-tip" id="tip-applicability" role="tooltip">Apply different requirements by material, stage, market and customer.</span></a></li>
               <li><a class="site-chip" id="map-receipt-sampling" href="#receipt-sampling" aria-describedby="tip-receipt-sampling"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span>Receipt and sampling<span class="site-tip" id="tip-receipt-sampling" role="tooltip">Record receipt into quarantine and track samples through the laboratory.</span></a></li>
-              <li><a class="site-chip" id="map-testing" href="#testing" aria-describedby="tip-testing"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Testing<span class="site-tip" id="tip-testing" role="tooltip">Record observations, apply approved limits and keep the original results.</span></a></li>
-              <li><a class="site-chip" id="map-investigations" href="#investigations" aria-describedby="tip-investigations"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-search"/></svg></span>OOS investigations<span class="site-tip" id="tip-investigations" role="tooltip">Investigate failing results and keep original results linked to any retests.</span></a></li>
+              <li><a class="site-chip" id="map-testing" href="#testing" aria-describedby="tip-testing"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Test results and limits<span class="site-tip" id="tip-testing" role="tooltip">Record observations, apply approved limits and keep the original results.</span></a></li>
+              <li><a class="site-chip" id="map-investigations" href="#investigations" aria-describedby="tip-investigations"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-search"/></svg></span>Out-of-specification investigations<span class="site-tip" id="tip-investigations" role="tooltip">Investigate failing results and keep original results linked to any retests.</span></a></li>
               <li><a class="site-chip" id="map-tests-not-completed" href="#tests-not-completed" aria-describedby="tip-tests-not-completed"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-slash-circle"/></svg></span>Tests not completed<span class="site-tip" id="tip-tests-not-completed" role="tooltip">Keep the evidence when a test cannot be completed.</span></a></li>
-              <li><a class="site-chip" id="map-review-disposition" href="#review-disposition" aria-describedby="tip-review-disposition"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Review and disposition<span class="site-tip" id="tip-review-disposition" role="tooltip">Require independent review and a signed QC decision.</span></a></li>
+              <li><a class="site-chip" id="map-review-disposition" href="#review-disposition" aria-describedby="tip-review-disposition"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>QC disposition<span class="site-tip" id="tip-review-disposition" role="tooltip">Require independent review and a signed QC decision.</span></a></li>
               <li><a class="site-chip" id="map-lot-rejection" href="#lot-rejection" aria-describedby="tip-lot-rejection"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-x-octagon"/></svg></span>Lot rejection<span class="site-tip" id="tip-lot-rejection" role="tooltip">Record a signed rejection or cancel a receipt made in error.</span></a></li>
               <li><a class="site-chip" id="map-material-dates" href="#material-dates" aria-describedby="tip-material-dates"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-hourglass-split"/></svg></span>Expiry and retest dates<span class="site-tip" id="tip-material-dates" role="tooltip">Set expiry and retest dates and use them to control release and certificate issuance.</span></a></li>
               <li><a class="site-chip" id="map-reassessment" href="#reassessment" aria-describedby="tip-reassessment"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-check"/></svg></span>Reassessment<span class="site-tip" id="tip-reassessment" role="tooltip">Retest released material on a new sample and keep its signed lot record.</span></a></li>
               <li><a class="site-chip" id="map-impact-assessment" href="#impact-assessment" aria-describedby="tip-impact-assessment"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-exclamation-diamond"/></svg></span>Impact of a failure<span class="site-tip" id="tip-impact-assessment" role="tooltip">Trace work affected by a failure and record the response.</span></a></li>
               <li><a class="site-chip" id="map-issued-certificates" href="#issued-certificates" aria-describedby="tip-issued-certificates"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span>Certificates of analysis<span class="site-tip" id="tip-issued-certificates" role="tooltip">Keep the signed PDF as issued, including after amendment.</span></a></li>
-              <li><a class="site-chip" id="map-customer-certificates" href="#customer-certificates" aria-describedby="tip-customer-certificates"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-people"/></svg></span>Customer certificates<span class="site-tip" id="tip-customer-certificates" role="tooltip">Check results across specifications and issue a certificate for one scope.</span></a></li>
+              <li><a class="site-chip" id="map-customer-certificates" href="#customer-certificates" aria-describedby="tip-customer-certificates"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-people"/></svg></span>Customer-specific CoAs<span class="site-tip" id="tip-customer-certificates" role="tooltip">Check results across specifications and issue a certificate for one scope.</span></a></li>
               <li><a class="site-chip" id="map-certificate-data" href="#certificate-data" aria-describedby="tip-certificate-data"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-text"/></svg></span>Certificate data<span class="site-tip" id="tip-certificate-data" role="tooltip">Download the certificate's data as JSON or read it from the PDF attachment.</span></a></li>
               <li><a class="site-chip" id="map-certificate-checks" href="#certificate-checks" aria-describedby="tip-certificate-checks"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Certificate checks<span class="site-tip" id="tip-certificate-checks" role="tooltip">Check if a digital certificate was issued and is still current.</span></a></li>
               <li><a class="site-chip" id="map-instrument-files" href="#instrument-files" aria-describedby="tip-instrument-files"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-arrow-up"/></svg></span>Instrument export files<span class="site-tip" id="tip-instrument-files" role="tooltip">Import results with the approved method's file settings.</span></a></li>
@@ -122,7 +122,7 @@
               <li><a class="site-chip" id="map-periodic-reviews" href="#periodic-reviews" aria-describedby="tip-periodic-reviews"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-list-check"/></svg></span>Periodic reviews<span class="site-tip" id="tip-periodic-reviews" role="tooltip">Review access, audit history and the system, then follow up on findings.</span></a></li>
               <li><a class="site-chip" id="map-acceptance-journeys" href="#acceptance-journeys" aria-describedby="tip-acceptance-journeys"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard-check"/></svg></span>Acceptance journeys<span class="site-tip" id="tip-acceptance-journeys" role="tooltip">Run and retain evidence from five end-to-end release checks.</span></a></li>
               <li><a class="site-chip" id="map-documentation-deployment" href="#documentation-deployment" aria-describedby="tip-documentation-deployment"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-book"/></svg></span>Docs and deployment<span class="site-tip" id="tip-documentation-deployment" role="tooltip">Read page help and try the container build with Docker Compose.</span></a></li>
-              <li><a class="site-chip" id="map-demo-workload" href="#demo-workload" aria-describedby="tip-demo-workload"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-database-check"/></svg></span>Demonstration laboratory<span class="site-tip" id="tip-demo-workload" role="tooltip">Try role-specific work in a synthetic laboratory that resets daily.</span></a></li>
+              <li><a class="site-chip" id="map-demo-workload" href="#demo-workload" aria-describedby="tip-demo-workload"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-database-check"/></svg></span>Demonstration laboratory<span class="site-tip" id="tip-demo-workload" role="tooltip">Compare a lot on hold with one that has a signed certificate of analysis.</span></a></li>
               <li><a class="site-chip" id="map-dashboard-analyst" href="#dashboard-analyst" aria-describedby="tip-dashboard-analyst"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Analyst dashboard<span class="site-tip" id="tip-dashboard-analyst" role="tooltip">Find assigned and unassigned work, returns, holding times and samples due.</span></a></li>
               <li><a class="site-chip" id="map-dashboard-reviewer" href="#dashboard-reviewer" aria-describedby="tip-dashboard-reviewer"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-check"/></svg></span>Reviewer dashboard<span class="site-tip" id="tip-dashboard-reviewer" role="tooltip">See what is waiting for your review, acceptance or release signature.</span></a></li>
             </ul>
@@ -155,49 +155,57 @@
         <div class="site-grid">
           <div>
             <p class="site-label"><span class="site-pill" data-tone="success"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-check-circle-fill"/></svg>Done</span></p>
-            <h2 class="site-h2" id="done-heading">Available today</h2>
+            <h2 class="site-h2" id="done-heading">What the lab can do today</h2>
           </div>
-          <div><p>The current code supports numeric, count and qualitative tests, including results calculated from raw measurements. PostgreSQL tests and browser journeys cover these workflows.</p></div>
+          <div><p>Automated tests cover the features marked Done. The project is in development. Each organization must validate its own use of the software and remains responsible for compliance. Read the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md">current limits</a> and <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md">regulatory notes</a>.</p></div>
         </div>
         <ul class="site-cards">
-          <li class="site-card" id="configuration" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-sliders"/></svg></span>Approved configuration</h3>
-            <p>Quality approves versioned rule sets, specifications, methods and sampling plans with effective dates. Someone other than the author signs. Approving an overlapping version retires the earlier one from the new version's start and keeps its content and signature. Each lot keeps a snapshot of the revisions used for testing.</p>
+          <li class="site-card" id="configuration" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-sliders"/></svg></span>Which specification did the lab use?</h3>
+            <p>Each lot keeps the versions of the rules, specifications, methods and sampling plan used for testing. A quality team member other than the author signs each approval. When a new version takes effect, it retires any overlapping version and preserves its contents and signature.</p>
             <a class="site-back" href="#map-configuration" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="revised-requirements" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-repeat"/></svg></span>Revised requirements during testing</h3>
-            <p>A quality person who recorded none of the lot's data can replace its frozen specification, method or rule set during testing. They give a reason and sign. Carry over tests whose requirements stay the same. Keep changed tests as superseded, omit them from decisions and repeat them. The lot must have no open investigation.</p>
+          <li class="site-card" id="revised-requirements" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-repeat"/></svg></span>Changes during testing</h3>
+            <p>If a method, specification or rule changes during testing, an independent quality team member can replace the lot’s requirements with a reason and signature. An open investigation blocks the change.</p>
+            <p>Tests carry over when their requirements stay the same. The lab repeats tests whose requirements changed. Superseded results stay on file and no longer count toward the decision.</p>
             <a class="site-back" href="#map-revised-requirements" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="applicability" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-diagram-3"/></svg></span>Requirements by product, market and customer</h3>
-            <p>Assign the general specification and those for each market or customer on the lot. Each approved specification applies in full. Rule sets apply by material, stage, market and customer alongside the lot's own rule set. Identical statements for a test count once. Conflicting or missing requirements hold the lot without merging or selecting them automatically. A quality person who recorded none of the data signs the decision and gives a reason. The certificate names the requirement that applied. Each deployment serves one site.</p>
+          <li class="site-card" id="applicability" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-diagram-3"/></svg></span>When specifications differ</h3>
+            <p>A lot can have a general specification and others for particular markets or customers. The lab applies each approved specification in full. Identical requirements count once. Missing or conflicting requirements put the lot on hold.</p>
+            <p>If two specifications set different limits for a test, an independent quality team member signs the choice and explains why. The CoA identifies which requirement applied. Rules for the material, production stage, market or customer apply alongside the lot’s own rules.</p>
             <a class="site-back" href="#map-applicability" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="receipt-sampling" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span>Lot receipt and sampling</h3>
-            <p>Receive a lot into quarantine. Record its supplier from the register or that it was made on site, supplier and manufacturer lot numbers, delivery document, date, quantity, containers and receipt inspection. Corrections keep the original. Supplier qualification is separate from the register. Assign the specifications and sampling plan, and compare the supplier certificate's results, methods and limits with the approved limits. Recording a supplier result keeps it separate from the laboratory's results and does not replace a test.</p>
-            <p>Record which containers were sampled, where, when and by whom, and assess deviations. At sample receipt, record arrival time, quantity, checks and storage location. Quality signs receipt deviation assessments. Rejected samples take no tests. Track storage moves and disposal once the lot is decided. The rule set can require receipt before testing. If a method specifies a holding time, the test shows its start deadline. Quality must sign acceptance of a late start before review. QR labels open the records of samples, reserves, reagent lots, storage locations and instruments.</p>
+            <p>A lot starts in quarantine. Record its supplier or on-site origin, supplier and manufacturer lot numbers, delivery document, date, quantity and the condition of the containers. Corrections preserve the original entry. Adding a supplier to the register is separate from qualification.</p>
+            <p>Assign the specifications and sampling plan. Check the supplier’s CoA against the approved methods and limits. Recording the supplier’s result leaves the test due until a reviewer <a href="#supplier-reliance">accepts that result</a> or the lab does the work.</p>
+            <p>The sampling record identifies the sampler, containers, place, time and any deviations. Record each sample’s arrival, quantity, checks and storage location. Quality staff sign assessments of receipt deviations. A rejected sample cannot go to testing.</p>
+            <p>Lab rules can require receipt before testing. A method’s holding time sets the latest start. A late start needs a quality signature before review. QR labels open records for samples, reserves, reagent lots, locations and instruments. Track moves and record disposal after the lot decision.</p>
             <a class="site-back" href="#map-receipt-sampling" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="testing" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Testing</h3>
-            <p>Record numeric results, counts and qualitative observations such as present or absent, with units, replicates, declared rounding and batch QC where applicable. Keep less-than values as reported. Compare results against inclusive or exclusive limits. Approved formulas use raw measurements and retain the inputs and formula. Attach raw-data files with checksums. Corrections add entries and keep originals.</p>
+          <li class="site-card" id="testing" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Test results and limits</h3>
+            <p>Record numbers, counts or observations such as present or absent. Keep units, replicates, rounding rules and batch QC where applicable. The record keeps less-than values as reported, approved formulas and their inputs, and raw-data files with checksums. Corrections keep the original entries.</p>
+            <p>The specification determines whether a result exactly on a limit passes. With guarded acceptance, the lab sets a margin inside the limit equal to the expanded measurement uncertainty or a multiple of it. A four-way rule can distinguish pass, conditional pass, conditional fail and fail.</p>
             <p>For staged dissolution, record each unit. If a stage is unmet, enter the next set of units. Failure occurs at the last stage. Content uniformity uses the acceptance value for 10 units, then 20 more when it exceeds L1. Mass variation estimates content from each unit's weight and the lot's reviewed assay. Disintegration records whether each of 6 units conforms, then 12 more when needed, with at least 16 of 18 conforming.</p>
-            <p>A specification can state expanded measurement uncertainty for numeric tests. Guarded acceptance uses that uncertainty or a multiple of it as a margin inside each limit. A non-binary rule records pass, conditional pass, conditional fail or fail.</p>
             <a class="site-back" href="#map-testing" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="investigations" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-search"/></svg></span>Out-of-specification investigations</h3>
-            <p>A failing result opens a hold and an investigation. Authorize retests and resamples and link them to the original. An independent signer closes the investigation. For a confirmed result, keep the reference to the nonconformance where corrective action is tracked, or give a reason if none is needed.</p>
+            <p>In the demo, a housing from lot SYNTHETIC-LOT-0006 breaks at 41.0&nbsp;N. The minimum is 50&nbsp;N. Submitting that out-of-specification (OOS) result opens an investigation and blocks QC release.</p>
+            <p>Quality staff authorize any retest or resampling. Each new result links to the original. Invalidation requires a documented cause and a reviewed, passing repeat result. A second failure rules out invalidation.</p>
+            <p>An independent quality team member signs the conclusion. A confirmed failure still blocks release. Record the nonconformance number or explain why none is needed.</p>
             <a class="site-back" href="#map-investigations" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="tests-not-completed" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-slash-circle"/></svg></span>Tests that cannot be completed</h3>
             <p>If a sample is lost or used up or an instrument fails, a quality person who recorded none of the data signs that the test cannot be completed. Record the cause and reason and keep the evidence. Repeat the test on the same sample or a new sample of the lot. Readings outside limits open an investigation. A retest that cannot run stays with its investigation, which can still be closed. A retest with no reading does not count against the allowed retests.</p>
             <a class="site-back" href="#map-tests-not-completed" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="review-disposition" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Review and QC disposition</h3>
-            <p>A reviewer who recorded none of the results signs the review. Quality signs the decision. Missing or failing tests, open investigations and holds block release.</p>
+          <li class="site-card" id="review-disposition" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Independent review and QC disposition</h3>
+            <p>An independent reviewer checks the source data and signs the exact version reviewed. The lot record lists missing or failed tests, open investigations, active holds and any <a href="#material-dates">dates that block release</a>.</p>
+            <p>A quality team member who did not produce the lot’s data signs the lab’s decision to release or <a href="#lot-rejection">reject the lot</a>. The manufacturer makes the separate batch release decision.</p>
             <a class="site-back" href="#map-review-disposition" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="lot-rejection" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-x-octagon"/></svg></span>Lot rejection and receipts made in error</h3>
-            <p>A quality person who recorded none of a quarantined lot's data can reject it if it fails requirements or cannot be used. Record the grounds, reason and quality-system reference, and sign after any investigation is closed. Testing may be incomplete. The decision keeps the release blockers and tests as they stood and stops new test or receipt records. The quality system decides what happens to rejected material.</p>
-            <p>For a lot entered in error, sign a cancellation with a reason before any work on the material. The lot stays on record.</p>
+          <li class="site-card" id="lot-rejection" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-x-octagon"/></svg></span>Rejected lots and duplicate receipts</h3>
+            <p>In the demo, two cartons from lot SYNTHETIC-LOT-0010 arrived with broken seals. The lab rejected the lot at receipt. Quality staff can reject unusable material before testing finishes, once any out-of-limit results have been submitted and investigations closed.</p>
+            <p>An independent quality signer records the grounds and reason, with an optional quality-system reference. The record keeps the tests and reasons release was blocked. No further tests or receipt entries are possible. The lab’s quality system governs what happens to the material.</p>
+            <p>If someone entered the same delivery twice, an independent quality signer can cancel the duplicate with a reason before anyone works on the material. Both entries stay on file.</p>
             <a class="site-back" href="#map-lot-rejection" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="material-dates" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-hourglass-split"/></svg></span>Expiry and retest dates</h3>
@@ -214,20 +222,23 @@
             <p>An independent quality signer freezes the decisions and records. If anything was affected, keep the quality-system nonconformance or the reason none was needed. Quality can withdraw a certificate with a signature and record notice to each recipient. All issued versions stay as issued. The manufacturer's quality system handles recalls, batch release and reports to authorities.</p>
             <a class="site-back" href="#map-impact-assessment" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="issued-certificates" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span>Certificates of analysis</h3>
-            <p>Issue a signed, versioned PDF from reviewed evidence. Downloads return the same stored file and the record keeps its checksum. Amendments state the reason and link to the original.</p>
+          <li class="site-card" id="issued-certificates" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span>Signed certificates of analysis</h3>
+            <p>After QC release, quality staff can sign and issue a CoA from the reviewed results. The lab keeps the PDF and its checksum. Each download returns that exact file.</p>
+            <p>An amendment adds a version with a reason and a link to the original. If the lab withdraws a certificate, quality staff sign the withdrawal and record how and when they notified each recipient. All versions remain available. A replacement gets a new certificate number.</p>
             <a class="site-back" href="#map-issued-certificates" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="customer-certificates" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-people"/></svg></span>Certificates for customers</h3>
-            <p>Compare each result with the general, market and customer specifications for the lot, including any it was not tested against, using the same evaluation rules as testing. Quality can issue a certificate for one customer or market with only its tests and limits and no other customer names. Every result must meet those requirements.</p>
+          <li class="site-card" id="customer-certificates" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-people"/></svg></span>Customer and market specifications</h3>
+            <p>Suppose the general assay range is 98% to 102% and a market requires 99% to 101%. A result of 98.50% meets the general limit. Even if quality staff applied that limit and released the lot, the lab cannot issue a CoA for that market.</p>
+            <p>The full CoA compares each result with every relevant specification. A certificate for one customer or market includes only its tests and limits, with no other customer names. The lab can issue it only if it has all the required results and can show that each meets that specification.</p>
             <a class="site-back" href="#map-customer-certificates" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="certificate-data" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-text"/></svg></span>Certificate data and archival PDF</h3>
-            <p>At signing or amendment, record what the certificate prints in JSON, keeping results and limits as recorded. Staff can download the data separately or get the same file from the PDF. The tagged PDF/A-3a declares PDF/UA-1 for assistive technology and supports long-term storage. A customer certificate carries only that customer's data. Earlier certificates stay as issued.</p>
+          <li class="site-card" id="certificate-data" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-text"/></svg></span>CoA data in PDF and JSON</h3>
+            <p>For each signed version, the lab can download the results and limits as JSON or extract the identical file from the PDF. A customer-specific file contains only that customer’s data. The tagged PDF/A-3a includes a PDF/UA-1 declaration for assistive technology. Amendments leave earlier versions intact.</p>
             <a class="site-back" href="#map-certificate-data" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="certificate-checks" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Certificates recipients can check</h3>
-            <p>Check a file or its SHA-256 against issued versions to find whether it is genuine and current, replaced or withdrawn. The check matches the exact file and keeps no upload. Staff can check from the certificate list. If the laboratory enables checks without an account, recipients can check too. The option starts off, has a per-minute limit and shows only information from the certificate and its status. A matching check is recorded so quality can see whether a withdrawn version is still in circulation. A printed check code for paper copies awaits agreement on the wording.</p>
+          <li class="site-card" id="certificate-checks" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>How to check a certificate</h3>
+            <p>If a customer asks whether a CoA is current, staff can check the PDF, the JSON file or its SHA-256 checksum against issued versions. A match shows whether the version is current, replaced or withdrawn. The system records matches and discards the upload.</p>
+            <p>Labs can let recipients check a file without an account. This option starts off, limits checks per minute and shows only certificate information and status. A printed code for paper copies still needs a decision on wording.</p>
             <a class="site-back" href="#map-certificate-checks" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="instrument-files" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-arrow-up"/></svg></span>Results imported from instrument export files</h3>
@@ -300,8 +311,9 @@
             <p>Register outside laboratories and approve each method with evidence, dates and a second quality person's signature. Record the result with its report and require approval covering the report date. For staged tests, enter each unit at every stage in the report and apply the same table. Review the result and investigate failures as with other tests. The certificate names the testing laboratory, and its record lists results relying on each approval.</p>
             <a class="site-back" href="#map-contract-laboratories" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="supplier-reliance" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-truck"/></svg></span>Reliance on supplier results</h3>
-            <p>Where approved rules permit, quality qualifies a supplier for a material and named tests, with evidence and dates. A second quality person signs. An analyst proposes the supplier certificate result and a reviewer who recorded none of it signs acceptance. The rule set lists tests the laboratory always performs, such as identity. Each requirement has either a laboratory test or an accepted supplier result, and the certificate shows supplier results separately.</p>
+          <li class="site-card" id="supplier-reliance" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-truck"/></svg></span>When the lab can use a supplier’s result</h3>
+            <p>A lab can reserve identity testing for its own analysts while accepting a qualified supplier’s result for a different test. Every applicable rule must permit that choice. The supplier’s qualification must cover the material, test and receipt date. A second quality team member signs the qualification.</p>
+            <p>An analyst proposes a result from the supplier’s CoA. An independent reviewer signs acceptance before it can stand in for the test. Once the lab starts testing, it cannot substitute the supplier’s result. The CoA lists accepted supplier results separately.</p>
             <a class="site-back" href="#map-supplier-reliance" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="laboratory-resources" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-tools"/></svg></span>Equipment, reagents and qualifications</h3>
@@ -369,9 +381,10 @@
             <p>Every application page has in-app help. The source includes a container build, Docker Compose for evaluation, automated checks and an example hosting definition.</p>
             <a class="site-back" href="#map-documentation-deployment" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="demo-workload" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-database-check"/></svg></span>A demonstration laboratory with work at every step</h3>
-            <p>The demo and development seeds create synthetic work using the same services as the application. demo_config_author drafts configuration and demo_quality approves it. Try lots at receipt, release with a certificate or rejection, and tests that are open, overdue, returned or awaiting review. Other records include an open failure investigation, a running sample holding time, a stability pull due and one awaiting acceptance, a monitoring sample above its alert level, calibrations and reagent lots due or awaiting acceptance, training to acknowledge and a periodic review with an open finding.</p>
-            <p>Accounts act within their roles and signatures are independent of authorship. Dates relative to the reset keep the same tasks overdue, due today or due later. Identifiers begin with SYNTHETIC-. The seed runs only in demo or development.</p>
+          <li class="site-card" id="demo-workload" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-database-check"/></svg></span>Compare two lots in the demo</h3>
+            <p>Choose a demo account on the <a href="https://fresh-coa-lims.onrender.com/">sign-in page</a> and select Lots under Work. Use synthetic data only. The demo starts with two lots of the same component at different stages.</p>
+            <p>Look up SYNTHETIC-LOT-0006 for the <a href="#investigations">failed break force test</a>. Then open SYNTHETIC-LOT-0008 and compare its 62.4&nbsp;N result with the same 50&nbsp;N minimum. Follow the <a href="./#workflow">review and CoA workflow</a> for this lot.</p>
+            <p>Other examples include overdue tests, a correction, a stability pull awaiting acceptance and an open review finding. Sign in as an analyst or reviewer to see the <a href="#dashboard-analyst">analyst’s workload</a> or the <a href="#dashboard-reviewer">reviewer’s queue</a>. Nobody signs their own work.</p>
             <a class="site-back" href="#map-demo-workload" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="dashboard-analyst" data-zone="done"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span>Role dashboards: the home page and the analyst&#x27;s dashboard</h3>
@@ -392,19 +405,19 @@
         <div class="site-grid">
           <div>
             <p class="site-label"><span class="site-pill" data-tone="progress"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg>Next</span></p>
-            <h2 class="site-h2" id="next-heading">Nonconformances and role dashboards</h2>
+            <h2 class="site-h2" id="next-heading">OpenBGA Lab Ops and role dashboards</h2>
           </div>
           <div>
-            <p>The handoff to OpenBGA Lab Ops comes first and waits for its inbound API. Dashboard work can proceed while it waits.</p>
+            <p>The OpenBGA Lab Ops connection comes first. It depends on an interface that can receive the lab’s request. Dashboard work can continue in the meantime.</p>
             <p>The analyst and reviewer already have dashboards. Quality, administrators and auditors start on the lab-wide QC flow today. Their own dashboards will use the existing layout and demo records. Quality figures follow the quality dashboard.</p>
             <p>See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">dated regulatory notes</a> for applicability and the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md#requirements-and-traceability">product requirements</a> for what each increment covers.</p>
           </div>
         </div>
         <ul class="site-cards">
-          <li class="site-card" id="lab-ops-nonconformance" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-arrow-up-right"/></svg></span>Nonconformances in OpenBGA Lab Ops</h3>
-            <p>Open a nonconformance in OpenBGA Lab Ops from an out-of-specification investigation or impact assessment. Keep the number, link and status in OpenBGA QM LIMS. The laboratory signs its conclusion here, and tracks corrective action in Lab Ops.</p>
-            <p>Today a failing result opens an investigation that can escalate to full scale, with authorized retests or resamples and an independently signed conclusion. Quality can assess the impact of failures involving equipment, reagent or standard lots, suppliers, contract laboratories or other causes. Staff can enter a quality-system reference by hand on assessments, investigation entries, holds and certificate withdrawals.</p>
-            <p>The first increment also records one nonconformance per investigation or assessment with its system, number and link, beside the manual reference and with an audit event. Staff can add or correct it while the record is open. The option appears at escalation or conclusion of an investigation and when starting or concluding an assessment. A confirmed investigation or assessment with an affected record requires a nonconformance or a reason it is unnecessary. The signature freezes that evidence. The lot export and product review data include it.</p>
+          <li class="site-card" id="lab-ops-nonconformance" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-arrow-up-right"/></svg></span>Planned connection to OpenBGA Lab Ops</h3>
+            <p>Today, staff enter a nonconformance reference by hand. The planned connection would let them open a nonconformance in OpenBGA Lab Ops from an <a href="#investigations">out-of-specification investigation</a> or an <a href="#impact-assessment">impact assessment</a>, then check its status here. Staff would still sign the conclusion in OpenBGA QM LIMS and track corrective action in OpenBGA Lab Ops.</p>
+            <p>Each investigation or assessment can already hold one nonconformance, with the system, record number and optional link. Staff can add or correct it while the record is open. Changes appear in the audit trail. Existing references on assessments, investigation entries, holds and certificate withdrawals stay in place.</p>
+            <p>Staff can enter the reference when escalating or concluding an investigation or when starting or concluding an assessment. A confirmed failure or a finding that work was affected requires the reference or a reason none is needed. Signing locks that evidence. The lot export and product review include it.</p>
             <ul>
               <li>First, open the record in Lab Ops at the same steps when the deployment provides a Lab Ops address and token. Send the OpenBGA QM LIMS reference (such as INV-123 or IA-45), record kind, title, material and lot, test result and limits or cause and period of concern, phase, trigger, requester's display name and a link back. Keep raw data, files and signatures in OpenBGA QM LIMS. Show the returned number (such as NC-000123) and link.</li>
               <li>Save the request before sending and retry delivery. An uncancelled saved request can satisfy the conclusion requirement. Show it as waiting when Lab Ops is unreachable. Quality can cancel an undelivered request and enter a reference by hand. Offer only manual entry if Lab Ops is absent or its nonconformance module is off.</li>
@@ -439,9 +452,10 @@
             <p class="site-ref">Requirements OQ-008, OQ-009, OQ-010, OQ-011 and OQ-018</p>
             <a class="site-back" href="#map-dashboard-quality" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-<li class="site-card" id="quality-figures" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-graph-up-arrow"/></svg></span>Figures of lots, investigations and calibrations</h3>
-            <p>Add a Lots and investigations page alongside Figures. Show four counts or measures on the quality dashboard: released share, median lot QC time, tests reviewed on time from Figures, and the share of out-of-specification results invalidated. The dashboard compares the 90 days through yesterday with the preceding 90 days.</p>
-            <p>On the page, choose up to 366 days and compare with the previous period of the same length. Show monthly trend lines and a table with the same values. Use calendar days in the deployment time zone and the deciding signature's period where applicable. Every count opens the records behind it.</p>
+<li class="site-card" id="quality-figures" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-graph-up-arrow"/></svg></span>Lot turnaround and quality measures</h3>
+            <p>How long does it take to decide a lot after it arrives? The lab can already <a href="#turnaround-figures">measure test turnaround</a>. The planned Lots and investigations page would track the whole lot, from receipt to a signed release or rejection.</p>
+            <p>The quality dashboard would compare the 90 days through yesterday with the previous 90 days. It would show the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated.</p>
+            <p>On the new page, staff could compare up to 366 days with the previous period of the same length. Monthly trend lines and a table would show the same values, with a link from each count to the underlying records. Figures would use local calendar days and the deciding signature’s date where applicable.</p>
             <ul>
               <li>Lots decided. Count releases and rejections signed in the period. Divide releases by their total for released share. Exclude cancellations and reassessments.</li>
               <li>Lot QC time. For lots decided in the period, measure calendar days from receipt to signed release or rejection. Use the record creation day if there is no receipt. Show the median and the number of days nine in ten did not exceed.</li>
@@ -458,15 +472,15 @@
             <a class="site-back" href="#map-quality-figures" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
 <li class="site-card" id="dashboard-oversight" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-shield-lock"/></svg></span>The administrator's and the auditor's dashboards</h3>
-            <p>Give administrators and auditors separate dashboards with a shared section. Show counts on both pages and open the account or record lists for details.</p>
-            <p>The administrator sees account problems and rehearsals that need action.</p>
+            <p>Administrators would see which accounts need attention. Auditors would see which findings remain open. Both dashboards would show periodic reviews and rehearsals awaiting acceptance, with each count linking to the relevant accounts or records.</p>
+            <p>The administrator’s dashboard would cover the following work.</p>
             <ul>
               <li>Locked accounts. Count active accounts with sign-in or signature PIN locked now. Open Users and roles with a new Locked filter.</li>
               <li>Accounts to finish. Count active accounts that must replace passwords, accounts in MFA_REQUIRED_ROLES without two-factor sign-in, and accounts with a laboratory role and no signing PIN. Link each count to a filter in Users and roles, reusing the two-factor filter.</li>
               <li>Unused accounts. Count active accounts with a role that never signed in or exceed the laboratory's inactivity threshold. Without a threshold show only those that never signed in.</li>
               <li>Rehearsals. Show those awaiting quality acceptance and the day of the last accepted backup recovery rehearsal.</li>
             </ul>
-            <p>The auditor sees upcoming reviews, overdue findings and changes since intended-use acceptance.</p>
+            <p>The auditor’s dashboard would also show what changed since the lab accepted its intended use.</p>
             <ul>
               <li>Periodic reviews. Use the Reminders rule to show the next review by kind, its due date, and whether it is overdue or in progress. Also show reviews on the administrator's page.</li>
               <li>Findings. Show open periodic review findings, the number overdue and the oldest.</li>
@@ -488,9 +502,9 @@
         <div class="site-grid">
           <div>
             <p class="site-label"><span class="site-pill" data-tone="neutral"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle"/></svg>Later</span></p>
-            <h2 class="site-h2" id="later-heading">Broader laboratory capability</h2>
+            <h2 class="site-h2" id="later-heading">Longer-term plans</h2>
           </div>
-          <div><p>Each area extends the lot workflow. Before work starts, the project defines its scope and checks which rules apply.</p></div>
+          <div><p>These features have no fixed order. The project will define the scope of each one and check which rules apply before work begins.</p></div>
         </div>
         <ul class="site-cards">
           <li class="site-card" id="specialized-testing" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-flask"/></svg></span>Specialized testing</h3>
@@ -504,27 +518,27 @@
             <a class="site-back" href="#map-specialized-testing" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="worksheets" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-journal-text"/></svg></span>Worksheets and guided methods (LES, ELN)</h3>
-            <p>Use electronic worksheets to guide an approved method (laboratory execution, or LES) or to record work without an approved method (electronic laboratory notebook, or ELN). Both use the same record type, signatures and audit trail.</p>
+            <p>An analyst could follow an approved method step by step in a laboratory execution system (LES) or keep development notes in an electronic laboratory notebook (ELN). Both would use the same worksheet format, signatures and audit trail.</p>
             <ul>
               <li>Record each step with who did it and when, including preparation that produces no result. Block steps taken out of order or with equipment, reagents or standards that are unfit for use. Check system suitability and any other required checks before accepting results.</li>
               <li>Record deviations and reasons where they occur. In review, show departures, corrections and out-of-limit values first, alongside the full record.</li>
-              <li>Use free worksheets for method development, investigation testing and troubleshooting. Only an approved-method worksheet gives a lot result. Show a free worksheet on the lot record when it uses a lot sample.</li>
+              <li>Use free-form worksheets for method development, investigation testing and troubleshooting. A free-form entry using a lot sample would appear on that lot’s record. Only an approved-method worksheet could contribute a lot result.</li>
               <li>Include research notebook features such as chemical structures, experiment planning and records kept for patents.</li>
             </ul>
             <a class="site-back" href="#map-worksheets" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="samples-stock" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-boxes"/></svg></span>Samples, stock and storage</h3>
-            <p>Add preparation records. Today the laboratory can record receipt checks, sample moves, storage and disposal. A sample or aliquot can be split into aliquots with a traceable identifier, quantity, purpose, location and final status. Record how much each test uses from the sample or aliquot, or from the material or sample for a stability pull or reassessment. Refuse quantities above what is left.</p>
+            <p>Sample preparation records are planned. The lab can already track receipt checks, sample moves, storage and disposal. A sample or aliquot can be split into aliquots with a traceable identifier, quantity, purpose, location and final status. Record how much each test uses from the sample or aliquot, or from the material or sample for a stability pull or reassessment. Refuse quantities above what is left.</p>
             <p>Current tracking also covers the method's holding time and test start deadline, with signed quality acceptance of late starts. Track reserve custody, yearly visual examination and signed disposal. QR codes open records for samples, aliquots, reserves, reagent lots, storage locations and equipment. Link storage and chamber excursions to the samples, aliquots, reserves and pulls held there, with reviewed monitoring evidence.</p>
             <p>Track on-hand quantities by reagent, reference standard, solution and consumable lot, including use, quantities taken for preparations, stock counts and write-offs. Set a reorder level for the item across its lots. Consumables such as vials, filters, pipette tips and swabs keep the supplier lot number and cannot be used after expiry.</p>
             <a class="site-back" href="#map-samples-stock" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="quality-events" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-exclamation-triangle"/></svg></span>Quality events</h3>
-            <p>Record deviations, corrective and preventive actions, changes and complaints against lots and results. Keep stable links to records in an existing quality system. This work extends beyond the OpenBGA Lab Ops nonconformance handoff in Next.</p>
+          <li class="site-card" id="quality-events" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-exclamation-triangle"/></svg></span>Deviations, corrective actions and complaints</h3>
+            <p>The plan is to link deviations, corrective and preventive actions, changes and complaints to the lots and results they affect. Staff would keep links to records in their existing quality system. This work goes beyond the <a href="#lab-ops-nonconformance">planned OpenBGA Lab Ops connection</a>.</p>
             <a class="site-back" href="#map-quality-events" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
-          <li class="site-card" id="integration" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-plug"/></svg></span>Integration with business systems</h3>
-            <p>Connect enterprise resource planning (ERP), manufacturing and quality systems. Create lots from goods receipts or production orders and send back the QC decision. Link material lots, batches and shipments so staff can trace a lot in either direction.</p>
+          <li class="site-card" id="integration" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-plug"/></svg></span>ERP and manufacturing integration</h3>
+            <p>A goods receipt or production order could create a lot in the LIMS. The lab could send its signed QC decision back to an enterprise resource planning (ERP), manufacturing or quality system. Links between material lots, batches and shipments would let staff trace a shipment back to its materials or find shipments that used a particular lot.</p>
             <a class="site-back" href="#map-integration" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="long-term-operation" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-archive"/></svg></span>Archiving and retirement</h3>
@@ -532,7 +546,7 @@
             <a class="site-back" href="#map-long-term-operation" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="sites-languages" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-translate"/></svg></span>Sites and languages</h3>
-            <p>Support multiple sites per deployment. Translate the interface and use local number and date formats. Show the site's time zone on records and signatures.</p>
+            <p>Each installation currently serves one site. Plans include multiple sites per installation, a translated interface, local number and date formats and each site’s time zone on records and signatures.</p>
             <a class="site-back" href="#map-sites-languages" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
         </ul>
@@ -561,7 +575,7 @@
         <ul class="site-cards">
           <li class="site-card"><h3>Batch release</h3><p>The manufacturer’s quality system handles market release, including Qualified Person certification in the EU. OpenBGA QM LIMS records the laboratory’s QC disposition.</p></li>
           <li class="site-card"><h3>Replacing ERP, manufacturing or document systems</h3><p>Keep existing enterprise resource planning, manufacturing and document systems and link to their records.</p></li>
-          <li class="site-card"><h3>Shared hosting and a customer portal</h3><p>Each deployment serves one organization. Access is for laboratory staff.</p></li>
+          <li class="site-card"><h3>Shared hosting and a customer portal</h3><p>Each deployment serves one organization at one site. Laboratory staff have accounts. A lab can offer <a href="#certificate-checks">certificate checks</a> to recipients without giving them access to its records.</p></li>
           <li class="site-card"><h3>Clinical and nonclinical safety testing</h3><p>Adding either area would require research into the rules that apply to it.</p></li>
           <li class="site-card"><h3>Decisions made by AI</h3><p>People record, review and sign results and dispositions. Any AI function would require its own assessment before entering scope.</p></li>
         </ul>
