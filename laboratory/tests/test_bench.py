@@ -22,6 +22,7 @@ from .helpers import (
     make_reagent,
     make_sample,
     qualify_analyst,
+    reject_used,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -157,7 +158,8 @@ def test_every_refusal_kind_writes_nothing(people):
     prepared = make_reagent(
         people, "RG-PREP", kind="prepared_solution", parent=source, expiry_days=30
     )
-    services.reject_reagent(actor=people["analyst"], reagent=source, reason="Recall")
+    # Used by the preparation: quality signs its rejection.
+    reject_used(people, source, reason="Recall")
     assert "Source lot RG-SRC was rejected" in refuse(people, reagents=[prepared])
 
 

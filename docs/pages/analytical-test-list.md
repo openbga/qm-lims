@@ -4,19 +4,19 @@ urls: analytical:test_list
 views: analytical.views.test_list
 templates: analytical/test_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, quality.SupplierResultAcceptance
-reviewed: 2026-11-17
+reviewed: 2026-12-10
 summary: Every analytical test of lot samples, stability pulls and reassessments of released lots in one list. Find a test by lot, sample, study, reassessment sample or test code, see its status and open it.
 ---
 
 ## Common tasks
 ### Find a test
 1. Type a lot number, sample reference (also the sample of a reassessment), study identifier or test code in [[Find]].
-2. To see only tests in one state, such as [[Awaiting review]] or [[Out of specification]], choose it in [[Status]].
+2. To see only tests in one state, such as [[Awaiting review]], [[Out of specification]] or [[Returned to me]], choose it in [[Status]].
 3. Select [[Apply]], then select a test number to open its record.
 ### See every test again
 1. Select [[Clear all]] to remove the search and the status.
-### Switch to QC batches or investigations
-1. Select [[QC batches]] or [[Investigations]] in the tabs above the title.
+### Switch to QC batches, investigations or isolates
+1. Select [[QC batches]], [[Investigations]] or [[Isolates]] in the tabs above the title.
 ## Good to know
 - The list has no actions. Assign tests from a lot's testing page, a stability pull or a reassessment.
 - "Not tested · supplier result" means a supplier's certificate result stands in place of the test. The Open status still lists it.
@@ -35,12 +35,12 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 
 ## Layout
 
-- **Section tabs**: **Tests**, **QC batches**, **Investigations**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
+- **Section tabs**: **Tests**, **QC batches**, **Investigations**, **Isolates**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Testing", followed by the introduction (required tests by lot and sample, and the tests of stability pulls and of reassessments of released lots; assign tests from a lot's testing page, a stability pull or a reassessment).
 - **Filter bar**: **Find**, **Status** (default "All tests"), **Apply**, and **Clear all** when a filter is active.
 - **Table**: Test (the test number, its kind as a tag when it is not an original, and the test name under it), Status, Lot (the lot or the stability pull's lot, with the sample or pull under it), Code, Reportable (value and unit), Batch, Assigned. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit. A test that is not an original carries its kind as a tag after the test number (Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed). Footer: "Showing X–Y of N tests", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
-- For a test of a reassessment the Lot column shows the reassessed lot's number as a link to the reassessment record and the Sample column shows "reassessment RA-n".
-- For a test of a stability pull the Lot column shows the study's lot number as plain text (the test is not part of that lot's record) and the Sample column shows the pull link with the note "stability pull".
+- For a test of a reassessment the Lot column shows the reassessed lot's number as a link to the reassessment record, with "reassessment RA-n" under it.
+- For a test of a stability pull the Lot column shows the study's lot number as a link to the pull (the test is not part of that lot's record), with "stability pull" and the pull under it.
 - **Empty states**: "No tests assigned yet" (link **Material lots**; the text also points to assigning a stability pull's tests from the pull; a reassessment's tests are assigned from the reassessment) and, when filtered, "No tests match these filters" (**Clear filters**).
 
 ## Actions
@@ -57,9 +57,9 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Find | — | Text | No | Case-insensitive match on lot number, sample reference, stability study identifier, the lot number of a stability study, the lot number or the sample reference of a reassessment, or test code. A stability test is not found by its own lot number through the lot field, only through its study's lot |
-| Status | `AnalyticalTest.state`, `conforms` | Choice | No | All tests, Open, Awaiting review, Retests and resamples not done (retest and resample tests still Open or Awaiting review), Out of specification, Reviewed, Invalidated, Superseded, Not completed |
+| Status | `AnalyticalTest.state`, `conforms` | Choice | No | All tests, Open, Awaiting review, Awaiting my review (tests awaiting review that you may review: you recorded or submitted none of its data, and where its method version asks for qualified reviewers you hold a current qualification to review that method; reviewer role only), Awaiting review, mine (tests awaiting review whose data you recorded; another reviewer must review them), Returned to me (open tests whose last review action was a return, assigned to you on the work list or submitted by you before the return), Retests and resamples not done (retest and resample tests still Open or Awaiting review), Out of specification, Reviewed, Invalidated, Superseded, Not completed |
 | Test | — | "T-" and the record number | — | Link to the test |
-| Status (column) | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result", Awaiting review, Reviewed · conforms, Out of specification · awaiting review, Out of specification · reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
+| Status (column) | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result", Awaiting review, Reviewed · conforms, "Awaiting review · conditional pass" or "Reviewed · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), Out of specification · awaiting review, Out of specification · reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
 | Kind (tag after the test) | `AnalyticalTest.kind` | Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed | — | How the test arose |
 | Reportable | `AnalyticalTest.reportable_text` | Text with unit (no unit for qualitative tests) | — | Frozen on submission: a number at the approved reporting precision, a less-than reading such as "<10", or a qualitative outcome; "—" before |
 | Batch | `AnalyticalTest.batch` | Batch number | — | QC batch, or "—" |
@@ -73,10 +73,13 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 - **Superseded**: a test whose requirement changed, or is no longer required, when quality replaced the lot's requirements during testing. It keeps everything recorded on it, takes no more work and never counts. Its repeat under the current requirement has the kind "Repeat under replaced requirements".
 - **Not completed**: a test that quality signed as not completed. It keeps everything recorded on it, takes no more work and never counts. Its repeat, when it has one, has the kind "Repeat of a test not completed".
 - **Unknown status value** in the address is treated as All tests.
+- **Awaiting my review** (`state=to_review`) keeps tests awaiting review that you may review. None of its data is yours: observations, submission, batch QC, raw data files, plates started or ended, start of testing, quantity of sample used or its withdrawal. Where the method version asks for qualified reviewers, you must hold a current qualification to review that method. Only the reviewer role gets rows; anyone else sees none. A test that refuses every reviewer alike (a holding time, a batch's QC) still counts. The reviewer dashboard counts the same rows.
+- **Awaiting review, mine** (`state=review_mine`) keeps tests awaiting review whose data you recorded or submitted. Another reviewer must review them. It lists them for anyone, not only reviewers; a person who recorded no data sees none.
 
 ## Related pages
 
 - [Testing: QC batches](/testing/batches/)
 - [Investigations](/testing/investigations/)
+- [Isolates](/testing/isolates/)
 - [Material lots](/lots/)
 - Lot testing page: assign tests from there.

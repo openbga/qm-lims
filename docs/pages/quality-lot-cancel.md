@@ -4,7 +4,7 @@ urls: quality:lot_cancel
 views: quality.rejection_views.lot_cancel
 templates: quality/closure.html
 models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-06
 summary: Sign the cancellation of a lot recorded in error, such as a delivery recorded twice, before its material was used. Quality role only. Records are kept and the number is not reused.
 ---
 
@@ -31,7 +31,7 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 - Sign-in required. **Quality** role only; every other role, and an account holding only Admin, receives 403 when it opens or submits the page.
 - Never a user who received the lot (created it) or authored any of its records: its receipt details, supplier certificate, expiry and retest dates, sampling or test data, or a supplier result proposed in place of a test. Such a user sees "Not permitted" and no form (status 403): "You cannot cancel a lot you received or whose records you made. Another quality person must sign."
 - Requires an enrolled signature PIN.
-- The **Cancel lot received in error** button on the lot record shows to every quality user while the lot is in Quarantine, including users who are then refused.
+- The **Cancel lot received in error** button on the lot record shows to a quality user while the lot is in Quarantine and cancelling it would be accepted.
 
 ## Layout
 

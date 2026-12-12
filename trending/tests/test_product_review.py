@@ -494,3 +494,46 @@ def test_the_export_page_without_a_material_returns_to_the_review(client, trend)
     login(client, trend, "author")
     response = client.get(EXPORT)
     assert response.status_code == 302 and response["Location"].startswith(URL)
+
+
+def test_investigations_and_impact_assessments_list_their_nonconformance(trend):
+    from analytical import services as analytical
+    from impact import services as impact
+    from nonconformances.services import Reference
+
+    failing = reviewed_lot(trend, "50.0")  # out of specification: an investigation opens
+    investigation = failing.triggered_investigation
+    analytical.record_nonconformance(
+        actor=trend["people"]["reviewer"],
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        entered=Reference("Synthetic QMS", "NC-SYN-0200", "https://qms.example.invalid/nc/200"),
+    )
+    assessment = impact.start(
+        actor=trend["people"]["author"],
+        cause="other",
+        title="Synthetic mislabelled diluent",
+        description="Synthetic: found at the weekly check.",
+        found_on=timezone.localdate(),
+        period_from=timezone.localdate(),
+        period_until=timezone.localdate(),
+        nonconformance=Reference("Synthetic QMS", "NC-SYN-0201"),
+    )
+    impact.add_record(
+        actor=trend["people"]["author"],
+        assessment=assessment,
+        expected_revision=assessment.revision,
+        kind="lot",
+        identifier=failing.lot.number,
+        reason="Synthetic: the diluent was used for this lot",
+    )
+    data = read(trend)
+    (row,) = rows(data, "investigations")
+    assert (row["nonconformance"], row["nonconformance_link"], row["no_nonconformance"]) == (
+        "Synthetic QMS · NC-SYN-0200",
+        "https://qms.example.invalid/nc/200",
+        "",
+    )
+    (row,) = rows(data, "impact")
+    assert row["nonconformance"] == "Synthetic QMS · NC-SYN-0201"
+    assert "nonconformance" in data.table("impact").csv().splitlines()[0].lower()

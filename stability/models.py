@@ -16,6 +16,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from catalog.units import plain
 from laboratory.models import evidence_url
 
 
@@ -278,16 +279,79 @@ class Pull(models.Model):
         return self.label
 
 
+class StorageLocation(models.Model):
+    """A place where reserve samples are kept (a room, cabinet, shelf, refrigerator or freezer),
+    with the storage condition it keeps. Fixed once recorded, apart from its retirement; a
+    location that holds a retained reserve sample is not retired (migration 0008)."""
+
+    class State(models.TextChoices):
+        IN_USE = "in_use", "In use"
+        RETIRED = "retired", "Retired"
+
+    code = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=160)
+    condition = models.CharField(
+        max_length=120,
+        help_text="The storage condition the location keeps, for example 15–25 °C, 2–8 °C or "
+        "−20 °C, protected from light.",
+    )
+    equipment = models.ForeignKey(
+        "laboratory.Equipment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="The refrigerator, freezer or chamber that keeps the condition, when it is in "
+        "the equipment register.",
+    )
+    state = models.CharField(max_length=12, choices=State, default=State.IN_USE)
+    retired_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(state="in_use", retired_at__isnull=True)
+                | models.Q(state="retired", retired_at__isnull=False),
+                name="storage_location_retired_time",
+            )
+        ]
+
+    @property
+    def label(self):
+        return f"{self.code} · {self.name}"
+
+    def __str__(self):
+        return self.label
+
+
 class ReserveSample(models.Model):
-    """Identified reserve/retain sample. Immutable after recording; retention and holds sit in
-    separate append-only records."""
+    """Identified reserve/retain sample. What was retained is fixed once recorded; where it is
+    now and how much is left follow from its custody records, and its only change is its
+    disposal, signed once every retention obligation and hold has cleared. Custody records,
+    examinations, retention and holds sit in separate append-only records, and each custody
+    record or examination advances the reserve's revision."""
+
+    class State(models.TextChoices):
+        RETAINED = "retained", "Retained"
+        DISPOSED = "disposed", "Disposed of"
+
+    class Examination(models.TextChoices):
+        YEARLY = "yearly", "Every year"
+        NONE = "none", "Not examined yearly"
 
     identifier = models.CharField(max_length=60, unique=True)
     lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
     container_description = models.CharField(
         max_length=200, help_text="Packaging as retained (for example full marketed package)."
     )
-    storage_location = models.CharField(max_length=120)
+    # The place as text, for a reserve recorded before the register of storage locations.
+    storage_location = models.CharField(max_length=120, blank=True)
     quantity = models.DecimalField(
         max_digits=14, decimal_places=4, validators=[MinValueValidator(0)]
     )
@@ -307,6 +371,33 @@ class ReserveSample(models.Model):
         "researched drug and supplement reserve rules; the quality owner confirms applicability.",
     )
     retained_on = models.DateField()
+    # Where the reserve was placed when it was retained, from the register; a reserve recorded
+    # before the register has only the text of ``storage_location``.
+    location = models.ForeignKey(
+        StorageLocation, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    examination = models.CharField(
+        "Visual examination",
+        max_length=8,
+        choices=Examination,
+        default=Examination.YEARLY,
+        help_text="Every year for the lots the laboratory selects (21 CFR 211.170(b) for drug "
+        "products), unless the examination would affect the sample's integrity.",
+    )
+    examination_basis = models.CharField(
+        "Why it is not examined yearly",
+        max_length=200,
+        blank=True,
+        help_text="For example: not selected under the laboratory's procedure, or the "
+        "examination would affect the sample's integrity.",
+    )
+    state = models.CharField(max_length=12, choices=State, default=State.RETAINED)
+    revision = models.PositiveIntegerField(default=1)
+    disposed_at = models.DateTimeField(null=True, blank=True)
+    disposal_method = models.CharField(max_length=200, blank=True)
+    disposal_reference = models.CharField(max_length=200, blank=True)
+    # The retention obligations and holds as they stood when the disposal was signed, all clear.
+    disposal_basis = models.JSONField(null=True, blank=True)
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -317,7 +408,33 @@ class ReserveSample(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(test_quantity__gt=0), name="reserve_test_quantity_positive"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    state="retained",
+                    disposed_at__isnull=True,
+                    disposal_method="",
+                    disposal_reference="",
+                    disposal_basis__isnull=True,
+                )
+                | (
+                    models.Q(
+                        state="disposed",
+                        disposed_at__isnull=False,
+                        disposal_basis__isnull=False,
+                    )
+                    & ~models.Q(disposal_method="")
+                ),
+                name="reserve_disposal_complete",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(examination="yearly") | ~models.Q(examination_basis=""),
+                name="reserve_examination_basis",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(location__isnull=False) | ~models.Q(storage_location=""),
+                name="reserve_location_named",
+            ),
         ]
 
     @property
@@ -327,6 +444,18 @@ class ReserveSample(models.Model):
     @property
     def meets_minimum(self):
         return self.multiple >= self.minimum_multiple
+
+    @property
+    def retained(self):
+        return self.state == self.State.RETAINED
+
+    def clean(self):
+        if self.examination == self.Examination.NONE and not self.examination_basis.strip():
+            raise ValidationError(
+                {"examination_basis": "Say why this reserve sample is not examined yearly."}
+            )
+        if not self.storage_location.strip() and self.location_id is None:
+            raise ValidationError({"location": "Choose where the reserve sample is kept."})
 
     def __str__(self):
         return self.identifier
@@ -433,6 +562,121 @@ class Hold(models.Model):
     @property
     def identifier(self):
         return f"HOLD-{self.pk}"
+
+    def __str__(self):
+        return self.identifier
+
+
+class ReserveCustody(models.Model):
+    """One step in the custody of a reserve sample: moved to another storage location, or a
+    quantity withdrawn from it. Append-only (migration 0008); ``from_location`` and
+    ``remaining`` are what the reserve showed when the step was recorded."""
+
+    class Kind(models.TextChoices):
+        MOVED = "moved", "Moved"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    class Purpose(models.TextChoices):
+        INVESTIGATION = "investigation", "An investigation"
+        COMPLAINT = "complaint", "A complaint"
+        AUTHORITY = "authority", "A request of an authority"
+        OTHER = "other", "Another purpose, stated in the reason"
+
+    reserve = models.ForeignKey(ReserveSample, on_delete=models.PROTECT, related_name="custody")
+    kind = models.CharField(max_length=12, choices=Kind)
+    # Where the reserve was: null for a reserve recorded with its place as text only.
+    from_location = models.ForeignKey(
+        StorageLocation, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    to_location = models.ForeignKey(
+        StorageLocation, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    quantity = models.DecimalField(max_digits=14, decimal_places=4, null=True, blank=True)
+    remaining = models.DecimalField(max_digits=14, decimal_places=4, null=True, blank=True)
+    purpose = models.CharField(max_length=16, choices=Purpose, blank=True)
+    reference = models.CharField(
+        max_length=200, blank=True, help_text="Investigation, complaint or request ID."
+    )
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["reserve_id", "pk"]
+        verbose_name = "custody record"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    kind="moved",
+                    to_location__isnull=False,
+                    quantity__isnull=True,
+                    remaining__isnull=True,
+                    purpose="",
+                )
+                | models.Q(
+                    kind="withdrawn",
+                    to_location__isnull=True,
+                    quantity__gt=0,
+                    remaining__gte=0,
+                )
+                & ~models.Q(purpose=""),
+                name="reserve_custody_kind",
+            )
+        ]
+
+    @property
+    def identifier(self):
+        return f"CUS-{self.pk}"
+
+    def __str__(self):
+        return self.identifier
+
+
+class ReserveExamination(models.Model):
+    """A visual examination of a reserve sample for evidence of deterioration, or the record
+    that it was not examined that year and why. Append-only (migration 0008). Evidence of
+    deterioration places an investigation hold on the reserve in the same transaction."""
+
+    class Finding(models.TextChoices):
+        NO_DETERIORATION = "no_deterioration", "No evidence of deterioration"
+        DETERIORATION = "deterioration", "Evidence of deterioration"
+        NOT_EXAMINED = "not_examined", "Not examined"
+
+    reserve = models.ForeignKey(
+        ReserveSample, on_delete=models.PROTECT, related_name="examinations"
+    )
+    examined_on = models.DateField()
+    finding = models.CharField(max_length=20, choices=Finding)
+    observations = models.TextField(
+        blank=True,
+        help_text="What was seen; required for evidence of deterioration, and the reason when "
+        "it was not examined.",
+    )
+    hold = models.OneToOneField(
+        Hold, null=True, blank=True, on_delete=models.PROTECT, related_name="examination"
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["reserve_id", "-examined_on", "-pk"]
+        verbose_name = "visual examination"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(finding="no_deterioration", hold__isnull=True)
+                | models.Q(finding="deterioration", hold__isnull=False) & ~models.Q(observations="")
+                | models.Q(finding="not_examined", hold__isnull=True) & ~models.Q(observations=""),
+                name="reserve_examination_finding",
+            )
+        ]
+
+    @property
+    def identifier(self):
+        return f"EXA-{self.pk}"
 
     def __str__(self):
         return self.identifier
@@ -603,3 +847,135 @@ class ShelfLifeStudy(models.Model):
 
     def __str__(self):
         return f"{self.study} in {self.evaluation.identifier}"
+
+
+class StorageExcursion(models.Model):
+    """A time a storage location was outside the condition it keeps: when it began and ended,
+    what went outside it and how far, and the evidence of the monitoring system. The records it
+    may have affected (the lot samples and reserve samples held there then and, for a stability
+    chamber, the studies and pulls stored in it) are found from the custody records
+    (``stability.excursions``), shown while it awaits review and frozen with its conclusion.
+
+    Anyone in the laboratory records it, and its end once known if it was still going on. A
+    quality person who recorded neither concludes it with a signature: no effect on what was
+    stored, or the effect assessed in a concluded impact assessment of it; or withdraws it,
+    recorded in error. What was recorded is fixed and a closed excursion never changes
+    (migration 0009)."""
+
+    class Parameter(models.TextChoices):
+        TEMPERATURE = "temperature", "Temperature"
+        HUMIDITY = "humidity", "Relative humidity"
+        OTHER = "other", "Another condition"
+
+    class State(models.TextChoices):
+        AWAITING = "awaiting", "Awaiting review"
+        CONCLUDED = "concluded", "Concluded"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    class Outcome(models.TextChoices):
+        NO_EFFECT = "no_effect", "No effect on what was stored"
+        ASSESSED = "assessed", "Effect assessed in an impact assessment"
+
+    UNITS = {Parameter.TEMPERATURE: "°C", Parameter.HUMIDITY: "% RH"}
+
+    location = models.ForeignKey(
+        StorageLocation, on_delete=models.PROTECT, related_name="excursions"
+    )
+    started_at = models.DateTimeField("Began")
+    ended_at = models.DateTimeField("Ended", null=True, blank=True)
+    parameter = models.CharField("What went outside", max_length=12, choices=Parameter)
+    extreme = models.DecimalField(
+        "Most extreme reading", max_digits=9, decimal_places=3, null=True, blank=True
+    )
+    unit = models.CharField(max_length=20, blank=True)
+    description = models.TextField("What happened")
+    monitoring_system = models.CharField(
+        "Monitoring system",
+        max_length=200,
+        help_text="The monitoring system, data logger or sensor that shows the excursion.",
+    )
+    monitoring_reference = models.CharField(
+        "Evidence reference",
+        max_length=200,
+        help_text="The alarm, report or export of the monitoring system that shows it.",
+    )
+    monitoring_url = evidence_url()
+    immediate_action = models.TextField("Action taken", blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    # Set when the end is recorded after the excursion was: who recorded it and when.
+    end_recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    end_recorded_at = models.DateTimeField(null=True, blank=True)
+    state = models.CharField(max_length=12, choices=State, default=State.AWAITING)
+    outcome = models.CharField(max_length=12, choices=Outcome, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_reason = models.TextField(blank=True)
+    # The excursion and the records it found, as concluded (stability.storage-excursion/1).
+    evidence = models.JSONField(default=dict, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+        verbose_name = "storage excursion"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True)
+                | models.Q(ended_at__gt=models.F("started_at")),
+                name="storage_excursion_ordered",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(parameter="other")
+                | models.Q(extreme__isnull=False) & ~models.Q(unit=""),
+                name="storage_excursion_reading",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(extreme__isnull=True) | ~models.Q(unit=""),
+                name="storage_excursion_unit",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_recorded_by__isnull=True, end_recorded_at__isnull=True)
+                | models.Q(
+                    ended_at__isnull=False,
+                    end_recorded_by__isnull=False,
+                    end_recorded_at__isnull=False,
+                ),
+                name="storage_excursion_end_recorded",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(state="awaiting", outcome="", decided_at__isnull=True)
+                | models.Q(
+                    state="concluded",
+                    outcome__in=["no_effect", "assessed"],
+                    decided_at__isnull=False,
+                    ended_at__isnull=False,
+                )
+                | models.Q(state="withdrawn", outcome="", decided_at__isnull=False),
+                name="storage_excursion_state",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"EXC-{self.pk}"
+
+    @property
+    def label(self):
+        return self.identifier
+
+    @property
+    def awaiting(self):
+        return self.state == self.State.AWAITING
+
+    @property
+    def reading(self):
+        """The most extreme reading with its unit, or "" when none was recorded."""
+        if self.extreme is None:
+            return ""
+        return f"{plain(self.extreme)} {self.unit}".strip()
+
+    def __str__(self):
+        return self.identifier

@@ -26,6 +26,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event
 from core.services import require_role, sign_transition
+from nonconformances import services as nonconformances
 
 from . import scope
 from .models import Assessment, Item
@@ -48,6 +49,7 @@ SOURCES = {
     CAUSE.REAGENT: "reagent_lot",
     CAUSE.SUPPLIER: "supplier",
     CAUSE.CONTRACT: "contract_laboratory",
+    CAUSE.EXCURSION: "excursion",
 }
 
 
@@ -90,6 +92,9 @@ def source_label(assessment):
     if assessment.contract_laboratory_id:
         laboratory = assessment.contract_laboratory
         return f"{laboratory.code} · {laboratory.name}"
+    if assessment.excursion_id:
+        excursion = assessment.excursion
+        return f"{excursion.identifier} · {excursion.location.label}"
     return ""
 
 
@@ -175,8 +180,13 @@ def start(
     reagent_lot=None,
     supplier=None,
     contract_laboratory=None,
+    excursion=None,
+    nonconformance=None,
 ):
-    """Start an assessment and add the records found from its cause."""
+    """Start an assessment and add the records found from its cause; ``nonconformance`` (a
+    ``nonconformances.services.Reference``) records the nonconformance raised with it. A storage
+    excursion is assessed unless it was withdrawn; its lock keeps its review from concluding
+    while the assessment starts."""
     require_role(actor, QUALITY)
     if cause not in CAUSE.values:
         raise ValidationError({"cause": "Choose what failed."})
@@ -185,6 +195,7 @@ def start(
         "reagent_lot": reagent_lot,
         "supplier": supplier,
         "contract_laboratory": contract_laboratory,
+        "excursion": excursion,
     }
     errors = {}
     wanted = SOURCES.get(cause)
@@ -215,6 +226,13 @@ def start(
     if errors:
         raise ValidationError(errors)
     _lock_account(actor)
+    if excursion is not None:
+        from stability.models import StorageExcursion
+
+        excursion = StorageExcursion.objects.select_for_update(no_key=True).get(pk=excursion.pk)
+        if excursion.state == StorageExcursion.State.WITHDRAWN:
+            raise ValidationError({"excursion": f"{excursion.identifier} was withdrawn."})
+        named["excursion"] = excursion
     assessment = Assessment(
         cause=cause,
         title=title.strip(),
@@ -239,7 +257,32 @@ def start(
     )
     if created := _add_found(assessment, actor, found):
         _record_found(actor, assessment, created)
+    if nonconformance is not None:
+        nonconformances.write(
+            actor=actor,
+            subject=assessment,
+            step=nonconformances.STEP.START,
+            entered=nonconformance,
+        )
     return assessment
+
+
+@transaction.atomic
+def record_nonconformance(*, actor, assessment, expected_revision, entered, reason=""):
+    """Record the assessment's nonconformance from its record, or correct the one recorded
+    (with a reason), while it is open. Quality; not a signature."""
+    require_role(actor, QUALITY)
+    _lock_account(actor)
+    locked = _lock(assessment, expected_revision)
+    row = nonconformances.write(
+        actor=actor,
+        subject=locked,
+        step=nonconformances.STEP.RECORD,
+        entered=entered,
+        reason=reason,
+    )
+    _advance(locked)
+    return row
 
 
 def _record_found(actor, assessment, created):
@@ -536,7 +579,11 @@ def review(assessment):
     return items, undecided, found, blockers
 
 
-def _frozen(assessment, items, authors):
+def affected(items):
+    return any(item.decision == DECISION.AFFECTED for item in items)
+
+
+def _frozen(assessment, items, authors, nonconformance):
     rows = []
     for item in items:
         label, _ = record_status(item)
@@ -565,6 +612,8 @@ def _frozen(assessment, items, authors):
         "affected": sum(1 for item in items if item.decision == DECISION.AFFECTED),
         "not_affected": sum(1 for item in items if item.decision == DECISION.NOT_AFFECTED),
         "author_ids": sorted(authors),
+        # Only when there is one, so the evidence of other assessments keeps its shape.
+        **({"nonconformance": nonconformance} if nonconformance else {}),
     }
 
 
@@ -579,8 +628,20 @@ def conclusion_refusal(assessment, actor, found=None):
 
 
 @sensitive_variables("pin")
-def conclude(*, actor, pin, assessment, expected_revision, reason):
-    """Conclude the assessment with a signature on the records and decisions shown."""
+def conclude(
+    *,
+    actor,
+    pin,
+    assessment,
+    expected_revision,
+    reason,
+    nonconformance=None,
+    no_nonconformance_reason="",
+):
+    """Conclude the assessment with a signature on the records and decisions shown. The
+    conclusion keeps the assessment's nonconformance: the one recorded, or ``nonconformance``
+    entered now, or ``no_nonconformance_reason``; one that found a record affected needs one of
+    them."""
 
     def apply(locked):
         if locked.state != STATE.OPEN:
@@ -593,7 +654,14 @@ def conclude(*, actor, pin, assessment, expected_revision, reason):
             raise PermissionDenied(SELF_CONCLUSION)
         if blockers:
             raise ValidationError(" ".join(blockers))
-        locked.evidence = _frozen(locked, items, author_ids(locked, items))
+        kept = nonconformances.settle(
+            actor=actor,
+            subject=locked,
+            required=nonconformances.REQUIRED_ASSESSMENT if affected(items) else "",
+            entered=nonconformance,
+            not_needed=no_nonconformance_reason,
+        )
+        locked.evidence = _frozen(locked, items, author_ids(locked, items), kept)
         locked.state = STATE.CONCLUDED
         locked.decided_at = locked._signing_timestamp
         locked.decision_reason = reason.strip()
@@ -651,6 +719,106 @@ def withdraw(*, actor, pin, assessment, expected_revision, reason):
         reason=reason,
         permission=QUALITY,
         apply=apply,
+    )
+
+
+def reagent_decisions(test_ids, lot_ids):
+    """{(test id, lot id): record} naming each test in an assessment whose cause is one of the
+    reagent or standard lots: the record of the latest concluded assessment, or, while none is
+    concluded, of the latest open one (its decision is not final until the conclusion). A
+    withdrawn assessment decides nothing."""
+    if not test_ids or not lot_ids:
+        return {}
+    items = Item.objects.filter(
+        test_id__in=test_ids,
+        assessment__cause=CAUSE.REAGENT,
+        assessment__reagent_lot_id__in=lot_ids,
+        assessment__state__in=[STATE.OPEN, STATE.CONCLUDED],
+    ).select_related("assessment")
+
+    def rank(item):
+        assessment = item.assessment
+        concluded = assessment.state == STATE.CONCLUDED
+        moment = assessment.decided_at if concluded else assessment.started_at
+        return (concluded, moment, assessment.pk)
+
+    found = {}
+    for item in sorted(items, key=rank):
+        found[(item.test_id, item.assessment.reagent_lot_id)] = item
+    return found
+
+
+def reagent_start(lot_id):
+    """What an assessment started from a reagent or standard lot begins with: the period of
+    concern from the lot's first use (or the solutions prepared from it) and, once the lot is
+    rejected, the problem named and described by its latest rejection. {} for no such lot."""
+    from core.models import AuditEvent
+    from laboratory.eligibility import first_use
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.filter(pk=lot_id).first()
+    if lot is None:
+        return {}
+    initial = {}
+    if (first := first_use(lot)) is not None:
+        initial["period_from"] = first
+    if lot.state == ReagentLot.State.REJECTED:
+        rejection = (
+            AuditEvent.objects.filter(
+                object_type=ReagentLot._meta.label_lower,
+                object_id=str(lot.pk),
+                action__in=["reagent.rejected", "signed.rejected"],
+            )
+            .order_by("-occurred_at")
+            .first()
+        )
+        initial["title"] = f"Lot {lot.identifier} rejected"[:160]
+        if rejection is not None:
+            initial["description"] = (
+                f"Lot {lot.identifier} ({lot.name}) was rejected on "
+                f"{timezone.localdate(rejection.occurred_at).isoformat()}: {rejection.reason}"
+            )
+    return initial
+
+
+def excursion_start(excursion_id):
+    """What an assessment started from a storage excursion begins with: the problem named and
+    described by the excursion and the period of concern from the day it began to the day it
+    ended. {} for no such excursion."""
+    from stability.models import StorageExcursion
+
+    excursion = StorageExcursion.objects.filter(pk=excursion_id).select_related("location").first()
+    if excursion is None:
+        return {}
+    location = excursion.location
+    began = timezone.localdate(excursion.started_at)
+    ended = timezone.localdate(excursion.ended_at) if excursion.ended_at else timezone.localdate()
+    what = excursion.get_parameter_display().lower()
+    reading = f", most extreme reading {excursion.reading}" if excursion.reading else ""
+    return {
+        "title": f"{excursion.identifier}: {location.code} outside {location.condition}"[:160],
+        "description": (
+            f"{location.label} ({location.condition}): {what} outside the condition from "
+            f"{timezone.localtime(excursion.started_at):%Y-%m-%d %H:%M}"
+            + (
+                f" to {timezone.localtime(excursion.ended_at):%Y-%m-%d %H:%M}"
+                if excursion.ended_at
+                else ", still going on"
+            )
+            + f"{reading}. {excursion.description}"
+        )[:4000],
+        "found_on": began,
+        "period_from": began,
+        "period_until": ended,
+    }
+
+
+def reagent_assessments(lot):
+    """The assessments whose cause is the reagent or standard lot, newest first."""
+    return list(
+        Assessment.objects.filter(cause=CAUSE.REAGENT, reagent_lot_id=lot.pk).order_by(
+            "-started_at", "-pk"
+        )
     )
 
 

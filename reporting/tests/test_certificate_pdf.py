@@ -393,6 +393,93 @@ def test_every_regulated_element_prints(payload, phrases):
     assert "None" not in spoken and "{'" not in text
 
 
+def test_a_result_judged_in_stages_prints_what_its_value_is():
+    """A content-uniformity result is the acceptance value of its units; a dissolution result
+    the mean. The certificate data carries the quantity only for the acceptance value."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage_av = {"reached": 1, "of": 2, "units": 10, "quantity": "acceptance_value"}
+    results[0] = {**results[0], "stage": stage_av}
+    results[2] = {**results[2], "stage": {"reached": 2, "of": 3, "units": 12}}
+    spoken = normalized(rendered(payload))
+    assert "Acceptance value of 10 units, stage 1 of 2" in spoken
+    assert "Mean of 12 units, stage 2 of 3" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    stages = [r["stage"] for r in data["results"] if r.get("stage")]
+    assert stages == [stage_av, {"reached": 2, "of": 3, "units": 12}]
+
+
+def test_a_mass_variation_result_prints_its_masses_and_assay_result():
+    """A mass-variation result states the unit its units were weighed in and the assay result A
+    its contents were estimated with; the certificate data carries them, without the internal
+    test number."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    assay = {
+        "test": 41,
+        "label": "T-41",
+        "test_code": "assay",
+        "value": "99.0",
+        "unit": "% of label claim",
+    }
+    stage = {
+        "reached": 1,
+        "of": 2,
+        "units": 10,
+        "quantity": "acceptance_value",
+        "assay": assay,
+        "mass_unit": "mg",
+    }
+    results[0] = {**results[0], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "Acceptance value of 10 units, stage 1 of 2" in spoken
+    assert "By mass variation: masses in mg, assay result A 99.0 % of label claim (assay)" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    (printed,) = [r["stage"] for r in data["results"] if r.get("stage")]
+    assert printed == {
+        "reached": 1,
+        "of": 2,
+        "units": 10,
+        "quantity": "acceptance_value",
+        "mass_unit": "mg",
+        "assay": {"test_code": "assay", "value": "99.0", "unit": "% of label claim"},
+    }
+
+
+def test_a_disintegration_result_prints_the_units_that_conform():
+    """A result judged by the table of units that conform states how many of its units conform;
+    the certificate data carries the quantity and that count."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage = {"reached": 2, "of": 2, "units": 18, "quantity": "outcome", "conforming": 16}
+    results[1] = {**results[1], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "16 of 18 units conform, stage 2 of 2" in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    assert [r["stage"] for r in data["results"] if r.get("stage")] == [stage]
+
+
+def test_a_count_of_a_sampling_plan_prints_the_units_inspected():
+    """A count judged by a plan of sampling by attributes states what was counted, in how many
+    units and which sample decided; the certificate data carries them."""
+    payload = native_full()
+    results = payload["native"]["analytical"]["results"]
+    stage = {
+        "reached": 2,
+        "of": 2,
+        "units": 2,
+        "quantity": "nonconforming",
+        "counts": "items",
+        "inspected": 100,
+    }
+    results[1] = {**results[1], "stage": stage}
+    spoken = normalized(rendered(payload))
+    assert "Nonconforming units in 100 units inspected, sample 2 of 2" in spoken
+    assert "stage 2 of 2" not in spoken
+    data = certificate_data.build(payload, synthetic=True)
+    assert [r["stage"] for r in data["results"] if r.get("stage")] == [stage]
+
+
 def test_every_page_carries_identity_and_no_result_row_splits():
     payload = foundation_full()
     row = payload["samples"][0]["results"][0]

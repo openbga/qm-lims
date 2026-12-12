@@ -4,7 +4,7 @@ urls: accounts:access
 views: accounts.views.access
 templates: accounts/access.html
 models: accounts.User
-reviewed: 2026-11-17
+reviewed: 2026-12-06
 summary: Your laboratory roles, links to your own sign-in settings, and the next step when you have no role yet. Account administrators also see how roles are managed.
 ---
 
@@ -37,7 +37,7 @@ Any signed-in user, including an account with no laboratory role. A required pas
 
 ## Layout
 
-The heading is **No laboratory role assigned** when none is present, otherwise **Account access**. With a role, the **Assigned laboratory roles** card shows your username, your roles and **Open workspace**; without one, a "No role" notice gives your username and the access-request guidance. The **Sign-in** card links **Change password**, **Two-factor sign-in** and, when the deployment configures single sign-on, **Organization sign-in**. Administrators also see the **Account and role management** card: the read-only Django admin link (bootstrap administrators), the **Manage users and roles** button (admin role) and the command guidance.
+The heading is **No laboratory role assigned** when none is present, otherwise **Account access**. With a role, the **Assigned laboratory roles** card shows your username, your roles and **Open workspace**; without one, a "No role" notice gives your username and the access-request guidance. The **Sign-in** card links **Password**, **Two-factor sign-in** and, when the deployment configures single sign-on, **Organization sign-in**. Administrators also see the **Account and role management** card: the read-only Django admin link (bootstrap administrators), the **Manage users and roles** button (admin role) and the command guidance.
 
 The shared menu shows destinations your assigned roles can open. All five roles can read the laboratory areas under **Work**, **Configuration** and **Records**. **Audit trail** appears only for admin, quality or auditor; **Users and roles** and **Sign-in announcement** appear only for admin. Without a recognized role, only the **Account** section remains, with **Signature PIN** and **Account access**. No empty laboratory sections are shown.
 

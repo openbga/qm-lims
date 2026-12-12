@@ -133,7 +133,8 @@ def test_a_result_that_meets_the_applied_statement_can_fail_another_specificatio
     text = flat(report.versions.get(number=1).snapshot)
     assert "Conformity with each specification" in text
     assert "synthetic-rt-eu-market version 1 (eu-market)" in text
-    assert "Does not conform" in text and "Measurement uncertainty is not taken" in text
+    assert "Does not conform" in text
+    assert "Measurement uncertainty is taken into account only where" in text
     # A certificate for the market is refused: the result does not meet its specification.
     _, _, refused = reporting.preview(lot, MARKET)
     assert refused == [

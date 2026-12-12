@@ -238,6 +238,16 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         "sampling_deviationreview_record_id_key",
         "sampling_lotassignment_supersedes_id_key",
         "sampling_samplingrecord_corrects_id_key",
+        # A sample's receipt and its disposal: written under the lock on its lot and sample.
+        "sampling_samplereceipt_sample_id_key",
+        "sample_disposed_once",
+        # An aliquot's number (among the sample's or the aliquot's it was taken from) and
+        # identifier, and how it ended: written under the lock on its lot and sample (and the
+        # aliquot) after the number is read or the end is checked.
+        "sample_aliquot_number",
+        "sample_aliquot_parent_number",
+        "sampling_samplealiquot_identifier_key",
+        "aliquot_ended_once",
     }
     found = set()
     with connection.cursor() as cursor:

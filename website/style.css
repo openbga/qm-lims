@@ -60,6 +60,10 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
   font-size: clamp(2.5rem, 5.2vw, 4.5rem); font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title);
   line-height: 1.02; letter-spacing: -0.02em; margin: 0 0 var(--vr-space-6);
 }
+.site-title.is-long {
+  font-size: clamp(var(--vr-font-size-8), 8.75vw, calc(2 * var(--vr-font-size-8)));
+  overflow-wrap: anywhere;
+}
 .site-h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title); line-height: 1.1; margin: 0 0 var(--vr-space-4); }
 .site-lead { font-size: 1.25rem; line-height: 1.6; color: var(--vr-text); }
 .site-muted { color: var(--vr-text-muted); }
@@ -96,6 +100,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-facts > div { padding: var(--vr-space-3) var(--vr-space-4); border-radius: var(--vr-radius-lg); background: var(--vr-surface-2); }
 .site-facts dt { color: var(--vr-text-strong); font-weight: var(--vr-font-weight-bold); }
 .site-facts dd { margin: var(--vr-space-1) 0 0; color: var(--vr-text-muted); }
+.site-facts dd a { text-decoration: underline; }
 
 /* The QC building: the sign-in art beside the workflow */
 .site-scene { position: relative; aspect-ratio: 1000 / 1160; margin-top: var(--vr-space-8); border-radius: var(--vr-radius-main); overflow: hidden; background: var(--vr-topbar-bg); }
@@ -120,6 +125,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-stop .site-icon { width: 1.375rem; height: 1.375rem; }
 .site-route h3 { font-size: 1.25rem; font-weight: var(--vr-font-weight-heavy); margin: var(--vr-space-1) 0 var(--vr-space-2); }
 .site-route p { margin: 0; }
+.site-route p + p { margin-top: var(--vr-space-2); }
 
 /* Status pills (tone fill + icon + text) */
 .site-pill {
@@ -153,6 +159,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-zone-name { display: block; font-size: 1.125rem; font-weight: var(--vr-font-weight-heavy); font-stretch: var(--vr-font-stretch-title); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.2; margin-top: var(--vr-space-1); }
 .site-zone-count { display: block; color: var(--vr-text-muted); font-size: 0.875rem; }
 .site-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--vr-space-2); }
+.site-zone-note { margin: 0; align-self: center; color: var(--vr-text-muted); }
 .site-chip {
   position: relative; display: inline-flex; align-items: center; gap: var(--vr-space-2); min-height: 2.5rem; padding: var(--vr-space-1) var(--vr-space-3) var(--vr-space-1) var(--vr-space-1);
   border-radius: var(--vr-radius-lg); background: var(--vr-surface); box-shadow: var(--vr-shadow-panel);
@@ -166,8 +173,9 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 [data-zone="later"] .site-chip-icon, [data-zone="exploring"] .site-chip-icon { background: var(--vr-surface-2); color: var(--vr-text-muted); }
 [data-zone="later"] .site-chip, [data-zone="exploring"] .site-chip { box-shadow: none; background: var(--vr-lane); }
 .site-tip {
-  position: absolute; left: 50%; bottom: calc(100% + var(--vr-space-2)); transform: translateX(-50%); z-index: var(--vr-z-notice);
-  width: max-content; max-width: 18rem; padding: var(--vr-space-2) var(--vr-space-3); border-radius: var(--vr-radius-lg);
+  /* Align to the chip's end so the last item in a row cannot widen the page. */
+  position: absolute; right: 0; bottom: calc(100% + var(--vr-space-2)); z-index: var(--vr-z-notice);
+  width: max-content; max-width: min(18rem, calc(100% + var(--vr-space-16))); padding: var(--vr-space-2) var(--vr-space-3); border-radius: var(--vr-radius-lg);
   background: var(--vr-text-strong); color: var(--vr-surface); box-shadow: var(--vr-shadow-raised);
   font-size: 0.8125rem; font-weight: var(--vr-font-weight-medium); line-height: 1.45; text-align: left;
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--vr-motion-fast) var(--vr-ease);
@@ -184,7 +192,7 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-card p, .site-card ul { margin: 0; font-size: 0.9375rem; }
 .site-card ul { padding-left: var(--vr-space-5); }
 .site-card li + li { margin-top: var(--vr-space-1); }
-.site-card p + ul, .site-card ul + p { margin-top: var(--vr-space-3); }
+.site-card p + ul, .site-card ul + p, .site-card p + p { margin-top: var(--vr-space-3); }
 .site-card .site-ref { margin-top: var(--vr-space-3); color: var(--vr-text-muted); font-size: 0.875rem; }
 .site-card:target { box-shadow: 0 0 0 var(--vr-border-width-lg) var(--vr-focus), var(--vr-shadow-raised); }
 .site-back {
@@ -203,6 +211,8 @@ h1, h2, h3 { color: var(--vr-text-strong); text-wrap: balance; letter-spacing: -
 .site-footer p { margin: var(--vr-space-2) 0 0; }
 
 @media (max-width: 991.98px) {
+  /* The navigation can wrap onto a second row above the phone breakpoint. */
+  html { scroll-padding-top: calc(2 * var(--vr-space-16)); }
   .site-grid, .site-hero .site-grid { grid-template-columns: minmax(0, 1fr); }
   .site-zone { grid-template-columns: minmax(0, 1fr); padding-left: 0; }
   .site-zone .site-chips { padding-left: 3.5rem; }

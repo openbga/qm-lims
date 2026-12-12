@@ -1,0 +1,26 @@
+{% load ui %}{% comment %}Plate count of a method version: its results are counted on agar plates after incubation, or in tubes for a most probable number (core/plate_counts.py). Include with revision=... can_edit=... only; actions show on a draft when can_edit is set.{% endcomment %}
+<h3 class="h6 mt-3">Plate count</h3>
+{% with count=revision.plate_count %}
+{% if count %}
+<dl class="vr-facts">
+  {% fact label="Medium" value=count.medium %}
+  {% if count.rule == "mpn" %}
+  {% fact label="Tubes" %}At least {{ count.plates }} at each dilution, each read as positive or negative{% endfact %}
+  {% fact label="Incubation" %}{{ count.temperature_low }} to {{ count.temperature_high }} °C, read {{ count.min_hours }} to {{ count.max_hours }} hours after the tubes go in{% endfact %}
+  {% fact label="Count" %}Most probable number: the concentration that makes the positive tubes seen at each dilution most likely, in MPN per g or mL, rounded to two significant figures<div class="small vr-muted">With no positive tube, less than the MPN of one positive tube; with every tube positive, no count is calculated. Each count shows approximate 95 % confidence limits and the rarity index of its outcome.</div>{% endfact %}
+  {% elif count.rule == "weighted" %}
+  {% fact label="Plates" %}At least {{ count.plates }} at each dilution; plates with {{ count.count_low }} to {{ count.count_high }} colonies are counted{% endfact %}
+  {% fact label="Incubation" %}{{ count.temperature_low }} to {{ count.temperature_high }} °C, read {{ count.min_hours }} to {{ count.max_hours }} hours after the plates go in{% endfact %}
+  {% fact label="Count" %}Weighted mean of food methods: the colonies of every plate with {{ count.count_low }} to {{ count.count_high }} colonies, of any dilution, divided by the product those plates received (the volume on each plate divided by its factor); rounded to two significant figures by the third digit, 5 rounding to an even second digit<div class="small vr-muted">Without a plate in that range, the plates below it give a count marked as estimated (est.), unless other plates are too crowded to count.</div>{% endfact %}
+  {% else %}
+  {% fact label="Plates" %}At least {{ count.plates }} at each dilution; a dilution is counted when each of its plates shows fewer than {{ count.count_limit }} colonies{% endfact %}
+  {% fact label="Incubation" %}{{ count.temperature_low }} to {{ count.temperature_high }} °C, read {{ count.min_hours }} to {{ count.max_hours }} hours after the plates go in{% endfact %}
+  {% fact label="Count" %}Harmonised pharmacopoeial rule: the mean of the plates of the dilution showing the most colonies, times its factor, divided by the volume on each plate; rounded half up to a whole number{% endfact %}
+  {% endif %}
+</dl>
+{% else %}<p>No plate count. Results are not counted on plates.</p>{% endif %}
+{% endwith %}
+{% if revision.is_draft and can_edit %}<p class="d-flex flex-wrap gap-2">
+  <a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:plate_count_set' revision.pk %}">{% if revision.plate_count %}Change plate count{% else %}Set plate count{% endif %}<span class="visually-hidden"> of version {{ revision.version }}</span></a>
+  {% if revision.plate_count %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'catalog:plate_count_clear' revision.pk %}">Clear plate count<span class="visually-hidden"> of version {{ revision.version }}</span></a>{% endif %}
+</p>{% endif %}

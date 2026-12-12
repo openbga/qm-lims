@@ -4,7 +4,7 @@ urls: sampling:plans
 views: sampling.views.plan_list
 templates: sampling/plan_list.html
 models: sampling.SamplingPlan, sampling.SamplingPlanRevision, catalog.Material
-reviewed: 2026-11-17
+reviewed: 2026-12-04
 summary: Every sampling plan, one per material and stage. Find a plan, see whether it has an approved version or a draft pending, and open it. Quality users can start a new plan here.
 ---
 
@@ -33,7 +33,7 @@ Lists sampling plans: how many containers and how much material to sample for ea
 
 ## Layout
 
-- **Section tabs**: Lots, Sampling plans. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
+- **Section tabs**: Lots, Samples, Sampling plans. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Sampling" and the **New sampling plan** button for quality, with the introduction below.
 - **Intro**: "Approved sampling plans state how many containers and how much material to sample for each material and stage."
 - **Filter bar**: **Search** (placeholder "Code, title or material"), **Apply**, **Clear all** when filtered.

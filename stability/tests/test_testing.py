@@ -388,6 +388,7 @@ def test_a_confirmed_failure_closes_the_pull_with_the_outcome_fails(people):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
@@ -459,6 +460,7 @@ def test_a_study_is_not_closed_while_testing_of_its_pulls_is_in_progress(people)
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
@@ -726,6 +728,7 @@ def test_a_pull_with_a_failing_result_is_not_recorded_as_missed(people):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification result confirmed",
     )
@@ -832,3 +835,52 @@ def test_approve_is_offered_only_when_the_criteria_are_complete(client, people):
         offered = reverse("stability:protocol_approve", args=[draft.pk]) in body
         assert offered == (code == "SYN-OK"), code
         assert ("Criteria incomplete" in body) == (code == "SYN-GAP"), code
+
+
+def test_a_protocol_tests_mass_variation_with_its_assay_at_each_time_point(people):
+    from core import stage_tests
+
+    label = "% of label claim"
+    config = shelf_life(
+        people,
+        codes=("assay", "uniformity"),
+        lines={
+            "assay": {"unit": label, "replicates": 2, "replicate_limits": False},
+            "uniformity": {
+                "unit": label,
+                "lower_limit": None,
+                "upper_limit": Decimal("15.0"),
+                "replicates": 10,
+                "replicate_limits": False,
+                "stages": stage_tests.preset(
+                    stage_tests.MASS_VARIATION,
+                    None,
+                    Decimal("15.0"),
+                    label,
+                    mass_unit="mg",
+                    assay="assay",
+                ),
+            },
+        },
+    )
+    alone = draft_protocol(
+        people,
+        code="SYN-MV-ALONE",
+        specification=config["specification"],
+        test_codes=("uniformity",),
+    )
+    (problem,) = testing.protocol_problems(alone)
+    assert problem.startswith(
+        "uniformity is judged by mass variation with the assay result of assay, which the "
+        "protocol does not test at "
+    )
+    # The page's Criteria incomplete notice reads it from the criteria in force.
+    _, rows = testing.criteria_now(alone)
+    assert [row["problem"] for row in rows] == [problem]
+    both = draft_protocol(
+        people,
+        code="SYN-MV-BOTH",
+        specification=config["specification"],
+        test_codes=("assay", "uniformity"),
+    )
+    assert testing.protocol_problems(both) == []

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Record growth-promotion check (laboratory.growth_views.reagent_growth_check): the check's fields, then its results, one section per row of the results formset. The "Add a result" button (static/js/app.js, data-formset-add) copies the row template "results-empty"; without JavaScript the blank rows are there to fill. Context: page_title, form, formset, crumbs, submit, cancel_url, intro.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_intro %}{% if intro %}<p class="vr-page-intro">{{ intro }}</p>{% endif %}{% endblock %}
+{% block content %}
+{% form_page form=form formset=formset formset_label="results" cancel_url=cancel_url submit_label=submit note="The server records the time and your identity." %}
+  <fieldset class="vr-form-section">
+    <legend>Check</legend>
+    {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+  </fieldset>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}{% notice tone="danger" label="Results" %}{% for error in formset.non_form_errors %}{{ error }}{% if not forloop.last %} {% endif %}{% endfor %}{% endnotice %}{% endif %}
+  <div id="results-rows">{% for row in formset %}{% include "ops/_growth_result_row.html" with row=row number=forloop.counter only %}{% endfor %}</div>
+  <template id="results-empty">{% include "ops/_growth_result_row.html" with row=formset.empty_form number="__num__" only %}</template>
+  <p><button type="button" class="btn btn-outline-secondary" data-formset-add="results" hidden>{% icon name="plus-lg" %}Add a result</button></p>
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}{% endform_page %}
+{% endblock %}

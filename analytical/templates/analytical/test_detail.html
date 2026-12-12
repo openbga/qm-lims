@@ -17,9 +17,12 @@
 {% if can_contract %}<a class="btn btn-outline-secondary" href="{% url 'analytical:contract_result' test.pk %}">Record contract laboratory result</a>{% elif contract_note %}<span class="vr-action-note" data-refused="contract">{{ contract_note }}</span>{% endif %}
 {% if can_import %}<a class="btn btn-outline-secondary" href="{% url 'analytical:import_new' test.pk %}">{% icon name="file-earmark-arrow-up" %}Import results</a>{% endif %}
 {% if can_not_complete %}<a class="btn btn-outline-danger" href="{% url 'analytical:test_not_completed' test.pk %}">{% icon name="slash-circle" %}Record not completed</a>{% elif not_completed_note %}<span class="vr-action-note" data-refused="not-completed">{{ not_completed_note }}</span>{% endif %}
+{% if can_accept_late %}<a class="btn btn-outline-secondary" href="{% url 'analytical:test_late_start' test.pk %}">Accept late start</a>{% elif late_note %}<span class="vr-action-note" data-refused="late-start">{{ late_note }}</span>{% endif %}
+{% if can_start %}{% url 'analytical:test_start' test.pk as start_url %}{% post_button action=start_url label="Record testing started" name="expected_revision" value=test.revision %}{% endif %}
+{% if can_isolate %}<a class="btn btn-outline-secondary" href="{% url 'analytical:isolate_new' test.pk %}">{% icon name="plus-lg" %}Record isolate</a>{% endif %}
 {% more_actions %}{% if can_contract_correct %}<li><a class="dropdown-item" href="{% url 'analytical:contract_result' test.pk %}">Correct contract laboratory result</a></li>{% endif %}{% endmore_actions %}
 {# Review needs a submitted test, recording and batching an open one; a test needs a batch before recording when its method runs in one. #}
-{% if can_review %}<a class="btn btn-primary" href="{% url 'analytical:test_review' test.pk %}">{% icon name="vector-pen" %}Sign review</a>{% elif review_note %}<span class="vr-action-note" data-refused="review">{{ review_note }}</span>{% elif can_batch %}<a class="btn btn-primary" href="{% url 'analytical:test_batch' test.pk %}">Add to QC batch</a>{% elif batch_note %}<span class="vr-action-note" data-batch-note>{{ batch_note }}</span>{% if new_batch_url %}<a class="btn btn-primary" href="{{ new_batch_url }}">{% icon name="plus-lg" %}New QC batch</a>{% endif %}{% elif can_record %}<a class="btn btn-primary" href="{% url 'analytical:observation_new' test.pk %}">{% icon name="plus-lg" %}Record observation</a>{% endif %}
+{% if can_review %}<a class="btn btn-primary" href="{% url 'analytical:test_review' test.pk %}">{% icon name="vector-pen" %}Sign review</a>{% elif review_note %}<span class="vr-action-note" data-refused="review">{{ review_note }}</span>{% elif can_batch %}<a class="btn btn-primary" href="{% url 'analytical:test_batch' test.pk %}">Add to QC batch</a>{% elif batch_note %}<span class="vr-action-note" data-batch-note>{{ batch_note }}</span>{% if new_batch_url %}<a class="btn btn-primary" href="{{ new_batch_url }}">{% icon name="plus-lg" %}New QC batch</a>{% endif %}{% elif can_plate %}<a class="btn btn-primary" href="{% url 'analytical:plates_new' test.pk %}">{% icon name="thermometer-half" %}{% if tubes %}Tubes{% else %}Plates{% endif %} into the incubator</a>{% elif can_record %}<a class="btn btn-primary" href="{% url 'analytical:observation_new' test.pk %}">{% icon name="plus-lg" %}Record observation</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if test.pull_id %}
@@ -49,39 +52,60 @@
 {% notice tone="info" label="Contract laboratory" class="text-break" %}This result was reported by <strong>{{ contract.laboratory.name }}</strong> (<span class="vr-id text-wrap text-break">{{ contract.laboratory.code }}</span>, {{ contract.laboratory.location }}) in report <span class="vr-id text-wrap text-break">{{ contract.report.number }}</span> dated {{ contract.report.date }}. It was not tested in this laboratory. The reviewer checks it against the report.{% endnotice %}
 {% if contract_notice %}{% notice tone="warning" label="Approval revoked" blocking=True %}{{ contract_notice }}{% endnotice %}{% endif %}
 {% endif %}
+{% if late_text %}
+{% notice tone="warning" label="Late start" class="text-break" %}{{ late_text }}{% endnotice %}
+{% elif held_passed %}
+{% notice tone="danger" label="Holding time ended" class="text-break" %}The sample's holding time of {{ held.time.text }} ended at <time datetime="{{ held.start_by|date:'c' }}">{{ held.start_by|date:"Y-m-d H:i T" }}</time> and testing has not started. A test started now is reviewed only after quality accepts the late start. If the sample may no longer give a valid result, quality records that the test cannot be completed, so that it is repeated.{% endnotice %}
+{% endif %}
 {% if import_problems %}
 {% notice tone="danger" label="Imported values" blocking=True class="text-break" %}<p class="mb-1">Read again from the stored files, these imported replicates no longer agree with them. The test cannot be submitted or reviewed until they are corrected.</p><ul class="mb-0">{% for problem in import_problems %}<li>{{ problem }}</li>{% endfor %}</ul>{% endnotice %}
 {% endif %}
 {% if reading_problems %}
 {% notice tone="danger" label="Instrument readings" blocking=True class="text-break" %}<p class="mb-1">Read again, these instrument readings no longer agree with the replicates that record them. The test cannot be submitted or reviewed until they are corrected.</p><ul class="mb-0">{% for problem in reading_problems %}<li>{{ problem }}</li>{% endfor %}</ul>{% endnotice %}
 {% endif %}
+{% if lot_findings %}
+{% notice tone=lots_tone label="Lots checked again" blocking=lots_held class="text-break" %}<p class="mb-1">Each lot this result rests on is checked again for the day it was used.{% if "unfit" in lots_kinds %} A lot that was not fit for use that day never supports the result.{% endif %}{% if "pending" in lots_kinds %} A lot rejected since holds the result from review and from counting toward a decision until a concluded impact assessment of that lot decides whether it was affected.{% endif %}{% if not lots_held %} Every lot rejected since was assessed and found not to affect this result.{% endif %}</p><ul class="mb-0">{% for f in lot_findings %}<li>{% if f.kind == "unfit" %}Lot <a class="vr-id" href="{% url 'laboratory:reagent_detail' f.lot_id %}">{{ f.lot }}</a> was not fit for use on {{ f.day }}: {{ f.reasons|join:" " }}{% else %}Lot <a class="vr-id" href="{% url 'laboratory:reagent_detail' f.rejected_id %}">{{ f.rejected }}</a>{% if f.rejected_id != f.lot_id %}, the source of <a class="vr-id" href="{% url 'laboratory:reagent_detail' f.lot_id %}">{{ f.lot }}</a>,{% endif %} used on {{ f.day }}, was rejected since. {% if f.kind == "cleared" %}<a class="vr-id" href="{% url 'impact:detail' f.assessment.id %}">{{ f.assessment.label }}</a> found this result not affected.{% elif f.kind == "affected" %}<a class="vr-id" href="{% url 'impact:detail' f.assessment.id %}">{{ f.assessment.label }}</a> found this result affected: it does not count{% if test.state == "submitted" and test.conforms %}; return the test so the replicates are corrected with a lot fit for use, or quality records that it cannot be completed{% endif %}.{% elif f.assessment %}<a class="vr-id" href="{% url 'impact:detail' f.assessment.id %}">{{ f.assessment.label }}</a> names this test and is still open.{% else %}No impact assessment of it names this test yet.{% if can_assess %} <a href="{% url 'impact:new' %}?reagent_lot={{ f.rejected_id }}">Assess impact</a>{% endif %}{% endif %}{% endif %}</li>{% endfor %}</ul>{% endnotice %}
+{% endif %}
+{% if mass and mass.refusal and test.state == "open" %}
+{% notice tone="warning" label="Assay result A" class="text-break" %}{{ mass.refusal }} The masses can be recorded meanwhile; the result is submitted once the units are judged.{% endnotice %}
+{% endif %}
+{% if stages and test.state == "open" %}{% with progress=stages.progress %}
+{% if stages.escalated and stages.plan %}
+{% notice tone="warning" label="Next sample" class="text-break" %}Sample {{ stages.escalated }} of the sampling plan neither accepts nor rejects: {{ stages.found }}. Inspect sample {{ progress.reached }} and record the count found in it. The plan then judges the count found in every sample inspected. Inspecting the next sample is part of the test, not a retest: the result is out of specification only when the plan rejects.{% endnotice %}
+{% elif stages.escalated %}
+{% notice tone="warning" label="Next stage" class="text-break" %}Stage {{ stages.escalated }} of the acceptance table is not met. {% if stages.next_units %}Test the units of stage {{ progress.reached }}: units {{ stages.next_units.0 }} to {{ stages.next_units.1 }}.{% endif %} Its criteria are judged on all {{ progress.due }} units. Going on to the next stage is part of the test, not a retest: the result is out of specification only when the last stage is not met.{% endnotice %}
+{% elif progress.optional %}
+{% notice tone="success" label="Stage met" class="text-break" %}Stage {{ progress.reached }} of the acceptance table is met, so the result can be submitted. {% if contract %}{% if time_points %}The contract laboratory result is corrected to state the units of stage {{ progress.reached|add:1 }} only when the same dosage units go on to it at another time point of this method.{% else %}The report states no units of a later stage.{% endif %}{% elif spec.stages.by_outcome %}No more units are needed. A unit recorded after it starts stage {{ progress.reached|add:1 }}, and the result is then judged by that stage's criteria once its units are all recorded.{% else %}Record units of stage {{ progress.reached|add:1 }} only when the same dosage units go on to it {% if spec.stages.couples %}at another time point of this method{% else %}for another drug substance assayed in them{% endif %}; they are then judged by that stage's criteria and the result cannot be submitted until its units are all recorded.{% endif %}{% if can_continue %} <a href="{% url 'analytical:observation_new' test.pk %}">Record a unit of stage {{ progress.reached|add:1 }}</a>{% endif %}{% endnotice %}
+{% endif %}
+{% endwith %}{% endif %}
 {% record_layout aside_label="Specification and result" %}
 {% fill lead %}
 {% panel title="Observations" heading_id="obs-heading" table=True %}
-  {% fill count %}{{ current_count }} of {{ spec.replicates }}{% endfill %}
+  {% fill count %}{{ current_count }} of {{ units_due }}{% endfill %}
     {% if observations %}
     <div class="vr-table-wrap">
       <table class="table vr-table" aria-labelledby="obs-heading">
-        <thead><tr><th scope="col">Replicate</th>{% if spec.is_qualitative %}<th scope="col">Result</th><th scope="col">As expected</th>{% else %}<th scope="col" class="text-end">{% if spec.calculation and not contract %}Calculated value{% else %}Value{% endif %} ({{ spec.unit }})</th><th scope="col">Within limits</th>{% endif %}<th scope="col">Original record</th><th scope="col">Recorded</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <thead><tr><th scope="col">{% if stages.plan %}Sample{% elif stages %}Unit{% else %}Replicate{% endif %}</th>{% if spec.is_qualitative %}<th scope="col">Result</th><th scope="col">{% if stages %}Stage{% else %}As expected{% endif %}</th>{% else %}<th scope="col" class="text-end">{% if mass %}{% if spec.calculation %}Calculated mass{% else %}Mass{% endif %}{% elif spec.calculation and not contract %}Calculated value{% else %}Value{% endif %} ({{ spec.reading_unit }})</th><th scope="col">{% if stages.plan %}Rejects alone{% elif stages %}Stage{% else %}Within limits{% endif %}</th>{% endif %}<th scope="col">Original record</th><th scope="col">Recorded</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           {% for o in observations %}
           <tr>
             <th scope="row">{{ o.replicate }}{% if not o.is_current %} <span class="vr-muted small">superseded</span>{% elif o.supersedes %} <span class="vr-muted small">correction</span>{% endif %}</th>
-            <td{% if not spec.is_qualitative %} class="text-end vr-nowrap"{% endif %}>{% if o.is_current %}{{ o.value_text }}{% else %}<del class="vr-prior">{{ o.value_text }}</del>{% endif %}{% if o.observed_text %}<div class="small vr-muted">{{ o.observed_text }}</div>{% endif %}</td>
-            <td>{% if o.in_limits %}{% status label="Yes" tone="success" plain=True %}{% elif o.qualifier %}{% status label="Cannot be shown" tone="danger" plain=True %}{% else %}{% status label="No" tone="danger" plain=True %}{% endif %}</td>
+            <td{% if not spec.is_qualitative %} class="text-end vr-nowrap"{% endif %}>{% if o.is_current %}{{ o.value_text }}{% else %}<del class="vr-prior">{{ o.value_text }}</del>{% endif %}{% if o.content is not None %}<div class="small vr-muted">Content {{ o.content }} {{ spec.unit }}</div>{% endif %}{% if o.observed_text %}<div class="small vr-muted">{{ o.observed_text }}</div>{% endif %}</td>
+            <td>{% if stages.plan %}{% if o.in_limits %}No{% else %}{% status label="Yes" tone="danger" plain=True %}{% endif %}{% elif stages %}{{ o.stage }}{% if not o.in_limits %} {% status label="Fails every stage" tone="danger" plain=True %}{% endif %}{% elif o.in_limits %}{% status label="Yes" tone="success" plain=True %}{% elif o.qualifier %}{% status label="Cannot be shown" tone="danger" plain=True %}{% else %}{% status label="No" tone="danger" plain=True %}{% endif %}</td>
             <td>{{ o.raw_reference }}{% if o.reason %}<div class="small vr-muted">{{ o.reason }}</div>{% endif %}</td>
             <td class="vr-nowrap">{{ o.recorded_by|person }}<div class="small vr-muted"><time datetime="{{ o.recorded_at|date:'c' }}">{{ o.recorded_at|date:"Y-m-d H:i T" }}</time></div></td>
-            <td>{% if can_correct and o.is_current and not o.contract %}<a href="{% url 'analytical:observation_correct' o.pk %}">Correct<span class="visually-hidden"> replicate {{ o.replicate }}</span></a>{% endif %}</td>
+            <td>{% if can_correct and o.is_current and not o.contract %}{% if o.is_plate_count %}<a href="{% url 'analytical:plates_correct' o.pk %}">{% if tubes %}Correct positive tubes{% else %}Correct colonies{% endif %}<span class="visually-hidden"> of replicate {{ o.replicate }}</span></a>{% elif not plate_count %}<a href="{% url 'analytical:observation_correct' o.pk %}">Correct<span class="visually-hidden"> replicate {{ o.replicate }}</span></a>{% endif %}{% endif %}</td>
           </tr>
-          <tr>
+          {% if not o.repeats_contract %}<tr>
             <td colspan="6" class="small">
               {% if o.contract %}<div><span class="vr-muted">Reported by:</span> <span class="vr-id">{{ o.contract.laboratory.code }}</span> {{ o.contract.laboratory.name }}, report <span class="vr-id">{{ o.contract.report.number }}</span> dated {{ o.contract.report.date }}</div><div><span class="vr-muted">Approval relied on:</span> <span class="vr-id">CLA-{{ o.contract.approval.id }}</span> for method {{ o.contract.approval.method_code }}, valid {{ o.contract.approval.valid_from }} to {{ o.contract.approval.valid_until }}; evidence {{ o.contract.approval.evidence_ref }}{% if o.contract.approval.scope %}; scope: {{ o.contract.approval.scope }}{% endif %}</div>{% else %}
               {% if o.is_imported %}<div><span class="vr-muted">Imported from:</span> <a href="{% url 'analytical:raw_file_download' o.source_file_id %}">{{ o.source_file.filename }}</a>, row {{ o.source.row }}: {% for column, cell in o.imported_cells %}<span class="vr-nowrap">{{ column }} {{ cell }}</span>{% if not forloop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+              {% if o.is_plate_count %}<div><span class="vr-muted">{% if tubes %}Read from tubes:{% else %}Counted on plates:{% endif %}</span> {{ o.plate_dilutions }}</div><div><span class="vr-muted">How it was calculated:</span> {{ o.plate_text }}</div>{% endif %}
               {% if spec.calculation %}<div><span class="vr-muted">How it was calculated:</span> {% if o.is_calculated %}{% for i in o.inputs %}{{ i.name }}: <span class="vr-nowrap">{{ i.value }} {{ i.unit }}</span>; {% endfor %}<code>{{ o.calculation.formula }}</code>; {{ o.calculation.method }} revision {{ o.calculation.revision }}; rounded half-up to {{ o.calculation.decimals }} decimal place{{ o.calculation.decimals|pluralize }} in {{ o.calculation.unit }}{% else %}Entered directly{% endif %}</div>{% endif %}
               {% if o.readings %}<div><span class="vr-muted">Read from instruments:</span> {% for r in o.readings %}{{ r.label }} <span class="vr-nowrap">{{ r.value_text }} {{ r.unit }}</span> from <span class="vr-id">{{ r.asset_id }}</span>{% if r.serial_number %} (serial number {{ r.serial_number }}){% endif %}, as sent: <code class="vr-code vr-reading-raw">{{ r.response_text }}</code>{% if not forloop.last %}; {% endif %}{% endfor %}{% if o.typed %}. Typed: {{ o.typed|join:", " }}{% endif %}</div>{% endif %}
               <div><span class="vr-muted">Equipment and lots:</span> {% with equipment=o.equipment_used reagents=o.reagents_used %}{% if equipment or reagents %}{% if equipment %}equipment {% for e in equipment %}<span class="vr-id">{{ e }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% if equipment and reagents %}; {% endif %}{% if reagents %}lots {% for r in reagents %}<span class="vr-id">{{ r }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% else %}Not recorded{% endif %}{% endwith %}</div>{% endif %}
             </td>
-          </tr>
+          </tr>{% endif %}
           {% endfor %}
         </tbody>
       </table>
@@ -89,6 +113,10 @@
     {% else %}
     {% if spec.method.requires_batch and not test.batch %}
     {% empty_state title="No observations yet" body="This method runs in a QC batch. Add the test to an open batch before recording results, or record the result a contract laboratory reported." %}
+    {% elif tubes %}
+    {% empty_state title="No count yet" body="Each replicate is the most probable number of its tubes once they are read. Record the tubes as they go into the incubator, then read the positive tubes within the incubation window." %}
+    {% elif plate_count %}
+    {% empty_state title="No count yet" body="Each replicate is calculated from its plates once they are read. Record the plates as they go into the incubator, then read them within the incubation window." %}
     {% else %}
     {% empty_state title="No observations yet" body="Record each replicate with the location of its original record." %}
     {% endif %}
@@ -96,27 +124,71 @@
     {% if can_submit %}
     {% url 'analytical:test_detail' test.pk as submit_url %}
     {% form_page form=submit_form action=submit_url submit_label="Submit for review" dialog="Submit for review" dialog_size="sm" class="mt-3" %}{% fill note %}Submitting freezes the calculation. An out-of-specification result opens an investigation and holds the {{ test.holder_word }}.{% endfill %}{% endform_page %}
-    {% elif test.state == "open" and current_count == spec.replicates and not qc_ready %}
+    {% elif stage_note %}
+    <p class="vr-form-note mt-3" data-refused="stages">{{ stage_note }}</p>
+    {% elif test.state == "open" and complete and not qc_ready %}
     <p class="vr-form-note mt-3">Results cannot be submitted until the test's QC batch is open and its QC passes.</p>
     {% elif test.state == "submitted" and not qc_ready %}
     <p class="vr-form-note mt-3">Review is blocked: the test's QC batch no longer passes.</p>
     {% endif %}
 {% endpanel %}
+{% if stages %}{% with progress=stages.progress %}
+{% if stages.plan %}{% panel title="Sampling plan" heading_id="stages-heading" table=True class="mt-3" %}
+  {% fill count %}{% if progress.complete %}decided at sample {{ progress.reached }}{% else %}sample {{ progress.reached }} of {{ stages.lines|length }}{% endif %}{% endfill %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-labelledby="stages-heading">
+        <thead><tr><th scope="col">Sample</th><th scope="col" class="text-end">Units inspected</th><th scope="col">Accept and reject numbers, on the count in every sample to it</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>
+          {% for stage in progress.stages %}
+          <tr>
+            <th scope="row">{{ stage.number }}</th>
+            <td class="text-end vr-nowrap">{% if stage.number == 1 %}{{ stage.sample }}{% else %}{{ stage.sample }} more, {{ stage.inspected }} in all{% endif %}</td>
+            <td class="vr-wrap">{% for text, held in stage.criteria %}{{ text|capfirst }}{% endfor %}{% for figure in stage.figures %}<div class="small vr-muted">{{ figure }}</div>{% endfor %}</td>
+            <td>{% if stage.status == "met" %}{% status label="Accepts" tone="success" %}{% elif stage.status == "not_met" %}{% status label="Rejects" tone="danger" %}{% elif stage.status == "undecided" %}{% status label="Next sample" tone="warning" %}{% elif stage.status == "in_progress" %}{% status label="In progress" tone="progress" %}{% else %}<span class="vr-muted">Not inspected</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+{% endpanel %}{% else %}
+{% panel title="Acceptance in stages" heading_id="stages-heading" table=True class="mt-3" %}
+  {% fill count %}{% if progress.complete %}decided at stage {{ progress.reached }}{% else %}stage {{ progress.reached }} of {{ stages.lines|length }}{% endif %}{% endfill %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-labelledby="stages-heading">
+        <thead><tr><th scope="col">Stage</th><th scope="col" class="text-end">Units</th><th scope="col">Criteria, on every unit tested</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>
+          {% for stage in progress.stages %}
+          <tr>
+            <th scope="row">{{ stage.number }}</th>
+            <td class="text-end vr-nowrap">{% if stage.number == 1 %}{{ stage.units }}{% else %}{{ stage.units }} more, {{ stage.total }} in all{% endif %}</td>
+            <td class="vr-wrap"><ul class="list-unstyled mb-0">{% for text, held in stage.criteria %}<li>{% if held is True %}{% status label="Met" tone="success" plain=True %} {% elif held is False %}{% status label="Not met" tone="danger" plain=True %} {% endif %}{{ text }}</li>{% endfor %}</ul>{% for figure in stage.figures %}<div class="small vr-muted">{{ figure }}</div>{% endfor %}</td>
+            <td>{% if stage.status == "met" %}{% status label="Met" tone="success" %}{% elif stage.status == "not_met" %}{% status label="Not met" tone="danger" %}{% elif stage.status == "in_progress" %}{% status label="In progress" tone="progress" %}{% else %}<span class="vr-muted">Not reached</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+{% endpanel %}{% endif %}
+{% endwith %}{% endif %}
 {% endfill %}
 {% fill aside %}
 {% panel title="Specification and result" heading_id="spec-heading" %}
     <dl class="vr-facts">
       {% fact label="Test code" %}{% code value=test.test_code %}{% endfact %}
       {% fact label="Specification revision" %}{% code value=spec_label title=spec.source %}<small>Snapshot hash {% code value=test.requirement_hash hash=True %}</small>{% endfact %}
-      {% fact label="Acceptance" %}{{ spec.acceptance }}{% if spec.is_qualitative %}<div class="small vr-muted">Every replicate must read {{ spec.expected_label }}.</div>{% else %}{% if spec.replicate_limits %}<div class="small vr-muted">Each replicate and the reportable value must conform.</div>{% endif %}<div class="small vr-muted">A replicate reported as less than a value gives no mean; every replicate must then conform on its own.</div>{% endif %}{% endfact %}
+      {% if plan %}{% fact label="Acceptance" %}{{ spec.stages.name }}, counting {{ spec.stages.counted }}{% for label, text in plan_lines %}<div>{{ label }}, {{ text }}</div>{% endfor %}<div class="small vr-muted">Judged by the sampling plan: a sample accepts or rejects on the count found in every sample to it, and a count in between asks for the next sample. The test is out of specification only when the plan rejects.</div>{% endfact %}{% elif spec.is_staged %}{% fact label="Acceptance" %}{% if spec.stages.by_outcome %}{{ spec.criterion }} (expected: {{ spec.expected_label }})<div>{{ spec.stages.name }}</div>{% else %}{{ spec.stages.name }}{% endif %}<div class="small vr-muted">Judged by the acceptance table in stages: the units of each stage and the criteria judged on every unit tested so far. The test fails only when its last stage is not met.</div>{% endfact %}{% else %}{% fact label="Acceptance" %}{{ spec.acceptance }}{% if spec.is_qualitative %}<div class="small vr-muted">Every replicate must read {{ spec.expected_label }}.</div>{% else %}{% if spec.replicate_limits %}<div class="small vr-muted">Each replicate and the reportable value must conform.</div>{% endif %}<div class="small vr-muted">A replicate reported as less than a value gives no mean; every replicate must then conform on its own.</div>{% endif %}{% endfact %}{% endif %}
       {% fact label="Method" %}{% code value=spec.method.code %} revision {{ spec.method.revision }}{% if contract %}<div class="small vr-muted">Performed by the contract laboratory; its instruments and lots are in its report.</div>{% elif spec.method.requires_equipment or spec.method.requires_reagent %}<div class="small vr-muted">Each result records {% if spec.method.requires_equipment %}the equipment used{% endif %}{% if spec.method.requires_equipment and spec.method.requires_reagent %} and {% endif %}{% if spec.method.requires_reagent %}the reagent or standard lots used{% endif %}.</div>{% endif %}{% endfact %}
+      {% if held %}{% fact label="Sample holding time" %}{{ held.time.sentence }}<div>{% status label=held_status.0 tone=held_status.1 plain=True %}</div><div class="small vr-muted">{{ held.held_from_text|capfirst }}; start by <time datetime="{{ held.start_by|date:'c' }}">{{ held.start_by|date:"Y-m-d H:i T" }}</time>{% if held.started %}; started {{ held.started_text }}{% endif %}.</div>{% if held.acceptance %}<div class="small vr-muted">Late start accepted by {{ held.acceptance.accepted_by|person }}: {{ held.acceptance.reason }}</div>{% endif %}{% endfact %}{% endif %}
       {% if spec.calculation %}{% fact label="Calculation" %}<code>{{ spec.calculation.formula }}</code><ul class="list-unstyled small mb-0">{% for i in spec.calculation.inputs %}<li><span class="vr-id">{{ i.code }}</span>: {{ i.name }} ({{ i.unit }})</li>{% endfor %}</ul><div class="small vr-muted">Result in {{ spec.calculation.unit }}, rounded half-up to {{ spec.calculation.decimals }} decimal place{{ spec.calculation.decimals|pluralize }}. {% if contract %}Not applied here: the value was entered as the contract laboratory reported it.{% else %}Recalculated from the stored inputs at submission and review.{% endif %}</div>{% endfact %}{% endif %}
+      {% if plate_count %}{% fact label=plate_label %}{{ plate_procedure }}<div class="small vr-muted">Approved with the method version. Each count is calculated again from its {% if tubes %}tubes{% else %}plates{% endif %} at submission and review.</div>{% endfact %}{% endif %}
       {% if file_import %}{% fact label="File import" %}{% for label, text in import_facts %}<div><span class="vr-muted">{{ label }}:</span> {{ text }}</div>{% endfor %}<div class="small vr-muted">Approved with the method version. Imported replicates are read again from their stored file at submission and review.</div>{% endfact %}{% endif %}
-      {% fact label="Replicates" %}{{ spec.replicates }}{% if not spec.is_qualitative %}; {% if spec.reporting_decimals is None %}exact mean compared without rounding{% else %}mean rounded half-up to {{ spec.reporting_decimals }} decimal place{{ spec.reporting_decimals|pluralize }}{% endif %}{% endif %}{% endfact %}
+      {% if plan %}{% fact label="Counts" %}One count for each sample: the {{ spec.stages.counted }} found in its units, a whole number{% if spec.stages.counts == "items" %} of at most the units of the sample{% endif %}; nothing is rounded{% endfact %}{% elif spec.is_staged %}{% fact label="Units" %}{% for total in spec.stages.totals %}{% if forloop.first %}{{ total }}{% else %}, then up to {{ total }}{% endif %}{% endfor %}{% if spec.stages.by_outcome %}; each unit reads {{ spec.expected_label }} or not against the criterion, and the table counts the units that do{% else %}{% if mass %}; each unit weighed in {{ mass.unit }} and its content estimated as w × A / W̄ in {{ spec.unit }}{% endif %}; each unit and the {{ spec.stages.quantity }} of the units rounded half-up to {{ spec.reporting_decimals }} decimal place{{ spec.reporting_decimals|pluralize }}{% if spec.stages.by_acceptance_value %}; the mean, the standard deviation s and the reference value M are not rounded{% endif %}{% endif %}{% endfact %}{% else %}{% fact label="Replicates" %}{{ spec.replicates }}{% if not spec.is_qualitative %}; {% if spec.reporting_decimals is None %}exact mean compared without rounding{% else %}mean rounded half-up to {{ spec.reporting_decimals }} decimal place{{ spec.reporting_decimals|pluralize }}{% endif %}{% endif %}{% endfact %}{% endif %}
+      {% if mass %}{% fact label="Assay result A" %}{% if mass.record %}<a class="vr-id" href="{% url 'analytical:test_detail' mass.record.test %}">{{ mass.record.label }}</a> {% code value=mass.record.test_code %} <span class="vr-data">{{ mass.record.value }} {{ mass.record.unit }}</span><div class="small vr-muted">{% if mass.frozen %}Frozen with the result when it was submitted.{% else %}The reviewed conforming {{ mass.code }} result that counts for the same material now. It is frozen with the result at submission.{% endif %}</div>{% elif mass.closed %}<span class="vr-muted">None</span><div class="small vr-muted">The test was closed before it was submitted, so no assay result was frozen with it.</div>{% else %}<span class="vr-muted">None counts yet</span><div class="small vr-muted">The reviewed conforming {{ mass.code }} result of the same material.</div>{% endif %}{% endfact %}{% endif %}
       {% if contract %}{% fact label="Tested by" %}{{ contract.laboratory.name }}<div class="small vr-muted text-break">Contract laboratory <span class="vr-id text-wrap text-break">{{ contract.laboratory.code }}</span> · report <span class="vr-id text-wrap text-break">{{ contract.report.number }}</span> dated {{ contract.report.date }}</div>{% endfact %}{% endif %}
       {% fact label="QC batch" %}{% if contract %}<span class="vr-muted">Run by the contract laboratory; see its report</span>{% elif test.batch %}<a class="vr-id" href="{% url 'analytical:batch_detail' test.batch_id %}">{{ test.batch.number }}</a> {% include "analytical/_qc_status.html" with status=batch_status state=test.batch.state plain=True only %}{% elif spec.method.requires_batch %}<span class="vr-muted">Not yet assigned</span>{% else %}<span class="vr-muted">Not required by method</span>{% endif %}{% endfact %}
-      {% if not spec.is_qualitative %}{% fact label="Mean" %}{% if test.mean_value is not None %}{{ test.mean_value.normalize }} {{ spec.unit }}{% elif test.evaluated_at %}<span class="vr-muted">None: a replicate is reported as less than a value</span>{% else %}<span class="vr-muted">Not calculated</span>{% endif %}{% endfact %}{% endif %}
-      {% if test.conforms is False and test.state != "invalidated" and test.state != "superseded" %}{% fact label="Reportable" critical="danger" %}{% status label="Out of specification" tone="danger" %}<small class="vr-data">{{ test.reportable_with_unit }}</small>{% endfact %}{% else %}{% fact label="Reportable" %}{% if test.reportable_display %}<strong class="vr-data">{{ test.reportable_with_unit }}</strong>{% else %}<span class="vr-muted">Calculated on submission</span>{% endif %}{% endfact %}{% endif %}
+      {% if not spec.is_qualitative and not plan %}{% fact label="Mean" %}{% if test.mean_value is not None %}{{ test.mean_value.normalize }} {{ spec.unit }}{% if mass %}<div class="small vr-muted">The mean of the estimated contents, which is A.</div>{% endif %}{% elif test.evaluated_at %}<span class="vr-muted">None: a replicate is reported as less than a value</span>{% else %}<span class="vr-muted">Not calculated</span>{% endif %}{% endfact %}{% endif %}
+      {% if test.conforms is False and test.state != "invalidated" and test.state != "superseded" %}{% fact label="Reportable" critical="danger" %}{% status label="Out of specification" tone="danger" %}<small class="vr-data">{{ test.reportable_with_unit }}</small>{% endfact %}{% else %}{% fact label="Reportable" %}{% if test.reportable_display %}<strong class="vr-data">{{ test.reportable_with_unit }}</strong>{% if spec.is_staged and spec.stages.by_acceptance_value %}<div class="small vr-muted">The acceptance value of the units tested.</div>{% endif %}{% else %}<span class="vr-muted">Calculated on submission</span>{% endif %}{% endfact %}{% endif %}
+      {% if test.statement %}{% fact label="Statement of conformity" %}{% status label=test.statement_label tone=test.statement_tone %}<div class="small vr-muted">Non-binary decision rule with a guard band w = {{ statement_band }} {{ spec.unit }}: a pass lies at least w inside every limit, a conditional pass inside a limit by less than w, a conditional fail outside a limit by at most w and a fail further out. Conformity is judged against the limits as stated.</div>{% endfact %}{% endif %}
       {% if test.submitted_by %}{% fact label="Submitted by" %}{{ test.submitted_by|person }}{% endfact %}{% endif %}
       {% if reviewer_evidence %}{% fact label="Reviewer's qualification" %}<a class="vr-id" href="{{ reviewer_evidence.href }}">{{ reviewer_evidence.label }}</a><div class="small vr-muted">To review {{ spec.method.code }}, current when the review was signed.</div>{% endfact %}{% elif reviewer_asked %}{% fact label="Review" %}By a reviewer qualified to review {% code value=spec.method.code %}<div class="small vr-muted">The method version asks for it, beyond the reviewer role.</div>{% endfact %}{% endif %}
       {% if test.parent %}{% fact label="Replaces" %}<a class="vr-id" href="{% url 'analytical:test_detail' test.parent_id %}">{{ test.parent.label }}</a>{% endfact %}{% endif %}
@@ -124,6 +196,69 @@
     </dl>
 {% endpanel %}
 {% endfill %}
+{% if plate_count %}
+{% panel title=plate_title heading_id="plates-heading" count=plate_rows|length table=True %}
+  {% if plate_rows %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="plates-heading">
+      <thead><tr><th scope="col">Replicate</th><th scope="col">State</th><th scope="col">{{ plate_title }}</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for row in plate_rows %}{% with p=row.plate_set %}
+        <tr>
+          <th scope="row">{{ p.replicate }}</th>
+          <td>{% status label=row.state.0 tone=row.state.1 plain=True %}{% if p.is_open %}<div class="small vr-muted">Read from <time datetime="{{ row.opens|date:'c' }}">{{ row.opens|date:"Y-m-d H:i" }}</time> to <time datetime="{{ row.closes|date:'c' }}">{{ row.closes|date:"Y-m-d H:i T" }}</time></div>{% else %}<div class="small vr-muted">{{ p.ended_by|person }}, <time datetime="{{ p.ended_at|date:'c' }}">{{ p.ended_at|date:"Y-m-d H:i T" }}</time>{% if p.temperature_out is not None %} at {{ p.temperature_out }} °C{% endif %}</div>{% endif %}{% if p.note %}<div class="small vr-muted">{{ p.note }}</div>{% endif %}</td>
+          <td>{{ row.dilutions }}{% if row.observation %}<div class="small">Replicate {{ row.observation.replicate }}: {{ row.observation.value_text }} {{ row.observation.unit }}</div>{% endif %}<div class="small vr-muted">Incubator <span class="vr-id">{{ p.incubator_label }}</span> at {{ p.temperature_in }} °C, {{ p.started_by|person }}, <time datetime="{{ p.started_at|date:'c' }}">{{ p.started_at|date:"Y-m-d H:i T" }}</time></div>{% with lots=p.lots others=p.other_equipment %}{% if lots or others %}<div class="small vr-muted">{% if others %}Equipment {{ others|join:", " }}{% endif %}{% if others and lots %}; {% endif %}{% if lots %}lots {{ lots|join:", " }}{% endif %}</div>{% endif %}{% endwith %}</td>
+          <td class="vr-nowrap">{% if row.can_act %}{% if row.can_read %}<a href="{% url 'analytical:plates_read' p.pk %}">Read<span class="visually-hidden"> the {{ plate_title|lower }} of replicate {{ p.replicate }}</span></a> · {% endif %}<a href="{% url 'analytical:plates_set_aside' p.pk %}">Set aside<span class="visually-hidden"> the {{ plate_title|lower }} of replicate {{ p.replicate }}</span></a>{% endif %}</td>
+        </tr>
+        {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% if tubes %}{% empty_state title="No tubes yet" body="Tubes are recorded for each replicate as they go into the incubator." %}{% else %}{% empty_state title="No plates yet" body="Plates are recorded for each replicate as they go into the incubator." %}{% endif %}
+  {% endif %}
+{% endpanel %}
+{% endif %}
+{% if takes_isolates or isolate_rows %}
+{% panel title="Isolates" heading_id="isolates-heading" count=isolate_rows|length table=True %}
+  {% if isolate_rows %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="isolates-heading">
+    <thead><tr>{% for column in isolate_columns %}<th scope="col"{% if column.2 %} data-vr-col-priority="{{ column.2 }}"{% endif %}>{{ column.0 }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in isolate_rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% else %}<td{% if cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  {% empty_state title="No isolate recorded" body=isolate_empty %}
+  {% endif %}
+  {% if isolate_waits %}<p class="vr-form-note mt-2 mb-0">{{ isolate_waits }}</p>{% endif %}
+{% endpanel %}
+{% endif %}
+{% if sample_use %}
+{% panel title="Sample used" heading_id="sample-use-heading" count=sample_use.standing table=True %}
+  {% fill actions %}{% if sample_use.new_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ sample_use.new_url }}">{% icon name="plus-lg" %}Record sample used</a>{% endif %}{% endfill %}
+  {% if sample_use.rows %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="sample-use-heading">
+      <thead><tr><th scope="col">Taken from</th><th scope="col" class="text-end">Quantity</th><th scope="col">Used</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for row in sample_use.rows %}{% with u=row.use %}
+        <tr>
+          <th scope="row">{% include "ops/_cell.html" with cell=row.source first=True only %}</th>
+          <td class="text-end vr-nowrap">{% if row.withdrawal %}<del class="vr-prior">{{ u.amount }}</del>{% else %}{{ u.amount }}{% endif %}</td>
+          <td class="vr-nowrap"><time datetime="{{ u.used_at|date:'c' }}">{{ u.used_at|date:"Y-m-d H:i T" }}</time><div class="small vr-muted">{{ u.recorded_by|person }}</div></td>
+          <td class="vr-wrap">{{ u.note }}{% if row.withdrawal %}<div>{% status label="Withdrawn" tone="neutral" plain=True %} <span class="small vr-muted">{{ row.withdrawal.reason }} · {{ row.withdrawal.withdrawn_by|person }}, <time datetime="{{ row.withdrawal.withdrawn_at|date:'c' }}">{{ row.withdrawal.withdrawn_at|date:"Y-m-d H:i T" }}</time></span></div>{% endif %}</td>
+          <td class="vr-nowrap">{% if row.withdraw_url %}<a href="{{ row.withdraw_url }}">Withdraw<span class="visually-hidden"> {{ u.amount }} of {{ u.taken_from }}</span></a>{% endif %}</td>
+        </tr>
+        {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {% empty_state title="No quantity recorded" body=sample_use.empty %}
+  {% endif %}
+  {% if sample_use.left %}<p class="vr-form-note mt-2 mb-0">Left: {% for s in sample_use.left %}<span class="vr-nowrap"><span class="vr-id">{{ s.identifier }}</span> {{ s.left_text }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if sample_use.note %}<p class="vr-form-note mt-2 mb-0" data-refused="sample-use">{{ sample_use.note }}</p>{% endif %}
+{% endpanel %}
+{% endif %}
 {% include "analytical/_raw_files.html" with test=test can_correct=can_correct can_import=can_import imported_files=imported_files only %}
 {% if instrument_readings %}
 {% panel title="Instrument readings" heading_id="readings-heading" count=instrument_readings|length table=True %}

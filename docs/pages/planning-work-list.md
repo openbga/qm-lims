@@ -4,7 +4,7 @@ urls: planning:work_list
 views: planning.views.work_list
 templates: planning/work_list.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, planning.Plan, planning.Target, laboratory.Equipment
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: Every test still open or awaiting review, earliest due first, with its analyst and planned instrument. Find your own work, take an unassigned test, or select tests to plan.
 ---
 
@@ -20,6 +20,12 @@ summary: Every test still open or awaiting review, earliest due first, with its 
 1. Under [[Analyst]], choose [[Assigned to me]] and select [[Apply]].
 2. Select a test number to open the test and record its results.
 
+### Check when testing must start
+
+1. Look under the date in the [[Due]] column: a test whose method states a sample holding time shows when to start.
+2. To see only tests whose holding time ends within a day, open [[More filters]], choose [[Ends within 24 hours or has ended]] in [[Holding time]] and select [[Apply]].
+3. Select the test number and, at the bench, [[Record testing started]] on the test.
+
 ### Take a test nobody is assigned to
 
 1. Under [[Analyst]], choose [[Not assigned]] and select [[Apply]].
@@ -34,7 +40,7 @@ summary: Every test still open or awaiting review, earliest due first, with its 
 
 - Planning never authorizes work: recording a result still checks the analyst's qualification, the instrument and every lot used, whoever the test is assigned to.
 - "From the target" means nobody set a date: the test is due by the turnaround target in force when it was assigned.
-- A test assigned before any target was set has no due date until someone plans one.
+- A holding time under the date means the sample must be in testing by then. Once started late and not accepted by quality, the test cannot be reviewed.
 - A test leaves the list once it is reviewed, invalidated, superseded or recorded as not completed.
 - Selection covers the ticked tests of this page only.
 
@@ -51,11 +57,11 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 
 ## Layout
 
-- **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Turnaround targets.
+- **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds.
 - Title "Work list", the introduction and, for planners, **Plan selected tests** at the right of the title.
-- The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**), **Apply** and **Clear all** when a filter is active.
+- The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**, **Holding time**), **Apply** and **Clear all** when a filter is active.
 - For planners, a line under the toolbar: "Tick the tests to plan on this page, then select Plan selected tests." with the count selected.
-- The table: (planners) a tick box; **Test** (number, a kind label for a retest or repeat, and the test name under it); **Due**; **Status**; **Lot** (with the sample, the stability pull or the reassessment under it); **Code**; **Analyst**; **Instrument**; **Assigned** (the day the test was assigned). Code and Assigned give way first on narrow screens. **Columns** chooses and orders the columns; your layout is saved to your account.
+- The table: (planners) a tick box; **Test** (number, a kind label for a retest or repeat, and the test name under it); **Due** (with the sample holding time status under it, see Fields); **Status**; **Lot** (with the sample, the stability pull or the reassessment under it); **Code**; **Analyst**; **Instrument**; **Assigned** (the day the test was assigned). Code and Assigned give way first on narrow screens. **Columns** chooses and orders the columns; your layout is saved to your account.
 - Empty: "No open work". With filters that match nothing: "No tests match these filters".
 
 ## Actions
@@ -79,8 +85,10 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 | Status | `AnalyticalTest.state` | Choice | No | Open or awaiting review (default); Open; Awaiting review |
 | Instrument | `Plan.equipment` | Choice | No | Any instrument; No instrument planned; or one instrument some open test is planned on |
 | Work | — | Choice | No | All work; Lot testing; Stability testing; Reassessment testing |
+| Holding time | — | Choice | No | Any (default); "Ends within 24 hours or has ended": open tests whose lot, pull or reassessment is in progress, whose method version states a sample holding time, on which testing has not started, not a supplier's result, and whose holding time ends within 24 hours of opening the page or has ended |
 | Due (column) | `Plan.due_on`, `Target.days` | Date and status | — | The date a planner set or, without one, the day the test was assigned plus the target for its kind of work in force that day. "From the target" marks a date from the target. Status: "Overdue by N days" (red), "Due today" and "Due in N days" up to 7 days (amber), "Due in N days" later (neutral), "No due date" |
-| Status (column) | `AnalyticalTest.state` | Status | — | Open, Not tested · supplier result (a supplier's result is proposed or accepted for it), Awaiting review, or Out of specification · awaiting review |
+| Sample holding time (under Due) | — | Status | — | Shown only for a test whose frozen method version states a holding time, while testing has not started or when it started late and quality has not accepted that. "Start by YYYY-MM-DD HH:MM TZ" (amber within 24 hours, otherwise neutral); "Holding time ended N ago" (red); "Started N after the holding time" (red); neutral "Not started" for a test awaiting review. |
+| Status (column) | `AnalyticalTest.state` | Status | — | Open, Not tested · supplier result (a supplier's result is proposed or accepted for it), Awaiting review, "Awaiting review · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), or Out of specification · awaiting review |
 | Analyst (column) | `Plan.analyst` | Person | — | Who the test is assigned to; "Not assigned" otherwise |
 | Instrument (column) | `Plan.equipment` | Asset | — | The instrument the test is planned on |
 | Assigned (column) | `AnalyticalTest.created_at` | Date | — | The day the test was assigned to its sample, pull or reassessment: where a turnaround target starts |
@@ -91,12 +99,13 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 - Default order: due date, earliest first, tests without a due date last; then the day assigned. **Test** and **Assigned** also sort. The server filters, sorts and pages the whole list (25, 50 or 100 rows).
 - A test's due date is the planner's date when one is set; otherwise the day it was assigned (deployment time zone) plus the days of the turnaround target for its kind of work in force at the moment it was assigned. A later change of a target does not move it. Calendar days, with no working-day calendar.
 - **Assign to me** checks on the server that you hold the analyst role and are active, that the test is still open, that nobody is assigned to it, and that its plan has not changed since the page was opened. It records the audit event `plan.taken`.
+- **Sample holding time**: the deadline is the sample's sampling time plus the method version's holding time (for a stability pull the pull sample's time, else the start of the pull day; for a reassessment the start of the day sampled). Testing starts when an analyst records it or at the first replicate or plate set. The line is read when the page opens.
 - Not enforced by this page: an assignment does not stop another qualified analyst from recording the test's results, and planning does not check qualifications or calibrations; the result pages do.
 
 ## Related pages
 
 - [Workload](/planning/workload/): open work by due date, analyst and instrument.
 - [Reminders](/planning/reminders/): calibrations, stability pulls and reagent lots falling due.
-- [Turnaround targets](/planning/targets/): the targets that give tests their due dates.
+- [Targets and thresholds](/planning/targets/): the targets that give tests their due dates.
 - [Testing](/testing/): every test, including closed ones.
 - Plan selected tests: reached with the tests ticked here.

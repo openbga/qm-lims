@@ -10,6 +10,23 @@ none of it signs the review, and quality investigates excursions in an investiga
 another quality person, independent of its findings and of the data, concludes with a
 signature. The database refuses deleting any of these rows, changing an approved version, a
 reading, a reviewed sample or a concluded investigation (migration 0002).
+
+A point's limits version can also hold trend rules: a reading that completes the pattern of one
+(excursions in a row, excursions within a number of days, a drift toward the limit) raises a
+trend alert, worked out from the record whenever it is read (``monitoring.trends``) and kept
+only once an investigation covers it (migration 0006).
+
+A point's schedules make one sample due in each period (every so many days, weeks or months);
+a period with no sample in it is missed, and someone records why. Routes list points in the
+order they are sampled. Schedules, missed samples and routes are never deleted, a schedule
+changes only when it ends and a missed sample never changes (migration 0004).
+
+An isolate is a microorganism picked from a sample's plate whose count shows growth, to be
+identified; each identification of it is reviewed with a signature by a reviewer who recorded
+neither, and a later one replaces it with a reason, the earlier one kept. An investigation is
+concluded only once the isolates of the samples it covers have a reviewed identification.
+Isolates and identifications are never deleted, and an identification changes only by its review
+(migration 0008).
 """
 
 from django.conf import settings
@@ -17,6 +34,12 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
+
+from laboratory.organisms import (  # noqa: F401 (characterised: re-exported for the pages)
+    IdentificationRecord,
+    characterised,
+    identification_constraints,
+)
 
 DECIMAL = {"max_digits": 20, "decimal_places": 8}
 
@@ -131,11 +154,46 @@ class Occupancy(models.TextChoices):
     NOT_APPLICABLE = "not_applicable", "Not applicable"
 
 
+class TrendRule(models.TextChoices):
+    """The trend rules a limits version can apply to the results of each parameter at its point
+    (``monitoring.trends``)."""
+
+    IN_A_ROW = "in_a_row", "Excursions in a row"
+    FREQUENT = "frequent", "Excursions within a number of days"
+    REPEATED_ACTION = "repeated_action", "Action-limit excursions within a number of days"
+    DRIFT = "drift", "Results in a row each nearer the limit"
+
+
+TREND_RULES = [rule.value for rule in TrendRule]
+# The settings of each rule: (field, lowest, highest).
+TREND_SETTINGS = {
+    TrendRule.IN_A_ROW: (("row_count", 2, 10),),
+    TrendRule.FREQUENT: (("frequent_count", 2, 20), ("frequent_days", 1, 366)),
+    TrendRule.REPEATED_ACTION: (("action_count", 2, 10), ("action_days", 1, 366)),
+    TrendRule.DRIFT: (("drift_count", 5, 10),),
+}
+
+
+def _trend_settings_stated():
+    """Each rule chosen has its settings within their range; a rule not chosen has none."""
+    condition = Q(trend_rules__contained_by=TREND_RULES)
+    for rule, fields in TREND_SETTINGS.items():
+        chosen = Q(trend_rules__contains=[rule.value])
+        for name, low, high in fields:
+            # Stated as not null: a comparison with null would let the check pass.
+            chosen &= Q(**{f"{name}__isnull": False, f"{name}__gte": low, f"{name}__lte": high})
+        not_chosen = ~Q(trend_rules__contains=[rule.value]) & Q(
+            **{f"{name}__isnull": True for name, _, _ in fields}
+        )
+        condition &= chosen | not_chosen
+    return condition
+
+
 class Limits(models.Model):
-    """One version of a point's alert levels and action limits: a draft that quality changes,
-    then approved by another quality person with a signature that freezes ``content``.
-    Approving a later version ends this one (``superseded_at``); nothing else changes once
-    approved."""
+    """One version of a point's alert levels and action limits, with the trend rules its
+    results are judged by: a draft that quality changes, then approved by another quality
+    person with a signature that freezes ``content``. Approving a later version ends this one
+    (``superseded_at``); nothing else changes once approved."""
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -155,6 +213,46 @@ class Limits(models.Model):
         help_text="Where the levels and limits come from: the guideline or procedure, the "
         "qualification data or the history of results.",
     )
+    trend_rules = models.JSONField(
+        "Trend rules", default=list, blank=True, help_text="The codes of the trend rules applied."
+    )
+    row_count = models.PositiveSmallIntegerField(
+        "Excursions in a row",
+        null=True,
+        blank=True,
+        help_text="Samples in a row with an excursion of the parameter: 2 to 10.",
+    )
+    frequent_count = models.PositiveSmallIntegerField(
+        "Excursions",
+        null=True,
+        blank=True,
+        help_text="Excursions of the parameter, at either level, within the days below: 2 to 20.",
+    )
+    frequent_days = models.PositiveSmallIntegerField(
+        "Within days",
+        null=True,
+        blank=True,
+        help_text="The day of the latest sample and the days before it: 1 to 366.",
+    )
+    action_count = models.PositiveSmallIntegerField(
+        "Action-limit excursions",
+        null=True,
+        blank=True,
+        help_text="Excursions of the parameter beyond its action limit within the days below: "
+        "2 to 10.",
+    )
+    action_days = models.PositiveSmallIntegerField(
+        "Within days",
+        null=True,
+        blank=True,
+        help_text="The day of the latest sample and the days before it: 1 to 366.",
+    )
+    drift_count = models.PositiveSmallIntegerField(
+        "Results in a row",
+        null=True,
+        blank=True,
+        help_text="Results in a row each nearer the limit than the one before: 5 to 10.",
+    )
     drafted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -170,6 +268,9 @@ class Limits(models.Model):
         ordering = ["point", "-version"]
         constraints = [
             models.UniqueConstraint(fields=["point", "version"], name="monitoring_limits_version"),
+            models.CheckConstraint(
+                condition=_trend_settings_stated(), name="monitoring_limits_trend_rules"
+            ),
             models.UniqueConstraint(
                 fields=["point"], condition=Q(state="draft"), name="monitoring_limits_one_draft"
             ),
@@ -439,16 +540,16 @@ class Reading(models.Model):
 
 
 class Investigation(models.Model):
-    """The investigation of excursions: what quality found and did about them, and the
-    conclusion signed by a quality person who recorded none of the findings and none of the
-    samples' data. Never deleted; once concluded it never changes."""
+    """The investigation of excursions and trend alerts: what quality found and did about them,
+    and the conclusion signed by a quality person who recorded none of the findings and none of
+    the samples' data. Never deleted; once concluded it never changes."""
 
     class State(models.TextChoices):
         OPEN = "open", "Open"
         CONCLUDED = "concluded", "Concluded"
 
     class Outcome(models.TextChoices):
-        CONFIRMED = "confirmed", "Excursion confirmed"
+        CONFIRMED = "confirmed", "Confirmed"
         NOT_CONFIRMED = "not_confirmed", "Not confirmed"
 
     state = models.CharField(max_length=12, choices=State.choices, default=State.OPEN)
@@ -465,7 +566,8 @@ class Investigation(models.Model):
     identification = models.TextField(
         "Microorganisms identified",
         blank=True,
-        help_text="The isolates and their identification, where the excursion is microbial.",
+        help_text="What the identification of the isolates shows, where the excursion is "
+        "microbial. The isolates recorded on the samples are listed with the investigation.",
     )
     cause = models.TextField(
         "Cause",
@@ -559,3 +661,307 @@ class Covered(models.Model):
 
     def __str__(self):
         return f"{self.reading} in {self.investigation.identifier}"
+
+
+class CoveredTrend(models.Model):
+    """One trend alert an investigation covers: a reading that completed the pattern of a trend
+    rule of its sample's limits version, with what each rule broken found, as it stood when the
+    alert was added. Added only while the investigation is open; never changed or removed. A
+    reading's trend alert is covered by one investigation at most."""
+
+    investigation = models.ForeignKey(
+        Investigation, on_delete=models.PROTECT, related_name="trend_alerts"
+    )
+    reading = models.OneToOneField(Reading, on_delete=models.PROTECT, related_name="covered_trend")
+    # [{"rule": code, "text": what it found, "samples": [sample ids of the pattern, oldest first]}]
+    findings = models.JSONField()
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "covered trend alert"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(findings=[]), name="monitoring_covered_trend_findings"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Trend alert of {self.reading} in {self.investigation.identifier}"
+
+
+WEEKDAYS = [
+    ("1", "Monday"),
+    ("2", "Tuesday"),
+    ("3", "Wednesday"),
+    ("4", "Thursday"),
+    ("5", "Friday"),
+    ("6", "Saturday"),
+    ("7", "Sunday"),
+]
+EVERY_DAY = "1234567"
+
+
+class Schedule(models.Model):
+    """How often a point is sampled in one occupancy state: one sample due in each period, every
+    so many days, weeks or months from its first day. Never changed or deleted, apart from its
+    end; a new frequency is a new schedule."""
+
+    class Unit(models.TextChoices):
+        DAY = "day", "Days"
+        WEEK = "week", "Weeks"
+        MONTH = "month", "Months"
+
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="schedules")
+    occupancy = models.CharField(
+        max_length=16,
+        choices=Occupancy.choices,
+        help_text="The state of the area the samples are taken in: a sample logged in another "
+        "state does not count for this schedule. Not applicable for water and other utilities.",
+    )
+    every = models.PositiveSmallIntegerField(
+        "Every", help_text="How many days, weeks or months each period lasts."
+    )
+    unit = models.CharField(max_length=8, choices=Unit.choices)
+    weekdays = models.CharField(
+        "Days sampled",
+        max_length=7,
+        default=EVERY_DAY,
+        help_text="For a schedule in days: the days of the week a period starts on. A period "
+        "that would start on another day is not due.",
+    )
+    starts_on = models.DateField(
+        "First day", help_text="The first day of the first period: today or a later day."
+    )
+    basis = models.TextField(
+        "Basis of the frequency",
+        help_text="Where the frequency comes from: the sampling plan, procedure or risk "
+        "assessment, with its reference.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField("Ended", null=True, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    end_reason = models.TextField("Why it ended", blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "sampling schedule"
+        ordering = ["point__code", "occupancy", "-starts_on", "-id"]
+        constraints = [
+            # One schedule in use for each point and occupancy, so that a sample counts once.
+            models.UniqueConstraint(
+                fields=["point", "occupancy"],
+                condition=Q(ended_at__isnull=True),
+                name="monitoring_schedule_one_in_use",
+            ),
+            models.CheckConstraint(
+                condition=Q(every__gte=1, every__lte=366), name="monitoring_schedule_every"
+            ),
+            models.CheckConstraint(
+                condition=Q(weekdays__regex=r"^1?2?3?4?5?6?7?$")
+                & ~Q(weekdays="")
+                & (Q(unit="day") | Q(weekdays=EVERY_DAY)),
+                name="monitoring_schedule_weekdays",
+            ),
+            models.CheckConstraint(
+                condition=~Q(basis__regex=r"^\s*$"), name="monitoring_schedule_basis"
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True, ended_by__isnull=True, end_reason="")
+                | Q(ended_at__isnull=False, ended_by__isnull=False)
+                & ~Q(end_reason__regex=r"^\s*$"),
+                name="monitoring_schedule_ended",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identifier} · {self.point.code}"
+
+    @property
+    def identifier(self):
+        return f"SCH-{self.pk}"
+
+
+class Missed(models.Model):
+    """Why the sample due in one period of a schedule was not taken, recorded once the period
+    ended without one. Never changed or deleted."""
+
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, related_name="missed")
+    period_start = models.DateField("Period from")
+    reason = models.TextField(
+        "Why it was not taken",
+        help_text="For example: no production in the area that day, the room was shut down "
+        "for maintenance, the sampler failed.",
+    )
+    quality_reference = models.CharField(
+        "Quality-system reference",
+        max_length=200,
+        blank=True,
+        help_text="The deviation recorded for the missed sample, where the laboratory's "
+        "procedure asks for one.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "missed sample"
+        ordering = ["schedule", "period_start"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["schedule", "period_start"], name="monitoring_missed_once"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="monitoring_missed_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.schedule.identifier} from {self.period_start.isoformat()}"
+
+    @property
+    def identifier(self):
+        return f"{self.schedule.identifier} from {self.period_start.isoformat()}"
+
+
+class Route(models.Model):
+    """Points sampled together, in the order they are sampled: a sampling round through a room
+    or along a water loop. Its points and their order change while it is in use; it is never
+    deleted."""
+
+    code = models.CharField(
+        max_length=40,
+        validators=[CODE],
+        help_text="The route's code, as on the laboratory's sampling plan.",
+    )
+    name = models.CharField(max_length=160, help_text="The round, in a few words.")
+    description = models.TextField(
+        blank=True,
+        help_text="What whoever samples the route needs to know: where it starts, the gowning "
+        "or equipment, when it is sampled.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    retired_at = models.DateTimeField("Retired", null=True, blank=True)
+    retired_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    retire_reason = models.TextField("Why it was retired", blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "sampling route"
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(Lower("code"), name="monitoring_route_code_unique"),
+            models.CheckConstraint(
+                condition=~Q(code="") & ~Q(name__regex=r"^\s*$"), name="monitoring_route_stated"
+            ),
+            models.CheckConstraint(
+                condition=Q(retired_at__isnull=True, retired_by__isnull=True, retire_reason="")
+                | Q(retired_at__isnull=False, retired_by__isnull=False)
+                & ~Q(retire_reason__regex=r"^\s*$"),
+                name="monitoring_route_retired",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+    @property
+    def identifier(self):
+        return self.code
+
+
+class Stop(models.Model):
+    """One point of a route, at its place in the order."""
+
+    route = models.ForeignKey(Route, on_delete=models.PROTECT, related_name="stops")
+    point = models.ForeignKey(Point, on_delete=models.PROTECT, related_name="stops")
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "route stop"
+        ordering = ["route", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["route", "point"], name="monitoring_stop_point_once"),
+            # Deferred, so that a new order is written row by row in one transaction.
+            models.UniqueConstraint(
+                fields=["route", "position"],
+                name="monitoring_stop_position_once",
+                deferrable=models.Deferrable.DEFERRED,
+            ),
+            models.CheckConstraint(condition=Q(position__gte=1), name="monitoring_stop_position"),
+        ]
+
+    def __str__(self):
+        return f"{self.route.code} {self.position}. {self.point.code}"
+
+
+class Isolate(models.Model):
+    """A microorganism taken from the plate of a monitoring sample to be identified: the count
+    it was picked from, which shows growth, and what the colony looked like. Its identifications
+    follow (``Identification``). Never changed, except its revision, or deleted (migration
+    0008)."""
+
+    sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="isolates")
+    line = models.ForeignKey(
+        LimitLine, on_delete=models.PROTECT, related_name="+", verbose_name="Parameter"
+    )
+    colony = models.TextField(
+        "Colony",
+        help_text="What the colony looks like on the plate (size, colour, shape, surface), so "
+        "that the isolate can be told apart from the others picked.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "isolate"
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(colony__regex=r"^\s*$"), name="monitoring_isolate_colony_stated"
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"IS-{self.pk}"
+
+
+class Identification(IdentificationRecord):
+    """What an isolate of a monitoring sample was identified as (``laboratory.organisms``).
+    Never deleted; changed only once, by its review (migration 0008)."""
+
+    isolate = models.ForeignKey(Isolate, on_delete=models.PROTECT, related_name="identifications")
+
+    class Meta:
+        verbose_name = "isolate identification"
+        ordering = ["isolate", "id"]
+        constraints = identification_constraints("monitoring")

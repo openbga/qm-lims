@@ -5,5 +5,6 @@
 {% elif test.state == "open" and test.supplier_result %}{% status label="Not tested · supplier result" tone="info" plain=plain %}
 {% elif test.state == "open" %}{% status label="Open" tone="progress" plain=plain %}
 {% elif test.conforms is False %}{% if test.state == "submitted" %}{% status label="Out of specification · awaiting review" tone="danger" plain=plain %}{% else %}{% status label="Out of specification · reviewed" tone="danger" plain=plain %}{% endif %}
+{% elif test.statement == "conditional_pass" %}{% if test.state == "submitted" %}{% status label="Awaiting review · conditional pass" tone="warning" plain=plain %}{% else %}{% status label="Reviewed · conditional pass" tone="warning" plain=plain %}{% endif %}
 {% elif test.state == "submitted" %}{% status label="Awaiting review" tone="info" plain=plain %}
 {% else %}{% status label="Reviewed · conforms" tone="success" plain=plain %}{% endif %}

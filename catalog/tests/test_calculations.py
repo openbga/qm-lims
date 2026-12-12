@@ -351,7 +351,7 @@ def test_input_validation(people, fields, field):
         ({"formula": "sqrt(a)"}, "formula"),
         ({"formula": "a" + " + a" * 200}, "formula"),
         ({"unit": "furlong"}, "unit"),
-        ({"unit": "mg"}, "unit"),
+        ({"unit": "kg"}, "unit"),
         ({"decimals": 9}, "decimals"),
         ({"decimals": -1}, "decimals"),
         ({"decimals": None}, "decimals"),

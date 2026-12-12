@@ -4,24 +4,27 @@ Quality creates a chart of release results from a numeric or count test line of 
 in force, drafts its limits (computed from a baseline of reviewed results, or entered) and the
 rules that apply, and another quality person approves them with a signature. A chart of stability
 results is created from a study, for one test of its protocol at one storage condition; its
-versions hold the rules of stability results and their settings instead of limits. Quality
-opens an out-of-trend evaluation for open alerts of one chart, records what was found and done,
-and a quality person who recorded none of the findings and none of the results' data concludes
-it with a signature.
+versions hold the rules of stability results and their settings instead of limits. A chart of
+media performance is created from a medium, test organism, strain and quantity that the
+growth-promotion checks in force hold a result of; its limits are drafted as a release chart's
+are, from at least 10 results when computed. Quality opens an out-of-trend evaluation for open
+alerts of one chart, records what was found and done, and a quality person who recorded none of
+the findings and none of the results' data concludes it with a signature.
 
 Locks, in order: the actor's account (``lock_account``, or the signer's in ``sign_transition``),
-the chart, then the limits version or the evaluation. Opening an evaluation and approving limits
-both hold the chart, so the alerts an evaluation names are read against the versions that stand.
-Which charts to keep, the rules and limits, and what follows an alert are the laboratory's
-decisions: nothing here holds a lot or a test.
+the chart, then the limits version or the evaluation (and, for alerts of media performance, the
+checks they name). Opening an evaluation and approving limits both hold the chart, so the alerts
+an evaluation names are read against the versions that stand. Which charts to keep, the rules
+and limits, and what follows an alert are the laboratory's decisions: nothing here holds a lot,
+a test or a culture medium.
 """
 
 from datetime import datetime, time, timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
-from django.db.models import Exists, OuterRef
-from django.db.models.functions import Now
+from django.db import connection, transaction
+from django.db.models import Exists, OuterRef, Value
+from django.db.models.functions import Lower, Now
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -33,12 +36,22 @@ from core.services import require_role, sign_transition
 from laboratory.services import lock_account
 
 from . import rules as arithmetic
-from .models import RELEASE_RULES, Chart, Evaluation, EvaluationAlert, Limits, Rule
+from .models import (
+    MEDIA_QUANTITIES,
+    RELEASE_RULES,
+    Chart,
+    Evaluation,
+    EvaluationAlert,
+    Limits,
+    Rule,
+)
 from .series import CHARTED_TYPES, series_of
 
 QUALITY = "quality"
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
 MAX_ALERTS = 50
+# Serializes the creation of charts of media performance (no row stands for a medium).
+MEDIA_CHART_LOCK = 681_310
 LIMIT_FIELDS = (
     "basis",
     "baseline_from",
@@ -94,7 +107,13 @@ def _strip(value):
 def _lock_chart(chart):
     """The chart row, locked: it is never updated, so the lock only serializes the writers that
     read the chart's series (opening an evaluation, adding alerts, approving limits)."""
-    return Chart.objects.select_for_update(no_key=True).select_related("material").get(pk=chart.pk)
+    # Only the chart row: its material is empty on a chart of media performance, and a lock
+    # cannot reach the nullable side of the join.
+    return (
+        Chart.objects.select_for_update(no_key=True, of=("self",))
+        .select_related("material")
+        .get(pk=chart.pk)
+    )
 
 
 def _actors(obj, actions):
@@ -273,6 +292,105 @@ def create_stability_chart(*, actor, study, condition, test_code, reason):
     return chart
 
 
+# Charts of media performance -----------------------------------------------------------------
+
+
+def media_combination(value):
+    """The combination a form's ``value`` ("quantity:check:place") names, as the checks in force
+    stand now, or None."""
+    from laboratory.models import GrowthPromotionCheck
+
+    from .media import Combination, quantity_of
+
+    try:
+        quantity, check, position = str(value).split(":")
+        check, position = int(check), int(position)
+    except ValueError:
+        return None
+    check = (
+        GrowthPromotionCheck.objects.filter(
+            pk=check,
+            lot__culture_medium=True,
+            state=GrowthPromotionCheck.State.RECORDED,
+            purpose=GrowthPromotionCheck.Purpose.RELEASE,
+        )
+        .select_related("lot")
+        .first()
+    )
+    if check is None or quantity not in MEDIA_QUANTITIES or not 1 <= position <= len(check.results):
+        return None
+    if quantity_of(check.results[position - 1]) != quantity:
+        return None
+    return Combination(quantity, check, position, 1)
+
+
+@transaction.atomic
+def create_media_chart(*, actor, combination, reason):
+    """Create the chart of a medium, test organism, strain and quantity, named by a result of a
+    check in force (``combination``, a form value "quantity:check:place")."""
+    require_role(actor, QUALITY)
+    _require_reason(reason)
+    lock_account(actor)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [MEDIA_CHART_LOCK])
+    found = media_combination(combination)
+    if found is None:
+        raise ValidationError(
+            {
+                "combination": "Choose a medium, organism and quantity that a growth-promotion "
+                "check in force holds a result of."
+            }
+        )
+    result = found.result
+    # Surrounding spaces only, as PostgreSQL's btrim() in the alert guard leaves other characters.
+    medium, organism, strain = (
+        found.check.lot.name.strip(" "),
+        result["organism"].strip(" "),
+        result["strain"].strip(" "),
+    )
+    _kind, name, unit, decimals = MEDIA_QUANTITIES[found.quantity]
+    chart = Chart(
+        kind=Chart.Kind.MEDIA,
+        material=None,
+        stage="",
+        test_code=found.quantity,
+        name=name,
+        unit=unit,
+        decimals=decimals,
+        medium=medium,
+        organism=organism,
+        strain=strain,
+        created_by=actor,
+    )
+    # Compared as the unique constraint compares them, by PostgreSQL's lower().
+    if (
+        Chart.objects.filter(kind=Chart.Kind.MEDIA, test_code=found.quantity)
+        .annotate(m=Lower("medium"), o=Lower("organism"), s=Lower("strain"))
+        .filter(m=Lower(Value(medium)), o=Lower(Value(organism)), s=Lower(Value(strain)))
+        .exists()
+    ):
+        raise ValidationError(
+            {"combination": f"{name} of {organism} {strain} on {medium} has a chart."}
+        )
+    chart.full_clean()
+    chart.save()
+    record_event(
+        actor=actor,
+        action="trend_chart.created",
+        obj=chart,
+        after={
+            **snapshot(chart),
+            "result": {
+                "check": found.check.pk,
+                "lot": found.check.lot.identifier,
+                "position": found.position,
+            },
+        },
+        reason=reason,
+    )
+    return chart
+
+
 # Limits ---------------------------------------------------------------------------------------
 
 
@@ -289,16 +407,36 @@ def baseline_points(chart, start, end, cutoff, series=None):
     """The plotted results of ``chart`` reviewed on the local days ``start`` to ``end`` and
     before ``cutoff`` (the moment the figures were worked out), in review order, leaving out
     those that fail their specification: an out-of-specification result has a cause of its own
-    and would widen the limits."""
+    and would widen the limits. On a chart of media performance: the results of checks read on
+    those days and recorded before ``cutoff``, leaving out those that failed their check's
+    criterion."""
+    series = series or series_of(chart)
+    if chart.is_media:
+        return [
+            point
+            for point in series.points
+            if start <= point.read_on <= end and point.reviewed_at < cutoff and point.conforms
+        ]
     since, until = period_bounds(start, end)
     until = min(until, cutoff)
-    series = series or series_of(chart)
     return [
         point for point in series.points if since <= point.reviewed_at < until and point.conforms
     ]
 
 
 def frozen_baseline(points):
+    if points and getattr(points[0], "check", None) is not None:
+        return [
+            {
+                "check": point.check.pk,
+                "position": point.position,
+                "lot": point.lot.identifier,
+                "value": plain(point.value),
+                "read_on": point.read_on.isoformat(),
+                "recorded_at": point.reviewed_at.isoformat(),
+            }
+            for point in points
+        ]
     return [
         {
             "test": point.test.pk,
@@ -382,7 +520,11 @@ def _limit_values(chart, values, series=None):
             raise ValidationError(errors)
         cutoff = timezone.now()
         points = baseline_points(chart, start, end, cutoff, series)
-        figures = arithmetic.baseline([point.value for point in points], chart.decimals)
+        figures = arithmetic.baseline(
+            [point.value for point in points],
+            chart.decimals,
+            arithmetic.MEDIA_MIN_BASELINE if chart.is_media else arithmetic.MIN_BASELINE,
+        )
         data.update(
             computed_at=cutoff,
             center=figures.center,
@@ -503,7 +645,10 @@ def baseline_change(limits, series=None):
     )
     if frozen_baseline(points) != limits.baseline:
         return (
-            "The results of the baseline changed since the draft was saved (a result was "
+            "The results of the baseline changed since the draft was saved (a check of the "
+            "period was set aside). Save the draft again to work out its limits from them."
+            if limits.chart.is_media
+            else "The results of the baseline changed since the draft was saved (a result was "
             "invalidated or its lot assigned again). Save the draft again to work out its limits "
             "from them."
         )
@@ -539,6 +684,16 @@ def version_problems(limits):
 
 def chart_content(chart):
     """What a frozen version or evaluation says of its chart."""
+    if chart.is_media:
+        return {
+            "id": chart.pk,
+            "kind": chart.kind,
+            "medium": chart.medium,
+            "organism": chart.organism,
+            "strain": chart.strain,
+            "test_code": chart.test_code,
+            "unit": chart.unit,
+        }
     content = {
         "id": chart.pk,
         "material": chart.material.code,
@@ -648,37 +803,92 @@ def approve_limits(*, actor, pin, limits, expected_revision, reason):
 # Evaluations ----------------------------------------------------------------------------------
 
 
-def _alert_rows(series, test_ids, evaluation, actor):
-    """The alert rows for ``test_ids``, each an open alert of ``series``."""
-    wanted = set(test_ids)
+def _media_details(point):
+    """What an alert of media performance keeps of its result, as it stood."""
+    return {
+        "lot": point.lot.identifier,
+        "read_on": point.read_on.isoformat(),
+        "found": point.found,
+    }
+
+
+def _alert_name(key):
+    """How a refused key is named: a test (an id), or a result of a check ("check-place")."""
+    if isinstance(key, int):
+        return f"T-{key}"
+    check, separator, place = str(key).partition("-")
+    return f"result {place} of check {check}" if separator else str(key)
+
+
+def _alert_rows(series, keys, evaluation, actor):
+    """The alert rows for ``keys`` (``Point.key``), each an open alert of ``series``."""
+    wanted = set(keys)
     if not wanted:
         raise ValidationError({"alerts": "Choose at least one alert."})
-    open_alerts = {point.test.pk: point for point in series.open_alerts}
-    missing = sorted(wanted - set(open_alerts))
+    open_alerts = {point.key: point for point in series.open_alerts}
+    missing = sorted(wanted - set(open_alerts), key=str)
     if missing:
+        names = (_alert_name(key) for key in missing)
         raise ValidationError(
             {
                 "alerts": "No longer open alerts of this chart: "
-                + ", ".join(f"T-{pk}" for pk in missing)
+                + ", ".join(names)
                 + ". Reload the chart."
             }
         )
-    return [
-        EvaluationAlert(
-            evaluation=evaluation,
-            test=open_alerts[pk].test,
-            limits=open_alerts[pk].limits,
-            value=open_alerts[pk].value,
-            reviewed_at=open_alerts[pk].reviewed_at,
-            rules=open_alerts[pk].rules,
-            details=getattr(open_alerts[pk], "details", {}),
-            added_by=actor,
+    rows = []
+    for key in sorted(wanted, key=lambda key: open_alerts[key].index):
+        point = open_alerts[key]
+        media = series.chart.is_media
+        rows.append(
+            EvaluationAlert(
+                evaluation=evaluation,
+                test=point.test,
+                growth_check=point.check if media else None,
+                position=point.position if media else None,
+                limits=point.limits,
+                value=point.value,
+                reviewed_at=point.reviewed_at,
+                rules=point.rules,
+                details=_media_details(point) if media else getattr(point, "details", {}),
+                added_by=actor,
+            )
         )
-        for pk in sorted(wanted)
-    ]
+    return rows
+
+
+def _lock_checks(chart, keys):
+    """On a chart of media performance, the checks ``keys`` name, locked before the series is
+    read, so none is set aside between the reading and the alert rows."""
+    if not chart.is_media:
+        return
+    from laboratory.models import GrowthPromotionCheck
+
+    ids = set()
+    for key in keys:
+        check, _, _ = str(key).partition("-")
+        if check.isdigit():
+            ids.add(int(check))
+    list(
+        GrowthPromotionCheck.objects.select_for_update(no_key=True)
+        .filter(pk__in=ids)
+        .order_by("pk")
+    )
 
 
 def alert_content(alert):
+    if alert.growth_check_id is not None:
+        return {
+            "check": alert.growth_check_id,
+            "position": alert.position,
+            "lot": alert.details["lot"],
+            "read_on": alert.details["read_on"],
+            "found": alert.details["found"],
+            "value": plain(alert.value),
+            "recorded_at": alert.reviewed_at.isoformat(),
+            "limits": alert.limits.version,
+            "rules": alert.rules,
+        }
     if alert.details:
         return {
             "test": alert.test_id,
@@ -703,11 +913,13 @@ def alert_content(alert):
 
 @transaction.atomic
 def open_evaluation(*, actor, chart, tests, reason):
-    """Open an out-of-trend evaluation of ``tests`` (ids), each an open alert of ``chart``."""
+    """Open an out-of-trend evaluation of ``tests`` (the keys of their points: test ids, or
+    "check-place" on a chart of media performance), each an open alert of ``chart``."""
     require_role(actor, QUALITY)
     _require_reason(reason)
     lock_account(actor)
     chart = _lock_chart(chart)
+    _lock_checks(chart, tests)
     if len(set(tests)) > MAX_ALERTS:
         raise ValidationError({"alerts": f"An evaluation covers at most {MAX_ALERTS} alerts."})
     series = series_of(chart)
@@ -742,6 +954,7 @@ def add_alerts(*, actor, evaluation, tests, expected_revision, reason):
     lock_account(actor)
     chart = _lock_chart(evaluation.chart)
     locked = _locked_open(evaluation, expected_revision)
+    _lock_checks(chart, tests)
     if locked.alerts.count() + len(set(tests)) > MAX_ALERTS:
         raise ValidationError({"alerts": f"An evaluation covers at most {MAX_ALERTS} alerts."})
     rows = _alert_rows(series_of(chart), tests, locked, actor)
@@ -801,11 +1014,22 @@ def covered_tests(evaluation):
 
 
 def conclusion_authors(evaluation):
-    """Who recorded the evaluation's findings, or data of a result it covers: they do not
-    conclude it. Opening it or adding alerts is not authorship."""
+    """Who recorded the evaluation's findings, or data of a result it covers (on a chart of media
+    performance, the check): they do not conclude it. Opening it or adding alerts is not
+    authorship."""
     from analytical.gates import tests_author_ids
 
-    return _actors(evaluation, (FINDINGS_ACTION,)) | tests_author_ids(covered_tests(evaluation))
+    findings = _actors(evaluation, (FINDINGS_ACTION,))
+    if evaluation.chart.is_media:
+        from laboratory.models import GrowthPromotionCheck
+
+        checks = evaluation.alerts.values_list("growth_check_id", flat=True)
+        return findings | set(
+            GrowthPromotionCheck.objects.filter(pk__in=checks).values_list(
+                "recorded_by_id", flat=True
+            )
+        )
+    return findings | tests_author_ids(covered_tests(evaluation))
 
 
 def assessment_refusal(assessment):

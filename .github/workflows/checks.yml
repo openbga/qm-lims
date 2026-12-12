@@ -39,10 +39,11 @@ jobs:
     # Not on main: the same tree passed on develop before the release merge.
     if: github.ref != 'refs/heads/main'
     # The PostgreSQL suite hashes with the deployed PBKDF2 hasher at a reduced work factor
-    # (conftest.py); the browser job keeps the work factor of a deployment. The suite took 11 to
-    # 14 minutes on the runner in late 2026, so the cap that stops a hung run leaves room for it.
+    # (conftest.py); the browser job keeps the work factor of a deployment. The suite took 16 to
+    # 25 minutes on the runner in December 2026 (a run whose tests had all passed was cancelled
+    # at 25), so the cap that stops a hung run leaves room for it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17
@@ -125,7 +126,9 @@ jobs:
     # Not on main: the same tree passed on develop before the release merge.
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The journeys took 16 to 18 minutes on the runner in December 2026 and passed the 20-minute
+    # cap twice at 94 % (runs 47078345041, 47085219299); the cap still stops a hung run.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -252,7 +255,8 @@ jobs:
       - name: Back up, restore and check a seeded copy with the image
         # The cycle in docs/operations.md: a manifest and an archive of one snapshot, a restore
         # into a new database and the restore check, which must pass on the copy and fail on
-        # the source. The seeded copy holds accounts, a signed announcement and draft rules.
+        # the source. The seeded copy holds accounts, a signed announcement and the
+        # demonstration laboratory's records (reset_demo seeds them).
         run: |
           backup_dir="$RUNNER_TEMP/backup"
           install -d -m 0777 "$backup_dir"

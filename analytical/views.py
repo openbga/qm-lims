@@ -1,29 +1,52 @@
 import re
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import CharField, F, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
+from core import decision_rules, stage_tests
+from core import holding as core_holding
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
+from laboratory.ui import SECTION_TABS
+from nonconformances import services as nonconformances
+from nonconformances.forms import ReferenceForm
+from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
 
-from . import gates, imports, readings, services
+from . import (
+    gates,
+    holding,
+    imports,
+    isolate_views,
+    mass_variation,
+    plates,
+    readings,
+    sample_use,
+    sample_use_views,
+    services,
+)
+from . import isolates as lot_isolates
+from . import lots as reagent_lots
 from .contracts import (
     WorkRefused,
     batch_methods,
     bench,
     plain,
     reported_source,
+    reviewers,
+    sample_refusal,
     supplier_results,
     supplier_standing,
     supplier_standing_by_lot,
@@ -35,6 +58,7 @@ from .forms import (
     ContractResultForm,
     CorrectionForm,
     EntryForm,
+    EscalateForm,
     NotCompletedForm,
     ObservationForm,
     ReadingCorrectionForm,
@@ -155,12 +179,12 @@ def signatures(*objects):
 
 def tabs(request, current):
     return [
-        {"label": label, "url": reverse(name), "current": name == current}
-        for label, name in [
-            ("Tests", "analytical:test_list"),
-            ("QC batches", "analytical:batch_list"),
-            ("Investigations", "analytical:investigation_list"),
-        ]
+        {
+            "label": label,
+            "url": reverse(f"analytical:{name}"),
+            "current": f"analytical:{name}" == current,
+        }
+        for label, name in SECTION_TABS["analytical"]
     ]
 
 
@@ -249,12 +273,123 @@ TEST_FILTERS = {
 }
 
 
+# A status choice that depends on who reads the list: the open tests returned for correction
+# that are assigned to the reader or that the reader submitted before the return.
+RETURNED_TO_ME = "returned"
+
+
+def returned_to(user, tests=None):
+    """The open tests whose last review action was a return (``test.returned``), assigned to
+    ``user`` or submitted by ``user`` before the return, annotated with ``returned_at`` (the
+    time of the latest return). A return reopens a test, and nothing else does: an open test
+    with a return in its audit trail has not been submitted again since. The submitter is the
+    actor of the test's latest submission (a return clears ``submitted_by``)."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    events = AuditEvent.objects.filter(
+        object_type=AnalyticalTest._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), output_field=CharField()),
+    ).order_by("-occurred_at", "-id")
+    return (
+        tests.filter(state=AnalyticalTest.State.OPEN)
+        .annotate(
+            returned_at=Subquery(events.filter(action="test.returned").values("occurred_at")[:1]),
+            last_submitter=Subquery(events.filter(action="test.submitted").values("actor")[:1]),
+        )
+        .filter(returned_at__isnull=False)
+        .filter(Q(plan__analyst=user) | Q(last_submitter=user.pk))
+    )
+
+
+# Status choices that depend on who reads the list: the tests awaiting review that the reader
+# may review, and those whose data the reader recorded, which another reviewer must take.
+TO_REVIEW = "to_review"
+REVIEW_MINE = "review_mine"
+
+
+def _unqualified(user, tests):
+    """A filter of ``tests`` whose method version asks for a reviewer qualified to review it
+    that ``user`` does not hold now: the reviewer check of the review itself
+    (services.reviewer_check), asked once per method version."""
+    check = reviewers()
+    barred = Q(pk__in=[])
+    if check is None:
+        return barred
+    versions = (
+        tests.order_by()
+        .values_list("requirement__method__code", "requirement__method__revision")
+        .distinct()
+    )
+    for code, revision in versions:
+        if check.check(actor=user, method_code=code, method_revision=revision)[1]:
+            barred |= Q(requirement__method__code=code, requirement__method__revision=revision)
+    return barred
+
+
+def reviewable_by(user, tests=None):
+    """The tests awaiting review that ``user`` may review, by the rule of the review itself
+    (services.review_refusal): an active holder of the reviewer role who generated or
+    submitted none of the test's data (gates.authored_by) and, where the test's method version
+    asks for qualified reviewers, holds a current qualification to review that method. What
+    refuses every reviewer alike (a holding time, a batch's QC, a lot relied on) is not part of
+    it: such a test still awaits review. Annotated with ``waiting_since``, the submission."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    if not (user.is_active and user.groups.filter(name=services.REVIEWER).exists()):
+        return tests.none()
+    tests = tests.filter(state=AnalyticalTest.State.SUBMITTED).exclude(gates.authored_by(user.pk))
+    return tests.exclude(_unqualified(user, tests)).annotate(waiting_since=F("evaluated_at"))
+
+
+def awaiting_review_mine(user, tests=None):
+    """The tests awaiting review whose data ``user`` generated or submitted: another reviewer
+    must take them."""
+    tests = AnalyticalTest.objects.all() if tests is None else tests
+    return tests.filter(state=AnalyticalTest.State.SUBMITTED).filter(gates.authored_by(user.pk))
+
+
+def filter_tests(user, state="", query=""):
+    """The test list's rows for a status choice and a search: the queryset the list pages and
+    the dashboards count."""
+    tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL)
+    if state == RETURNED_TO_ME:
+        tests = returned_to(user, tests)
+    elif state == TO_REVIEW:
+        tests = reviewable_by(user, tests)
+    elif state == REVIEW_MINE:
+        tests = awaiting_review_mine(user, tests)
+    else:
+        tests = tests.filter(TEST_FILTERS[state][1])
+    if query:
+        tests = tests.filter(
+            Q(lot__number__icontains=query)
+            | Q(sample__reference__icontains=query)
+            | Q(pull__study__identifier__icontains=query)
+            | Q(pull__study__lot__number__icontains=query)
+            | Q(reassessment__lot__number__icontains=query)
+            | Q(reassessment__sample_reference__icontains=query)
+            | Q(test_code__icontains=query)
+        )
+    return tests
+
+
+def _state_choices():
+    """The Status choices: TEST_FILTERS, with the reader's own choices (Awaiting my review,
+    Awaiting review, mine, Returned to me) after "Awaiting review"."""
+    choices = []
+    for key, (label, _) in TEST_FILTERS.items():
+        choices.append((key, label))
+        if key == "submitted":
+            choices.append((TO_REVIEW, "Awaiting my review"))
+            choices.append((REVIEW_MINE, "Awaiting review, mine"))
+            choices.append((RETURNED_TO_ME, "Returned to me"))
+    return choices
+
+
 class TestFilterForm(forms.Form):
     """The test list's status filter; the search box is the toolbar's own (q)."""
 
     state = forms.ChoiceField(
         label="Status",
-        choices=[(key, label) for key, (label, _) in TEST_FILTERS.items()],
+        choices=_state_choices(),
         required=False,
     )
 
@@ -319,20 +454,7 @@ def test_list(request):
         filters = TestFilterForm()
     state = filters.cleaned_data["state"] if filters.is_bound else ""
     query = request.GET.get("q", "").strip()
-    tests = AnalyticalTest.objects.select_related("lot", "sample", "batch", *PULL).filter(
-        TEST_FILTERS[state][1]
-    )
-    if query:
-        tests = tests.filter(
-            Q(lot__number__icontains=query)
-            | Q(sample__reference__icontains=query)
-            | Q(pull__study__identifier__icontains=query)
-            | Q(pull__study__lot__number__icontains=query)
-            | Q(reassessment__lot__number__icontains=query)
-            | Q(reassessment__sample_reference__icontains=query)
-            | Q(test_code__icontains=query)
-        )
-    tests = tests.order_by("-created_at", "-pk")
+    tests = filter_tests(request.user, state, query).order_by("-created_at", "-pk")
     page_obj = paginate(request, tests)
     mark_supplier_results(page_obj)
     return render(
@@ -461,8 +583,11 @@ def lot_testing(request, pk):
         )
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
+    can_assign = "analyst" in roles(request.user) and lot.state == "quarantine"
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
+        # Why the sample takes no tests now (its receipt), shown in place of the button.
+        sample.refusal = sample_refusal(sample, bool(sample.tests)) if can_assign else None
     return render(
         request,
         "analytical/lot_testing.html",
@@ -473,7 +598,9 @@ def lot_testing(request, pk):
             "supplier_results": [relied["accepted"][code] for code in sorted(relied["accepted"])],
             "samples": samples,
             "investigations": sorted(investigations.values(), key=lambda i: -i.pk),
-            "can_assign": "analyst" in roles(request.user) and lot.state == "quarantine",
+            "isolate_rows": isolate_views.lot_isolate_rows(lot),
+            "isolate_columns": isolate_views.LOT_ISOLATE_COLUMNS,
+            "can_assign": can_assign,
         },
     )
 
@@ -590,7 +717,8 @@ def readings_text(test):
         o.value_text + (f" ({o.observed_text})" if o.observed_text else "")
         for o in test.current_observations()
     )
-    return f"{readings} {test.spec.unit}" if readings and test.spec.unit else readings
+    unit = test.spec.reading_unit
+    return f"{readings} {unit}" if readings and unit else readings
 
 
 def inputs_text(observation):
@@ -620,6 +748,19 @@ def imported_summary(test):
         else " · read again from the stored file: agrees"
     )
     return [("Imported", rows + check, True)]
+
+
+def assay_summary(test):
+    """Mass variation: the assay result A frozen with the result, for the pages that review or
+    return it."""
+    if not test.assay_result:
+        return []
+    return [("Assay result A", mass_variation.described(test.assay_result))]
+
+
+def sample_use_summary(test):
+    """The quantity of sample the test used and what it was taken from, for the review page."""
+    return [("Sample used", sample_use.summary(sample_use.of_test(test)) or "Not recorded")]
 
 
 def readings_summary(test):
@@ -693,6 +834,10 @@ def test_detail(request, pk):
     if request.method == "POST":
         return test_submit(request, test)
     spec = test.spec
+    mass = mass_view(test, spec)
+    if mass is not None:
+        # Mass variation: the units are judged with the assay result A, frozen or counting now.
+        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     observations = list(
         test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
             "source_file__content"
@@ -700,8 +845,14 @@ def test_detail(request, pk):
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
+    shown = []
     for obs in observations:
         obs.is_current = obs.pk not in superseded
+        # A report's evidence is shown once, under the first row that names it: a test judged in
+        # stages can hold 24 units of one report, and a correction naming another report as many.
+        obs.repeats_contract = obs.contract is not None and obs.contract in shown
+        if obs.contract is not None and not obs.repeats_contract:
+            shown.append(obs.contract)
         obs.in_limits = spec.conforms(obs.reading)
         # The cells read, under the names of the file's columns.
         cells = obs.source.get("cells", {})
@@ -728,8 +879,27 @@ def test_detail(request, pk):
         )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    stages = stage_view(spec, current, observations)
+    # Another time point of the same dosage units that asks for more units first.
+    stage_note = (
+        services.stage_refusal(test, current)
+        if stages and test.state == "open" and spec.complete([o.reading for o in current])
+        else None
+    ) or ""
+    units_due = stages["progress"].due if stages else spec.replicates
+    plate_count = spec.plate_count
+    for obs in observations:
+        obs.plate_text = plates.calculation_text(obs, spec.unit) if obs.is_plate_count else ""
+        obs.plate_dilutions = plates.dilutions_text(obs.inputs) if obs.is_plate_count else ""
     import_problems = imports.import_problems(test, current)
     reading_problems = readings.reading_problems(test, current)
+    # The lots the result rests on, checked again for the day each was used: a lot rejected
+    # since holds the result until an impact assessment of it decides it.
+    lot_findings = (
+        reagent_lots.findings([test]).get(test.pk, [])
+        if test.state in ("open", "submitted", "reviewed")
+        else []
+    )
     # Reported by a contract laboratory: every current replicate carries its evidence.
     contract = reported_source(current)
     batch_status = test.batch.qc_status()[0] if test.batch else None
@@ -786,6 +956,29 @@ def test_detail(request, pk):
         and not test.batch_id
         and not observations
     )
+    # The sample's holding time, where the method version states one: testing can be recorded
+    # as started while it has not, and quality accepts a late start before the review.
+    held = holding.of(test)
+    can_start = "analyst" in user_roles and is_open and held is not None
+    can_start = can_start and holding.start_refusal(test, held) is None
+    can_accept_late, late_note = False, ""
+    if held is not None and held.late and held.acceptance is None and "quality" in user_roles:
+        late_note = (
+            services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+        ) or ""
+        can_accept_late = not late_note
+    # Isolates picked from a count in CFU or a presence or absence test of a lot, a stability
+    # pull or a reassessment.
+    takes_isolates = lot_isolates.takes_isolates(test)
+    can_isolate = isolate_views.isolate_offer(request.user, test)
+    isolate_rows = isolate_views.test_isolate_rows(test)
+    isolate_subject = isolate_views.tested_for(test) if takes_isolates or isolate_rows else None
+    plate_rows = plates.plate_rows(test, observations) if plate_count else []
+    can_plate = (
+        "analyst" in user_roles and is_open and bool(plate_count)
+    ) and plates.start_refusal(test) is None
+    for row in plate_rows:
+        row["can_act"] = "analyst" in user_roles and is_open and row["plate_set"].is_open
     # Offered only when the add would be accepted; otherwise the header says why instead.
     batch_note, new_batch_url = "", ""
     if can_batch:
@@ -806,10 +999,34 @@ def test_detail(request, pk):
             "page_title": test.label,
             "test": test,
             "spec": spec,
+            "mass": mass,
+            # The guard band of a non-binary decision rule, beside the result's statement.
+            "statement_band": (
+                decision_rules.plain(spec.decision.band) if spec.is_non_binary else ""
+            ),
             "spec_label": source_label(spec.source),
             "subject_closed": subject_closed,
             "observations": observations,
             "current_count": current_count,
+            "units_due": units_due,
+            "stages": stages,
+            # A count judged by a sampling plan, and its samples in words, whether or not the
+            # counts recorded can be judged.
+            "plan": spec.is_staged and spec.stages.by_count,
+            "plan_lines": spec.stages.lines(spec.unit)
+            if spec.is_staged and spec.stages.by_count
+            else [],
+            # A disintegration test met at stage 1 needs no more units: they are not offered.
+            "can_continue": bool(
+                stages
+                and stages["progress"].optional
+                and not spec.stages.by_outcome
+                and contract is None
+                and "analyst" in user_roles
+                and is_open
+                and current_count < spec.most_units
+                and (test.batch_id or not spec.method.requires_batch)
+            ),
             "batch_status": batch_status,
             "children": children,
             "triggered": Investigation.objects.filter(test=test).first(),
@@ -817,8 +1034,24 @@ def test_detail(request, pk):
             "signatures": signatures(test),
             "can_record": "analyst" in user_roles
             and is_open
-            and current_count < spec.replicates
+            and not plate_count
+            and current_count < units_due
             and (test.batch_id or not spec.method.requires_batch),
+            "takes_isolates": takes_isolates,
+            "can_isolate": can_isolate,
+            "isolate_rows": isolate_rows,
+            "isolate_columns": isolate_views.ISOLATE_COLUMNS,
+            "isolate_empty": isolate_views.TEST_EMPTY,
+            "isolate_waits": isolate_subject.waits
+            if isolate_subject and isolate_subject.is_open
+            else "",
+            "plate_count": plate_count,
+            "plate_procedure": plates.procedure_text(plate_count) if plate_count else "",
+            "plate_label": plates.procedure_label(plate_count) if plate_count else "",
+            "tubes": bool(plate_count and plate_count.mpn),
+            "plate_title": plate_count.vessels.capitalize() if plate_count else "",
+            "plate_rows": plate_rows,
+            "can_plate": can_plate,
             "can_correct": "analyst" in user_roles and is_open,
             "can_import": "analyst" in user_roles
             and is_open
@@ -828,10 +1061,18 @@ def test_detail(request, pk):
             if spec.method.file_import
             else [],
             "import_problems": import_problems,
+            "lot_findings": lot_findings,
+            "lots_held": any(f["kind"] != "cleared" for f in lot_findings),
+            "lots_kinds": {f["kind"] for f in lot_findings},
+            "lots_tone": "danger" if any(f["kind"] != "cleared" for f in lot_findings) else "info",
+            "can_assess": "quality" in user_roles,
             "imported_files": {o.source_file_id for o in observations if o.is_imported},
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,
             "contract": contract,
+            # A contract laboratory result of a time point of a dissolution test whose other time
+            # points are tested on the same dosage units: a correction may add later units.
+            "time_points": bool(contract is not None and stages and services.stage_siblings(test)),
             "contract_notice": contract_notice(contract),
             "supplier_result": supplier_label,
             "can_contract": can_contract and not current,
@@ -841,8 +1082,11 @@ def test_detail(request, pk):
             "new_batch_url": new_batch_url,
             "can_submit": "analyst" in user_roles
             and is_open
-            and current_count == spec.replicates
-            and qc_ready,
+            and spec.complete([o.reading for o in current])
+            and qc_ready
+            and not stage_note,
+            "stage_note": stage_note,
+            "complete": spec.complete([o.reading for o in current]),
             "qc_ready": qc_ready,
             "can_review": can_review,
             "review_note": review_note,
@@ -853,11 +1097,82 @@ def test_detail(request, pk):
             "contract_note": contract_note,
             "not_completed": not_completed_view(test, children=children),
             "can_return": can_return,
+            "held": held,
+            "held_status": held.status(test.state) if held else None,
+            # A late start not yet accepted, said to everyone; a deadline passed before any start.
+            "late_text": holding.review_refusal(test, held)
+            if held and test.state in holding.OPEN_STATES
+            else "",
+            "held_passed": bool(held and test.state == "open" and held.passed()),
+            "can_start": can_start,
+            "can_accept_late": can_accept_late,
+            "late_note": late_note,
+            # The quantity of sample the test used and what it was taken from.
+            "sample_use": sample_use_views.test_panel(test, request.user),
             "submit_form": RevisionReasonForm(
                 initial={"expected_revision": test.revision, "reason": "Results complete"}
             ),
         },
     )
+
+
+def stage_view(spec, current, observations):
+    """What the units of a test judged in stages show, for its page: the progress against the
+    acceptance table and, on each observation, the stage it belongs to and whether it fails
+    every stage on its own. None for any other test, or units the table cannot judge."""
+    if not spec.is_staged:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    totals = spec.stages.totals
+    # Mass variation: each current unit's content as the latest stage judged estimated it.
+    contents = dict(zip((o.pk for o in current), progress.contents, strict=False))
+    for obs in observations:
+        obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
+        obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
+        obs.content = contents.get(obs.pk)
+    first = progress.recorded + 1
+    before = progress.stages[progress.reached - 2] if progress.reached > 1 else None
+    plan = spec.stages.by_count
+    return {
+        "progress": progress,
+        # A plan of sampling by attributes: one count for each sample, worded as samples.
+        "plan": plan,
+        "found": progress.stages[progress.recorded - 1].figures[0]
+        if plan and progress.recorded
+        else "",
+        "lines": spec.stages.lines(spec.unit),
+        "next_units": (first, progress.due) if progress.due > progress.recorded else None,
+        # The stage that was not met, while the units of the next one are being recorded.
+        "escalated": before.number
+        if before is not None
+        and before.status in (stage_tests.NOT_MET, stage_tests.UNDECIDED)
+        and not progress.complete
+        else None,
+    }
+
+
+def mass_view(test, spec):
+    """For a test of mass variation, the assay result A its units are judged with: ``record``
+    (``mass_variation.frozen``, or None), ``frozen`` when the submission froze it, otherwise
+    the one that counts now, and ``refusal`` why none does. None for any other test."""
+    if not spec.is_mass_variation:
+        return None
+    record, refusal = test.assay_result, None
+    if not record and test.state == AnalyticalTest.State.OPEN:
+        source, refusal = mass_variation.assay_source(test)
+        record = mass_variation.frozen(source) if source is not None else None
+    return {
+        "record": record,
+        "frozen": bool(test.assay_result),
+        # Closed before submission: no assay result was ever frozen, and none is looked up.
+        "closed": not record and test.state != AnalyticalTest.State.OPEN,
+        "refusal": refusal,
+        "code": spec.assay_code,
+        "unit": spec.reading_unit,
+    }
 
 
 FOLLOW_UP_TEXT = {
@@ -975,7 +1290,7 @@ def test_not_completed(request, pk):
                         "Retest allowance",
                         "It holds readings or files, so it still counts toward the "
                         "specification's retests."
-                        if test.observations.exists() or files
+                        if test.observations.exists() or files or test.plate_sets.exists()
                         else "It holds no reading or file, so it will not count toward the "
                         "specification's retests.",
                         True,
@@ -994,6 +1309,81 @@ def test_not_completed(request, pk):
 
 
 @login_required
+@require_http_methods(["POST"])
+def test_start(request, pk):
+    """An analyst records that testing started on a test whose method version states a sample
+    holding time."""
+    require_role(request.user, "analyst")
+    test = get_test(pk)
+    back = reverse("analytical:test_detail", args=[test.pk])
+    try:
+        expected = int(request.POST.get("expected_revision", ""))
+    except ValueError:
+        expected = None
+    if expected is None:
+        return unavailable(request, services.STALE, back)
+    try:
+        start = holding.record_start(actor=request.user, test=test, expected_revision=expected)
+    except ValidationError as exc:
+        return unavailable(request, " ".join(exc.messages), back)
+    messages.success(request, f"Testing of {test.label} started {holding.when(start.started_at)}.")
+    return redirect(back)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def test_late_start(request, pk):
+    """Quality signs the acceptance of a test started after its sample's holding time."""
+    require_role(request.user, "quality")
+    test = get_test(pk)
+    back = reverse("analytical:test_detail", args=[test.pk])
+    held = holding.of(test)
+    refusal = services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+    if refusal:
+        return unavailable(request, refusal, back)
+    form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
+    if request.method == "POST" and form.is_valid():
+        data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
+        if perform(form, lambda: holding.accept_late_start(actor=request.user, test=test, **data)):
+            messages.success(request, f"Late start of {test.label} accepted.")
+            return redirect("analytical:test_detail", pk=test.pk)
+    condition = f", held at {held.time.condition}" if held.time.condition else ""
+    return sign_page(
+        request,
+        form,
+        title=f"Accept the late start of {test.label}",
+        submit="Sign: accept the late start",
+        meaning="late start accepted",
+        record=test,
+        record_label=test.label,
+        crumbs=test_crumbs(test, "Late start"),
+        cancel_url=back,
+        summary=[
+            *test_summary(test),
+            ("Holding time", f"{held.time.text} from sampling{condition}"),
+            ("Sample taken", held.held_from_text),
+            ("Start by", holding.when(held.start_by)),
+            ("Testing started", held.started_text),
+            (
+                "Late by",
+                core_holding.lateness_text(held.late_by),
+                True,
+            ),
+            (
+                "What follows",
+                "The result can then be reviewed as recorded; the investigation decides whether "
+                "it is valid."
+                if test.conforms is False
+                else "The result can then be reviewed as recorded. If the sample may no longer "
+                "give a valid result, do not sign: a reviewer returns the test and quality records "
+                "that it cannot be completed, so that it is repeated.",
+                True,
+            ),
+        ],
+    )
+
+
+@login_required
 @require_http_methods(["GET", "POST"])
 def observation_new(request, pk):
     require_role(request.user, "analyst")
@@ -1005,10 +1395,20 @@ def observation_new(request, pk):
         return unavailable(request, refusal, back)
     if test.contract_source() is not None:
         return unavailable(request, services.REPORTED, back)
+    if test.spec.plate_count is not None:
+        return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    if test.current_observations().count() >= test.spec.replicates:
-        return unavailable(request, "All replicates are recorded. Correct a value instead.", back)
+    if test.current_observations().count() >= test.spec.most_units:
+        return unavailable(
+            request,
+            services.all_recorded(test.spec),
+            back,
+        )
+    if refusal := services.stage_decided_refusal(test.spec, test.current_observations()):
+        return unavailable(request, refusal, back)
+    if refusal := mass_variation.recording_refusal(test, list(test.current_observations())):
+        return unavailable(request, refusal, back)
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
@@ -1022,17 +1422,40 @@ def observation_new(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
         readings.drop_refused(form, test.spec)
     replicate = test.current_observations().count() + 1
+    spec = test.spec
+    stage = (
+        next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
+        if spec.is_staged
+        else None
+    )
+    plan = stage and spec.stages.by_count
+    if plan:
+        title = f"Record the count of sample {replicate} · {test.label}"
+    else:
+        title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
     return action_page(
         request,
         form,
-        title=f"Record replicate {replicate} · {test.label}",
+        title=title,
         submit="Record observation",
         crumbs=test_crumbs(test, "Record observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
-            *([("Unit", test.spec.unit)] if test.spec.unit else []),
-            *calculation_summary(test.spec),
+            *([("Unit", spec.reading_unit)] if spec.reading_unit else []),
+            *(
+                [
+                    (
+                        "Sample" if plan else "Stage",
+                        f"{stage} of {len(spec.stages.stages)}: "
+                        + spec.stages.lines(spec.unit)[stage - 1][1],
+                    )
+                ]
+                if stage
+                else []
+            ),
+            *([("Counted", spec.stages.counted.capitalize())] if plan else []),
+            *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
     )
@@ -1054,6 +1477,12 @@ def observation_correct(request, pk):
         return unavailable(
             request,
             services.CONTRACT_REPLICATE,
+            reverse("analytical:test_detail", args=[test.pk]),
+        )
+    if test.spec.plate_count is not None:
+        return unavailable(
+            request,
+            services.counted_only(test.spec),
             reverse("analytical:test_detail", args=[test.pk]),
         )
     choices, hold = bench_choices(test.spec.method)
@@ -1078,7 +1507,11 @@ def observation_correct(request, pk):
     return action_page(
         request,
         form,
-        title=f"Correct replicate {observation.replicate} · {test.label}",
+        title=(
+            f"Correct the count of sample {observation.replicate} · {test.label}"
+            if test.spec.is_staged and test.spec.stages.by_count
+            else f"Correct replicate {observation.replicate} · {test.label}"
+        ),
         submit="Correct observation",
         crumbs=test_crumbs(test, "Correct observation"),
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
@@ -1137,6 +1570,7 @@ def contract_result(request, pk):
         spec=spec,
         laboratories=laboratories,
         correcting=correcting,
+        recorded=len(current),
         initial=initial,
     )
     if request.method == "POST" and form.is_valid():
@@ -1155,6 +1589,23 @@ def contract_result(request, pk):
             return redirect("analytical:test_detail", pk=test.pk)
     action = "Correct" if correcting else "Record"
     replicates = spec.replicates
+    if spec.is_staged:
+        # The acceptance table itself is the summary's Acceptance.
+        time_points = bool(services.stage_siblings(test))
+        units = [
+            (
+                "What the report states",
+                services.contract_units_text(spec, len(current), time_points),
+            )
+        ]
+    else:
+        units = [
+            (
+                "Replicates",
+                f"{replicates}: the report must state "
+                + ("it" if replicates == 1 else "each of them"),
+            )
+        ]
     return action_page(
         request,
         form,
@@ -1165,11 +1616,7 @@ def contract_result(request, pk):
         summary=[
             *test_summary(test),
             ("Method", f"{spec.method.code} revision {spec.method.revision}"),
-            (
-                "Replicates",
-                f"{replicates}: the report must state "
-                + ("it" if replicates == 1 else "each of them"),
-            ),
+            *units,
             *(
                 [
                     ("Result being corrected", readings_text(test)),
@@ -1303,6 +1750,7 @@ def test_return(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *assay_summary(test),
             ("Reportable", test.reportable_with_unit),
         ],
     )
@@ -1337,8 +1785,10 @@ def test_review(request, pk):
         summary=[
             *test_summary(test),
             ("Replicates", readings_text(test)),
+            *assay_summary(test),
             *imported_summary(test),
             *readings_summary(test),
+            *sample_use_summary(test),
             *(
                 [
                     ("Reported by contract laboratory", contract_text(source)),
@@ -1627,15 +2077,18 @@ def get_investigation(pk):
     )
 
 
-def investigation_summary(inv):
-    return [
+def investigation_summary(inv, recorded=None):
+    """The investigation's facts on its action pages; with ``recorded``, its nonconformance."""
+    summary = [
         ("Investigation", f"{inv.label} · {inv.get_phase_display()}"),
         (inv.test.subject_heading, inv.test.subject_text)
         if inv.lot_id is None
         else ("Lot", inv.lot.number),
         ("Trigger", inv.trigger),
-        ("Record revision", inv.revision),
     ]
+    if recorded is not None:
+        summary.append(("Nonconformance", nonconformances.label(recorded)))
+    return [*summary, ("Record revision", inv.revision)]
 
 
 @login_required
@@ -1665,7 +2118,7 @@ def investigation_detail(request, pk):
             "inv": inv,
             "tests": tests,
             "entries": inv.entries.select_related("author"),
-            "history": history(inv),
+            "history": history(inv, *nonconformances.rows(inv)),
             "signatures": signatures(inv),
             "can_enter": bool(user_roles & {"analyst", "reviewer", "quality"}) and inv.is_open,
             "can_escalate": bool(user_roles & {"reviewer", "quality"})
@@ -1678,6 +2131,11 @@ def investigation_detail(request, pk):
             "conclude_note": conclude_note,
             "used": services.retests_used(inv),
             "allowed": original.spec.max_retests,
+            # The nonconformance recorded, as the signed conclusion kept it once concluded.
+            "nonconformance": nonconformances.shown(
+                nonconformances.current(inv), inv.nonconformance
+            ),
+            "can_record_nonconformance": bool(user_roles & {"reviewer", "quality"}) and inv.is_open,
         },
     )
 
@@ -1723,7 +2181,12 @@ def escalate(request, pk):
             "Only a Phase I investigation can be escalated.",
             reverse("analytical:investigation_detail", args=[inv.pk]),
         )
-    form = RevisionReasonForm(request.POST or None, initial={"expected_revision": inv.revision})
+    recorded = nonconformances.current(inv)
+    form = EscalateForm(
+        request.POST or None,
+        initial={"expected_revision": inv.revision},
+        offer_nonconformance=recorded is None,
+    )
     if request.method == "POST" and form.is_valid():
         if perform(
             form,
@@ -1738,7 +2201,7 @@ def escalate(request, pk):
         submit="Escalate investigation",
         crumbs=investigation_crumbs(inv, "Escalate"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv),
+        summary=investigation_summary(inv, recorded),
     )
 
 
@@ -1760,7 +2223,10 @@ def authorize(request, pk):
         samples = None
     else:
         used = AnalyticalTest.objects.filter(sample__lot=inv.lot_id).values("sample_id")
-        samples = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used).order_by("-pk")
+        fresh = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used)
+        # A sample whose receipt holds its tests is not offered: the signature would refuse it.
+        held = [sample.pk for sample in fresh if sample_refusal(sample, False)]
+        samples = fresh.exclude(pk__in=held).order_by("-pk")
     form = RetestForm(
         request.POST or None,
         samples=samples,
@@ -1808,7 +2274,12 @@ def conclude(request, pk):
         return unavailable(
             request, refusal, reverse("analytical:investigation_detail", args=[inv.pk])
         )
-    form = ConcludeForm(request.POST or None, initial={"expected_revision": inv.revision})
+    recorded = nonconformances.current(inv)
+    form = ConcludeForm(
+        request.POST or None,
+        initial={"expected_revision": inv.revision},
+        offer_nonconformance=recorded is None,
+    )
     if request.method == "POST" and form.is_valid():
         data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
         if perform(form, lambda: services.conclude(actor=request.user, investigation=inv, **data)):
@@ -1824,5 +2295,57 @@ def conclude(request, pk):
         record_label=inv.label,
         crumbs=investigation_crumbs(inv, "Conclude"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv),
+        summary=investigation_summary(inv, recorded),
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def investigation_nonconformance(request, pk):
+    """Record the investigation's nonconformance from its record, or correct the one recorded."""
+    require_role(request.user, "reviewer", "quality")
+    inv = get_investigation(pk)
+    detail = reverse("analytical:investigation_detail", args=[inv.pk])
+    if not inv.is_open:
+        return unavailable(request, "This investigation is closed.", detail)
+    recorded = nonconformances.current(inv)
+    initial = {"expected_revision": inv.revision}
+    if recorded is not None:
+        initial |= {
+            nonconformances.SYSTEM: recorded.system,
+            nonconformances.NUMBER: recorded.number,
+            nonconformances.LINK: recorded.link,
+        }
+    form = ReferenceForm(
+        request.POST or None,
+        initial=initial,
+        correcting=recorded is not None,
+        initial_system="" if recorded else nonconformance_last_system(),
+    )
+    title = "Correct nonconformance" if recorded else "Record nonconformance"
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if perform(
+            form,
+            lambda: services.record_nonconformance(
+                actor=request.user,
+                investigation=inv,
+                expected_revision=data["expected_revision"],
+                entered=data["nonconformance"],
+                reason=data.get("reason", ""),
+            ),
+        ):
+            messages.success(
+                request,
+                f"Nonconformance of {inv.label} {'corrected' if recorded else 'recorded'}.",
+            )
+            return redirect(detail)
+    return action_page(
+        request,
+        form,
+        title=f"{title} · {inv.label}",
+        submit=title,
+        crumbs=investigation_crumbs(inv, title),
+        cancel_url=detail,
+        summary=investigation_summary(inv, recorded),
     )

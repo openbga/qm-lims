@@ -30,7 +30,9 @@ the lot whose material it examines is neither locked nor changed.
 
 import datetime
 import json
+import math
 from decimal import Decimal
+from fractions import Fraction
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -39,6 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
+from core import decision_rules, mpn, plate_counts, stage_tests
 from core.audit import record_event
 from core.models import AuditEvent
 from core.services import (
@@ -47,8 +50,12 @@ from core.services import (
     validate_approved_rules,
     validate_rules,
 )
+from nonconformances import services as nonconformances
 from quality.models import Lot, Sample
 
+from . import isolates as lot_isolates
+from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import (
     CONTRACT,
     LESS_THAN,
@@ -66,6 +73,7 @@ from .contracts import (
     resolve_pull,
     resolve_reassessment,
     reviewers,
+    sample_refusal,
     stability_pulls,
     supplier_standing,
 )
@@ -75,6 +83,7 @@ from .models import (
     Investigation,
     InvestigationEntry,
     Observation,
+    PlateSet,
     QCBatch,
     QCResult,
 )
@@ -83,6 +92,7 @@ ANALYST = "analyst"
 REVIEWER = "reviewer"
 QUALITY = "quality"
 OPEN_STATES = {AnalyticalTest.State.OPEN, AnalyticalTest.State.SUBMITTED}
+COUNTING_STATES = OPEN_STATES | {AnalyticalTest.State.REVIEWED}
 # Closed by a signed record of their own, keeping what they held: never invalidated or rerun.
 CLOSED_BY_RECORD = {AnalyticalTest.State.SUPERSEDED, AnalyticalTest.State.NOT_COMPLETED}
 BATCH_NUMBER_CONSTRAINT = "analytical_qcbatch_number_key"
@@ -237,6 +247,10 @@ def assign_tests(*, actor, sample, reason):
             .values_list("pk", flat=True)
         )
         (lot,) = _lock_lots(lot_id)
+        # Its receipt in the laboratory, under the same lot lock its receipt and assessment
+        # take: a sample awaiting the assessment of its receipt, rejected on receipt, or
+        # without a receipt its lot's rule set requires, takes no tests.
+        _raise(sample_refusal(sample, AnalyticalTest.objects.filter(sample_id=sample.pk).exists()))
         # Every rule set version the lot is under must be in force: its own, and the ones
         # that apply in addition to it.
         validate_rules(lot.rules)
@@ -408,8 +422,25 @@ def _reading(spec, value, qualifier, outcome, observed_text):
     return reading, f"{reading.qualifier}{format(value, 'f')}"
 
 
+PLATES_ONLY = (
+    "This result is counted on plates: record the plates as they go into the incubator, then "
+    "read them. Correct a count by correcting the plates' colonies."
+)
+TUBES_ONLY = (
+    "This result is a most probable number: record the tubes as they go into the incubator, "
+    "then read them. Correct a count by correcting the positive tubes."
+)
+
+
+def counted_only(spec):
+    """Why a result of this requirement is not entered: it is counted on plates or in tubes."""
+    return TUBES_ONLY if spec.plate_count.mpn else PLATES_ONLY
+
+
 def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     """Observation fields for an entered or a calculated result, validated against the spec."""
+    if spec.plate_count is not None:
+        raise ValidationError(counted_only(spec))
     calculation = spec.calculation
     if calculation is None:
         if inputs:
@@ -442,10 +473,23 @@ def _entry(spec, *, value, qualifier, outcome, observed_text, inputs):
     }
 
 
+def _check_sample_count(spec, number, fields):
+    """Refuse the count of sample ``number`` of a sampling plan that the plan cannot judge: more
+    nonconforming units than the sample holds, or a sample the plan does not inspect."""
+    if not (spec.is_staged and spec.stages.by_count):
+        return
+    try:
+        spec.stages.check_count(number, fields["value"])
+    except stage_tests.StageTableError as exc:
+        raise ValidationError(str(exc)) from exc
+
+
 def _recheck_calculations(spec, observations, refusal):
     """Recompute every calculated observation from its stored inputs with the frozen formula."""
     calculation = spec.calculation
     for observation in observations:
+        if observation.is_plate_count:
+            continue  # recalculated from its plates (``plates.recheck``)
         if calculation is None and not observation.is_calculated:
             continue
         try:
@@ -540,15 +584,31 @@ def _with_bench(actor, work, refused="record_refusal"):
 
 
 def _authorize(
-    desk, attempt, *, actor, method, test_code, context, equipment_ids, reagent_ids, reason
+    desk,
+    attempt,
+    *,
+    actor,
+    method,
+    test_code,
+    context,
+    equipment_ids,
+    reagent_ids,
+    reason,
+    resources=True,
 ):
-    """Refuse missing required resources, then ask the bench; return the frozen evidence."""
+    """Refuse missing required resources, then ask the bench; return the frozen evidence.
+
+    ``resources=False`` is work that uses no instrument or lot of its own, such as reading plates
+    whose incubator and lots were checked when they went in: the bench then checks the analyst's
+    qualification only (no method version is named, so no suitable-resource line applies)."""
     errors = {}
-    if method.requires_equipment and not equipment_ids:
+    if not resources and (equipment_ids or reagent_ids):
+        raise ValidationError("This work records no instrument or lot of its own.")
+    if resources and method.requires_equipment and not equipment_ids:
         errors["equipment_ids"] = (
             f"Method {method.code} requires at least one instrument; select the equipment used."
         )
-    if method.requires_reagent and not reagent_ids:
+    if resources and method.requires_reagent and not reagent_ids:
         errors["reagent_ids"] = (
             f"Method {method.code} requires at least one reagent or standard lot; select the "
             "lots used."
@@ -566,7 +626,7 @@ def _authorize(
     evidence = desk.authorize(
         actor=actor,
         method_code=method.code,
-        method_revision=method.revision,
+        method_revision=method.revision if resources else None,
         test_code=test_code,
         context_type=context_type,
         context_id=context_id,
@@ -621,9 +681,12 @@ def record_observation(
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
             raise ValidationError("Assign this test to a QC batch before recording results.")
-        count = locked.current_observations().count()
-        if count >= spec.replicates:
-            raise ValidationError("All replicates are recorded. Correct a value instead.")
+        current = list(locked.current_observations())
+        count = len(current)
+        if count >= spec.most_units:
+            raise ValidationError(all_recorded(spec))
+        _raise(stage_decided_refusal(spec, current))
+        _raise(mass_variation.recording_refusal(locked, current))
         fields = _entry(
             spec,
             value=value,
@@ -632,6 +695,7 @@ def record_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, count + 1, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -654,7 +718,7 @@ def record_observation(
         observation = Observation(
             test=locked,
             replicate=count + 1,
-            unit=spec.unit,
+            unit=spec.reading_unit,
             raw_reference=raw_reference,
             reason=reason,
             eligibility=eligibility,
@@ -674,7 +738,7 @@ def record_observation(
                 "observation": observation.pk,
                 "replicate": observation.replicate,
                 **_reading_record(observation),
-                "unit": spec.unit,
+                "unit": spec.reading_unit,
                 "raw_reference": raw_reference,
                 "eligibility": eligibility,
                 **read,
@@ -729,6 +793,7 @@ def correct_observation(
             observed_text=observed_text,
             inputs=inputs,
         )
+        _check_sample_count(spec, original.replicate, fields)
         eligibility = _authorize(
             desk,
             attempt,
@@ -762,6 +827,8 @@ def correct_observation(
         correction.full_clean()
         correction.save()
         read = _link_readings(claimed, correction)
+        # A count an isolate was picked from keeps a replicate that shows colonies.
+        _raise(lot_isolates.correction_refusal(test))
         _touch(test)
         _bump(*subjects)
         record_event(
@@ -790,6 +857,50 @@ def correct_observation(
 # Results reported by a contract laboratory ---------------------------------------------------
 
 NOT_ACCEPTING = "This test is not accepting results."
+ALL_RECORDED = "All replicates are recorded. Correct a value instead."
+ALL_RECORDED_STAGES = (
+    "Every unit of the acceptance table's stages is recorded. Correct a value instead."
+)
+ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a count instead."
+
+
+def all_recorded(spec):
+    """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.is_staged and spec.stages.by_count:
+        return ALL_RECORDED_PLAN
+    return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
+
+
+def stage_decided_refusal(spec, current):
+    """Why no further unit is recorded on a test judged in stages, or None: its table decided it
+    before the last stage, because the units of a stage leave no later stage open (a table of
+    units that conform, such as three of the first six units of a disintegration test). Shared
+    by the page and the locked service."""
+    if not spec.is_staged:
+        return None
+    try:
+        progress = spec.progress([o.reading for o in current])
+    except stage_tests.StageTableError:
+        return None
+    if progress.complete and not progress.optional and progress.reached < len(spec.stages.stages):
+        if spec.stages.by_count:
+            verdict = "accepts" if progress.conforms else "rejects"
+            return (
+                f"Sample {progress.reached} of the sampling plan {verdict}: no further sample is "
+                "inspected. Submit the result; correct a count only if it was recorded wrongly."
+            )
+        return (
+            f"The acceptance table decided this test at stage {progress.reached}: no later stage "
+            "can be met. Submit the result; correct a value only if it was recorded wrongly."
+        )
+    return None
+
+
+MASS_VARIATION_CONTRACT = (
+    "Mass variation is judged here from the mass of each unit and the lot's reviewed assay "
+    "result, which may not be the assay result the contract laboratory used; a contract "
+    "laboratory's report of it cannot be recorded here."
+)
 IN_BATCH = (
     "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's "
     "result cannot be recorded on it."
@@ -802,6 +913,10 @@ REPORTED = (
     "This test holds a result reported by a contract laboratory. It takes no observation made "
     "in this laboratory; correct the contract laboratory result instead."
 )
+OWN_PLATES = (
+    "This test holds plates or tubes incubated in this laboratory. A test is tested here or "
+    "reported by a contract laboratory, never both."
+)
 CONTRACT_REPLICATE = (
     "This replicate was reported by a contract laboratory. Correct the contract laboratory "
     "result as a whole."
@@ -809,6 +924,85 @@ CONTRACT_REPLICATE = (
 # One replicate as the report states it. Every key is required; nothing is defaulted.
 CONTRACT_READING = ("value", "qualifier", "outcome", "observed_text")
 REPORT_NUMBER_LENGTH = 120
+
+
+def stage_siblings(test):
+    """The other tests judged in stages on the same dosage units as ``test``: tests of the same
+    sample (or stability pull or reassessment), frozen to the same method version, in the same
+    investigation (none for the lot's own tests), that still count. The time points of an
+    extended-release test, and the acid and buffer stages of a delayed-release one, are separate
+    lines of the specification tested on the same units. A table of the acceptance value or of
+    units that conform is judged on its own and has none."""
+    spec = test.spec
+    if not spec.is_staged or not spec.stages.couples:
+        return []
+    method = (spec.method.code, spec.method.revision)
+    candidates = (
+        AnalyticalTest.objects.filter(
+            lot_id=test.lot_id,
+            sample_id=test.sample_id,
+            pull_id=test.pull_id,
+            reassessment_id=test.reassessment_id,
+            investigation_id=test.investigation_id,
+            state__in=COUNTING_STATES,
+        )
+        .exclude(pk=test.pk)
+        .order_by("pk")
+    )
+    siblings = []
+    for other in candidates:
+        other_spec = other.spec
+        if (
+            other_spec.is_staged
+            and other_spec.stages.couples
+            and (other_spec.method.code, other_spec.method.revision) == method
+        ):
+            siblings.append(other)
+    return siblings
+
+
+def stage_refusal(test, current=None):
+    """Why a test judged in stages cannot be submitted or reviewed yet because of another test
+    of the same dosage units (``stage_siblings``), or None. The stages apply to every time point
+    of the same units together: each is judged on as many units as the others have recorded
+    and as the stage any of them reached asks for. A sibling already reviewed is final and is
+    not waited for."""
+    if not test.spec.is_staged:
+        return None
+    current = list(test.current_observations()) if current is None else current
+    count = len(current)
+    for other in stage_siblings(test):
+        other_current = list(other.current_observations())
+        recorded = len(other_current)
+        if recorded < count and other.state != AnalyticalTest.State.REVIEWED:
+            returned = " (return it first)" if other.state == AnalyticalTest.State.SUBMITTED else ""
+            # A contract laboratory's result gains units only by a correction of the whole.
+            what = (
+                f"correct its contract laboratory result to state its units up to {count}"
+                if reported_source(other_current) is not None
+                else f"record its units up to {count}"
+            )
+            return (
+                f"{other.label} {other.test_code}, tested on the same dosage units, has "
+                f"{recorded} units recorded, fewer than the {count} of this test. The stages apply "
+                f"to every time point of the same units together: {what}{returned}."
+            )
+        due = other.units_due(other_current)
+        if due > count:
+            # At review the test is submitted: it is returned before its units change.
+            returned = " (return it first)" if test.state == AnalyticalTest.State.SUBMITTED else ""
+            what = (
+                f"correct the contract laboratory result of this test to state its units up to "
+                f"{due}"
+                if reported_source(current) is not None
+                else f"record the units of this test up to {due}"
+            )
+            return (
+                f"{other.label} {other.test_code}, tested on the same dosage units, goes on to "
+                f"{due} units. The stages apply to every time point of the same units together: "
+                f"{what}{returned}."
+            )
+    return None
 
 
 def contract_refusal(test, current=None):
@@ -824,20 +1018,151 @@ def contract_refusal(test, current=None):
     current = list(test.current_observations()) if current is None else current
     if current and reported_source(current) is None:
         return OWN_OBSERVATIONS
+    if test.plate_sets.exists():
+        return OWN_PLATES
+    if test.spec.is_mass_variation:
+        return MASS_VARIATION_CONTRACT
     return None
 
 
-def _contract_readings(spec, readings):
+def fewer_units(spec, recorded):
+    """Why a correction of a contract laboratory's result of a test judged in stages cannot state
+    fewer units than are recorded."""
+    what = "samples" if spec.stages.by_count else "units"
+    return (
+        f"The result holds {recorded} {what}. A correction states each of them again and may add "
+        f"the {what} of a later stage the report reached; {what} recorded are never removed. A "
+        "report that states fewer is recorded on a repeat of the test, once quality has recorded "
+        "that this one cannot be completed."
+    )
+
+
+def contract_units_text(spec, recorded=0, time_points=False):
+    """What a contract laboratory's report of a test judged in stages is recorded with, for the
+    page that records it. ``time_points``: other time points are tested on the same units
+    (``stage_siblings``)."""
+    totals = contract_stage_totals(spec)
+    if spec.stages.by_count:
+        text = (
+            f"The count found in each sample the report inspected, {_in_words(totals)} "
+            f"sample{'s' if totals[-1] != 1 else ''}: a further sample only where the one before "
+            "neither accepts nor rejects."
+        )
+    else:
+        text = (
+            f"Every unit of each stage the report reached, {_in_words(totals)} units in all: the "
+            "units of a further stage only where the stage before is not met"
+            + (
+                ", or where another time point tested on the same units needs them."
+                if time_points
+                else "."
+            )
+        )
+    if recorded:
+        what = "samples" if spec.stages.by_count else "units"
+        text += f" The correction states the {recorded} {what} recorded"
+        # Every unit of the last stage recorded: nothing can be added.
+        text += " and may add more." if recorded < totals[-1] else "."
+    return text
+
+
+def contract_unit_label(spec, number):
+    """How a contract laboratory's reported replicate is named: a replicate, a unit of a test
+    judged in stages, or a sample of a plan of sampling by attributes."""
+    if spec.is_staged and spec.stages.by_count:
+        return f"Sample {number}"
+    return f"Unit {number}" if spec.is_staged else f"Replicate {number}"
+
+
+def contract_stage_totals(spec):
+    """The numbers of units a contract laboratory's report of a test judged in stages can state:
+    the units by the end of each stage, or for a plan of sampling by attributes the samples."""
+    if spec.stages.by_count:
+        return tuple(range(1, len(spec.stages.stages) + 1))
+    return spec.stages.totals
+
+
+def _in_words(numbers):
+    numbers = [str(n) for n in numbers]
+    return numbers[0] if len(numbers) == 1 else f"{', '.join(numbers[:-1])} or {numbers[-1]}"
+
+
+def contract_stage_refusal(spec, readings, recorded=0, time_points=False):
+    """Why the units a contract laboratory's report states cannot be recorded as its result of a
+    test judged in stages, or None. The report is complete: it states every unit of each stage
+    it reached, and the acceptance table decides the test with them (a stage met, the last
+    stage, or a stage that leaves no later one open), as the units recorded here would. A report
+    states no units past a stage that decided the test, nor past a stage met, except where other
+    time points of a dissolution test are tested on the same dosage units (``time_points``, from
+    ``stage_siblings``), one of which may need them; the stages then apply to all of them
+    together when the result is submitted (``stage_refusal``). A correction that states no more
+    units than the ``recorded`` ones is judged on all of them, as a correction of units recorded
+    here is."""
+    plan = spec.stages.by_count
+    totals = contract_stage_totals(spec)
+    count = len(readings)
+    if count not in totals:
+        if plan:
+            return (
+                f"Enter the count of each sample the report inspected: {_in_words(totals)} "
+                f"sample{'s' if totals[-1] != 1 else ''}."
+            )
+        return f"Enter every unit of each stage the report reached: {_in_words(totals)} units."
+    try:
+        for total in totals:
+            if total >= count or count <= recorded:
+                break
+            early = spec.progress(readings[:total])
+            if not early.complete or (early.optional and time_points):
+                continue
+            if plan:
+                verdict = "accepts" if early.conforms else "rejects"
+                return (
+                    f"Sample {early.reached} of the sampling plan {verdict}: the report cannot "
+                    "state a further sample."
+                )
+            if early.optional:
+                return (
+                    f"Stage {early.reached} of the acceptance table is met with the first {total} "
+                    "units: the report cannot state units of a later stage."
+                )
+            return (
+                f"The acceptance table decided this test at stage {early.reached} with the first "
+                f"{total} units: the report cannot state units of a later stage."
+            )
+        progress = spec.progress(readings)
+    except stage_tests.StageTableError as exc:
+        return str(exc)
+    if progress.complete:
+        return None
+    if plan:
+        return (
+            f"Sample {count} of the sampling plan neither accepts nor rejects: enter the count "
+            f"of sample {count + 1} the report states."
+        )
+    return (
+        f"Stage {progress.reached - 1} of the acceptance table is not met with {count} units: "
+        f"enter the units of stage {progress.reached}, {progress.due} in all, the report states."
+    )
+
+
+def _contract_readings(spec, readings, recorded=0, time_points=False):
     """Observation fields for each replicate a report states, checked against the requirement.
 
     The value is entered as reported, also when the method has a calculation: the inputs stay in
-    the contract laboratory's own records.
+    the contract laboratory's own records. A test judged in stages takes every unit of each stage
+    the report reached (``contract_stage_refusal``).
     """
-    if not isinstance(readings, (list, tuple)) or len(readings) != spec.replicates:
+    if not isinstance(readings, (list, tuple)):
+        raise ValidationError("The contract laboratory result is incomplete.")
+    if not spec.is_staged and len(readings) != spec.replicates:
         raise ValidationError(
             f"Enter the {spec.replicates} replicate result{'s' if spec.replicates != 1 else ''} "
             "the report states."
         )
+    if spec.is_staged and len(readings) not in contract_stage_totals(spec):
+        # The count alone is refused before any value is read.
+        _raise(contract_stage_refusal(spec, readings))
     fields = []
     for number, item in enumerate(readings, start=1):
         if not isinstance(item, dict) or set(item) != set(CONTRACT_READING):
@@ -853,12 +1178,7 @@ def _contract_readings(spec, readings):
             reading, text = _reading(
                 spec, value, item["qualifier"], item["outcome"], item["observed_text"]
             )
-        except ValidationError as exc:
-            raise ValidationError(
-                [f"Replicate {number}: {message}" for message in exc.messages]
-            ) from exc
-        fields.append(
-            {
+            field = {
                 "value": reading.value,
                 "qualifier": reading.qualifier,
                 "outcome": reading.outcome,
@@ -869,8 +1189,21 @@ def _contract_readings(spec, readings):
                 "inputs": [],
                 "calculation": {},
             }
-        )
+            _check_sample_count(spec, number, field)
+        except ValidationError as exc:
+            label = contract_unit_label(spec, number)
+            raise ValidationError(
+                [m if m.startswith(label) else f"{label}: {m}" for m in exc.messages]
+            ) from exc
+        fields.append(field)
+    if spec.is_staged:
+        stated = [_field_reading(f) for f in fields]
+        _raise(contract_stage_refusal(spec, stated, recorded, time_points))
     return fields
+
+
+def _field_reading(fields):
+    return Reading(value=fields["value"], qualifier=fields["qualifier"], outcome=fields["outcome"])
 
 
 def _contract_record(observations):
@@ -938,33 +1271,48 @@ def record_contract_result(
         current = list(locked.current_observations().order_by("replicate", "pk"))
         _raise(contract_refusal(locked, current) or supplier_refusal(locked))
         spec = locked.spec
-        fields = _contract_readings(spec, readings)
+        if spec.is_staged and isinstance(readings, (list, tuple)) and len(readings) < len(current):
+            # Each unit recorded stays in the record: a correction can only add the units of a
+            # later stage the report reached.
+            raise ValidationError(fewer_units(spec, len(current)))
+        # Units past a stage met are stated only where another time point of the same dosage
+        # units may need them.
+        time_points = spec.is_staged and bool(stage_siblings(locked))
+        fields = _contract_readings(spec, readings, len(current), time_points)
         if current:
             _require_reason(reason)
-            if len(current) != spec.replicates:
+            if not spec.is_staged and len(current) != spec.replicates:
                 raise ValidationError(NOT_ACCEPTING)
+
         report = {"number": report_number, "date": report_date.isoformat()}
         before = current[0].contract if current else None
+        # A correction that adds the units of a later stage relies on the report for more than
+        # was accepted: like another report, it is checked against an approval again.
         same_report = (
             before is not None
             and before["laboratory"].get("id") == laboratory_id
             and before["report"] == report
+            and len(fields) <= len(current)
         )
         if same_report:
             # The same report of the same laboratory: the acceptance already made stands and
             # nothing new is relied on, so a transcription error can be corrected whatever has
             # happened to the approval since.
             evidence = before
-            unchanged = all(o.raw_reference == raw_reference for o in current) and all(
-                (o.value, o.qualifier, o.outcome, o.value_text, o.observed_text)
-                == (
-                    new["value"],
-                    new["qualifier"],
-                    new["outcome"],
-                    new["value_text"],
-                    new["observed_text"],
+            unchanged = (
+                len(fields) == len(current)
+                and all(o.raw_reference == raw_reference for o in current)
+                and all(
+                    (o.value, o.qualifier, o.outcome, o.value_text, o.observed_text)
+                    == (
+                        new["value"],
+                        new["qualifier"],
+                        new["outcome"],
+                        new["value_text"],
+                        new["observed_text"],
+                    )
+                    for o, new in zip(current, fields, strict=False)
                 )
-                for o, new in zip(current, fields, strict=True)
             )
             if unchanged:
                 raise ValidationError("The correction changes nothing.")
@@ -1001,9 +1349,10 @@ def record_contract_result(
             observation = Observation(
                 test=locked,
                 replicate=index + 1,
-                unit=spec.unit,
+                unit=spec.reading_unit,
                 raw_reference=raw_reference,
-                supersedes=current[index] if current else None,
+                # A correction of a test judged in stages may add the units of a later stage.
+                supersedes=current[index] if index < len(current) else None,
                 reason=reason,
                 eligibility={CONTRACT: evidence},
                 recorded_by=actor,
@@ -1012,6 +1361,8 @@ def record_contract_result(
             observation.full_clean()
             observation.save()
             observations.append(observation)
+        if current:
+            _raise(lot_isolates.correction_refusal(locked))
         _touch(locked)
         _bump(*subjects)
         record_event(
@@ -1032,8 +1383,29 @@ TRIGGER_LENGTH = Investigation._meta.get_field("trigger").max_length
 
 def _oos_trigger(test, readings):
     """Why a submitted result opened an investigation, worded for its result type."""
-    spec = test.spec
-    if spec.is_qualitative:
+    spec = test.judged_spec
+    if spec.is_staged and spec.stages.by_count:
+        progress = spec.progress(readings)
+        # The sample that rejected, with the count found in every sample to it.
+        number = progress.reached
+        found = stage_tests.plain(sum((r.value for r in readings[:number]), Decimal(0)))
+        inspected = spec.stages.inspected[number - 1]
+        decided = spec.stages.stages[number - 1].criteria[0]
+        text = (
+            f"Out-of-specification {test.test_code}: sample {number} of the sampling plan "
+            f"rejects, {found} {spec.stages.counted} found in the {inspected} units inspected "
+            f"(accept with at most {decided.outside}, reject with {decided.reject} or more)"
+        )
+    elif spec.is_staged and spec.stages.by_outcome:
+        progress = spec.progress(readings)
+        last = progress.stages[progress.reached - 1]
+        missed = "; ".join(text for text, held in last.criteria if held is False)
+        deviating = sum(1 for r in readings if r.outcome != spec.expected_result)
+        text = (
+            f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
+            f"table not met ({missed}); {deviating} of {last.total} units do not conform"
+        )
+    elif spec.is_qualitative:
         text = (
             f"Out-of-specification {test.test_code}: observed {test.reportable_display}, "
             f"expected {spec.expected_label}"
@@ -1042,6 +1414,62 @@ def _oos_trigger(test, readings):
         text = (
             f"Out-of-specification {test.test_code}: {test.reportable_with_unit} cannot be "
             f"shown to meet {spec.acceptance}"
+        )
+    elif spec.is_staged:
+        progress = spec.progress(readings)
+        last = progress.stages[progress.reached - 1]
+        missed = "; ".join(text for text, held in last.criteria if held is False)
+        text = (
+            f"Out-of-specification {test.test_code}: stage {last.number} of the acceptance "
+            f"table not met ({missed}); {spec.stages.quantity} of {last.total} units "
+            f"{test.reportable_with_unit}"
+        )
+    elif spec.is_guarded:
+        # The result may lie inside the specification's limits, in the guard band of U. What
+        # was not accepted is the reportable value or, when it is, a replicate the line judges.
+        what = f"reportable {test.reportable_with_unit}"
+        if test.reportable_value is not None and spec.conforms(test.reportable_value):
+            failing = next(
+                (o for o in test.current_observations() if not spec.conforms(o.reading)), None
+            )
+            if failing is not None:
+                what = f"replicate {failing.replicate} {failing.value_text} {spec.unit}"
+        lower, upper = spec.acceptance_limits
+        accepted = decision_rules.accepted_text(
+            lower, upper, spec.lower_inclusive, spec.upper_inclusive, spec.unit
+        )
+        rule = spec.decision
+        # A guard band other than U, as briefly as the trigger's length allows.
+        band = (
+            ""
+            if rule.band_is_u
+            else f", w = {decision_rules.plain(rule.multiplier)} U"
+            if rule.band == rule.multiplier * rule.uncertainty
+            else f", w = {decision_rules.plain(rule.band)}"
+        )
+        text = (
+            f"Out-of-specification {test.test_code}: {what} not accepted under guarded "
+            f"acceptance, accepted {accepted} (U = {decision_rules.plain(rule.uncertainty)} "
+            f"{spec.unit}, k = {decision_rules.plain(rule.coverage_factor)}{band})"
+        )
+    elif spec.is_non_binary:
+        # Conformity is judged against the limits as stated; the statement says how far out. What
+        # does not conform is the reportable value or, when it does, the replicate stated worst.
+        what = f"reportable {test.reportable_with_unit}"
+        statement = spec.statement(readings)
+        if test.reportable_value is not None and spec.conforms(test.reportable_value):
+            failing = max(
+                (o for o in test.current_observations() if not spec.conforms(o.reading)),
+                key=lambda o: decision_rules.ORDER.index(spec.stated(o.reading)),
+                default=None,
+            )
+            if failing is not None:
+                what = f"replicate {failing.replicate} {failing.value_text} {spec.unit}"
+                statement = spec.stated(failing.reading)
+        text = (
+            f"Out-of-specification {test.test_code}: {what}, stated as a "
+            f"{decision_rules.STATEMENTS[statement].lower()} under a non-binary decision rule "
+            f"(guard band w = {decision_rules.plain(spec.decision.band)} {spec.unit})"
         )
     else:
         text = f"Out-of-specification {test.test_code}: reportable {test.reportable_with_unit}"
@@ -1090,6 +1518,20 @@ def submit_test(*, actor, test, expected_revision, reason):
             _bench_observations(current),
             "Calculated result changed; correct the observation before submitting.",
         )
+        from .plates import recheck as recheck_plates  # plates imports this module
+
+        recheck_plates(
+            test,
+            _bench_observations(current),
+            (
+                "A count no longer agrees with its tubes; correct the positive tubes before "
+                "submitting."
+            )
+            if spec.plate_count is not None and spec.plate_count.mpn
+            else (
+                "A count no longer agrees with its plates; correct the colonies before submitting."
+            ),
+        )
         _recheck_imports(
             test,
             current,
@@ -1103,9 +1545,20 @@ def submit_test(*, actor, test, expected_revision, reason):
             "replicate before submitting.",
         )
         readings = [o.reading for o in current]
+        assay = {}
+        if spec.is_mass_variation:
+            # The assay result A that counts now, read under the lock on the lot (or pull or
+            # reassessment) that every change to it takes, and frozen with the result.
+            source, refusal = mass_variation.assay_source(test)
+            _raise(refusal)
+            assay = mass_variation.frozen(source)
+            spec = spec.with_assay(Decimal(assay["value"]))
+            test.assay_result = assay
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(
             readings
         )
+        # Another time point of the same units may ask for more units first (rolled back).
+        _raise(stage_refusal(test, current))
         test.evaluated_at = timezone.now()
         test.submitted_by = actor
         test.state = AnalyticalTest.State.SUBMITTED
@@ -1121,6 +1574,10 @@ def submit_test(*, actor, test, expected_revision, reason):
                 "reportable": test.reportable_display,
                 "conforms": test.conforms,
                 "requirement_hash": test.requirement_hash,
+                # Present only for mass variation: the assay result A it was judged with.
+                **({"assay_result": assay} if assay else {}),
+                # Present only under a non-binary decision rule: the statement of the result.
+                **({"statement": spec.statement(readings)} if spec.is_non_binary else {}),
             },
             reason=reason,
         )
@@ -1189,15 +1646,26 @@ def return_refusal(actor, test):
 
 
 def review_state_refusal(actor, test):
+    """Why ``actor`` may not review the test now, or None. Every lot its result rests on is
+    checked again for the day it was used (``analytical.lots``); the signed review locks those
+    lots before it asks."""
     if test.state != AnalyticalTest.State.SUBMITTED:
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
         return "You cannot review your own test."
+    if refusal := stage_refusal(test):
+        return refusal
+    if refusal := mass_variation.review_refusal(test):
+        return refusal
+    from .holding import review_refusal as holding_refusal  # holding imports this module
+
+    if refusal := holding_refusal(test):
+        return refusal
     if test.batch_id:
         batch = QCBatch.objects.get(pk=test.batch_id)
         if batch.state != QCBatch.State.OPEN or batch.qc_status()[0] != "passed":
             return "Batch QC no longer passes; this test cannot be reviewed."
-    return None
+    return reagent_lots.review_refusal(test, reagent_lots.findings([test]).get(test.pk, []))
 
 
 def review_refusal(actor, test):
@@ -1257,11 +1725,13 @@ def return_test(*, actor, test, expected_revision, reason):
         before = {
             "mean": None if test.mean_value is None else str(test.mean_value),
             "reportable": test.reportable_display,
+            **({"assay_result": test.assay_result} if test.assay_result else {}),
         }
         test.state = AnalyticalTest.State.OPEN
         test.mean_value = test.reportable_value = test.conforms = test.evaluated_at = None
         test.reportable_text = ""
         test.submitted_by = None
+        test.assay_result = {}
         _touch(test)
         _bump(*subjects)
         record_event(
@@ -1277,9 +1747,19 @@ def return_test(*, actor, test, expected_revision, reason):
 
 
 def review_test(*, actor, pin, test, expected_revision, reason):
+    """Sign the independent review of a submitted test. A review refused for the lots its
+    result rests on is audited after the rollback (``test.review_refused``)."""
+
     def apply(locked):
         subjects = _lock_subjects(locked)
-        _raise(review_state_refusal(actor, locked))
+        # The lots are locked before the reviewer's qualifications, as an entry locks them
+        # before the analyst's: a rejection signed meanwhile waits for this review, and the
+        # refusal below reads them under these locks.
+        found = reagent_lots.findings([locked], lock=True).get(locked.pk, [])
+        refusal = review_state_refusal(actor, locked)
+        if refusal and refusal == reagent_lots.review_refusal(locked, found):
+            raise reagent_lots.Refused(refusal, found)
+        _raise(refusal)
         locked.review_evidence = _locked_reviewer_evidence(actor, locked)
         # The review evaluates what was recorded against the requirement frozen on the test.
         # It does not need the lot's rule version to be in force still: that is checked when
@@ -1294,6 +1774,15 @@ def review_test(*, actor, pin, test, expected_revision, reason):
             _bench_observations(current),
             "Calculated result changed; return the test for resubmission.",
         )
+        from .plates import recheck as recheck_plates  # plates imports this module
+
+        recheck_plates(
+            locked,
+            _bench_observations(current),
+            "A count no longer agrees with its tubes; return the test for resubmission."
+            if locked.spec.plate_count is not None and locked.spec.plate_count.mpn
+            else "A count no longer agrees with its plates; return the test for resubmission.",
+        )
         _recheck_imports(
             locked,
             current,
@@ -1307,7 +1796,8 @@ def review_test(*, actor, pin, test, expected_revision, reason):
             "for correction.",
         )
         readings = [o.reading for o in current]
-        _, reportable, text, conforms = locked.spec.evaluate(readings)
+        # Mass variation is judged with the assay result A frozen at submission.
+        _, reportable, text, conforms = locked.judged_spec.evaluate(readings)
         # Tests submitted before the reportable text was frozen carry none to compare.
         text_changed = bool(locked.reportable_text) and text != locked.reportable_text
         if reportable != locked.reportable_value or conforms != locked.conforms or text_changed:
@@ -1315,16 +1805,20 @@ def review_test(*, actor, pin, test, expected_revision, reason):
         locked.state = AnalyticalTest.State.REVIEWED
         _bump(*subjects)
 
-    return sign_transition(
-        actor=actor,
-        pin=pin,
-        obj=test,
-        expected_revision=expected_revision,
-        meaning="reviewed",
-        reason=reason,
-        permission=REVIEWER,
-        apply=apply,
-    )
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=test,
+            expected_revision=expected_revision,
+            meaning="reviewed",
+            reason=reason,
+            permission=REVIEWER,
+            apply=apply,
+        )
+    except reagent_lots.Refused as refused:
+        reagent_lots.record_refusal(actor, test, refused)
+        raise
 
 
 # A test that cannot be completed --------------------------------------------------------------
@@ -1353,7 +1847,7 @@ def corrections(test):
             "recorded": o.value_text,
             "corrected_to": o.correction.value_text,
             "reason": o.correction.reason,
-            "outside_limits": spec.fails_alone(o.reading),
+            "outside_limits": spec.fails_alone(o.reading, o.replicate),
         }
         for o in replaced.order_by("replicate", "pk")
     ]
@@ -1361,20 +1855,65 @@ def corrections(test):
 
 def outside_limits(test):
     """The current readings of a test that was not submitted that show a failure: each one that
-    fails the frozen requirement on its own (``fails_alone``) or, when every replicate is
-    recorded, all of them if the result submission would calculate fails. Batch rejection, lot
-    rejection and the record that a test cannot be completed all judge unsubmitted readings
-    with it."""
-    spec = test.spec
+    fails the frozen requirement on its own (``fails_alone``), all the units of a test judged in
+    stages that no stage still open to them can accept (``cannot_conform``) or, when every
+    replicate is recorded, all of them if the result submission would calculate fails. Batch
+    rejection, lot rejection and the record that a test cannot be completed all judge unsubmitted
+    readings with it. Mass variation is judged with the assay result A that counts now; without
+    one its units are not judged."""
+    spec = test.judged_spec
     current = list(test.current_observations())
-    outside = [o.value_text for o in current if spec.fails_alone(o.reading)]
-    if not outside and current and len(current) == spec.replicates:
+    outside = [o.value_text for o in current if spec.fails_alone(o.reading, o.replicate)]
+    if not outside and current and spec.cannot_conform([o.reading for o in current]):
+        # Units judged in stages that no stage still open to them can accept.
+        outside = [o.value_text for o in current]
+    if not outside and current and spec.complete([o.reading for o in current]):
         try:
             conforms = spec.evaluate([o.reading for o in current])[3]
         except ValidationError:
             conforms = True  # cannot be calculated, so it could not be submitted either
         if not conforms:
             outside = [o.value_text for o in current]
+    return outside + _plates_outside(test, spec)
+
+
+def _plates_outside(test, spec):
+    """Plates without a count that cannot be shown to meet the limits: plates found not
+    countable whose least crowded plates already show more than the upper limit, and plates set
+    aside unread once they could be read (what they showed is not on the record). Tubes of a
+    most probable number that are all positive show more than the highest MPN with one tube
+    negative: they are outside the limits when that reaches the upper limit."""
+    if spec.plate_count is None:
+        return []
+    vessels = spec.plate_count.vessels
+    tubes = spec.plate_count.mpn
+    outside = []
+    for plate_set in test.plate_sets.exclude(outcome__in=["", PlateSet.Outcome.READ]):
+        if plate_set.outcome == PlateSet.Outcome.SET_ASIDE:
+            opens = plate_set.started_at + datetime.timedelta(hours=spec.plate_count.min_hours)
+            if plate_set.ended_at >= opens:
+                outside.append(
+                    f"{vessels} of replicate {plate_set.replicate}: set aside unread once they "
+                    "could be read, not shown to meet the limits"
+                )
+            continue
+        bound = plate_counts.lower_bound(
+            spec.plate_count, plate_counts.from_data(plate_set.counted_dilutions)
+        )
+        upper = None if spec.upper is None else Fraction(spec.upper)
+        if bound is None or upper is None:
+            continue
+        if tubes and bound >= upper:
+            outside.append(
+                f"tubes of replicate {plate_set.replicate}: every tube positive, more than "
+                f"{format(mpn.two_figures(Decimal(bound.numerator) / bound.denominator), 'f')} "
+                f"{spec.unit}, not countable"
+            )
+        elif not tubes and (bound > upper or (bound == upper and not spec.upper_inclusive)):
+            outside.append(
+                f"plates of replicate {plate_set.replicate}: at least {math.floor(bound)} "
+                f"{spec.unit}, not countable"
+            )
     return outside
 
 
@@ -1405,6 +1944,18 @@ def not_completed_refusal(actor, test):
         return "Only an open test is recorded as not completed."
     if refusal := supplier_refusal(test):
         return refusal
+    if incubating := list(
+        test.plate_sets.filter(outcome=PlateSet.Outcome.INCUBATING).values_list(
+            "replicate", flat=True
+        )
+    ):
+        vessels = test.spec.plate_count.vessels if test.spec.plate_count else "plates"
+        return (
+            f"{vessels.capitalize()} of replicate "
+            + ", ".join(str(n) for n in incubating)
+            + " are still in the incubator. An analyst reads them or sets them aside first, so "
+            "that what they show is on the record."
+        )
     if actor.pk in not_completed_authors(test):
         return SELF_NOT_COMPLETED
     return None
@@ -1450,9 +2001,18 @@ def repeat_samples(test):
     root = _root_sample_id(test)
     tests = AnalyticalTest.objects.filter(lot_id=test.lot_id).exclude(sample_id=test.sample_id)
     blocked = set()
+    tested = set()
     for other in tests.select_related("parent"):
+        tested.add(other.sample_id)
         if other.kind == AnalyticalTest.Kind.ORIGINAL or _root_sample_id(other) != root:
             blocked.add(other.sample_id)
+    # A sample whose receipt awaits assessment, was rejected, or is required and missing
+    # takes no tests, a repeat included.
+    blocked |= {
+        sample.pk
+        for sample in Sample.objects.filter(lot_id=test.lot_id).exclude(pk=test.sample_id)
+        if sample_refusal(sample, sample.pk in tested)
+    }
     return (
         Sample.objects.filter(lot_id=test.lot_id, pk__in=[int(pk) for pk in recorded_after])
         .exclude(pk=test.sample_id)
@@ -1543,7 +2103,7 @@ def record_not_completed(
             "batch": locked.batch.number if locked.batch_id else None,
             # Anything recorded on the test, corrected readings included: such a test used
             # an authorized retest even though it gave no result.
-            "held_work": bool(files or locked.observations.exists()),
+            "held_work": bool(files or locked.observations.exists() or locked.plate_sets.exists()),
             "follow_up": follow,
             "repeat": None
             if child is None
@@ -1552,6 +2112,17 @@ def record_not_completed(
             if investigation is None
             else {"id": investigation.pk, "label": investigation.label},
         }
+        # Only a test that holds plates carries the key.
+        if plates_held := [
+            {
+                "replicate": p.replicate,
+                "outcome": p.outcome,
+                "counts": p.counts,
+                "note": p.note,
+            }
+            for p in locked.plate_sets.order_by("replicate")
+        ]:
+            locked.not_completed_record["plates"] = plates_held
         _bump(*subjects)
 
     return sign_transition(
@@ -2001,7 +2572,9 @@ def add_entry(*, actor, investigation, kind, text, external_reference=""):
         return entry
 
 
-def escalate(*, actor, investigation, expected_revision, reason):
+def escalate(*, actor, investigation, expected_revision, reason, nonconformance=None):
+    """Escalate to a full-scale investigation; ``nonconformance`` (a
+    ``nonconformances.services.Reference``) records the nonconformance raised with it."""
     require_role(actor, REVIEWER, QUALITY)
     _require_reason(reason)
     with transaction.atomic():
@@ -2022,7 +2595,34 @@ def escalate(*, actor, investigation, expected_revision, reason):
             after={"phase": "full"},
             reason=reason,
         )
+        if nonconformance is not None:
+            nonconformances.write(
+                actor=actor,
+                subject=investigation,
+                step=nonconformances.STEP.ESCALATION,
+                entered=nonconformance,
+            )
         return investigation
+
+
+def record_nonconformance(*, actor, investigation, expected_revision, entered, reason=""):
+    """Record the investigation's nonconformance from its record, or correct the one recorded
+    (with a reason), while it is open. A reviewer or a quality person; not a signature."""
+    require_role(actor, REVIEWER, QUALITY)
+    with transaction.atomic():
+        investigation = Investigation.objects.select_for_update().get(pk=investigation.pk)
+        if not investigation.is_open:
+            raise ValidationError("This investigation is closed.")
+        _check_revision(investigation, expected_revision)
+        row = nonconformances.write(
+            actor=actor,
+            subject=investigation,
+            step=nonconformances.STEP.RECORD,
+            entered=entered,
+            reason=reason,
+        )
+        _touch(investigation)
+        return row
 
 
 def _assessment_refusal(investigation):
@@ -2119,6 +2719,7 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
                 or AnalyticalTest.objects.filter(sample=fresh).exists()
             ):
                 raise ValidationError("A resample must be a new, untested sample of this lot.")
+            _raise(sample_refusal(fresh, False))
             target = fresh.pk
         child = AnalyticalTest.objects.create(
             lot_id=original.lot_id,
@@ -2154,8 +2755,22 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
     )
 
 
-def conclude(*, actor, pin, investigation, expected_revision, outcome, assignable_cause, reason):
-    """Independent quality conclusion. Invalidation needs a cause and conforming retest data."""
+def conclude(
+    *,
+    actor,
+    pin,
+    investigation,
+    expected_revision,
+    outcome,
+    assignable_cause,
+    reason,
+    nonconformance=None,
+    no_nonconformance_reason="",
+):
+    """Independent quality conclusion. Invalidation needs a cause and conforming retest data.
+    The conclusion keeps the investigation's nonconformance: the one recorded, or
+    ``nonconformance`` entered now, or ``no_nonconformance_reason``; a confirmed result needs
+    one of them."""
     if outcome not in Investigation.Outcome.values:
         raise ValidationError("Choose an investigation outcome.")
 
@@ -2186,6 +2801,15 @@ def conclude(*, actor, pin, investigation, expected_revision, outcome, assignabl
             if original.state == AnalyticalTest.State.REVIEWED:
                 original.state = AnalyticalTest.State.INVALIDATED
                 _touch(original)
+        locked.nonconformance = nonconformances.settle(
+            actor=actor,
+            subject=locked,
+            required=nonconformances.REQUIRED_INVESTIGATION
+            if outcome == Investigation.Outcome.CONFIRMED
+            else "",
+            entered=nonconformance,
+            not_needed=no_nonconformance_reason,
+        )
         locked.outcome = outcome
         locked.assignable_cause = assignable_cause
         locked.conclusion = reason

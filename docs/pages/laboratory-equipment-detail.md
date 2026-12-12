@@ -4,7 +4,7 @@ urls: laboratory:equipment_detail
 views: laboratory.views.equipment_detail
 templates: ops/record.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature
-reviewed: 2026-11-18
+reviewed: 2026-12-04
 summary: One instrument's fitness for use: its calibrations, qualification evidence, service state, data connection and recorded uses, with the actions that keep it fit or take it out of service.
 ---
 
@@ -23,9 +23,10 @@ summary: One instrument's fitness for use: its calibrations, qualification evide
 1. Select [[More]] then [[Assess impact]]. Quality users only.
 2. Set the period of concern on the form that opens and select [[Start assessment]].
 
-### Record qualification evidence
+### Record qualification evidence or print a label
 1. Select [[Record qualification]] and fill in the form on that page.
 2. A quality user who did not record it approves it on the qualification record.
+3. Select [[Print label]] for the equipment's label: asset number, location, calibration status.
 ## Good to know
 - A passing calibration counts only once a different reviewer accepts it. A failed one counts the moment it is recorded.
 - Whoever took the equipment out of service, including by recording a failed calibration, cannot return it to service.
@@ -62,6 +63,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 | **Record calibration** | Recorder role | Analyst, Quality | Opens the calibration form |
 | **Record qualification** | Scientific role | Analyst, Reviewer, Quality | Opens the equipment qualification form |
 | **Assess impact** (under **More**) | Quality role | Quality | Opens New impact assessment with this equipment chosen, to assess the tests, lots, studies and certificates it may have affected. Changes nothing on this record |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the asset number, description, category, location, calibration status with its due date (or that none is accepted), and the service state when not in service. Under More when the page already shows three secondary actions. Changes nothing |
 | **Set data connection** (under **More**) | Quality role | Quality | Opens Set data connection, which records how readings are taken from the instrument and ends the current connection |
 | **End data connection** (under **More**) | A connection is current | Quality | Opens End data connection |
 | **Take out of service** (under **More**) | In service | Analyst, Reviewer, Quality | Opens the reason form |
@@ -92,6 +94,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 ## Related pages
 
 - Calibration, out-of-service, return-to-service, qualification and data connection forms (use the action buttons)
+- [Scan](/scan/)
 - [Equipment](/laboratory/equipment/)
 - [Calibrations](/laboratory/calibrations/)
 - [Qualifications](/laboratory/qualifications/)

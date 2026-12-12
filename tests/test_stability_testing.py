@@ -277,6 +277,7 @@ def test_stability_testing_leaves_the_released_lot_and_its_certificate_unchanged
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Out-of-specification stability result confirmed",
     )

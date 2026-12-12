@@ -514,16 +514,21 @@ def record_author_ids(record, records=None):
 
 
 def lot_author_ids(lot):
-    """Users who sampled or recorded any sampling record of the lot, as a set of user ids.
+    """Users who sampled or recorded any sampling record of the lot, or received one of its
+    samples, as a set of user ids.
 
     Every record counts, including corrected originals and intermediate corrections, so the set
     covers each correction chain in full. Disposition must not be signed by any of them.
     """
+    from .receipts import receiver_ids
+
     ids = set()
     for sampled_by, recorded_by in SamplingRecord.objects.filter(lot_id=lot.pk).values_list(
         "sampled_by_id", "recorded_by_id"
     ):
         ids.update((sampled_by, recorded_by))
+    # Whoever received one of its samples in the laboratory recorded lot data too.
+    ids |= receiver_ids(lot)
     ids.discard(None)
     return ids
 
@@ -1812,7 +1817,9 @@ def lot_blockers(lot):
 
     Read-only; call under the caller's lock on the lot row. Every sample of the lot needs current
     sampling provenance against the plan of the current requirement assignment; deviations need
-    an accepted independent assessment. An approved plan alone is not evidence of sampling.
+    an accepted independent assessment. An approved plan alone is not evidence of sampling. A
+    sample rejected on receipt is left out; a receipt awaiting assessment, or every sample
+    rejected, holds the lot (``receipts.lot_blockers``).
     """
     assignment = current_assignment(lot)
     if assignment is None:
@@ -1823,8 +1830,15 @@ def lot_blockers(lot):
     if not samples:
         return ["No sampling has been recorded against the approved sampling plan."]
     current = current_records(lot)
+    from .receipts import lot_blockers as receipt_blockers
+    from .receipts import rejected_samples
+
+    # A sample rejected on receipt answers for nothing: its sampling holds nothing either.
+    rejected = rejected_samples(lot)
     reasons = []
     for sample in samples:
+        if sample.pk in rejected:
+            continue
         record = current.get(sample.pk)
         if record is None:
             reasons.append(
@@ -1848,4 +1862,4 @@ def lot_blockers(lot):
                     f"Sampling deviation for sample {sample.reference} was rejected; correct the "
                     "record or resample."
                 )
-    return reasons
+    return reasons + receipt_blockers(lot, samples)

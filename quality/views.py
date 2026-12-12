@@ -66,6 +66,20 @@ DATE_FILTERS = [
 ]
 
 
+# The lot list's own queue, after the dashboard's: the supplier results awaiting acceptance that
+# the signed-in person may accept (quality.reliance.lots_with_results_to_accept).
+MY_SUPPLIER_RESULTS = "supplier-results-mine"
+
+
+def _queue_choices():
+    choices = []
+    for key, label in dashboard.LOT_QUEUES.items():
+        choices.append((key, label))
+        if key == "supplier-results":
+            choices.append((MY_SUPPLIER_RESULTS, "Supplier results awaiting my acceptance"))
+    return choices
+
+
 class LotFilterForm(forms.Form):
     """The material lot list's status filter; the search box is the toolbar's own (q)."""
 
@@ -74,7 +88,7 @@ class LotFilterForm(forms.Form):
     )
     queue = forms.ChoiceField(
         label="Queue",
-        choices=[("", "Any queue"), *dashboard.LOT_QUEUES.items()],
+        choices=[("", "Any queue"), *_queue_choices()],
         required=False,
     )
     dates = forms.ChoiceField(label="Dates", choices=DATE_FILTERS, required=False)
@@ -105,7 +119,10 @@ def lot_list(request):
         lots = lots.filter(state=state)
     # The dashboard counts the same queryset, so its count equals the rows listed here.
     queue = chosen["queue"]
-    if queue:
+    if queue == MY_SUPPLIER_RESULTS:
+        # Who may accept depends on the signed-in person, not only on the lot.
+        lots = reliance.lots_with_results_to_accept(request.user, lots)
+    elif queue:
         lots = lots.filter(pk__in=dashboard.lot_queues()[queue].values("pk"))
     on = dates.today()
     wanted_dates = chosen["dates"]

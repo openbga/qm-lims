@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import imports, rawdata, readings, views
+from . import imports, isolate_views, plates, rawdata, readings, sample_use_views, views
 
 app_name = "analytical"
 urlpatterns = [
@@ -14,6 +14,8 @@ urlpatterns = [
     path("tests/<int:pk>/return/", views.test_return, name="test_return"),
     path("tests/<int:pk>/review/", views.test_review, name="test_review"),
     path("tests/<int:pk>/not-completed/", views.test_not_completed, name="test_not_completed"),
+    path("tests/<int:pk>/start/", views.test_start, name="test_start"),
+    path("tests/<int:pk>/late-start/", views.test_late_start, name="test_late_start"),
     path("batches/", views.batch_list, name="batch_list"),
     path("batches/new/", views.batch_new, name="batch_new"),
     path("batches/<int:pk>/", views.batch_detail, name="batch_detail"),
@@ -26,9 +28,41 @@ urlpatterns = [
     path("investigations/<int:pk>/escalate/", views.escalate, name="escalate"),
     path("investigations/<int:pk>/authorize/", views.authorize, name="authorize"),
     path("investigations/<int:pk>/conclude/", views.conclude, name="conclude"),
+    path(
+        "investigations/<int:pk>/nonconformance/",
+        views.investigation_nonconformance,
+        name="investigation_nonconformance",
+    ),
     path("tests/<int:pk>/raw-files/new/", rawdata.raw_file_new, name="raw_file_new"),
     path("raw-files/<int:pk>/download/", rawdata.raw_file_download, name="raw_file_download"),
     path("tests/<int:pk>/import/", imports.import_new, name="import_new"),
     path("tests/<int:pk>/import/<int:file_pk>/", imports.import_file, name="import_file"),
     path("tests/<int:pk>/readings/", readings.instrument_read, name="instrument_read"),
+    path("tests/<int:pk>/plates/new/", plates.plates_new, name="plates_new"),
+    path("plates/<int:pk>/read/", plates.plates_read, name="plates_read"),
+    path("plates/<int:pk>/set-aside/", plates.plates_set_aside, name="plates_set_aside"),
+    path("observations/<int:pk>/colonies/", plates.plates_correct, name="plates_correct"),
+    path("isolates/", isolate_views.isolate_list, name="isolate_list"),
+    path("isolates/<int:pk>/", isolate_views.isolate_detail, name="isolate_detail"),
+    path("tests/<int:pk>/isolates/new/", isolate_views.isolate_new, name="isolate_new"),
+    path(
+        "isolates/<int:pk>/identification/",
+        isolate_views.identification_record,
+        name="identification_record",
+    ),
+    path(
+        "isolates/<int:pk>/identification/review/",
+        isolate_views.identification_review,
+        name="identification_review",
+    ),
+    path(
+        "tests/<int:pk>/sample-used/new/",
+        sample_use_views.sample_use_new,
+        name="sample_use_new",
+    ),
+    path(
+        "sample-used/<int:pk>/withdraw/",
+        sample_use_views.sample_use_withdraw,
+        name="sample_use_withdraw",
+    ),
 ]

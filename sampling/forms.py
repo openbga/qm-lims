@@ -9,8 +9,15 @@ from catalog.units import QUANTITY_UNITS
 from core.forms import SignatureIdentityForm
 from core.lookups import RemoteSelect
 from quality.models import Sample
+from stability.forms import location_field
 
-from .models import SamplingBasis, SamplingPlan, SamplingPurpose, SamplingRecord
+from .models import (
+    SamplingBasis,
+    SamplingPlan,
+    SamplingPurpose,
+    SamplingRecord,
+    TransportCondition,
+)
 from .services import MAX_SCOPES, clean_scopes
 
 
@@ -262,3 +269,192 @@ class DeviationForm(SignatureIdentityForm):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     field_order = ["decision", "reason", "signature_username", "pin", "expected_revision"]
+
+
+# Receipt, storage and disposal of lot samples ------------------------------------------------
+
+CHECK_CHOICES = [("yes", "Yes"), ("no", "No")]
+
+
+def check_field(label, help_text=""):
+    """A check on receipt, answered explicitly: an unanswered check is an error, never a No."""
+    return forms.TypedChoiceField(
+        label=label,
+        choices=CHECK_CHOICES,
+        coerce=lambda value: value == "yes",
+        widget=forms.RadioSelect,
+        help_text=help_text,
+    )
+
+
+class ReceiptForm(GroupedForm):
+    received_at = forms.DateTimeField(
+        label=f"Received at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    quantity = forms.DecimalField(
+        label="Quantity received", max_digits=14, decimal_places=4, min_value=0
+    )
+    identity_ok = check_field(
+        "The label matches the sampling record",
+        "The lot number, sample reference and containers on the label are the ones recorded.",
+    )
+    container_ok = check_field("The container is intact and closed")
+    quantity_ok = check_field("There is enough for the tests")
+    condition = forms.ChoiceField(
+        label="Storage condition in transport",
+        choices=TransportCondition.choices,
+        widget=forms.RadioSelect,
+        help_text="Whether the condition stated for the material, such as 2–8 °C or protected "
+        "from light, was kept on the way to the laboratory.",
+    )
+    temperature = forms.DecimalField(
+        label="Temperature on receipt",
+        max_digits=6,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(attrs={"unit": "°C"}),
+        help_text="Where the laboratory measures it, for example for a refrigerated sample.",
+    )
+    observations = forms.CharField(
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Required when a check did not find what was expected: what was found.",
+    )
+    location = location_field(
+        "Stored in", help_text="Where the sample is put, from the storage location register."
+    )
+    groups = [
+        ("Receipt", ["received_at", "quantity"]),
+        ("Checks on receipt", ["identity_ok", "container_ok", "quantity_ok", "condition"]),
+        ("Findings", ["temperature", "observations"]),
+        ("Storage", ["location"]),
+    ]
+
+    def __init__(self, *args, unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["quantity"].widget = forms.NumberInput(attrs={"unit": unit})
+
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if value <= 0:
+            raise forms.ValidationError("Enter the quantity received, more than zero.")
+        return value
+
+    def clean(self):
+        data = super().clean()
+        found = [
+            data.get("identity_ok") is False,
+            data.get("container_ok") is False,
+            data.get("quantity_ok") is False,
+            data.get("condition") == TransportCondition.NOT_KEPT,
+        ]
+        if any(found) and not (data.get("observations") or "").strip():
+            self.add_error("observations", "Describe what the checks on receipt found.")
+        return data
+
+
+class ReceiptAssessmentForm(SignatureIdentityForm):
+    decision = forms.ChoiceField(
+        choices=[
+            ("accept", "Accept the sample for testing with the deviation"),
+            ("reject", "Reject the sample"),
+        ],
+        widget=forms.RadioSelect,
+    )
+    reason = forms.CharField(
+        label="Assessment",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Why the sample is or is not still suitable for its tests.",
+    )
+    pin = forms.CharField(
+        label="Signature PIN",
+        widget=forms.PasswordInput(
+            attrs={"autocomplete": "off", "inputmode": "numeric"}, render_value=False
+        ),
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    field_order = ["decision", "reason", "signature_username", "pin", "expected_revision"]
+
+
+class MoveSampleForm(forms.Form):
+    to_location = location_field("Move to")
+    reason = reason_field("Reason for the move")
+
+    def __init__(self, *args, current=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if current is not None:
+            self.fields["to_location"].queryset = self.fields["to_location"].queryset.exclude(
+                pk=current.pk
+            )
+
+
+class DisposeSampleForm(forms.Form):
+    method = forms.CharField(
+        max_length=200,
+        label="How it was disposed of",
+        help_text="For example: discarded as chemical waste, or used up in testing.",
+    )
+    reason = reason_field("Reason")
+
+
+class AliquotForm(GroupedForm):
+    quantity = forms.DecimalField(
+        label="Quantity taken",
+        max_digits=14,
+        decimal_places=4,
+        min_value=0,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+    quantity_unit = forms.ChoiceField(label="Unit", choices=())
+    taken_at = forms.DateTimeField(
+        label=f"Taken at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    purpose = forms.CharField(
+        label="What it is for",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="For example the tests it is taken for, or a laboratory it is sent to.",
+    )
+    container = forms.CharField(
+        required=False,
+        max_length=200,
+        help_text="Optional: the container it was put in, for example a sterile 100 mL bottle.",
+    )
+    location = location_field(
+        "Stored in", help_text="Where the aliquot is put, from the storage location register."
+    )
+    groups = [
+        ("Aliquot", ["quantity", "quantity_unit", "taken_at"]),
+        ("Use", ["purpose", "container"]),
+        ("Storage", ["location"]),
+    ]
+
+    def __init__(self, *args, units=(), unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["quantity_unit"].choices = list(units)
+        self.fields["quantity_unit"].initial = unit
+
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if value <= 0:
+            raise forms.ValidationError("Enter the quantity taken, more than zero.")
+        return value
+
+
+class MoveAliquotForm(MoveSampleForm):
+    pass
+
+
+class AliquotReasonForm(forms.Form):
+    reason = reason_field("Reason")
+
+
+class DisposeAliquotForm(forms.Form):
+    method = forms.CharField(
+        max_length=200,
+        label="How it was disposed of",
+        help_text="For example: discarded as chemical waste, or autoclaved and discarded.",
+    )
+    reason = reason_field("Reason")

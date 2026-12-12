@@ -11,7 +11,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import field, pick, submit_for_review
+from helpers import field, home_url, pick, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical.models import InstrumentReading
@@ -102,7 +102,7 @@ def test_a_balance_reading_is_taken_recorded_and_reviewed_through_the_pages(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

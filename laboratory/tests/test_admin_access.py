@@ -1,22 +1,39 @@
 """Admin role boundary for laboratory pages: read everything, mutate nothing without a role."""
 
+from datetime import timedelta
+from decimal import Decimal
+
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import AuditEvent
 from laboratory import services, urls
+from laboratory.consumables import receive_consumable
 from laboratory.models import (
     Calibration,
+    ConsumableLot,
+    ConsumableStockEntry,
     ContractApproval,
     ContractLaboratory,
     ContractUse,
     DeviceConnection,
     Equipment,
+    GrowthPromotionCheck,
+    PreparationComponent,
     Qualification,
+    ReagentCertificate,
     ReagentLot,
+    Requalification,
     ResourceUse,
+    Standardization,
+    StockEntry,
+    StockItem,
     TrainingRecord,
 )
+from laboratory.reagent_files import attach_certificate
+from laboratory.stock_items import add_stock_item
 
 from .access import check_boundary, make_user, route_names
 from .helpers import (
@@ -24,8 +41,11 @@ from .helpers import (
     approve_contract_laboratory,
     make_contract_laboratory,
     make_equipment,
+    make_medium,
     make_reagent,
+    make_solution,
     qualify_analyst,
+    record_growth_check,
     record_training,
 )
 
@@ -42,6 +62,11 @@ READ_ROUTES = {
     "laboratory:training_detail",
     "laboratory:reagent_list",
     "laboratory:reagent_detail",
+    "laboratory:reagent_certificate_download",
+    "laboratory:stock_item_list",
+    "laboratory:stock_item_detail",
+    "laboratory:consumable_list",
+    "laboratory:consumable_detail",
     "laboratory:use_list",
     "laboratory:contract_laboratory_list",
     "laboratory:contract_laboratory_detail",
@@ -62,8 +87,28 @@ MUTATION_ROUTES = {
     "laboratory:training_new",
     "laboratory:training_acknowledge",
     "laboratory:reagent_new",
+    "laboratory:reagent_prepare",
+    "laboratory:reagent_standardize",
     "laboratory:reagent_release",
     "laboratory:reagent_reject",
+    "laboratory:reagent_open",
+    "laboratory:reagent_used_up",
+    "laboratory:reagent_stock_use",
+    "laboratory:reagent_stock_count",
+    "laboratory:reagent_stock_reminder",
+    "laboratory:reagent_stock_item",
+    "laboratory:stock_item_new",
+    "laboratory:stock_item_edit",
+    "laboratory:consumable_new",
+    "laboratory:consumable_use",
+    "laboratory:consumable_count",
+    "laboratory:consumable_write_off",
+    "laboratory:reagent_certificate_new",
+    "laboratory:reagent_requalify",
+    "laboratory:requalification_approve",
+    "laboratory:requalification_withdraw",
+    "laboratory:reagent_growth_check",
+    "laboratory:growth_check_set_aside",
     "laboratory:use_new",
     "laboratory:contract_laboratory_new",
     "laboratory:contract_approval_new",
@@ -76,7 +121,16 @@ TRACKED = [
     Calibration,
     Qualification,
     ReagentLot,
+    ReagentCertificate,
+    PreparationComponent,
+    Standardization,
+    Requalification,
+    GrowthPromotionCheck,
     ResourceUse,
+    StockEntry,
+    StockItem,
+    ConsumableLot,
+    ConsumableStockEntry,
     TrainingRecord,
     ContractLaboratory,
     ContractApproval,
@@ -125,9 +179,54 @@ def world(people, django_user_model):
     approved = qualify_analyst(people, people["analyst2"], "ASSAY-B")
     training = record_training(people, people["analyst2"], "ASSAY-A")
     reagent = make_reagent(people, "R-NEW", release=False)
+    released = make_reagent(people, "R-OK", in_use_days=30)
+    volumetric = make_solution(
+        people, "VS-1", parent=make_reagent(people, "R-SRC"), volumetric=True, release=False
+    )
+    certificate = attach_certificate(
+        actor=people["analyst"],
+        reagent=released,
+        upload=SimpleUploadedFile("coa.txt", b"Synthetic certificate of analysis"),
+        description="Synthetic certificate",
+        expected_revision=released.revision,
+    )
+    requalification = services.record_requalification(
+        actor=people["analyst"],
+        reagent=ReagentLot.objects.get(pk=released.pk),
+        tested_on=released.received_on,
+        procedure="SOP-SYN-RQ v1",
+        evidence="Synthetic requalification evidence",
+        new_last_use_on=released.last_use_on + timedelta(days=30),
+        expected_revision=ReagentLot.objects.get(pk=released.pk).revision,
+    )
+    medium = make_medium(people, "MED-AWAIT")
+    check = record_growth_check(people, medium)
     outside = make_contract_laboratory(people)
     waiting = approve_contract_laboratory(people, outside, "ASSAY-A", sign=False)
     signed = approve_contract_laboratory(people, outside, "ASSAY-B")
+    item = add_stock_item(
+        actor=people["analyst"],
+        code="SI-BUF",
+        name="Synthetic buffer",
+        kind="reagent",
+        unit="mL",
+        reorder_level=Decimal("500"),
+        reason="Synthetic stock item",
+    )
+    consumable = receive_consumable(
+        actor=people["analyst"],
+        item=add_stock_item(
+            actor=people["analyst"],
+            code="CN-VIAL",
+            name="Synthetic vial",
+            kind="consumable",
+            unit="units",
+            reason="Synthetic consumable",
+        ),
+        quantity=Decimal("100"),
+        unit="units",
+        received_on=timezone.localdate(),
+    )
     users = dict(people)
     for name, roles in {
         "admin_analyst": ["admin", "analyst"],
@@ -145,9 +244,17 @@ def world(people, django_user_model):
         "approved": approved,
         "training": training,
         "reagent": reagent,
+        "released": released,
+        "volumetric": volumetric,
+        "certificate": certificate,
+        "requalification": requalification,
+        "medium": medium,
+        "check": check,
         "outside": outside,
         "waiting": waiting,
         "signed": signed,
+        "item": item,
+        "consumable": consumable,
     }
 
 
@@ -165,6 +272,14 @@ def routes(world):
         ("laboratory:training_detail", [world["training"].pk], None),
         ("laboratory:reagent_list", [], None),
         ("laboratory:reagent_detail", [world["reagent"].pk], None),
+        ("laboratory:reagent_detail", [world["released"].pk], None),
+        ("laboratory:reagent_detail", [world["volumetric"].pk], None),
+        ("laboratory:reagent_detail", [world["medium"].pk], None),
+        ("laboratory:reagent_certificate_download", [world["certificate"].pk], None),
+        ("laboratory:stock_item_list", [], None),
+        ("laboratory:stock_item_detail", [world["item"].pk], None),
+        ("laboratory:consumable_list", [], None),
+        ("laboratory:consumable_detail", [world["consumable"].pk], None),
         ("laboratory:use_list", [], None),
         ("laboratory:contract_laboratory_list", [], None),
         ("laboratory:contract_laboratory_detail", [world["outside"].pk], None),
@@ -187,8 +302,30 @@ def routes(world):
         # Only the trainee acknowledges their training.
         ("laboratory:training_acknowledge", [world["training"].pk], "analyst2"),
         ("laboratory:reagent_new", [], "analyst"),
+        ("laboratory:reagent_prepare", [], "quality"),
+        ("laboratory:reagent_standardize", [world["volumetric"].pk], "analyst"),
         ("laboratory:reagent_release", [world["reagent"].pk], "reviewer"),
         ("laboratory:reagent_reject", [world["reagent"].pk], "analyst"),
+        ("laboratory:reagent_open", [world["released"].pk], "analyst"),
+        ("laboratory:reagent_used_up", [world["released"].pk], "reviewer"),
+        ("laboratory:reagent_stock_use", [world["released"].pk], "reviewer"),
+        ("laboratory:reagent_stock_count", [world["released"].pk], "analyst"),
+        ("laboratory:reagent_stock_reminder", [world["released"].pk], "quality"),
+        ("laboratory:reagent_stock_item", [world["released"].pk], "analyst"),
+        ("laboratory:stock_item_new", [], "quality"),
+        ("laboratory:stock_item_edit", [world["item"].pk], "analyst"),
+        ("laboratory:consumable_new", [], "quality"),
+        ("laboratory:consumable_use", [world["consumable"].pk], "reviewer"),
+        ("laboratory:consumable_count", [world["consumable"].pk], "analyst"),
+        ("laboratory:consumable_write_off", [world["consumable"].pk], "analyst"),
+        ("laboratory:reagent_certificate_new", [world["released"].pk], "quality"),
+        ("laboratory:reagent_requalify", [world["released"].pk], "analyst"),
+        # Recorded by "analyst": a quality person approves it or withdraws it.
+        ("laboratory:requalification_approve", [world["requalification"].pk], "quality"),
+        ("laboratory:requalification_withdraw", [world["requalification"].pk], "quality"),
+        ("laboratory:reagent_growth_check", [world["medium"].pk], "analyst"),
+        # Recorded by "analyst": a quality person sets it aside.
+        ("laboratory:growth_check_set_aside", [world["check"].pk], "quality"),
         ("laboratory:use_new", [], "analyst"),
         ("laboratory:contract_laboratory_new", [], "quality"),
         ("laboratory:contract_approval_new", [world["outside"].pk], "quality"),

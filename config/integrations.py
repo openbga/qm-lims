@@ -1,6 +1,7 @@
 """Explicit adapters between approved catalog evidence and laboratory execution contracts."""
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from analytical.contracts import RequirementHold, parse_method, parse_requirement
 from catalog.services import ApplicabilityHold, batch_method_requirements
@@ -35,6 +36,20 @@ class CatalogRequirementProvider:
         """Refuse while a rule set version that applies to the lot in addition to its own is
         no longer in force (testing checks the lot's own rule set itself)."""
         require_additional_rules(lot)
+
+    def sample_refusal(self, sample, tested):
+        """Why this lot sample takes no tests now, or None: its receipt awaits quality
+        assessment or was rejected, or its lot's rule set requires a receipt it does not have
+        yet (``tested``: whether it already has tests)."""
+        from sampling.receipts import testing_refusal
+
+        return testing_refusal(sample, tested)
+
+    def samples_out_of_testing(self, lot):
+        """Ids of the lot's samples rejected on receipt: they answer for nothing."""
+        from sampling.receipts import rejected_samples
+
+        return rejected_samples(lot)
 
     def methods(self):
         result = []
@@ -76,6 +91,34 @@ def method_resources(method_code, method_revision):
     return list(content.get("resources") or [])
 
 
+class MethodHoldingTimes:
+    """The sample holding times of approved method versions (settings.ANALYTICAL_HOLDING_TIMES).
+
+    A method version approved with a holding time (catalog, ``core.holding``) asks that testing
+    starts within it after sampling. The version is the one a test froze; its approved content
+    never changes, so the answer is the same for the test's whole life."""
+
+    def holding_times(self, versions):
+        """{(method code, version): frozen ``holding_time``} for the approved versions among
+        ``versions`` that state one."""
+        from catalog.models import MethodRevision
+
+        versions = {(code, version) for code, version in versions if version is not None}
+        if not versions:
+            return {}
+        query = Q()
+        for code, version in versions:
+            query |= Q(method__code=code, version=version)
+        rows = MethodRevision.objects.filter(query, approved_content__isnull=False).values_list(
+            "method__code", "version", "approved_content"
+        )
+        return {
+            (code, version): content["holding_time"]
+            for code, version, content in rows
+            if content.get("holding_time")
+        }
+
+
 class LaboratoryBench:
     """Bench checks for result entry, evaluated by the laboratory module.
 
@@ -89,7 +132,68 @@ class LaboratoryBench:
 
     A result reported by a contract laboratory takes the other door: the laboratory needs a signed
     approval for the method that covers the date of its report.
+
+    When a result is reviewed and when it counts toward a decision, testing asks again about the
+    lots it was recorded with (``recheck_lots``).
     """
+
+    def recheck_lots(self, uses, lock=False):
+        """The lots each piece of work used, checked again for the day each was used, judged
+        on the lots' records now. ``uses`` is ``{test id: [(reagent id, moment), ...]}``;
+        returns ``{test id: [finding, ...]}`` for the tests with something to say. A finding is
+        a dict: ``kind`` ``unfit`` (the lot was not fit for use that day: ``reasons``), or, for
+        a lot or source lot rejected since (``rejected``), ``pending`` (no concluded impact
+        assessment of that lot has decided the test), ``affected`` or ``cleared`` (the latest
+        concluded one found it affected, or not affected); with ``lot`` (the lot used) and
+        ``day``, and ``assessment`` (its ``id``, ``label`` and ``state``) where one names the
+        test. ``lock`` holds the lots until the caller's transaction ends."""
+        from impact.services import reagent_decisions
+        from laboratory.services import recheck_uses
+
+        found = recheck_uses(uses, lock=lock)
+        rejected_ids = {
+            source.pk
+            for entries in found.values()
+            for *_, rejected in entries
+            for source in rejected
+        }
+        decisions = reagent_decisions(set(found), rejected_ids)
+        result = {}
+        for test_id, entries in found.items():
+            findings, said = [], set()
+            for lot, day, reasons, rejected in entries:
+                base = {"lot": lot.identifier, "lot_id": lot.pk, "day": day.isoformat()}
+                if reasons:
+                    findings.append({**base, "kind": "unfit", "reasons": list(reasons)})
+                for source in rejected:
+                    if (lot.pk, source.pk) in said:
+                        continue
+                    said.add((lot.pk, source.pk))
+                    item = decisions.get((test_id, source.pk))
+                    concluded = item is not None and item.assessment.state == "concluded"
+                    kind = (
+                        "pending"
+                        if not concluded
+                        else ("affected" if item.decision == "affected" else "cleared")
+                    )
+                    findings.append(
+                        {
+                            **base,
+                            "kind": kind,
+                            "rejected": source.identifier,
+                            "rejected_id": source.pk,
+                            "assessment": {
+                                "id": item.assessment_id,
+                                "label": item.assessment.label,
+                                "state": item.assessment.state,
+                            }
+                            if item is not None
+                            else None,
+                        }
+                    )
+            if findings:
+                result[test_id] = findings
+        return result
 
     def choices(self, method_code=None, method_revision=None):
         """What the analyst can select; only what the method version lists, when it lists any."""
@@ -326,6 +430,49 @@ class TestingUnderReplacement:
         )
 
 
+class SampleTesting:
+    """The testing of lot samples as the sampling module sees it (settings.SAMPLING_TESTING):
+    a receipt is recorded before a sample's first tests, and a sample that may still be retested
+    is not disposed of while an investigation is open on its lot."""
+
+    def tested(self, sample):
+        from analytical.models import AnalyticalTest
+
+        return AnalyticalTest.objects.filter(sample_id=sample.pk).exists()
+
+    def uses(self, sample):
+        """What the sample's tests used from it and from its aliquots, withdrawn uses included."""
+        from analytical.sample_use import of_sample
+
+        return of_sample(sample)
+
+    def open_investigations(self, lot):
+        from analytical.models import Investigation
+
+        return [
+            investigation.label
+            for investigation in Investigation.objects.filter(lot_id=lot.pk).order_by("pk")
+            if investigation.is_open
+        ]
+
+
+class SampleMaterial:
+    """What a test of a lot sample takes its portion from, as the testing module sees it
+    (settings.ANALYTICAL_SAMPLE_MATERIAL): the sample itself or one of its aliquots, with what
+    is left of each (``sampling.aliquots.Source``). ``lock`` locks the sample and the aliquot
+    after the lot, the order aliquots are taken and withdrawn in."""
+
+    def sources(self, sample):
+        from sampling.aliquots import sources
+
+        return sources(sample)
+
+    def lock(self, sample, aliquot_id=None):
+        from sampling.aliquots import lock_source
+
+        return lock_source(sample, aliquot_id)
+
+
 class StabilityPulls:
     """Stability pulls as the testing module sees them (settings.ANALYTICAL_STABILITY_PULLS).
 
@@ -333,7 +480,8 @@ class StabilityPulls:
     stands where the lot stands: ``requirements`` are the acceptance criteria of its protocol,
     ``refusal`` says why it takes no more testing, and ``lock`` locks the pulls a transition
     changes, refusing one that takes none (or, with ``refuse`` false, marking it ``closed``),
-    so that the transition can advance their revision.
+    so that the transition can advance their revision. ``material`` describes the material
+    pulled, which the pull's tests take their portions from.
     """
 
     def requirements(self, pull):
@@ -351,6 +499,11 @@ class StabilityPulls:
 
         return testing.lock(pull_ids, refuse=refuse)
 
+    def material(self, pull):
+        from stability import testing
+
+        return testing.material(pull)
+
 
 class Reassessments:
     """Reassessments of released lots as the testing module sees them
@@ -358,7 +511,8 @@ class Reassessments:
     the lot stands, as a pull does: ``requirements`` are the required tests of the
     specifications in force for the lot, ``refusal`` says why it takes no more testing, and
     ``lock`` locks the reassessments a transition changes (with ``refuse`` false, marking each
-    ``closed`` instead of refusing it)."""
+    ``closed`` instead of refusing it). ``material`` describes the sample taken for it, which
+    its tests take their portions from."""
 
     def requirements(self, reassessment):
         from quality import reassessment as module
@@ -374,6 +528,11 @@ class Reassessments:
         from quality import reassessment as module
 
         return module.lock(reassessment_ids, refuse=refuse)
+
+    def material(self, reassessment):
+        from quality import reassessment as module
+
+        return module.material(reassessment)
 
 
 class LaboratoryReviewers:

@@ -4,7 +4,7 @@ urls: analytical:batch_reject
 views: analytical.views.batch_reject
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.QCBatch, analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-03
 summary: A reviewer signs the rejection of an open QC batch whose QC failed. Its tests are invalidated and replaced by linked reruns.
 ---
 
@@ -16,7 +16,7 @@ summary: A reviewer signs the rejection of an open QC batch whose QC failed. Its
 1. Select [[Enroll or change your signature PIN]] if you have no PIN yet.
 ## Good to know
 - You cannot reject a batch whose QC you recorded or that holds a test with your data.
-- An invalidated test with a reading outside its limits opens an investigation, unless it already belongs to one.
+- An invalidated test with a reading outside its limits opens an investigation, unless it already belongs to one. For a test judged in stages, units no stage still open to them can accept count too.
 - Superseded tests, and tests of a rejected or cancelled lot, stay as they are and get no rerun.
 - To fix a transcription error, correct the QC result instead of rejecting the batch.
 

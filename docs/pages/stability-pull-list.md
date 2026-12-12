@@ -4,7 +4,7 @@ urls: stability:pull_list
 views: stability.views.pull_list
 templates: ops/list.html
 models: stability.Pull
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: Every stability pull across active and closed studies, oldest due first. Find pulls that are due, overdue or awaiting acceptance and open their records.
 ---
 
@@ -19,7 +19,7 @@ summary: Every stability pull across active and closed studies, oldest due first
 ### See every pull again
 1. Select [[Clear all]] to remove the search and the status.
 ## Good to know
-- Pulls of closed studies stay listed. The overview's pull counts include active studies only.
+- Pulls of closed studies stay listed. The overview's overdue, due now and awaiting acceptance counts include active studies only.
 - [[Accepted]] also lists pulls whose results did not meet the criteria. Accepted means reviewed, not conforming.
 - Due now and Overdue apply only to pulls not yet taken, by today's date and the pull's window, of active studies. A terminated study's untaken pulls read "Terminated".
 - Pulls are created when a study starts. There is no way to add one here.
@@ -36,9 +36,9 @@ Pulls across active and closed studies, oldest due first; the work queue for ove
 
 ## Layout
 
-- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
+- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
 - **Header**: title and the introduction "Scheduled pulls across active and closed studies, oldest due first."
-- **Toolbar**: **Search** (study ID or lot number) and **Status** (All, Overdue, Due now, Upcoming, Awaiting acceptance, Accepted, Accepted, acceptance criteria not met, Missed); Search is a contains match, case-insensitive. **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
+- **Toolbar**: **Search** (study ID or lot number) and **Status** (All, Overdue, Due now, Upcoming, Awaiting acceptance, Awaiting my acceptance, Accepted, Accepted, acceptance criteria not met, Missed); Search is a contains match, case-insensitive. **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - **Table**: Pull (study identifier, condition and timepoint label; links to the pull record), Due, Window ("from to to" dates), Status, Tests (required test codes). Sort by Due (default; ties by pk), Study (study ID, then due date) or Status (stored state). Sortable headers toggle ascending/descending.
 - **Footer**: "Showing x–y of N", **Rows per page** (25, 50, 100) and a pager.
 - **Empty states**: "No records yet" ("Pulls appear when a study starts on an approved protocol."); "Nothing matches these filters" with **Clear filters**; "These filters cannot be applied" for an invalid filter value.
@@ -67,6 +67,7 @@ Pulls across active and closed studies, oldest due first; the work queue for ove
 - Overdue, Due now, Upcoming and Awaiting acceptance apply to pulls of active studies only (a closed study's pulls take no more work; a terminated study's untaken or unaccepted pulls read "Terminated"). Overdue, Due now and Upcoming apply to scheduled pulls, using the local date: Overdue is after the window closes, Due now is inside the window, Upcoming is before it opens. Awaiting acceptance is state Pulled. Accepted, acceptance criteria not met is state Accepted with the outcome "Does not meet the acceptance criteria"; the filter Accepted also lists those pulls.
 - Status is computed live over all pulls; sorting and paging run over the whole list. Page sizes 25, 50, 100.
 - Study state is not filtered: pulls of closed studies stay listed.
+- **Awaiting my acceptance** (Status `mine`) keeps the pulls awaiting acceptance in an active study in which you took no part: you did not pull it, link evidence, create the linked sample, or record data, investigations or isolates of its tests. Only holders of the reviewer role get rows; anyone else sees none. A pull that refuses everyone for now (an excursion awaiting review, testing not complete) still counts.
 
 ## Related pages
 

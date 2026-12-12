@@ -1,13 +1,13 @@
 """The quality-owned assessment of what a failure affected.
 
-An equipment, reagent or standard, supplier or contract-laboratory problem, or any other one, is
-assessed for the tests, lots, stability studies and certificates it may have affected. The
-system finds the records it can from the cause and the period of concern; quality adds any
-other, records a decision for each, may place a protective hold on an affected lot through the
-assessment, and another quality person concludes it with a signature. The assessment changes
-none of the records it names: tests, lots, studies and certificates are acted on through their
-own signed transitions, and recall, manufacturer batch release and reports to authorities stay
-in the manufacturer's quality system.
+An equipment, reagent or standard, supplier or contract-laboratory problem, a storage excursion,
+or any other one, is assessed for the tests, lots, stability studies and certificates it may have
+affected. The system finds the records it can from the cause and the period of concern; quality
+adds any other, records a decision for each, may place a protective hold on an affected lot
+through the assessment, and another quality person concludes it with a signature. The assessment
+changes none of the records it names: tests, lots, studies and certificates are acted on through
+their own signed transitions, and recall, manufacturer batch release and reports to authorities
+stay in the manufacturer's quality system.
 """
 
 from django.conf import settings
@@ -21,6 +21,7 @@ class Assessment(models.Model):
         REAGENT = "reagent", "Reagent or standard lot"
         SUPPLIER = "supplier", "Supplier"
         CONTRACT = "contract_laboratory", "Contract laboratory"
+        EXCURSION = "storage_excursion", "Storage excursion"
         OTHER = "other", "Other"
 
     class State(models.TextChoices):
@@ -49,6 +50,14 @@ class Assessment(models.Model):
         blank=True,
         on_delete=models.PROTECT,
         related_name="+",
+    )
+    excursion = models.ForeignKey(
+        "stability.StorageExcursion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="storage excursion",
     )
     title = models.CharField(max_length=160, help_text="The problem in a few words.")
     description = models.TextField(help_text="What happened, how and when it was found.")
@@ -102,6 +111,11 @@ class Assessment(models.Model):
                 name="impact_contract_cause",
             ),
             models.CheckConstraint(
+                condition=Q(cause="storage_excursion", excursion__isnull=False)
+                | ~Q(cause="storage_excursion") & Q(excursion__isnull=True),
+                name="impact_excursion_cause",
+            ),
+            models.CheckConstraint(
                 condition=Q(period_until__gte=models.F("period_from")),
                 name="impact_period_ordered",
             ),
@@ -126,7 +140,13 @@ class Assessment(models.Model):
     @property
     def source(self):
         """The record named as the cause, or None for another cause."""
-        return self.equipment or self.reagent_lot or self.supplier or self.contract_laboratory
+        return (
+            self.equipment
+            or self.reagent_lot
+            or self.supplier
+            or self.contract_laboratory
+            or self.excursion
+        )
 
 
 class Item(models.Model):

@@ -84,6 +84,16 @@ urlpatterns = [
         views.file_import_clear,
         name="file_import_clear",
     ),
+    path(
+        "method-versions/<int:pk>/plate-count/",
+        views.plate_count_set,
+        name="plate_count_set",
+    ),
+    path(
+        "method-versions/<int:pk>/plate-count/clear/",
+        views.plate_count_clear,
+        name="plate_count_clear",
+    ),
     path("method-versions/<int:pk>/withdraw/", views.method_withdraw, name="method_withdraw"),
     path(
         "method-versions/<int:pk>/suitability/",

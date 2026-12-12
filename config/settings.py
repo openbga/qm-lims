@@ -44,11 +44,13 @@ INSTALLED_APPS = [
     "laboratory",
     "stability",
     "impact",
+    "nonconformances",
     "planning",
     "trending",
     "monitoring",
     "validation",
     "whatsnew",
+    "labels",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -265,6 +267,10 @@ CERTIFICATE_CHECK_RATE = int(os.environ.get("CERTIFICATE_CHECK_RATE", "20"))
 if not 1 <= CERTIFICATE_CHECK_RATE <= 600:
     raise RuntimeError("CERTIFICATE_CHECK_RATE must be from 1 to 600 checks a minute.")
 
+# The label stock of the laboratory's label printer, width x height in millimetres, landscape
+# (labels/layout.py): every label prints as one page of this size. Checked by manage.py check.
+LABEL_SIZE = os.environ.get("LABEL_SIZE", "57x32")
+
 # Product defaults; deployers validate these against their controlled-access procedures.
 SESSION_IDLE_SECONDS = int(os.environ.get("SESSION_IDLE_SECONDS", "900"))
 SESSION_ABSOLUTE_SECONDS = int(os.environ.get("SESSION_ABSOLUTE_SECONDS", "28800"))
@@ -296,10 +302,23 @@ ANALYTICAL_REASSESSMENTS = "config.integrations.Reassessments"
 # qualification to review the method, where the test's approved method version asks for one.
 # The system check analytical.E001 refuses to start without it.
 ANALYTICAL_REVIEWERS = "config.integrations.LaboratoryReviewers"
+# A test whose approved method version states a sample holding time shows the time by which
+# testing starts, and a test started later is reviewed only after quality accepts the late start.
+# Testing asks the catalog for the holding times. Without this setting no test has one.
+ANALYTICAL_HOLDING_TIMES = "config.integrations.MethodHoldingTimes"
 # Replacing a lot's requirements during testing asks the testing module which of the lot's tests
 # carry over and which are superseded. Without this setting requirements cannot be replaced
 # once testing has started.
 REQUIREMENT_REPLACEMENT_TESTING = "config.integrations.TestingUnderReplacement"
+# Recording the receipt of a lot sample asks the testing module whether the sample has tests
+# (a receipt comes first), and disposing of one asks which investigations are open on its lot;
+# what is left of a sample or an aliquot asks what its tests used from it. Without this setting
+# no sample is received or disposed of.
+SAMPLING_TESTING = "config.integrations.SampleTesting"
+# Recording the quantity of sample a test used asks the sampling module what it may be taken
+# from (the sample or one of its aliquots) and what is left of it. Without this setting no
+# quantity is recorded.
+ANALYTICAL_SAMPLE_MATERIAL = "config.integrations.SampleMaterial"
 # Raw-data files are stored in PostgreSQL with their test. This is the largest file accepted,
 # in bytes; each upload is held in memory while its checksum is calculated.
 RAW_DATA_MAX_BYTES = int(os.environ.get("RAW_DATA_MAX_BYTES", str(10 * 1024 * 1024)))

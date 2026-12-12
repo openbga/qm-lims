@@ -4,7 +4,7 @@ urls: analytical:investigation_detail
 views: analytical.views.investigation_detail
 templates: analytical/investigation_detail.html, includes/signature_list.html, includes/history_panel.html, analytical/_investigation_status.html, analytical/_test_status.html
 models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-10
 summary: One out-of-specification investigation: the original result and any retests, the written record, and quality's signed conclusion. Its lot, pull or reassessment stays held while it is open.
 ---
 
@@ -16,6 +16,9 @@ summary: One out-of-specification investigation: the original result and any ret
 ### Authorize a retest or resample
 1. As quality, select [[Authorize retest]] and sign with your PIN on that page.
 2. The linked test appears under [[Results and lineage]], ready to record.
+### Record the nonconformance
+1. As a reviewer or quality, select [[Record nonconformance]] in the Nonconformance panel. Use [[Correct nonconformance]] once one is recorded.
+2. It is a reference you type; nothing is sent to another system. A confirmed result is concluded with one, or with the reason none is needed.
 ### Conclude the investigation
 1. As quality, select [[Conclude]], choose the outcome and sign with your PIN on that page.
 ## Good to know
@@ -34,6 +37,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - Sign-in required. Viewing requires **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
 - **Record entry**: analyst, reviewer or quality while open.
 - **Escalate investigation**: reviewer or quality while in Phase I.
+- **Record nonconformance** and **Correct nonconformance**: reviewer or quality while open. Analysts, auditors and an account holding only Admin do not see them and the page refuses them.
 - **Authorize retest**, **Conclude**: quality while open, each only when its signing page would accept it; otherwise the header says why in its place. For quality, **Conclude** is the primary button, and **Record entry** sits under **More** (after Escalate investigation and Authorize retest): recording an entry makes you an investigator, who cannot conclude. For analysts and reviewers **Record entry** is the primary button.
 - **Admin** alone is a read role: no entry, escalation, authorization or conclusion buttons. Admin together with a lab role gets that role's buttons and its independence rules.
 
@@ -41,7 +45,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 
 - **Header**: "INV-n out-of-specification investigation"; status, Lot link (for a stability test: "Stability pull <pull> · lot <number>", the pull linking to the pull record; for a reassessment test: "Reassessment RA-n · lot <number>", linking to the reassessment record), Opened, Revision; action buttons.
 - **Open**: alert "Lot held" with the trigger. For a stability test the alert is "Pull held": the trigger, "Stability pull <pull> cannot be accepted until quality signs a conclusion.", the retest rule, and that the record of the lot is not changed by the investigation (whether the lot needs a hold or other action is for quality to decide). For a reassessment test the alert is "Reassessment held": the trigger, "Reassessment RA-n cannot be concluded until quality signs a conclusion of this investigation.", the retest rule, "A confirmed failure is concluded on the reassessment as the end of the lot's use." and that the record of the lot is not changed by the investigation. **Closed**: **Conclusion** card (Outcome, Assignable cause, Conclusion, Closed).
-- **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status. First row is "Original result".
+- **Nonconformance** panel (between the header cards and Results and lineage), with **Record nonconformance** or **Correct nonconformance** in its header while you may use it. With a reference recorded: Quality system, Number (a link when a link was given), Recorded (person, time and where: from the record, at the escalation or at the conclusion), Corrected (person, time and revision, only after a correction) and, once closed, Conclusion "Kept by the signed conclusion". Closed without one: Nonconformance "None needed, as signed with the conclusion" and Reason. Otherwise "No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed." while open, or "No nonconformance was recorded." once closed.
+- **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status (as on Testing and investigations, including "Reviewed · conditional pass" for a conditional pass). First row is "Original result".
 - **Investigation record**: dated entries; empty "No laboratory assessment yet".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
 
@@ -51,6 +56,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 |---|---|---|---|
 | **Record entry** | Investigation open | Analyst, reviewer, quality | Opens the entry form |
 | **Escalate investigation** | Phase I open | Reviewer, quality | Opens the escalation form |
+| **Record nonconformance** / **Correct nonconformance** (panel header) | Open; recorded or not | Reviewer, quality | Opens the form to record, or correct with a reason, the investigation's nonconformance |
 | **Authorize retest** | Open, and authorizing would be accepted (the assessment is recorded, the allowance is not used up, you are not an author of the result, the lot, pull or reassessment still takes testing) | Quality | Opens the signing page. Otherwise the header shows the reason instead, for example "The approved specification allows no further retests or resamples." |
 | **Conclude** | Open, and concluding would be accepted (the same checks as its signing page) | Quality | Opens the signing page; it is quality's primary action. Otherwise the header shows the reason instead, for example "Record the laboratory assessment first." |
 
@@ -65,6 +71,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 | Outcome | `Investigation.outcome` | Text | — | "Original result invalidated: assignable cause" or "Out-of-specification result confirmed" |
 | Assignable cause | `Investigation.assignable_cause` | Text | — | Shown only when recorded |
 | Retests used | `AnalyticalTest.investigation` | Count | — | Linked tests not Invalidated, against the specification's retest allowance. A linked test recorded as not completed before it held any observation (corrected ones included) or raw-data file is not counted; one that held any is |
+| Nonconformance | `Nonconformance.system`, `number`, `link` | Text and link | — | The quality system and number of the nonconformance the investigation raised, with its link when given; at most one |
+| Kept by the conclusion | `Investigation.nonconformance` | Text | — | The copy the signed conclusion keeps: the reference, or the reason none is needed |
 | Entry type | `InvestigationEntry.kind` | Text | — | Laboratory assessment, Hypothesis or test plan, Evidence, Escalation, Authorized retest or resample, Impact on other lots or products |
 
 ## Rules and hidden logic
@@ -74,6 +82,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Lot hold**: while open, the lot cannot receive an approving QC disposition until quality signs a conclusion. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported.
 - **Allowance**: retest or resample limit comes from the frozen specification (0 to 3). Linked tests invalidated by batch rejection, and retests or resamples recorded as not completed without any work held, do not use it.
 - **Opened by a test not completed**: when quality records that a test cannot be completed while a reading is outside its limits, this investigation is opened on that test (its trigger reads "Out-of-limit CODE values X in a test that could not be completed"). The original test then shows Not completed and is never reviewed; the investigation can be concluded without that review. A retest or resample of an investigation recorded as not completed leaves the decision to the investigation, which stays open.
+- **Nonconformance**: at most one, recorded or corrected only while the investigation is open, by a reviewer or quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the investigation revision, so a conclusion page opened before is refused as stale. The signed conclusion keeps a copy, and once closed the reference cannot change (service and database). The history lists these events. It sits beside an entry's "Controlled reference", which is unchanged.
 - **Records are append-only**: entries and history cannot be edited. Each change raises the investigation revision.
 - Not enforced by this page: any time limit for phases, or Phase II before a retest.
 
@@ -82,3 +91,4 @@ One out-of-specification investigation: phase, lineage of the original result an
 - [Investigations](/testing/investigations/)
 - Lot testing page, Test record.
 - Record entry, Escalate, Authorize retest, Conclude.
+- Record or correct the nonconformance of an investigation.

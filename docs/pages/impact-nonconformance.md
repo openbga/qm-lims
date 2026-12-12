@@ -1,0 +1,77 @@
+---
+title: Record or correct the nonconformance of an impact assessment
+urls: impact:nonconformance
+views: impact.views.assessment_nonconformance
+templates: catalog/form.html
+models: nonconformances.Nonconformance, impact.Assessment, core.AuditEvent
+reviewed: 2026-12-01
+summary: Record which nonconformance an open impact assessment raised (quality system, number, optional link), or correct the one recorded with a reason. Quality only; no signature.
+---
+
+## Common tasks
+
+### Record the nonconformance
+
+1. On the assessment, select [[Record nonconformance]].
+2. Enter the [[Quality system]] and the [[Nonconformance number]]. Add the [[Link]] if the system has one.
+3. Select [[Record nonconformance]]. You return to the record.
+
+### Correct the nonconformance
+
+1. On the assessment, select [[More]] then [[Correct nonconformance]].
+2. Change the system, number or link and explain the change in [[Reason for the correction]].
+3. Select [[Correct nonconformance]].
+
+## Good to know
+
+- This is a reference you type. Nothing is sent to or read from any other system, and the link is not followed.
+- You can change it only while the assessment is open. The conclusion keeps a copy, and after that it cannot be changed.
+- Every change moves the assessment to a new revision, so a page opened earlier is refused as out of date. Reload it.
+- A correction needs a reason and a different value. The earlier value stays in the audit trail.
+
+## Purpose
+
+Say which nonconformance in the quality system follows from the assessment. An assessment carries at most one. It sits beside the "Quality-system reference", which is unchanged.
+
+## Who can use it
+
+- Sign-in required. **Quality** only; others, and an account holding only Admin, receive 403.
+- No signature and no PIN. Having taken part in the assessment does not bar you from recording it.
+- A concluded or withdrawn assessment redirects to the record with the warning "This impact assessment is no longer open.".
+
+## Layout
+
+- Breadcrumbs (Impact assessments, IA-n, Record nonconformance or Correct nonconformance), title "Record nonconformance · IA-n" or "Correct nonconformance · IA-n", and the introduction "The nonconformance is the record in the quality system where the corrective action is followed. The assessment's conclusion keeps it with its signature."
+- Facts: Assessment, Cause, Period of concern, Nonconformance (once recorded) and Records ("N affected · N not affected"), then one line for each affected record.
+- Form: **Quality system**, **Nonconformance number**, **Link**, with **Reason for the correction** when correcting, a hidden revision, **Cancel** and the submit button. With JavaScript it opens in the shared form dialog (medium).
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| **Record nonconformance** | None recorded yet | Quality | Stores it; message "Nonconformance of IA-n recorded."; returns to the record |
+| **Correct nonconformance** | One is recorded | Quality | Changes it; message "Nonconformance of IA-n corrected."; returns to the record |
+| **Cancel** | Always | Quality | Returns to the record |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Quality system | `Nonconformance.system` | Text, max 80, one line | Yes | The system that holds the nonconformance. Starts with the system of the latest reference recorded anywhere, or the recorded one when correcting |
+| Nonconformance number | `Nonconformance.number` | Text, max 60, one line | Yes | Its number in that system, for example NC-000123 |
+| Link | `Nonconformance.link` | Address starting https:// or http://, max 500 | No | Its address in that system |
+| Reason for the correction | `AuditEvent.reason` | Text, max 2000 | When correcting | Why the reference changes |
+| Expected revision (hidden) | `Assessment.revision` | Integer | Yes | Revision when the page opened |
+
+## Rules and hidden logic
+
+- **Validation messages**: "Name the system that holds the nonconformance."; "Give the system's name on one line, in at most 80 characters."; "Give the nonconformance number." (a link without a number); "Give the number on one line, in at most 60 characters."; "Give an address that starts with https:// or http://."; "Give an address of at most 500 characters."; "Say why the reference is corrected."; "The reference entered is the one recorded; nothing changed.".
+- **Preconditions**: assessment open ("This impact assessment is no longer open."); revision as shown ("The assessment changed since you opened it. Reload and review."). Checked again under the lock when submitting.
+- **Effect**: one transaction records or corrects the reference, raises the assessment revision by 1 and writes the audit event `nonconformance.recorded` or `nonconformance.corrected` (with the value before and after and your reason). The recording step is kept as "At the start", "From the record" or "At the conclusion".
+- **Frozen at the conclusion**: the signed conclusion keeps the reference in the assessment's evidence, or the reason none is needed. The reference cannot change once the assessment is concluded or withdrawn; the service and the database both refuse it, and a reference is never deleted.
+- Not enforced by this page: that the system, number or link exist. Nothing is checked in or sent to another system; opening it in OpenBGA Lab Ops is later work.
+
+## Related pages
+
+- Impact assessment record (return target)
+- New impact assessment and Conclude impact assessment (both can record it too)

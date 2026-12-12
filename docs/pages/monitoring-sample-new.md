@@ -39,7 +39,7 @@ Logs a sample taken at a point.
 
 - **Header**: title "New sample" and an introduction: "Log a sample when it is taken; record its readings when they are available, for a plate after incubation."
 - **Form section** Sample: Point, the time field (labelled "Taken" with the time zone of the installation in brackets), Taken by, Occupancy, Note. Buttons **Cancel** (to the point when you came from one, otherwise to the sample list) and **Log sample**. A note says what you record is kept in the audit trail under your name.
-- The address `?point=` chooses the point and, for water, compressed gas and clean steam, sets Occupancy to Not applicable; for other kinds it sets In operation.
+- The address `?point=` chooses the point and, for water, compressed gas and clean steam, sets Occupancy to Not applicable; for other kinds it sets In operation. `?occupancy=` with `at_rest`, `in_operation` or `not_applicable` then chooses the Occupancy instead; a sampling schedule's **Log sample** uses it.
 
 ## Actions
 

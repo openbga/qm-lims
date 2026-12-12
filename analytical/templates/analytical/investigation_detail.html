@@ -31,6 +31,22 @@
     {% fact label="Closed" %}<time datetime="{{ inv.closed_at|date:'c' }}">{{ inv.closed_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
   </dl>{% endpanel %}
 {% endif %}
+{% panel title="Nonconformance" heading_id="nonconformance-heading" class="mb-3" %}
+  {% fill actions %}{% if can_record_nonconformance %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">{% if nonconformance %}Correct nonconformance{% else %}Record nonconformance{% endif %}</a>{% endif %}{% endfill %}
+  {% if nonconformance %}<dl class="vr-facts">
+    {% fact label="Quality system" value=nonconformance.system %}
+    {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
+    {% fact label="Recorded" %}{{ nonconformance.row.recorded_by|person }} · <time datetime="{{ nonconformance.row.recorded_at|date:'c' }}">{{ nonconformance.row.recorded_at|date:"Y-m-d H:i T" }}</time> · {{ nonconformance.row.get_step_display|lower }}{% endfact %}
+    {% if nonconformance.row.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.row.corrected_by|person }} · <time datetime="{{ nonconformance.row.corrected_at|date:'c' }}">{{ nonconformance.row.corrected_at|date:"Y-m-d H:i T" }}</time> · revision {{ nonconformance.row.revision }}{% endfact %}{% endif %}
+    {% if nonconformance.kept %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
+  </dl>
+  {% elif inv.nonconformance.kind == "not_needed" %}<dl class="vr-facts">
+    {% fact label="Nonconformance" value="None needed, as signed with the conclusion" %}
+    {% fact label="Reason" wide=True %}{{ inv.nonconformance.reason|linebreaksbr }}{% endfact %}
+  </dl>
+  {% elif inv.is_open %}<p class="vr-muted mb-0">No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed.</p>
+  {% else %}<p class="vr-muted mb-0">No nonconformance was recorded.</p>{% endif %}
+{% endpanel %}
 {% panel title="Results and lineage" heading_id="lineage-heading" table=True class="mb-3" %}
   {% fill count %}{{ used }} of {{ allowed }} retests used{% endfill %}
     <div class="vr-table-wrap">

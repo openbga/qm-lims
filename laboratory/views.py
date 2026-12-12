@@ -4,7 +4,7 @@ from django.apps import apps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import CharField, Q
+from django.db.models import CharField, Exists, F, OuterRef, Q
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,41 +13,67 @@ from django.views.decorators.http import require_http_methods
 
 from core import device_formats
 from core.services import require_role
+from core.uploads import size_text
 from quality.models import Sample
 
-from . import services
+from . import consumables, growth, services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
+    awaits_opening,
+    awaits_standardization,
     equipment_filter,
     equipment_queryset,
     equipment_status,
+    factor_text,
+    failed_in_use_exists,
+    first_use,
+    growth_refusal,
+    in_use_failure_refusal,
+    preparations,
     reagent_eligibility,
+    reagent_filter,
     reagent_status,
+    standardization_at,
+    with_stock,
 )
 from .forms import (
     CalibrationForm,
+    ComponentFormSet,
     DeviceConnectionForm,
     EndConnectionForm,
     EquipmentForm,
     ImpactSigningForm,
+    OpeningForm,
+    PreparationForm,
     QualificationForm,
     ReagentForm,
     ReasonForm,
     SigningForm,
+    StandardizationForm,
     TrainingForm,
+    UsedUpForm,
     UseForm,
 )
 from .models import (
     Calibration,
+    ConsumableLot,
     ContractApproval,
     Equipment,
+    GrowthPromotionCheck,
     Qualification,
+    ReagentCertificate,
     ReagentLot,
+    Requalification,
     ResourceUse,
+    Standardization,
+    StockItem,
+    StockItemKind,
     TrainingRecord,
 )
 from .services import ANY_SCIENTIFIC, UseBlocked
+from .stock import quantity_text
+from .stock_items import items_to_reorder
 from .ui import (
     access,
     action,
@@ -59,6 +85,7 @@ from .ui import (
     impact_columns,
     impact_row,
     impact_summary,
+    label_action,
     list_page,
     make_filter,
     paginate,
@@ -86,6 +113,22 @@ def crumbs(*pairs):
 
 def can(user, *roles):
     return bool(roles_of(user) & set(roles))
+
+
+def may_sign(user, role):
+    """Whether ``user`` is an active account holding ``role`` (``require_role``'s test)."""
+    return bool(user.is_authenticated and user.is_active and user.groups.filter(name=role).exists())
+
+
+def with_mine(choices, after, label):
+    """``choices`` with the signed-in person's own queue (value ``mine``, ``label``) right after
+    the ``after`` choice, the list's existing awaiting choice."""
+    found = []
+    for value, text in choices:
+        found.append((value, text))
+        if value == after:
+            found.append(("mine", label))
+    return found
 
 
 def _soon():
@@ -138,17 +181,33 @@ def overview(request):
         ),
         (
             "Released lots expiring within 30 days",
-            ReagentLot.objects.filter(
-                state="released", expiry_date__gte=today, expiry_date__lte=soon
-            ).count(),
+            reagent_filter(ReagentLot.objects.all(), "expiring", today).count(),
             "warning",
             reverse("laboratory:reagent_list") + "?status=expiring",
         ),
         (
-            "Released lots past expiry",
-            ReagentLot.objects.filter(state="released", expiry_date__lt=today).count(),
+            "Released lots past their last day of use",
+            reagent_filter(ReagentLot.objects.all(), "expired", today).count(),
             "danger",
             reverse("laboratory:reagent_list") + "?status=expired",
+        ),
+        (
+            "Culture media that failed a check in use",
+            reagent_filter(ReagentLot.objects.all(), "in_use_failed", today).count(),
+            "danger",
+            reverse("laboratory:reagent_list") + "?status=in_use_failed",
+        ),
+        (
+            "Stock items to reorder",
+            len(items_to_reorder(today)),
+            "warning",
+            reverse("laboratory:stock_item_list") + "?status=reorder",
+        ),
+        (
+            "Consumable lots past their expiry date",
+            consumables.lot_filter(ConsumableLot.objects.all(), "expired", today).count(),
+            "danger",
+            reverse("laboratory:consumable_list") + "?status=expired",
         ),
         (
             "Qualifications awaiting approval",
@@ -514,6 +573,7 @@ def equipment_detail(request, pk):
         )
         if can(user, "quality")
         else None,
+        label_action("equipment", item.pk),
     ]
     return record_page(
         request,
@@ -767,18 +827,41 @@ def equipment_return(request, pk):
 # --- Calibration -----------------------------------------------------------------------------
 
 
+CALIBRATION_STATUS = with_mine(
+    [("recorded", "Awaiting acceptance"), ("accepted", "Accepted"), ("fail", "Failed")],
+    "recorded",
+    "Awaiting my acceptance",
+)
+
+
+def calibrations_to_accept(user, queryset=None):
+    """The calibrations of ``queryset`` (all by default) awaiting acceptance that ``user`` may
+    accept, annotated with ``waiting_since`` (a datetime: ``Calibration.recorded_at``).
+
+    The rule of ``services.accept_calibration`` (permission ``reviewer``): the calibration is
+    recorded and not accepted, and "You cannot accept a calibration you recorded"
+    (``recorded_by``). None for an inactive account or one without the reviewer role."""
+    queryset = Calibration.objects.all() if queryset is None else queryset
+    if not may_sign(user, "reviewer"):
+        return queryset.none()
+    return (
+        queryset.filter(state=Calibration.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=F("recorded_at"))
+    )
+
+
 @login_required
 def calibration_list(request):
     access(request.user)
-    form, data = make_filter(
-        request,
-        [("recorded", "Awaiting acceptance"), ("accepted", "Accepted"), ("fail", "Failed")],
-    )
+    form, data = make_filter(request, CALIBRATION_STATUS)
     queryset = Calibration.objects.select_related("equipment", "recorded_by")
     if data.get("q"):
         queryset = queryset.filter(equipment__asset_id__icontains=data["q"])
     if data.get("status") == "fail":
         queryset = queryset.filter(outcome="fail")
+    elif data.get("status") == "mine":
+        queryset = calibrations_to_accept(request.user, queryset)
     elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
@@ -926,16 +1009,16 @@ def qualified_for(q):
     return q.get_work_display() if q.user_id else "Intended use"
 
 
-@login_required
-def qualification_list(request):
-    access(request.user)
-    today, soon = _soon()
-    form, data = make_filter(
-        request,
-        QUALIFICATION_STATUS,
-        extra={"work": ("Qualified for", Qualification.Work.choices)},
-    )
+# The Person filter of the Training and Qualifications lists: the reader's own records.
+MINE = [("me", "Mine")]
+
+
+def filter_qualifications(data, user, today, soon):
+    """The qualification list's rows for its filters (``data``: the form's cleaned data): the
+    queryset the list pages and the dashboards count."""
     queryset = Qualification.objects.select_related("user", "equipment")
+    if data.get("person") == "me":
+        queryset = queryset.filter(user=user)
     if data.get("work"):
         queryset = queryset.filter(work=data["work"])
     if data.get("q"):
@@ -963,6 +1046,22 @@ def qualification_list(request):
             )
         case "expired":
             queryset = queryset.filter(state="approved", valid_until__lt=today)
+    return queryset
+
+
+@login_required
+def qualification_list(request):
+    access(request.user)
+    today, soon = _soon()
+    form, data = make_filter(
+        request,
+        QUALIFICATION_STATUS,
+        extra={
+            "work": ("Qualified for", Qualification.Work.choices),
+            "person": ("Person", MINE),
+        },
+    )
+    queryset = filter_qualifications(data, request.user, today, soon)
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1249,18 +1348,12 @@ def training_outcome(t):
     return t.get_outcome_display()
 
 
-@login_required
-def training_list(request):
-    access(request.user)
-    form, data = make_filter(
-        request,
-        TRAINING_STATUS,
-        extra={
-            "kind": ("Kind", TrainingRecord.Kind.choices),
-            "outcome": ("Outcome", TrainingRecord.Outcome.choices),
-        },
-    )
+def filter_training(data, user):
+    """The training list's rows for its filters (``data``: the form's cleaned data): the
+    queryset the list pages and the dashboards count."""
     queryset = TrainingRecord.objects.select_related("trainee")
+    if data.get("person") == "me":
+        queryset = queryset.filter(trainee=user)
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(
@@ -1277,6 +1370,22 @@ def training_list(request):
         queryset = queryset.filter(kind=data["kind"])
     if data.get("outcome"):
         queryset = queryset.filter(outcome=data["outcome"])
+    return queryset
+
+
+@login_required
+def training_list(request):
+    access(request.user)
+    form, data = make_filter(
+        request,
+        TRAINING_STATUS,
+        extra={
+            "kind": ("Kind", TrainingRecord.Kind.choices),
+            "outcome": ("Outcome", TrainingRecord.Outcome.choices),
+            "person": ("Person", MINE),
+        },
+    )
+    queryset = filter_training(data, request.user)
     page, sort, descending = paginate(
         request,
         queryset,
@@ -1321,6 +1430,7 @@ def training_list(request):
         sort=sort,
         descending=descending,
         filter_form=form,
+        more=("kind", "outcome"),
         new={"label": "training record", "href": reverse("laboratory:training_new")}
         if can(request.user, *ANY_SCIENTIFIC)
         else None,
@@ -1487,17 +1597,57 @@ def training_acknowledge(request, pk):
 
 REAGENT_STATUS = [
     ("received", "Awaiting release"),
+    ("mine", "Awaiting my release"),
     ("released", "Released for use"),
     ("expiring", "Expiring within 30 days"),
     ("expired", "Released but expired"),
+    ("used_up", "Used up"),
     ("rejected", "Rejected"),
+    ("low_stock", "Low in stock (at or below its reminder level)"),
+    ("requalification", "Requalification awaiting approval"),
+    ("growth", "Culture medium awaiting a passing growth-promotion check"),
+    ("in_use_failed", "Culture medium that failed a check of it in use"),
 ]
 
 
+def reagents_to_release(user, queryset=None):
+    """The reagent and standard lots of ``queryset`` (all by default) awaiting release that
+    ``user`` may release, annotated with ``waiting_since`` (a datetime: ``ReagentLot.recorded_at``).
+
+    The rule of ``services.release_reagent`` (permission ``reviewer``) and
+    ``services.release_refusal``: the lot is received and not released, and ``user`` did not
+    record it (``recorded_by``), record its opening (``opened_by``), attach one of its certificate
+    files (``ReagentCertificate.uploaded_by``), record one of its standardizations
+    (``Standardization.recorded_by``) or one of its growth-promotion checks
+    (``GrowthPromotionCheck.recorded_by``), or set one of those checks aside
+    (``GrowthPromotionCheck.set_aside_by``). A lot that has expired or still lacks a passing
+    growth-promotion check refuses everyone and still counts. None for an inactive account or
+    one without the reviewer role."""
+    queryset = ReagentLot.objects.all() if queryset is None else queryset
+    if not may_sign(user, "reviewer"):
+        return queryset.none()
+    lot = OuterRef("pk")
+    return (
+        queryset.filter(state=ReagentLot.State.RECEIVED)
+        .exclude(Q(recorded_by=user.pk) | Q(opened_by=user.pk))
+        .exclude(Exists(ReagentCertificate.objects.filter(lot=lot, uploaded_by=user.pk)))
+        .exclude(Exists(Standardization.objects.filter(lot=lot, recorded_by=user.pk)))
+        .exclude(
+            Exists(
+                GrowthPromotionCheck.objects.filter(
+                    Q(recorded_by=user.pk) | Q(set_aside_by=user.pk), lot=lot
+                )
+            )
+        )
+        .annotate(waiting_since=F("recorded_at"))
+    )
+
+
 @login_required
+@require_http_methods(["GET"])
 def reagent_list(request):
     access(request.user)
-    today, soon = _soon()
+    today = timezone.localdate()
     form, data = make_filter(request, REAGENT_STATUS)
     queryset = ReagentLot.objects.all()
     if data.get("q"):
@@ -1505,21 +1655,15 @@ def reagent_list(request):
         queryset = queryset.filter(
             Q(identifier__icontains=q) | Q(name__icontains=q) | Q(lot_number__icontains=q)
         )
-    match data.get("status"):
-        case "received" | "rejected" as state:
-            queryset = queryset.filter(state=state)
-        case "released":
-            queryset = queryset.filter(state="released", expiry_date__gte=today)
-        case "expiring":
-            queryset = queryset.filter(
-                state="released", expiry_date__gte=today, expiry_date__lte=soon
-            )
-        case "expired":
-            queryset = queryset.filter(state="released", expiry_date__lt=today)
+    if data.get("status") == "mine":
+        queryset = reagents_to_release(request.user, queryset)
+    else:
+        queryset = reagent_filter(queryset, data.get("status"), today)
+    queryset = with_stock(queryset).annotate(failed_in_use=failed_in_use_exists())
     page, sort, descending = paginate(
         request,
         queryset,
-        {"identifier": ["identifier"], "name": ["name"], "expiry": ["expiry_date"]},
+        {"identifier": ["identifier"], "name": ["name"], "expiry": ["last_use_on"]},
         "identifier",
     )
     rows = []
@@ -1534,7 +1678,8 @@ def reagent_list(request):
                 ),
                 lot.get_kind_display(),
                 lot.lot_number,
-                day(lot.expiry_date),
+                day(lot.last_use_on),
+                _stock_cell(lot, lot.stock_left, lot.stock_unit),
                 status(label, tone),
             ]
         )
@@ -1542,13 +1687,15 @@ def reagent_list(request):
         request,
         title="Reagents and standards",
         intro="Reagent, reference-standard and prepared-solution lots with provenance, "
-        "independent release and expiry gating.",
+        "independent release, opening and in-use periods, the last day of use and what is left "
+        "in stock.",
         noun="lots",
         columns=[
             ("Identifier", "identifier", False),
             ("Kind", None, False),
             ("Supplier lot", None, False),
-            ("Expiry (last day of use)", "expiry", False),
+            ("Last day of use", "expiry", False),
+            ("In stock", None, True),
             ("State", None, False),
         ],
         rows=rows,
@@ -1560,13 +1707,37 @@ def reagent_list(request):
         if can(request.user, *services.RECORDERS)
         else None,
         empty_body="Record a received reagent or standard lot, or a prepared solution.",
+        # Version 2: "Expiry (last day of use)" became "Last day of use".
+        extra={
+            "also_new": [
+                {"label": "prepared solution", "href": reverse("laboratory:reagent_prepare")}
+            ]
+            if can(request.user, *services.RECORDERS)
+            else [],
+            "grid_version": 2,
+        },
     )
+
+
+def _from_item(request, purchased):
+    """Initial values of a new lot started from a stock item (``?item=``): the item, and its
+    kind and name; a stock item of the other form's kind starts nothing. The stock unit is left
+    to the person, as a unit given without a quantity is refused."""
+    pk = request.GET.get("item", "")
+    item = (
+        StockItem.objects.exclude(kind=StockItemKind.CONSUMABLE).filter(pk=pk).first()
+        if pk.isdigit()
+        else None
+    )
+    if item is None or (item.kind != ReagentLot.Kind.PREPARED) != purchased:
+        return {}
+    return {"item": item.pk, "name": item.name} | ({"kind": item.kind} if purchased else {})
 
 
 @login_required
 def reagent_new(request):
     require_role(request.user, *services.RECORDERS)
-    form = ReagentForm(request.POST or None)
+    form = ReagentForm(request.POST or None, initial=_from_item(request, purchased=True))
     if request.method == "POST" and form.is_valid():
         lot, _ = run_form(
             request,
@@ -1586,36 +1757,296 @@ def reagent_new(request):
         ),
         submit="Record lot",
         cancel_url=reverse("laboratory:reagent_list"),
-        intro="A lot cannot be used until a different reviewer signs its release. A prepared "
-        "solution needs a released source lot and cannot outlive it.",
+        intro="A lot cannot be used until a different reviewer signs its release. A reagent or "
+        "reference standard names its supplier from the register; with an in-use period it is "
+        "used only once its opening is recorded. A culture medium is released only once a "
+        "growth-promotion check of it passed. A solution prepared in the laboratory is "
+        "recorded with New prepared solution.",
     )
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def reagent_prepare(request):
+    require_role(request.user, *services.RECORDERS)
+    data = request.POST or None
+    form = PreparationForm(
+        data,
+        initial={"received_on": timezone.localdate(), **_from_item(request, purchased=False)},
+    )
+    formset = ComponentFormSet(data, prefix="components")
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        values = {k: v for k, v in form.cleaned_data.items() if k != "reason"}
+        lot, _ = run_form(
+            request,
+            form,
+            lambda: services.prepare_solution(
+                actor=request.user,
+                reason=form.cleaned_data["reason"],
+                components=formset.components(),
+                **values,
+            ),
+        )
+        if lot:
+            messages.success(
+                request,
+                f"Solution recorded, last day of use {lot.last_use_on.isoformat()}; independent "
+                "release needed before use.",
+            )
+            return redirect("laboratory:reagent_detail", pk=lot.pk)
+    return render(
+        request,
+        "ops/preparation_form.html",
+        {
+            "page_title": "New prepared solution",
+            "form": form,
+            "formset": formset,
+            "crumbs": crumbs(
+                ("Reagents and standards", reverse("laboratory:reagent_list")),
+                ("New prepared solution", None),
+            ),
+            "submit": "Record solution",
+            "cancel_url": reverse("laboratory:reagent_list"),
+            "intro": "List each lot used with the quantity taken. Every lot must be released and "
+            "fit for use on the day of preparation. The solution's last day of use is the "
+            "earliest of the lots' last days of use and the end of its own period; you can set "
+            "an earlier day, never a later one. It cannot be used until a different reviewer "
+            "signs its release; a culture medium, only once a growth-promotion check of this "
+            "batch passed.",
+        },
+        status=422
+        if request.method == "POST" and (form.errors or formset.total_error_count())
+        else 200,
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
 def reagent_detail(request, pk):
     access(request.user)
-    lot = get_object_or_404(ReagentLot.objects.select_related("parent"), pk=pk)
+    lot = get_object_or_404(
+        ReagentLot.objects.select_related(
+            "registered_supplier", "recorded_by", "opened_by", "used_up_by", "item"
+        ),
+        pk=pk,
+    )
     today = timezone.localdate()
     label, tone = reagent_status(lot, today)
     user = request.user
     lot_uses = list(lot.uses.select_related("used_by")[:25])
     lot_work = work_labels([(u.context_type, u.context_id) for u in lot_uses])
+    files = list(lot.certificates.select_related("uploaded_by").defer("content"))
+    live = lot.state != ReagentLot.State.REJECTED and lot.used_up_at is None
+    openable = live and lot.purchased and lot.opened_on is None
+    first_used = first_use(lot)
+    assessments = _lot_assessments(lot)
+    # A rejected lot that was used is assessed: the results it was used for wait for it. A
+    # withdrawn assessment decides nothing.
+    assessed = any(a.state != "withdrawn" for a in assessments)
+    to_assess = lot.state == "rejected" and first_used is not None and not assessed
+    components = list(lot.components.select_related("source"))
+    made_from_it = list(
+        lot.in_preparations.select_related("solution").order_by("-solution__received_on", "-pk")
+    )
+    standardizations = list(lot.standardizations.select_related("recorded_by"))
+    standardization = standardization_at(lot) if lot.volumetric else None
+    requalifications = (
+        list(lot.requalifications.select_related("recorded_by", "approved_by", "withdrawn_by"))
+        if lot.purchased
+        else []
+    )
+    pending = next((r for r in requalifications if r.state == Requalification.State.PROPOSED), None)
+    growth_checks = (
+        list(
+            lot.growth_checks.select_related(
+                "recorded_by", "set_aside_by", "compared_with", "reference_medium"
+            )
+        )
+        if lot.culture_medium
+        else []
+    )
+    in_force = [c for c in growth_checks if c.in_force and not c.of_medium_in_use]
+    awaiting_growth = lot.state == "received" and bool(growth_refusal(lot, in_force))
+    trends, trend_alerts = _medium_trends(lot)
+    growth_recordable = (
+        lot.culture_medium and lot.state == "received" and can(user, *services.RECORDERS)
+    )
+    # A released medium in use, after storage or handling, until it is recorded used up.
+    in_use_recordable = (
+        lot.culture_medium
+        and lot.state == "released"
+        and lot.used_up_at is None
+        and can(user, *services.RECORDERS)
+    )
+    to_set_aside = _check_to_set_aside(lot, growth_checks, user)
+    # The latest stock entries, newest first; positions run from 1 without a gap, so the latest
+    # one's is the number of entries.
+    entries = list(
+        lot.stock_entries.select_related("recorded_by", "component__solution").order_by(
+            "-position"
+        )[:STOCK_ROWS]
+    )
+    latest = entries[0] if entries else None
+    # A requalification the lot no longer allows (its new day has passed, say) is withdrawn,
+    # never offered for a signature that would be refused.
+    pending_refusal = (
+        services.requalification_refusal(lot, pending.new_last_use_on) if pending else ""
+    )
+    approvable = (
+        pending is not None
+        and not pending_refusal
+        and can(user, "quality")
+        and pending.recorded_by_id != user.pk
+    )
+    requalifiable = (
+        pending is None
+        and lot.purchased
+        and lot.state == "released"
+        and lot.used_up_at is None
+        and can(user, *services.RECORDERS)
+    )
     actions = [
         action("Release for use", reverse("laboratory:reagent_release", args=[lot.pk]), True)
-        if lot.state == "received" and lot.recorded_by_id != user.pk and can(user, "reviewer")
+        if lot.state == "received"
+        and can(user, "reviewer")
+        and not services.release_refusal(lot, user)
+        and not awaiting_growth
         else None,
+        # A culture medium awaiting release with no passing check in force: the check is its
+        # next step.
+        action(
+            "Record growth-promotion check",
+            reverse("laboratory:reagent_growth_check", args=[lot.pk]),
+            primary=awaiting_growth,
+        )
+        if growth_recordable
+        else None,
+        # A periodic check: under More, so the lot's own next steps stay in view.
+        action(
+            "Record check of medium in use",
+            reverse("laboratory:reagent_growth_check", args=[lot.pk]),
+            more=True,
+        )
+        if in_use_recordable
+        else None,
+        action(
+            f"Set aside check read {day(to_set_aside.read_on)}",
+            reverse("laboratory:growth_check_set_aside", args=[to_set_aside.pk]),
+            more=to_set_aside.passed,
+        )
+        if to_set_aside is not None
+        else None,
+        action(
+            "Trend chart of media performance",
+            reverse("trending:media_chart_new"),
+            more=True,
+        )
+        if lot.culture_medium and growth_checks and can(user, "quality")
+        else None,
+        # A requalification awaiting approval is the lot's next step for whoever may sign it.
+        action(
+            "Approve requalification",
+            reverse("laboratory:requalification_approve", args=[pending.pk]),
+            True,
+        )
+        if approvable
+        else None,
+        # An expired lot's next step, where the laboratory's procedure allows it.
+        action(
+            "Record requalification",
+            reverse("laboratory:reagent_requalify", args=[lot.pk]),
+            primary=label == "Expired",
+            more=label != "Expired",
+        )
+        if requalifiable
+        else None,
+        action(
+            "Withdraw requalification",
+            reverse("laboratory:requalification_withdraw", args=[pending.pk]),
+            more=True,
+        )
+        if pending is not None
+        and can(user, *services.RECORDERS)
+        and (pending.recorded_by_id == user.pk or can(user, "quality"))
+        else None,
+        action(
+            "Record standardization",
+            reverse("laboratory:reagent_standardize", args=[lot.pk]),
+            # A released solution's next step when it cannot be used before it.
+            primary=lot.state == "released" and standardization is None,
+        )
+        if live and lot.volumetric and can(user, *services.RECORDERS)
+        else None,
+        action(
+            "Record opening",
+            reverse("laboratory:reagent_open", args=[lot.pk]),
+            # The lot's next step once released, when it cannot be used before it.
+            primary=lot.state == "released"
+            and bool(lot.in_use_days)
+            and label != "Expired"
+            and not approvable,
+        )
+        if openable and can(user, *services.RECORDERS)
+        else None,
+        # Offered only while the lot is fit for use now: the service refuses a use otherwise.
+        action("Record use", reverse("laboratory:reagent_stock_use", args=[lot.pk]))
+        if live
+        and latest is not None
+        and lot.state == "released"
+        and can(user, *ANY_SCIENTIFIC)
+        and not reagent_eligibility(lot).reasons
+        else None,
+        # A periodic or corrective step: under More, so the lot's own next steps stay in view.
+        action(
+            "Record stock count",
+            reverse("laboratory:reagent_stock_count", args=[lot.pk]),
+            more=True,
+        )
+        if live and can(user, *ANY_SCIENTIFIC)
+        else None,
+        action(
+            "Change stock reminder",
+            reverse("laboratory:reagent_stock_reminder", args=[lot.pk]),
+            more=True,
+        )
+        if live and latest is not None and can(user, *services.RECORDERS)
+        else None,
+        action(
+            "Change stock item" if lot.item_id else "Set stock item",
+            reverse("laboratory:reagent_stock_item", args=[lot.pk]),
+            more=True,
+        )
+        if live and can(user, *services.RECORDERS)
+        else None,
+        action("Attach certificate", reverse("laboratory:reagent_certificate_new", args=[lot.pk]))
+        if live and can(user, *services.RECORDERS)
+        else None,
+        action("Record used up", reverse("laboratory:reagent_used_up", args=[lot.pk]))
+        if live and lot.state == "released" and can(user, *ANY_SCIENTIFIC)
+        else None,
+        # A lot that was used is rejected by quality with a signature.
         action("Reject lot", reverse("laboratory:reagent_reject", args=[lot.pk]), danger=True)
-        if lot.state != "rejected" and can(user, "analyst", "reviewer", "quality")
+        if lot.state != "rejected"
+        and can(user, *(ANY_SCIENTIFIC if first_used is None else ("quality",)))
         else None,
-        action("Assess impact", reverse("impact:new") + f"?reagent_lot={lot.pk}", more=True)
+        action(
+            "Assess impact",
+            reverse("impact:new") + f"?reagent_lot={lot.pk}",
+            primary=to_assess,
+            more=not to_assess,
+        )
         if can(user, "quality")
         else None,
+        label_action("reagent", lot.pk),
     ]
     purity = (
         f"{lot.assigned_purity.normalize():f} {lot.purity_unit}"
         if lot.assigned_purity is not None
         else ""
     )
+    last_use = last_day_text(lot)
+    if lot.kind == ReagentLot.Kind.PREPARED:
+        last_use = f"{last_use} ({_preparation_limit(lot, components)})"
     return record_page(
         request,
         identifier=lot.identifier,
@@ -1624,53 +2055,266 @@ def reagent_detail(request, pk):
             ("Reagents and standards", reverse("laboratory:reagent_list")), (lot.identifier, None)
         ),
         state=status(label, tone),
+        # A fact with no label does not apply to this kind of lot.
         facts=[
-            # Expiry first, in the status tone while the lot is expired or expiring soon.
-            (
-                "Expiry (last day of use)",
-                critical(label, tone, day(lot.expiry_date))
-                if label in ("Expired", "Expiring soon")
-                else day(lot.expiry_date),
-            ),
-            ("Kind", lot.get_kind_display()),
-            ("Supplier", lot.supplier),
-            ("Supplier lot", lot.lot_number),
-            ("Received or prepared", day(lot.received_on)),
-            ("Assigned purity", purity),
-            (
-                "Source lot",
-                cell(
-                    lot.parent.identifier,
-                    reverse("laboratory:reagent_detail", args=[lot.parent_id]),
-                )
-                if lot.parent_id
-                else "",
-            ),
-            ("Preparation", lot.preparation_note),
-            (
-                "Certificate",
-                external_link(lot.certificate_url, lot.certificate_ref or None)
-                if lot.certificate_url
-                else lot.certificate_ref,
-            ),
-            ("Recorded by", person(lot.recorded_by)),
-            ("Released", when(lot.released_at)),
-            ("Revision", lot.revision),
+            fact
+            for fact in [
+                # Last day of use first, in the status tone while the lot is expired or expiring
+                # soon.
+                (
+                    "Last day of use",
+                    critical(label, tone, last_use)
+                    if label in ("Expired", "Expiring soon")
+                    else last_use,
+                ),
+                (
+                    "Kind",
+                    lot.get_kind_display()
+                    + (", volumetric" if lot.volumetric else "")
+                    + (", culture medium" if lot.culture_medium else ""),
+                ),
+                (
+                    "Factor" if lot.volumetric else "",
+                    f"{factor_text(standardization)}, standardized on "
+                    f"{day(standardization.standardized_on)}"
+                    if standardization
+                    else "Not standardized",
+                ),
+                (
+                    "Supplier" if lot.purchased else "",
+                    cell(
+                        lot.registered_supplier.name,
+                        reverse("suppliers:detail", args=[lot.registered_supplier_id]),
+                    )
+                    if lot.registered_supplier_id
+                    else lot.supplier,
+                ),
+                ("Supplier lot" if lot.purchased else "Batch number", lot.lot_number),
+                ("Received" if lot.purchased else "Prepared", day(lot.received_on)),
+                ("Expiry date" if lot.purchased else "", day(lot.expiry_date)),
+                (
+                    "" if lot.purchased else "Period from preparation",
+                    f"{lot.period_days} days" if lot.period_days else "",
+                ),
+                ("Storage condition", lot.storage_condition),
+                (
+                    "In stock" if live else "",
+                    _stock_cell(lot, latest.balance, latest.unit) if latest else "Not counted",
+                ),
+                (
+                    "Stock reminder" if live and lot.stock_reminder is not None else "",
+                    quantity_text(lot.stock_reminder, latest.unit if latest else ""),
+                ),
+                (
+                    "Stock item" if lot.item_id else "",
+                    cell(
+                        lot.item.code,
+                        reverse("laboratory:stock_item_detail", args=[lot.item_id]),
+                        sub=lot.item.name,
+                    )
+                    if lot.item_id
+                    else "",
+                ),
+                (
+                    "In-use period after opening" if lot.purchased else "",
+                    f"{lot.in_use_days} days" if lot.in_use_days else "",
+                ),
+                ("Opened" if lot.purchased else "", _opening_text(lot)),
+                (
+                    "Used up",
+                    f"{when(lot.used_up_at)} by {person(lot.used_up_by)}" if lot.used_up_at else "",
+                ),
+                ("Assigned purity", purity),
+                ("Preparation", lot.preparation_note),
+                (
+                    "Certificate",
+                    external_link(lot.certificate_url, lot.certificate_ref or None)
+                    if lot.certificate_url
+                    else lot.certificate_ref,
+                ),
+                ("Recorded by", person(lot.recorded_by)),
+                ("Released", when(lot.released_at)),
+                ("Revision", lot.revision),
+            ]
+            if fact[0]
         ],
         actions=actions,
         sections=[
             section(
-                "Preparations from this lot",
-                [("Identifier", False), ("Name", False), ("State", False)],
+                "Certificate files",
+                [
+                    ("File", False),
+                    ("What it is", False),
+                    ("Size", True, "low"),
+                    ("SHA-256", False, "low"),
+                    ("Attached", False, "low"),
+                ],
                 [
                     [
-                        cell(p.identifier, reverse("laboratory:reagent_detail", args=[p.pk])),
-                        p.name,
-                        p.get_state_display(),
+                        cell(
+                            f.filename,
+                            reverse("laboratory:reagent_certificate_download", args=[f.pk]),
+                        ),
+                        f.description,
+                        size_text(f.size),
+                        f.sha256,
+                        f"{when(f.uploaded_at)} by {person(f.uploaded_by)}",
                     ]
-                    for p in lot.preparations.all()
+                    for f in files
                 ],
-                "No prepared solutions record this lot as their source.",
+                "No certificate file is attached. The certificate reference above, if any, "
+                "names the document kept elsewhere.",
+            ),
+            *(
+                [
+                    section(
+                        "Lots used",
+                        [
+                            ("Lot", False),
+                            ("Quantity taken", False),
+                            ("Last day of use at preparation", False, "low"),
+                            ("Factor at preparation", False, "low"),
+                        ],
+                        [
+                            [
+                                cell(
+                                    c.source.identifier,
+                                    reverse("laboratory:reagent_detail", args=[c.source_id]),
+                                    sub=c.source.name,
+                                ),
+                                _quantity(c),
+                                day(c.source_last_use_on) if c.source_last_use_on else "",
+                                f"{c.source_factor.normalize():f}, standardized on "
+                                f"{day(c.source_standardized_on)}"
+                                if c.source_factor is not None
+                                else "",
+                            ]
+                            for c in components
+                        ],
+                        "No lot is recorded for this solution.",
+                    )
+                ]
+                if lot.kind == ReagentLot.Kind.PREPARED
+                else []
+            ),
+            *(
+                [
+                    section(
+                        "Standardizations",
+                        [
+                            ("Standardized on", False),
+                            ("Factor", False),
+                            ("How", False, "low"),
+                            ("Recorded", False, "low"),
+                        ],
+                        [
+                            [
+                                day(st.standardized_on),
+                                factor_text(st),
+                                st.note,
+                                f"{when(st.recorded_at)} by {person(st.recorded_by)}",
+                            ]
+                            for st in standardizations
+                        ],
+                        "No standardization is recorded: the solution is not used until one is.",
+                    )
+                ]
+                if lot.volumetric
+                else []
+            ),
+            *(_growth_sections(growth_checks) if lot.culture_medium else []),
+            *([trends] if trends is not None else []),
+            *(
+                [
+                    section(
+                        "Requalifications",
+                        [
+                            ("Tested on", False),
+                            ("New last day of use", False),
+                            ("Procedure", False),
+                            ("Status", False),
+                            ("Decided", False, "medium"),
+                            ("Recorded", False, "low"),
+                            ("Evidence", False, "low"),
+                        ],
+                        [
+                            [
+                                day(r.tested_on),
+                                day(r.new_last_use_on),
+                                r.procedure,
+                                status(*REQUALIFICATION_STATUS[r.state]),
+                                _requalification_decision(r),
+                                f"{when(r.recorded_at)} by {person(r.recorded_by)}",
+                                r.evidence,
+                            ]
+                            for r in requalifications
+                        ],
+                        "No requalification is recorded. Where the laboratory's procedure "
+                        "allows it, a released lot is requalified: a quality person signs a "
+                        "later last day of use on the evidence another person records.",
+                    )
+                ]
+                if lot.purchased
+                else []
+            ),
+            *(
+                [
+                    section(
+                        "Stock",
+                        [
+                            ("Recorded", False),
+                            ("Entry", False),
+                            ("Change", True),
+                            ("Left", True),
+                            ("Why", False),
+                            ("As given", False, "low"),
+                            ("By", False, "low"),
+                        ],
+                        [
+                            [
+                                when(entry.recorded_at),
+                                _entry_cell(entry),
+                                _signed(entry.change, entry.unit),
+                                quantity_text(entry.balance, entry.unit),
+                                entry.note,
+                                f"{entry.entered_quantity.normalize():f} {entry.entered_unit}"
+                                if entry.entered_unit
+                                else "",
+                                person(entry.recorded_by),
+                            ]
+                            for entry in entries
+                        ],
+                        STOCK_NOT_COUNTED,
+                        note=f"The latest {STOCK_ROWS} of {latest.position} entries, newest first."
+                        if latest and latest.position > STOCK_ROWS
+                        else "",
+                    ),
+                ]
+                if live or entries
+                else []
+            ),
+            section(
+                "Preparations from this lot",
+                [
+                    ("Identifier", False),
+                    ("Quantity taken", False),
+                    ("Prepared", False, "low"),
+                    ("State", False),
+                ],
+                [
+                    [
+                        cell(
+                            c.solution.identifier,
+                            reverse("laboratory:reagent_detail", args=[c.solution_id]),
+                            sub=c.solution.name,
+                        ),
+                        _quantity(c),
+                        day(c.solution.received_on),
+                        c.solution.get_state_display(),
+                    ]
+                    for c in made_from_it
+                ],
+                "No prepared solution lists this lot among the lots used.",
             ),
             section(
                 "Uses",
@@ -1681,23 +2325,356 @@ def reagent_detail(request, pk):
                 ],
                 "No use recorded.",
             ),
+            section(
+                "Impact assessments",
+                [("Assessment", False), ("Period of concern", False), ("Status", False)],
+                [
+                    [
+                        cell(a.label, reverse("impact:detail", args=[a.pk]), sub=a.title),
+                        f"{day(a.period_from)} to {day(a.period_until)}",
+                        status(*_assessment_status(a)),
+                    ]
+                    for a in assessments
+                ],
+                "No impact assessment names this lot as its cause.",
+            ),
         ],
-        related=[lot],
-        notice=_reagent_notice(lot, label),
+        related=[lot, *requalifications, *growth_checks],
+        notice=_trend_notice(
+            _requalification_notice(
+                _reagent_notice(lot, label, today, first_used, assessed, in_force),
+                lot,
+                pending,
+                pending_refusal,
+            ),
+            trend_alerts,
+        ),
     )
 
 
-def _reagent_notice(lot, label):
-    """Why the lot cannot be used now, under the header: rejected, expired (danger) or awaiting
-    release (info), with the reasons reagent_eligibility gives when the lot is used."""
-    if lot.state == "rejected":
-        return {
-            "tone": "danger",
-            "label": "Rejected",
-            "text": "This lot cannot be used; prepared solutions from it are also blocked.",
-        }
-    if label not in ("Expired", "Awaiting release"):
+def _medium_trends(lot):
+    """(section or None, alerts) of a culture medium's trend charts (trending.notices)."""
+    if not lot.culture_medium:
+        return None, []
+    from trending.notices import medium_trends
+
+    return medium_trends(lot)
+
+
+def _trend_notice(notice, alerts):
+    """The lot's notice, with the out-of-trend alerts of its checks said after it."""
+    if not alerts:
+        return notice
+    from trending.notices import medium_alerts_text
+
+    text = medium_alerts_text(alerts)
+    if notice is None:
+        return {"tone": "warning", "label": "Out-of-trend alerts", "text": text}
+    return {**notice, "text": f"{notice['text']} {text}"}
+
+
+# Stock entries shown on a lot's page, newest first.
+STOCK_ROWS = 50
+STOCK_NOT_COUNTED = (
+    "The stock of this lot is not counted. Record a stock count to start counting it: from then "
+    "on, uses, preparations from it and counts change what is left."
+)
+
+
+def _stock_cell(lot, left, unit):
+    """What is left of a lot in use whose stock is counted: in the warning tone once it is at or
+    below its reminder level. Empty for a lot not counted, rejected or used up."""
+    if left is None or lot.state == ReagentLot.State.REJECTED or lot.used_up_at is not None:
+        return ""
+    text = quantity_text(left, unit)
+    if lot.stock_reminder is not None and left <= lot.stock_reminder:
+        return critical("Low in stock", "warning", text)
+    return text
+
+
+def _signed(change, unit):
+    """A change to a stock: "+500 mL", "−12.5 mL", "0 mL"."""
+    sign = "+" if change > 0 else "−" if change < 0 else ""
+    return f"{sign}{quantity_text(abs(change), unit)}"
+
+
+def _entry_cell(entry):
+    """The entry's kind; a quantity taken links the solution prepared with it."""
+    if entry.component_id is None:
+        return entry.get_kind_display()
+    solution = entry.component.solution
+    return cell(
+        entry.get_kind_display(),
+        reverse("laboratory:reagent_detail", args=[solution.pk]),
+        sub=solution.identifier,
+    )
+
+
+REQUALIFICATION_STATUS = {
+    Requalification.State.PROPOSED: ("Awaiting approval", "progress"),
+    Requalification.State.APPROVED: ("Approved", "success"),
+    Requalification.State.WITHDRAWN: ("Withdrawn", "neutral"),
+}
+
+
+GROWTH_CHECK_STATUS = {
+    True: ("Passed", "success"),
+    False: ("Failed", "danger"),
+}
+
+
+def _check_to_set_aside(lot, checks, user):
+    """The check in force a quality person may set aside from the lot's page: a check for
+    release while the lot awaits release, a check of the medium in use while it is released;
+    the latest failed one they did not record, otherwise the latest one they did not record.
+    None when there is none."""
+    purpose = {
+        "received": GrowthPromotionCheck.Purpose.RELEASE,
+        "released": GrowthPromotionCheck.Purpose.IN_USE,
+    }.get(lot.state)
+    if purpose is None or not can(user, "quality"):
         return None
+    theirs = [
+        c for c in checks if c.in_force and c.purpose == purpose and c.recorded_by_id != user.pk
+    ]
+    return next((c for c in theirs if not c.passed), None) or next(iter(theirs), None)
+
+
+def _check_status(check):
+    if not check.in_force:
+        return status("Set aside", "neutral")
+    return status(*GROWTH_CHECK_STATUS[check.passed])
+
+
+def _check_decision(check):
+    if check.in_force:
+        return ""
+    return (
+        f"Set aside {when(check.set_aside_at)} by {person(check.set_aside_by)}: "
+        f"{check.set_aside_reason}"
+    )
+
+
+def _growth_sections(checks):
+    """The lot's growth-promotion checks, then their results, newest check first."""
+    return [
+        section(
+            "Growth-promotion checks",
+            [
+                ("Read on", False),
+                ("For", False),
+                ("Procedure", False, "medium"),
+                ("Outcome", False),
+                ("Approved lot compared with", False, "low"),
+                ("Reference medium", False, "low"),
+                ("Recorded", False, "low"),
+                ("Set aside", False, "low"),
+                ("Note", False, "low"),
+            ],
+            [
+                [
+                    day(c.read_on),
+                    c.get_purpose_display(),
+                    c.procedure,
+                    _check_status(c),
+                    cell(
+                        c.compared_with.identifier,
+                        reverse("laboratory:reagent_detail", args=[c.compared_with_id]),
+                        sub=c.compared_with.name,
+                    )
+                    if c.compared_with_id
+                    else "",
+                    cell(
+                        c.reference_medium.identifier,
+                        reverse("laboratory:reagent_detail", args=[c.reference_medium_id]),
+                        sub=c.reference_medium.name,
+                    )
+                    if c.reference_medium_id
+                    else "",
+                    f"{when(c.recorded_at)} by {person(c.recorded_by)}",
+                    _check_decision(c),
+                    c.note,
+                ]
+                for c in checks
+            ],
+            "No growth-promotion check is recorded. The medium is released only once a check "
+            "of it passed; once released, checks of it in use follow its storage and handling.",
+        ),
+        section(
+            "Growth-promotion results",
+            [
+                ("Organism", False),
+                ("Checks", False, "medium"),
+                ("Inoculum", True, "low"),
+                # What was found stays in view, wrapping, on a narrow page or beside the help.
+                ("Found", False),
+                ("Result", False),
+                ("Check read on", False, "low"),
+                ("Incubation", False, "low"),
+            ],
+            [
+                [
+                    cell(growth.subject(r))
+                    if r["property"] in growth.UNINOCULATED
+                    else cell(r["organism"], sub=r["strain"]),
+                    growth.PROPERTY_LABELS[r["property"]],
+                    cell(f"{r['inoculum']} CFU" if r["inoculum"] else "", numeric=True),
+                    cell(growth.result_text(r), wrap=True),
+                    status(*GROWTH_CHECK_STATUS[r["passed"]]),
+                    f"{day(c.read_on)}" + ("" if c.in_force else " (set aside)"),
+                    r["incubation"],
+                ]
+                for c in checks
+                for r in c.results
+            ],
+            "No result is recorded.",
+        ),
+    ]
+
+
+def last_day_text(lot):
+    """The lot's last day of use now, with what set it when that is not its expiry date."""
+    text = day(lot.last_use_on)
+    match lot.last_use_set_by:
+        case "in_use":
+            return f"{text} (end of the in-use period)"
+        case "requalified":
+            return f"{text} (requalified on {day(timezone.localdate(lot.requalified_at))})"
+    return text
+
+
+def _requalification_decision(requalification):
+    if requalification.state == Requalification.State.APPROVED:
+        return (
+            f"Approved {when(requalification.approved_at)} by "
+            f"{person(requalification.approved_by)}; the last day of use was "
+            f"{day(requalification.previous_last_use_on)}"
+        )
+    if requalification.state == Requalification.State.WITHDRAWN:
+        return (
+            f"Withdrawn {when(requalification.withdrawn_at)} by "
+            f"{person(requalification.withdrawn_by)}: {requalification.withdrawal_reason}"
+        )
+    return ""
+
+
+def _requalification_notice(notice, lot, pending, refusal=""):
+    """The lot's notice, with a requalification awaiting approval said after it, or why it can
+    no longer be approved."""
+    if pending is None:
+        return notice
+    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
+        pending.recorded_by
+    )
+    text = (
+        f"{recorded}, cannot be approved: {refusal} Withdraw it."
+        if refusal
+        else f"{recorded}, awaits approval by a quality person who did not record it. Until "
+        f"then the lot's last day of use stays {day(lot.last_use_on)}."
+    )
+    if notice is None:
+        return {"tone": "info", "label": "Requalification awaiting approval", "text": text}
+    return {**notice, "text": f"{notice['text']} {text}"}
+
+
+def _quantity(component):
+    if component.quantity is None:
+        return "Not recorded"
+    return f"{component.quantity.normalize():f} {component.unit}"
+
+
+def _preparation_limit(lot, components):
+    """What set a prepared solution's last day of use, in words."""
+    if lot.period_days is None:
+        return "set at preparation"
+    own = lot.own_period_ends_on
+    recorded = [c for c in components if c.source_last_use_on is not None]
+    earliest = min(recorded, key=lambda c: (c.source_last_use_on, c.position), default=None)
+    latest = own
+    if earliest is not None and earliest.source_last_use_on < own:
+        latest = earliest.source_last_use_on
+    if lot.expiry_date < latest:
+        return f"set earlier than the calculated {day(latest)}"
+    if earliest is not None and earliest.source_last_use_on < own:
+        return f"last day of use of {earliest.source.identifier}"
+    return "end of its period from preparation"
+
+
+def _lot_assessments(lot):
+    """The impact assessments whose cause is the lot, newest first."""
+    from impact.services import reagent_assessments
+
+    return reagent_assessments(lot)
+
+
+def _assessment_status(assessment):
+    from impact.services import status_of
+
+    return status_of(assessment)
+
+
+def _opening_text(lot):
+    if lot.opened_on is not None:
+        return f"{day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
+    if not lot.purchased:
+        return ""
+    return "Not recorded"
+
+
+def _reagent_notice(lot, label, today, first_used=None, assessed=False, growth_checks=None):
+    """Why the lot cannot be used now, under the header: rejected or expired (danger), used up,
+    awaiting release, its opening or its standardization (info), with the reasons
+    reagent_eligibility gives
+    when the lot is used. A rejected lot that was used says that its results wait for an impact
+    assessment of it."""
+    if lot.state == "rejected":
+        text = "This lot cannot be used; prepared solutions from it are also blocked."
+        if first_used is not None:
+            text += (
+                f" It was used from {day(first_used)}: each result recorded with it or with a "
+                "solution prepared from it is held from review and approval until a concluded "
+                "impact assessment of this lot decides whether it was affected."
+            )
+            if not assessed:
+                text += " No assessment of this lot has been started."
+        return {"tone": "danger", "label": "Rejected", "text": text}
+    if label == "Failed in use":
+        text = in_use_failure_refusal(lot)
+        if first_used is not None:
+            text += (
+                f" It was used from {day(first_used)}: whether work done with it is affected "
+                "is decided in an impact assessment once it is rejected."
+            )
+        return {"tone": "danger", "label": "Failed in use", "text": text}
+    if label == "Used up":
+        return {
+            "tone": "info",
+            "label": "Used up",
+            "text": "This lot takes no further use and no solution is prepared from it; "
+            "solutions already prepared from it keep their own dates.",
+        }
+    if label == "Awaiting release" and lot.culture_medium:
+        refusal = growth_refusal(lot, growth_checks)
+        # The other reasons the lot waits (an opening to record, say) follow the check's.
+        others = [
+            reason
+            for reason in reagent_eligibility(lot).reasons
+            if not reason.startswith(("Culture medium", "Lot has not been independently"))
+        ]
+        lead = refusal or (
+            "A growth-promotion check of this culture medium passed: a reviewer who recorded "
+            "neither the lot nor its checks, and set none aside, releases it."
+        )
+        return {
+            "tone": "warning" if refusal.startswith("A growth") else "info",
+            "label": "Growth promotion" if refusal else "Awaiting release",
+            "text": " ".join([lead, *others]),
+        }
+    waiting = awaits_opening(lot, today) or awaits_standardization(lot)
+    if label not in ("Expired", "Awaiting release") and not waiting:
+        return None
+    if label in ("Released", "Expiring soon"):
+        label = "Not opened" if awaits_opening(lot, today) else "Not standardized"
     return {
         "tone": "danger" if label == "Expired" else "info",
         "label": label,
@@ -1706,15 +2683,165 @@ def _reagent_notice(lot, label):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def reagent_open(request, pk):
+    require_role(request.user, *services.RECORDERS)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = OpeningForm(
+        request.POST or None,
+        initial={"opened_on": timezone.localdate(), "expected_revision": lot.revision},
+    )
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.open_reagent(
+                actor=request.user,
+                reagent=lot,
+                opened_on=form.cleaned_data["opened_on"],
+                expected_revision=form.cleaned_data["expected_revision"],
+                note=form.cleaned_data["note"],
+            ),
+        )
+        if done:
+            messages.success(
+                request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
+            )
+            return redirect(detail)
+    # A requalification approved before the opening takes the place of the expiry date.
+    limit = (
+        f"its requalified last day of use ({lot.requalified_until.isoformat()})"
+        if lot.requalified_until
+        else f"its expiry date ({lot.expiry_date.isoformat()})"
+    )
+    period = (
+        f"It has an in-use period of {lot.in_use_days} days: its last day of use becomes the "
+        f"earlier of {limit} and the period's last day, the opening day counting as the first."
+        if lot.in_use_days
+        else f"It has no in-use period: its last day of use stays {limit}."
+    )
+    return form_page(
+        request,
+        form,
+        title=f"Record opening of {lot.identifier}",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record opening", None),
+        ),
+        submit="Record opening",
+        cancel_url=detail,
+        intro=f"Record the day {lot.identifier} ({lot.name}, lot {lot.lot_number}) was opened. "
+        f"{period} The opening is recorded once and cannot be changed.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reagent_standardize(request, pk):
+    require_role(request.user, *services.RECORDERS)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = StandardizationForm(
+        request.POST or None,
+        initial={"standardized_on": timezone.localdate(), "expected_revision": lot.revision},
+    )
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.record_standardization(
+                actor=request.user, reagent=lot, **form.cleaned_data
+            ),
+        )
+        if done:
+            messages.success(request, f"Standardization recorded; factor {factor_text(done)}.")
+            return redirect(detail)
+    latest = standardization_at(lot)
+    previous = (
+        f" The latest standardization, on {latest.standardized_on.isoformat()}, gave the factor "
+        f"{factor_text(latest)}."
+        if latest
+        else " None is recorded yet: the solution is not used until one is."
+    )
+    return form_page(
+        request,
+        form,
+        title=f"Record standardization of {lot.identifier}",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record standardization", None),
+        ),
+        submit="Record standardization",
+        cancel_url=detail,
+        intro=f"Record the factor found when {lot.identifier} ({lot.name}) was standardized."
+        f"{previous} Each use of the solution keeps the factor that holds when it is used. A "
+        "standardization cannot be changed once recorded.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def reagent_used_up(request, pk):
+    require_role(request.user, *ANY_SCIENTIFIC)
+    lot = get_object_or_404(ReagentLot, pk=pk)
+    detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    form = UsedUpForm(request.POST or None, initial={"expected_revision": lot.revision})
+    if request.method == "POST" and form.is_valid():
+        done, _ = run_form(
+            request,
+            form,
+            lambda: services.use_up_reagent(
+                actor=request.user,
+                reagent=lot,
+                expected_revision=form.cleaned_data["expected_revision"],
+                reason=form.cleaned_data["reason"],
+            ),
+        )
+        if done:
+            messages.success(request, "Lot recorded as used up.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Record {lot.identifier} used up",
+        crumbs=crumbs(
+            ("Reagents and standards", reverse("laboratory:reagent_list")),
+            (lot.identifier, detail),
+            ("Record used up", None),
+        ),
+        submit="Record used up",
+        cancel_url=detail,
+        intro="A used-up lot takes no further use and no solution is prepared from it. This "
+        "cannot be undone; solutions already prepared from it keep their own dates.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def reagent_release(request, pk):
     require_role(request.user, "reviewer")
-    lot = get_object_or_404(ReagentLot, pk=pk)
+    lot = get_object_or_404(ReagentLot.objects.select_related("registered_supplier"), pk=pk)
     denial = ""
     if lot.recorded_by_id == request.user.pk:
         denial = "You recorded this lot, so you cannot release it."
+    elif refusal := services.release_refusal(lot, request.user):
+        denial = refusal
     elif lot.state != ReagentLot.State.RECEIVED:
         denial = "This lot is not awaiting release."
+    elif refusal := growth_refusal(lot):
+        denial = refusal
     form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
+    checks = (
+        list(lot.growth_checks.select_related("recorded_by", "set_aside_by"))
+        if lot.culture_medium
+        else []
+    )
+    passing = [c for c in checks if c.in_force and c.passed]
+    set_aside = [c for c in checks if not c.in_force]
+    trend_alerts = _medium_trends(lot)[1] if lot.state == ReagentLot.State.RECEIVED else []
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
     return sign_page(
         request,
@@ -1722,13 +2849,64 @@ def reagent_release(request, pk):
         title=f"Release {lot.identifier} for use",
         identifier=lot.identifier,
         meaning="reviewed",
-        meaning_text="You reviewed the provenance, certificate and expiry and release this lot.",
+        meaning_text="You reviewed the provenance, certificate, storage condition and dates"
+        + (", and the growth-promotion check," if lot.culture_medium else "")
+        + " and release this lot.",
         button="Sign and review",
         facts=[
             ("Name", lot.name),
+            ("Supplier", lot.supplier_name),
             ("Supplier lot", lot.lot_number),
-            ("Expiry (last day of use)", day(lot.expiry_date)),
+            ("Last day of use", day(lot.last_use_on)),
+            ("Storage condition", lot.storage_condition),
+            ("In-use period after opening", f"{lot.in_use_days} days" if lot.in_use_days else ""),
             ("Certificate", lot.certificate_ref),
+            ("Certificate files", lot.certificates.count()),
+            *(
+                [
+                    (
+                        "Growth promotion",
+                        "; ".join(
+                            f"Passed, read on {day(c.read_on)}, recorded by "
+                            f"{person(c.recorded_by)} ({c.procedure})"
+                            + ("" if growth.tests_growth(c.results) else ", sterility only")
+                            for c in passing
+                        ),
+                    )
+                ]
+                if lot.culture_medium
+                else []
+            ),
+            *(
+                [
+                    (
+                        "Checks set aside",
+                        "; ".join(
+                            f"{'Passed' if c.passed else 'Failed'}, read on {day(c.read_on)}, "
+                            f"set aside by {person(c.set_aside_by)}: {c.set_aside_reason}"
+                            for c in set_aside
+                        ),
+                    )
+                ]
+                if set_aside
+                else []
+            ),
+            # Must be seen before signing; whether an alert holds the release is the laboratory's
+            # decision, taken by the person who signs knowing it.
+            *(
+                [
+                    (
+                        "Trend alerts",
+                        critical(
+                            f"{len(trend_alerts)} not concluded",
+                            "warning",
+                            _trend_notice(None, trend_alerts)["text"],
+                        ),
+                    )
+                ]
+                if trend_alerts
+                else []
+            ),
             ("Recorded by", person(lot.recorded_by)),
         ],
         revision=lot.revision,
@@ -1752,11 +2930,23 @@ def reagent_release(request, pk):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def reagent_reject(request, pk):
-    require_role(request.user, "analyst", "reviewer", "quality")
+    """Reject a lot. One that was never used is rejected with a reason; one that was used,
+    directly or through a solution prepared from it, by quality with a signature, after which
+    the impact assessment of the work done with it is offered."""
+    require_role(request.user, *ANY_SCIENTIFIC)
     lot = get_object_or_404(ReagentLot, pk=pk)
-    form = ReasonForm(request.POST or None)
     detail = reverse("laboratory:reagent_detail", args=[lot.pk])
+    page_crumbs = crumbs(
+        ("Reagents and standards", reverse("laboratory:reagent_list")),
+        (lot.identifier, detail),
+        ("Reject", None),
+    )
+    first_used = first_use(lot)
+    if first_used is not None:
+        return _reject_used(request, lot, first_used, detail, page_crumbs)
+    form = ReasonForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         done, _ = run_form(
             request,
@@ -1772,14 +2962,58 @@ def reagent_reject(request, pk):
         request,
         form,
         title=f"Reject {lot.identifier}",
-        crumbs=crumbs(
-            ("Reagents and standards", reverse("laboratory:reagent_list")),
-            (lot.identifier, detail),
-            ("Reject", None),
-        ),
+        crumbs=page_crumbs,
         submit="Reject lot",
         cancel_url=detail,
         intro="Rejection is permanent and blocks the lot and any solution prepared from it.",
+    )
+
+
+def _reject_used(request, lot, first_used, detail, page_crumbs):
+    denial = ""
+    if lot.state == ReagentLot.State.REJECTED:
+        denial = "The lot is already rejected."
+    elif not can(request.user, "quality"):
+        denial = services.USED_REJECTION
+    lineage = preparations(lot.pk)
+    form = SigningForm(request.POST or None, initial={"expected_revision": lot.revision})
+    return sign_page(
+        request,
+        form,
+        title=f"Reject {lot.identifier}",
+        identifier=lot.identifier,
+        meaning="rejected",
+        meaning_text="You reject this lot. Rejection is permanent: the lot and every solution "
+        "prepared from it take no further use, and each result already recorded with them is "
+        "held from review and approval until a concluded impact assessment of this lot decides "
+        "whether it was affected. The assessment is offered next.",
+        button="Sign and reject",
+        facts=[
+            ("Name", lot.name),
+            ("Kind", lot.get_kind_display()),
+            ("Supplier lot", lot.lot_number),
+            ("First used", day(first_used)),
+            ("Solutions prepared from it", len(lineage) - 1),
+            (
+                "Uses of the lot and of those solutions",
+                ResourceUse.objects.filter(reagent_lot_id__in=lineage).count(),
+            ),
+            ("Released", when(lot.released_at)),
+        ],
+        revision=lot.revision,
+        cancel_url=detail,
+        run=lambda d: services.reject_used_reagent(
+            actor=request.user,
+            pin=d["pin"],
+            reagent=lot,
+            expected_revision=d["expected_revision"],
+            reason=d["reason"],
+        ),
+        success=f"Lot rejected. Start the impact assessment of the work done with it since "
+        f"{day(first_used)}.",
+        success_url=reverse("impact:new") + f"?reagent_lot={lot.pk}",
+        denial=denial,
+        crumbs=page_crumbs,
     )
 
 

@@ -31,18 +31,26 @@ class NavSection:
     requires: str = ""  # context flag that must be true to show the section
 
 
+# The home page and its tabs (quality/role_dashboards.py).
+HOME_VIEWS = (
+    "quality:dashboard",
+    "quality:flow",
+    "quality:reviewer_dashboard",
+    "quality:analyst_dashboard",
+)
+
 SECTIONS = (
     NavSection(
         "work",
         "Work",
         (
-            NavItem("Dashboard", "quality:dashboard", "house", views=("quality:dashboard",)),
+            NavItem("Dashboard", "quality:dashboard", "house", views=HOME_VIEWS),
             NavItem(
                 "Lots",
                 "quality:lot_list",
                 "box-seam",
                 ("quality",),
-                except_views=("quality:dashboard",),
+                except_views=HOME_VIEWS,
             ),
             NavItem("Sampling", "sampling:lots", "eyedropper", ("sampling",)),
             NavItem("Testing", "analytical:test_list", "clipboard2-data", ("analytical",)),
@@ -51,6 +59,7 @@ SECTIONS = (
             NavItem("Trends", "trending:chart_list", "graph-up", ("trending",)),
             NavItem("Monitoring", "monitoring:point_list", "droplet", ("monitoring",)),
             NavItem("Laboratory", "laboratory:overview", "tools", ("laboratory",)),
+            NavItem("Scan", "labels:scan", "qr-code-scan", ("labels",)),
         ),
         requires="can_view_workspace",
     ),

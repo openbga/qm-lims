@@ -9,6 +9,8 @@ Parameters:
   grid      the table's grid key: the Columns button
   sizes     truthy when the view honours ?per_page= (core.grids.paginate): the rows-per-page form,
             core.grids.PageSizeForm's field ({% page_size_field %})
+A Page from core.grids.paginate(..., prefix=...) pages on <prefix>-page and <prefix>-per_page
+(core.grids.page_params): a second list on the same page, which neither pager moves.
 Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
 {% endcomment %}
 {% load ui %}{% with paginator=page_obj.paginator %}
@@ -21,9 +23,9 @@ Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
     {% if grid %}{% grid_columns_button grid=grid %}{% endif %}
     {% if sizes %}
     <form class="d-flex align-items-center gap-2" method="get" action="{{ request.path }}">
-      {% for key, values in request.GET.lists %}{% if key != "page" and key != "per_page" %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}{% endfor %}
+      {% for key, values in request.GET.lists %}{% if key != page_key and key != size_key %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}{% endfor %}
       <label class="vr-count text-nowrap" for="per-page-{{ noun|default:'records'|slugify }}">Rows per page</label>
-      {% page_size_field paginator.per_page noun as page_size %}{{ page_size }}
+      {% page_size_field paginator.per_page noun prefix as page_size %}{{ page_size }}
       <button class="btn btn-sm btn-outline-secondary" type="submit" data-vr-autosubmit-fallback>Show</button>
     </form>
     {% endif %}
@@ -31,16 +33,16 @@ Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
     <nav aria-label="{{ noun|default:'Records'|capfirst }} pages">
       <ul class="pagination pagination-sm mb-0">
         {% if page_obj.has_previous %}
-        <li class="page-item"><a class="page-link" href="{% querystring page=1 %}" aria-label="First page">{% icon name="chevron-double-left" %}</a></li>
-        <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.previous_page_number %}" rel="prev" aria-label="Previous page">{% icon name="chevron-left" %}</a></li>
+        <li class="page-item"><a class="page-link" href="{{ first_url }}" aria-label="First page">{% icon name="chevron-double-left" %}</a></li>
+        <li class="page-item"><a class="page-link" href="{{ previous_url }}" rel="prev" aria-label="Previous page">{% icon name="chevron-left" %}</a></li>
         {% else %}
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-double-left" %}</span></li>
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-left" %}</span></li>
         {% endif %}
         <li class="page-item active" aria-current="page"><span class="page-link">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span></li>
         {% if page_obj.has_next %}
-        <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.next_page_number %}" rel="next" aria-label="Next page">{% icon name="chevron-right" %}</a></li>
-        <li class="page-item"><a class="page-link" href="{% querystring page=paginator.num_pages %}" aria-label="Last page">{% icon name="chevron-double-right" %}</a></li>
+        <li class="page-item"><a class="page-link" href="{{ next_url }}" rel="next" aria-label="Next page">{% icon name="chevron-right" %}</a></li>
+        <li class="page-item"><a class="page-link" href="{{ last_url }}" aria-label="Last page">{% icon name="chevron-double-right" %}</a></li>
         {% else %}
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-right" %}</span></li>
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-double-right" %}</span></li>

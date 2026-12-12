@@ -4,9 +4,423 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
+
+- **Added**: A reviewer's dashboard of what waits for that person's signature · Dashboard · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
+
+  Reviewers now open the **Reviewer** tab of the home page. It leaves out what you may not sign yourself: a record whose data you recorded and, where a method version asks for qualified reviewers, a test of a method you are not currently qualified to review. It shows tests awaiting your review (out of specification, overdue, due today), monitoring samples and isolate identifications, stability pulls, supplier results, calibrations and reagent lots awaiting you, the five oldest items waiting, and the tests whose data you recorded that another reviewer must take. Each list it opens has the matching **Awaiting my review**, **Awaiting my acceptance** or **Awaiting my release** choice, and **Testing** has **Awaiting review, mine**.
+
+  In the application: **Reviewer dashboard**
+
+  > **Technical notes**
+  >
+  > - New page `quality:reviewer_dashboard` (`/dashboard/reviewer/`), served only to the reviewer role; the home page opens it before the analyst's tab for a person holding both roles.
+  > - New status values: `state=to_review` and `state=review_mine` on the test list; `status=mine` on the monitoring sample, monitoring isolate, test isolate, calibration, reagent and stability pull lists; `queue=supplier-results-mine` on the material lot list.
+
+- **Added**: Archive the records of lots in one folder and check the archive without the system · Deployment · 2026-12-10 · [#133](https://github.com/openbga/qm-lims/pull/133)
+
+  An operator can archive the records of every lot, or of chosen lots, in one folder: each lot's record as **Export record** builds it, an index and a checksum for every file. The archive carries its own check, which needs only Python and no database, so it can be checked for as long as the records are kept and after the system is retired. Given an earlier archive, for example one taken before an upgrade, the check also confirms that every record, signature, audit event and file the earlier archive held is still there unchanged.
+
+  > **Technical notes**
+  >
+  > - New commands `archive_records --output DIR --operator USERNAME --purpose TEXT [--lot NUMBER] [--state STATE]` and `verify_archive DIR [--earlier DIR] [--report FILE]`; the procedure is in `docs/operations.md` (Archive of lot records).
+  > - The archive holds `lots/*.zip` (each an `oq.lot-record/1` package), `archive.json` (schema `oq.record-archive/1`), `README.txt`, `SHA256SUMS` and `verify_archive.py` (Python standard library only, 3.10 or later). The check report is `oq.archive-check/1`. Exit status: 0 passed, 2 nothing failed but findings need review, 1 failed.
+  > - Each lot's export is recorded in its audit trail as `lot.record_exported`, as a download from the lot page is. No migration.
+
+- **Added**: State results as a pass, conditional pass, conditional fail or fail, and set the guard band as a multiple of U · Specifications · 2026-12-10 · [#132](https://github.com/openbga/qm-lims/pull/132)
+
+  A numeric test of a specification can now use a **Non-binary statement** as its decision rule: results conform within the limits as stated and are also stated as a pass, a conditional pass (closer than the guard band to a limit), a conditional fail or a fail. A conditional pass shows on the test, in its status ("Reviewed · conditional pass"), in the release evidence and on the certificate; a conditional fail opens an investigation. Guarded acceptance and the non-binary statement also take a **Guard band multiplier r**, so the guard band can be 1.5 U or 0.83 U instead of U.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0018_specification_test_guard_band` adds `SpecificationTest.guard_band_multiplier`, widens `decision_rule` to take `non_binary` and adds the constraint `specification_test_guard_band`. Reversing it is refused once a line states a non-binary statement or a guard band multiplier.
+  > - The frozen `decision_rule` of an `oq.test-requirement/7` line gains `multiplier` and `guard_band` (w = r U, rounded up to the line's precision) for a non-binary statement or a guard band other than U. Lines with guarded acceptance and w = U keep the four keys they had. Releases before this one hold a test frozen with the new keys, so add such lines only once every server of the deployment runs this release.
+  > - The release evidence and the certificate data (`oq.certificate-data/1`, added keys only) carry `multiplier`, `guard_band` and, for a non-binary statement, the result's `statement`. The `test.submitted` audit event records `statement` for such a line.
+
+- **Added**: The home page opens a dashboard for the analyst, beside the QC flow board · Dashboard · 2026-12-10 · [#137](https://github.com/openbga/qm-lims/pull/137)
+
+  Analysts now land on the **Analyst** tab: their open tests and the tests with no analyst (with the part overdue and due today), tests **Returned to me** for correction, lots to sample, tests whose sample holding time ends within a day, stability pulls and monitoring samples due now or missed, and their training to acknowledge and qualifications expiring within 30 days. Each count opens its list showing the same rows; the lists gained the filters they open (**Returned to me**, **Holding time**, **Within Today** on Reminders and **Mine** on Training and Qualifications). The board of the whole laboratory moves to the **QC flow** tab, and the home page opens the tab you chose last.
+
+  In the application: **Analyst dashboard**
+
+  > **Technical notes**
+  >
+  > - The home address `/` now redirects to the person's tab: `/dashboard/analyst/` (analyst role only, 403 otherwise) or `/flow/` (QC flow, the former dashboard). Links and bookmarks to `/` keep working.
+  > - The tab chosen with the tabs (`/?tab=<key>`) is kept server-side as the user preference `home.tab`, except for the shared demonstration accounts. Nothing else is stored: every figure is calculated when the page is opened, in a fixed number of queries.
+
+- **Added**: Check liquid media, diluents and culture media in use · Laboratory · 2026-12-09 · [#130](https://github.com/openbga/qm-lims/pull/130)
+
+  A growth-promotion check can now record a liquid medium **subcultured** for growth or inhibition against the colonies your procedure states, **turbidity** scored 0 to 2, and the **survival** of an organism in a diluent or transport medium, which passes when the colonies after holding are within ±30 % of those at the start. Once a medium is released, an analyst or quality person records a check of it in use with **Record check of medium in use** on the lot's page. A check in use that fails stops the lot's use and shows it as **Failed in use** on its page, its label and the laboratory overview, until a quality person who did not record the check sets it aside with a signature or the lot is rejected.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Laboratory migration 0017 adds `GrowthPromotionCheck.purpose` (`release` or `in_use`, database default `release`, so the previous release keeps recording checks for release while the deployment migrates) and replaces the check guard: a check in use is inserted only for a released culture medium not used up, and set aside only while its lot is released. Reversing it fails once a check in use exists. Trending migration 0006 refuses an alert of media performance that names a check in use; trend charts plot checks for release only.
+  > - New result properties stored in a check's results: `liquid_growth`, `liquid_inhibition`, `turbidity` and `survival`, with the fields `fewer_than`, `mixed_with` and `initial_colonies`. Audit actions are unchanged: `reagent.growth_check_recorded` and `reagent.growth_check_set_aside` now record the check's purpose. A reagent's use evidence names the latest passing check in use as `in_use_check`.
+
+- **Added**: Follow the performance of culture media on trend charts · Trends · 2026-12-09 · [#129](https://github.com/openbga/qm-lims/pull/129)
+
+  Under **Trends**, quality can now select **New trend chart of media performance** to follow one test organism on a culture medium: the productivity ratio against the reference medium, or the recovery of a counted check as a percentage of the expected count, from every growth-promotion check of the medium's lots in the order the media were read. Limits are drafted and approved as on other trend charts, computed from at least 10 results or entered. A result that breaks a rule raises an out-of-trend alert on the chart, in **Reminders**, and on the medium lot's page and its release page, where it never blocks the release. Quality evaluates it like any other out-of-trend alert.
+
+  In the application: **Trend charts**
+
+  > **Technical notes**
+  >
+  > - Trending migration 0005 adds the chart kind `media` (no material or stage; `medium`, `organism` and `strain`, unique case-insensitively with the quantity `productivity` or `recovery`). `Chart.material` becomes nullable, `Chart.unit` may be empty for a productivity ratio, and `EvaluationAlert` can name a growth-promotion check and the result's place (`growth_check`, `position`) instead of a test. The alert insert guard is replaced to check those alerts. The new columns have database defaults, so the previous release keeps working while the deployment migrates. Reversing the migration fails once a chart of media performance or its alert exists.
+  > - Approval of media limits freezes `oq.trend-limits/1` with the chart's medium, organism and strain. Its computed baseline lists each check, place, lot, day read and time recorded. An evaluation's `oq.out-of-trend/1` content gives a media alert's check, place, lot, day read and finding.
+  > - Audit actions are those of other trend charts. `trend_chart.created` names the check result the chart was created from.
+
+- **Added**: Keep consumables such as vials, filters and pipette tips in stock · Laboratory · 2026-12-08 · [#126](https://github.com/openbga/qm-lims/pull/126)
+
+  A stock item can now be a **Consumable**. Each lot received is recorded from the new **Consumables** list or the consumable's page with the quantity received, the supplier's lot number and an optional expiry date, then goes down by **Record use**, is set again by **Record stock count** and ends with **Write off**; it needs no release and is not used after its expiry date. What is left of the lots not past their expiry date is added up against the consumable's reorder level, and the **Reminders** page lists lots that expire soon.
+
+  In the application: **Consumables**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0016_consumable_lots` adds the `consumable` stock item kind and the tables `ConsumableLot` and `ConsumableStockEntry`, with database guards: a lot is a lot of a consumable item, is never deleted and only its used-up columns change, once; stock entries are append-only and follow each other; the stock item guard now keeps the unit of an item that a consumable lot names.
+  > - A lot's identifier is the item's code and a number never reused among its lots (`CN-VIAL-3`).
+  > - Audit actions: `consumable.received`, `consumable.used`, `consumable.counted`, `consumable.written_off` and `consumable.used_up`.
+  > - The `stock-items` lookup no longer offers consumables (reagent lots never name one); the new `consumable-items` lookup does. Planning reminders gain the kind `consumable`.
+
+- **Added**: Add up a reagent's stock across its lots and see when to reorder · Laboratory · 2026-12-07 · [#121](https://github.com/openbga/qm-lims/pull/121)
+
+  **Stock items** under Laboratory list the reagents, reference standards and prepared solutions kept in stock, each with a reorder level. A lot names its stock item when it is recorded (**New lot** on the item's page starts the form from it) or later with **Set stock item** on the lot's page. The item's page adds up what is left of its released lots and its lots awaiting release in its unit, and an item at or below its reorder level shows **Reorder** in the list, on the laboratory overview and under **Reminders**.
+
+  In the application: **Stock items**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0015_stock_items` adds `StockItem` and the optional `ReagentLot.item`; existing lots name no item. Database triggers keep a stock item's code and kind, change its unit only while no lot names it, never delete it, require a lot's item to be of the lot's kind, and change the item of a lot only while the lot is neither rejected nor used up.
+  > - Audit actions `stock_item.added`, `stock_item.changed` and `reagent.stock_item` (a lot naming, changing or clearing its item, which advances the lot's revision).
+  > - New reminder kind `reorder` ("Stock to reorder", also a choice of the Kind filter) on the Reminders page, status filters `reorder` and `no_level` on the Stock items list, and the lookup `stock-items`.
+
+- **Added**: Count what is left in stock of each reagent, standard and solution lot · Laboratory · 2026-12-07 · [#119](https://github.com/openbga/qm-lims/pull/119)
+
+  A reagent, reference standard or prepared solution lot can be recorded with its **Quantity received** or **Quantity prepared**, and an older lot starts with **Record stock count**. **Record use** on the lot's page takes a quantity used out of stock, a preparation takes the quantity of each lot it lists, and the lot's **Stock** section keeps every entry. A lot with nothing left is recorded as used up, what is left is written off when a lot is used up or rejected, and a lot at or below its stock reminder level shows as **Low in stock** in the Reagents list and under **Reminders**.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0014_reagent_stock` adds the append-only `StockEntry` records and `ReagentLot.stock_reminder`. Existing lots have no stock entry: their stock is not counted until a first stock count. A database trigger keeps each lot's entries in order and in one unit, each balance the previous one plus its change, and a check constraint keeps every balance at zero or above.
+  > - Audit actions `reagent.stock_used`, `reagent.stock_counted` and `reagent.stock_reminder`; the events `reagent.received`, `reagent.prepared`, `reagent.used_up` and `reagent.rejected` carry the stock entry they wrote. A lot recorded used up because nothing is left has its own `reagent.used_up` event, and a signed rejection records its write-off as `reagent.stock_written_off`.
+  > - A quantity recorded as used counts as a use of the lot: such a lot is rejected only with a quality person's signature.
+  > - New reminder kind `stock` ("Low stock", also a choice of the Kind filter) on the Reminders page and status filter `low_stock` on the Reagents list.
+
+- **Added**: Divide a received sample into aliquots and follow each one · Sampling · 2026-12-07 · [#122](https://github.com/openbga/qm-lims/pull/122)
+
+  **Take aliquot** on a received sample's page records a portion of it in a container of its own: the quantity taken, what it is for, the container and where it is stored. Each aliquot gets its own identifier and label, and is moved, recorded used up, disposed of once nothing keeps it, or withdrawn when recorded in error. The sample's page lists its aliquots and what is left. Storage excursions and the lot record export include aliquots.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0007_sample_aliquots` adds `SampleAliquot` and `AliquotCustody`. Database triggers keep an aliquot as recorded and its custody append-only. They allow an aliquot only from a sample whose receipt is accepted and which was not disposed of, into a storage location in use, identified as the sample's reference and `-A` with its number. An aliquot ends once, and is withdrawn only before any move. A storage location that holds an aliquot still stored is not retired.
+  > - Audit actions `aliquot.taken`, `aliquot.moved`, `aliquot.used_up`, `aliquot.disposed` and `aliquot.withdrawn`.
+  > - A storage excursion now finds the aliquots held at its location, holds the QC disposition of their lot while it awaits review, offers their lots to its impact assessment, and freezes them under a new `aliquots` key in its `stability.storage-excursion/1` evidence. Evidence frozen before has no such key. An aliquot found by an excursion awaiting review is not withdrawn.
+  > - New label kind `aliquot`; the Scan page finds aliquot identifiers. The lot record export adds the sections `sample_aliquots` and `aliquot_custody`.
+
+- **Added**: Record the quantity of sample each test used and what it was taken from · Testing · 2026-12-07 · [#123](https://github.com/openbga/qm-lims/pull/123)
+
+  **Record sample used** on an open test of a lot records the quantity of sample the test used and whether it was taken from the sample itself or one of its aliquots. A quantity is refused beyond what is left, and one recorded in error is withdrawn with a reason. The test's page and review page show what the test used; the sample and aliquot pages show what is left after aliquots and tests and which tests used them.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Migration `analytical.0021_sample_uses` adds `SampleUse` and `SampleUseWithdrawal`, both append-only. Database triggers allow a use only on an open test of a lot in quarantine, naming that test's sample, and an aliquot of that sample that was neither disposed of nor withdrawn; a withdrawal only while the test is open.
+  > - New setting `ANALYTICAL_SAMPLE_MATERIAL` (default `config.integrations.SampleMaterial`): without it no quantity is recorded. `SAMPLING_TESTING` gains `uses(sample)`.
+  > - Audit actions `sample_use.recorded` and `sample_use.withdrawn`, on the test. Recording or withdrawing advances the test's and the lot's revisions; whoever does it is an author of the test's data and does not review it.
+  > - An aliquot a standing use names is no longer withdrawn as recorded in error. A test with a recorded use counts as tested in the laboratory, so a supplier's result no longer stands in for its requirement.
+  > - The lot record export adds the sections `sample_uses` and `sample_use_withdrawals`.
+
+- **Added**: Start each test within the sample holding time its method states · Testing · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
+
+  A method version can state the sample's **Holding time**, in hours or days, and how the sample is **Held at**. Each test of that method shows by when testing must start, on the test, the **Work list** and the **Reminders**. An analyst selects **Record testing started**, or the first replicate or plate set starts it. Once its results are submitted, a test started after its holding time is reviewed only after a quality person who did none of its work signs **Accept late start** with the justification; otherwise it is returned and recorded as not completed.
+
+  In the application: **Reminders**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0017_method_holding_time` adds `holding_hours` and `holding_condition` to method versions; an approved version that states them carries `holding_time` (`hours`, `condition`) in its content. Other versions keep their content and hash.
+  > - Migration `analytical.0020_holding_times` adds the append-only `StartOfTesting` and `LateStartAcceptance` records. Audit actions `test.started` and `test.late_start_accepted`; signature meaning `late_start_accepted`.
+  > - New setting `ANALYTICAL_HOLDING_TIMES` (default `config.integrations.MethodHoldingTimes`); the system check `analytical.E002` refuses a deployment without it.
+  > - A result reported by a contract laboratory is not held for the holding time.
+  > - The lot's record export adds the sections "Starts of testing" and "Late starts accepted".
+
+- **Added**: Judge numeric results by a decision rule with the laboratory's measurement uncertainty · Specifications · 2026-12-04 · [#116](https://github.com/openbga/qm-lims/pull/116)
+
+  When adding a numeric test to a draft specification version, quality can state the laboratory's expanded measurement uncertainty **U** at the limits, its coverage factor **k** and where it was evaluated, with a **Decision rule**. **Simple acceptance** judges results against the limits as stated and shows U beside them. **Guarded acceptance** moves each limit inside by U: a result conforms only when it lies at least U inside every limit, and a result in that guard band is investigated like any result that does not conform. The rule shows with the acceptance criterion on the test, the review and the certificate, which also says how conformity is judged.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Migration `catalog.0016_specification_test_decision_rule` adds `decision_rule`, `uncertainty`, `coverage_factor` and `uncertainty_basis` to specification tests, with a database check that a rule is complete and only on a numeric line not judged in stages.
+  > - A line that states U is frozen as `oq.test-requirement/7` (the `/2` keys and `decision_rule`: `rule`, `uncertainty`, `coverage_factor`, `basis`); its approved content and the audit event `specification_revision.test_added` carry `decision_rule`. Lines without U keep their content, hash and payload.
+  > - The lot's release evidence and the certificate data add `decision_rule` (with `acceptance_lower` and `acceptance_upper`) to such a result's limits. The printed "How conformity is judged" text now describes guarded acceptance, and a certificate prints it whenever a result carries a rule.
+  > - Two specifications of a lot that state a test with another rule or U differ ("measurement uncertainty and decision rule") and are decided by quality.
+
+- **Added**: Judge uniformity of dosage units by mass variation, from each unit's mass and the assay result · Testing · 2026-12-04 · [#113](https://github.com/openbga/qm-lims/pull/113)
+
+  A numeric test in % of label claim can now carry the mass-variation table in **Acceptance table in stages**, with **Masses weighed in** (mg or g) and the **Assay line** of the same specification whose result is A. Analysts record each unit's mass (**Mass of the unit**); once the reviewed assay result of the same sample counts, the test record shows each unit's estimated content, w × A / W̄, and the acceptance value is judged as for content uniformity: 10 units, then 20 more when it exceeds L1. A is frozen with the result when it is submitted, and a result whose assay result no longer counts is not reviewed or counted toward the lot's disposition.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The table is stored in `SpecificationTest.stages` as `oq.stage-table/5`: `oq.stage-table/2` with `mass` (`unit`, `assay`). Approval refuses a mass-variation line whose assay line is missing from the version, not numeric in the same unit, judged in stages, or not required when the mass-variation line is required.
+  > - Migration `analytical.0019_mass_variation` adds `AnalyticalTest.assay_result` (the test, label, code, value and unit of A, frozen at submission and cleared on return), a check constraint that it is set only on an evaluated test, and adds the column to those the test guard trigger lets an open or submitted test change. Migration `catalog.0015_calculation_mass_units` offers mg and g as the unit of a method calculation, so a capsule's net mass (gross less shell) can be calculated.
+  > - The audit events `test.submitted` and `test.returned` carry `assay_result` for mass variation. The release evidence's `stage` and the certificate data add `assay` (`test_code`, `value`, `unit`) and `mass_unit`; the certificate adds the line "By mass variation: masses in mg, assay result A …" under the result. The printed decision rule mentions mass-variation results.
+  > - While no assay result counts, only the 10 units of stage 1 are recorded. A supplier's result cannot be proposed for the assay line of a mass variation. When the assay of a stability pull or reassessment failed, its unjudged mass variation is reported as `not_judged` in the pull's and the reassessment's result evidence and blocks neither.
+  > - Requirements that state a mass-variation line without its assay line hold that line; a stability protocol that tests it without the assay at the same time point is not approved. Replacing a lot's requirements supersedes a submitted or reviewed mass-variation result whose assay test it supersedes.
+  > - A release before this one cannot parse an `oq.stage-table/5` table (the test is held there): add mass-variation lines once every server of the deployment runs this release, and do not roll back after a lot froze one or after migration 0019.
+
+- **Added**: Keep reserve samples in storage locations, examine them yearly and sign their disposal · Stability · 2026-12-04 · [#111](https://github.com/openbga/qm-lims/pull/111)
+
+  Reserve samples are now kept in a register of storage locations (**Stability › Storage**). From a reserve's record, analysts and quality record a **Move**, a **Withdraw** with its purpose and the yearly **Record examination**, and the record shows where the reserve is, what is left and whether it meets the minimum; evidence of deterioration places an investigation hold. Once every retention obligation and hold has cleared, a quality person who recorded none of the obligations signs **Dispose of**.
+
+  In the application: **Reserve samples**
+
+  > **Technical notes**
+  >
+  > - Migration `stability.0008_reserve_custody` adds the `StorageLocation`, `ReserveCustody` and `ReserveExamination` tables. It also gives `ReserveSample` a `location`, an `examination` choice with its basis, and `state`, `revision` and disposal columns. Existing reserves keep their place as text and are examined yearly, so those retained over eleven months ago show as due at once; quality changes a reserve's plan with **Change examination plan**.
+  > - Database guards: what a reserve retained is fixed, and only a retained reserve advances its revision or is disposed of, once. Custody records and examinations are append-only and go only to a retained reserve. A withdrawal must state what is left after every withdrawal. A storage location changes only when it is retired, and not while it holds a retained reserve.
+  > - New audit actions are `storage.recorded`, `storage.retired`, `reserve.moved`, `reserve.withdrawn`, `reserve.examined` and `reserve.examination_changed`. The disposal is signed with the meaning `disposed` and freezes `disposal_basis` (`oq.reserve-disposal/1`): the obligations and holds as they stood.
+  > - The lot record export adds the sections `reserve_custody` and `reserve_examinations`, and lists the storage locations they name.
+
+- **Added**: Print labels with a QR code for samples, reagent lots, locations and equipment, and scan them to open the record · Whole application · 2026-12-04 · [#114](https://github.com/openbga/qm-lims/pull/114)
+
+  **Print label** on the record page of a lot sample, a reserve sample, a reagent or standard lot, a storage location or an instrument opens its label, sized for the laboratory's label printer: a QR code holding the identifier printed beside it, and what the record says now, such as the containers sampled, when and by whom, a reagent's opening, expiry and storage, or an instrument's calibration due date. Under **Scan**, scanning a label or typing an identifier opens its record.
+
+  In the application: **Scan**
+
+  > **Technical notes**
+  >
+  > - New app `labels` without models or migrations. `GET /labels/<kind>/<pk>/` (`labels:label`, kinds `sample`, `reserve`, `location`, `reagent`, `equipment`) returns `application/pdf` inline, `Cache-Control: no-store, private`; `GET /scan/?code=` (`labels:scan`) redirects to the one record that has the identifier. Both are for the roles that read laboratory records and record no audit event.
+  > - New setting `LABEL_SIZE` (default `57x32`, width x height in millimetres, landscape, 30-150 by 15-100); `manage.py check` reports `labels.E001` for another value. A label whose text does not fit the stock even in the smallest text (a sample's long list of containers is first shortened to a count), or whose QR modules would print under 0.25 mm, is refused with a message on the record page, as are a renderer failure and an invalid `LABEL_SIZE`.
+  > - QR codes (ISO/IEC 18004, error correction level M) are drawn with segno, already a dependency; labels are laid out by WeasyPrint through `reporting.render.render_document`, which loads only the vendored font.
+
+- **Added**: Record storage excursions and review what was held at the location during them · Stability · 2026-12-04 · [#115](https://github.com/openbga/qm-lims/pull/115)
+
+  Under **Stability › Excursions**, anyone in the laboratory records a time a refrigerator, freezer, room or stability chamber was outside the condition it keeps: when it began and ended, what went outside and the most extreme reading, and the alarm or report of the monitoring system. The record lists the lot samples and reserve samples held there during it and, for a stability chamber, the studies and pulls stored in it. While it awaits review, the QC disposition of a lot whose sample it held and the acceptance of a pull it affected are refused. A quality person who recorded neither the excursion nor its end signs **Conclude**: no effect on what was stored, or the effect assessed in an impact assessment started from the excursion with **Assess impact**. An excursion recorded in error is withdrawn with a signature.
+
+  In the application: **Storage excursions**
+
+  > **Technical notes**
+  >
+  > - Migration `stability.0009_storage_excursion` adds the `StorageExcursion` table with a database guard: what was recorded is fixed, the end is recorded once, a concluded or withdrawn excursion never changes and none is deleted.
+  > - Migration `impact.0004_storage_excursion_cause` adds the cause `storage_excursion` and the column `excursion` to impact assessments.
+  > - New audit actions: `excursion.recorded` and `excursion.ended`. The conclusion is signed with the meaning `excursion_reviewed` and the withdrawal with `withdrawn` on `stability.storageexcursion`; the conclusion freezes the records found under the schema `stability.storage-excursion/1`.
+  > - Records held are found from the custody records: a lot sample from its receipt, moves and disposal (a sample rejected on receipt is left out), a reserve sample from where it was placed, its moves and disposal, and the stability studies from the pulls recorded in the location's chamber.
+
+- **Added**: Record the receipt of lot samples in the laboratory, store them and record their disposal · Sampling · 2026-12-04 · [#112](https://github.com/openbga/qm-lims/pull/112)
+
+  A lot's sample now has its own record under **Sampling › Samples**. An analyst records its **Record receipt** before its first tests: when it arrived, the quantity received, the checks on receipt and the storage location it was put in. A check that does not find what was expected is a deviation. A quality person who neither received nor sampled the sample then signs **Assess receipt**, accepting it for testing or rejecting it. The sample takes no tests until quality accepts it. A rejected sample answers for nothing in the lot's testing, and the lot is sampled again. Received samples are moved between storage locations and disposed of once their lot is decided. An approved rule set may require the receipt before a sample's first tests.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0006_sample_receipt` adds the `SampleReceipt` and `SampleCustody` tables. Database guards keep a receipt as recorded apart from the signed decision of one awaiting assessment, keep custody records append-only, add nothing to a sample disposed of and move a sample only to a storage location in use. They also refuse to retire a storage location that holds a lot sample not disposed of; this last guard is a trigger on `stability_storagelocation`.
+  > - New setting `SAMPLING_TESTING` (default `config.integrations.SampleTesting`) tells the sampling module whether a sample has tests and which investigations are open on its lot. The requirement provider gains the optional methods `sample_refusal(sample, tested)` and `samples_out_of_testing(lot)`.
+  > - Rule set policies accept the optional key `sample_receipt` with the value `required`.
+  > - New audit actions: `sample.received`, `sample.moved` and `sample.disposed`. The assessment is signed with the meaning `accepted` or `rejected` on `sampling.samplereceipt`.
+  > - Whoever receives a sample counts as an author of the lot's data and does not sign its QC disposition. A receipt awaiting assessment holds the disposition, and so does a lot whose every sample was rejected.
+  > - The lot record export adds the sections `sample_receipts` and `sample_custody`.
+
+- **Added**: Check culture media by productivity ratio and selectivity factor against a reference medium · Laboratory · 2026-12-03 · [#106](https://github.com/openbga/qm-lims/pull/106)
+
+  A growth-promotion check of a culture medium can now record the performance tests of food and water microbiology. Name the **Reference medium** inoculated alongside, then choose **Productivity ratio against the reference medium** (the colonies on the medium's plates over those on as many plates of the reference medium, for example 0.86 for 175 and 204 colonies) or **Selectivity factor against the reference medium** (the difference of the highest dilutions with growth, at least a value when nothing grew on the medium), with the **Minimum your procedure states**; the result passes at or above it. Growth and inhibition can also be scored 0 to 2 (2 passes for growth, 0 or 1 for inhibition), and specificity records whether a non-target organism's colonies are typical of the target. The software suggests no minimum: each comes from the laboratory's procedure, and a new check starts with the minimums of the latest one of the same medium.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Laboratory migration 0013 adds `GrowthPromotionCheck.reference_medium` (another culture medium, never the lot checked) and an insert trigger that requires it for a result whose property is `productivity` or `selectivity`. The existing guard keeps it unchanged once recorded.
+  > - New result properties in a check's `results`: `productivity` (`colonies`, `reference_colonies`, `ratio`, `minimum`), `selectivity` (`reference_dilution`, `medium_dilution`, `lowest_dilution`, `factor`, `at_least`, `minimum`), `scored_growth` and `scored_inhibition` (observations `score_0` to `score_2`) and `specificity` (`typical`, `not_typical`). Checks recorded before keep their results unchanged.
+  > - The audit event `reagent.growth_check_recorded` carries the reference medium with the check. A release before this one records no ratio or factor and cannot show a check that holds one (its lot page fails): record them once every server of the deployment runs this release, and do not roll back to an earlier release after one is recorded.
+  > - A field a property does not use is now refused with the property's name ("… takes no colonies on the medium: clear it.") instead of the earlier wording, and colonies are typed with the digits 0 to 9 only.
+
+- **Added**: Count food samples by the weighted mean of the plates in a counting range · Specifications · 2026-12-03 · [#103](https://github.com/openbga/qm-lims/pull/103)
+
+  A method's plate count can now be calculated by the weighted mean of food methods instead of the harmonised pharmacopoeial rule. Choose it under **How the count is calculated** when you set the plate count of a draft method version, and give the counting range in **Fewest colonies counted** and **Most colonies counted**, for example 15 to 300. The count adds the colonies of every plate in the range and divides them by the product those plates received, rounded to two significant figures as in the FDA Bacteriological Analytical Manual. When no plate is in the range, the plates below it give a count marked **est.**, for example est. 100 CFU/g, on the test, its reportable result and the certificate.
+
+  In the application: **Specifications and methods: Methods**
+
+  > **Technical notes**
+  >
+  > - New plate-count schema `oq.plate-count/2` (`rule: weighted`, `count_low`, `count_high`); the harmonised rule is still frozen as `oq.plate-count/1`, unchanged, so existing methods and tests keep their content and hashes. No migration.
+  > - The calculation record of a replicate counted by the weighted mean holds `rule`, the `plates` used, `colonies`, `product` (a fraction of g or mL) and `estimated`. An estimated replicate's value text and the test's reportable text start with `est. `.
+  > - A release before this one refuses `oq.plate-count/2`: approve a weighted plate count only once every server of the deployment runs this release.
+
+- **Added**: Count in tubes by the most probable number · Specifications · 2026-12-03 · [#104](https://github.com/openbga/qm-lims/pull/104)
+
+  A method's plate count can now be a most probable number (MPN). Choose **Most probable number** under **How the count is calculated** when you set the plate count of a draft method version, with the broth and the fewest tubes at each dilution; its test lines are numeric in MPN/g or the new unit MPN/mL. Analysts then record tubes instead of plates: **Tubes into the incubator** with each dilution's factor, volume and tubes, and, within the incubation window, the **Positive tubes** of each dilution. The MPN is calculated as in Appendix 2 of the FDA Bacteriological Analytical Manual and its tables, for example 43 MPN/g for 3, 1 and 0 positive tubes of 0.1, 0.01 and 0.001 g, and the test page shows approximate 95 % confidence limits and how rare the outcome is. No positive tube gives a result below the MPN of one positive tube; tubes that are all positive give no result and are kept as not countable.
+
+  In the application: **Specifications and methods: Methods**
+
+  > **Technical notes**
+  >
+  > - A plate count with `schema: oq.plate-count/2` and `rule: mpn` (no count fields); tube dilution rows hold `tubes` and, once read, `positive`, and a plate set of tubes keeps the positive tubes of each dilution in `counts`. The calculation record holds `rule`, the `tubes` read, `mpn` (six figures), `limits`, `rarity`, `category` and `less_than`.
+  > - New result unit `MPN/mL` (catalog migration 0013 changes field choices only).
+  > - A release before this one refuses rule `mpn`: approve a most-probable-number plate count only once every server of the deployment runs this release.
+
+- **Added**: Identify the isolates of stability pulls and reassessments · Testing · 2026-12-03 · [#102](https://github.com/openbga/qm-lims/pull/102)
+
+  Colonies picked from a count in CFU or a presence or absence test of a stability pull or of a reassessment are now recorded with **Record isolate** on the test's page and identified and reviewed like the isolates of a lot's tests. The pull's and the reassessment's pages list them. A pull is accepted, recorded as missed or its study closed, and a reassessment concluded or withdrawn, only once every isolate of their tests has a reviewed identification; whoever recorded an isolate or an identification of one does not accept the pull or conclude the reassessment, and the signature freezes the isolates with their identifications. **Testing › Isolates** has a **Tested for** filter, and **Trends › Flora** counts these isolates with lots' tests on the day the pull was pulled or the reassessment's sample taken.
+
+  In the application: **Isolates**
+
+  > **Technical notes**
+  >
+  > - Migration `analytical.0018` replaces the database check of the isolate and identification guards so that tests of a pulled pull in an active study and of an open reassessment take isolates, and adds triggers on `stability_pull`, `stability_study` and `quality_reassessment` that refuse leaving `pulled`, `active` or `open` while an isolate of their tests has no reviewed current identification. It adds no table and rewrites none.
+  > - A pull's acceptance evidence (`stability.pull-results/1`) and a reassessment's conclusion evidence (`oq.reassessment-results/1`) gain an `isolates` list only when isolates were picked; the audit events keep the `lot_isolate.*` actions, with the test's stability pull or reassessment in place of its lot and sample.
+
+- **Added**: Judge a dissolution test in stages by the harmonised acceptance tables · Testing · 2026-12-03 · [#107](https://github.com/openbga/qm-lims/pull/107)
+
+  A numeric test in % or % of label claim can now carry an **Acceptance table in stages** when it is added to a draft specification: the harmonised table of a quantity Q (immediate release, or the buffer stage of delayed release), of a range stated at one time point (extended release) or of the acid stage (delayed release), built from the test's limits. Analysts record the units one by one; when a stage is not met, the test record names the next stage's units to test, and the result is out of specification only when the last stage is not met. The time points of the same dosage units go on to a stage together. The test record shows each stage's criteria and outcome, and the certificate prints the table and the stage the result was decided at.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Catalog migration 0014 adds `SpecificationTest.stages` (an `oq.stage-table/1` table, null for every other line). A line with a table is frozen as `oq.test-requirement/6`: the `/2` keys plus `stages`, with any method that counts no plates. Lines without a table keep their content, hash and payload unchanged.
+  > - The lot's release evidence, and the result evidence of a stability pull or a reassessment, carry `stage` (`reached`, `of`, `units`) for a result judged in stages only. The printed `acceptance` text of such a result is the whole table.
+  > - A release before this one cannot parse an `oq.test-requirement/6` requirement (the test is held there): add tables in stages once every server of the deployment runs this release, and do not roll back after a lot froze one.
+  > - A supplier's result is refused in place of a test judged in stages, and a contract laboratory's report of one cannot be recorded.
+
+- **Added**: Judge an inspection count by a single or double sampling plan · Testing · 2026-12-03 · [#110](https://github.com/openbga/qm-lims/pull/110)
+
+  A count test in the unit count can now carry a sampling plan by attributes in **Acceptance table in stages**: single sampling, or double sampling with a second sample when the first does not decide. Quality enters the sample sizes and the accept and reject numbers from the laboratory's approved plan, and whether it counts nonconforming units or nonconformities. Analysts record the count found in each sample; the test record shows which sample accepts or rejects, a rejection opens an investigation, and the certificate prints the units inspected.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The plan is stored in the existing `SpecificationTest.stages` as `oq.stage-table/4` (`counts`, and for each sample its `sample` size and a criterion `nonconforming` with `accept` and `reject`). No migration.
+  > - `oq.test-requirement/6` accepts a count line in the unit `count` with such a plan: no rounding, one replicate (one count per sample) judged by the plan only, and the upper limit the accept number of the last sample.
+  > - The lot's release evidence and the certificate data add `quantity: nonconforming`, `counts` and `inspected` to a result's `stage`. The printed decision rule mentions counts judged by a sampling plan.
+  > - Releases before this one cannot parse an `oq.stage-table/4` table, so a test frozen with one is held there. Add sampling plans only once every server of the deployment runs this release. Do not roll back after a lot has frozen one.
+
+- **Added**: Judge disintegration in stages, 6 units then 12 more · Testing · 2026-12-03 · [#109](https://github.com/openbga/qm-lims/pull/109)
+
+  A qualitative test expected to conform can now carry the disintegration table in **Acceptance table in stages**; its criterion states the time and the medium, such as "Disintegrates within 15 minutes in water at 37 °C". Analysts record each unit as Conforms or Does not conform with what they saw. When 1 or 2 of the first 6 units do not conform, the test record asks for 12 more, and the test conforms when at least 16 of the 18 do. When 3 or more of the first 6 do not conform, the test is out of specification without 12 more units. The certificate prints "N of M units conform".
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The table is stored in the existing `SpecificationTest.stages` as `oq.stage-table/3`, whose criterion `outcome` allows at most `outside` units that do not conform. No migration.
+  > - A line judged in stages may now be qualitative: `oq.test-requirement/6` accepts a qualitative line expected to conform with this table, its replicates the 6 units of stage 1 judged by the table only (`replicate_limits` false).
+  > - The lot's release evidence and the certificate data add `quantity: outcome` and `conforming` (the number of units that conform) to a result's `stage`. The printed decision rule mentions disintegration results.
+  > - Releases before this one cannot parse an `oq.stage-table/3` table, so a test frozen with one is held there. Add disintegration lines only once every server of the deployment runs this release. Do not roll back after a lot has frozen one.
+
+- **Added**: Judge uniformity of dosage units by the acceptance value of content uniformity · Testing · 2026-12-03 · [#108](https://github.com/openbga/qm-lims/pull/108)
+
+  A numeric test in % of label claim can now carry the content-uniformity table in **Acceptance table in stages**, with L1 (15.0 unless stated otherwise) as its upper limit and, when the specification states others, the **Target content T** and **L2**. Analysts record the content of 10 units; when their acceptance value exceeds L1 the test record asks for 20 more, and 30 units conform when their acceptance value is within L1 and no unit lies outside the L2 bounds around M. The result is the acceptance value, the test record shows its terms (mean, standard deviation, M) for each stage, and the certificate prints "Acceptance value of N units".
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - The table is stored in the existing `SpecificationTest.stages` as `oq.stage-table/2`: `reference` (target T and the 98.5 – 101.5 window of M) and the criteria `acceptance_value` (k, L1) and `deviation` (L2). Dissolution tables stay `oq.stage-table/1`; no migration.
+  > - The lot's release evidence and the certificate data add `quantity: acceptance_value` to a result's `stage` when its reportable value is the acceptance value. The printed decision rule mentions content-uniformity results.
+  > - The acceptance value is rounded half up to the line's decimals (at least one) from exact arithmetic; the line must state at least one decimal place. Units recorded after a met stage are judged by the next stage, as for dissolution, and lines tested on the same units (several drug substances) are judged on their own.
+  > - A release before this one cannot parse an `oq.stage-table/2` table (the test is held there): add content-uniformity lines once every server of the deployment runs this release, and do not roll back after a lot froze one.
+
+- **Added**: Identify the isolates picked from a lot's microbiological tests before its release · Testing · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
+
+  On a lot's count in CFU that shows colonies, or on a test for the presence or absence of a microorganism such as Salmonella, an analyst now records each colony picked for identification with **Record isolate** on the test, then what it was identified as with **Record identification**, under the same rules as isolates of monitoring samples. A reviewer who recorded neither the isolate nor the identification signs **Review identification**, and the lot's QC disposition waits until every isolate of its tests has a reviewed identification; the disposition page names the isolates with their organisms, and whoever recorded them does not sign the release. The new **Isolates** tab under **Testing** filters by state, level, cell form and lot state and finds an organism.
+
+  In the application: **Isolates**
+
+  > **Technical notes**
+  >
+  > - Migrations `analytical.0016` (tables `Isolate` and `IsolateIdentification`) and `analytical.0017` (database guards): isolates are taken only from a lot that is not released, from a count in CFU with a current replicate above 0 or from a test whose expected result is absent or present, and never change except their revision; identifications are never deleted and change only by their review, never once replaced or once the lot is released; a count an isolate was picked from is not corrected to no growth (checked at commit); a lot is not released while an isolate of its tests has no reviewed identification (a trigger on `quality_lot`). See `docs/operations.md`.
+  > - New pages `analytical:isolate_list`, `analytical:isolate_new`, `analytical:isolate_detail`, `analytical:identification_record` and `analytical:identification_review`. New audit actions `lot_isolate.recorded` and `lot_isolate.identification_recorded`; the review is signed with the meaning `reviewed` and frozen as `oq.lot-isolate-identification/1`.
+  > - The lot's analytical evidence (`analytical.lot-evidence/1`, frozen at release) adds `isolates` when the lot has any: each isolate with its test, its current identification, that identification's hash and whether it was reviewed. Evidence of lots without isolates keeps its shape. Isolate and identification recorders join the lot's `author_ids`.
+  > - The identification levels, checks and forms of monitoring isolates move to the shared `laboratory.organisms`, `laboratory.organism_forms` and `laboratory.organism_ui`; monitoring's tables and behaviour are unchanged.
+
+- **Added**: Prepare a solution from several lots, and standardize a volumetric solution · Laboratory · 2026-12-02 · [#95](https://github.com/openbga/qm-lims/pull/95)
+
+  A solution prepared in the laboratory is recorded with **New prepared solution** on the reagents list, listing each lot used with the quantity taken (**Add a lot** for more). Every lot must be fit for use on the day of preparation, and the solution's last day of use is the earliest of the lots' last days of use and the end of its own **Period from preparation**; an earlier day can be set, never a later one. A volumetric solution is not used until its factor is recorded with **Record standardization**, and each use keeps the factor in force.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0009` adds the lots used of a prepared solution (`PreparationComponent`), its period from preparation, the volumetric mark and standardizations; each solution recorded earlier gets its one source lot as its lot used, without a quantity. The old source-lot column stays in the table for the previous release while a deployment migrates; see the upgrade note in `docs/operations.md`.
+  > - **New reagent lot** now records reagents and reference standards only. New pages `laboratory:reagent_prepare` and `laboratory:reagent_standardize`; new lookup `preparation-sources`. New audit actions `reagent.prepared` (with the lots used, the quantities and the calculated last day) and `reagent.standardized`.
+  > - A volumetric solution with no standardization is refused at entry and checked again at review and approval for the moment it was used. The evidence recorded with each use of a volumetric solution adds `factor` and `standardized_on`.
+  > - A solution is released only while every lot it was prepared from is released, and not by whoever recorded one of its standardizations; a lot rejected later holds the results recorded with any solution that lists it. A solution prepared from a volumetric lot keeps the factor in force with that lot.
+
+- **Added**: Record and review the identification of isolates from monitoring samples · Monitoring · 2026-12-02 · [#99](https://github.com/openbga/qm-lims/pull/99)
+
+  On a monitoring sample whose count shows growth, an analyst now records each colony picked for identification with **Record isolate**, then what it was identified as with **Record identification**: the species, the genus only, the Gram stain and cell form only, or not identified with the reason, with the method, the day of the result and the contract laboratory where one identified it. A reviewer who recorded neither the isolate nor the identification signs **Review identification**; a later identification replaces the current one with a reason and the earlier one is kept. The new **Isolates** list under **Monitoring** filters by state, level, cell form, area and period and finds an organism, and an excursion investigation is concluded only once the isolates of its samples have a reviewed identification.
+
+  In the application: **Isolates**
+
+  > **Technical notes**
+  >
+  > - Migrations `monitoring.0007` (tables `Isolate` and `Identification`) and `monitoring.0008` (database guards): isolates are taken only from a count in CFU whose current reading shows growth and never change except their revision; identifications are never deleted and change only by their review, never once replaced; a count an isolate was taken from is not corrected to no growth; an investigation is not concluded while an isolate of a sample it covers has no reviewed identification. See `docs/operations.md`.
+  > - New pages `monitoring:isolate_list`, `monitoring:isolate_new`, `monitoring:isolate_detail`, `monitoring:identification_record` and `monitoring:identification_review`. New audit actions `monitoring_isolate.recorded` and `monitoring_isolate.identification_recorded`; the review is signed with the meaning `reviewed` and frozen as `oq.isolate-identification/1`.
+  > - The frozen content of a concluded excursion investigation moves to `oq.excursion-investigation/3`, which adds `isolates` (each isolate of the covered samples with its identification and that identification's hash). Content signed before keeps version 2.
+
+- **Added**: Release a culture medium only on a passing growth-promotion check · Laboratory · 2026-12-02 · [#97](https://github.com/openbga/qm-lims/pull/97)
+
+  A reagent lot or a prepared solution can now be recorded as a **Culture medium**. While it awaits release, an analyst or quality person records its growth-promotion check with **Record growth-promotion check**: one result for each test organism, judged by the criteria of the harmonised pharmacopoeial tests (colonies within a factor of 2 of the inoculum, clearly visible growth, no growth where the medium inhibits, or reactions comparable to an approved lot). The medium is released only when a check in force passed and none failed, by a reviewer who recorded none of its checks and set none aside; a quality person sets aside a check whose test was not valid with a signature, and the reagents list filters **Culture medium awaiting a passing growth-promotion check**.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0012` adds `ReagentLot.culture_medium` (false on every existing lot, with a database default so the previous release keeps recording lots while a deployment migrates) and `GrowthPromotionCheck`, with database guards: a check is inserted in force for a culture medium awaiting release and passes exactly when every result does, what it records never changes, it is set aside once while its lot awaits release, and a culture medium becomes released only with a passing check in force and no failing one. See `docs/operations.md`.
+  > - New pages `laboratory:reagent_growth_check` and `laboratory:growth_check_set_aside`. New audit actions `reagent.growth_check_recorded` and `reagent.growth_check_set_aside`; setting a check aside is signed with the meaning `set_aside`.
+  > - The evidence recorded with a use of a culture medium adds `growth_promotion` (the id of the check it was released on).
+
+- **Added**: Requalify a reagent or reference standard lot with a signed new last day of use · Laboratory · 2026-12-02 · [#96](https://github.com/openbga/qm-lims/pull/96)
+
+  Where the laboratory's procedure allows it, an analyst or quality person records with **Record requalification** on a released reagent or reference standard the day it was tested, the procedure, the evidence and a later **New last day of use**. A quality person who did not record it approves it with a signature (**Approve requalification**); from that moment the lot is used until the new day, while work done before keeps the dates in force then and solutions already prepared from the lot keep their own last day. A requalification can be withdrawn with a reason, and the reagents list filters **Requalification awaiting approval**.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0010` adds `Requalification` and the lot's `requalified_until` and `requalified_at`, and recomputes the generated `last_use_on` with them (the column is dropped and added again in one transaction; existing lots keep their day). Database guards keep a requalification's record unchanged, let it move once from awaiting approval to approved or withdrawn, and let a lot's requalified day only move later, on a released reagent or reference standard that is not used up.
+  > - Migration `laboratory.0011` drops the single source-lot column (`parent_id`) and its trigger, kept by `laboratory.0009` for the release before it. Upgrade from the release with `laboratory.0009`, or stop every instance of an earlier release before migrating; see `docs/operations.md`.
+  > - New pages `laboratory:reagent_requalify`, `laboratory:requalification_approve` and `laboratory:requalification_withdraw`. New audit actions `reagent.requalification_recorded`, `reagent.requalified` and `reagent.requalification_withdrawn` (also written when rejecting a lot or recording it used up withdraws its requalification awaiting approval); the approval is signed with the meaning `requalified`.
+  > - The evidence recorded with a use of a requalified lot adds `requalification` (its id). Checks for a past moment (review and approval, a preparation dated earlier) use the last day of use in force at that moment.
+
+- **Added**: Results are held when a reagent or standard lot they used is rejected · Laboratory · 2026-12-02 · [#94](https://github.com/openbga/qm-lims/pull/94)
+
+  Every lot a result rests on is now checked again for the day it was used when the test is reviewed and when the result counts toward the disposition of a lot, the acceptance of a stability pull or the conclusion of a reassessment. A result recorded with a lot rejected since, or with a solution prepared from one, is not reviewed and does not count until a concluded impact assessment of that lot finds it not affected; the test page says why under **Lots checked again**. A lot that has been used is rejected only by a quality person with a signature (**Reject lot**, then **Sign and reject**), and the impact assessment is then offered from the lot's first use.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - No migration. Results recorded with a lot rejected before this release are held in the same way until an impact assessment of that lot decides them, so lots in quarantine and pulls or reassessments in testing whose results used such a lot show a new blocker.
+  > - The unsigned rejection (`laboratory:reagent_reject` with a reason) is refused for a lot that has been used, directly, through a solution prepared from it or by a preparation; quality signs instead (meaning `rejected`, audit action `signed.rejected`). A review refused for its lots is audited as `test.review_refused`, with the lots that held it.
+  > - A conforming result that the latest concluded assessment of the lot found affected is not reviewed (it is returned for correction) and, once reviewed, does not count; a failing result found affected is reviewed so that its investigation decides it. An open or withdrawn assessment decides nothing.
+  > - The bench contract gains `recheck_lots(uses, lock=False)` (`config.integrations.LaboratoryBench`); a bench without it checks nothing again.
+  > - Opened with `?reagent_lot=<id>`, **New impact assessment** starts its period of concern on the lot's first use and, for a rejected lot, names the problem with the rejection's reason; **Cancel** returns to the lot.
+
+- **Added**: See the flora by organism across monitoring samples and lots' tests · Trends · 2026-12-02 · [#101](https://github.com/openbga/qm-lims/pull/101)
+
+  The new **Flora** tab under **Trends** counts the isolates of monitoring samples and of lots' tests found in a period by what each one's current identification names, with the count of the period before, the day each organism was first found (marked **New in this period**), the areas and materials it was found in and how many identifications await review. Filter by source, area, classification, material, level, cell form or status, export the table as CSV, and open an organism to see every isolate of it. An isolate's page now shows **Same organism**: how many other isolates of its organism were found in the last 12 months, linked to them.
+
+  In the application: **Flora**
+
+  > **Technical notes**
+  >
+  > - New read-only pages `trending:flora` and `trending:flora_organism` (the organism in the address, for example `/trends/flora/species:staphylococcus:epidermidis/`) for analysts, reviewers, quality, admin and auditors. They write nothing, the CSV exports included. No migration.
 
 - **Added**: Data for the periodic product review of a material · Trends · 2026-12-01 · [#81](https://github.com/openbga/qm-lims/pull/81)
 
@@ -31,7 +445,211 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New pages under `/monitoring/`: points, limits versions and their parameters, samples, readings and corrections, excursions and investigations. Signatures: `approved` on a limits version (quality), `reviewed` on a sample (reviewer) and `concluded` on an investigation (quality). Frozen content uses the schemas `oq.monitoring-limits/1`, `oq.monitoring-sample/1` and `oq.excursion-investigation/1`.
   > - The reminders gain the kind `monitoring` (excursions no investigation covers); the remote lookup `monitoring-points` offers the points that take new samples.
 
+- **Added**: Investigations and impact assessments name their nonconformance, kept by the signed conclusion · Testing · 2026-12-01 · [#92](https://github.com/openbga/qm-lims/pull/92)
+
+  An out-of-specification investigation and an impact assessment each carry the **Nonconformance** where their corrective action is followed: the quality system, its number and a link. It is offered when an investigation is escalated or concluded and when an assessment is started, and recorded or corrected from the record while it is open. A confirmed out-of-specification result, or an assessment with a record decided affected, is now concluded only with a nonconformance or the **Reason no nonconformance is needed**, and the signed conclusion keeps it.
+
+  In the application: **Testing: investigations**
+
+  > **Technical notes**
+  >
+  > - New app `nonconformances` (table `Nonconformance`, one per investigation or assessment) with migrations `nonconformances.0001_initial` and `nonconformances.0002_nonconformance_guards`: a reference is never deleted, is written only while its investigation or assessment is open, and every correction advances its revision.
+  > - Migration `analytical.0015_investigation_nonconformance` adds `Investigation.nonconformance` (what the conclusion keeps; it has a database default) and extends the investigation guard: a confirmed result is not closed without a nonconformance or a reason. Migration `impact.0003_assessment_nonconformance` extends the assessment guard: a conclusion with a record affected carries `nonconformance` in its evidence, which stays `oq.impact-assessment/1` and gains the key only when there is one.
+  > - New pages `analytical:investigation_nonconformance` and `impact:nonconformance`. Audit actions `nonconformance.recorded` and `nonconformance.corrected`.
+  > - The lot record export has a **Nonconformances** section, and the product review data's investigation and impact-assessment tables have the columns **Nonconformance**, **Nonconformance link** and **Why no nonconformance is needed**.
+  > - Callers of `analytical.services.conclude` with a confirmed outcome, and of `impact.services.conclude` for an assessment with a record affected, pass `nonconformance` or `no_nonconformance_reason`.
+  > - Upgrade: while the migrations run and the previous release still serves, a confirmed investigation or an assessment with a record affected that is concluded on the previous release is refused by the database; sign it again once the new release serves.
+
+- **Added**: Microbial counts calculated from plates read within their incubation window · Testing · 2026-12-01 · [#91](https://github.com/openbga/qm-lims/pull/91)
+
+  A method version can now carry a **Plate count**: the medium, the plates at each dilution, the colony limit of a plate and the incubation temperature and reading window, approved with the version. On a test of such a method, analysts record **Plates into the incubator** with the dilutions, the incubator and its temperature and the medium lot, then **Read** the plates within the window and enter each plate's colonies; the count in CFU/g or CFU/mL is calculated by the harmonised pharmacopoeial plate-count rule and shown with how it was calculated. Plates that give no count are kept with the reason, plates that cannot be read are **Set aside**, and **Correct colonies** keeps the original count.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Migrations `catalog.0012_plate_count` (the method version's `plate_count`, changeable only on a draft) and `analytical.0014_plate_sets` (table `PlateSet`, `Observation.plate_set`, and database guards: a plate set is never deleted and ends once; a count names plates of its own test and replicate that were read).
+  > - The plate count is frozen as `oq.plate-count/1` and makes the test requirement `oq.test-requirement/5`; a version with a plate count has no calculation or file import, and its specification lines are counts in CFU/g or CFU/mL.
+  > - New pages `catalog:plate_count_set`, `catalog:plate_count_clear`, `analytical:plates_new`, `analytical:plates_read`, `analytical:plates_set_aside` and `analytical:plates_correct`. Audit actions `method_revision.plate_count_set`, `method_revision.plate_count_cleared`, `plates.started`, `plates.read`, `plates.not_countable` and `plates.set_aside`; a corrected count is `observation.corrected`.
+  > - A test counted on plates takes no typed result, and no contract laboratory result once plates are recorded; whoever put plates in, read them or set them aside is a data author of the test.
+
+- **Added**: Monitoring schedules with missed samples, and sampling routes · Monitoring · 2026-12-01 · [#87](https://github.com/openbga/qm-lims/pull/87)
+
+  Quality gives a monitoring point a schedule: one sample due every so many days, weeks or months, at rest, in operation or for a utility. The samples due are listed in **Reminders**, and a period that ends with no sample stays listed until an analyst or quality person records why it was missed. Under **Routes**, quality lists the points sampled together in the order they are sampled. An analyst logs a route's samples in one go with **Log samples**, and the points due are already ticked.
+
+  In the application: **Sampling schedules**
+
+  > **Technical notes**
+  >
+  > - Migrations `monitoring.0003_schedules_routes` (tables for schedules, missed samples, routes and their points) and `monitoring.0004_schedule_route_guards` (database triggers: nothing is deleted, a schedule changes only when it ends, a missed sample never changes, a retired route's points never change). Run `migrate`; no setting.
+  > - New pages under `/monitoring/schedules/` and `/monitoring/routes/`, and **New schedule** on a point. Retiring a point now also ends its schedules in use. **New sample** accepts `?occupancy=` to preselect the state.
+  > - No period is stored: periods are worked out from each schedule's first day, the samples logged and the missed samples recorded, in the deployment's time zone.
+  > - Audit actions: `monitoring_schedule.created`, `monitoring_schedule.ended`, `monitoring_missed_sample.recorded`, `monitoring_route.created`, `monitoring_route.point_added`, `monitoring_route.point_removed`, `monitoring_route.reordered`, `monitoring_route.retired`.
+  > - The reminders gain the kind `sampling` (**Monitoring samples**).
+
+- **Added**: Periodic reviews of access, the audit trail and the system, with findings followed up · Validation · 2026-12-01 · [#89](https://github.com/openbga/qm-lims/pull/89)
+
+  Quality and auditors can now record periodic reviews under **Validation > Periodic reviews**: an access review with a decision on every active account, an audit trail review of the period's exceptions and of events drawn at random, and a system review of the release, the intended use, rehearsals, approvals and open findings. The reviewer must have taken no part in what the review covers, records findings with the quality system's reference, and concludes with a signature that freezes the evidence. Findings are closed with a signature, and **Reminders** show the next review and the findings falling due.
+
+  In the application: **Periodic reviews**
+
+  > **Technical notes**
+  >
+  > - Migrations `validation.0003_periodic_reviews` (reviews, findings and access decisions), `validation.0004_periodic_review_guards` (database triggers: a review is concluded or cancelled once and then kept as recorded, a finding is closed or withdrawn once, access decisions are append-only) and `core.0008_audit_occurred_index` (an index on the audit trail's time, for reading a period). Run `migrate`; no setting.
+  > - New pages under `/validation/reviews/`. The **Periodic reviews** tab and the reminders of the kind `periodic_review` (**Periodic reviews**) are shown only to quality, auditors and administrators.
+  > - The conclusion freezes the evidence as `oq.periodic-review/1`; the review keeps its SHA-256, which the signature (meaning `concluded`) binds. A finding's closure is signed with the meaning `closed`.
+  > - Audit actions `periodic_review.opened`, `periodic_review.decision_recorded`, `periodic_review.finding_recorded`, `periodic_review.finding_withdrawn` and `periodic_review.cancelled`.
+
+- **Added**: Reagent and standard lots record their opening, in-use period, storage and certificate files · Laboratory · 2026-12-01 · [#93](https://github.com/openbga/qm-lims/pull/93)
+
+  A reagent or reference standard lot now names its supplier from the supplier register and every new lot states its storage condition. Where your procedure sets an in-use period after opening, the lot is used only once an analyst or quality person records the day it was opened with **Record opening**; its last day of use is then the earlier of the expiry date and the end of the period, the opening day counting as the first. **Record used up** ends a released lot's use for good, and **Attach certificate** keeps the supplier's certificate as a file, unchanged and checked at every download. Each lot shows one status (awaiting release, released, expired, used up or rejected), and result entry, the bench, the lists, the overview and the reminders follow the last day of use.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0008_reagent_in_use`: new columns on `ReagentLot`, including the generated column `last_use_on`, check constraints and the new table `ReagentCertificate`; in the same transaction it replaces the lot's guard trigger of `0002` so the opening and the used-up record are written once and every change advances the revision, and makes certificate files append-only. Lots recorded before keep their typed supplier and an empty storage condition; their last day of use is their expiry date.
+  > - Upgrading: the previous release keeps recording lots while a deployment migrates (`storage_condition` has a database default), but it does not know the opening, the in-use period or the used-up record, so retire it once the migration has run; see `docs/operations.md`.
+  > - New pages `laboratory:reagent_open`, `laboratory:reagent_used_up` and `laboratory:reagent_certificate_new`, and the download `laboratory:reagent_certificate_download`. New audit actions `reagent.opened`, `reagent.used_up` and `reagent.certificate_attached`; the `reagent.received` and `reagent.rejected` events also carry `last_use_on`. The evidence recorded with each use of a lot adds `opened_on` (when recorded) and `last_use_on`.
+  > - New refusals at entry: a lot recorded as used up, a lot with an in-use period whose opening is not recorded, and a lot past the end of its in-use period. A new reagent or reference standard lot without a supplier from the register, or any new lot without a storage condition, is refused.
+  > - Certificate files share the size limit `RAW_DATA_MAX_BYTES` and the storage ceiling `RAW_DATA_TOTAL_MAX_BYTES` with raw-data and rehearsal files.
+  > - The column **Expiry (last day of use)** of the Reagents list became **Last day of use**; saved column layouts of that list start again from the default.
+
+- **Added**: Trend rules for monitoring results, with trend alerts investigated like excursions · Monitoring · 2026-12-01 · [#88](https://github.com/openbga/qm-lims/pull/88)
+
+  Quality can now give a draft of a monitoring point's limits trend rules: a number of samples in a row with an excursion, a number of excursions, or of excursions beyond the action limit, within a number of days, and results in a row each nearer the limit. Another quality person approves the rules with the levels. A reading that completes one raises a trend alert. Alerts show on the point, the sample, the new **Trend alerts** list and in **Reminders** until quality covers them in an investigation, alone or with excursions. The investigation outcome now reads **Confirmed** or **Not confirmed**.
+
+  In the application: **Trend alerts**
+
+  > **Technical notes**
+  >
+  > - Migrations `monitoring.0005_trend_rules` (trend rule settings on limits versions and a table of covered trend alerts) and `monitoring.0006_trend_guards` (database triggers: a covered trend alert is added only while its investigation is open and never changes, and a reading covered as a trend alert is not corrected). Run `migrate`; no setting. Existing versions keep no trend rule.
+  > - New pages `/monitoring/limits/<id>/trend-rules/` (**Set trend rules** on a draft) and `/monitoring/trend-alerts/`. Investigation forms take trend alerts beside excursions.
+  > - Alerts are worked out from the current readings whenever they are read; only those an investigation covers are stored, with what each rule found.
+  > - Frozen content schemas move to `oq.monitoring-limits/2` (adds `trend`) and `oq.excursion-investigation/2` (adds `trend_alerts`). Content signed before keeps version 1.
+  > - Audit action `monitoring_limits.trend_rules_set`; the `opened` and `excursions_added` events of an investigation list `trend_alerts`.
+  > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
+
+### Medium impact
+
+- **Added**: Attention thresholds for items waiting for a signature · Planning · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
+
+  Quality can set, on the page now called **Targets and thresholds**, after how many calendar days an item waiting for review, a quality assessment, an investigation or an impact assessment counts as waiting too long (**Change thresholds**, with a reason). The reviewer's dashboard shows the part of each queue beyond the review threshold. There is no default: without a threshold only ages are shown. Each change is kept with its history.
+
+  In the application: **Targets and thresholds**
+
+  > **Technical notes**
+  >
+  > - Migration `planning.0003_attention_thresholds` adds the append-only `planning.Threshold` table (a trigger refuses updates and deletes). No threshold exists after the upgrade.
+  > - New page `planning:thresholds_change` (quality only). Audit action `attention_threshold.set`, with the queue and days before and after.
+
+- **Added**: The demonstration reset seeds synthetic work at every step · Deployment · 2026-12-10 · [#136](https://github.com/openbga/qm-lims/pull/136)
+
+  A reset of a demonstration now leaves work in every queue. Synthetic lots run from just received to released with a certificate, and one is rejected. Tests are open, overdue, returned for correction and awaiting review, with one out of specification. There are stability pulls, a monitoring sample beyond its alert level, calibrations and reagent lots falling due, a training record to acknowledge and a periodic review with an open finding. Each step is made by the demonstration account whose role allows it, and dates are set for the day of the reset.
+
+  > **Technical notes**
+  >
+  > - `reset_demo` runs `seed_demo --journey` after the accounts and drafts. `--accounts-only` leaves the laboratory out, and the reset's `--journey` option is removed.
+  > - `seed_demo --journey` has `demo_quality` approve every rule set, method, specification and sampling plan drafted by `demo_config_author`, then seeds the records (`core/demo_laboratory`). It also runs without `DEBUG` where `ALLOW_DEMO_RESET=true` is set. It no longer creates the development-only lot `SYNTHETIC-DEMO-001`. It leaves a complete laboratory unchanged and refuses one that stopped part way. With `--publish-accounts`, the accounts are locked and announced before the laboratory starts.
+  > - `seed_qc_profiles` drafts the microbiology methods `micro-tamc` and `micro-salmonella` with a 24-hour sample holding time at 2–8 °C.
+  > - A reset takes about a minute longer, mostly checking PINs. See [Demonstration laboratory](https://github.com/openbga/qm-lims/blob/develop/docs/operations.md#demonstration-laboratory).
+
+- **Added**: Record the sterility of culture media and the ecometric growth index · Laboratory · 2026-12-09 · [#131](https://github.com/openbga/qm-lims/pull/131)
+
+  A check of a culture medium can now record the **sterility of the uninoculated medium**: the plates or tubes incubated without inoculation, how many showed growth and the most your procedure allows. It can also record the **ecometric growth index** of a solid medium, from 0 to 5, against the minimum your procedure states for a target organism or the maximum for a non-target organism. A check of sterility alone does not release a medium: the lot is released only on a passing check with a result of a test organism, and sterility read once the medium is in use is recorded as a check in use, which stops the lot's use when it fails.
+
+  In the application: **Reagents and standards**
+
+  > **Technical notes**
+  >
+  > - Laboratory migration 0018 replaces the guard of a culture medium's release (`laboratory_guard_medium_release`): the passing check in force it requires must hold a result other than `sterility`. Reversing it fails once a check records sterility or an ecometric index, and the previous release cannot show such a check: roll back the application only before one is recorded.
+  > - New result properties stored in a check's results: `sterility` (with `units`, `units_grown` and `maximum`; `organism` and `strain` empty and `inoculum` null), `ecometric_growth` (`index`, `minimum`) and `ecometric_inhibition` (`index`, `maximum`). Audit actions are unchanged. A reagent's use evidence names, as `growth_promotion`, the latest passing check with a result of a test organism.
+
+- **Added**: Record a contract laboratory's report of a test judged in stages · Testing · 2026-12-08 · [#127](https://github.com/openbga/qm-lims/pull/127)
+
+  **Record contract laboratory result** now takes a report of dissolution, content uniformity, disintegration or a sampling plan: every unit of each stage the report reached (or the count of each sample it inspected) is entered at once, stage by stage, and the same acceptance table judges them. A report that stops before a stage decides the test, or states units past a stage that decided it, is refused. A correction keeps every unit recorded and may add those of a later stage. Mass variation is still not recorded from a report, because its contents are estimated here with the lot's reviewed assay result.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - No migration. `contract_result.recorded` and `contract_result.corrected` list every unit in `replicates`, as for any replicate; a correction that adds units adds observations that supersede nothing.
+  > - The time points of a dissolution test tested on the same units go on to a stage together at submission, also when a contract laboratory reported them; the refusal then asks for a correction of the contract laboratory result.
+  > - The test record shows a report's evidence (Reported by, Approval relied on) once for each report, under the first replicate that names it, instead of under each one.
+  > - A correction that adds units is checked against an approval again (a new acceptance on the approval's list), as a correction naming another report is.
+
+- **Added**: Record the quantity used by the tests of stability pulls and reassessments · Stability · 2026-12-08 · [#124](https://github.com/openbga/qm-lims/pull/124)
+
+  **Record sample used** now works on the open tests of a stability pull and of a reassessment: the quantity comes from the material pulled or the sample taken for the reassessment, and is refused beyond what is left of it across its tests. A pull recorded in a unit the laboratory does not count in, such as tablets, takes any unit and nothing is deducted. The pull and the reassessment show **Left after tests** and a **Used by tests** list.
+
+  In the application: **Stability pulls**
+
+  > **Technical notes**
+  >
+  > - Migration `analytical.0022_pull_sample_uses` makes `SampleUse.sample` optional (empty for a test of a pull or a reassessment), adds a check that an aliquot is named only with its sample, and replaces the insert and withdrawal guards of 0021: a use of a pull's test is accepted while the pull is pulled in an active study, a use of a reassessment's test while it is open, and neither names a sample or an aliquot.
+  > - The adapters named by `ANALYTICAL_STABILITY_PULLS` and `ANALYTICAL_REASSESSMENTS` gain `material(subject)`, returning `analytical.contracts.Material`; an adapter without it records no quantity for those tests.
+  > - Recording or withdrawing a use on such a test advances the pull's or the reassessment's revision; whoever does it is an author of the test's data, so does not accept the pull or conclude the reassessment. Audit actions are `sample_use.recorded` and `sample_use.withdrawn`, as for a lot's test.
+  > - The lot record export already lists these uses in `sample_uses`.
+
+- **Added**: Take an aliquot from an aliquot · Sampling · 2026-12-08 · [#125](https://github.com/openbga/qm-lims/pull/125)
+
+  **Take aliquot** on a stored aliquot's page records a portion of it in a container of its own, identified by the aliquot's identifier and its number, for example SYN-S-1-A1-A1. It never takes more than is left of the aliquot, and tests of the sample can use it like any aliquot. The aliquot's page shows **Taken from**, **Left after aliquots and tests** and the aliquots taken from it; the sample's page lists every aliquot in the order of its lineage.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Migration `sampling.0008_aliquots_of_aliquots` adds `SampleAliquot.parent` (the aliquot it was taken from, of the same sample), widens `identifier` to 120 characters and numbers aliquots per sample (`sample_aliquot_number`, now for aliquots taken from the sample) or per parent (`sample_aliquot_parent_number`). It replaces the insert guard of 0007: an aliquot taken from an aliquot names one that has not ended and is identified as its identifier and `-A` with its number. The custody guard now refuses to withdraw an aliquot while an aliquot taken from it is not withdrawn.
+  > - The `aliquot.taken` audit event of an aliquot taken from an aliquot adds `taken_from`, and `left` is what is left of that aliquot.
+  > - The lot record export's `sample_aliquots` section carries the new `parent` field, and the Scan page accepts identifiers of up to 120 characters.
+
+- **Fixed**: A lot's exported record holds the plates of its counts · Lots · 2026-12-02 · [#100](https://github.com/openbga/qm-lims/pull/100)
+
+  The package from **Export record** on the lot page now includes the plates of every count read on plates (incubator, temperatures, dilutions and each plate's colonies as first read, or why they gave no count), in a section **Plates**. Earlier packages held the counts calculated from them but not the plates.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
+
 ### Low impact
+
+- **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
+
+  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
+
+  In the application: **Targets and thresholds**
+
+  > **Technical notes**
+  >
+  > - The threshold history pages on `thresholds-page` and `thresholds-per_page`; the target history keeps `page` and `per_page`. `core.grids.paginate(..., prefix=...)` gives a second list on a page parameters of its own, and the shared pager keeps every other parameter.
+
+- **Fixed**: The analyst dashboard shows each holding-time status in full · Dashboard · 2026-12-10 · [#138](https://github.com/openbga/qm-lims/pull/138)
+
+  On the **Analyst** tab, the **Soonest to start** list under **Holding times** shows each test's status ("Ends in ..." or "Holding time ended ... ago") under its start-by time, so the whole row stays visible when the section takes a third of the page.
+
+  In the application: **Analyst dashboard**
+
+- **Fixed**: Refuse numeric limits that no rounded result can meet · Specifications · 2026-12-07 · [#118](https://github.com/openbga/qm-lims/pull/118)
+
+  A numeric test whose limits leave no value at the precision its results are rounded to, such as more than 95.0 and less than 95.1 at one decimal place, is now refused when it is added to a draft specification version and again at approval. Under guarded acceptance the same check applies to the limits moved inside by U.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Requirements already frozen on lots are not checked again: the `oq.test-requirement` contract is unchanged.
+
+- **Fixed**: Page help corrected on 23 pages · Page help · 2026-12-06 · [#117](https://github.com/openbga/qm-lims/pull/117)
+
+  The page help of 23 pages now matches what those pages do. The largest corrections are on the lot record and its disposition, rejection and cancellation pages (**Reject lot** and **Cancel lot received in error** are offered only when signing would be accepted, **Review disposition** is not offered to someone signing would refuse, and a sample receipt awaiting assessment or a storage excursion awaiting review blocks the release) and on the stability overview (**Pulls outside acceptance criteria** also counts closed studies).
+
+- **Fixed**: Growth-promotion results keep what was found in view beside the page help · Laboratory · 2026-12-02 · [#98](https://github.com/openbga/qm-lims/pull/98)
+
+  On a culture medium's record, the **Found** column of **Growth-promotion results** (the colonies counted and their percentage of the inoculum, or what was observed) now stays shown and wraps when the page is narrow or the help is open; the type of check gives way instead.
+
+  In the application: **Reagents and standards**
 
 - **Fixed**: The validation pack runs the monitoring tests · Validation · 2026-12-01 · [#83](https://github.com/openbga/qm-lims/pull/83)
 
@@ -693,7 +1311,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   The **Dashboard** shows the QC flow from lot to sample, result, review, disposition and certificate of analysis, with the number of items waiting at each stage and the date of the oldest. Each count opens the list it counts.
 
-  In the application: **Dashboard**
+  In the application: **QC flow**
 
   > **Technical notes**
   >
@@ -703,7 +1321,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   Each count on the **Dashboard**, the **Stability** overview and the **Laboratory** overview now opens a list that shows exactly that many rows, and every Dashboard queue is a link. **Material lots** has a new **Queue** filter for the Dashboard's lot queues, **Sampling** a status **Awaiting quality assessment**, **Testing** a status **Retests and resamples not done**, and **Reserve samples** a status **Retention anchor not yet known**.
 
-  In the application: **Dashboard**
+  In the application: **QC flow**
 
   > **Technical notes**
   >

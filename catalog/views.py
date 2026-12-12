@@ -20,6 +20,7 @@ from .forms import (
     MethodForm,
     MethodResourceForm,
     MethodRevisionForm,
+    PlateCountForm,
     QCCheckForm,
     ReasonForm,
     SpecificationForm,
@@ -326,7 +327,12 @@ def test_new(request, pk):
         submit_label="Add test",
         intro="Numeric and count tests need a unit and at least one limit; count limits are "
         "whole numbers. Qualitative tests need the expected outcome and the criterion wording. "
-        "Values are stored exactly as entered decimals.",
+        "A numeric test such as dissolution or content uniformity, or a qualitative "
+        "disintegration test, can be judged in stages by a harmonised acceptance table, and a "
+        "count of an inspection by a single or double sampling plan with accept and reject "
+        "numbers. A numeric test can state the laboratory's expanded measurement uncertainty "
+        "with the decision rule its results are judged by. Values are stored exactly as entered "
+        "decimals.",
     )
 
 
@@ -586,6 +592,7 @@ def method_version_new(request, pk):
             "requires_equipment": latest.requires_equipment,
             "requires_reagent": latest.requires_reagent,
             "requires_review_qualification": latest.requires_review_qualification,
+            **(latest.holding_time.form_initial() if latest.holding_time else {}),
         }
         if latest
         else {}
@@ -613,8 +620,8 @@ def method_version_new(request, pk):
         submit_label="Create draft version",
         intro="The new draft copies the QC checks (when it runs in a QC batch), the calculation "
         "and its inputs, the file import and the suitable instruments, reagents and standards of "
-        "the latest version. The resource options and the reviewer qualification start as in "
-        "that version.",
+        "the latest version. The resource options, the reviewer qualification and the sample "
+        "holding time start as in that version.",
     )
 
 
@@ -1024,6 +1031,77 @@ def file_import_clear(request, pk):
         intro="Analysts then record the results of this version by hand. Clearing is recorded "
         "in the history with your reason.",
         facts=[("Export", current.get("source") or "None")],
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def plate_count_set(request, pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    revision, detail, crumbs, refused = _draft_method(
+        request, pk, "Plate count", only="The plate count"
+    )
+    if refused:
+        return refused
+    form = PlateCountForm(request.POST or None, revision=revision)
+    if request.method == "POST" and form.is_valid():
+        if run(
+            form,
+            lambda: services.set_plate_count(
+                actor=request.user, revision=revision, **form.cleaned_data
+            ),
+        ):
+            messages.success(request, f"Plate count set on {revision}.")
+            return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title=f"Plate count · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Save plate count",
+        intro="Analysts then record the plates of each result as they go into the incubator, "
+        "read them within the incubation window and enter each plate's colonies; the system "
+        "calculates the count by the rule chosen here. For a most probable number they record "
+        "tubes instead and enter the positive tubes of each dilution. The test lines that use "
+        "this version must be counts in CFU/g or CFU/mL, or numeric in MPN/g or MPN/mL for a most "
+        "probable number. Approval checks that the version has no calculation or file import "
+        "beside it.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def plate_count_clear(request, pk):
+    require_role(request.user, services.AUTHOR_ROLE)
+    revision, detail, crumbs, refused = _draft_method(
+        request, pk, "Clear plate count", only="The plate count"
+    )
+    if refused:
+        return refused
+    form = ReasonForm(request.POST or None, initial={"expected_revision": revision.revision})
+    if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["expected_revision"] != revision.revision:
+            form.add_error(None, "Record changed. Reload before clearing the plate count.")
+        elif run(
+            form,
+            lambda: services.clear_plate_count(
+                actor=request.user, revision=revision, reason=form.cleaned_data["reason"]
+            ),
+        ):
+            messages.success(request, f"Plate count cleared from draft {revision}.")
+            return redirect(detail)
+    current = revision.plate_count or {}
+    return form_page(
+        request,
+        form,
+        title=f"Clear plate count · {revision}",
+        crumbs=crumbs,
+        cancel_url=detail,
+        submit_label="Clear plate count",
+        intro="Analysts then enter the results of this version, or a calculation gives them. "
+        "Clearing is recorded in the history with your reason.",
+        facts=[("Medium", current.get("medium") or "None")],
     )
 
 

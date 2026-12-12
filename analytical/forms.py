@@ -1,9 +1,14 @@
 from django import forms
+from django.utils import timezone
 from django.utils.html import escape
 
+from catalog.forms import TZ, GroupedForm, LocalDateTimeInput, _text
 from core.forms import SignatureIdentityForm
+from laboratory.stock import STOCK_UNITS
+from nonconformances import forms as nonconformance_fields
+from nonconformances import services as nonconformances
 
-from .models import AnalyticalTest, Investigation, InvestigationEntry
+from .models import AnalyticalTest, Investigation, InvestigationEntry, Isolate
 from .readings import targets
 
 VALUE = {"max_digits": 20, "decimal_places": 8}
@@ -32,6 +37,18 @@ class ReasonForm(forms.Form):
 
 class RevisionReasonForm(ReasonForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class EscalateForm(RevisionReasonForm):
+    """The escalation offers the nonconformance raised with it while none is recorded."""
+
+    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if offer_nonconformance:
+            nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+
+    def clean(self):
+        return nonconformance_fields.clean_offered(self, super().clean())
 
 
 def bench_fields(choices, method):
@@ -159,6 +176,28 @@ class ReadingForm(BenchForm):
                 help_text="Describe the observation itself, e.g. what was seen or how the "
                 "test reacted; the outcome is recorded separately.",
             )
+        elif spec.is_mass_variation:
+            # Mass variation: the unit's mass, from which its content is estimated with the
+            # assay result A; never less than a value.
+            fields["value"] = forms.DecimalField(
+                label="Mass of the unit",
+                help_text=f"Exact mass as weighed, in {escape(spec.reading_unit)}, greater than "
+                "zero; at most 8 decimal places. For a capsule, the net mass of its contents; for "
+                "a liquid, the mass removed from the container.",
+                widget=forms.NumberInput(attrs={"unit": spec.reading_unit}),
+                **VALUE,
+            )
+        elif spec.is_staged and spec.stages.by_count:
+            # The count of one sample of a plan of sampling by attributes: never less than a
+            # value, never rounded.
+            most = " and at most the units of the sample" if spec.stages.counts == "items" else ""
+            fields["value"] = forms.DecimalField(
+                label="Count found in this sample",
+                help_text=f"The {spec.stages.counted} found in the units of this sample: a whole "
+                f"number of zero or more{most}.",
+                widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                **VALUE,
+            )
         else:
             count = spec.result_type == "count"
             fields["value"] = forms.DecimalField(
@@ -243,13 +282,16 @@ class ContractResultForm(forms.Form):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
-    def __init__(self, *args, spec, laboratories, correcting=False, **kwargs):
+    def __init__(self, *args, spec, laboratories, correcting=False, recorded=0, **kwargs):
         super().__init__(*args, **kwargs)
         self.spec = spec
         self.fields["laboratory_id"].choices = [
             ("", "Select the laboratory"),
             *[(str(pk), label) for pk, label in laboratories],
         ]
+        if spec.is_staged:
+            self._unit_fields(correcting, recorded)
+            return
         fields = {}
         for number in range(1, spec.replicates + 1):
 
@@ -298,8 +340,146 @@ class ContractResultForm(forms.Form):
             )
         self.fields["expected_revision"] = hidden
 
+    def _unit_fields(self, correcting, recorded):
+        """A test judged in stages: a row for every unit of every stage (a count for every
+        sample of a sampling plan). The first stage, and the units a correction already holds,
+        are required; the report fills the later stages it reached."""
+        spec = self.spec
+        stages = spec.stages
+        plan = stages.by_count
+        self.units = len(stages.stages) if plan else stages.total
+        first = 1 if plan else stages.totals[0]
+        fields = {}
+        for number in range(1, self.units + 1):
+            required = number <= max(first, recorded)
+            if spec.is_qualitative:
+                # A unit of a later stage starts as not reported, and can be set back to it.
+                fields[f"outcome_{number}"] = forms.ChoiceField(
+                    label=f"Unit {number}: reported result",
+                    choices=spec.outcomes if required else [("", "Not reported"), *spec.outcomes],
+                    required=required,
+                    widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
+                )
+                fields[f"observed_text_{number}"] = forms.CharField(
+                    label=f"Unit {number}: wording on the report",
+                    max_length=200,
+                    required=required,
+                    help_text="The unit's result in the report's own words, e.g. Disintegrated "
+                    "in 7 minutes."
+                    if number == 1
+                    else "",
+                )
+            elif plan:
+                sample = stages.stages[number - 1].sample
+                fields[f"value_{number}"] = forms.DecimalField(
+                    label=f"Count found in sample {number}",
+                    required=required,
+                    help_text=f"The {stages.counted} the report found in the {sample} units of "
+                    "this sample: a whole number of zero or more.",
+                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    **VALUE,
+                )
+            else:
+                fields[f"value_{number}"] = forms.DecimalField(
+                    label=f"Unit {number}",
+                    required=required,
+                    help_text="As the report states it; at most 8 decimal places. Do not convert "
+                    "a result stated in another unit."
+                    if number == 1
+                    else "",
+                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    **VALUE,
+                )
+        hidden = self.fields.pop("expected_revision")
+        self.fields.update(fields)
+        if correcting:
+            self.fields["reason"] = _reason(
+                "Reason for correction", "The result recorded before stays visible in the record."
+            )
+        self.fields["expected_revision"] = hidden
+
+    def _unit_names(self, number):
+        if self.spec.is_qualitative:
+            return [f"outcome_{number}", f"observed_text_{number}"]
+        return [f"value_{number}"]
+
+    def grouped(self):
+        """A test judged in stages: the report, then the units of each stage in its own section.
+        Any other test lists its fields as they come (None)."""
+        if not self.spec.is_staged:
+            return None
+        stages = self.spec.stages
+        groups = [
+            (
+                "Report",
+                [
+                    self[name]
+                    for name in ("laboratory_id", "report_number", "report_date", "raw_reference")
+                ],
+            )
+        ]
+        if stages.by_count:
+            for number, stage in enumerate(stages.stages, start=1):
+                legend = f"Sample {number}: {stage.sample} units"
+                if number > 1:
+                    legend += ", when the report inspected it"
+                groups.append((legend, [self[name] for name in self._unit_names(number)]))
+        else:
+            start = 1
+            for number, total in enumerate(stages.totals, start=1):
+                legend = f"Stage {number}: units {start} to {total}"
+                if number > 1:
+                    legend += ", when the report reached it"
+                names = [n for unit in range(start, total + 1) for n in self._unit_names(unit)]
+                groups.append((legend, [self[name] for name in names]))
+                start = total + 1
+        if "reason" in self.fields:
+            groups.append(("Correction", [self["reason"]]))
+        return groups
+
+    def _clean_units(self, data):
+        """The units entered, in order, up to the last one filled: a unit left blank before a
+        filled one, or a qualitative unit with half its fields, is refused on its row."""
+        rows = []
+        for number in range(1, self.units + 1):
+            if self.spec.is_qualitative:
+                outcome = data.pop(f"outcome_{number}", "") or ""
+                wording = (data.pop(f"observed_text_{number}", "") or "").strip()
+                blank = not outcome and not wording
+                missing = f"outcome_{number}" if not outcome else f"observed_text_{number}"
+                if not blank and not (outcome and wording) and missing not in self.errors:
+                    # A required field left empty already says so.
+                    self.add_error(
+                        missing,
+                        "Choose the reported result." if not outcome else "Enter the wording.",
+                    )
+                reading = {
+                    "value": None,
+                    "qualifier": "",
+                    "outcome": outcome,
+                    "observed_text": wording,
+                }
+            else:
+                value = data.pop(f"value_{number}", None)
+                blank = value is None and f"value_{number}" not in self.errors
+                reading = {"value": value, "qualifier": "", "outcome": "", "observed_text": ""}
+            rows.append((number, blank, reading))
+        last = max((number for number, blank, _ in rows if not blank), default=0)
+        what = "sample" if self.spec.stages.by_count else "unit"
+        for number, blank, _ in rows[:last]:
+            if blank and self._unit_names(number)[0] not in self.errors:
+                self.add_error(
+                    self._unit_names(number)[0],
+                    f"Enter {what} {number}, or leave every later {what} blank: the report "
+                    f"states each {what} of every stage it reached.",
+                )
+        return [reading for _, _, reading in rows[:last]]
+
     def clean(self):
         data = super().clean()
+        if self.spec.is_staged:
+            data["readings"] = self._clean_units(data)
+            return data
         readings = []
         for number in range(1, self.spec.replicates + 1):
             if self.spec.is_qualitative:
@@ -344,7 +524,8 @@ class ContractResultForm(forms.Form):
                 initial[f"observed_text_{number}"] = observation.observed_text
             else:
                 initial[f"value_{number}"] = observation.value_text.removeprefix("<")
-                initial[f"less_than_{number}"] = observation.qualifier == "<"
+                if not test.spec.is_staged:
+                    initial[f"less_than_{number}"] = observation.qualifier == "<"
         return initial
 
 
@@ -552,3 +733,93 @@ class ConcludeForm(SigningForm):
         "pin",
         "expected_revision",
     ]
+
+    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+        """While no nonconformance is recorded, the conclusion offers one, or the reason none is
+        needed; a confirmed result needs one of them."""
+        super().__init__(*args, **kwargs)
+        if offer_nonconformance:
+            nonconformance_fields.offer(
+                self, not_needed=True, last_system=nonconformance_fields.last_system()
+            )
+            self.fields[
+                nonconformances.NONE_NEEDED
+            ].help_text = "Required for a confirmed result when no nonconformance is given."
+
+    def clean(self):
+        data = nonconformance_fields.clean_offered(self, super().clean())
+        if data.get("outcome") == Investigation.Outcome.CONFIRMED:
+            nonconformance_fields.require_one(self, data, nonconformances.REQUIRED_INVESTIGATION)
+        return data
+
+
+class IsolateForm(GroupedForm):
+    """What the colony picked from a lot's test looks like and where it was picked."""
+
+    colony = _text("Colony", help_text=Isolate._meta.get_field("colony").help_text)
+    groups = [("Isolate", ["colony"])]
+
+
+class SampleUseForm(GroupedForm):
+    """The quantity of sample a test used and what it was taken from
+    (``analytical.sample_use.record_use``)."""
+
+    source = forms.ChoiceField(
+        label="Taken from",
+        choices=(),
+        help_text="The sample itself, or the aliquot of it the portion was taken from.",
+    )
+    quantity = forms.DecimalField(
+        label="Quantity used",
+        max_digits=14,
+        decimal_places=4,
+        min_value=0,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+    quantity_unit = forms.ChoiceField(label="Unit", choices=())
+    used_at = forms.DateTimeField(
+        label=f"Used at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    note = forms.CharField(
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Optional: for example the preparation it was weighed for, or the balance used.",
+    )
+    groups = [
+        ("Portion", ["source", "quantity", "quantity_unit", "used_at"]),
+        ("Note", ["note"]),
+    ]
+
+    def __init__(self, *args, sources=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        usable = [s for s in sources if not s.refusal]
+        self.fields["source"].choices = [(s.key, s.label) for s in usable]
+        if usable:
+            self.fields["source"].initial = usable[0].key
+        # Every unit any source is given in; the service refuses one of another kind.
+        units = {}
+        for found in usable:
+            units.update(found.units())
+        self.fields["quantity_unit"].choices = [
+            (unit, label) for unit, label in STOCK_UNITS if unit in units
+        ]
+        # The unit it is counted in when offered (a count in µg is given in mg, g or kg).
+        self.fields["quantity_unit"].initial = next(
+            (s.unit for s in usable if s.unit in units), "g" if "g" in units else None
+        )
+        if usable and usable[0].key == "material":  # a test of a pull or a reassessment
+            self.fields["source"].help_text = (
+                "What the test belongs to: the material pulled or the sample taken for the "
+                "reassessment."
+            )
+
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if value <= 0:
+            raise forms.ValidationError("Enter the quantity used, more than zero.")
+        return value
+
+
+class SampleUseWithdrawForm(forms.Form):
+    reason = _reason(help_text="Why this quantity was recorded in error.")

@@ -15,7 +15,17 @@ from catalog.models import Material
 from core.lookups import LOOKUPS, RemoteSelect
 from core.models import RuleSet
 from impact.forms import StartForm
-from laboratory.forms import QualificationForm, TrainingForm
+from laboratory.forms import (
+    ComponentForm,
+    ConsumableLotForm,
+    GrowthCheckForm,
+    LotItemForm,
+    PreparationForm,
+    QualificationForm,
+    ReagentForm,
+    TrainingForm,
+)
+from laboratory.models import ReagentLot
 from monitoring import forms as monitoring_forms
 from planning import forms as planning_forms
 from quality.forms import LotForm
@@ -200,14 +210,22 @@ REMOTE_FIELDS = [
     (lambda: HoldForm(), "lot"),
     (lambda: StartForm(), "equipment"),
     (lambda: StartForm(), "reagent_lot"),
+    (lambda: ComponentForm(), "lot"),
+    (lambda: GrowthCheckForm(lot=ReagentLot(name="Synthetic agar")), "reference_medium"),
+    (lambda: ReagentForm(), "item"),
+    (lambda: PreparationForm(), "item"),
+    (lambda: LotItemForm(), "item"),
+    (lambda: ConsumableLotForm(), "item"),
     (lambda: StartForm(), "supplier"),
     (lambda: StartForm(), "contract_laboratory"),
+    (lambda: StartForm(), "excursion"),
     (lambda: planning_forms.PlanForm(), "analyst"),
     (lambda: planning_forms.PlanForm(), "equipment"),
     (lambda: catalog_forms.ProficiencyResultForm(), "performed_by"),
     (lambda: catalog_forms.FollowUpForm(), "impact_assessment"),
     (lambda: trending_forms.ChartForm(), "line"),
     (lambda: stability_forms.ShelfLifeStudyForm(), "study"),
+    (lambda: stability_forms.LocationForm(), "equipment"),
     (lambda: trending_forms.FindingsForm(), "impact_assessment"),
     (lambda: monitoring_forms.SampleForm(), "point"),
     (lambda: monitoring_forms.SampleForm(), "taken_by"),
@@ -230,8 +248,13 @@ def test_lookup_offers_what_the_field_validates(make, name):
     if hasattr(obj, "code"):
         obj.code, obj.name, obj.title = "c", "n", "t"
     # These labels name related records (a specification's material, a test line's
-    # specification version), which a blank instance has not got.
-    if field.widget.lookup not in ("specifications", "trend-lines", "shelf-life-studies"):
+    # specification version, an excursion's location), which a blank instance has not got.
+    if field.widget.lookup not in (
+        "specifications",
+        "trend-lines",
+        "shelf-life-studies",
+        "storage-excursions",
+    ):
         assert entry.label(obj) == field.label_from_instance(obj)
 
 

@@ -43,12 +43,14 @@ e2e = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
-testpaths = ["tests", "accounts/tests", "catalog/tests", "suppliers/tests", "sampling/tests", "analytical/tests", "laboratory/tests", "stability/tests", "validation/tests", "planning/tests", "trending/tests", "monitoring/tests", "reporting/tests", "pagedocs/tests", "whatsnew/tests"]
+testpaths = ["tests", "accounts/tests", "catalog/tests", "suppliers/tests", "sampling/tests", "analytical/tests", "laboratory/tests", "stability/tests", "validation/tests", "planning/tests", "trending/tests", "monitoring/tests", "reporting/tests", "pagedocs/tests", "whatsnew/tests", "labels/tests"]
 
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# The archive check is copied into every archive and must run on older Python versions.
+per-file-target-version = { "reporting/archive_check.py" = "py310" }
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

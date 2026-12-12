@@ -4,7 +4,7 @@ urls: analytical:test_return
 views: analytical.views.test_return
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, quality.Lot
-reviewed: 2026-11-19
+reviewed: 2026-12-04
 summary: A reviewer sends a conforming submitted test back to the analyst for correction. No signature is made, and the observations stay as recorded.
 ---
 
@@ -33,7 +33,7 @@ A reviewer sends a conforming submitted test back to the analyst for correction.
 ## Layout
 
 - Heading "Return T-n for correction".
-- Summary card: test facts (Specification as code and version with its hash, and Acceptance) and the Reportable result with unit, e.g. "99.8 %", "<10 CFU/g" or "Absent".
+- Summary card: test facts (Specification as code and version with its hash, and Acceptance), for mass variation the Assay result A frozen with the result, and the Reportable result with unit, e.g. "99.8 %", "<10 CFU/g" or "Absent".
 - Form: **Reason**, hidden revision, **Cancel**, **Return test**.
 
 ## Actions

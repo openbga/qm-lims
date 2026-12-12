@@ -4,7 +4,7 @@ urls: planning:plan
 views: planning.views.plan
 templates: planning/plan.html
 models: planning.Plan, analytical.AnalyticalTest, laboratory.Equipment
-reviewed: 2026-11-19
+reviewed: 2026-12-10
 summary: Set the due date, the analyst or the planned instrument of the tests ticked on the work list, all at once. Reviewers and quality only.
 ---
 
@@ -79,4 +79,4 @@ Plans the tests selected on the work list: the day each is due, the analyst it i
 
 - [Work list](/planning/): where tests are selected.
 - [Workload](/planning/workload/): what each analyst and instrument has planned.
-- [Turnaround targets](/planning/targets/): the due date a test returns to without a planner's date.
+- [Targets and thresholds](/planning/targets/): the due date a test returns to without a planner's date.

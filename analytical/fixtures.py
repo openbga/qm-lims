@@ -14,7 +14,18 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.utils import timezone
 
-from .contracts import SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, WorkRefused
+from core import stage_tests
+
+from .contracts import (
+    SCHEMA,
+    SCHEMA_V2,
+    SCHEMA_V3,
+    SCHEMA_V4,
+    SCHEMA_V5,
+    SCHEMA_V6,
+    SCHEMA_V7,
+    WorkRefused,
+)
 
 UNIT = "% label claim"
 METHODS = {
@@ -123,6 +134,100 @@ METHODS = {
             ],
         },
     },
+    # A seven-key method whose results are counted on agar plates (oq.test-requirement/5).
+    "SYN-TAMC": {
+        "code": "SYN-TAMC",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": True,
+        "calculation": None,
+        "plate_count": {
+            "schema": "oq.plate-count/1",
+            "medium": "Synthetic casein soya bean digest agar",
+            "plates": 2,
+            "count_limit": 250,
+            "temperature_low": "30",
+            "temperature_high": "35",
+            "min_hours": 72,
+            "max_hours": 120,
+        },
+    },
+    # The same with the weighted mean of food methods (oq.plate-count/2): plates with 15 to 300
+    # colonies, read 46 to 50 hours after they go in.
+    "SYN-APC": {
+        "code": "SYN-APC",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": True,
+        "calculation": None,
+        "plate_count": {
+            "schema": "oq.plate-count/2",
+            "rule": "weighted",
+            "medium": "Synthetic plate count agar",
+            "plates": 2,
+            "count_low": 15,
+            "count_high": 300,
+            "temperature_low": "30",
+            "temperature_high": "35",
+            "min_hours": 46,
+            "max_hours": 50,
+        },
+    },
+    # A most probable number (oq.plate-count/2, rule mpn): tubes of a synthetic broth at
+    # least 3 at each dilution, read 46 to 50 hours after they go in.
+    "SYN-MPN": {
+        "code": "SYN-MPN",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": True,
+        "calculation": None,
+        "plate_count": {
+            "schema": "oq.plate-count/2",
+            "rule": "mpn",
+            "medium": "Synthetic lauryl sulfate tryptose broth",
+            "plates": 3,
+            "temperature_low": "34",
+            "temperature_high": "36",
+            "min_hours": 46,
+            "max_hours": 50,
+        },
+    },
+    "SYN-DISS": {"code": "SYN-DISS", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-CU": {"code": "SYN-CU", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-MV": {"code": "SYN-MV", "revision": 1, "requires_batch": False, "qc_checks": []},
+    # Hard capsules: each unit's net mass, the gross mass less the emptied shell, in mg.
+    "SYN-MV-CAP": {
+        "code": "SYN-MV-CAP",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+        "requires_equipment": False,
+        "requires_reagent": False,
+        "calculation": {
+            "formula": "gross - shell",
+            "inputs": [
+                {"code": "gross", "name": "Gross mass of the capsule", "unit": "mg"},
+                {"code": "shell", "name": "Mass of the emptied shell", "unit": "mg"},
+            ],
+            "unit": "mg",
+            "decimals": 1,
+        },
+    },
+    "SYN-DT": {"code": "SYN-DT", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DT-EC": {"code": "SYN-DT-EC", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-AQL": {"code": "SYN-AQL", "revision": 1, "requires_batch": False, "qc_checks": []},
+    "SYN-DISS-ER": {
+        "code": "SYN-DISS-ER",
+        "revision": 1,
+        "requires_batch": False,
+        "qc_checks": [],
+    },
     "SYN-KF-FILE": {
         "code": "SYN-KF-FILE",
         "revision": 1,
@@ -190,6 +295,26 @@ SPECIFICATIONS = {
 
 # oq.test-requirement/2 shapes: a count, an exclusive numeric limit and qualitative results.
 SPECIFICATIONS_V2 = {
+    # The assay of a representative sample in % of label claim: the assay result A of mass
+    # variation.
+    "assay_lc": {
+        "source": "fixture:SYN-SPEC-ASSAY-LC@1",
+        "test_code": "assay_lc",
+        "name": "Assay",
+        "result_type": "numeric",
+        "unit": "% of label claim",
+        "lower_limit": "95.0",
+        "upper_limit": "105.0",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 2,
+        "reporting_decimals": 1,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": "SYN-CU",
+    },
     "tamc": {
         "source": "fixture:SYN-SPEC-TAMC@1",
         "test_code": "tamc",
@@ -326,8 +451,382 @@ SPECIFICATIONS_V4 = {
 }
 
 
+# oq.test-requirement/5 shapes: the /2 keys with a method that counts plates.
+SPECIFICATIONS_V5 = {
+    "plate_tamc": {
+        "source": "fixture:SYN-SPEC-TAMC@1",
+        "test_code": "plate_tamc",
+        "name": "Total aerobic microbial count",
+        "result_type": "count",
+        "unit": "CFU/g",
+        "lower_limit": None,
+        "upper_limit": "2000",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-TAMC",
+    },
+    "plate_apc": {
+        "source": "fixture:SYN-SPEC-APC@1",
+        "test_code": "plate_apc",
+        "name": "Aerobic plate count",
+        "result_type": "count",
+        "unit": "CFU/g",
+        "lower_limit": None,
+        "upper_limit": "10000",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-APC",
+    },
+    "mpn_coliform": {
+        "source": "fixture:SYN-SPEC-MPN@1",
+        "test_code": "mpn_coliform",
+        "name": "Coliforms, most probable number",
+        "result_type": "numeric",
+        "unit": "MPN/g",
+        "lower_limit": None,
+        "upper_limit": "100",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-MPN",
+    },
+    "plate_tamc_duplicate": {
+        "source": "fixture:SYN-SPEC-TAMC@1",
+        "test_code": "plate_tamc_duplicate",
+        "name": "Total aerobic microbial count, two replicates",
+        "result_type": "count",
+        "unit": "CFU/g",
+        "lower_limit": None,
+        "upper_limit": "2000",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 2,
+        "reporting_decimals": 0,
+        "replicate_limits": True,
+        "max_retests": 1,
+        "method": "SYN-TAMC",
+    },
+}
+
+
+def _staged(code, name, kind, lower, upper, method="SYN-DISS"):
+    """A dissolution line judged by a harmonised acceptance table, in percent."""
+    from decimal import Decimal
+
+    table = stage_tests.preset(
+        kind,
+        None if lower is None else Decimal(lower),
+        None if upper is None else Decimal(upper),
+        "%",
+    )
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": "%",
+        "lower_limit": lower,
+        "upper_limit": upper,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 6,
+        "reporting_decimals": 0,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": table,
+    }
+
+
+def _uniformity(code, name, method="SYN-CU"):
+    """A content-uniformity line judged by the harmonised acceptance value (L1 = 15.0)."""
+    from decimal import Decimal
+
+    unit = "% of label claim"
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": unit,
+        "lower_limit": None,
+        "upper_limit": "15.0",
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 10,
+        "reporting_decimals": 1,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": stage_tests.preset(stage_tests.UNIFORMITY, None, Decimal("15.0"), unit),
+    }
+
+
+def _mass_variation(code, name, assay="assay_lc", method="SYN-MV"):
+    """A line of uniformity of dosage units by mass variation: masses in mg, A from ``assay``."""
+    from decimal import Decimal
+
+    return {
+        **_uniformity(code, name, method=method),
+        "stages": stage_tests.preset(
+            stage_tests.MASS_VARIATION,
+            None,
+            Decimal("15.0"),
+            "% of label claim",
+            mass_unit="mg",
+            assay=assay,
+        ),
+    }
+
+
+def _disintegration(code, name, criterion, method="SYN-DT"):
+    """A disintegration line: a qualitative result expected to conform, judged by the harmonised
+    table of units that conform (6 units, then 12 more, at least 16 of 18)."""
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "qualitative",
+        "unit": "",
+        "lower_limit": None,
+        "upper_limit": None,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": "conforms",
+        "criterion": criterion,
+        "replicates": 6,
+        "reporting_decimals": None,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": method,
+        "stages": stage_tests.preset(stage_tests.DISINTEGRATION, None, None, ""),
+    }
+
+
+def _inspection(code, name, accept, first=None, counts="items", sample=50):
+    """A count judged by a plan of sampling by attributes: a single plan of ``sample`` units
+    accepting with at most ``accept``, or with ``first`` (size, Ac1, Re1) a double plan whose
+    second sample has ``sample`` units and whose count in both accepts with at most ``accept``."""
+    return {
+        "source": f"fixture:SYN-SPEC-{code.upper()}@1",
+        "test_code": code,
+        "name": name,
+        "result_type": "count",
+        "unit": "count",
+        "lower_limit": None,
+        "upper_limit": str(accept),
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": 1,
+        "reporting_decimals": None,
+        "replicate_limits": False,
+        "max_retests": 1,
+        "method": "SYN-AQL",
+        "stages": stage_tests.attribute_plan(counts, sample, accept, first),
+    }
+
+
+# oq.test-requirement/6 shapes: the /2 keys with an acceptance table in stages.
+SPECIFICATIONS_V6 = {
+    # An inspection by attributes of one sample of units, each class of nonconformity judged by
+    # its own plan: major defects by a double plan, critical defects by a single plan with no
+    # nonconforming unit accepted, and nonconformities counted where a unit can have several.
+    "inspection_major": _inspection(
+        "inspection_major", "Major defects, double sampling", 3, first=(50, 0, 3)
+    ),
+    "inspection_critical": _inspection(
+        "inspection_critical", "Critical defects, single sampling", 0, sample=80
+    ),
+    "inspection_minor": _inspection(
+        "inspection_minor", "Minor nonconformities", 5, counts="nonconformities", sample=20
+    ),
+    "inspection_file": {
+        **_inspection("inspection_file", "Major defects, instrument file", 2, sample=80),
+        "method": "SYN-KF-FILE",
+    },
+    # Two drug substances of one product, assayed in the same units by the same method: each
+    # is judged by its own acceptance value.
+    "content_uniformity": _uniformity("content_uniformity", "Uniformity of dosage units, A"),
+    "content_uniformity_b": _uniformity("content_uniformity_b", "Uniformity of dosage units, B"),
+    "content_uniformity_file": _uniformity(
+        "content_uniformity_file", "Uniformity of dosage units, imported", method="SYN-KF-FILE"
+    ),
+    # Uniformity of dosage units by mass variation, the contents estimated from the masses and
+    # the assay result of assay_lc: tablets weighed directly, capsules by gross less shell, and
+    # a line whose assay line is not among the lot's requirements.
+    "mass_variation": _mass_variation("mass_variation", "Uniformity of dosage units by mass"),
+    "mass_variation_capsule": _mass_variation(
+        "mass_variation_capsule", "Uniformity of capsules by mass", method="SYN-MV-CAP"
+    ),
+    "mass_variation_orphan": _mass_variation(
+        "mass_variation_orphan", "Uniformity by mass, assay not required", assay="assay_other"
+    ),
+    "disintegration": _disintegration(
+        "disintegration", "Disintegration", "Disintegrates within 15 minutes in water at 37 °C"
+    ),
+    # The two fluids of an enteric-coated test by one method, each on its own units: none
+    # disintegrates in the first fluid, then each disintegrates in the second.
+    "disintegration_fluid_1": _disintegration(
+        "disintegration_fluid_1",
+        "Disintegration, 1st fluid",
+        "Not disintegrated after 120 minutes in the 1st fluid",
+        method="SYN-DT-EC",
+    ),
+    "disintegration_fluid_2": _disintegration(
+        "disintegration_fluid_2",
+        "Disintegration, 2nd fluid",
+        "Disintegrates within 60 minutes in the 2nd fluid",
+        method="SYN-DT-EC",
+    ),
+    "dissolution": _staged(
+        "dissolution", "Dissolution, 30 minutes", stage_tests.IMMEDIATE, "80", None
+    ),
+    # Two time points of one extended-release test, on the same dosage units (one method).
+    "dissolution_er": _staged(
+        "dissolution_er",
+        "Dissolution, 4 hours",
+        stage_tests.EXTENDED,
+        "20",
+        "40",
+        method="SYN-DISS-ER",
+    ),
+    "dissolution_er_8h": _staged(
+        "dissolution_er_8h",
+        "Dissolution, 8 hours",
+        stage_tests.EXTENDED,
+        "80",
+        None,
+        method="SYN-DISS-ER",
+    ),
+    "dissolution_file": {
+        **_staged(
+            "dissolution_file",
+            "Dissolution, imported",
+            stage_tests.IMMEDIATE,
+            "80",
+            None,
+            method="SYN-KF-FILE",
+        ),
+    },
+}
+
+
+def _with_uncertainty(
+    code, name, rule, uncertainty, low, high, decimals=1, replicates=2, each=True, band=None
+):
+    """A numeric line that states the laboratory's expanded uncertainty and its decision rule;
+    ``band`` (r, w) adds a guard band other than U."""
+    rule_data = {
+        "rule": rule,
+        "uncertainty": uncertainty,
+        "coverage_factor": "2",
+        "basis": "Uncertainty budget UB-SYN-1 rev 2",
+    }
+    if band:
+        rule_data.update(multiplier=band[0], guard_band=band[1])
+    return {
+        "source": "fixture:syn-spec@v1",
+        "test_code": code,
+        "name": name,
+        "result_type": "numeric",
+        "unit": UNIT,
+        "lower_limit": low,
+        "upper_limit": high,
+        "lower_inclusive": True,
+        "upper_inclusive": True,
+        "expected_result": None,
+        "criterion": "",
+        "replicates": replicates,
+        "reporting_decimals": decimals,
+        "replicate_limits": each,
+        "max_retests": 1,
+        "method": "SYN-KF",
+        "decision_rule": rule_data,
+    }
+
+
+# oq.test-requirement/7 shapes: the /2 keys with a decision rule and the laboratory's expanded
+# uncertainty U at the limits.
+SPECIFICATIONS_V7 = {
+    # Guarded acceptance: 95.0 to 105.0 with U = 0.8 accepts from 95.8 to 104.2.
+    "assay_guarded": _with_uncertainty(
+        "assay_guarded", "Assay, guarded acceptance", "guarded", "0.8", "95.0", "105.0"
+    ),
+    # Guarded acceptance of an upper limit only, judged on the mean of two replicates.
+    "impurity_guarded": _with_uncertainty(
+        "impurity_guarded",
+        "Largest impurity, guarded acceptance",
+        "guarded",
+        "0.03",
+        None,
+        "0.50",
+        decimals=2,
+        each=False,
+    ),
+    # Simple acceptance with U stated: the limits are not moved.
+    "assay_simple_u": _with_uncertainty(
+        "assay_simple_u", "Assay, simple acceptance", "simple", "0.8", "95.0", "105.0"
+    ),
+    # Guarded acceptance with w = 1.5 U = 1.2: accepts from 96.2 to 103.8.
+    "assay_guarded_wide": _with_uncertainty(
+        "assay_guarded_wide",
+        "Assay, guarded acceptance, w = 1.5 U",
+        "guarded",
+        "0.8",
+        "95.0",
+        "105.0",
+        band=("1.5", "1.2"),
+    ),
+    # A non-binary statement with w = U = 0.8: a pass from 95.8 to 104.2, a conditional pass up
+    # to the limits, a conditional fail up to 94.2 and 105.8, a fail beyond.
+    "assay_non_binary": _with_uncertainty(
+        "assay_non_binary",
+        "Assay, non-binary statement",
+        "non_binary",
+        "0.8",
+        "95.0",
+        "105.0",
+        band=("1", "0.8"),
+    ),
+}
+
+
 def requirement_payload(code):
-    if code in SPECIFICATIONS_V4:
+    if code in SPECIFICATIONS_V7:
+        spec = SPECIFICATIONS_V7[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V7}
+    elif code in SPECIFICATIONS_V6:
+        spec = SPECIFICATIONS_V6[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V6}
+    elif code in SPECIFICATIONS_V5:
+        spec = SPECIFICATIONS_V5[code]
+        payload = {**copy.deepcopy(spec), "schema": SCHEMA_V5}
+    elif code in SPECIFICATIONS_V4:
         spec = SPECIFICATIONS_V4[code]
         payload = {**copy.deepcopy(spec), "schema": SCHEMA_V4}
     elif code in SPECIFICATIONS_V3:
@@ -367,6 +866,7 @@ EQUIPMENT = {
     1: ("SYN-BAL-01", "Analytical balance", "in service"),
     2: ("SYN-UV-01", "UV spectrometer", "in service"),
     3: ("SYN-UV-02", "UV spectrometer", "out of service"),
+    4: ("SYN-INC-01", "Incubator 30-35 °C", "in service"),
 }
 REAGENTS = {
     1: ("SYN-RS-001", "Reference standard", "released"),
@@ -599,3 +1099,14 @@ class SyntheticBench:
 
     def contract_notice(self, evidence):
         return ""
+
+
+class SyntheticHoldingTimes:
+    """Holding-time source for explicit test overrides only; never a deployment default.
+
+    ``TIMES`` maps (method code, revision) to a frozen ``holding_time``."""
+
+    TIMES = {}
+
+    def holding_times(self, versions):
+        return {key: self.TIMES[key] for key in versions if key in self.TIMES}

@@ -113,6 +113,7 @@ def test_batch_rejection_and_the_investigation_s_transitions_do_not_deadlock(
             investigation=Investigation.objects.get(pk=investigation.pk),
             expected_revision=shown_investigation,
             outcome="confirmed",
+            no_nonconformance_reason="Synthetic: no nonconformance in this test",
             assignable_cause="",
             reason="Confirmed",
         )

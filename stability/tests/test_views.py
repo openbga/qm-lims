@@ -241,6 +241,9 @@ def test_pull_recording_form_enforces_window_and_preserves_input(client, people)
 
 def test_reserve_and_obligation_pages(client, people):
     lot = make_lot(people)
+    location = services.record_location(
+        actor=people["analyst"], code="CAB", name="Cabinet", condition="15-25 C", reason="New"
+    )
     client.force_login(people["analyst"])
     created = client.post(
         reverse("stability:reserve_new"),
@@ -248,7 +251,8 @@ def test_reserve_and_obligation_pages(client, people):
             "identifier": "RES-9",
             "lot": lot.pk,
             "container_description": "Package",
-            "storage_location": "Cabinet",
+            "location": location.pk,
+            "examination": "yearly",
             "quantity": "25",
             "test_quantity": "10",
             "quantity_unit": "g",

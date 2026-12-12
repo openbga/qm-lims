@@ -1,10 +1,14 @@
 from functools import cached_property
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
+from core.decision_rules import NON_BINARY, STATEMENT_TONES, STATEMENTS
 from core.device_formats import visible
+from laboratory.organisms import IdentificationRecord, identification_constraints
+from laboratory.stock import STOCK_UNITS, quantity_text
 
 from .contracts import (
     LESS_THAN,
@@ -187,6 +191,14 @@ class AnalyticalTest(models.Model):
         help_text="The reviewer's qualification relied on at review, where the method version "
         "asks for qualified reviewers; empty otherwise",
     )
+    # Mass variation: the assay result A the units were judged with, frozen at submission with
+    # the result and cleared when the test is returned (``analytical.mass_variation.frozen``).
+    assay_result = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Mass variation: the assay result A the units were judged with, frozen at "
+        "submission; empty otherwise",
+    )
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     revision = models.PositiveIntegerField(default=1)
@@ -263,6 +275,11 @@ class AnalyticalTest(models.Model):
             models.CheckConstraint(
                 condition=Q(review_evidence={}) | Q(state__in=["reviewed", "invalidated"]),
                 name="analytical_test_review_evidence",
+            ),
+            # The assay result is frozen by the submission only, with the result.
+            models.CheckConstraint(
+                condition=Q(assay_result={}) | Q(evaluated_at__isnull=False),
+                name="analytical_test_assay_result",
             ),
         ]
 
@@ -369,6 +386,18 @@ class AnalyticalTest(models.Model):
     def spec(self):
         return parse_requirement(self.requirement)
 
+    @cached_property
+    def judged_spec(self):
+        """The requirement the units are judged by: for mass variation with the assay result A
+        bound, the one frozen at submission or, before it, the one that counts now (none while
+        none does, so the units are not judged). ``spec`` for any other test."""
+        spec = self.spec
+        if not spec.is_mass_variation:
+            return spec
+        from .mass_variation import assay_value
+
+        return spec.with_assay(assay_value(self))
+
     @property
     def reportable_display(self):
         """Reportable result as frozen at submission, e.g. 99.8, <10 or Absent ("" if none).
@@ -390,6 +419,97 @@ class AnalyticalTest(models.Model):
 
     def current_observations(self):
         return self.observations.filter(correction__isnull=True).select_related("recorded_by")
+
+    @cached_property
+    def statement(self):
+        """Under a non-binary decision rule, the statement of the evaluated result
+        (``core.decision_rules.PASS`` ... ``FAIL``), from the current replicates; None for a
+        test of any other line, a result not evaluated or one no longer standing. Read only
+        where the line states such a rule, so lists of other tests run no query for it."""
+        rule = (self.requirement or {}).get("decision_rule")
+        if (
+            not isinstance(rule, dict)
+            or rule.get("rule") != NON_BINARY
+            or self.conforms is None
+            or self.state not in (self.State.SUBMITTED, self.State.REVIEWED)
+            or not self.spec.is_non_binary
+        ):
+            return None
+        try:
+            return self.spec.statement([o.reading for o in self.current_observations()])
+        except ValidationError:
+            return None
+
+    @property
+    def statement_label(self):
+        return STATEMENTS.get(self.statement, "")
+
+    @property
+    def statement_tone(self):
+        return STATEMENT_TONES.get(self.statement, "neutral")
+
+    def units_due(self, current=None):
+        """How many replicates the test needs before it can be submitted: the approved
+        replicates or, for a test judged in stages, the units of the stage reached."""
+        spec = self.judged_spec
+        if not spec.is_staged:
+            return spec.replicates
+        current = self.current_observations() if current is None else current
+        from core.stage_tests import StageTableError
+
+        try:
+            return spec.units_due([o.reading for o in current])
+        except StageTableError:
+            # Units the table cannot judge: the test cannot be submitted, and the most units it
+            # can hold are asked for, so the page still opens for a correction.
+            return spec.most_units
+
+    def stage_record(self, current=None):
+        """For a test judged in stages, the stage its units reached, as frozen evidence:
+        {"reached", "of", "units"}, and "quantity": "acceptance_value" when the result is the
+        acceptance value, "quantity": "outcome" with the units that conform ("conforming")
+        when it is a qualitative outcome, or "quantity": "nonconforming" with what is counted
+        ("counts") and the units inspected ("inspected") when it is the count of a plan of
+        sampling by attributes, whose "units" are the samples. Mass variation adds the assay
+        result A it was judged with ("assay"). None for any other test, or units the table
+        cannot judge."""
+        from core import stage_tests
+        from core.stage_tests import StageTableError
+
+        spec = self.judged_spec
+        if not spec.is_staged:
+            return None
+        current = self.current_observations() if current is None else current
+        readings = [o.reading for o in current]
+        try:
+            progress = spec.progress(readings)
+        except StageTableError:
+            return None
+        quantity = {}
+        # Present only when the result is the acceptance value or an outcome rather than the
+        # mean, so the evidence of a dissolution result keeps its shape.
+        if spec.stages.by_acceptance_value:
+            quantity = {"quantity": stage_tests.AV}
+            if self.assay_result:
+                quantity["assay"] = self.assay_result
+                quantity["mass_unit"] = spec.reading_unit
+        elif spec.stages.by_outcome:
+            conforming = sum(1 for r in readings if r.outcome == spec.expected_result)
+            quantity = {"quantity": stage_tests.OUTCOME, "conforming": conforming}
+        elif spec.stages.by_count:
+            quantity = {
+                "quantity": stage_tests.NONCONFORMING,
+                "counts": spec.stages.counts,
+                "inspected": spec.stages.inspected[progress.recorded - 1]
+                if progress.recorded
+                else 0,
+            }
+        return {
+            "reached": progress.reached,
+            "of": len(spec.stages.stages),
+            "units": progress.recorded,
+            **quantity,
+        }
 
     def contract_source(self):
         """The contract laboratory evidence when every current observation was reported by a
@@ -471,6 +591,16 @@ class Observation(models.Model):
         help_text="Row of the instrument export and the cells read from it; empty when entered "
         "by hand",
     )
+    # A replicate counted on plates: the plates it was calculated from (``PlateSet``), read for
+    # the same replicate. ``inputs`` then holds the dilutions with each plate's colonies and
+    # ``calculation`` the plate count applied and the dilution used (``analytical.plates``).
+    plate_set = models.ForeignKey(
+        "PlateSet",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="observations",
+    )
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
@@ -485,17 +615,28 @@ class Observation(models.Model):
                 name="analytical_observation_source",
             ),
             # A calculated value always keeps its inputs and the calculation applied, and is a
-            # number as calculated (never reported as less than a value).
+            # number as calculated: never reported as less than a value, except a count of
+            # plates on which no colony grew. A count of plates is never imported.
             models.CheckConstraint(
-                condition=(Q(inputs=[]) & Q(calculation={}))
+                condition=(Q(inputs=[]) & Q(calculation={}) & Q(plate_set__isnull=True))
                 | (
                     ~Q(inputs=[])
                     & ~Q(calculation={})
                     & Q(value__isnull=False)
                     & Q(qualifier="")
                     & Q(outcome="")
+                    & Q(plate_set__isnull=True)
+                )
+                | (
+                    ~Q(inputs=[])
+                    & ~Q(calculation={})
+                    & Q(value__isnull=False)
+                    & Q(qualifier__in=["", LESS_THAN])
+                    & Q(outcome="")
+                    & Q(plate_set__isnull=False)
+                    & Q(source_file__isnull=True)
                 ),
-                name="analytical_observation_calculation",
+                name="analytical_observation_calculated",
             ),
             models.CheckConstraint(
                 condition=(
@@ -512,7 +653,11 @@ class Observation(models.Model):
     @property
     def reading(self):
         return Reading(
-            value=self.value, qualifier=self.qualifier, outcome=self.outcome, text=self.value_text
+            value=self.value,
+            qualifier=self.qualifier,
+            outcome=self.outcome,
+            text=self.value_text,
+            estimated=self.is_plate_count and bool((self.calculation or {}).get("estimated")),
         )
 
     @property
@@ -522,6 +667,10 @@ class Observation(models.Model):
     @property
     def is_imported(self):
         return self.source_file_id is not None
+
+    @property
+    def is_plate_count(self):
+        return self.plate_set_id is not None
 
     @property
     def contract(self):
@@ -563,6 +712,10 @@ class Investigation(models.Model):
     opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     opened_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+    # The nonconformance as the signed conclusion keeps it (nonconformances.services.settle):
+    # the reference recorded, or the reason none is needed; empty until then, and when none was
+    # given for a result that was not confirmed.
+    nonconformance = models.JSONField(default=dict, db_default={}, blank=True)
     revision = models.PositiveIntegerField(default=1)
 
     class Meta:
@@ -572,6 +725,10 @@ class Investigation(models.Model):
                 condition=(Q(phase="closed") & ~Q(outcome="") & Q(closed_at__isnull=False))
                 | (~Q(phase="closed") & Q(outcome="") & Q(closed_at__isnull=True)),
                 name="analytical_investigation_closure",
+            ),
+            models.CheckConstraint(
+                condition=Q(phase="closed") | Q(nonconformance={}),
+                name="analytical_investigation_nonconformance_kept",
             ),
         ]
 
@@ -701,3 +858,353 @@ class InstrumentReading(models.Model):
 
     def __str__(self):
         return f"{self.label} {self.value_text} {self.unit} from {self.asset_id}"
+
+
+class PlateSet(models.Model):
+    """The agar plates of one replicate of a test counted on plates, from the moment they go
+    into the incubator until they are read (``analytical.plates``); for a most probable number,
+    the tubes of the replicate.
+
+    ``dilutions`` are the dilutions as plated (factor, volume on each plate in mL, number of
+    plates), from the least to the most diluted; tubes keep ``tubes`` in place of ``plates``,
+    with the volume in each tube, and ``counts`` then holds the positive tubes of each dilution.
+    ``incubator`` and ``eligibility`` are the bench evidence relied on when the plates went in:
+    the incubator, the other equipment and the lots (such as the medium) used, and the analyst's
+    qualification. Times are the server's.
+
+    A plate set ends once (migration 0014 guards it): it is read (an observation of the same
+    replicate is calculated from its colonies), found not countable (the colonies are kept, no
+    result is calculated) or set aside with the reason (dropped or contaminated plates, an
+    incubator failure, a reading missed). Nothing else ever changes and it is never deleted.
+    """
+
+    class Outcome(models.TextChoices):
+        INCUBATING = "", "Incubating"
+        READ = "read", "Read"
+        NOT_COUNTABLE = "not_countable", "Not countable"
+        SET_ASIDE = "set_aside", "Set aside"
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="plate_sets")
+    replicate = models.PositiveSmallIntegerField()
+    dilutions = models.JSONField(help_text="Dilutions as plated, least diluted first")
+    incubator = models.JSONField(help_text="The incubator, as the bench evidence names it")
+    temperature_in = models.DecimalField(
+        max_digits=5, decimal_places=1, help_text="Incubator temperature (°C) as the plates went in"
+    )
+    eligibility = models.JSONField(help_text="Bench evidence relied on when the plates went in")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    started_at = models.DateTimeField()
+    outcome = models.CharField(
+        max_length=16, choices=Outcome.choices, blank=True, default=Outcome.INCUBATING
+    )
+    counts = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Colonies of each plate as first read, by dilution; empty unless read",
+    )
+    temperature_out = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Incubator temperature (°C) when the plates were read",
+    )
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    ended_at = models.DateTimeField(null=True, blank=True)
+    note = models.TextField(blank=True, help_text="Why the plates were set aside or not counted")
+    raw_reference = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Where the original reading is kept; blank unless read or not countable",
+    )
+    end_evidence = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Bench evidence relied on when the plates were read, found not countable or "
+        "set aside: the analyst's qualification",
+    )
+
+    class Meta:
+        ordering = ["test_id", "replicate"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["test", "replicate"], name="analytical_plateset_one_per_replicate"
+            ),
+            models.CheckConstraint(
+                condition=Q(replicate__gte=1, replicate__lte=10),
+                name="analytical_plateset_replicate",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(outcome="")
+                    & Q(counts=[])
+                    & Q(temperature_out__isnull=True)
+                    & Q(ended_by__isnull=True)
+                    & Q(ended_at__isnull=True)
+                    & Q(note="")
+                    & Q(raw_reference="")
+                    & Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="read")
+                    & ~Q(counts=[])
+                    & Q(temperature_out__isnull=False)
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(raw_reference__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="not_countable")
+                    & ~Q(counts=[])
+                    & Q(temperature_out__isnull=False)
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(raw_reference__regex=r"^\s*$")
+                    & ~Q(note__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                )
+                | (
+                    Q(outcome="set_aside")
+                    & Q(counts=[])
+                    & Q(raw_reference="")
+                    & Q(ended_by__isnull=False)
+                    & Q(ended_at__isnull=False)
+                    & ~Q(note__regex=r"^\s*$")
+                    & ~Q(end_evidence={})
+                ),
+                name="analytical_plateset_outcome",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True) | Q(ended_at__gte=models.F("started_at")),
+                name="analytical_plateset_ordered",
+            ),
+        ]
+
+    @property
+    def is_open(self):
+        return self.outcome == self.Outcome.INCUBATING
+
+    @property
+    def counted_dilutions(self):
+        """The dilutions as plated with each plate's colonies as first read (``counts`` holds
+        them by dilution, in the same order); without counts before the plates are read. Tubes
+        take their positive tubes as ``positive``."""
+        rows = [dict(row) for row in self.dilutions]
+        for row, counts in zip(rows, self.counts or [], strict=False):
+            row["positive" if "tubes" in row else "counts"] = counts
+        return rows
+
+    @property
+    def incubator_label(self):
+        return self.incubator.get("asset_id", "") if isinstance(self.incubator, dict) else ""
+
+    @property
+    def lots(self):
+        return bench_resources(self.eligibility)[1]
+
+    @property
+    def other_equipment(self):
+        incubator = self.incubator_label
+        return [label for label in bench_resources(self.eligibility)[0] if label != incubator]
+
+    def __str__(self):
+        return f"Plates of replicate {self.replicate} of test {self.test_id}"
+
+
+class Isolate(models.Model):
+    """A microorganism picked from the plates or cultures of a microbiological test of a lot to
+    be identified: a count in CFU with a replicate that shows colonies, or a test for the
+    presence or absence of a microorganism (its suspect colonies are picked before the result
+    is decided). Its identifications follow (``IsolateIdentification``). Never changed, except
+    its revision, or deleted (migration 0017)."""
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="isolates")
+    colony = models.TextField(
+        "Colony",
+        help_text="What the colony looks like and where it was picked (medium, plate or "
+        "dilution, size, colour, shape, surface), so that the isolate can be told apart from "
+        "the others picked.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "isolate of a lot's test"
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(colony__regex=r"^\s*$"), name="analytical_isolate_colony_stated"
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier
+
+    @property
+    def identifier(self):
+        return f"LI-{self.pk}"
+
+
+class IsolateIdentification(IdentificationRecord):
+    """What an isolate of a lot's test was identified as (``laboratory.organisms``). Never
+    deleted; changed only once, by its review (migration 0017)."""
+
+    isolate = models.ForeignKey(Isolate, on_delete=models.PROTECT, related_name="identifications")
+
+    class Meta:
+        verbose_name = "identification of an isolate of a lot's test"
+        ordering = ["isolate", "id"]
+        constraints = identification_constraints("analytical")
+
+
+class StartOfTesting(models.Model):
+    """That testing started on a test whose method version states a sample holding time
+    (``analytical.holding``): recorded by an analyst at the bench, at the server's time, once.
+    Without it, testing starts when the first replicate or plate set of the test is recorded.
+    Never changed or deleted (migration 0020)."""
+
+    test = models.OneToOneField(AnalyticalTest, on_delete=models.PROTECT, related_name="start")
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "start of testing"
+        verbose_name_plural = "starts of testing"
+
+    def __str__(self):
+        return f"Testing of {self.test.label} started"
+
+
+class LateStartAcceptance(models.Model):
+    """Quality's signed acceptance of a test whose testing started after its sample's holding
+    time ended (``analytical.holding``), so that its result can be reviewed. ``record`` freezes
+    the holding time and the times it was judged by. The signature (meaning
+    ``late_start_accepted``) is on the test. Never changed or deleted (migration 0020)."""
+
+    SCHEMA = "oq.late-start/1"
+
+    test = models.OneToOneField(
+        AnalyticalTest, on_delete=models.PROTECT, related_name="late_start_acceptance"
+    )
+    record = models.JSONField()
+    reason = models.TextField()
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "acceptance of a late start"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="analytical_late_start_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Late start of {self.test.label} accepted"
+
+
+class SampleUse(models.Model):
+    """The quantity of sample a test used (``analytical.sample_use``), when, and how much. A
+    test of a lot takes it from its own sample or from one of its aliquots, in a unit of the
+    kind the sample was received in; a test of a stability pull from the material pulled, and a
+    test of a reassessment from the sample taken for it. Recorded by an analyst while the test
+    is open; never changed or deleted (migrations 0021 and 0022). A use recorded in error is
+    withdrawn (``SampleUseWithdrawal``) and its quantity counts as left again. What is left of a
+    lot sample or an aliquot is worked out by ``sampling.aliquots`` from the receipt, the
+    aliquots and these uses; what is left of a pull or a reassessment's sample by
+    ``analytical.sample_use``."""
+
+    test = models.ForeignKey(AnalyticalTest, on_delete=models.PROTECT, related_name="sample_uses")
+    # The test's own sample, for a test of a lot; kept on the row so the sample's uses are read
+    # without its tests. Empty for a test of a stability pull or a reassessment, whose portion
+    # is taken from what the test belongs to.
+    sample = models.ForeignKey(
+        "quality.Sample", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Empty when the portion was taken from the sample itself.
+    aliquot = models.ForeignKey(
+        "sampling.SampleAliquot",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    quantity_unit = models.CharField(max_length=8, choices=STOCK_UNITS)
+    used_at = models.DateTimeField()
+    note = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "quantity of sample used"
+        verbose_name_plural = "quantities of samples used"
+        ordering = ["test_id", "used_at", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="analytical_sample_use_qty"),
+            # An aliquot is one of a lot sample's: a use that names one names its sample.
+            models.CheckConstraint(
+                condition=Q(aliquot__isnull=True) | Q(sample__isnull=False),
+                name="analytical_sample_use_aliquot_sample",
+            ),
+        ]
+
+    @property
+    def amount(self):
+        return quantity_text(self.quantity, self.quantity_unit)
+
+    @property
+    def taken_from(self):
+        """The identifier of what the portion was taken from: the aliquot or the sample of a
+        test of a lot, the stability pull, or the sample taken for the reassessment."""
+        if self.aliquot_id:
+            return self.aliquot.identifier
+        if self.sample_id:
+            return self.sample.reference
+        if self.test.pull_id is not None:
+            return self.test.pull.label
+        return self.test.reassessment.sample_reference
+
+    def __str__(self):
+        return f"{self.amount} of {self.taken_from} used by T-{self.test_id}"
+
+
+class SampleUseWithdrawal(models.Model):
+    """That a quantity of sample used was recorded in error, with the reason: its quantity
+    counts as left again and the use stays in the record, marked withdrawn. Recorded while the
+    test is open; once per use; never changed or deleted (migrations 0021 and 0022)."""
+
+    use = models.OneToOneField(SampleUse, on_delete=models.PROTECT, related_name="withdrawal")
+    reason = models.TextField()
+    withdrawn_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    withdrawn_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "withdrawal of a quantity of sample used"
+        verbose_name_plural = "withdrawals of quantities of samples used"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="analytical_sample_use_withdrawal_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Withdrawal of {self.use}"

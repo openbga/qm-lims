@@ -1,14 +1,14 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import URLValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
-from core import formulas
+from core import decision_rules, formulas, holding
 
-from .units import INPUT_UNITS, RESULT_UNITS, plain
+from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS, plain
 
 
 class Stage(models.TextChoices):
@@ -474,16 +474,39 @@ class MethodRevision(ControlledRevision):
     # (the database allows only these three columns to change on a draft); its inputs are
     # MethodCalculationInput rows. A version without a formula and without inputs has none.
     calculation_formula = models.CharField(max_length=formulas.MAX_LENGTH, blank=True)
-    calculation_unit = models.CharField(max_length=40, blank=True, choices=RESULT_UNITS)
+    calculation_unit = models.CharField(max_length=40, blank=True, choices=CALCULATION_UNITS)
     calculation_decimals = models.PositiveSmallIntegerField(null=True, blank=True)
     # One optional instrument file import (``core.file_imports``): how the export of the
     # method's instrument is read into results. Changed on a draft by services, like the
     # calculation; frozen with the approved content.
     file_import = models.JSONField(null=True, blank=True)
+    # One optional plate count (``core.plate_counts``): the result is counted on agar plates after
+    # incubation and calculated from the colonies of each plate. Changed on a draft by services,
+    # like the calculation; frozen with the approved content.
+    plate_count = models.JSONField(null=True, blank=True)
+    # The sample's holding time (``core.holding``): the longest time from sampling to the start
+    # of testing, in hours, and the condition the sample is held at. Stated when the draft is
+    # created and fixed with it; frozen with the approved content when stated.
+    holding_hours = models.PositiveIntegerField(
+        "Holding time (hours)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(holding.MAX_HOURS)],
+    )
+    holding_condition = models.CharField("Held at", max_length=holding.MAX_CONDITION, blank=True)
 
     class Meta(ControlledRevision.Meta):
         constraints = ControlledRevision.Meta.constraints + [
             models.UniqueConstraint(fields=["method", "version"], name="method_version_unique"),
+            models.CheckConstraint(
+                condition=Q(holding_hours__isnull=True, holding_condition="")
+                | Q(
+                    holding_hours__isnull=False,
+                    holding_hours__gte=1,
+                    holding_hours__lte=holding.MAX_HOURS,
+                ),
+                name="method_holding_time",
+            ),
             models.CheckConstraint(
                 condition=Q(calculation_decimals__isnull=True)
                 | Q(calculation_decimals__lte=formulas.MAX_DECIMALS),
@@ -518,6 +541,12 @@ class MethodRevision(ControlledRevision):
         # hash) of every other version stays as it was.
         if self.pk and (resources := [item.content() for item in self.resources.all()]):
             content["resources"] = resources
+        # Only a version with a plate count carries the key.
+        if self.plate_count:
+            content["plate_count"] = self.plate_count
+        # Only a version that states a holding time carries the key.
+        if self.holding_hours is not None:
+            content["holding_time"] = self.holding_time.content()
         # Only a version that relies on a record kept here carries the key.
         if self.evidence_id:
             evidence = self.evidence
@@ -529,6 +558,13 @@ class MethodRevision(ControlledRevision):
                 "content_hash": evidence.content_hash,
             }
         return content
+
+    @property
+    def holding_time(self):
+        """The sample holding time (``core.holding.HoldingTime``), or None."""
+        if self.holding_hours is None:
+            return None
+        return holding.HoldingTime(self.holding_hours, self.holding_condition)
 
     @property
     def has_calculation(self):
@@ -813,6 +849,14 @@ class ExpectedResult(models.TextChoices):
     PRESENT = "present", "Present"
 
 
+class DecisionRule(models.TextChoices):
+    """How a numeric line's results are judged against its limits (``core.decision_rules``)."""
+
+    SIMPLE = "simple", "Simple acceptance"
+    GUARDED = "guarded", "Guarded acceptance (binary, with a guard band)"
+    NON_BINARY = "non_binary", "Non-binary statement (pass, conditional pass or fail, fail)"
+
+
 class SpecificationTest(models.Model):
     """One required test line. Editable only while its revision is a draft (database enforced)."""
 
@@ -856,6 +900,27 @@ class SpecificationTest(models.Model):
         default=0,
         help_text="Retests allowed only under an approved investigation; 0 allows none.",
     )
+    # An optional acceptance table in stages (``core.stage_tests``), such as dissolution: the
+    # units of each stage and the criteria judged on them. Set when the line is added; its limits
+    # are then the table's mean at the last stage and its replicates the first stage's units.
+    stages = models.JSONField(null=True, blank=True)
+    # The laboratory's expanded measurement uncertainty U at the limits, in the line's unit, and
+    # the decision rule it is used with (``core.decision_rules``). A line without U states none:
+    # its results are judged against its limits as stated.
+    decision_rule = models.CharField(
+        max_length=12, choices=DecisionRule.choices, default=DecisionRule.SIMPLE
+    )
+    # The multiplier r of the guard band w = r U of a rule with a guard band; blank for r = 1.
+    guard_band_multiplier = models.DecimalField(
+        "Guard band multiplier r", max_digits=3, decimal_places=2, null=True, blank=True
+    )
+    uncertainty = models.DecimalField(
+        "Expanded uncertainty U", max_digits=20, decimal_places=8, null=True, blank=True
+    )
+    coverage_factor = models.DecimalField(
+        "Coverage factor k", max_digits=6, decimal_places=3, null=True, blank=True
+    )
+    uncertainty_basis = models.CharField("Where U was evaluated", max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -894,13 +959,59 @@ class SpecificationTest(models.Model):
                 condition=Q(replicates__gte=1, replicates__lte=10, max_retests__lte=3),
                 name="specification_test_replication",
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(uncertainty__isnull=True)
+                    & Q(coverage_factor__isnull=True)
+                    & Q(uncertainty_basis="")
+                    & Q(decision_rule="simple")
+                )
+                | (
+                    Q(result_type="numeric")
+                    & Q(stages__isnull=True)
+                    & Q(uncertainty__gt=0)
+                    & Q(coverage_factor__gte=1)
+                    & Q(coverage_factor__lte=10)
+                    & ~Q(uncertainty_basis="")
+                    & Q(decision_rule__in=["simple", "guarded", "non_binary"])
+                ),
+                name="specification_test_decision_rule",
+            ),
+            models.CheckConstraint(
+                condition=Q(guard_band_multiplier__isnull=True)
+                | Q(
+                    decision_rule__in=["guarded", "non_binary"],
+                    guard_band_multiplier__gt=0,
+                    guard_band_multiplier__lte=3,
+                ),
+                name="specification_test_guard_band",
+            ),
         ]
 
     def __str__(self):
         return f"{self.code} · {self.name}"
 
+    @property
+    def decision(self):
+        """The line's decision rule with its uncertainty, or None when it states no U."""
+        if self.uncertainty is None:
+            return None
+        if self.decision_rule == DecisionRule.SIMPLE:
+            return decision_rules.DecisionRule(
+                self.decision_rule, self.uncertainty, self.coverage_factor, self.uncertainty_basis
+            )
+        multiplier = self.guard_band_multiplier or decision_rules.ONE
+        return decision_rules.DecisionRule(
+            self.decision_rule,
+            self.uncertainty,
+            self.coverage_factor,
+            self.uncertainty_basis,
+            multiplier,
+            decision_rules.guard_band(self.uncertainty, multiplier, self.reporting_decimals),
+        )
+
     def content(self):
-        return {
+        content = {
             "code": self.code,
             "name": self.name,
             "position": self.position,
@@ -919,12 +1030,39 @@ class SpecificationTest(models.Model):
             "replicate_limits": self.replicate_limits,
             "max_retests": self.max_retests,
         }
+        # Only a line judged in stages carries the key, so the content (and the hash) of every
+        # other line stays as it was.
+        if self.stages:
+            content["stages"] = self.stages
+        # Likewise only a line that states its measurement uncertainty carries its decision rule.
+        if (decision := self.decision) is not None:
+            content["decision_rule"] = decision.content()
+        return content
 
     @property
     def limit_text(self):
         from .services import describe_limits
 
         return describe_limits(self.content())
+
+    @property
+    def is_sampling_plan(self):
+        """Whether the line is a count judged by a plan of sampling by attributes."""
+        from core import stage_tests
+
+        return bool(self.stages) and self.stages.get("schema") == stage_tests.SCHEMA_V4
+
+    @property
+    def stage_lines(self):
+        """The acceptance table in stages, as [(label, text)], or [] for a line without one."""
+        from core import stage_tests
+
+        if not self.stages:
+            return []
+        try:
+            return stage_tests.parse(self.stages).lines(self.unit)
+        except stage_tests.StageTableError as exc:
+            return [("Table", f"Not one this product can judge: {exc}")]
 
 
 # Proficiency testing and interlaboratory comparisons -----------------------------------------

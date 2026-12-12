@@ -57,12 +57,29 @@ def outcome_tone(outcome):
     return OUTCOME_TONES.get(outcome, "neutral")
 
 
+@register.filter
+def statement_label(statement):
+    """The words of a non-binary statement of conformity, e.g. "Conditional pass"."""
+    from core.decision_rules import STATEMENTS
+
+    return STATEMENTS.get(statement, "")
+
+
 @register.simple_tag
 def decision_rule():
     """How the certificate judges conformity, in words."""
     from reporting.conformity import DECISION_RULE
 
     return DECISION_RULE
+
+
+@register.filter
+def states_decision_rule(results):
+    """Whether a result of the certificate was judged under a decision rule its specification
+    line states with the laboratory's measurement uncertainty."""
+    return isinstance(results, list) and any(
+        isinstance(result, dict) and result.get("decision_rule") for result in results
+    )
 
 
 @register.filter

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Upload form page (multipart). Context: page_title, form, submit_label, crumbs, cancel_url, summary: (label, value) facts of the record the file is attached to.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block content %}
+{% if summary %}{% panel title="Record" heading_id="record-heading" class="mb-3" %}<dl class="vr-facts">{% for item in summary %}{% fact label=item.0 value=item.1 %}{% endfor %}</dl>{% endpanel %}{% endif %}
+{% form_page form=form multipart=True cancel_url=cancel_url submit_label=submit_label note="The server records the time and your identity." %}{% endform_page %}
+{% endblock %}

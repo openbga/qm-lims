@@ -8,6 +8,7 @@ import re
 
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import FieldDoesNotExist, PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import redirect, render
@@ -32,6 +33,8 @@ SECTION_TABS = {
         ("Qualifications", "qualification_list"),
         ("Training", "training_list"),
         ("Reagents and standards", "reagent_list"),
+        ("Stock items", "stock_item_list"),
+        ("Consumables", "consumable_list"),
         ("Contract laboratories", "contract_laboratory_list"),
         ("Resource use", "use_list"),
     ],
@@ -41,18 +44,38 @@ SECTION_TABS = {
         ("Studies", "study_list"),
         ("Pulls", "pull_list"),
         ("Reserves", "reserve_list"),
+        ("Storage", "location_list"),
+        ("Excursions", "excursion_list"),
         ("Holds", "hold_list"),
         ("Shelf life", "shelf_life_list"),
+    ],
+    # Sampling's own template pages draw them too (sampling.views.tabs).
+    "sampling": [
+        ("Lots", "lots"),
+        ("Samples", "sample_list"),
+        ("Sampling plans", "plans"),
     ],
     "trending": [
         ("Charts", "chart_list"),
         ("Evaluations", "evaluation_list"),
+        ("Flora", "flora"),
         ("Product review", "product_review"),
+    ],
+    # Testing's own pages draw them too (analytical.views.tabs).
+    "analytical": [
+        ("Tests", "test_list"),
+        ("QC batches", "batch_list"),
+        ("Investigations", "investigation_list"),
+        ("Isolates", "isolate_list"),
     ],
     "monitoring": [
         ("Points", "point_list"),
+        ("Routes", "route_list"),
+        ("Schedules", "schedule_list"),
         ("Samples", "sample_list"),
+        ("Isolates", "isolate_list"),
         ("Excursions", "excursion_list"),
+        ("Trend alerts", "trend_list"),
         ("Investigations", "investigation_list"),
     ],
     "planning": [
@@ -61,25 +84,36 @@ SECTION_TABS = {
         ("Reminders", "reminders"),
         ("Figures", "figures"),
         ("Reviewed tests", "reviewed"),
-        ("Turnaround targets", "targets"),
+        ("Targets and thresholds", "targets"),
     ],
     "validation": [
         ("Intended use", "use_list"),
         ("Rehearsals", "rehearsal_list"),
+        # Periodic reviews hold the audit trail and the account list: the audit trail's readers.
+        ("Periodic reviews", "review_list", ("quality", "auditor", "admin")),
     ],
 }
 
 
 def section_tabs(request):
+    """The section's tabs; a tab with roles is shown only to someone holding one of them."""
     match = request.resolver_match
-    return [
-        {
-            "label": label,
-            "url": reverse(f"{match.namespace}:{name}"),
-            "current": match.url_name == name,
-        }
-        for label, name in SECTION_TABS.get(match.namespace, [])
-    ]
+    held = None
+    tabs = []
+    for label, name, *roles in SECTION_TABS.get(match.namespace, []):
+        if roles:
+            if held is None:
+                held = roles_of(request.user)
+            if not held & set(roles[0]):
+                continue
+        tabs.append(
+            {
+                "label": label,
+                "url": reverse(f"{match.namespace}:{name}"),
+                "current": match.url_name == name,
+            }
+        )
+    return tabs
 
 
 def access(user):
@@ -322,8 +356,11 @@ def list_page(
     new=None,
     empty_body,
     extra=None,
+    more=(),
 ):
-    """`columns`: list of (label, sort_key|None, numeric). `rows`: list of lists of cells."""
+    """`columns`: list of (label, sort_key|None, numeric). `rows`: list of lists of cells.
+    `more`: names of the filters shown behind More filters (the toolbar keeps at most three
+    beside the search)."""
     filtered = any(v for k, v in request.GET.items() if k not in ("page", "per_page", "sort"))
     context = {
         "page_title": title,
@@ -337,7 +374,9 @@ def list_page(
         "filter_form": filter_form,
         # The toolbar's search box is the q field; the other fields sit beside it.
         "query": (filter_form["q"].value() or "") if "q" in filter_form.fields else "",
-        "filter_fields": [field for field in filter_form if field.name != "q"],
+        "filter_fields": [field for field in filter_form if field.name not in ("q", *more)],
+        "more_fields": [filter_form[name] for name in more],
+        "more_open": any(filter_form[name].value() for name in more),
         "filtered": filtered,
         "new": new,
         "empty_body": empty_body,
@@ -359,6 +398,7 @@ def history_for(*objs):
     events = list(
         AuditEvent.objects.filter(query).select_related("actor").order_by("occurred_at", "id")
     )
+    users = _users_named(events, models)
     for event in events:
         # Show old/new only for changes to an existing record, never whole creation payloads,
         # in the page's words: the field's label, a choice's label and the app's date format.
@@ -368,8 +408,8 @@ def history_for(*objs):
             [
                 (
                     _field_label(model, key),
-                    _shown(model, key, event.before.get(key)),
-                    _shown(model, key, event.after.get(key)),
+                    _shown(model, key, event.before.get(key), users),
+                    _shown(model, key, event.after.get(key), users),
                 )
                 for key in sorted(set(event.before) | set(event.after))
                 if key != "revision" and event.before.get(key) != event.after.get(key)
@@ -396,11 +436,33 @@ def _field_label(model, key):
 ISO_MOMENT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
-def _shown(model, key, value):
+def _is_account(field):
+    return field is not None and field.is_relation and field.related_model is get_user_model()
+
+
+def _users_named(events, models):
+    """{pk: display name} of every account a change of these events names, in one query."""
+    ids = {
+        value
+        for event in events
+        if event.before
+        for key in set(event.before) | set(event.after)
+        if _is_account(_field(models.get(event.object_type), key))
+        for value in (event.before.get(key), event.after.get(key))
+        if isinstance(value, int)
+    }
+    if not ids:
+        return {}
+    return {user.pk: person(user) for user in get_user_model().objects.filter(pk__in=ids)}
+
+
+def _shown(model, key, value, users=None):
     """A recorded value as the page shows it; the audit trail keeps the raw value."""
     field = _field(model, key)
     if field is not None and field.choices and value is not None:
         return dict(field.flatchoices).get(value, value)
+    if _is_account(field) and isinstance(value, int):
+        return (users or {}).get(value, value)
     if isinstance(value, str) and ISO_MOMENT.match(value):
         return shown_when(value)
     return _brief(value)
@@ -515,6 +577,12 @@ def action(label, href, primary=False, *, danger=False, more=False):
     (`danger` for a destructive one: outlined red); `more` puts a rare, corrective or
     administrative action under More."""
     return {"label": label, "href": href, "primary": primary, "danger": danger, "more": more}
+
+
+def label_action(kind, pk):
+    """Print label: the record's label as a PDF the size of the label stock (labels/views.py),
+    for whoever may read the record."""
+    return action("Print label", reverse("labels:label", args=[kind, pk]))
 
 
 def refused(note):

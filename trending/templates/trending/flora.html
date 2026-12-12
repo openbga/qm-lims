@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}The flora by organism (trending.flora_views.flora_summary) and every isolate of one organism (flora_organism). Context: page_title, intro, crumbs (the organism page), tabs (the summary), form, query, searchable, inline_fields, more_fields, more_open, filtered, invalid, label, note, noun, grid, columns (core.grids.Column), sort, page_obj, rows (lists of laboratory.ui.cell), empty_title, empty_body, no_results_body.{% endcomment %}
+{% block breadcrumbs %}{% if crumbs %}{% breadcrumbs crumbs=crumbs %}{% endif %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">{{ intro }}</p>{% endblock %}
+{% block content %}
+{% panel title=page_title heading_id="flora-heading" table=True hidden_title=True %}
+  {% if searchable %}
+  {% grid_toolbar label=label q=query search_label="Find" placeholder="Genus or species" inline=inline_fields more=more_fields more_open=more_open active=filtered invalid=invalid sort=sort grid=grid note=note extra_name="export" extra_value="csv" extra_label="Export filtered CSV" %}
+  {% else %}
+  {% grid_toolbar label=label no_search=True inline=inline_fields more=more_fields more_open=more_open active=filtered invalid=invalid sort=sort grid=grid note=note extra_name="export" extra_value="csv" extra_label="Export filtered CSV" %}
+  {% endif %}
+  {% list_results items=page_obj grid=grid noun=noun filtered=filtered invalid=invalid sizes=True clear_url=request.path empty_title=empty_title empty_body=empty_body no_results_body=no_results_body %}
+  {% grid_table grid=grid columns=columns sort=sort label="flora-heading" %}
+      <tbody>
+        {% for row in rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row"{% if cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% else %}<td{% if cell.numeric %} class="text-end"{% elif cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+      </tbody>
+  {% endgrid_table %}
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

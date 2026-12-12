@@ -1,11 +1,11 @@
 ---
-title: Dashboard
-urls: quality:dashboard
-views: quality.dashboard.dashboard
+title: QC flow
+urls: quality:flow
+views: quality.dashboard.flow
 templates: quality/dashboard.html, quality/includes/queue.html
 models: planning.Plan, planning.Target, reporting.RecipientNotification, stability.Hold, quality.Lot, quality.LotDates, quality.Reassessment, quality.Sample, quality.LotReceipt, quality.SupplierCertificate, quality.SupplierResultAcceptance, sampling.LotAssignment, sampling.SamplingRecord, sampling.DeviationReview, analytical.AnalyticalTest, analytical.Investigation, reporting.Report, stability.Pull, laboratory.ReagentLot
-reviewed: 2026-11-19
-summary: The home page. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
+reviewed: 2026-12-10
+summary: The QC flow board. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
 ---
 
 ## Common tasks
@@ -36,23 +36,25 @@ summary: The home page. See what waits at each step from a received lot to its c
 
 - A lot can wait in two queues at once, so a step's count can be more than the number of lots in it.
 - A released lot leaves Retest due when a reassessment gives it a later retest date or ends its use.
+- People holding no role dashboard land here from the home page. Reviewers also have a [[Reviewer]] tab and analysts an [[Analyst]] tab; the tabs show only when there are two or more.
 - A queue's count is always the number of rows its list shows when you open it.
 - "All results reviewed" is not QC disposition: the lot record lists anything still in the way.
-- Every reader role sees the same counts; who may act is still checked on each page.
 
 ## Purpose
 
-The home page after sign-in. It shows the manufacturing QC flow as work queues, so you can see where lots, samples, results, reviews, decisions and certificates wait, and open the matching list.
+The QC flow board, one tab of the home page. The home address opens it for people holding no role dashboard (an analyst or a reviewer has one), and it stays reachable as a tab for those who hold one. It shows the manufacturing QC flow as work queues, so you can see where lots, samples, results, reviews, decisions and certificates wait, and open the matching list.
 
 ## Who can use it
 
 - Sign-in required; signed-out visitors go to the sign-in page.
+- The home address `/` only redirects: to the tab chosen last with the tabs while it is still offered, else the first role dashboard held (reviewer before analyst), else this page. It is not a page of its own. Shared demonstration accounts keep no chosen tab.
 - Viewing requires one of the roles **analyst**, **reviewer**, **quality**, **admin** or **auditor**. Signed-in accounts without one are sent to [Account access](/accounts/access/). Superuser status does not bypass this check.
 - **New material lot** is shown only to **analysts**.
 
 ## Layout
 
-- **Header**: title "Dashboard" with today's date and week (laboratory time zone), and **New material lot** for analysts.
+- **Tabs** above the header, only for people holding a role dashboard (**Reviewer** for reviewers, then **Analyst** for analysts, then **QC flow**); the current tab is highlighted.
+- **Header**: title "QC flow" with today's date and week (laboratory time zone), and **New material lot** for analysts.
 - **Work in progress** card, with the total of every queue: a band of six steps (Lots, Samples, Results, Review, Disposition, Certificates), each with its count and a link to its lane; then the six lanes, left to right. Each lane lists its queues in a fixed order; each queue shows its name (a link when a list shows it), its count and, when something waits, a status label and the date of the oldest item ("Oldest YYYY-MM-DD").
 - **Recently received lots** card: the eight newest lot records with Lot, Status, Material and Where it is, and **Material lots** to open the full list. Empty: "No material lots yet" with "Receive a lot to start the quality journey." and, for analysts, **New material lot**.
 - **Retest, stability and laboratory** card beside it: Retest due, Reassessments open, Impact assessments open, Tests overdue, Pulls overdue, Pulls due now, Pulls awaiting acceptance, Active holds, Calibration overdue, Reagent lots awaiting release.
@@ -76,7 +78,8 @@ The home page after sign-in. It shows the manufacturing QC flow as work queues, 
 | Supplier certificate not recorded | `LotReceipt.source`, `SupplierCertificate` | Count | — | Quarantine lots received from a supplier with no current (not corrected, not withdrawn) supplier certificate. Information only, not a gate. Opens Material lots filtered to this queue |
 | Awaiting sampling | `LotAssignment.status`, `Sample`, `SamplingRecord` | Count | — | Quarantine lots with requirements assigned and no sample or sampling record yet. Opens Material lots filtered to this queue |
 | Sampling deviations to assess | `SamplingRecord.deviation`, `DeviationReview.status` | Count of lots | — | Quarantine lots with a current sampling record whose deviation quality has not yet assessed. Opens Sampling filtered to "Awaiting quality assessment" |
-| Samples without assigned tests | `Sample`, `AnalyticalTest` | Count of lots | — | Quarantine lots with a sample that has no test assigned. Opens Material lots filtered to this queue |
+| Sample receipts to assess | `SampleReceipt.status` | Count | — | Receipts that found a deviation and await quality's assessment, for samples of Quarantine lots. In the Samples lane, after Sampling deviations to assess. Opens Samples filtered to "Awaiting quality assessment" |
+| Samples without assigned tests | `Sample`, `AnalyticalTest` | Count of lots | — | Quarantine lots with a sample that has no test assigned and whose receipt neither awaits assessment nor was rejected. Opens Material lots filtered to this queue |
 | Tests open | `AnalyticalTest.state` | Count; oldest `created_at` | — | Tests that are Open, lot and stability tests alike. Opens Tests filtered to Open |
 | Out of specification, investigation open | `Investigation.phase` | Count; oldest `opened_at` | — | Investigations not closed, lot and stability alike. Opens Investigations filtered to open ones |
 | Retests and resamples not done | `AnalyticalTest.kind`, `state` | Count | — | Retest and resample tests still Open or Awaiting review. Opens Tests filtered to "Retests and resamples not done" |
@@ -104,6 +107,7 @@ The home page after sign-in. It shows the manufacturing QC flow as work queues, 
 
 ## Related pages
 
+- [Reviewer dashboard](/dashboard/reviewer/) and [Analyst dashboard](/dashboard/analyst/): the role tabs.
 - [Material lots](/lots/): every lot, with search, status and queue filters.
 - [Sampling](/sampling/): requirement assignments and sampling records.
 - [Testing](/testing/): tests, batches and investigations.

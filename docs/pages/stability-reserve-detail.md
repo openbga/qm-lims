@@ -3,55 +3,69 @@ title: Reserve sample record
 urls: stability:reserve_detail
 views: stability.views.reserve_detail
 templates: ops/record.html
-models: stability.ReserveSample, stability.RetentionObligation, stability.Hold, core.ElectronicSignature
-reviewed: 2026-11-17
-summary: One reserve sample: its quantity against the minimum, retention obligations, holds and everything that currently prevents its disposal.
+models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, stability.StorageExcursion, core.ElectronicSignature
+reviewed: 2026-12-06
+summary: One reserve sample: where it is, what is left against the minimum, its custody and yearly examinations, retention obligations and holds, and what prevents its disposal. Quality signs the disposal.
 ---
 
 ## Common tasks
-### Record a retention obligation
-1. Select [[Record retention obligation]]. It shows to analysts and quality users.
-2. Record one obligation for each retention basis that applies.
-### Set an anchor date once it is known
-1. In [[Retention obligations]], select [[Set anchor]] on the obligation whose anchor is not yet known.
-### Place a hold on this reserve
-1. Select [[Place hold]]. It shows to analysts, reviewers and quality users. The hold is tied to this reserve.
-### Check what prevents disposal
-1. Read [[Disposal readiness]] for every current blocking reason.
+### Move the reserve or take a quantity from it
+1. Select [[Move]] after the reserve is in its new place, or [[Withdraw]] to record a quantity taken. Both show to analysts and quality users.
+### Record the yearly examination
+1. Select [[Record examination]]. It is the main button when the examination is due within 30 days or overdue.
+### Dispose of the reserve
+1. Read [[Disposal readiness]]. Select [[Dispose of]] once nothing blocks it. Only quality users see it.
+2. Sign with your PIN on that page.
+### Print a label for the reserve
+1. Select [[Print label]] and print the PDF from the browser. It shows the identifier, material, lot, container, quantity, retention day and storage condition.
+### Record a retention obligation or place a hold
+1. Open [[More]] and select [[Record retention obligation]] or [[Place hold]]. Both are tied to this reserve.
 ## Good to know
-- With no obligation recorded, applicability is unresolved and nothing may be disposed of.
-- Every obligation computes its own deadline, and all must clear before disposal.
-- Disposal readiness also counts lot-wide obligations and holds that the tables on this page do not list.
-- No disposal action exists in this system yet.
-- The reserve record cannot be edited. Obligations and holds are added as separate records.
+- What was retained is fixed. Only the revision, the examination plan and the disposal change; moves, withdrawals, examinations, obligations and holds are separate records.
+- Left is the quantity retained less every withdrawal. Meets minimum or Below minimum is judged on what is left.
+- With no obligation recorded, applicability is unresolved and nothing may be disposed of. Every obligation must clear.
+- Evidence of deterioration at an examination places an investigation hold. A disposed reserve takes no new records and shows only [[Print label]].
+- [[Storage excursions]] appears only when an excursion that is not withdrawn was at a place the reserve was kept while it was there. It does not block disposal.
 
 ## Purpose
 
-A reserve sample with its retention obligations, holds and what currently prevents disposal.
+A reserve sample with its place, quantity left, custody, visual examinations, retention obligations, holds and what currently prevents disposal. Quality signs the disposal here.
 
 ## Who can use it
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open it; users without one of these roles receive 403.
-- Action buttons are shown only to roles that can use them; the server checks again.
-- Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
+- **Move**, **Withdraw**, **Record examination** and **Record retention obligation**: Analyst and Quality. **Place hold**: Analyst, Reviewer and Quality. **Dispose of** and **Change examination plan**: Quality; the disposal by a quality person who recorded or anchored none of the obligations it relies on. The server checks again.
+- Admin is read-only here: an account holding only the Admin role can read this page but sees no action button except **Print label**, and the server refuses every other action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
+- A disposed reserve shows no action button except **Print label**.
 
 ## Layout
 
-- **Header**: breadcrumbs (Reserve samples, this reserve), title "Reserve of <lot number>", identifier, status label (Meets minimum or Below minimum) and action buttons.
-- **Details**: the facts below.
+- **Header**: breadcrumbs (Reserve samples, this reserve), title "Reserve of <lot number>", identifier, status label (Meets minimum, Below minimum or Disposed of), the muted line "Revision <n>" and the action buttons.
+- **Notice**: "Disposed of" (disposal date; nothing more is recorded; custody, examinations, obligations and holds stay as they were) once disposed; otherwise the warning "Visual examination overdue" when the examination was due on an earlier day.
+- **Details**: Lot (link); Container; Location (current place, linking to the storage location, or the text recorded); Quantity retained; Withdrawn (only when something was withdrawn); Left; One test set; Multiple of test set left (for example "2.50 (minimum 2.00)"); Retained on; Visual examination ("Every year", or "Not examined yearly: <basis>"); Next examination; Recorded by. Once disposed also Disposed of (time), How and Reference.
+- **Custody**: Recorded, Step (Moved or Withdrawn), From (where the reserve was, or "As recorded" for a place recorded as text), To (moves), Quantity and Left (withdrawals), Purpose, Reference, Reason, By. Empty state: "Not moved and nothing withdrawn since it was retained."
+- **Visual examinations**: Examined, Finding, Observations, Hold (link), Recorded by. Empty state: "No visual examination recorded." A note says evidence of deterioration places an investigation hold, released by a quality person who did not place it.
 - **Retention obligations**: anchor, anchor date, months, retain-through date, basis, status (Cleared or Retained) and a **Set anchor** link. Empty state: "No obligation recorded: applicability is unresolved, so nothing may be disposed of." A note says every obligation computes its own deadline and all must clear.
-- **Holds** on this reserve sample: hold (links to the hold), kind, state (Active or Released label), placed by. Empty state: "No holds on this reserve sample."
-- **Disposal readiness**: every current blocking reason, or "Nothing currently blocks disposal. No disposal action exists in this system yet."
-- **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
-- **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- **Holds** on this reserve sample: hold (link), kind, state, placed by. Empty state: "No holds on this reserve sample."
+- **Disposal readiness**: every current blocking reason, or "Nothing currently blocks disposal. A quality person signs the disposal."; "Disposed of." once disposed.
+- **Storage excursions** (only when there is one): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. Shows each excursion, not withdrawn, at a place the reserve was kept while it was there.
+- **Signatures** and **History**: signatures and audit events of this reserve, its custody records and its examinations; "No signatures yet." / "No history recorded."
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record retention obligation** | Analyst or Quality | Analyst, Quality | Opens the obligation form linked to this reserve |
-| **Place hold** | Analyst, Reviewer or Quality | Analyst, Reviewer, Quality | Opens the hold form linked to this reserve |
-| **Set anchor** (in the obligations table) | The obligation has no anchor date yet, and you are Analyst or Quality | Analyst, Quality | Opens the anchor form |
+| **Dispose of** | Retained, nothing blocks disposal, you are Quality | Quality | Opens the signing page |
+| "Disposal waits for the retention obligations and holds below." (muted note) | Retained, something blocks disposal, you are Quality | Quality | No button; see Disposal readiness |
+| "You recorded or anchored a retention obligation this disposal relies on. Another quality person signs the disposal." (muted note) | Retained, nothing blocks disposal, you recorded or anchored an obligation that applies | Quality | No button; another quality person signs |
+| **Record examination** | Retained | Analyst, Quality | Opens the examination form. Main button when the next examination is due within 30 days or overdue |
+| **Move** | Retained | Analyst, Quality | Opens the Move form |
+| **Withdraw** | Retained | Analyst, Quality | Opens the Withdraw form. For quality users it sits under More when the header already shows three other actions |
+| **Print label** | Always | Analyst, reviewer, quality, admin, auditor | Opens the label as a PDF to print: the reserve identifier, material, lot, container, quantity, retention day and the condition of its location. Under More when the page already shows three secondary actions. Changes nothing |
+| **Record retention obligation** (under More) | Retained | Analyst, Quality | Opens the obligation form linked to this reserve |
+| **Place hold** (under More) | Retained | Analyst, Reviewer, Quality | Opens the hold form linked to this reserve |
+| **Change examination plan** (under More) | Retained | Quality | Opens the form that changes whether the reserve is examined yearly |
+| **Set anchor** (in the obligations table) | Obligation has no anchor date, reserve retained, and you are Analyst or Quality | Analyst, Quality | Opens the anchor form |
 
 Other roles do not see these controls; the server refuses them with 403.
 
@@ -60,23 +74,34 @@ Other roles do not see these controls; the server refuses them with 403.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Lot | `ReserveSample.lot` | Link | — | Opens the lot |
-| Container / Location | `ReserveSample.container_description`, `.storage_location` | Text | — | As retained |
-| Quantity retained / One test set | `ReserveSample.quantity`, `.test_quantity`, `.quantity_unit` | Decimal with unit | — | Amounts recorded |
-| Multiple of test set | computed | Quantity / test set, 2 places | — | Shown with the minimum multiple, for example "2.50 (minimum 2.00)" |
+| Container | `ReserveSample.container_description` | Text | — | As retained |
+| Location | `ReserveSample.location`, `ReserveCustody.to_location`, `ReserveSample.storage_location` | Link or text | — | Where the latest move took it, else where it was placed; the text recorded for reserves recorded before the register |
+| Quantity retained / One test set | `ReserveSample.quantity`, `.test_quantity`, `.quantity_unit` | Decimal with unit | — | Amounts recorded; never changed |
+| Withdrawn / Left | `ReserveCustody.quantity` | Decimal with unit | — | Sum of withdrawals; quantity retained less that sum |
+| Multiple of test set left | computed | Left / test set, 2 places | — | Shown with the minimum multiple |
 | Retained on / Recorded by | `ReserveSample.retained_on`, `.recorded_by` | Date, user | — | Who and when |
-| Obligation columns | `RetentionObligation.anchor_kind`, `.anchor_date`, `.offset_months`, `.basis` | Choice, date, months, text | — | Retain through is anchor date plus months; blank while the anchor is unknown |
+| Visual examination | `ReserveSample.examination`, `.examination_basis` | Every year / Not examined yearly, with the reason | — | How the reserve is examined |
+| Next examination | computed | Date, with Due or Overdue label | — | Twelve months after the latest examination, or after the day retained; blank when not examined yearly or disposed of |
+| Disposed of / How / Reference | `ReserveSample.disposed_at`, `.disposal_method`, `.disposal_reference` | Time, text | — | Shown once disposed |
+| Revision | `ReserveSample.revision` | Integer | — | Rises with every custody record, examination and the disposal |
 
 ## Rules and hidden logic
 
-- **Retention**: per obligation, the anchor date plus the stated months. An obligation is Retained while the anchor is unknown ("<anchor> is not yet known.") or today is on or before the retain-through date; otherwise Cleared.
-- **Obligations shown**: the table lists only obligations linked to this reserve; disposal readiness also counts lot-level obligations (not tied to a reserve) of the same lot.
+- **Status**: Disposed of once signed; otherwise Meets minimum when what is left is at least the minimum multiple times one test set, else Below minimum. A reserve exactly at the minimum meets it.
+- **Next examination**: Due label from 30 days before the date; Overdue since the date has passed. Only retained, yearly-examined reserves have one.
+- **Retention**: per obligation, the anchor date plus the stated months. Retained while the anchor is unknown or today is on or before the retain-through date; otherwise Cleared.
+- **Obligations shown**: only those linked to this reserve; disposal readiness also counts lot-level obligations of the same lot.
 - **Holds**: the table lists holds placed on this reserve; readiness counts active holds on this reserve and active lot-wide holds on the same lot.
-- **Disposal readiness**: lists a blocker for no obligation recorded, each Retained obligation, and each active hold. No disposal action exists.
-- **Not editable**: the reserve record is immutable; this page has no signing or edit action.
+- **Disposal readiness**: a blocker for no obligation recorded, each Retained obligation, and each active hold.
+- **Disposed reserve**: custody, examination, obligation and hold records are refused ("Reserve sample <id> was disposed of; nothing more is recorded on it."), and the anchor link is hidden.
+- **Signatures and audit**: the disposal signs with meaning **disposed** (see the Dispose of page); moves, withdrawals and examinations write audit events but no signature.
 
 ## Related pages
 
+- [Storage excursions](/stability/excursions/)
 - [Reserve samples](/stability/reserves/)
+- [Storage locations](/stability/locations/)
+- [Scan](/scan/)
 - [Holds](/stability/holds/)
 - Lot record (from the Lot link)
-- Record retention obligation, Set anchor, Place hold (forms opened from here)
+- Move, Withdraw, Record examination, Dispose of, Record retention obligation, Set anchor, Place hold (forms opened from here)

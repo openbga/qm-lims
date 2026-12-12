@@ -1,13 +1,14 @@
 from django import forms
 from django.conf import settings
 
-from core import file_imports, formulas
+from core import file_imports, formulas, holding, plate_counts, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
 
 from . import proficiency
 from .models import (
+    DecisionRule,
     ExpectedResult,
     Material,
     MaterialKind,
@@ -24,7 +25,7 @@ from .models import (
     Stage,
     SuitabilityKind,
 )
-from .units import INPUT_UNITS, RESULT_UNITS
+from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS
 
 TZ = settings.TIME_ZONE
 
@@ -113,6 +114,25 @@ class MethodRevisionForm(GroupedForm):
         help_text="If set, whoever reviews or returns a result of this version needs an "
         "approved, current qualification to review this method, beyond the reviewer role.",
     )
+    holding_amount = forms.IntegerField(
+        label="Holding time",
+        required=False,
+        min_value=1,
+        help_text="The longest time from sampling to the start of testing, as the validated "
+        "method states it. Leave blank when it states none.",
+    )
+    holding_unit = forms.ChoiceField(
+        label="Holding time in",
+        choices=holding.UNIT_CHOICES,
+        initial=holding.HOURS,
+        required=False,
+    )
+    holding_condition = forms.CharField(
+        label="Held at",
+        required=False,
+        max_length=holding.MAX_CONDITION,
+        help_text="How the sample is kept until testing, e.g. 2–8 °C, protected from light.",
+    )
     reason = reason_field()
 
     def __init__(self, *args, **kwargs):
@@ -123,10 +143,26 @@ class MethodRevisionForm(GroupedForm):
         ("Procedure", ["technique", "document_ref", "summary", "requires_batch"]),
         ("Resources recorded with results", ["requires_equipment", "requires_reagent"]),
         ("Review", ["requires_review_qualification"]),
+        ("Sample holding time", ["holding_amount", "holding_unit", "holding_condition"]),
         ("Suitability", ["suitability_kind", "suitability_ref"]),
         ("Effective period", ["effective_from", "effective_until"]),
         ("Change control", ["reason"]),
     ]
+
+    def clean(self):
+        """The holding time as the service takes it: ``holding_hours`` and
+        ``holding_condition``."""
+        data = super().clean()
+        amount = data.pop("holding_amount", None)
+        unit = data.pop("holding_unit", "") or holding.HOURS
+        condition = data.get("holding_condition", "")
+        try:
+            found = holding.from_amount(amount, unit, condition)
+        except holding.HoldingTimeError as exc:
+            self.add_error("holding_amount", str(exc))
+            return data
+        data["holding_hours"] = found.hours if found else None
+        return data
 
 
 class MethodForm(MethodRevisionForm):
@@ -259,6 +295,92 @@ class TestLineForm(GroupedForm):
         help_text="Qualitative tests only: the approved wording, e.g. White crystalline powder "
         "or Not detected in 25 g.",
     )
+    stage_table = forms.ChoiceField(
+        label="Acceptance table in stages",
+        choices=[("", "None: judged on its replicates")] + list(stage_tests.PRESETS.items()),
+        required=False,
+        help_text="Judged by a harmonised table. Dissolution, numeric in % or % of label claim: "
+        "Q as the lower limit only, a stated range as the limits, or the acid-stage limit as the "
+        "upper limit only; 6 units, then 6 and 12 more, replicates set to 6. Content uniformity, "
+        "numeric: L1 (15.0 unless stated) as the upper limit only; 10 units, then 20 more, "
+        "replicates set to 10, at least 1 decimal. Mass variation: the same, with the unit the "
+        "masses are weighed in and the assay line below. All need the decimals. Disintegration, "
+        "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
+        "then 12 more, replicates set to 6. Sampling by attributes, a count in the unit count: "
+        "the accept number of the last sample as the upper limit only, with the plan below; "
+        "one count for each sample, replicates set to 1.",
+    )
+    plan_counts = forms.ChoiceField(
+        label="The plan counts",
+        choices=[("", "—"), *((k, v.capitalize()) for k, v in stage_tests.COUNTED.items())],
+        required=False,
+        help_text="Sampling by attributes only. Nonconforming units: each unit conforms or not, "
+        "so a sample holds at most as many as its units. Nonconformities: every one found, "
+        "several possible in one unit.",
+    )
+    plan_sample = forms.IntegerField(
+        label="Sample size",
+        min_value=1,
+        max_value=stage_tests.MAX_SAMPLE,
+        required=False,
+        help_text="Sampling by attributes only: the units inspected in the sample, or in the "
+        "first sample of a double plan. From the laboratory's approved plan.",
+    )
+    plan_first_accept = forms.IntegerField(
+        label="Accept number of the first sample",
+        min_value=0,
+        max_value=stage_tests.MAX_COUNT,
+        required=False,
+        help_text="Double sampling only (Ac1): the first sample accepts with at most this count.",
+    )
+    plan_first_reject = forms.IntegerField(
+        label="Reject number of the first sample",
+        min_value=1,
+        max_value=stage_tests.MAX_COUNT,
+        required=False,
+        help_text="Double sampling only (Re1): the first sample rejects with this count or "
+        "more; a count in between asks for the second sample.",
+    )
+    plan_second_sample = forms.IntegerField(
+        label="Second sample size",
+        min_value=1,
+        max_value=stage_tests.MAX_SAMPLE,
+        required=False,
+        help_text="Double sampling only: the units of the second sample. The upper limit is the "
+        "accept number (Ac2) of the count found in both samples, which rejects with one more.",
+    )
+    stage_target = forms.DecimalField(
+        label="Target content T",
+        required=False,
+        max_digits=20,
+        decimal_places=8,
+        help_text="Content uniformity and mass variation only, in % of label claim: the target "
+        "content per unit at manufacture. Blank applies 100.0.",
+    )
+    stage_deviation = forms.DecimalField(
+        label="L2, largest deviation of a unit from M",
+        required=False,
+        max_digits=20,
+        decimal_places=8,
+        help_text="Content uniformity and mass variation only, in percent: at the last stage no "
+        "unit lies below (1 − L2 × 0.01) M or above (1 + L2 × 0.01) M. Blank applies 25.0.",
+    )
+    stage_mass_unit = forms.ChoiceField(
+        label="Masses weighed in",
+        choices=[("", "—"), *((unit, unit) for unit in stage_tests.MASS_UNITS)],
+        required=False,
+        help_text="Mass variation only: each unit is recorded as its mass (a capsule's net "
+        "contents, the liquid removed from a container), and its content is estimated from it "
+        "and the assay result A.",
+    )
+    stage_assay = forms.SlugField(
+        label="Assay line",
+        max_length=80,
+        required=False,
+        help_text="Mass variation only: the code of the line of this specification version whose "
+        "result is A, the assay of a representative sample in the same unit, e.g. assay. It must "
+        "be numeric, judged on its replicates and, when this test is required, required too.",
+    )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
     replicates = forms.IntegerField(
         min_value=1,
@@ -271,7 +393,7 @@ class TestLineForm(GroupedForm):
         required=False,
         initial=True,
         help_text="Numeric and count tests. Every replicate of a qualitative test must match "
-        "the expected outcome.",
+        "the expected outcome, unless the disintegration table judges its units.",
     )
     max_retests = forms.IntegerField(
         label="Maximum retests",
@@ -279,6 +401,50 @@ class TestLineForm(GroupedForm):
         max_value=3,
         initial=0,
         help_text="Allowed only under an approved investigation; 0 allows none.",
+    )
+    decision_rule = forms.ChoiceField(
+        label="Decision rule",
+        choices=DecisionRule.choices,
+        initial=DecisionRule.SIMPLE,
+        required=False,
+        help_text="Numeric tests with U only. Simple acceptance judges results against the limits "
+        "as stated. Guarded acceptance moves each limit inside by the guard band w: a result "
+        "conforms only when it lies at least w inside every limit. A non-binary statement judges "
+        "conformity against the limits as stated and states each result as a pass, a "
+        "conditional pass (inside a limit by less than w), a conditional fail (outside by at "
+        "most w) or a fail. Use the rule agreed for this specification; pharmacopoeial limits "
+        "apply as stated.",
+    )
+    uncertainty = forms.DecimalField(
+        label="Expanded uncertainty U",
+        max_digits=20,
+        decimal_places=8,
+        required=False,
+        help_text="Numeric tests only: the expanded measurement uncertainty the laboratory "
+        "evaluated for this test at the limits, in the test's unit. Leave blank to state none.",
+    )
+    coverage_factor = forms.DecimalField(
+        label="Coverage factor k",
+        max_digits=6,
+        decimal_places=3,
+        required=False,
+        help_text="With U: the coverage factor U was expanded with, from 1 to 10; usually 2.",
+    )
+    uncertainty_basis = forms.CharField(
+        label="Where U was evaluated",
+        max_length=200,
+        required=False,
+        help_text="With U: the laboratory's record of the evaluation, e.g. uncertainty budget "
+        "UB-12 rev 3.",
+    )
+    guard_band_multiplier = forms.DecimalField(
+        label="Guard band multiplier r",
+        max_digits=3,
+        decimal_places=2,
+        required=False,
+        help_text="Guarded acceptance and non-binary statement: the guard band is w = r U, "
+        "rounded up to the precision of the results. Leave blank for w = U; otherwise more than "
+        "0 and at most 3, e.g. 1.5 or 0.83.",
     )
     reason = reason_field()
     groups = [
@@ -294,8 +460,28 @@ class TestLineForm(GroupedForm):
                 "upper_limit",
                 "upper_inclusive",
                 "reporting_decimals",
+                "stage_table",
+                "stage_target",
+                "stage_deviation",
+                "stage_mass_unit",
+                "stage_assay",
+                "plan_counts",
+                "plan_sample",
+                "plan_first_accept",
+                "plan_first_reject",
+                "plan_second_sample",
                 "expected_result",
                 "expected_text",
+            ],
+        ),
+        (
+            "Measurement uncertainty and decision rule",
+            [
+                "decision_rule",
+                "uncertainty",
+                "coverage_factor",
+                "uncertainty_basis",
+                "guard_band_multiplier",
             ],
         ),
         ("Change control", ["reason"]),
@@ -303,11 +489,170 @@ class TestLineForm(GroupedForm):
 
     def clean(self):
         data = super().clean()
+        data["decision_rule"] = data.get("decision_rule") or DecisionRule.SIMPLE
+        data["uncertainty_basis"] = (data.get("uncertainty_basis") or "").strip()
+        if data.get("uncertainty") is None:
+            if data.get("decision_rule") != DecisionRule.SIMPLE:
+                rule = {DecisionRule.GUARDED: "Guarded acceptance"}.get(
+                    data["decision_rule"], "A non-binary statement"
+                )
+                self.add_error("uncertainty", f"{rule} needs the expanded uncertainty U.")
+            for name in ("coverage_factor", "uncertainty_basis", "guard_band_multiplier"):
+                if data.get(name) not in (None, ""):
+                    self.add_error(name, "Applies only with the expanded uncertainty U.")
+        else:
+            if data.get("coverage_factor") is None:
+                self.add_error("coverage_factor", "Enter the coverage factor k.")
+            if not data["uncertainty_basis"]:
+                self.add_error("uncertainty_basis", "Name the record where U was evaluated.")
         if data.get("result_type") == ResultType.QUALITATIVE:
             # Bound and replicate options do not apply to a qualitative test; they are stored as
             # set so the line keeps the one shape the analytical contract accepts.
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
+        kind = data.pop("stage_table", "")
+        target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
+        mass_unit = data.pop("stage_mass_unit", "") or None
+        assay = data.pop("stage_assay", "") or None
+        plan = {name: data.pop(name, None) for name in PLAN_FIELDS}
+        data["stages"] = None
+        if kind not in stage_tests.ACCEPTANCE_VALUE_PRESETS and (
+            target is not None or deviation is not None
+        ):
+            field = "stage_target" if target is not None else "stage_deviation"
+            self.add_error(
+                field, "Applies only to the tables of content uniformity and mass variation."
+            )
+            return data
+        if kind != stage_tests.MASS_VARIATION and (mass_unit or assay):
+            field = "stage_mass_unit" if mass_unit else "stage_assay"
+            self.add_error(field, "Applies only to the table of mass variation.")
+            return data
+        if kind not in stage_tests.COUNT_PRESETS:
+            for name, value in plan.items():
+                if value not in (None, ""):
+                    self.add_error(name, "Applies only to a plan of sampling by attributes.")
+                    return data
+        elif kind == stage_tests.SINGLE:
+            for name in DOUBLE_FIELDS:
+                if plan[name] is not None:
+                    self.add_error(name, "Applies only to double sampling.")
+                    return data
+        if kind in stage_tests.COUNT_PRESETS and not self.errors:
+            return self._plan(kind, data, plan)
+        if kind and not self.errors:
+            if kind in stage_tests.QUALITATIVE_PRESETS:
+                if (
+                    data.get("result_type") != ResultType.QUALITATIVE
+                    or data.get("expected_result") != ExpectedResult.CONFORMS
+                ):
+                    self.add_error(
+                        "stage_table",
+                        "The disintegration table judges a qualitative test whose expected "
+                        "outcome is Conforms.",
+                    )
+                    return data
+            elif data.get("result_type") != ResultType.NUMERIC:
+                self.add_error(
+                    "stage_table", "Only a numeric test is judged in stages by this table."
+                )
+                return data
+            try:
+                table = stage_tests.preset(
+                    kind,
+                    data.get("lower_limit"),
+                    data.get("upper_limit"),
+                    data.get("unit") or "",
+                    target=target,
+                    deviation=deviation,
+                    mass_unit=mass_unit,
+                    assay=assay,
+                )
+            except stage_tests.StageTableError as exc:
+                message = str(exc)
+                field = (
+                    "stage_target"
+                    if message.startswith("The target content T")
+                    else "stage_deviation"
+                    if message.startswith("L2 ")
+                    else "stage_mass_unit"
+                    if message.startswith("Choose the unit the masses")
+                    else "stage_assay"
+                    if message.startswith("Choose the assay line")
+                    else "stage_table"
+                )
+                self.add_error(field, message)
+                return data
+            # The table states the units of each stage; its first stage's units are the
+            # replicates, judged by the table rather than each against the limits.
+            data.update(
+                stages=table, replicates=table["stages"][0]["units"], replicate_limits=False
+            )
         return data
+
+    def _plan(self, kind, data, plan):
+        """A plan of sampling by attributes from the fields: a count in the unit count whose
+        upper limit is the accept number of its last sample, not rounded."""
+        if (
+            data.get("result_type") != ResultType.COUNT
+            or data.get("unit") != stage_tests.COUNT_UNIT
+        ):
+            self.add_error(
+                "stage_table",
+                "A plan of sampling by attributes judges a count in the unit "
+                f"{stage_tests.COUNT_UNIT}.",
+            )
+            return data
+        upper = data.get("upper_limit")
+        if data.get("lower_limit") is not None or upper is None or not data.get("upper_inclusive"):
+            self.add_error(
+                "upper_limit",
+                "State the accept number of the last sample as the upper limit, inclusive, with "
+                "no lower limit.",
+            )
+            return data
+        if data.get("reporting_decimals") is not None:
+            self.add_error(
+                "reporting_decimals", "A count judged by a sampling plan is not rounded."
+            )
+            return data
+        if not plan["plan_counts"]:
+            self.add_error("plan_counts", "Choose what the plan counts.")
+            return data
+        if plan["plan_sample"] is None:
+            self.add_error("plan_sample", "Enter the sample size.")
+            return data
+        if upper != upper.to_integral_value() or not 0 <= upper < stage_tests.MAX_COUNT:
+            self.add_error(
+                "upper_limit",
+                f"The accept number is a whole number from 0 to {stage_tests.MAX_COUNT - 1}.",
+            )
+            return data
+        first = None
+        sample = plan["plan_sample"]
+        if kind == stage_tests.DOUBLE:
+            for name in DOUBLE_FIELDS:
+                if plan[name] is None:
+                    self.add_error(name, "Double sampling states it.")
+                    return data
+            first = (sample, plan["plan_first_accept"], plan["plan_first_reject"])
+            sample = plan["plan_second_sample"]
+        try:
+            table = stage_tests.attribute_plan(plan["plan_counts"], sample, int(upper), first)
+        except stage_tests.StageTableError as exc:
+            self.add_error("stage_table", str(exc))
+            return data
+        data.update(stages=table, replicates=1, replicate_limits=False)
+        return data
+
+
+PLAN_FIELDS = (
+    "plan_counts",
+    "plan_sample",
+    "plan_first_accept",
+    "plan_first_reject",
+    "plan_second_sample",
+)
+DOUBLE_FIELDS = ("plan_first_accept", "plan_first_reject", "plan_second_sample")
 
 
 class QCCheckForm(GroupedForm):
@@ -407,7 +752,7 @@ class CalculationForm(GroupedForm):
         "(peak_area * standard_mass) / (standard_area * sample_mass) * 100. "
         "No functions or exponents.",
     )
-    unit = forms.ChoiceField(label="Unit of the calculated result", choices=RESULT_UNITS)
+    unit = forms.ChoiceField(label="Unit of the calculated result", choices=CALCULATION_UNITS)
     decimals = forms.IntegerField(
         label="Decimals of the calculated result",
         min_value=0,
@@ -530,6 +875,138 @@ class FileImportForm(GroupedForm):
             "columns": {field: data.get(name) or "" for field, name in self.mapped},
             "reason": data["reason"],
         }
+
+
+class PlateCountForm(GroupedForm):
+    """How a version's results are counted on agar plates, or in tubes for a most probable
+    number (``core.plate_counts``)."""
+
+    medium = forms.CharField(
+        max_length=plate_counts.MAX_MEDIUM,
+        help_text="The agar the colonies grow on, for example casein soya bean digest agar, or "
+        "the broth of the tubes of a most probable number.",
+    )
+    plates = forms.IntegerField(
+        label="Plates or tubes at each dilution",
+        min_value=1,
+        max_value=plate_counts.MAX_PLATES,
+        help_text="The fewest plates poured or spread at each dilution or, for a most probable "
+        "number, the fewest tubes inoculated (3, 5 or 10 in the published tables).",
+    )
+    rule = forms.ChoiceField(
+        label="How the count is calculated",
+        choices=[
+            (
+                plate_counts.HARMONISED,
+                "Harmonised pharmacopoeial rule: the mean of the plates of the dilution showing "
+                "the most colonies below the colony limit, rounded half up",
+            ),
+            (
+                plate_counts.WEIGHTED,
+                "Weighted mean of food methods: the colonies of every plate in the counting "
+                "range over the product they received, rounded to two significant figures",
+            ),
+            (
+                plate_counts.MPN,
+                "Most probable number: tubes at serial dilutions, each read as positive or "
+                "negative, and the concentration that makes that outcome most likely, rounded to "
+                "two significant figures",
+            ),
+        ],
+        initial=plate_counts.HARMONISED,
+        widget=forms.RadioSelect,
+    )
+    count_limit = forms.IntegerField(
+        label="Colony limit of a plate",
+        required=False,
+        min_value=1,
+        max_value=plate_counts.MAX_COUNT_LIMIT,
+        help_text="A dilution is counted only when each of its plates shows fewer colonies than "
+        "this, for example 250 for bacteria or 50 for yeasts and moulds.",
+    )
+    count_low = forms.IntegerField(
+        label="Fewest colonies counted",
+        required=False,
+        min_value=1,
+        max_value=plate_counts.MAX_COUNT_LIMIT - 1,
+        help_text="The lower end of the counting range, included: 15 in the aerobic plate count "
+        "of the FDA Bacteriological Analytical Manual (2026), 25 or 30 in other methods. A count "
+        "from plates below it is estimated.",
+    )
+    count_high = forms.IntegerField(
+        label="Most colonies counted",
+        required=False,
+        min_value=2,
+        max_value=plate_counts.MAX_COUNT_LIMIT,
+        help_text="The upper end of the counting range, included, for example 300 or 250. A "
+        "plate with more is too crowded to count.",
+    )
+    temperature_low = forms.DecimalField(
+        label="Lowest temperature (°C)", max_digits=4, decimal_places=1
+    )
+    temperature_high = forms.DecimalField(
+        label="Highest temperature (°C)", max_digits=4, decimal_places=1
+    )
+    min_hours = forms.IntegerField(
+        label="Earliest reading (hours)",
+        min_value=1,
+        max_value=plate_counts.MAX_HOURS,
+        help_text="Hours after the plates or tubes go into the incubator, for example 72 for 3 "
+        "days.",
+    )
+    max_hours = forms.IntegerField(
+        label="Latest reading (hours)",
+        min_value=1,
+        max_value=plate_counts.MAX_HOURS,
+        help_text="Plates or tubes not read by then are set aside, for example 120 for 5 days.",
+    )
+    reason = reason_field()
+    groups = [
+        ("Plates or tubes", ["medium", "plates"]),
+        ("Calculation", ["rule"]),
+        ("Harmonised rule", ["count_limit"]),
+        ("Weighted mean of food methods", ["count_low", "count_high"]),
+        ("Incubation", ["temperature_low", "temperature_high", "min_hours", "max_hours"]),
+        ("Change control", ["reason"]),
+    ]
+    RULE_FIELDS = {
+        plate_counts.HARMONISED: ("count_limit",),
+        plate_counts.WEIGHTED: ("count_low", "count_high"),
+        plate_counts.MPN: (),
+    }
+
+    def __init__(self, *args, revision, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = revision.plate_count
+        if current and not self.is_bound:
+            for key in self.fields:
+                if key in current:
+                    self.initial.setdefault(key, current[key])
+            self.initial.setdefault("rule", current.get("rule", plate_counts.HARMONISED))
+
+    def clean(self):
+        data = super().clean()
+        rule = data.get("rule")
+        for name in self.RULE_FIELDS.get(rule, ()):
+            if data.get(name) is None and name not in self.errors:
+                self.add_error(name, "Required by this calculation.")
+        # The fields of the other calculation are left out: they are not saved.
+        for other, names in self.RULE_FIELDS.items():
+            if other != rule:
+                for name in names:
+                    data[name] = None
+        fewest, most = data.get("count_low"), data.get("count_high")
+        if fewest is not None and most is not None and most <= fewest:
+            self.add_error("count_high", "The most colonies counted must be above the fewest.")
+        low, high = data.get("temperature_low"), data.get("temperature_high")
+        if low is not None and high is not None and high < low:
+            self.add_error(
+                "temperature_high", "The highest temperature cannot be below the lowest."
+            )
+        first, last = data.get("min_hours"), data.get("max_hours")
+        if first is not None and last is not None and last < first:
+            self.add_error("max_hours", "The latest reading cannot come before the earliest.")
+        return data
 
 
 class ReasonForm(forms.Form):

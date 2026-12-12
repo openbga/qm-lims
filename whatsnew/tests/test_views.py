@@ -133,6 +133,16 @@ def test_a_link_opens_the_page_for_those_who_may_see_it(client, entries, person)
     assert f'href="{reverse("accounts:user_list")}"' in body
 
 
+def test_a_role_dashboard_link_is_shown_only_to_holders_of_its_role(client, entries, person):
+    write(entries, "2026-12-10-analyst", link="quality:analyst_dashboard")
+    url = reverse("quality:analyst_dashboard")
+    client.force_login(person("dash.analyst", "analyst"))
+    assert f'href="{url}"' in client.get(reverse("whatsnew:index")).content.decode()
+    for role in ("reviewer", "quality", "auditor", "admin"):
+        client.force_login(person(f"dash.{role}", role))  # the analyst tab answers them 403
+        assert f'href="{url}"' not in client.get(reverse("whatsnew:index")).content.decode()
+
+
 def test_an_account_without_a_role_reads_it_too(client, entries, person):
     write(entries, "2026-11-17-lots", link="quality:lot_list")
     client.force_login(person("no.role"))

@@ -52,6 +52,12 @@ def browser_page(viewport=DESKTOP):
             browser.close()
 
 
+def home_url(base_url: str):
+    """The address sign-in lands on: the home page opens the person's dashboard tab, the analyst's
+    dashboard or QC flow (quality/role_dashboards.py)."""
+    return re.compile(re.escape(base_url) + r"/(?:dashboard/[a-z]+|flow)/$")
+
+
 def sign_in(page: Page, base_url: str, username: str, password: str = PASSWORD, *, home=True):
     """Fill the sign-in form; ``home`` waits for the workspace home page."""
     page.goto(base_url + reverse("login"))
@@ -59,7 +65,7 @@ def sign_in(page: Page, base_url: str, username: str, password: str = PASSWORD, 
     page.get_by_label(re.compile(r"^Password\b")).fill(password)
     page.get_by_role("button", name="Sign in", exact=True).click()
     if home:
-        expect(page).to_have_url(base_url + "/")
+        expect(page).to_have_url(home_url(base_url))
         page.wait_for_load_state("domcontentloaded")  # the page's deferred scripts have run
 
 

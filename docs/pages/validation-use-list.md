@@ -4,7 +4,7 @@ urls: validation:use_list
 views: validation.views.use_list
 templates: validation/list.html, ops/list.html
 models: validation.UseAcceptance
-reviewed: 2026-11-22
+reviewed: 2026-12-01
 summary: The laboratory's records of its intended use of the system. See which record is accepted and whether the configuration or release changed since, or record a new one.
 ---
 
@@ -38,7 +38,7 @@ List the records of the laboratory's intended use of the system and show whether
 
 ## Layout
 
-- Tabs **Intended use** and **Rehearsals**, the title, and an introduction.
+- Tabs **Intended use**, **Rehearsals** and **Periodic reviews** (this tab only for quality, auditor and admin), the title, and an introduction.
 - A notice about the current acceptance (see Rules).
 - A filter bar: **Search**, **Status**, **Apply**, and **Clear all** once a filter is set.
 - A table with the columns **Record** (with the title under it), **State**, **Recorded by**, **Recorded**, **Accepted**, **Changes since acceptance**; paging at 25, 50 or 100 rows.

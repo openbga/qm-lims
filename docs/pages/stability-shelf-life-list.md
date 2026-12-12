@@ -4,7 +4,7 @@ urls: stability:shelf_life_list
 views: stability.shelf_life_views.shelf_life_list
 templates: ops/list.html
 models: stability.ShelfLifeEvaluation, stability.ShelfLifeStudy
-reviewed: 2026-11-19
+reviewed: 2026-12-04
 summary: Every shelf-life evaluation: one test at one storage condition, fitted over the studies of a protocol and container closure. Find a draft, a concluded shelf life or a withdrawn draft. Quality drafts new ones.
 ---
 
@@ -44,7 +44,7 @@ Lists the shelf-life evaluations. Each one finds where the 95 % confidence limit
 
 ## Layout
 
-- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Holds, Shelf life. The current page is highlighted. Anyone who can read Stability and retention can use every section link.
+- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. The current page is highlighted. Anyone who can read Stability and retention can use every section link.
 - **Header**: title "Shelf-life evaluations", the **New evaluation** button for Quality, and an introduction saying what an evaluation is.
 - **Toolbar**: **Search** and **Status** (Draft, Concluded, Withdrawn). **Apply** runs the filter; **Clear all** appears when a filter is set.
 - **Table**: Evaluation (identifier, such as SLE-1, linking to the record, with the test name under it), Protocol (code, with the product under it), Storage condition, Studies (count), State and Drafted. Sort by Drafted (newest first by default) or Protocol.

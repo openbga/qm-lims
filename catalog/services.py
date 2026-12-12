@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import file_imports, formulas
+from core import decision_rules, file_imports, formulas, holding, plate_counts, stage_tests
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -34,6 +34,7 @@ from core.services import (
 from . import evidence
 from .models import (
     MAX_METHOD_RESOURCES,
+    DecisionRule,
     ExpectedResult,
     Material,
     Method,
@@ -46,7 +47,12 @@ from .models import (
     SpecificationRevision,
     SpecificationTest,
 )
-from .units import INPUT_UNITS, RESULT_UNITS, plain, rounded
+from .units import CALCULATION_UNITS, INPUT_UNITS, plain, rounded
+
+UNCERTAINTY_ON_PLATES = (
+    "A result counted on plates or in tubes states no measurement uncertainty or decision rule "
+    "here: its uncertainty is not stated in the unit of the count."
+)
 
 AUTHOR_ROLE = "quality"
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
@@ -158,16 +164,23 @@ def new_method_revision(
     requires_equipment=None,
     requires_reagent=None,
     requires_review_qualification=None,
+    holding_hours=None,
+    holding_condition="",
 ):
-    """New draft version; QC checks, the calculation, the file import and the suitable resources
-    are copied from the latest prior version.
+    """New draft version; QC checks, the calculation, the file import, the plate count and the
+    suitable resources are copied from the latest prior version.
 
     The two resource flags and the reviewer qualification are taken from the prior version when
-    not given.
+    not given. The sample holding time (``core.holding``) is the one given, or none: it is fixed
+    with the draft.
     """
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
     _check_interval(effective_from, effective_until)
+    try:
+        holding.make(holding_hours, holding_condition)
+    except holding.HoldingTimeError as exc:
+        raise ValidationError({"holding_hours": str(exc)}) from exc
     Method.objects.select_for_update().get(pk=method.pk)
     previous = MethodRevision.objects.filter(method=method).order_by("-version").first()
     if requires_equipment is None:
@@ -194,6 +207,9 @@ def new_method_revision(
         calculation_unit=previous.calculation_unit if previous else "",
         calculation_decimals=previous.calculation_decimals if previous else None,
         file_import=copy.deepcopy(previous.file_import) if previous else None,
+        plate_count=copy.deepcopy(previous.plate_count) if previous else None,
+        holding_hours=holding_hours,
+        holding_condition=holding_condition or "",
         effective_from=effective_from,
         effective_until=effective_until,
         change_reason=reason,
@@ -443,7 +459,7 @@ def set_calculation(*, actor, revision, reason, formula, unit, decimals):
         parsed = formulas.parse(formula)
     except formulas.FormulaError as exc:
         errors["formula"] = str(exc)
-    if unit not in dict(RESULT_UNITS):
+    if unit not in dict(CALCULATION_UNITS):
         errors["unit"] = "Choose a unit from the list."
     if (
         not isinstance(decimals, int)
@@ -592,6 +608,116 @@ def clear_file_import(*, actor, revision, reason):
     return locked
 
 
+@transaction.atomic
+def set_plate_count(
+    *,
+    actor,
+    revision,
+    reason,
+    medium,
+    plates,
+    temperature_low,
+    temperature_high,
+    min_hours,
+    max_hours,
+    rule=plate_counts.HARMONISED,
+    count_limit=None,
+    count_low=None,
+    count_high=None,
+):
+    """Set or replace the plate count of a draft: its results are then counted on agar plates
+    after incubation and calculated from the colonies of each plate (``core.plate_counts``),
+    by the harmonised rule with a colony limit or by the weighted mean with a counting range, or
+    calculated as the most probable number of tubes read as positive or negative (``plates`` is
+    then the fewest tubes at each dilution)."""
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    proposed = {
+        "schema": plate_counts.SCHEMA,
+        "medium": (medium or "").strip(),
+        "plates": plates,
+        "count_limit": count_limit,
+        "temperature_low": plate_counts.plain(temperature_low)
+        if isinstance(temperature_low, Decimal)
+        else temperature_low,
+        "temperature_high": plate_counts.plain(temperature_high)
+        if isinstance(temperature_high, Decimal)
+        else temperature_high,
+        "min_hours": min_hours,
+        "max_hours": max_hours,
+    }
+    if rule == plate_counts.WEIGHTED:
+        del proposed["count_limit"]
+        proposed.update(
+            schema=plate_counts.SCHEMA_V2, rule=rule, count_low=count_low, count_high=count_high
+        )
+    elif rule == plate_counts.MPN:
+        del proposed["count_limit"]
+        proposed.update(schema=plate_counts.SCHEMA_V2, rule=rule)
+    elif rule != plate_counts.HARMONISED:
+        raise ValidationError("Choose how the count is calculated.")
+    try:
+        data = plate_counts.parse(proposed).as_data()
+    except plate_counts.PlateCountError as exc:
+        raise ValidationError(str(exc)) from exc
+    before = locked.plate_count
+    locked.plate_count = data
+    locked.revision += 1
+    locked.save(update_fields=["plate_count", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.plate_count_set",
+        obj=locked,
+        before=before or {},
+        after=data,
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def clear_plate_count(*, actor, revision, reason):
+    """Remove the plate count from a draft: its results are then entered or calculated."""
+    require_role(actor, AUTHOR_ROLE)
+    _require_reason(reason)
+    locked = _locked_draft(revision)
+    before = locked.plate_count
+    if before is None:
+        raise ValidationError("This version has no plate count.")
+    locked.plate_count = None
+    locked.revision += 1
+    locked.save(update_fields=["plate_count", "revision"])
+    record_event(
+        actor=actor,
+        action="method_revision.plate_count_cleared",
+        obj=locked,
+        before=before,
+        reason=reason,
+    )
+    return locked
+
+
+def plate_count_problems(revision):
+    """What to fix before a version's plate count can be approved; empty when absent or valid.
+    A plate count calculates the result itself, so the version has no calculation and no file
+    import beside it."""
+    if revision.plate_count is None:
+        return []
+    problems = plate_counts.problems(revision.plate_count)
+    if revision.has_calculation:
+        problems.append(
+            "A version with a plate count has no calculation: the count is calculated from the "
+            "plates. Clear the calculation or the plate count."
+        )
+    if revision.file_import is not None:
+        problems.append(
+            "A version with a plate count has no file import: the plates are counted and "
+            "recorded by the analyst. Clear the file import or the plate count."
+        )
+    return problems
+
+
 def file_import_problems(revision):
     """What to fix before a version's file import can be approved; empty when absent or valid."""
     if revision.file_import is None:
@@ -694,6 +820,10 @@ def validate_test_line(line):
                     "Equal lower and upper limits must both be inclusive; otherwise no result "
                     "can conform."
                 )
+            elif problem := decision_rules.rounding_problem(
+                low, high, line.lower_inclusive, line.upper_inclusive, line.reporting_decimals
+            ):
+                errors["reporting_decimals"] = problem
         if kind == "count":
             for field, value in (("lower_limit", low), ("upper_limit", high)):
                 if value is not None and not _whole_non_negative(value):
@@ -707,7 +837,9 @@ def validate_test_line(line):
             errors["lower_limit"] = "Qualitative tests have no numeric limits."
         if line.reporting_decimals is not None:
             errors["reporting_decimals"] = "Rounding applies only to numeric and count tests."
-        if not (line.lower_inclusive and line.upper_inclusive and line.replicate_limits):
+        # A line judged in stages leaves its replicates to the table (``_validate_stages``).
+        each = line.replicate_limits or bool(line.stages)
+        if not (line.lower_inclusive and line.upper_inclusive and each):
             errors["replicate_limits"] = (
                 "Qualitative tests have no limits and every replicate must match the expected "
                 "outcome; leave the inclusive and each-replicate options set."
@@ -716,8 +848,170 @@ def validate_test_line(line):
         errors["replicates"] = "Use 1 to 10 replicates."
     if not 0 <= (line.max_retests or 0) <= 3:
         errors["max_retests"] = "Use 0 to 3 retests."
+    if line.stages and not errors:
+        _validate_stages(line, errors)
+    if not errors and (
+        line.uncertainty is not None
+        or line.coverage_factor is not None
+        or line.uncertainty_basis
+        or line.decision_rule != DecisionRule.SIMPLE
+        or line.guard_band_multiplier is not None
+    ):
+        _validate_decision_rule(line, errors)
     if errors:
         raise ValidationError(errors)
+
+
+# Which field a refusal of ``decision_rules.make`` belongs to, by how its message starts.
+DECISION_FIELDS = (
+    ("Choose", "decision_rule"),
+    ("Enter the expanded", "uncertainty"),
+    ("The expanded", "uncertainty"),
+    ("Enter the coverage", "coverage_factor"),
+    ("The coverage", "coverage_factor"),
+    ("The multiplier", "guard_band_multiplier"),
+    ("The guard band", "guard_band_multiplier"),
+)
+
+
+def _validate_decision_rule(line, errors):
+    """A line stating its measurement uncertainty: numeric, not judged in stages and not counted
+    on plates or in tubes, with U, k and where U was evaluated, and for a rule with a guard band
+    (guarded acceptance or a non-binary statement) a multiplier r within its range and a band
+    that leaves results that can pass. The same rules hold the frozen requirement
+    (``analytical.contracts``)."""
+    if line.result_type != "numeric":
+        errors["uncertainty"] = (
+            "Only a numeric test states a measurement uncertainty and a decision rule."
+        )
+        return
+    if line.stages:
+        errors["decision_rule"] = (
+            "A test judged in stages is judged by its table; it states no measurement "
+            "uncertainty or decision rule."
+        )
+        return
+    try:
+        rule = decision_rules.make(
+            line.decision_rule,
+            line.uncertainty,
+            line.coverage_factor,
+            line.uncertainty_basis,
+            line.guard_band_multiplier,
+            line.reporting_decimals,
+        )
+    except decision_rules.DecisionRuleError as exc:
+        message = str(exc)
+        field = next(
+            (name for start, name in DECISION_FIELDS if message.startswith(start)),
+            "uncertainty_basis",
+        )
+        errors[field] = message
+        return
+    if (
+        problem := decision_rules.zone_problem(
+            rule, line.lower_limit, line.upper_limit, line.lower_inclusive, line.upper_inclusive
+        )
+        or decision_rules.precision_problem(rule, line.reporting_decimals)
+        or decision_rules.rounding_problem(
+            line.lower_limit,
+            line.upper_limit,
+            line.lower_inclusive,
+            line.upper_inclusive,
+            line.reporting_decimals,
+            rule,
+        )
+    ):
+        errors["uncertainty"] = problem
+        return
+    method = line.method if line.method_id else None
+    if method is not None and any(
+        revision.plate_count for revision in method.revisions.filter(status="approved")
+    ):
+        errors["method"] = UNCERTAINTY_ON_PLATES
+
+
+def _validate_stages(line, errors):
+    """A line judged in stages: a numeric line with rounding whose limits are those of the
+    table's result (the mean, or the acceptance value) at its last stage, a qualitative line
+    expected to conform judged by a table of units that conform, or a count in the unit "count"
+    judged by a plan of sampling by attributes, not rounded, whose upper limit is the accept
+    number of its last sample; its replicates are its first stage's units (one count for a
+    plan) and its method counts no plates. The same rules hold the frozen requirement
+    (``analytical.contracts``)."""
+    try:
+        table = stage_tests.parse(line.stages)
+    except stage_tests.StageTableError as exc:
+        errors["stages"] = str(exc)
+        return
+    if table.by_outcome:
+        if line.result_type != "qualitative" or line.expected_result != "conforms":
+            errors["result_type"] = (
+                "The disintegration table judges a qualitative test whose expected outcome is "
+                "Conforms."
+            )
+            return
+    elif table.by_count:
+        if line.result_type != "count" or line.unit != stage_tests.COUNT_UNIT:
+            errors["result_type"] = (
+                "A plan of sampling by attributes judges a count in the unit "
+                f"{stage_tests.COUNT_UNIT}."
+            )
+            return
+    elif line.result_type != "numeric":
+        errors["result_type"] = "Only a numeric test is judged in stages by this table."
+        return
+    if table.by_mass and table.mass.assay == line.code:
+        errors["stages"] = "The assay result A of mass variation comes from another line."
+        return
+    _validate_table_line(line, table, errors)
+
+
+def _validate_table_line(line, table, errors):
+    """The replicates, rounding, limits and method of a line judged by ``table``."""
+    if line.replicates != table.stages[0].units or line.replicate_limits:
+        errors["replicates"] = (
+            f"A test judged in stages takes the {table.stages[0].units} units of its first stage "
+            "as its replicates, judged by the table only."
+        )
+    method = line.method if line.method_id else None
+    if method is not None and any(
+        revision.plate_count for revision in method.revisions.filter(status="approved")
+    ):
+        errors["method"] = "A test counted on plates or in tubes is not judged in stages."
+    if table.by_outcome:
+        return
+    if table.by_count:
+        if line.reporting_decimals is not None:
+            errors["reporting_decimals"] = "A count judged by a sampling plan is not rounded."
+        if (
+            line.lower_limit is not None
+            or line.upper_limit != table.final.outside
+            or not line.upper_inclusive
+        ):
+            errors["upper_limit"] = (
+                "The upper limit of a count judged by a sampling plan is the accept number of "
+                "its last sample, inclusive, with no lower limit."
+            )
+        return
+    if line.reporting_decimals is None:
+        errors["reporting_decimals"] = (
+            f"A test judged in stages rounds each unit and the {table.quantity} before "
+            "comparison; enter the decimals."
+        )
+    elif line.reporting_decimals < table.least_decimals:
+        errors["reporting_decimals"] = (
+            f"The acceptance value is rounded to at least {table.least_decimals} decimal "
+            f"place{'s' if table.least_decimals != 1 else ''}, as L1 states it."
+        )
+    final = table.final
+    if (line.lower_limit, line.upper_limit) != (final.lower, final.upper) or not (
+        line.lower_inclusive and line.upper_inclusive
+    ):
+        errors["lower_limit"] = (
+            f"The limits of a test judged in stages are those of the {table.quantity} at its "
+            "last stage, both inclusive."
+        )
 
 
 @transaction.atomic
@@ -818,6 +1112,38 @@ def _check_method_revision(revision):
         raise ValidationError(["Calculation: " + problem for problem in problems])
     if problems := file_import_problems(revision):
         raise ValidationError(["File import: " + problem for problem in problems])
+    if problems := plate_count_problems(revision):
+        raise ValidationError(["Plate count: " + problem for problem in problems])
+
+
+def assay_line_problem(line, lines):
+    """Why the line of mass variation ``line`` cannot take its assay result A from ``lines`` (the
+    lines of its specification version), or "": the assay line it names must be one of them,
+    numeric, judged on its replicates, in the same unit, and required whenever it is."""
+    table = stage_tests.parse(line.stages)
+    code = table.mass.assay
+    assay = next((other for other in lines if other.code == code), None)
+    if assay is None:
+        return f"its assay result A comes from {code}, which is not a test of this version."
+    if assay.result_type != "numeric" or assay.stages or assay.unit != line.unit:
+        return (
+            f"its assay result A comes from {code}, which must be numeric in {line.unit} and "
+            "judged on its replicates, not in stages."
+        )
+    if line.required and not assay.required:
+        return f"it is required for QC disposition, so its assay line {code} must be required too."
+    return ""
+
+
+def _mass_variation(line):
+    """The table of mass variation of a line, or None."""
+    if not line.stages:
+        return None
+    try:
+        table = stage_tests.parse(line.stages)
+    except stage_tests.StageTableError:
+        return None
+    return table if table.by_mass else None
 
 
 def _check_specification_revision(revision):
@@ -826,6 +1152,8 @@ def _check_specification_revision(revision):
         raise ValidationError("Add at least one test before approval.")
     missing = []
     for line in lines:
+        if _mass_variation(line) and (problem := assay_line_problem(line, lines)):
+            raise ValidationError(f"Test {line.code}: {problem}")
         if line.result_type == "qualitative" and not line.expected_result:
             raise ValidationError(
                 f"Test {line.code} has no expected outcome (it was copied from a version approved "
@@ -845,12 +1173,41 @@ def _check_specification_revision(revision):
             missing.append(line.method.code)
             continue
         calculation = method_revision.approved_content.get("calculation")
-        if calculation and (line.result_type != "numeric" or line.unit != calculation["unit"]):
+        mass = _mass_variation(line)
+        if mass is not None and calculation and calculation["unit"] != mass.mass.unit:
+            raise ValidationError(
+                f"Test {line.code}: method {line.method.code} version {method_revision.version} "
+                f"calculates in {calculation['unit']}; the masses of this mass variation are "
+                f"weighed in {mass.mass.unit}."
+            )
+        if (
+            mass is None
+            and calculation
+            and (line.result_type != "numeric" or line.unit != calculation["unit"])
+        ):
             raise ValidationError(
                 f"Test {line.code}: method {line.method.code} version {method_revision.version} "
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "
                 f"with the unit {calculation['unit']}."
             )
+        if plate_count := method_revision.approved_content.get("plate_count"):
+            procedure = plate_counts.parse(plate_count)
+            if procedure.mpn and (
+                line.result_type != "numeric" or line.unit not in plate_counts.MPN_UNITS
+            ):
+                raise ValidationError(
+                    f"Test {line.code}: method {line.method.code} version "
+                    f"{method_revision.version} gives a most probable number, so the test must "
+                    "be numeric in " + " or ".join(plate_counts.MPN_UNITS) + "."
+                )
+            if not procedure.mpn and (
+                line.result_type != "count" or line.unit not in plate_counts.UNITS
+            ):
+                raise ValidationError(
+                    f"Test {line.code}: method {line.method.code} version "
+                    f"{method_revision.version} counts colonies on plates, so the test must be a "
+                    "count in " + " or ".join(plate_counts.UNITS) + "."
+                )
     if missing:
         raise ValidationError(
             "No approved method revision applies when this specification takes effect: "
@@ -987,6 +1344,9 @@ def _method_payload(revision):
     # the lot assignments that freeze them) of every other version stay as they were.
     if file_import := revision.approved_content.get("file_import"):
         payload["file_import"] = file_import
+    # Likewise only a version with a plate count carries that key.
+    if plate_count := revision.approved_content.get("plate_count"):
+        payload["plate_count"] = plate_count
     return payload
 
 
@@ -1058,7 +1418,9 @@ def requirement_text(line):
     parts = [describe_limits(line)]
     if line["result_type"] != "qualitative" and line["reporting_decimals"] is not None:
         parts.append(f"rounded to {line['reporting_decimals']} decimals")
-    if line["replicates"] != 1:
+    if line.get("stages"):
+        parts.append("in stages")
+    elif line["replicates"] != 1:
         parts.append(f"{line['replicates']} replicates")
     parts.append(f"method {line['method']['code']} v{line['method']['version']}")
     return " · ".join(parts)
@@ -1071,7 +1433,8 @@ def statement_text(line):
     parts = [requirement_text(line)]
     if line["result_type"] == "count":
         parts.append("whole-number count")
-    if line["replicates"] != 1 and not line.get("replicate_limits", True):
+    judged_by_mean = line["replicates"] != 1 and not line.get("replicate_limits", True)
+    if judged_by_mean and not line.get("stages"):
         parts.append("replicates judged by their mean only")
     if retests := line.get("max_retests", 0):
         parts.append(f"up to {retests} retest{'' if retests == 1 else 's'}")
@@ -1098,6 +1461,8 @@ DIFFERENCES = {
     "max_retests": "retests allowed",
     "method": "method version",
     "required": "required or information only",
+    "stages": "acceptance table in stages",
+    "decision_rule": "measurement uncertainty and decision rule",
 }
 
 
@@ -1107,9 +1472,14 @@ def _differences(lines):
     shapes = []
     for line in lines:
         try:
-            shapes.append({**test_requirement(line, ""), "required": line["required"]})
+            shape = {**test_requirement(line, ""), "required": line["required"]}
         except KeyError:
             return ["how the line was approved"]
+        if shape.pop("bounds", None) == "inclusive":
+            # An /1 line states inclusive numeric limits in its own keys: compared in the keys
+            # of the other shapes, so that it differs from them only in what it states.
+            shape.update(lower_inclusive=True, upper_inclusive=True)
+        shapes.append(shape)
     found = []
     for key in dict.fromkeys(key for shape in shapes for key in shape):
         # An absent key and an empty text mean the same; 0 and False do not.
@@ -1138,12 +1508,16 @@ PLAIN_KEYS = {
     "replicates": "replicates",
     "replicate_limits": "each replicate must meet the limits",
     "max_retests": "retests allowed",
+    "decision_rule": "measurement uncertainty",
 }
 
 
 def _plain(value):
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, dict) and set(value) in (decision_rules.KEYS, decision_rules.BAND_KEYS):
+        # A decision rule: where U was evaluated is the one part the limits' wording leaves out.
+        return f"U = {value['uncertainty']} (k = {value['coverage_factor']}), {value['basis']}"
     return "not stated" if value in (None, "") else str(value)
 
 
@@ -1466,6 +1840,9 @@ TEST_REQUIREMENT_SCHEMA = "oq.test-requirement/1"
 TEST_REQUIREMENT_SCHEMA_V2 = "oq.test-requirement/2"
 TEST_REQUIREMENT_SCHEMA_V3 = "oq.test-requirement/3"
 TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
+TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
+TEST_REQUIREMENT_SCHEMA_V6 = "oq.test-requirement/6"
+TEST_REQUIREMENT_SCHEMA_V7 = "oq.test-requirement/7"
 
 
 def method_requirement(method):
@@ -1474,7 +1851,8 @@ def method_requirement(method):
     A method without a calculation and without resource flags keeps exactly the four keys that
     tests in progress froze. Any other method adds ``requires_equipment``, ``requires_reagent``
     and ``calculation``; payloads frozen earlier lack those keys and read as absent. A method
-    with a file import adds ``file_import`` to those seven keys.
+    with a file import adds ``file_import`` to those seven keys, and a method with a plate count
+    adds ``plate_count`` (it never has a file import).
     """
     shape = {
         "code": method["code"],
@@ -1486,7 +1864,14 @@ def method_requirement(method):
     reagent = bool(method.get("requires_reagent", False))
     calculation = method.get("calculation")
     file_import = method.get("file_import")
-    if calculation is None and not equipment and not reagent and file_import is None:
+    plate_count = method.get("plate_count")
+    if (
+        calculation is None
+        and not equipment
+        and not reagent
+        and file_import is None
+        and plate_count is None
+    ):
         return shape
     shape.update(
         requires_equipment=equipment,
@@ -1495,6 +1880,8 @@ def method_requirement(method):
     )
     if file_import is not None:
         shape["file_import"] = copy.deepcopy(file_import)
+    if plate_count is not None:
+        shape["plate_count"] = copy.deepcopy(plate_count)
     return shape
 
 
@@ -1504,7 +1891,10 @@ def test_requirement(test, source):
     A numeric line with both bounds inclusive is emitted as ``oq.test-requirement/1``, byte for
     byte as before, because tests in progress froze that payload and its hash. Every other shape
     is ``oq.test-requirement/2``, or ``/3`` (the same keys) when the method adds the resource flags
-    or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file.
+    or a calculation, or ``/4`` (the same keys again) when it also reads an instrument file, or
+    ``/5`` (the same keys again) when its results are counted on plates. A line judged in stages
+    is ``/6`` and a line that states its measurement uncertainty ``/7`` (the ``/2`` keys and its
+    ``decision_rule``), whatever its method.
     Values pass through as frozen, so shapes the analytical parser cannot execute (for example
     a qualitative line approved without an expected outcome, which yields
     ``expected_result: None``) are held there, never repaired here.
@@ -1512,6 +1902,50 @@ def test_requirement(test, source):
     """
     method = method_requirement(test["method"])
     extended = "calculation" in method
+    if test.get("stages"):
+        # A line judged in stages: the /2 keys and its acceptance table.
+        return {
+            "schema": TEST_REQUIREMENT_SCHEMA_V6,
+            "source": source,
+            "test_code": test["code"],
+            "name": test["name"],
+            "result_type": test["result_type"],
+            "unit": test["unit"],
+            "lower_limit": test["lower_limit"],
+            "upper_limit": test["upper_limit"],
+            "lower_inclusive": test["lower_inclusive"],
+            "upper_inclusive": test["upper_inclusive"],
+            "expected_result": test.get("expected_result") or None,
+            "criterion": test["expected_text"],
+            "replicates": test["replicates"],
+            "reporting_decimals": test["reporting_decimals"],
+            "replicate_limits": test["replicate_limits"],
+            "max_retests": test["max_retests"],
+            "method": method,
+            "stages": copy.deepcopy(test["stages"]),
+        }
+    if test.get("decision_rule"):
+        # A line that states its measurement uncertainty: the /2 keys and its decision rule.
+        return {
+            "schema": TEST_REQUIREMENT_SCHEMA_V7,
+            "source": source,
+            "test_code": test["code"],
+            "name": test["name"],
+            "result_type": test["result_type"],
+            "unit": test["unit"],
+            "lower_limit": test["lower_limit"],
+            "upper_limit": test["upper_limit"],
+            "lower_inclusive": test["lower_inclusive"],
+            "upper_inclusive": test["upper_inclusive"],
+            "expected_result": test.get("expected_result") or None,
+            "criterion": test["expected_text"],
+            "replicates": test["replicates"],
+            "reporting_decimals": test["reporting_decimals"],
+            "replicate_limits": test["replicate_limits"],
+            "max_retests": test["max_retests"],
+            "method": method,
+            "decision_rule": copy.deepcopy(test["decision_rule"]),
+        }
     if (
         test["result_type"] == "numeric"
         and test["lower_inclusive"]
@@ -1536,7 +1970,9 @@ def test_requirement(test, source):
         }
     return {
         "schema": (
-            TEST_REQUIREMENT_SCHEMA_V4
+            TEST_REQUIREMENT_SCHEMA_V5
+            if "plate_count" in method
+            else TEST_REQUIREMENT_SCHEMA_V4
             if "file_import" in method
             else TEST_REQUIREMENT_SCHEMA_V3
             if extended
@@ -1575,30 +2011,77 @@ def describe_limits(test):
     "Absent: Not detected in 25 g".
 
     Accepts lines frozen before ``expected_result`` existed: their criterion is shown alone.
+    A line judged in stages adds the name of its table, e.g. "Conforms: Disintegrates within
+    15 min · Disintegration: 6 units, then 12 more (acceptance table in stages)", and a count
+    judged by a sampling plan its samples, e.g. "Single sampling: 80 units, accept 2, reject 3
+    (sampling by attributes)".
     """
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
         if not expected:
             return test["expected_text"]
-        return f"{ExpectedResult(expected).label}: {test['expected_text']}"
+        text = f"{ExpectedResult(expected).label}: {test['expected_text']}"
+        if isinstance(test.get("stages"), dict):
+            text = f"{text} · {test['stages'].get('name', '')} (acceptance table in stages)"
+        return text
     unit = f" {test['unit']}" if test["unit"] else ""
     low, high = test["lower_limit"], test["upper_limit"]
     lower = f"{'≥' if test['lower_inclusive'] else '>'} {low}"
     upper = f"{'≤' if test['upper_inclusive'] else '<'} {high}"
     if low is not None and high is not None:
         if test["lower_inclusive"] and test["upper_inclusive"]:
-            return f"{low} – {high}{unit}"
-        return f"{lower} and {upper}{unit}"
-    if low is not None:
-        return f"{lower}{unit}"
-    return f"{upper}{unit}"
+            text = f"{low} – {high}{unit}"
+        else:
+            text = f"{lower} and {upper}{unit}"
+    elif low is not None:
+        text = f"{lower}{unit}"
+    else:
+        text = f"{upper}{unit}"
+    if test.get("stages"):
+        stages = test["stages"] if isinstance(test["stages"], dict) else {}
+        name = stages.get("name", "")
+        if stages.get("schema") == stage_tests.SCHEMA_V4:
+            # A plan of sampling by attributes: each sample's accept and reject numbers, as the
+            # line's upper limit alone (the last accept number) does not decide it.
+            try:
+                name = stage_tests.parse(stages).summary()
+            except stage_tests.StageTableError:
+                pass
+            return f"{name} (sampling by attributes)"
+        return f"{name or text} (acceptance table in stages)"
+    if test.get("decision_rule"):
+        text = f"{text}; {decision_text(test)}"
+    return text
+
+
+def decision_text(test):
+    """The decision rule of a frozen numeric line in words, e.g. "guarded acceptance, U = 0.8 %
+    (k = 2): accepted from 95.8 to 104.2 %"."""
+    try:
+        rule = decision_rules.parse(test["decision_rule"])
+    except decision_rules.DecisionRuleError:
+        return "a decision rule this product cannot apply"
+    if problem := decision_rules.band_problem(rule, test.get("reporting_decimals")):
+        return f"a decision rule this product cannot apply ({problem.rstrip('.')})"
+
+    def limit(key):
+        return None if test[key] is None else Decimal(test[key])
+
+    return rule.text(
+        limit("lower_limit"),
+        limit("upper_limit"),
+        test["lower_inclusive"],
+        test["upper_inclusive"],
+        test["unit"],
+    )
 
 
 def conforms(test, value):
     """Compare one observation with a payload test line. Missing values never conform.
 
     Qualitative lines compare with the expected outcome (its code or label); a line frozen
-    before outcomes existed compares with its criterion text. Counts compare as numbers.
+    before outcomes existed compares with its criterion text. Counts compare as numbers, and a
+    line that states a decision rule against its acceptance limits.
     """
     if value is None or value == "":
         return False
@@ -1614,14 +2097,15 @@ def conforms(test, value):
         raise ValidationError("A numeric result must be an exact decimal value.") from exc
     if not observed.is_finite():
         raise ValidationError("A numeric result must be finite.")
-    if test["lower_limit"] is not None:
-        low = Decimal(test["lower_limit"])
-        if observed < low or (observed == low and not test["lower_inclusive"]):
-            return False
-    if test["upper_limit"] is not None:
-        high = Decimal(test["upper_limit"])
-        if observed > high or (observed == high and not test["upper_inclusive"]):
-            return False
+    low = None if test["lower_limit"] is None else Decimal(test["lower_limit"])
+    high = None if test["upper_limit"] is None else Decimal(test["upper_limit"])
+    if test.get("decision_rule"):
+        # Judged against the acceptance limits of the line's decision rule.
+        low, high = decision_rules.parse(test["decision_rule"]).limits(low, high)
+    if low is not None and (observed < low or (observed == low and not test["lower_inclusive"])):
+        return False
+    if high is not None and (observed > high or (observed == high and not test["upper_inclusive"])):
+        return False
     return True
 
 

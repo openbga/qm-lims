@@ -17,14 +17,23 @@ import os
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
-from .models import Rehearsal, RehearsalFile, UseAcceptance
+from . import reviews
+from .models import (
+    AccessDecision,
+    PeriodicReview,
+    Rehearsal,
+    RehearsalFile,
+    ReviewFinding,
+    UseAcceptance,
+)
 
 KEEPER = "quality"
 REHEARSAL_RECORDERS = ("quality", "admin")
@@ -676,3 +685,550 @@ def use_status(acceptance):
         USE.WITHDRAWN: "neutral",
     }
     return acceptance.get_state_display(), tones[acceptance.state]
+
+
+# --- Periodic reviews --------------------------------------------------------------------------
+#
+# The person who opens a review is its reviewer: they record its decisions and findings and
+# conclude it, and must have taken no part in what it covers (reviews.involvement). The decision
+# on the reviewer's own account is made by another quality person or auditor. Findings are
+# closed with a signature by any quality person or auditor, before or after the conclusion.
+#
+# Lock order: the actor's account, the review, then its findings.
+
+REVIEW = PeriodicReview.State
+FINDING = ReviewFinding.State
+REVIEW_READERS = reviews.READERS
+REVIEWERS = reviews.REVIEWERS
+REVIEWER_ONLY = "Only the reviewer who opened this review records its decisions and findings."
+
+
+def can_read_reviews(user):
+    return has_role(user, *REVIEW_READERS)
+
+
+def can_review(user):
+    """Whether this person holds a reviewing role (read once per request object)."""
+    cached = getattr(user, "_periodic_reviewer", None)
+    if cached is None:
+        cached = has_role(user, *REVIEWERS)
+        user._periodic_reviewer = cached
+    return cached
+
+
+def _lock_review(review):
+    return PeriodicReview.objects.select_for_update().get(pk=review.pk)
+
+
+def _bump(review):
+    review.revision += 1
+    review.save(update_fields=["revision"])
+
+
+def open_review_of(kind, exclude=None):
+    found = PeriodicReview.objects.filter(kind=kind, state=REVIEW.OPEN)
+    if exclude is not None:
+        found = found.exclude(pk=exclude.pk)
+    return found.order_by("pk").first()
+
+
+def _check_period(start, end, today):
+    if start is None or end is None:
+        raise ValidationError("Enter the first and last day of the period.")
+    if end < start:
+        raise ValidationError({"period_end": "The period ends on or after its first day."})
+    if end >= today:
+        raise ValidationError(
+            {"period_end": "Review a period that has ended: its last day is before today."}
+        )
+    if (end - start).days + 1 > reviews.LONGEST_PERIOD_DAYS:
+        raise ValidationError(
+            {"period_start": f"A period is at most {reviews.LONGEST_PERIOD_DAYS} days long."}
+        )
+
+
+@transaction.atomic
+def open_review(*, actor, kind, period_start, period_end, procedure_ref, sample_size=0):
+    """Open a periodic review of a period that has ended. An audit trail review draws its random
+    sample now, from events that are not the reviewer's own, and keeps it."""
+    require_role(actor, *REVIEWERS)
+    if kind not in PeriodicReview.Kind.values:
+        raise ValidationError({"kind": "Choose what the review covers."})
+    _check_period(period_start, period_end, timezone.localdate())
+    if not (procedure_ref or "").strip():
+        raise ValidationError({"procedure_ref": "Name the procedure the review follows."})
+    sample_size = sample_size or 0
+    if kind != PeriodicReview.Kind.AUDIT_TRAIL:
+        sample_size = 0
+    elif not 0 <= sample_size <= reviews.SAMPLE_LIMIT:
+        raise ValidationError(
+            {"sample_size": f"Draw from 0 to {reviews.SAMPLE_LIMIT} events at random."}
+        )
+    lock_account(actor)
+    if other := open_review_of(kind):
+        raise ValidationError(_still_open(other))
+    review = PeriodicReview(
+        kind=kind,
+        period_start=period_start,
+        period_end=period_end,
+        procedure_ref=procedure_ref.strip(),
+        sample_size=sample_size,
+        reviewer=actor,
+    )
+    if refusal := reviews.involvement_refusal(review, actor):
+        raise PermissionDenied(refusal)
+    review.sample = reviews.draw_sample(review, actor, sample_size)
+    review.full_clean(validate_constraints=False)
+    try:
+        with transaction.atomic():
+            review.save()
+    except IntegrityError:
+        # Another review of this kind was opened meanwhile (periodic_review_one_open).
+        raise ValidationError(_still_open(open_review_of(kind))) from None
+    record_event(
+        actor=actor,
+        action="periodic_review.opened",
+        obj=review,
+        after=snapshot(review),
+        reason=f"{review.get_kind_display()} review of {period_start} to {period_end}",
+    )
+    return review
+
+
+def _still_open(other):
+    if other is None:
+        return "Another review of this kind is open. Reload and try again."
+    return (
+        f"{other.label}, a {other.get_kind_display().lower()} review, is still open. "
+        "Conclude or cancel it before opening another."
+    )
+
+
+def review_state_refusal(review):
+    if review.state != REVIEW.OPEN:
+        return f"{review.label} is {review.get_state_display().lower()}; nothing more is recorded."
+    return ""
+
+
+def entry_denial(actor, review):
+    """Why this person cannot record a finding on this review now, or ""."""
+    if refusal := review_state_refusal(review):
+        return refusal
+    if not can_review(actor):
+        return "Only a quality person or an auditor works on a periodic review."
+    if review.reviewer_id != actor.pk:
+        return REVIEWER_ONLY
+    return reviews.involvement_refusal(review, actor)
+
+
+def decision_denial(actor, review, account):
+    """Why this person cannot record a decision on this account now, or ""."""
+    if review.kind != PeriodicReview.Kind.ACCESS:
+        return "Decisions on accounts belong to an access review."
+    if refusal := review_state_refusal(review):
+        return refusal
+    if not can_review(actor):
+        return "Only a quality person or an auditor works on a periodic review."
+    if account.pk == actor.pk:
+        return "You cannot decide on your own access: another quality person or auditor does."
+    if account.pk != review.reviewer_id and review.reviewer_id != actor.pk:
+        return REVIEWER_ONLY
+    # The reviewer, or for the reviewer's own account another person who may review: either
+    # took no part in the changes to other people's accounts since the period began.
+    return reviews.involvement_refusal(review, actor)
+
+
+def _new_finding(review, actor, *, description, action, quality_reference, due_on, account=None):
+    if not (description or "").strip() or not (action or "").strip():
+        raise ValidationError("State what was found and the action to take.")
+    if due_on is not None and due_on < timezone.localdate():
+        raise ValidationError({"due_on": "The action falls due today or later."})
+    number = (review.findings.order_by("-number").values_list("number", flat=True).first() or 0) + 1
+    finding = ReviewFinding(
+        review=review,
+        number=number,
+        account=account,
+        description=description.strip(),
+        action=action.strip(),
+        quality_reference=(quality_reference or "").strip(),
+        due_on=due_on,
+        recorded_by=actor,
+    )
+    finding.full_clean()
+    finding.save()
+    return finding
+
+
+@transaction.atomic
+def record_decision(
+    *,
+    actor,
+    review,
+    account,
+    decision,
+    note,
+    expected_revision,
+    action="",
+    quality_reference="",
+    due_on=None,
+):
+    """Record the decision on one account of an access review, with the account's roles now. A
+    change needed opens a finding with the action to take."""
+    from accounts.administration import role_names
+
+    require_role(actor, *REVIEWERS)
+    lock_account(actor)
+    # The rows written below reference the account: hold its key share now, before the review,
+    # so that a signer holding their own account and waiting for this review never deadlocks.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT 1 FROM {get_user_model()._meta.db_table} WHERE id = %s FOR KEY SHARE",
+            [account.pk],
+        )
+    locked = _lock_review(review)
+    if locked.revision != expected_revision:
+        raise ValidationError("The review changed. Reload it before recording the decision.")
+    if refusal := decision_denial(actor, locked, account):
+        raise PermissionDenied(refusal)
+    if decision not in AccessDecision.Decision.values:
+        raise ValidationError({"decision": "Choose a decision."})
+    account = get_user_model().objects.get(pk=account.pk)
+    finding = None
+    if decision == AccessDecision.Decision.CHANGE:
+        if not (note or "").strip():
+            raise ValidationError({"note": "Say what needs to change."})
+        finding = _new_finding(
+            locked,
+            actor,
+            description=f"{account.get_username()}: {note.strip()}",
+            action=action,
+            quality_reference=quality_reference,
+            due_on=due_on,
+            account=account,
+        )
+    made = AccessDecision(
+        review=locked,
+        account=account,
+        decision=decision,
+        note=(note or "").strip(),
+        roles=sorted(role_names(account)),
+        active=account.is_active,
+        finding=finding,
+        recorded_by=actor,
+    )
+    made.full_clean()
+    made.save()
+    _bump(locked)
+    record_event(
+        actor=actor,
+        action="periodic_review.decision_recorded",
+        obj=locked,
+        after={
+            "account": account.pk,
+            "username": account.get_username(),
+            "decision": made.decision,
+            "roles": made.roles,
+            "active": made.active,
+            "finding": finding.number if finding else None,
+        },
+        reason=made.note or made.get_decision_display(),
+    )
+    return made
+
+
+@transaction.atomic
+def record_finding(
+    *, actor, review, description, action, quality_reference, due_on, expected_revision
+):
+    require_role(actor, *REVIEWERS)
+    lock_account(actor)
+    locked = _lock_review(review)
+    if locked.revision != expected_revision:
+        raise ValidationError("The review changed. Reload it before recording the finding.")
+    if refusal := entry_denial(actor, locked):
+        raise PermissionDenied(refusal)
+    finding = _new_finding(
+        locked,
+        actor,
+        description=description,
+        action=action,
+        quality_reference=quality_reference,
+        due_on=due_on,
+    )
+    _bump(locked)
+    record_event(
+        actor=actor,
+        action="periodic_review.finding_recorded",
+        obj=finding,
+        after=snapshot(finding),
+        reason=finding.description,
+    )
+    return finding
+
+
+def withdraw_finding_denial(actor, finding):
+    """Why this person cannot withdraw this finding now, or "": the person who recorded it
+    withdraws it while the review is open, never one about their own account."""
+    if finding.state != FINDING.OPEN:
+        return f"Finding {finding.label} is {finding.get_state_display().lower()}."
+    if refusal := review_state_refusal(finding.review):
+        return refusal
+    if not can_review(actor):
+        return "Only a quality person or an auditor works on a periodic review."
+    if finding.account_id == actor.pk:
+        return "A finding about your own account is not yours to withdraw."
+    if finding.recorded_by_id != actor.pk:
+        return "Only the person who recorded a finding withdraws it."
+    return ""
+
+
+@transaction.atomic
+def withdraw_finding(*, actor, finding, expected_revision, reason):
+    """Withdraw a finding recorded in error, while its review is open."""
+    require_role(actor, *REVIEWERS)
+    _require_reason(reason)
+    lock_account(actor)
+    review = _lock_review(finding.review)
+    locked = ReviewFinding.objects.select_for_update().select_related("review").get(pk=finding.pk)
+    locked.review = review
+    if refusal := withdraw_finding_denial(actor, locked):
+        raise PermissionDenied(refusal)
+    if locked.revision != expected_revision:
+        raise ValidationError("The finding changed. Reload before withdrawing it.")
+    before = snapshot(locked)
+    locked.state = FINDING.WITHDRAWN
+    locked.withdrawn_at = timezone.now()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    _bump(review)
+    record_event(
+        actor=actor,
+        action="periodic_review.finding_withdrawn",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def close_denial(actor, finding):
+    if finding.state != FINDING.OPEN:
+        return f"Finding {finding.label} is {finding.get_state_display().lower()}."
+    if finding.review.state == REVIEW.CANCELLED:
+        return f"{finding.review.label} was cancelled."
+    if not can_review(actor):
+        return "Only a quality person or an auditor closes a finding."
+    if finding.account_id == actor.pk:
+        return "A finding about your own account is closed by someone else."
+    return ""
+
+
+@sensitive_variables("pin")
+def close_finding(*, actor, pin, finding, expected_revision, reason, closure):
+    """Sign that the action of a finding is done, with what was done."""
+
+    def prepare():
+        _lock_review(finding.review)
+
+    def apply(locked):
+        locked.review = PeriodicReview.objects.get(pk=locked.review_id)
+        if refusal := close_denial(actor, locked):
+            raise PermissionDenied(refusal)
+        if not (closure or "").strip():
+            raise ValidationError({"closure": "Say what was done."})
+        locked.state = FINDING.CLOSED
+        locked.closure = closure.strip()
+        locked.closed_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=finding,
+        expected_revision=expected_revision,
+        meaning="closed",
+        reason=reason,
+        permission=REVIEWERS,
+        apply=apply,
+        prepare=prepare,
+    )
+
+
+def conclusion_denial(actor, review):
+    """Why this person cannot conclude this review now, or "" (repeated under the lock)."""
+    if refusal := review_state_refusal(review):
+        return refusal
+    if not can_review(actor):
+        return "Only a quality person or an auditor concludes a periodic review."
+    if review.reviewer_id != actor.pk:
+        return "Only the reviewer who opened this review concludes it."
+    return reviews.involvement_refusal(review, actor)
+
+
+def outcome_refusal(review, outcome, findings):
+    if outcome not in PeriodicReview.Outcome.values:
+        return "Choose the outcome."
+    if outcome == PeriodicReview.Outcome.REVALIDATION and review.kind != "system":
+        return "Only a system review concludes that changes or re-validation are needed."
+    if outcome == PeriodicReview.Outcome.NO_FINDINGS and findings:
+        return (
+            f"The review has {findings} finding{'s' if findings != 1 else ''}: conclude it with "
+            "findings, or withdraw a finding recorded in error."
+        )
+    if outcome != PeriodicReview.Outcome.NO_FINDINGS and not findings:
+        return "Record the findings before concluding that there are findings."
+    return ""
+
+
+def conclusion_refusals(review, evidence):
+    """What stands in the way of concluding, from the evidence as it stands."""
+    found = []
+    if review.kind == PeriodicReview.Kind.ACCESS:
+        missing = reviews.undecided(evidence["access"])
+        if missing:
+            names = ", ".join(account["username"] for account in missing[:10])
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            found.append(
+                f"{len(missing)} active account{'s' if len(missing) != 1 else ''} without a "
+                f"current decision: {names}{more}."
+            )
+    return found
+
+
+@sensitive_variables("pin")
+def conclude_review(
+    *,
+    actor,
+    pin,
+    review,
+    expected_revision,
+    reason,
+    outcome,
+    summary,
+    next_due,
+    token,
+    quality_records="",
+):
+    """Sign the review's conclusion: freeze the evidence gathered now, with its checksum, the
+    outcome, the summary and when the next review of this kind is due."""
+
+    def apply(locked):
+        if refusal := conclusion_denial(actor, locked):
+            if locked.state != REVIEW.OPEN:
+                raise ValidationError(refusal)
+            raise PermissionDenied(refusal)
+        findings = reviews.active_findings(locked).count()
+        if refusal := outcome_refusal(locked, outcome, findings):
+            raise ValidationError({"outcome": refusal})
+        if not (summary or "").strip():
+            raise ValidationError({"summary": "Summarize what the review found."})
+        if locked.kind == PeriodicReview.Kind.SYSTEM and not (quality_records or "").strip():
+            raise ValidationError(
+                {
+                    "quality_records": "List the incidents, deviations, changes and corrective "
+                    "actions considered, or state that there were none."
+                }
+            )
+        today = timezone.localdate()
+        if next_due is None or next_due <= today:
+            raise ValidationError({"next_due": "The next review falls due after today."})
+        evidence = reviews.gather(locked)
+        if refusals := conclusion_refusals(locked, evidence):
+            raise ValidationError(" ".join(refusals))
+        if reviews.token(evidence) != token:
+            raise ValidationError(
+                "The evidence changed since this page was opened. Reload it and review what "
+                "changed before signing."
+            )
+        locked.evidence = evidence
+        locked.evidence_sha256 = reviews.checksum(evidence)
+        locked.state = REVIEW.CONCLUDED
+        locked.outcome = outcome
+        locked.summary = summary.strip()
+        locked.quality_records = (quality_records or "").strip()
+        locked.next_due = next_due
+        locked.concluded_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=review,
+        expected_revision=expected_revision,
+        meaning="concluded",
+        reason=reason,
+        permission=REVIEWERS,
+        apply=apply,
+    )
+
+
+def cancel_denial(actor, review):
+    if refusal := review_state_refusal(review):
+        return refusal
+    if not can_review(actor):
+        return "Only a quality person or an auditor cancels a periodic review."
+    if review.reviewer_id != actor.pk:
+        if not has_role(actor, KEEPER):
+            return "Only the reviewer or a quality person cancels a periodic review."
+        if refusal := reviews.involvement_refusal(review, actor):
+            return refusal
+    if review.findings.filter(state=FINDING.OPEN).exists():
+        return "Close or withdraw the review's open findings before cancelling it."
+    return ""
+
+
+@transaction.atomic
+def cancel_review(*, actor, review, expected_revision, reason):
+    """Cancel an open review that will not be concluded; it stays in the record."""
+    require_role(actor, *REVIEWERS)
+    _require_reason(reason)
+    lock_account(actor)
+    locked = _lock_review(review)
+    if refusal := cancel_denial(actor, locked):
+        if locked.state != REVIEW.OPEN:
+            raise ValidationError(refusal)
+        raise PermissionDenied(refusal)
+    if locked.revision != expected_revision:
+        raise ValidationError("The review changed. Reload before cancelling it.")
+    before = snapshot(locked)
+    locked.state = REVIEW.CANCELLED
+    locked.cancelled_at = timezone.now()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="periodic_review.cancelled",
+        obj=locked,
+        before=before,
+        after=snapshot(locked),
+        reason=reason,
+    )
+    return locked
+
+
+def review_status(review, open_findings=None):
+    """Display status: (label, tone)."""
+    if review.state == REVIEW.OPEN:
+        return "Open", "progress"
+    if review.state == REVIEW.CANCELLED:
+        return "Cancelled", "neutral"
+    if open_findings is None:
+        open_findings = review.findings.filter(state=FINDING.OPEN).count()
+    if review.outcome == PeriodicReview.Outcome.REVALIDATION:
+        return "Concluded: re-validation needed", "danger"
+    if open_findings:
+        return f"Concluded: {open_findings} action{'s' if open_findings != 1 else ''} open", (
+            "warning"
+        )
+    return "Concluded", "success"
+
+
+def finding_status(finding):
+    if finding.state == FINDING.CLOSED:
+        return "Closed", "success"
+    if finding.state == FINDING.WITHDRAWN:
+        return "Withdrawn", "neutral"
+    if finding.due_on and finding.due_on < timezone.localdate():
+        return "Open: overdue", "danger"
+    return "Open", "warning"

@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
+from analytical import holding
 from analytical.models import AnalyticalTest
 from analytical.views import mark_supplier_results
 from core import grids
@@ -38,9 +39,10 @@ from .forms import (
     ReviewedFilterForm,
     TakeForm,
     TargetForm,
+    ThresholdForm,
     WorkFilterForm,
 )
-from .models import Plan, Target, Work
+from .models import Plan, Target, Threshold, Waiting, Work
 
 TITLE = "Planning"
 WORK_LIST = "planning:work_list"
@@ -111,7 +113,9 @@ def planned_instruments():
     return Equipment.objects.filter(pk__in=ids).order_by("asset_id")
 
 
-def filter_work(tests, data, user, today):
+def filter_work(tests, data, user, today, now=None):
+    """The work list's rows for its filters (``data``: the form's cleaned data): the queryset
+    the list pages and the dashboards count."""
     query = data.get("q", "").strip()
     if query:
         tests = tests.filter(
@@ -144,6 +148,8 @@ def filter_work(tests, data, user, today):
         tests = tests.filter(state=data["state"])
     if data.get("work"):
         tests = tests.filter(services.WORK_SUBJECT[data["work"]])
+    if data.get("holding") == services.HOLDING_SOON:
+        tests = services.holding_filter(tests, now or timezone.now())
     return tests
 
 
@@ -166,9 +172,16 @@ def work_list(request):
         sort = "due"
     page = grids.paginate(request, tests.order_by(*SORTS[sort], "pk"))
     mark_supplier_results(page)
+    # The sample's holding time of each test whose method version states one: shown while
+    # testing has not started, and when it started late and quality has not accepted that.
+    held = holding.for_tests(page)
     rows = []
     for test in page:
         plan = plan_of(test)
+        found = held.get(test.pk)
+        held_status = None
+        if found is not None and (not found.started or (found.late and found.acceptance is None)):
+            held_status = found.status(test.state)
         label, tone = services.due_status(test.due, today)
         take = None
         if can_take and test.state == "open" and (plan is None or plan.analyst_id is None):
@@ -189,6 +202,7 @@ def work_list(request):
                 "analyst": plan.analyst if plan else None,
                 "equipment": plan.equipment if plan else None,
                 "take": take,
+                "held": held_status,
             }
         )
     filtered = bool(data) and any(data.values())
@@ -206,7 +220,8 @@ def work_list(request):
             "query": data.get("q", "") if data else request.GET.get("q", ""),
             "filter_fields": [field for field in filters if field.name not in ("q",)],
             "inline_fields": [filters["due"], filters["analyst"], filters["state"]],
-            "more_fields": [filters["equipment"], filters["work"]],
+            "more_fields": [filters["equipment"], filters["work"], filters["holding"]],
+            "more_open": any(filters[name].value() for name in ("equipment", "work", "holding")),
             "filtered": filtered or invalid,
             "invalid": filters.errors if invalid else None,
             "can_plan": can_plan,
@@ -484,12 +499,15 @@ REMINDER_COLUMNS = (
 def reminders(request):
     access(request.user)
     today = timezone.localdate()
-    filters = ReminderFilterForm(request.GET if request.GET else None)
+    kinds = reminder_list.shown_kinds(request.user)
+    filters = ReminderFilterForm(request.GET if request.GET else None, kinds=kinds)
     data = filters.cleaned_data if filters.is_bound and filters.is_valid() else {}
     invalid = filters.is_bound and not filters.is_valid()
-    within = data.get("within") or DEFAULT_WINDOW
+    within = data.get("within")
+    if within in (None, ""):  # 0 (today) is a window of its own
+        within = DEFAULT_WINDOW
     kind = data.get("kind", "")
-    found = reminder_list.reminders(today, within, kind)
+    found = reminder_list.reminders(today, within, kind, user=request.user)
     page = grids.paginate(request, found)
     expired = reminder_list.expired_reagents(today).count() if kind in ("", "reagent") else 0
     return render(
@@ -520,6 +538,13 @@ TARGET_COLUMNS = (
     Column("by", "Set by"),
     Column("reason", "Reason", priority="low"),
 )
+THRESHOLD_COLUMNS = (
+    Column("set", "Set", locked=True),
+    Column("queue", "Queue"),
+    Column("threshold", "Threshold"),
+    Column("by", "Set by"),
+    Column("reason", "Reason", priority="low"),
+)
 
 
 @login_required
@@ -527,6 +552,7 @@ TARGET_COLUMNS = (
 def targets(request):
     access(request.user)
     current = services.current_targets()
+    thresholds = services.current_thresholds()
     history = grids.paginate(
         request, Target.objects.select_related("set_by").order_by("-set_at", "-id")
     )
@@ -534,11 +560,20 @@ def targets(request):
         request,
         "planning/targets.html",
         {
-            "page_title": "Turnaround targets",
+            "page_title": "Targets and thresholds",
             "tabs": planning_tabs(request),
             "current": [(label, current[work]) for work, label in Work.choices],
             "columns": TARGET_COLUMNS,
             "page_obj": history,
+            "thresholds": [(label, thresholds[queue]) for queue, label in Waiting.choices],
+            "threshold_columns": THRESHOLD_COLUMNS,
+            # Its own ?thresholds-page= and ?thresholds-per_page=: paging one history keeps the
+            # other where it is.
+            "threshold_history": grids.paginate(
+                request,
+                Threshold.objects.select_related("set_by").order_by("-set_at", "-id"),
+                prefix="thresholds",
+            ),
             "can_change": bool(roles(request.user) & set(services.TARGET_SETTERS)),
         },
     )
@@ -570,7 +605,43 @@ def targets_change(request):
         {
             "page_title": "Change targets",
             "crumbs": crumbs(
-                ("Turnaround targets", reverse("planning:targets")), ("Change targets", "")
+                ("Targets and thresholds", reverse("planning:targets")), ("Change targets", "")
+            ),
+            "form": form,
+            "cancel_url": reverse("planning:targets"),
+        },
+        status=422 if request.method == "POST" else 200,
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def thresholds_change(request):
+    access(request.user)
+    require_role(request.user, *services.TARGET_SETTERS)
+    current = services.current_thresholds()
+    form = ThresholdForm(request.POST or None, current=current)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.set_thresholds(
+                actor=request.user,
+                days=form.days(),
+                expected=form.expected_thresholds(),
+                reason=form.cleaned_data["reason"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+        else:
+            messages.success(request, "The attention thresholds are changed.")
+            return redirect("planning:targets")
+    return render(
+        request,
+        "planning/thresholds_change.html",
+        {
+            "page_title": "Change thresholds",
+            "crumbs": crumbs(
+                ("Targets and thresholds", reverse("planning:targets")),
+                ("Change thresholds", ""),
             ),
             "form": form,
             "cancel_url": reverse("planning:targets"),

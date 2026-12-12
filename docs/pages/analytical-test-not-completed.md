@@ -4,7 +4,7 @@ urls: analytical:test_not_completed
 views: analytical.views.test_not_completed
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-06
 summary: Quality signs that an open test cannot be completed and why. The test and its data are kept; the test is repeated, or an investigation decides what follows.
 ---
 
@@ -21,7 +21,7 @@ summary: Quality signs that an open test cannot be completed and why. The test a
 - Only a quality person who recorded none of the test's data can sign this; holding other roles never waives it.
 - Readings outside the limits are never discarded: they open an investigation instead of a repeat.
 - The test and everything recorded on it stay as they were; it no longer counts toward the lot, the pull or the reassessment.
-- A retest that held no reading or file does not use up the specification's retest allowance.
+- Plates still in the incubator must be read or set aside first. A retest that held no reading, file or plates does not use up the specification's retest allowance.
 
 ## Purpose
 
@@ -30,9 +30,9 @@ A quality person signs that an open test cannot be completed (the sample was los
 ## Who can use it
 
 - Sign-in required. **Quality** only; others receive 403. Requires an enrolled signature PIN.
-- Never a user who authored the test's data: recorded or corrected an observation (including superseded ones), attached a raw-data file, recorded QC of its batch, or submitted the test. For a test of an investigation also never the data authors of the result the investigation is about or of any other test of the investigation, nor the investigation's own authors (its opener and the authors of assessment, hypothesis, evidence or impact entries). Holding other roles never waives this.
+- Never a user who authored the test's data: recorded or corrected an observation (including superseded ones), started, read or set aside its plates, attached a raw-data file, recorded QC of its batch, or submitted the test. For a test of an investigation also never the data authors of the result the investigation is about or of any other test of the investigation, nor the investigation's own authors (its opener and the authors of assessment, hypothesis, evidence or impact entries). Holding other roles never waives this.
 - **Admin** alone, or a superuser without the quality role, receives 403: admin is not a scientific role.
-- The test record shows **Record not completed** to every quality user while the test can take work. The server refuses the signer who authored its data when the page opens and again when signing.
+- The test record shows **Record not completed** to a quality user only while the test can take work and recording it would be accepted; otherwise the header says why. The server refuses the signer who authored its data when the page opens and again when signing.
 
 ## Layout
 
@@ -86,10 +86,12 @@ A quality person signs that an open test cannot be completed (the sample was los
   - "A supplier's result is proposed or accepted in place of this test (SRA-n). Withdraw it on the lot record before testing the requirement in the laboratory."
   - "You recorded or submitted data on this test, recorded QC of its batch or attached its raw data, or you produced the result its investigation is about or investigated it. Another quality person must record that it cannot be completed."
 - **Refused on signing**: "Record changed. Reload and review before continuing." (stale revision, or the test's investigation changed); "Choose the cause."; "Choose where the test is repeated."; "Choose the sample the test is repeated on."; "Choose a sample of this lot recorded after this test was assigned, that holds no tests of its own and stands in for no other sample."; "A stability pull has no other sample: authorize a retest of the material that was pulled."; "This test is not repeated: the investigation decides what follows." (a repeat posted when none applies).
-- **Retest allowance**: a retest or resample recorded as not completed before it held any observation (corrected ones included) or raw-data file does not count toward the specification's retest allowance; one that held any does.
+- **Retest allowance**: a retest or resample recorded as not completed before it held any observation (corrected ones included), raw-data file or plates does not count toward the specification's retest allowance; one that held any does. The "Retest allowance" summary row counts plates too.
+- **Plates**: the record is refused while any plate set of the test is incubating ("Plates of replicate N are still in the incubator. An analyst reads them or sets them aside first, so that what they show is on the record."). Plates found not countable whose least crowded plates exceed the upper limit, and plates set aside unread once they could be read, count as outside the limits, so the test opens an investigation instead of a repeat. Plates set aside before the window opened lead to a repeat. The tubes of a most probable number follow the same rules, worded "Tubes of replicate N are still in the incubator. ..."; tubes all positive count as outside the limits when the MPN with one tube negative ("more than X") reaches the upper limit.
+- **Judged in stages**: a unit outside bounds no unit may pass at any stage counts as outside the limits, and so do all the units once no stage still open to them can be met (for example three of six dissolution units below Q − 15, when stage 2 allows none and stage 3 at most two). A stage that is not met is not a failure on its own.
 - **Invalidation**: an investigation cannot be concluded as "Original result invalidated" while one of its retests or resamples was recorded as not completed with readings outside the limits.
 - **Effect**: the test becomes Not completed. It takes no more work, answers no requirement and never counts toward the disposition of the lot (or the acceptance of the pull, or the conclusion of the reassessment). Observations, raw-data files and QC batch membership stay as recorded. The test stays listed in its QC batch; being not completed does not fix the batch's QC.
-- **Frozen with the signature**: cause, the readings as recorded, the readings outside the limits, every corrected reading with what replaced it, the reason and whether it was outside the limits, number of raw-data files, batch, whether the test held any work, what follows, the repeat (test and sample) and the investigation (id and label). The lot's certificate evidence lists the test as excluded with its cause, readings, readings outside the limits, corrections, what follows and its signature.
+- **Frozen with the signature**: cause, the readings as recorded, the readings outside the limits, every corrected reading with what replaced it, the reason and whether it was outside the limits, number of raw-data files, batch, whether the test held any work (plates included), the plates when it holds any (replicate, outcome, colonies, note), what follows, the repeat (test and sample) and the investigation (id and label). The lot's certificate evidence lists the test as excluded with its cause, readings, readings outside the limits, corrections, what follows and its signature.
 - **Signature and audit**: meaning `not_completed` (shown as "not completed"), signed by you at the resulting revision N + 1. Audit `signed.not_completed` with your reason; `test.assigned` for a repeat (reason "Repeat of T-n, which could not be completed"); `investigation.opened` when one is opened. State, record, signature and audit commit together. Test revision and the revision of the lot (or pull) rise by 1. Failed credential attempts are recorded even when the signing is refused; five failures lock the PIN for 15 minutes.
 - **Stale page, identity, session and PIN** messages as for other signings: "Enter your own signing username and PIN."; "Session expired. Sign in again before signing."; "Signature PIN was not accepted."
 

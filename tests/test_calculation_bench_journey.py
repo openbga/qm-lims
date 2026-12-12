@@ -28,6 +28,7 @@ from core.services import approve_rule, save_rule, set_pin
 from laboratory import services as laboratory
 from laboratory.eligibility import affected_uses
 from laboratory.models import Qualification, ResourceUse
+from laboratory.tests.helpers import synthetic_supplier
 from quality import services as quality
 from reporting import services as reporting
 from sampling import services as sampling
@@ -274,7 +275,9 @@ def receive_standard(people, identifier, release=True):
         identifier=identifier,
         kind="reagent",
         name="Synthetic titrant",
+        registered_supplier=synthetic_supplier(people),
         lot_number=f"LOT-{identifier}",
+        storage_condition="15–25 °C",
         received_on=timezone.localdate(),
         expiry_date=timezone.localdate() + timedelta(days=180),
         reason="Synthetic receipt",

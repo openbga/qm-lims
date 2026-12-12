@@ -49,13 +49,29 @@ OUTCOME_TONES = {
 }
 RESULT_TYPES = {"numeric": "a number", "count": "a count", "qualitative": "an outcome"}
 DECISION_RULE = (
-    "Each result is compared with the limits of the specification as stated: the mean of the "
+    "Each result is compared with the limits of the specification: the mean of the "
     "replicates is rounded half-up to the reporting precision the specification states (and "
     "compared exactly when it states none), each replicate is also compared where the "
     "specification judges replicates, a result recorded as less than a value conforms only to "
     "an upper limit it does not exceed, and a supplier's result is compared exactly as stated. "
-    "Measurement uncertainty is not taken into account: the acceptance limit is the "
-    "specification's limit (simple acceptance, no guard band)."
+    "A result judged by an acceptance table in stages, such as dissolution, is the mean of every "
+    "unit tested and conforms when the stage its units reached meets the table's criteria, each "
+    "unit and the mean rounded in the same way; a content-uniformity result is the acceptance "
+    "value of the units tested, rounded in the same way, and a mass-variation result the "
+    "acceptance value of the contents estimated from their masses and the assay result frozen "
+    "with it; a disintegration result conforms "
+    "when as many of its units conform as the stage they reached asks for; a count judged by a "
+    "plan of sampling by attributes is the count found in every sample inspected and conforms "
+    "when the last sample accepts and no sample rejects. "
+    "Measurement uncertainty is taken into account only where a specification states guarded "
+    "acceptance for a test: its acceptance limits are its limits moved inside by the guard band "
+    "w it states (the expanded uncertainty U, or a multiple of it), as its requirement shows. "
+    "Where a specification states a non-binary statement for a test, its result conforms "
+    "within its limits and is also stated as a pass (at least w inside every limit), a "
+    "conditional pass (within the limits, closer than w to one), a conditional fail (outside a "
+    "limit by at most w) or a fail. Every other acceptance limit is the specification's limit "
+    "(simple acceptance, no guard band); an uncertainty stated with simple acceptance is "
+    "reported and does not move the limit."
 )
 
 
@@ -135,7 +151,7 @@ def _kind_mismatch(line, frozen):
                 f"it states the result in {line['unit'] or 'no unit'}; the result is in "
                 f"{frozen['unit'] or 'no unit'}"
             )
-        return ""
+        return _stage_mismatch(line, frozen)
     (stated, stated_words), (recorded, recorded_words) = _pair(line), _pair(frozen)
     if stated is None:
         return "its statement has no approved expected outcome"
@@ -147,7 +163,22 @@ def _kind_mismatch(line, frozen):
             f'it states the criterion "{criterion}"; the result was obtained against '
             f'"{(frozen.get("expected_text") or "").strip()}"'
         )
-    return ""
+    return _stage_mismatch(line, frozen)
+
+
+def _stage_mismatch(line, frozen):
+    """Why a statement cannot be compared with a result over how they are judged in stages, or
+    "": units tested by one acceptance table are judged only against that same table."""
+    stated, recorded = line.get("stages") or None, frozen.get("stages") or None
+    if stated == recorded:
+        return ""
+    if recorded is None:
+        return "it judges the result in stages by an acceptance table; the result was not"
+    if stated is None:
+        return (
+            "it does not judge the result in stages; the result was judged by an acceptance table"
+        )
+    return f"it states another acceptance table ({stated.get('name', '')})"
 
 
 def _retest_mismatch(test, line):
@@ -197,7 +228,9 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
     else:
         requirement, reason = None, _kind_mismatch(line, frozen)
         stated = line.get("replicates", 1)
-        if not reason and stated != len(readings):
+        # Units judged in stages are as many as the stage reached asks for; the table, equal
+        # to the result's own (``_kind_mismatch``), says how many.
+        if not reason and not line.get("stages") and stated != len(readings):
             reason = (
                 f"it states {stated} replicate{'' if stated == 1 else 's'}; "
                 f"{len(readings)} {'was' if len(readings) == 1 else 'were'} recorded"
@@ -206,6 +239,10 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
         if not reason:
             requirement, reason = _requirement(line, frozen, spec)
     if requirement is not None:
+        # Mass variation: the units are judged with the assay result A frozen at submission;
+        # the stated table is the result's own, so it names the same assay line.
+        if requirement.is_mass_variation:
+            requirement = requirement.with_assay(test.judged_spec.assay)
         try:
             _, _, text, conforms = requirement.evaluate(readings)
         except ValidationError as exc:
@@ -216,6 +253,12 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
                 "result": _with_unit(text, requirement.unit),
                 "outcome": CONFORMS if conforms else FAILS,
                 "reason": "",
+                # Only under a non-binary decision rule: the statement of the result.
+                **(
+                    {"statement": requirement.statement(readings)}
+                    if requirement.decision is not None and requirement.is_non_binary
+                    else {}
+                ),
             }
     return {
         **statement,
@@ -242,7 +285,11 @@ def _judge_stated(stated, frozen, statement, line, spec, applied):
             "outcome": CONFORMS if stated.conforms else FAILS,
             "reason": "",
         }
-    reason = _kind_mismatch(line, frozen)
+    reason = _kind_mismatch(line, frozen) or (
+        "a supplier's stated value is not judged by an acceptance table in stages"
+        if line.get("stages")
+        else ""
+    )
     if not reason:
         requirement, reason = _requirement(line, frozen, spec, any_method=True)
         if requirement is not None:

@@ -164,7 +164,7 @@ def test_limits_are_approved_by_another_quality_person(people):
         approve(limits, people["reviewer"])
     approved = approve(limits, people["quality3"])
     assert approved.state == Limits.State.APPROVED
-    assert approved.content["schema"] == "oq.monitoring-limits/1"
+    assert approved.content["schema"] == "oq.monitoring-limits/2"
     assert [line["code"] for line in approved.content["lines"]] == [
         "viable-air",
         "viable-surface",
@@ -576,7 +576,7 @@ def test_the_conclusion_needs_findings_reviewed_samples_and_independence(people)
         conclude(people, investigation)
     concluded = conclude(people, investigation, outcome="not_confirmed")
     assert concluded.state == Investigation.State.CONCLUDED
-    assert concluded.content["schema"] == "oq.excursion-investigation/1"
+    assert concluded.content["schema"] == "oq.excursion-investigation/3"
     assert concluded.content["excursions"][0]["level"] == "action"
     with pytest.raises(ValidationError):
         findings(people, concluded, who="quality3", cause="Changed")

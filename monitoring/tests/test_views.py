@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import ElectronicSignature
-from monitoring import services
+from monitoring import isolates, services
 from monitoring.models import Investigation, LimitLine, Limits, Point, Reading, Sample
 
 from .conftest import PIN, log, make_point, read, review
@@ -320,12 +320,13 @@ def test_quality_investigates_and_another_concludes(client, monitored):
             "signature_username": people["approver"].username,
             "outcome": "confirmed",
             "conclusion": "Synthetic: confirmed and corrected.",
+            "isolates": isolates.seen(services.covered_samples(investigation)),
         },
     )
     assert response.status_code == 302
     investigation.refresh_from_db()
     assert investigation.state == Investigation.State.CONCLUDED
-    assert "Excursion confirmed" in client.get(detail).text
+    assert "Confirmed" in client.get(detail).text
 
 
 def test_an_investigation_is_opened_from_the_point(client, people, plain_static):

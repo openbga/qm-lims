@@ -77,6 +77,9 @@ def _statement(statement, *, scoped=False):
         "outcome": statement.get("outcome"),
         "reason": statement.get("reason") or None,
     }
+    # Only a result judged under a non-binary decision rule carries its statement.
+    if statement.get("statement"):
+        item["statement"] = statement["statement"]
     if scoped:
         del item["applied"]
     return item
@@ -116,6 +119,42 @@ def _laboratory_result(result, statement=None):
         },
         "review": _review(result.get("review")),
     }
+    # Only a result of a line that states its measurement uncertainty carries its decision rule.
+    if statement is None and result.get("decision_rule"):
+        rule = result["decision_rule"]
+        item["limits"]["decision_rule"] = _pick(
+            rule,
+            "rule",
+            "uncertainty",
+            "coverage_factor",
+            "basis",
+            "acceptance_lower",
+            "acceptance_upper",
+        )
+        # Only a rule whose guard band is not U carries r and w, and only a non-binary rule the
+        # statement of the result, so the data of other results keeps its shape.
+        for key in ("multiplier", "guard_band", "statement"):
+            if key in rule:
+                item["limits"]["decision_rule"][key] = rule[key]
+    # Only a result judged in stages carries the stage its units reached.
+    if result.get("stage"):
+        item["stage"] = _pick(result["stage"], "reached", "of", "units")
+        # Present only when the result is the acceptance value or an outcome rather than the
+        # mean; an outcome also states how many of the units conform.
+        if result["stage"].get("quantity"):
+            item["stage"]["quantity"] = result["stage"]["quantity"]
+        if "conforming" in result["stage"]:
+            item["stage"]["conforming"] = result["stage"]["conforming"]
+        # A count of a plan of sampling by attributes also states what was counted and the
+        # units inspected.
+        for key in ("counts", "inspected"):
+            if key in result["stage"]:
+                item["stage"][key] = result["stage"][key]
+        # Mass variation also states the unit the masses were weighed in and the assay result A
+        # the contents were estimated with.
+        if result["stage"].get("assay"):
+            item["stage"]["mass_unit"] = result["stage"].get("mass_unit")
+            item["stage"]["assay"] = _pick(result["stage"]["assay"], "test_code", "value", "unit")
     if statement is not None:
         item["conformity"] = _statement(statement, scoped=True)
     return item
@@ -453,7 +492,10 @@ def build(snapshot, *, synthetic=False):
             }
             for row in native.get("conformity") or []
         ]
-        data["decision_rule"] = conformity.DECISION_RULE if native.get("conformity") else None
+        states_rule = native.get("conformity") or any(
+            r.get("decision_rule") for r in analytical.get("results") or []
+        )
+        data["decision_rule"] = conformity.DECISION_RULE if states_rule else None
         investigations = analytical.get("investigations") or []
     if not native:
         data["sample_results"] = _sample_results(snapshot)

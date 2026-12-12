@@ -146,35 +146,159 @@ def record_training(
     return training
 
 
-def make_reagent(people, identifier="RG-001", *, release=True, expiry_days=120, **overrides):
+def synthetic_supplier(people, code="synthetic-supply"):
+    """A supplier in the register for purchased reagent lots (quality adds suppliers)."""
+    from suppliers.models import Supplier
+
+    return Supplier.objects.get_or_create(
+        code=code,
+        defaults={
+            "name": "Synthetic Supply",
+            "location": "Synthetic Town, Nowhere",
+            "created_by": people.get("quality") or people["analyst"],
+        },
+    )[0]
+
+
+def make_reagent(people, identifier="RG-001", *, release=True, expiry_days=None, **overrides):
+    """Record a lot through the service (and release it). A reagent or reference standard names
+    the synthetic supplier from the register. A prepared solution (``kind="prepared_solution"``)
+    is prepared from ``parent`` (one lot, 10 mL taken) or from ``components``, with a long
+    period from preparation unless one is given: its last day is ``expiry_days`` from today when
+    given (refused beyond its components' last days), otherwise the calculated day. A purchased
+    lot expires ``expiry_days`` (120 by default) from today."""
     today = timezone.localdate()
+    if overrides.get("kind") == "prepared_solution":
+        return make_solution(
+            people, identifier, release=release, expiry_days=expiry_days, **overrides
+        )
     values = {
         "identifier": identifier,
         "kind": "reagent",
         "name": "Synthetic buffer",
-        "supplier": "Synthetic Supply",
+        "registered_supplier": synthetic_supplier(people),
         "lot_number": "SUP-1",
         "received_on": today - timedelta(days=5),
-        "expiry_date": today + timedelta(days=expiry_days),
+        "expiry_date": today + timedelta(days=120 if expiry_days is None else expiry_days),
+        "storage_condition": "15–25 °C",
         "assigned_purity": None,
         "purity_unit": "",
-        "parent": None,
-        "preparation_note": "",
         "certificate_ref": "COA-SYN-1",
         "certificate_url": "",
         "reason": "Synthetic receipt",
     }
     values.update(overrides)
     lot = services.receive_reagent(actor=people["analyst"], **values)
-    if release:
-        lot = services.release_reagent(
-            actor=people["reviewer"],
-            pin=PIN,
-            reagent=lot,
-            expected_revision=lot.revision,
-            reason="Certificate and expiry checked",
+    return release_lot(people, lot) if release else lot
+
+
+def release_lot(people, lot):
+    return services.release_reagent(
+        actor=people["reviewer"],
+        pin=PIN,
+        reagent=lot,
+        expected_revision=lot.revision,
+        reason="Certificate and expiry checked",
+    )
+
+
+def make_solution(
+    people, identifier="PREP-1", *, release=True, expiry_days=None, parent=None, **overrides
+):
+    """Prepare a solution through the service (and release it): from ``parent`` (10 mL taken)
+    unless ``components`` are given. ``expiry_days`` asks for an earlier last day of use;
+    ``expiry_date`` given directly wins; without either the day is calculated."""
+    from decimal import Decimal
+
+    today = timezone.localdate()
+    values = {
+        "identifier": identifier,
+        "kind": "prepared_solution",
+        "name": "Synthetic solution",
+        "lot_number": "PREP-1",
+        "received_on": today,
+        "expiry_date": None if expiry_days is None else today + timedelta(days=expiry_days),
+        "period_days": 3650,
+        "storage_condition": "15–25 °C",
+        "preparation_note": "",
+        "reason": "Synthetic preparation",
+        "components": [{"lot": parent, "quantity": Decimal("10"), "unit": "mL"}]
+        if parent is not None
+        else [],
+    }
+    values.update(overrides)
+    for field in ("assigned_purity", "purity_unit", "certificate_ref", "certificate_url"):
+        values.pop(field, None)
+    lot = services.prepare_solution(actor=people["analyst"], **values)
+    return release_lot(people, lot) if release else lot
+
+
+# Results of a passing growth-promotion check of a synthetic agar, as the form gives them.
+PASSING_RESULTS = [
+    {
+        "property": "counted",
+        "organism": "Staphylococcus aureus",
+        "strain": "ATCC 6538",
+        "incubation": "30–35 °C, 3 days",
+        "inoculum": "52",
+        "colonies": [44, 46],
+    },
+    {
+        "property": "counted",
+        "organism": "Candida albicans",
+        "strain": "ATCC 10231",
+        "incubation": "30–35 °C, 5 days",
+        "inoculum": "40",
+        "colonies": [31],
+    },
+]
+
+
+def make_medium(people, identifier="MED-001", *, release=False, prepared=False, **overrides):
+    """Record a culture medium awaiting release: bought ready to use, or prepared (from a
+    released synthetic powder) when ``prepared``. With ``release`` a passing check is recorded
+    by the analyst and a reviewer releases it."""
+    overrides.setdefault("name", "Synthetic casein soya bean digest agar")
+    if prepared:
+        powder = overrides.pop("parent", None) or make_reagent(people, f"{identifier}-POWDER")
+        lot = make_solution(
+            people, identifier, parent=powder, release=False, culture_medium=True, **overrides
         )
+    else:
+        lot = make_reagent(people, identifier, release=False, culture_medium=True, **overrides)
+    if release:
+        record_growth_check(people, lot)
+        from laboratory.models import ReagentLot
+
+        lot = release_lot(people, ReagentLot.objects.get(pk=lot.pk))
     return lot
+
+
+def record_growth_check(people, lot, results=None, *, who="analyst", **overrides):
+    """Record a growth-promotion check of a culture medium (passing unless ``results`` say
+    otherwise), read today."""
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.get(pk=lot.pk)
+    values = {
+        "read_on": timezone.localdate(),
+        "procedure": "SOP-SYN-GP v2",
+        "results": PASSING_RESULTS if results is None else results,
+        "expected_revision": lot.revision,
+        "note": "",
+    }
+    values.update(overrides)
+    return services.record_growth_check(actor=people[who], reagent=lot, **values)
+
+
+def reject_used(people, lot, who="quality", reason="Synthetic: found defective"):
+    """Reject a lot that has been used: quality signs it."""
+    from laboratory.models import ReagentLot
+
+    lot = ReagentLot.objects.get(pk=lot.pk)
+    return services.reject_used_reagent(
+        actor=people[who], pin=PIN, reagent=lot, expected_revision=lot.revision, reason=reason
+    )
 
 
 def run_interleaved(monkeypatch, module, hook_name, first, second, *, pause=0.5):

@@ -1,0 +1,4 @@
+{% extends "ops/list.html" %}
+{% load ui %}
+{% comment %}One exception list of an audit trail review: the generic list with breadcrumbs back to the review (context: crumbs).{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}

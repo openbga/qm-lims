@@ -1,10 +1,14 @@
+from datetime import date
+
 from django import forms
 
 from catalog.forms import AssessmentChoice, GroupedForm, _date, _text, reason_field
 from core.lookups import RemoteSelect
 from laboratory.forms import SigningForm
+from laboratory.organism_ui import FORMS, STATES
+from laboratory.organisms import Level
 
-from . import review, services
+from . import flora, review, services
 from .models import CONFIDENCE_LEVELS, RELEASE_RULES, STABILITY_RULES, Evaluation, Limits, Rule
 from .rules import MAX_SHELF_LIFE, MIN_STUDIES, MIN_TIMES
 
@@ -134,6 +138,24 @@ class StabilityChartForm(GroupedForm):
         ]
 
 
+class MediaChartForm(GroupedForm):
+    """A chart of media performance: the medium, test organism, strain and quantity, from those
+    the growth-promotion checks in force hold a result of and no chart follows yet."""
+
+    combination = forms.ChoiceField(
+        label="Medium, organism and quantity",
+        help_text="The culture medium (its lots of the same name), the test organism and strain, "
+        "and the productivity ratio against the reference medium or the recovery of a counted "
+        "check. Listed from the growth-promotion checks in force.",
+    )
+    reason = reason_field("Reason")
+    groups = [("Chart", ["combination"]), ("Change control", ["reason"])]
+
+    def __init__(self, *args, combinations=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["combination"].choices = [(c.value, c.label) for c in combinations]
+
+
 class StabilityRulesForm(GroupedForm):
     """A draft of the rules of a chart of stability results and their settings."""
 
@@ -202,7 +224,8 @@ class StabilityRulesForm(GroupedForm):
 
 
 class AlertsForm(GroupedForm):
-    """The open alerts of a chart to evaluate: ``choices`` are (test id, label)."""
+    """The open alerts of a chart to evaluate: ``choices`` are (key, label), the key a test id
+    or, on a chart of media performance (``media``), "check-place"."""
 
     expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
     alerts = forms.TypedMultipleChoiceField(
@@ -215,9 +238,11 @@ class AlertsForm(GroupedForm):
     reason = reason_field("Reason")
     groups = [("Alerts", ["alerts"]), ("Change control", ["reason"])]
 
-    def __init__(self, *args, choices=(), **kwargs):
+    def __init__(self, *args, choices=(), media=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["alerts"].choices = list(choices)
+        if media:
+            self.fields["alerts"].coerce = str
 
 
 class FindingsForm(GroupedForm):
@@ -334,3 +359,76 @@ class ReviewExportForm(forms.Form):
         help_text="For example the annual product review of 2026. It is kept with the export in "
         "the material's audit trail.",
     )
+
+
+FLORA_EARLIEST, FLORA_LATEST = date(1900, 1, 1), date(2999, 12, 31)
+
+
+class FloraForm(forms.Form):
+    """The period and filters of the flora by organism. GET-bound so the address is the whole
+    state; the period defaults to the twelve months ending today. A value the address names
+    that the records no longer offer stays a choice (it finds nothing) rather than an error."""
+
+    q = forms.CharField(required=False, label="Search", max_length=100)
+    start = _date("From", required=False)
+    end = _date("To", required=False)
+    source = forms.ChoiceField(
+        label="Found in", required=False, choices=[("", "All"), *flora.SOURCES]
+    )
+    area = forms.ChoiceField(label="Area", required=False)
+    classification = forms.ChoiceField(label="Classification", required=False)
+    material = forms.ChoiceField(label="Material", required=False)
+    level = forms.ChoiceField(
+        label="Identified to", required=False, choices=[("", "All"), *Level.choices]
+    )
+    form = forms.ChoiceField(label="Cell form", required=False, choices=[("", "All"), *FORMS])
+    status = forms.ChoiceField(label="Status", required=False, choices=[("", "All"), *STATES])
+
+    def __init__(self, *args, areas=(), classifications=(), materials=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        asked = self.data if self.is_bound else {}
+        for name, values, everything in (
+            ("area", areas, "Any area"),
+            ("classification", classifications, "Any classification"),
+            ("material", materials, "Any material"),
+        ):
+            values = list(values)
+            if asked.get(name) and asked[name] not in values:
+                values.append(asked[name])
+            self.fields[name].choices = [("", everything), *((v, v) for v in values)]
+
+    def _within(self, name):
+        value = self.cleaned_data.get(name)
+        if value and not FLORA_EARLIEST <= value <= FLORA_LATEST:
+            raise forms.ValidationError(f"Enter a date from {FLORA_EARLIEST} to {FLORA_LATEST}.")
+        return value
+
+    def clean_start(self):
+        return self._within("start")
+
+    def clean_end(self):
+        return self._within("end")
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("start"), cleaned.get("end")
+        if start and end:
+            if start > end:
+                self.add_error("end", "The period ends before it starts.")
+            elif (end - start).days >= flora.MAX_PERIOD_DAYS:
+                self.add_error("end", f"Choose a period of at most {flora.MAX_PERIOD_DAYS:,} days.")
+        return cleaned
+
+    def period(self, today):
+        """(start, end) asked for, the default filling what is missing: From alone runs a year
+        from it, at most to today; To alone ends a year's period; neither, or an invalid
+        period, is the twelve months ending today."""
+        data = self.cleaned_data if self.is_bound and self.is_valid() else {}
+        start, end = data.get("start"), data.get("end")
+        if start and not end:
+            end = max(start, min(today, review.year_from(start)))
+        if end and not start:
+            start = review.default_period(end)[0]
+        if not start:
+            start, end = review.default_period(today)
+        return start, end

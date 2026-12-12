@@ -423,6 +423,7 @@ def conclude_confirmed(data, investigation):
         investigation=investigation,
         expected_revision=investigation.revision,
         outcome="confirmed",
+        no_nonconformance_reason="Synthetic: no nonconformance in this test",
         assignable_cause="",
         reason="Synthetic conclusion: result confirmed",
     )
@@ -458,12 +459,14 @@ def test_results_that_were_not_submitted_are_not_set_aside(world):
     lot = Lot.objects.get(pk=world["lot"].pk)
     preview = sampling.replacement_preview(lot)
     assert preview.reasons == [
-        f"{assay.label} assay holds results or raw-data files that were not submitted, and its "
-        "requirement would change. Complete and submit it first, or have quality record that it "
-        "cannot be completed, so that what was recorded is evaluated against the requirement it "
-        "was tested under."
+        f"{assay.label} assay holds results, plates or raw-data files that were not submitted, "
+        "and its requirement would change. Complete and submit it first, or have quality record "
+        "that it cannot be completed, so that what was recorded is evaluated against the "
+        "requirement it was tested under."
     ]
-    with pytest.raises(ValidationError, match="holds results or raw-data files that were not"):
+    with pytest.raises(
+        ValidationError, match="holds results, plates or raw-data files that were not"
+    ):
         replace(world)
     assert unchanged(world)
     # An unchanged requirement's open test with results simply carries over.
@@ -984,7 +987,7 @@ def test_raw_data_files_that_were_not_submitted_are_not_set_aside(world):
     row = next(r for r in preview.tests if r["test_code"] == "assay")
     assert row["effect"] == "superseded" and row["has_results"] is True
     assert not preview.possible
-    assert "holds results or raw-data files that were not submitted" in preview.reasons[0]
+    assert "holds results, plates or raw-data files that were not submitted" in preview.reasons[0]
     with pytest.raises(ValidationError, match="raw-data files that were not submitted"):
         replace(world)
     assert unchanged(world)

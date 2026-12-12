@@ -5,16 +5,21 @@ evidence change locks and bumps the same lot revision, so the result is consiste
 """
 
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef, Q
 
 from core.models import ElectronicSignature
 from quality.models import Sample
 
+from . import isolates as lot_isolates
+from . import lots as reagent_lots
+from . import mass_variation
 from .contracts import (
     bench,
     canonical_hash,
     content_hash,
     reported_source,
     resolve,
+    samples_out_of_testing,
     supplier_results,
 )
 from .models import (
@@ -22,8 +27,11 @@ from .models import (
     Investigation,
     InvestigationEntry,
     Observation,
+    PlateSet,
     QCResult,
     RawDataFile,
+    SampleUse,
+    StartOfTesting,
 )
 
 EVIDENCE_SCHEMA = "analytical.lot-evidence/1"
@@ -52,9 +60,10 @@ def _root(test, by_pk):
 def tested_here(lot, test_code):
     """Why a supplier's result cannot stand in for this requirement of the lot, or "": the
     laboratory has started testing it. A test that is still open, in no QC batch, without any
-    observation (corrected ones included) and without a raw-data file has not started; nor has
-    one that was superseded in that condition when the lot's requirements were replaced, or
-    recorded in that condition as not completed.
+    observation (corrected ones included), without plates, without a raw-data file and without a
+    quantity of sample used that stands (one withdrawn as recorded in error is no work) has not
+    started; nor has one that was superseded in that condition when the lot's requirements were
+    replaced, or recorded in that condition as not completed.
     Laboratory work on a superseded test still counts: replacing a requirement does not make
     room for a supplier's result where the laboratory already has its own."""
     tests = AnalyticalTest.objects.filter(lot_id=lot.pk, test_code=test_code).order_by("pk")
@@ -65,11 +74,13 @@ def tested_here(lot, test_code):
             or test.batch_id is not None
             or Observation.objects.filter(test=test).exists()
             or RawDataFile.objects.filter(test=test).exists()
+            or PlateSet.objects.filter(test=test).exists()
+            or SampleUse.objects.filter(test=test, withdrawal__isnull=True).exists()
         ):
             return (
                 f"{test.label} {test_code} already holds laboratory work (a result, a raw-data "
-                "file, a QC batch or a decision). A supplier's result cannot stand in for a "
-                "requirement the laboratory has started testing."
+                "file, a quantity of sample used, a QC batch or a decision). A supplier's result "
+                "cannot stand in for a requirement the laboratory has started testing."
             )
     return ""
 
@@ -78,7 +89,8 @@ def lot_status(lot):
     """Return (blockers, reportable tests by (sample, code), tests, investigations) for a lot.
 
     Every sample that carries original tests, or no tests at all, must have each required code
-    assigned and answered by a reportable result in that sample's own lineage. One sample never
+    assigned and answered by a reportable result in that sample's own lineage; a sample rejected
+    on receipt answers for nothing and needs nothing. One sample never
     covers another; samples holding only authorized resample/rerun tests answer for the original
     sample they replace. A requirement for which a supplier's certificate result was accepted is
     answered for the whole lot by that acceptance and needs no test.
@@ -125,9 +137,11 @@ def _status(lot):
                 f"{entry['label']}: the accepted supplier result for {code} does not match "
                 "the lot's current requirement or is not signed."
             )
-    worked = set(
-        Observation.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True)
-    ) | set(RawDataFile.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+    worked = (
+        set(Observation.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+        | set(RawDataFile.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+        | set(PlateSet.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
+    )
     reportable, roots, replaced = {}, {}, set()
     for test in tests:
         if test.state == STATE.SUPERSEDED:
@@ -159,9 +173,14 @@ def _status(lot):
             else:
                 reportable.setdefault(key, []).append(test)
     blockers.extend(holds)
+    # An isolate picked from a test of the lot waits for its reviewed identification.
+    blockers.extend(lot_isolates.blockers(lot_isolates.isolates_of_lot(lot)))
     sampled = {t.sample_id for t in tests}
     originals = {t.sample_id for t in tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
-    for sample in Sample.objects.filter(lot_id=lot.pk).order_by("pk"):
+    # A sample rejected on receipt takes no tests and answers for nothing; the sampling gate
+    # holds a lot whose every sample was rejected.
+    rejected = samples_out_of_testing(lot)
+    for sample in Sample.objects.filter(lot_id=lot.pk).exclude(pk__in=rejected).order_by("pk"):
         if sample.pk in sampled and sample.pk not in originals:
             continue  # holds only tests answering for another sample
         for code in required:
@@ -184,6 +203,18 @@ def _status(lot):
                 blockers.append(
                     f"Sample {sample.reference} has no reviewed conforming {code} result."
                 )
+    # A reportable result counts only while every lot it rests on stands checked again.
+    blockers.extend(
+        reagent_lots.gate_blockers(test for found in reportable.values() for test in found)
+    )
+    # A result of mass variation counts only while the assay result A it was judged with does.
+    counting = {}
+    for (sample_id, code), found in reportable.items():
+        counting.setdefault(sample_id, {})[code] = {t.pk for t in found}
+    for (sample_id, _), found in sorted(reportable.items()):
+        for test in found:
+            if reason := mass_variation.blocker(test, counting[sample_id]):
+                blockers.append(reason)
     for code in accepted:
         if any(key[1] == code for key in reportable):
             blockers.append(
@@ -201,7 +232,50 @@ def _authors(tests):
         QCResult.objects.filter(batch_id__in=batch_ids).values_list("recorded_by_id", flat=True)
     )
     ids.update(RawDataFile.objects.filter(test__in=tests).values_list("uploaded_by_id", flat=True))
+    # Whoever put plates in the incubator or read them, set them aside or found them not
+    # countable generated the test's data too.
+    for started, ended in PlateSet.objects.filter(test__in=tests).values_list(
+        "started_by_id", "ended_by_id"
+    ):
+        ids.add(started)
+        if ended:
+            ids.add(ended)
+    # Whoever recorded that testing started is part of the test's work, like its plates.
+    ids.update(
+        StartOfTesting.objects.filter(test__in=tests).values_list("started_by_id", flat=True)
+    )
+    # So is whoever recorded, or withdrew, the quantity of sample it used.
+    for recorded, withdrawn in SampleUse.objects.filter(test__in=tests).values_list(
+        "recorded_by_id", "withdrawal__withdrawn_by_id"
+    ):
+        ids.add(recorded)
+        if withdrawn:
+            ids.add(withdrawn)
     return ids
+
+
+def authored_by(user_id):
+    """A test filter: the tests whose data ``user_id`` generated or submitted, the SQL form of
+    ``_authors`` above (keep the two in step: analytical/tests/test_review_filters.py compares
+    them). For lists that must leave out, or show only, what a person may not review."""
+    test = OuterRef("pk")
+    return (
+        Q(submitted_by_id=user_id)
+        | Exists(Observation.objects.filter(test=test, recorded_by_id=user_id))
+        | Exists(QCResult.objects.filter(batch_id=OuterRef("batch_id"), recorded_by_id=user_id))
+        | Exists(RawDataFile.objects.filter(test=test, uploaded_by_id=user_id))
+        | Exists(
+            PlateSet.objects.filter(test=test).filter(
+                Q(started_by_id=user_id) | Q(ended_by_id=user_id)
+            )
+        )
+        | Exists(StartOfTesting.objects.filter(test=test, started_by_id=user_id))
+        | Exists(
+            SampleUse.objects.filter(test=test).filter(
+                Q(recorded_by_id=user_id) | Q(withdrawal__withdrawn_by_id=user_id)
+            )
+        )
+    )
 
 
 def data_author_ids(test):
@@ -229,10 +303,15 @@ def investigation_author_ids(investigations):
 def lot_author_ids(lot):
     """Users who must not sign the lot's QC disposition: every analytical data author
     (observations including corrected originals, submitters, batch QC recorders), everyone who
-    opened an investigation and every author of investigative entries. Signers of reviews,
-    retest authorizations and conclusions are not included."""
+    opened an investigation, every author of investigative entries and everyone who recorded an
+    isolate of the lot's tests or an identification of one. Signers of reviews, retest
+    authorizations and conclusions are not included."""
     tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk))
-    return _authors(tests) | investigation_author_ids(Investigation.objects.filter(lot_id=lot.pk))
+    return (
+        _authors(tests)
+        | investigation_author_ids(Investigation.objects.filter(lot_id=lot.pk))
+        | lot_isolates.author_ids(lot)
+    )
 
 
 def lot_blockers(lot):
@@ -284,15 +363,16 @@ def lot_notices(lot):
     """What a disposition signer should know about the lot's results; never a blocker.
 
     A result reported by a contract laboratory says so when the approval it relied on has been
-    revoked since: the result stands as recorded and the decision is taken knowing it.
+    revoked since: the result stands as recorded and the decision is taken knowing it. The
+    isolates of the lot's tests are named with what each was identified as.
     """
+    notices = []
     try:
         desk = bench()
     except ValidationError:
-        return []
-    notices = []
+        desk = None
     tests = AnalyticalTest.objects.filter(lot_id=lot.pk).exclude(state__in=EXCLUDED)
-    for test in tests.order_by("pk"):
+    for test in tests.order_by("pk") if desk is not None else ():
         source = test.contract_source()
         notice = desk.contract_notice(source) if source else ""
         if notice:
@@ -300,6 +380,8 @@ def lot_notices(lot):
                 f"{test.label} {test.test_code} was reported by a contract laboratory. {notice} "
                 "This does not block the disposition."
             )
+    if isolates_notice := lot_isolates.notice(lot_isolates.isolates_of_lot(lot)):
+        notices.append(isolates_notice)
     return notices
 
 
@@ -320,6 +402,22 @@ def _excluded(test):
     return row
 
 
+def decision_evidence(spec, readings=()):
+    """The decision rule of a requirement that states its measurement uncertainty, as frozen
+    evidence: the rule, U, k, where U was evaluated (with r and the guard band w where it is not
+    U) and the acceptance limits (null where the line has no such limit). Under a non-binary
+    rule, also the statement of the result its ``readings`` give."""
+    lower, upper = spec.acceptance_limits
+    evidence = {
+        **spec.decision.content(),
+        "acceptance_lower": None if lower is None else str(lower),
+        "acceptance_upper": None if upper is None else str(upper),
+    }
+    if spec.is_non_binary:
+        evidence["statement"] = spec.statement(readings)
+    return evidence
+
+
 def lot_evidence(lot):
     """Frozen-ready JSON evidence for reports. Values are strings; nothing is recomputed later.
 
@@ -330,6 +428,7 @@ def lot_evidence(lot):
     ``supplier_results``: they are the supplier's results, not tests of this laboratory.
     """
     blockers, reportable, tests, investigations, accepted, supplier_authors = _status(lot)
+    found = lot_isolates.isolates_of_lot(lot)
     results = []
     references = {t.sample_id: t.sample.reference for t in tests}
     for sample_id, code in sorted(reportable, key=lambda k: (references[k[0]], k[1])):
@@ -376,6 +475,19 @@ def lot_evidence(lot):
                     # Present only for a result a contract laboratory reported, so evidence
                     # of results made at this bench keeps the shape it always had.
                     **_reported_by(observations),
+                    # Present only for a result judged in stages: the stage it was decided at.
+                    **({"stage": stage} if (stage := test.stage_record(observations)) else {}),
+                    # Present only for a result of a line that states its measurement
+                    # uncertainty: the decision rule and the limits it was accepted within.
+                    **(
+                        {
+                            "decision_rule": decision_evidence(
+                                spec, [o.reading for o in observations]
+                            )
+                        }
+                        if spec.decision
+                        else {}
+                    ),
                 }
             )
     return {
@@ -389,6 +501,9 @@ def lot_evidence(lot):
         # Present only when a supplier's result was accepted in place of a test, so evidence
         # of lots tested in full keeps the shape it always had.
         **({"supplier_results": [accepted[code] for code in sorted(accepted)]} if accepted else {}),
+        # Present only when isolates were picked from the lot's tests, with the identification
+        # each had, so evidence of other lots keeps its shape.
+        **({"isolates": lot_isolates.frozen(found)} if found else {}),
         "excluded_tests": [_excluded(t) for t in tests if t.state in EXCLUDED],
         "investigations": [
             {

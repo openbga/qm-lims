@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import PASSWORD, expect_form, sign
+from helpers import PASSWORD, expect_form, home_url, sign
 from playwright.sync_api import expect, sync_playwright
 
 from quality.models import Lot, LotDates
@@ -31,7 +31,7 @@ def open_session(playwright, base, width=1440, height=1000):
         page.get_by_label(re.compile(r"^Username\b")).fill(username)
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
 
     def field(label):
         return page.get_by_label(re.compile(r"^" + re.escape(label) + r"\s*\*?$")).first

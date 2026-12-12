@@ -8,7 +8,7 @@ import re
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import ACTION_TIMEOUT_MS, db_call, pick
+from helpers import ACTION_TIMEOUT_MS, db_call, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -42,7 +42,7 @@ def test_a_chart_is_drawn_its_limits_approved_and_an_alert_evaluated(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()
@@ -68,7 +68,7 @@ def test_a_chart_is_drawn_its_limits_approved_and_an_alert_evaluated(
             # Quality creates the chart from the Trends item and drafts computed limits.
             login(people["author"])
             page.get_by_role("navigation").get_by_role("link", name="Trends").click()
-            page.get_by_role("link", name="New trend chart").first.click()
+            page.get_by_role("link", name="New trend chart", exact=True).first.click()
             line = "syn-trend-api · Incoming material · assay (%) · syn-trend-spec v1"
             pick(field("Test"), label=line)
             field("Reason").fill("Follow the assay")

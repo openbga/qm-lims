@@ -345,9 +345,7 @@ def test_record_pages_put_the_clock_facts_and_unusable_states_first(client, peop
     monkeypatch.setattr("laboratory.eligibility.timezone", Later)
     page = client.get(reverse("laboratory:reagent_detail", args=[expired.pk])).content.decode()
     monkeypatch.undo()
-    assert "Lot expired after" in page and page.index("Expiry (last day of use)") < page.index(
-        ">Kind<"
-    )
+    assert "Lot expired after" in page and page.index("Last day of use") < page.index(">Kind<")
 
     qualify_analyst(people, people["analyst"], days=10)
     listed = client.get(reverse("laboratory:qualification_list")).content.decode()

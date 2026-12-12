@@ -4,7 +4,7 @@ urls: analytical:qc_record
 views: analytical.views.qc_record
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.QCBatch, analytical.QCResult
-reviewed: 2026-11-19
+reviewed: 2026-12-02
 summary: Record the result of one QC check of a batch, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -59,7 +59,7 @@ Record the result of one QC check of a batch.
 - **Preconditions**: batch Open ("This batch is closed to QC entries."); no test in the batch submitted ("QC cannot change after test results in this batch are submitted."); check not already recorded ("This QC check is recorded. Correct it instead.").
 - **Blank record**: "Record where the original QC observation is kept."
 - **Bench checks**: without a configured bench the page redirects to the batch record with "No bench check is configured; results are held." The bench checks your current qualification for the batch method and every instrument and lot selected; a refusal shows "Refused: <subject>: <reason>" on the refused checkbox list or above the form, nothing is saved and the bench audits the attempt. A method that requires equipment or a reagent or standard lot refuses an entry with none selected. The evidence is frozen on the QC result (`QCResult.eligibility`) and in its audit event.
-- **Suitable resources**: the lines come from the approved content of the method version the batch is frozen to. Where it lists instrument categories, every instrument selected must be of a listed category; a lot of a kind it lists (reagent, reference standard or prepared solution), or prepared from a lot of such a kind, must be a listed one or prepared from one, while lots of other kinds stay open; every required line must be answered, and such a line makes the matching field required on the form; an instrument whose line asks for it needs an approved, current qualification whose activity is the method code. These refusals appear with the calibration, service, release and expiry refusals, nothing is saved, and the refusal is audited (`resource.use_blocked`).
+- **Suitable resources**: the lines come from the approved content of the method version the batch is frozen to. Where it lists instrument categories, every instrument selected must be of a listed category; a lot of a kind it lists (reagent, reference standard or prepared solution), or prepared from a lot of such a kind, must be a listed one or prepared from one, while lots of other kinds stay open; every required line must be answered, and such a line makes the matching field required on the form; an instrument whose line asks for it needs an approved, current qualification whose activity is the method code. These refusals appear with the calibration, service, release, expiry and standardization refusals (a volumetric solution with no standardization recorded), nothing is saved, and the refusal is audited (`resource.use_blocked`).
 - **Effect**: batch revision rises by 1; `qc.recorded` is audited with whether the value conforms and the bench evidence. A failing value is saved and sets batch QC to failed.
 - The batch recorder counts as data author for independence: they cannot review or reject tests or the batch.
 

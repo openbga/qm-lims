@@ -4,7 +4,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import pick
+from helpers import home_url, pick
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import AuditEvent
@@ -30,7 +30,7 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
             page.get_by_label(re.compile(r"^Username\b")).fill(username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

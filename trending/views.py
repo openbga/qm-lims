@@ -1,7 +1,7 @@
 """Pages of trend charts, their limits and out-of-trend evaluations (HTTP only; the rules are in
 ``trending.services``, the reading of results in ``trending.series``)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -36,20 +36,21 @@ from laboratory.ui import (
 )
 from laboratory.ui import when as stamp
 
-from . import plot, review, services
+from . import media, plot, review, services
 from .forms import (
     AlertsForm,
     ChartForm,
     ConcludeForm,
     FindingsForm,
     LimitsForm,
+    MediaChartForm,
     ReviewExportForm,
     ReviewForm,
     StabilityChartForm,
     StabilityRulesForm,
 )
 from .models import Chart, Evaluation, Limits
-from .rules import ADVISED_BASELINE, describe, describe_stability
+from .rules import ADVISED_BASELINE, MEDIA_MIN_BASELINE, describe, describe_stability
 from .series import all_series, broken_text, series_of
 
 SECTION = "Trends"
@@ -64,6 +65,12 @@ WHAT_STABILITY_IS = (
     "A trend chart of stability results follows one test at one storage condition of the "
     "studies of a protocol in one container closure: each reviewed result of their pulls, by "
     "study and months on stability, judged by the rules quality approved."
+)
+WHAT_MEDIA_IS = (
+    "A trend chart of media performance follows one test organism and strain on the lots of one "
+    "culture medium: the productivity ratio, or the recovery of a counted check, of each "
+    "growth-promotion check for release in force, in the order the media were read, judged by the "
+    "limits and rules quality approved."
 )
 CHART_FILTER = [
     ("alerts", "Open alerts"),
@@ -155,11 +162,17 @@ def _follows(chart):
             chart.material.code,
             sub=f"{chart.protocol_code} · {chart.condition} · {chart.container_closure}",
         )
+    if chart.is_media:
+        return cell(chart.medium, sub=chart.strain_text)
     return cell(chart.material.code, sub=chart.material.name)
 
 
 def value_text(value, unit):
-    return f"{plain(value)} {unit}" if value is not None else ""
+    return f"{plain(value)} {unit}".strip() if value is not None else ""
+
+
+def reagent_url(lot_id):
+    return reverse("laboratory:reagent_detail", args=[lot_id])
 
 
 # Charts ---------------------------------------------------------------------------------------
@@ -169,7 +182,12 @@ def value_text(value, unit):
 def chart_list(request):
     _read(request)
     form, data = make_filter(
-        request, CHART_FILTER, extra={"stage": ("Stage", Chart._meta.get_field("stage").choices)}
+        request,
+        CHART_FILTER,
+        extra={
+            "kind": ("Chart of", Chart.Kind.choices),
+            "stage": ("Stage", Chart._meta.get_field("stage").choices),
+        },
     )
     queryset = Chart.objects.select_related("material")
     if q := data.get("q"):
@@ -180,7 +198,12 @@ def chart_list(request):
             | Q(material__name__icontains=q)
             | Q(protocol_code__icontains=q)
             | Q(condition__icontains=q)
+            | Q(medium__icontains=q)
+            | Q(organism__icontains=q)
+            | Q(strain__icontains=q)
         )
+    if data.get("kind"):
+        queryset = queryset.filter(kind=data["kind"])
     if data.get("stage"):
         queryset = queryset.filter(stage=data["stage"])
     match data.get("status"):
@@ -194,7 +217,11 @@ def chart_list(request):
     page, sort, descending = paginate(
         request,
         queryset.distinct(),
-        {"chart": ["id"], "material": ["material__code", "test_code"], "test": ["test_code"]},
+        {
+            "chart": ["id"],
+            "material": ["material__code", "medium", "test_code"],
+            "test": ["test_code"],
+        },
         "material",
     )
     series = {s.chart.pk: s for s in all_series(list(page))}
@@ -207,10 +234,10 @@ def chart_list(request):
                 cell(chart.identifier, chart_url(chart), sub=chart.name),
                 _follows(chart),
                 chart.test_code,
-                chart.get_stage_display(),
+                chart.get_kind_display() if chart.is_media else chart.get_stage_display(),
                 cell(f"v{current.version}", limits_url(current)) if current else "",
                 cell(str(len(points)), numeric=True),
-                stamp(points[-1].reviewed_at) if points else "",
+                _last_result(chart, points),
                 chart_state(series[chart.pk]),
             ]
         )
@@ -218,8 +245,9 @@ def chart_list(request):
         request,
         title="Trend charts",
         intro=WHAT_IT_IS + " A chart of stability results follows a test of a protocol's studies "
-        "at one storage condition. A result that breaks a rule raises an out-of-trend alert for "
-        "quality to evaluate.",
+        "at one storage condition, and a chart of media performance the growth-promotion results "
+        "of one test organism on a culture medium. A result that breaks a rule raises an "
+        "out-of-trend alert for quality to evaluate.",
         noun="trend charts",
         columns=[
             ("Chart", "chart", False),
@@ -239,11 +267,29 @@ def chart_list(request):
         new={"label": "trend chart", "href": reverse("trending:chart_new")}
         if can(request.user, QUALITY)
         else None,
-        extra={"tabs": trend_tabs(request)},
+        extra={
+            "tabs": trend_tabs(request),
+            "also_new": [
+                {
+                    "label": "trend chart of media performance",
+                    "href": reverse("trending:media_chart_new"),
+                }
+            ]
+            if can(request.user, QUALITY)
+            else [],
+        },
         empty_body="Quality creates a chart for each test whose results it wants to follow, from "
-        "a numeric or count test of a specification in force, or from a stability study for "
-        "its stability results.",
+        "a numeric or count test of a specification in force, from a stability study for "
+        "its stability results, or from the growth-promotion results of a culture medium.",
     )
+
+
+def _last_result(chart, points):
+    """When the latest result was reviewed (a chart of media performance: the day its media were
+    read)."""
+    if not points:
+        return ""
+    return day(points[-1].read_on) if chart.is_media else stamp(points[-1].reviewed_at)
 
 
 @login_required
@@ -330,8 +376,48 @@ def stability_chart_new(request, pk):
     )
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
+def media_chart_new(request):
+    require_role(request.user, QUALITY)
+    combinations = media.combinations(uncharted=True)
+    form = MediaChartForm(request.POST or None, combinations=combinations)
+    if request.method == "POST" and form.is_valid():
+        chart = run(
+            form,
+            lambda: services.create_media_chart(
+                actor=request.user,
+                combination=form.cleaned_data["combination"],
+                reason=form.cleaned_data["reason"],
+            ),
+        )
+        if chart:
+            messages.success(request, f"{chart.identifier} created. Draft its limits next.")
+            return redirect(chart_url(chart))
+    intro = (
+        f"{WHAT_MEDIA_IS} The chart follows every lot of the medium, those received later "
+        "included. Results are plotted at once; alerts start when limits are approved."
+    )
+    if not combinations:
+        intro += (
+            " No growth-promotion check for release in force holds a productivity ratio or a "
+            "counted result that no chart follows yet, so no chart can be created."
+        )
+    return form_page(
+        request,
+        form,
+        title="New trend chart of media performance",
+        crumbs=_crumbs(("New trend chart of media performance", None)),
+        cancel_url=reverse("trending:chart_list"),
+        submit_label="Create chart",
+        intro=intro,
+    )
+
+
 def _point_flag(point):
     if not point.conforms:
+        if point.test is None:
+            return status("Failed its criterion", "danger")
         return status("Out of specification", "danger")
     if point.raised:
         if point.covered:
@@ -414,9 +500,43 @@ def study_point_rows(points, unit):
     ]
 
 
+MEDIA_POINT_COLUMNS = [
+    ("Lot", False),
+    ("Read on", False),
+    ("Result", True),
+    ("Found", False, "medium"),
+    ("Recorded", False, "low"),
+    ("Limits", False, "low"),
+    ("Flag", False),
+    ("Rules broken", False, "medium"),
+]
+
+
+def _medium_cell(lot):
+    return cell(lot.identifier, reagent_url(lot.pk), sub=lot.lot_number)
+
+
+def media_point_rows(points, unit):
+    return [
+        [
+            _medium_cell(point.lot),
+            day(point.read_on),
+            cell(value_text(point.value, unit), numeric=True),
+            cell(point.found, wrap=True),
+            stamp(point.reviewed_at),
+            cell(f"v{point.limits.version}", limits_url(point.limits)) if point.limits else "",
+            _point_flag(point),
+            cell(_broken_text(point), wrap=True),
+        ]
+        for point in points
+    ]
+
+
 def _rows(chart, points):
     if chart.is_stability:
         return STUDY_POINT_COLUMNS, study_point_rows(points, chart.unit)
+    if chart.is_media:
+        return MEDIA_POINT_COLUMNS, media_point_rows(points, chart.unit)
     return POINT_COLUMNS, point_rows(points, chart.unit)
 
 
@@ -444,6 +564,42 @@ def _chart_actions(user, chart, series):
             action("Evaluate alerts", reverse("trending:evaluation_new", args=[chart.pk]), True)
         )
     return actions
+
+
+def _media_facts(chart, series):
+    current = series.current
+    lots = {point.lot.pk for point in series.points}
+    facts = [
+        ("Culture medium", chart.medium),
+        ("Test organism", chart.strain_text),
+        ("Quantity", chart.name),
+        *([("Unit", chart.unit)] if chart.unit else []),
+        (
+            "Limits in force",
+            cell(f"v{current.version}", limits_url(current)) if current else "None",
+        ),
+    ]
+    if current:
+        facts += [
+            ("Center line", value_text(current.center, chart.unit)),
+            (
+                "Limits",
+                " to ".join(
+                    value_text(v, chart.unit)
+                    for v in (current.lower, current.upper)
+                    if v is not None
+                ),
+            ),
+            ("Rules", cell(rules_text(current), wrap=True)),
+        ]
+    facts += [
+        (
+            "Results plotted",
+            f"{len(series.points)} from {len(lots)} lot{'' if len(lots) == 1 else 's'}",
+        ),
+        ("Created by", person(chart.created_by)),
+    ]
+    return facts
 
 
 def _chart_notice(series):
@@ -509,8 +665,8 @@ def chart_detail(request, pk):
         facts = _stability_facts(chart, series)
     else:
         drawing = plot.geometry(chart, shown, caption=note)
-        facts = _release_facts(chart, series)
-    columns = STUDY_POINT_COLUMNS if chart.is_stability else POINT_COLUMNS
+        facts = _media_facts(chart, series) if chart.is_media else _release_facts(chart, series)
+    columns = _rows(chart, [])[0]
     versions = list(chart.versions.order_by("-version"))
     evaluations = list(chart.evaluations.annotate(covered=Count("alerts")).order_by("-pk"))
     sections = [
@@ -519,18 +675,28 @@ def chart_detail(request, pk):
             columns,
             _rows(chart, list(reversed(series.open_alerts)))[1],
             "No open alert.",
-            note="Results that conform to their specification and broke a rule of the version in "
+            note="Results that passed their check's criterion and broke a rule of the version "
+            "in force when their check was recorded, not yet covered by an evaluation."
+            if chart.is_media
+            else "Results that conform to their specification and broke a rule of the version in "
             "force when their review was signed, not yet covered by an evaluation.",
         ),
         section(
             "Results",
             columns,
             _rows(chart, list(reversed(shown)))[1],
-            "No reviewed result of this test yet.",
+            "No result of a growth-promotion check for release in force yet."
+            if chart.is_media
+            else "No reviewed result of this test yet.",
             note="Newest first. "
             + (note or "")
-            + " A result that fails its specification is left to its out-of-specification "
-            "investigation and raises no alert here.",
+            + (
+                " A result that failed its check's criterion failed the check itself and raises "
+                "no alert here."
+                if chart.is_media
+                else " A result that fails its specification is left to its "
+                "out-of-specification investigation and raises no alert here."
+            ),
         ),
     ]
     if series.unplotted:
@@ -571,6 +737,9 @@ def chart_detail(request, pk):
                 "Results appear here once a review of this test is signed for a pull of these "
                 "studies at this condition."
                 if chart.is_stability
+                else "Results appear here once a growth-promotion check for release of a lot of "
+                "this medium records this organism's result."
+                if chart.is_media
                 else "Results appear here once a review of this test is signed for a lot of this "
                 "material and stage."
             ),
@@ -579,6 +748,22 @@ def chart_detail(request, pk):
 
 
 def _unplotted_section(chart, series):
+    if chart.is_media:
+        return section(
+            "Not plotted",
+            [("Lot", False), ("Read on", False), ("Recorded", False), ("Why", False)],
+            [
+                [
+                    _medium_cell(item.lot),
+                    day(item.check.read_on),
+                    stamp(item.reviewed_at),
+                    cell(item.reason, wrap=True),
+                ]
+                for item in reversed(series.unplotted)
+            ],
+            "",
+            note="Results of checks set aside because the test itself was not valid.",
+        )
     if chart.is_stability:
         columns = [("Test", False), ("Study", False), ("Time point", False)]
         rows = [
@@ -751,11 +936,11 @@ def _limits_notice(limits):
                 "available.",
             }
     elif limits.superseded_at:
+        judged = "results of checks recorded" if limits.chart.is_media else "results reviewed"
         return {
             "tone": "neutral",
             "label": "Superseded",
-            "text": "A later version applies to results reviewed from "
-            f"{stamp(limits.superseded_at)}.",
+            "text": f"A later version applies to {judged} from {stamp(limits.superseded_at)}.",
         }
     return None
 
@@ -788,7 +973,36 @@ def limits_detail(request, pk):
     if limits.superseded_at:
         facts.append(("Superseded", stamp(limits.superseded_at)))
     sections = []
-    if limits.basis == Limits.Basis.COMPUTED:
+    if limits.basis == Limits.Basis.COMPUTED and chart.is_media:
+        from laboratory.models import ReagentLot
+
+        lots = dict(
+            ReagentLot.objects.filter(
+                identifier__in={row["lot"] for row in limits.baseline}
+            ).values_list("identifier", "pk")
+        )
+        sections.append(
+            section(
+                "Baseline results",
+                [("Lot", False), ("Read on", False), ("Result", True), ("Recorded", False)],
+                [
+                    [
+                        cell(
+                            row["lot"],
+                            reagent_url(lots[row["lot"]]) if row["lot"] in lots else None,
+                        ),
+                        day(date.fromisoformat(row["read_on"])),
+                        cell(value_text(row["value"], chart.unit), numeric=True),
+                        stamp(datetime.fromisoformat(row["recorded_at"])),
+                    ]
+                    for row in limits.baseline
+                ],
+                "No baseline result.",
+                note="The results of the checks read in the period, in the order the media were "
+                "read, leaving out results that failed their check's criterion.",
+            )
+        )
+    elif limits.basis == Limits.Basis.COMPUTED:
         sections.append(
             section(
                 "Baseline results",
@@ -840,6 +1054,15 @@ def _limits_page(request, form, chart, *, title, crumbs, cancel_url, submit_labe
     if chart.is_stability:
         intro = STABILITY_RULES_INTRO
         facts = [("Chart", chart.title), ("Unit", chart.unit)]
+    elif chart.is_media:
+        intro = (
+            "Computed limits are worked out when you save, from the results of the checks read in "
+            "the baseline period, leaving out results that failed their check's criterion; at "
+            f"least {MEDIA_MIN_BASELINE} are needed and {ADVISED_BASELINE} "
+            "or more are advised. Another quality person approves the draft with a signature, "
+            "and the results of checks recorded from then on are judged by it."
+        )
+        facts = [("Chart", chart.title), *([("Unit", chart.unit)] if chart.unit else [])]
     else:
         intro = (
             "Computed limits are worked out when you save, from the results reviewed in the "
@@ -961,8 +1184,12 @@ def limits_approve(request, pk):
         identifier=limits.identifier,
         meaning="approved",
         meaning_text=f"You approve {what} for this chart. From the moment you sign, every result "
-        "whose review is signed is judged by them, and the version in force before stops "
-        "applying.",
+        + (
+            "of a growth-promotion check recorded"
+            if limits.chart.is_media
+            else "whose review is signed"
+        )
+        + " is judged by them, and the version in force before stops applying.",
         button="Sign and approve",
         facts=limits_facts(limits),
         revision=limits.revision,
@@ -989,6 +1216,8 @@ def limits_approve(request, pk):
 
 
 def _alert_label(point, unit):
+    if point.test is None:
+        return f"{point.label} · {value_text(point.value, unit)} · {_broken_text(point)}"
     if getattr(point, "pull", None) is not None:
         where = f"{point.study.identifier} at {point.pull.timepoint.label}"
     else:
@@ -1000,7 +1229,7 @@ def _alert_label(point, unit):
 
 
 def _alert_choices(series):
-    return [(p.test.pk, _alert_label(p, series.chart.unit)) for p in series.open_alerts]
+    return [(p.key, _alert_label(p, series.chart.unit)) for p in series.open_alerts]
 
 
 @login_required
@@ -1019,6 +1248,7 @@ def evaluation_list(request):
             Q(chart__test_code__icontains=q)
             | Q(chart__material__code__icontains=q)
             | Q(chart__protocol_code__icontains=q)
+            | Q(chart__medium__icontains=q)
             | Q(quality_reference__icontains=q)
         )
     if data.get("status"):
@@ -1079,7 +1309,9 @@ def evaluation_new(request, pk):
         return redirect(detail)
     # Every open alert is offered and, up to the most an evaluation covers, ticked: the oldest.
     ticked = [pk for pk, _ in choices[: services.MAX_ALERTS]]
-    form = AlertsForm(request.POST or None, choices=choices, initial={"alerts": ticked})
+    form = AlertsForm(
+        request.POST or None, choices=choices, media=chart.is_media, initial={"alerts": ticked}
+    )
     if request.method == "POST" and form.is_valid():
         evaluation = run(
             form,
@@ -1184,9 +1416,57 @@ STUDY_ALERT_COLUMNS = [
 ]
 
 
+MEDIA_ALERT_COLUMNS = [
+    ("Lot", False),
+    ("Read on", False),
+    ("Result", True),
+    ("Found", False, "medium"),
+    ("Recorded", False, "low"),
+    ("Limits", False, "low"),
+    ("Rules broken", False),
+]
+
+
+def _media_alert_rows(evaluation):
+    unit = evaluation.chart.unit
+    rows = []
+    for alert in evaluation.alerts.select_related("growth_check", "limits").order_by(
+        "reviewed_at", "pk"
+    ):
+        limits, details = alert.limits, alert.details
+        rows.append(
+            [
+                cell(details["lot"], reagent_url(alert.growth_check.lot_id)),
+                day(date.fromisoformat(details["read_on"])),
+                cell(value_text(alert.value, unit), numeric=True),
+                cell(details["found"], wrap=True),
+                stamp(alert.reviewed_at),
+                cell(f"v{limits.version}", limits_url(limits)),
+                cell(
+                    "; ".join(
+                        describe(r, run_length=limits.run_length, trend_length=limits.trend_length)
+                        for r in alert.rules
+                    ),
+                    wrap=True,
+                ),
+            ]
+        )
+    return rows
+
+
+def alert_columns(chart):
+    if chart.is_stability:
+        return STUDY_ALERT_COLUMNS
+    if chart.is_media:
+        return MEDIA_ALERT_COLUMNS
+    return ALERT_COLUMNS
+
+
 def alert_rows(evaluation):
     if evaluation.chart.is_stability:
         return _study_alert_rows(evaluation)
+    if evaluation.chart.is_media:
+        return _media_alert_rows(evaluation)
     unit = evaluation.chart.unit
     rows = []
     for alert in evaluation.alerts.select_related("test__lot", "limits").order_by("reviewed_at"):
@@ -1290,7 +1570,7 @@ def evaluation_detail(request, pk):
         sections=[
             section(
                 "Alerts covered",
-                STUDY_ALERT_COLUMNS if chart.is_stability else ALERT_COLUMNS,
+                alert_columns(chart),
                 alert_rows(evaluation),
                 "No alert.",
             )
@@ -1332,6 +1612,7 @@ def evaluation_alerts(request, pk):
     form = AlertsForm(
         request.POST or None,
         choices=choices,
+        media=evaluation.chart.is_media,
         initial={"expected_revision": evaluation.revision},
     )
     form.fields["expected_revision"].required = True

@@ -103,6 +103,11 @@ def _impact_records(c):
     )
 
 
+def _nonconformances(c):
+    assessments = {item.assessment_id for item in c.records("impact_records")}
+    return Q(investigation__in=c.ids("investigations")) | Q(assessment__in=sorted(assessments))
+
+
 def _contexts(c):
     """Records that name one of the collected records as their context (label and id)."""
     query = Q(pk__in=[])
@@ -145,10 +150,46 @@ LOT_SECTIONS = (
         "sampling.DeviationReview",
         _in("record", "sampling_records"),
     ),
+    Section(
+        "sample_receipts",
+        "Receipts of samples in the laboratory",
+        "sampling.SampleReceipt",
+        _in("sample", "samples"),
+    ),
+    Section(
+        "sample_custody",
+        "Custody of samples",
+        "sampling.SampleCustody",
+        _in("sample", "samples"),
+    ),
+    Section(
+        "sample_aliquots",
+        "Aliquots of samples",
+        "sampling.SampleAliquot",
+        _in("sample", "samples"),
+    ),
+    Section(
+        "aliquot_custody",
+        "Custody of aliquots",
+        "sampling.AliquotCustody",
+        _in("aliquot", "sample_aliquots"),
+    ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),
     Section("reserves", "Reserve samples", "stability.ReserveSample", _lot),
+    Section(
+        "reserve_custody",
+        "Custody of reserve samples",
+        "stability.ReserveCustody",
+        _in("reserve", "reserves"),
+    ),
+    Section(
+        "reserve_examinations",
+        "Visual examinations of reserve samples",
+        "stability.ReserveExamination",
+        _in("reserve", "reserves"),
+    ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
     Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
@@ -175,6 +216,39 @@ LOT_SECTIONS = (
         "Instrument readings",
         "analytical.InstrumentReading",
         _of_tests("test"),
+    ),
+    # The plates of counts read on plates, with each plate's colonies as first read.
+    Section("plate_sets", "Plates", "analytical.PlateSet", _of_tests("test")),
+    # Where a test's method states a sample holding time: the start recorded at the bench and
+    # quality's signed acceptance of a start after the holding time ended.
+    Section("test_starts", "Starts of testing", "analytical.StartOfTesting", _of_tests("test")),
+    Section(
+        "late_starts",
+        "Late starts accepted",
+        "analytical.LateStartAcceptance",
+        _of_tests("test"),
+    ),
+    # The quantity of sample each test used (from the sample or one of its aliquots, or from the
+    # material pulled or the reassessment's sample), and the withdrawal of one recorded in error.
+    Section(
+        "sample_uses",
+        "Quantities of samples used",
+        "analytical.SampleUse",
+        _of_tests("test"),
+    ),
+    Section(
+        "sample_use_withdrawals",
+        "Withdrawals of quantities of samples used",
+        "analytical.SampleUseWithdrawal",
+        _in("use", "sample_uses"),
+    ),
+    # Microorganisms picked from the lot's tests, with every identification of each.
+    Section("isolates", "Isolates", "analytical.Isolate", _of_tests("test")),
+    Section(
+        "isolate_identifications",
+        "Identifications of isolates",
+        "analytical.IsolateIdentification",
+        _in("isolate", "isolates"),
     ),
     Section("investigations", "Investigations", "analytical.Investigation", _investigations),
     Section(
@@ -208,6 +282,14 @@ LOT_SECTIONS = (
     # it or one of its certificates, with the decision on each. The assessments themselves also
     # name other lots' records and are not part of this lot's record.
     Section("impact_records", "Records in impact assessments", "impact.Item", _impact_records),
+    # The nonconformance of each investigation of the lot's tests, and of each impact assessment
+    # that names one of its records.
+    Section(
+        "nonconformances",
+        "Nonconformances",
+        "nonconformances.Nonconformance",
+        _nonconformances,
+    ),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",
@@ -243,6 +325,7 @@ REFERENCED = {
     "stability.protocol": "Stability protocols",
     "stability.protocolcondition": "Stability protocol conditions",
     "stability.protocoltimepoint": "Stability protocol time points",
+    "stability.storagelocation": "Storage locations",
 }
 USER_LABEL = "accounts.user"
 # A link to the version that later replaced a record is not something the lot's records name.

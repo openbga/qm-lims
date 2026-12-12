@@ -6,8 +6,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from analytical import sample_use, sample_use_views
 from analytical import services as analytical
 from analytical.contracts import parse_requirement, resolve_reassessment
+from analytical.isolate_views import subject_section
+from analytical.isolates import isolates_of, named
 from catalog.web import run
 from core.people import person
 from core.services import require_role
@@ -206,7 +209,8 @@ def reassessment_detail(request, pk):
         if request.user.pk in reassessment.author_ids(item):
             actions.append(
                 refused(
-                    "You started, tested or investigated it: another quality person concludes it."
+                    "You started, tested or investigated it or recorded one of its isolates: "
+                    "another quality person concludes it."
                 )
             )
         else:
@@ -229,6 +233,8 @@ def reassessment_detail(request, pk):
         elif found.in_progress:  # a failure is explained by the notice
             actions.append(refused("Withdrawal waits until no testing is in progress."))
     basis = item.dates_basis
+    # What is left of the sample taken after what the tests used.
+    held = sample_use.held(reassessment=item)
     return record_page(
         request,
         identifier=item.label,
@@ -242,6 +248,11 @@ def reassessment_detail(request, pk):
             ("Sample", item.sample_reference),
             ("Date sampled", day(item.sampled_on)),
             ("Quantity taken", f"{item.quantity_text} {item.quantity_unit}"),
+            *(
+                [("Left after tests", held.left_text)]
+                if held is not None and held.left_text and found.assigned
+                else []
+            ),
             ("Containers sampled", item.containers),
             ("Reason", item.reason),
             ("Started by", person(item.started_by)),
@@ -258,7 +269,31 @@ def reassessment_detail(request, pk):
             ("Revision", item.revision),
         ],
         actions=actions,
-        sections=[_tests_section(item, found)],
+        sections=[
+            _tests_section(item, found),
+            *(
+                [
+                    sample_use_views.subject_section(
+                        sample_use.of_subject(reassessment=item), held, what="this sample"
+                    )
+                ]
+                if found.assigned
+                else []
+            ),
+            *filter(
+                None,
+                [
+                    subject_section(
+                        isolates_of(test__reassessment_id=item.pk),
+                        reassessment.tests_of(item),
+                        "The reassessment is concluded only once every isolate has a reviewed "
+                        "identification."
+                        if is_open
+                        else "",
+                    )
+                ],
+            ),
+        ],
         related=[item],
         notice=_notice(item, found),
     )
@@ -320,7 +355,7 @@ def reassessment_tests(request, pk):
                 "name": spec.name,
                 "acceptance": spec.acceptance,
                 "method": f"{spec.method.code} revision {spec.method.revision}",
-                "replicates": spec.replicates,
+                "replicates": spec.units_text,
                 "source": spec.source,
                 "assigned": code in existing,
             }
@@ -353,7 +388,12 @@ def _summary(item, found):
     for row in found.rows:
         reported = ", ".join(test.reportable_with_unit for test in row["tests"]) or "no result"
         name = row["lineage"][0].spec.name if row["lineage"] else row["test_code"]
-        facts.append((name, f"{reported} · {labels[row['outcome']]}"))
+        verdict = labels[row["outcome"]]
+        if row.get("not_judged"):
+            verdict = "Not judged: its assay failed"
+        facts.append((name, f"{reported} · {verdict}"))
+    if isolates := isolates_of(test__reassessment_id=item.pk):
+        facts.append(("Isolates", named(isolates)))
     if found.blockers:
         facts.append(("Not complete", " ".join(found.blockers)))
     return facts

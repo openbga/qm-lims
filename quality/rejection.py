@@ -90,10 +90,12 @@ class Closure:
 
 
 def _tests(lot):
-    from analytical.models import AnalyticalTest, Observation, RawDataFile
+    from analytical.models import AnalyticalTest, Observation, PlateSet, RawDataFile
 
     current = Observation.objects.filter(test__lot_id=lot.pk, correction__isnull=True)
     worked = set(current.values_list("test_id", flat=True))
+    # Plates recorded on an open test are work too: those that give no count are judged below.
+    worked |= set(PlateSet.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
     tests = list(
         AnalyticalTest.objects.filter(lot_id=lot.pk).select_related("sample").order_by("pk")
     )

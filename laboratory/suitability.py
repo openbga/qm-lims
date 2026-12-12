@@ -4,7 +4,7 @@ lists as suitable, matched against the laboratory register.
 A line comes from the method version's approved content (catalog ``MethodResource.content``):
 ``{"kind", "name", "required", "method_qualified"}``. An instrument line names an equipment
 category; any other kind names a reagent lot's kind and name. Names match without regard to case
-or repeated spaces. A reagent lot answers a line when the lot itself, or a lot it was prepared
+or repeated spaces. A reagent lot answers a line when the lot itself, or any lot it was prepared
 from, has the line's kind and name, so a working solution answers the line of its standard.
 
 Each kind is constrained on its own: a lot is checked only when the version lists a line of its
@@ -21,13 +21,16 @@ from django.utils import timezone
 
 from .eligibility import (
     Finding,
+    awaits_opening,
+    awaits_standardization,
     equipment_queryset,
     equipment_status,
+    failed_in_use_exists,
     qualification_valid,
     reagent_lineage,
     reagent_status,
 )
-from .models import Equipment, Qualification, ReagentLot
+from .models import Equipment, PreparationComponent, Qualification, ReagentLot
 
 INSTRUMENT = "instrument"
 NOUNS = {
@@ -184,23 +187,33 @@ def apply(findings, lines, *, activity, equipment, reagents, at=None):
 
 
 def _parents():
-    """``{lot id: (kind, name, parent id)}`` of every reagent lot, for lineage without queries."""
+    """``{lot id: (kind, name, [ids of the lots it was prepared from])}`` of every reagent lot,
+    for lineage without further queries."""
+    sources = {}
+    for solution, source in PreparationComponent.objects.order_by(
+        "solution_id", "position", "pk"
+    ).values_list("solution_id", "source_id"):
+        sources.setdefault(solution, []).append(source)
     return {
-        pk: (kind, name, parent)
-        for pk, kind, name, parent in ReagentLot.objects.values_list(
-            "pk", "kind", "name", "parent_id"
-        )
+        pk: (kind, name, sources.get(pk, []))
+        for pk, kind, name in ReagentLot.objects.values_list("pk", "kind", "name")
     }
 
 
 def _chain_keys(pk, parents):
-    """``[(kind, name key)]`` of a lot and the lots it was prepared from, nearest first."""
-    keys, seen = [], set()
-    while pk is not None and pk not in seen and pk in parents:
-        seen.add(pk)
-        kind, name, parent = parents[pk]
-        keys.append((kind, name_key(name)))
-        pk = parent
+    """``[(kind, name key)]`` of a lot and the lots it was prepared from at any depth, nearest
+    first."""
+    keys, seen, frontier = [], set(), [pk]
+    while frontier:
+        following = []
+        for current in frontier:
+            if current in seen or current not in parents:
+                continue
+            seen.add(current)
+            kind, name, sources = parents[current]
+            keys.append((kind, name_key(name)))
+            following.extend(sources)
+        frontier = following
     return keys
 
 
@@ -274,8 +287,9 @@ def narrow(choices, lines, *, activity, at=None):
 def register(lines, *, activity, today=None):
     """What the register holds for each line, for the method page: ``[{"line", "entries",
     "more"}]``. Instruments of the category with their status (and, where the line asks for it,
-    whether each is qualified for the method); lots not rejected or expired that answer the line,
-    with their status. At most ``SHOWN`` items per line, the rest counted in ``more``."""
+    whether each is qualified for the method); lots not rejected, used up or past their last day
+    of use that answer the line, with their status. At most ``SHOWN`` items per line, the rest
+    counted in ``more``."""
     today = today or timezone.localdate()
     now = timezone.now()
     activity = (activity or "").strip()
@@ -290,7 +304,8 @@ def register(lines, *, activity, today=None):
     )
     lots = list(
         ReagentLot.objects.exclude(state=ReagentLot.State.REJECTED)
-        .filter(expiry_date__gte=today)
+        .filter(used_up_at__isnull=True, last_use_on__gte=today)
+        .annotate(failed_in_use=failed_in_use_exists())
         .order_by("identifier", "pk")
     )
     parents = _parents() if lots else {}
@@ -321,6 +336,12 @@ def register(lines, *, activity, today=None):
                 if (line["kind"], key) not in _chain_keys(lot.pk, parents):
                     continue
                 label, tone = reagent_status(lot, today)
+                if label == "Failed in use":
+                    pass
+                elif lot.state == ReagentLot.State.RELEASED and awaits_opening(lot, today):
+                    label, tone = "Opening not recorded", "warning"
+                elif lot.state == ReagentLot.State.RELEASED and awaits_standardization(lot):
+                    label, tone = "Standardization not recorded", "warning"
                 items.append(
                     {
                         "id": lot.identifier,

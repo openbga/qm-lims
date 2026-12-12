@@ -1,6 +1,15 @@
 from django.urls import path
 
-from . import contract_views, views
+from . import (
+    consumable_views,
+    contract_views,
+    growth_views,
+    reagent_files,
+    requalification_views,
+    stock_item_views,
+    stock_views,
+    views,
+)
 
 app_name = "laboratory"
 urlpatterns = [
@@ -53,9 +62,82 @@ urlpatterns = [
     ),
     path("reagents/", views.reagent_list, name="reagent_list"),
     path("reagents/new/", views.reagent_new, name="reagent_new"),
+    path("reagents/prepare/", views.reagent_prepare, name="reagent_prepare"),
     path("reagents/<int:pk>/", views.reagent_detail, name="reagent_detail"),
     path("reagents/<int:pk>/release/", views.reagent_release, name="reagent_release"),
     path("reagents/<int:pk>/reject/", views.reagent_reject, name="reagent_reject"),
+    path("reagents/<int:pk>/open/", views.reagent_open, name="reagent_open"),
+    path("reagents/<int:pk>/used-up/", views.reagent_used_up, name="reagent_used_up"),
+    path("reagents/<int:pk>/stock/use/", stock_views.reagent_stock_use, name="reagent_stock_use"),
+    path(
+        "reagents/<int:pk>/stock/count/",
+        stock_views.reagent_stock_count,
+        name="reagent_stock_count",
+    ),
+    path(
+        "reagents/<int:pk>/stock/reminder/",
+        stock_views.reagent_stock_reminder,
+        name="reagent_stock_reminder",
+    ),
+    path(
+        "reagents/<int:pk>/stock-item/",
+        stock_item_views.reagent_stock_item,
+        name="reagent_stock_item",
+    ),
+    path("stock-items/", stock_item_views.stock_item_list, name="stock_item_list"),
+    path("stock-items/new/", stock_item_views.stock_item_new, name="stock_item_new"),
+    path("stock-items/<int:pk>/", stock_item_views.stock_item_detail, name="stock_item_detail"),
+    path("stock-items/<int:pk>/edit/", stock_item_views.stock_item_edit, name="stock_item_edit"),
+    path("consumables/", consumable_views.consumable_list, name="consumable_list"),
+    path("consumables/new/", consumable_views.consumable_new, name="consumable_new"),
+    path("consumables/<int:pk>/", consumable_views.consumable_detail, name="consumable_detail"),
+    path("consumables/<int:pk>/use/", consumable_views.consumable_use, name="consumable_use"),
+    path("consumables/<int:pk>/count/", consumable_views.consumable_count, name="consumable_count"),
+    path(
+        "consumables/<int:pk>/write-off/",
+        consumable_views.consumable_write_off,
+        name="consumable_write_off",
+    ),
+    path(
+        "reagents/<int:pk>/standardize/",
+        views.reagent_standardize,
+        name="reagent_standardize",
+    ),
+    path(
+        "reagents/<int:pk>/requalify/",
+        requalification_views.reagent_requalify,
+        name="reagent_requalify",
+    ),
+    path(
+        "reagent-requalifications/<int:pk>/approve/",
+        requalification_views.requalification_approve,
+        name="requalification_approve",
+    ),
+    path(
+        "reagent-requalifications/<int:pk>/withdraw/",
+        requalification_views.requalification_withdraw,
+        name="requalification_withdraw",
+    ),
+    path(
+        "reagents/<int:pk>/growth-check/",
+        growth_views.reagent_growth_check,
+        name="reagent_growth_check",
+    ),
+    path(
+        "reagent-growth-checks/<int:pk>/set-aside/",
+        growth_views.growth_check_set_aside,
+        name="growth_check_set_aside",
+    ),
+    path(
+        "reagents/<int:pk>/certificates/new/",
+        reagent_files.certificate_new,
+        name="reagent_certificate_new",
+    ),
+    path(
+        "reagent-certificates/<int:pk>/download/",
+        reagent_files.certificate_download,
+        name="reagent_certificate_download",
+    ),
     path(
         "contract-laboratories/",
         contract_views.contract_laboratory_list,

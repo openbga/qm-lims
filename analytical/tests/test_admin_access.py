@@ -14,21 +14,26 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from analytical import rawdata, services, urls
+from analytical import isolates, rawdata, sample_use, services, urls
 from analytical.models import (
     AnalyticalTest,
     Investigation,
     InvestigationEntry,
+    Isolate,
+    IsolateIdentification,
     Observation,
     QCBatch,
     QCResult,
+    SampleUse,
+    SampleUseWithdrawal,
 )
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import set_pin
+from nonconformances.models import Nonconformance
 from quality.models import Lot
 from quality.services import add_sample
 
-from .conftest import PASSWORD, PIN, fresh, login, pass_qc, record, submit
+from .conftest import PASSWORD, PIN, fresh, login, pass_qc, record, start, submit
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("plain_static")]
 
@@ -36,6 +41,8 @@ READ = {
     "test_list",
     "batch_list",
     "investigation_list",
+    "isolate_list",
+    "isolate_detail",
     "lot_testing",
     "test_detail",
     "batch_detail",
@@ -50,6 +57,7 @@ MUTATION_PAGES = {
     "test_return",
     "test_review",
     "test_not_completed",
+    "test_late_start",
     "batch_new",
     "qc_record",
     "qc_correct",
@@ -58,14 +66,24 @@ MUTATION_PAGES = {
     "escalate",
     "authorize",
     "conclude",
+    "investigation_nonconformance",
     "raw_file_new",
     "import_new",
     "import_file",
+    "plates_new",
+    "plates_read",
+    "plates_set_aside",
+    "plates_correct",
+    "isolate_new",
+    "identification_record",
+    "identification_review",
+    "sample_use_new",
+    "sample_use_withdraw",
 }
 # Read pages that also accept a scientific POST (assign tests, submit results).
 POST_ON_READ = {"lot_testing", "test_detail"}
 # POST-only endpoints that answer JSON (a reading from a connected instrument).
-POST_ONLY = {"instrument_read"}
+POST_ONLY = {"instrument_read", "test_start"}
 
 
 def _user(django_user_model, name, *roles, superuser=False):
@@ -121,7 +139,43 @@ def world(people, assigned, batch, make_lot, django_user_model):
         description="Export",
     )
     obs = Observation.objects.filter(test=assay).first()
+    # A quantity of sample used by an open test, which can be withdrawn.
+    used = sample_use.record_use(
+        actor=people["analyst"],
+        test=tests2["assay"],
+        source="sample",
+        quantity="2",
+        quantity_unit="g",
+        used_at=timezone.now(),
+    )
+    # A test counted on plates, with plates in the incubator.
+    _, sample3 = make_lot("SYN-LOT-3", tests=("plate_tamc",))
+    (plated,), _ = services.assign_tests(actor=people["analyst"], sample=sample3, reason="Assign")
+    plate_set = start(people, plated)
     blank = QCResult.objects.get(batch=batch, check_code="blank")
+    # An isolate of a presence or absence test, its identification awaiting review.
+    _, sample4 = make_lot("SYN-LOT-4", tests=("pathogen",))
+    (screened,), _ = services.assign_tests(actor=people["analyst"], sample=sample4, reason="Assign")
+    isolate = isolates.record_isolate(
+        actor=people["analyst"], test=screened, colony="Synthetic: suspect colony"
+    )
+    identification = isolates.record_identification(
+        actor=people["analyst2"],
+        isolate=isolate,
+        expected_revision=1,
+        level="genus",
+        genus="Salmonella",
+        species="",
+        gram="negative",
+        form="rods",
+        method="biochemical",
+        system="",
+        confidence="",
+        identified_on=timezone.localdate(),
+        contract_laboratory=None,
+        report_reference="",
+        note="",
+    )
     inv = investigation.pk
     w = {
         "lot": lot,
@@ -133,6 +187,8 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "batch": batch,
         "failed": failed,
         "investigation": fresh(investigation),
+        "isolate": fresh(isolate),
+        "screened": screened,
         "admin": _user(django_user_model, "admin.only", "admin"),
         "lab": _user(django_user_model, "admin.lab", "admin", "analyst", "reviewer", "quality"),
     }
@@ -145,6 +201,8 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "batch_detail": reverse("analytical:batch_detail", args=[batch.pk]),
         "investigation_detail": reverse("analytical:investigation_detail", args=[inv]),
         "raw_file_download": reverse("analytical:raw_file_download", args=[raw.pk]),
+        "isolate_list": reverse("analytical:isolate_list") + "?status=awaiting_review",
+        "isolate_detail": reverse("analytical:isolate_detail", args=[isolate.pk]),
     }
     review_post = {"signature_username": "admin.only", "pin": PIN, "reason": "Checked"}
     w["mutations"] = {
@@ -188,6 +246,10 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "expected_revision": tests2["identity"].revision,
             },
         ),
+        "test_late_start": (
+            reverse("analytical:test_late_start", args=[identity.pk]),
+            {**review_post, "expected_revision": fresh(identity).revision},
+        ),
         "raw_file_new": (
             reverse("analytical:raw_file_new", args=[tests2["assay"].pk]),
             {"file": SimpleUploadedFile("again.csv", b"other"), "description": "Export"},
@@ -199,6 +261,36 @@ def world(people, assigned, batch, make_lot, django_user_model):
         "import_file": (
             reverse("analytical:import_file", args=[tests2["assay"].pk, raw.pk]),
             {"raw_reference": "CDS-9", "expected_revision": tests2["assay"].revision},
+        ),
+        "plates_new": (
+            reverse("analytical:plates_new", args=[plated.pk]),
+            {
+                "incubator_id": "4",
+                "temperature": "32.0",
+                "reagent_ids": ["1"],
+                "factor_1": "10",
+                "volume_1": "1",
+                "plates_1": "2",
+            },
+        ),
+        "plates_read": (
+            reverse("analytical:plates_read", args=[plate_set.pk]),
+            {
+                "count_1_1": "1",
+                "count_1_2": "2",
+                "count_2_1": "0",
+                "count_2_2": "0",
+                "temperature": "32.0",
+                "raw_reference": "MB-9",
+            },
+        ),
+        "plates_set_aside": (
+            reverse("analytical:plates_set_aside", args=[plate_set.pk]),
+            {"reason": "Admin"},
+        ),
+        "plates_correct": (
+            reverse("analytical:plates_correct", args=[obs.pk]),
+            {"count_1_1": "1", "raw_reference": "MB-9", "reason": "Typo"},
         ),
         "batch_new": (
             reverse("analytical:batch_new"),
@@ -241,6 +333,50 @@ def world(people, assigned, batch, make_lot, django_user_model):
                 "expected_revision": fresh(investigation).revision,
             },
         ),
+        "investigation_nonconformance": (
+            reverse("analytical:investigation_nonconformance", args=[inv]),
+            {
+                "nonconformance_system": "Synthetic QMS",
+                "nonconformance_number": "NC-ADMIN-1",
+                "expected_revision": fresh(investigation).revision,
+            },
+        ),
+        "isolate_new": (
+            reverse("analytical:isolate_new", args=[screened.pk]),
+            {"colony": "Admin colony"},
+        ),
+        "identification_record": (
+            reverse("analytical:identification_record", args=[isolate.pk]),
+            {
+                "level": "genus",
+                "genus": "Bacillus",
+                "method": "maldi",
+                "identified_on": timezone.localdate().isoformat(),
+                "reason": "Admin",
+                "expected_revision": fresh(isolate).revision,
+            },
+        ),
+        "identification_review": (
+            reverse("analytical:identification_review", args=[isolate.pk]),
+            {
+                **review_post,
+                "identification": identification.pk,
+                "expected_revision": identification.revision,
+            },
+        ),
+        "sample_use_new": (
+            reverse("analytical:sample_use_new", args=[tests2["identity"].pk]),
+            {
+                "source": "sample",
+                "quantity": "1",
+                "quantity_unit": "g",
+                "used_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+            },
+        ),
+        "sample_use_withdraw": (
+            reverse("analytical:sample_use_withdraw", args=[used.pk]),
+            {"reason": "Admin"},
+        ),
     }
     w["read_posts"] = {
         "lot_testing": (w["read"]["lot_testing"], {"sample": spare.pk, "reason": "Assign"}),
@@ -260,6 +396,11 @@ def _state():
         "observations": Observation.objects.count(),
         "qc": QCResult.objects.count(),
         "entries": InvestigationEntry.objects.count(),
+        "nonconformances": Nonconformance.objects.count(),
+        "sample_uses": SampleUse.objects.count(),
+        "withdrawals": SampleUseWithdrawal.objects.count(),
+        "isolates": sorted(Isolate.objects.values_list("pk", "revision")),
+        "identifications": sorted(IsolateIdentification.objects.values_list("pk", "state")),
         "tests": sorted(AnalyticalTest.objects.values_list("pk", "state", "revision", "batch_id")),
         "batches": sorted(QCBatch.objects.values_list("pk", "state", "revision")),
         "investigations": sorted(Investigation.objects.values_list("pk", "phase", "revision")),
@@ -288,6 +429,7 @@ def test_admin_reads_every_page_and_sees_no_scientific_actions(client, world):
         "unbatched": reverse("analytical:test_detail", args=[world["unbatched"].pk]),
         "unrecorded": reverse("analytical:test_detail", args=[world["unrecorded"].pk]),
         "failed": reverse("analytical:batch_detail", args=[world["failed"].pk]),
+        "screened": reverse("analytical:test_detail", args=[world["screened"].pk]),
     }
     for name, url in extra.items():
         response = client.get(url)
@@ -324,7 +466,14 @@ def _action_markers(w):
             reverse("analytical:observation_correct", args=[w["assay"].observations.first().pk]),
         ],
         "identity": [reverse("analytical:test_review", args=[w["identity"].pk])],
-        "unbatched": [reverse("analytical:test_batch", args=[w["unbatched"].pk])],
+        "unbatched": [
+            reverse("analytical:test_batch", args=[w["unbatched"].pk]),
+            reverse("analytical:sample_use_new", args=[w["unbatched"].pk]),
+            reverse(
+                "analytical:sample_use_withdraw",
+                args=[SampleUse.objects.get(test=w["unbatched"]).pk],
+            ),
+        ],
         "unrecorded": [
             reverse("analytical:observation_new", args=[w["unrecorded"].pk]),
             reverse("analytical:contract_result", args=[w["unrecorded"].pk]),
@@ -339,11 +488,17 @@ def _action_markers(w):
             reverse("analytical:batch_reject", args=[w["failed"].pk]),
             reverse("analytical:qc_record", args=[w["failed"].pk, "control"]),
         ],
+        "isolate_detail": [
+            reverse("analytical:identification_record", args=[w["isolate"].pk]),
+            reverse("analytical:identification_review", args=[w["isolate"].pk]),
+        ],
+        "screened": [reverse("analytical:isolate_new", args=[w["screened"].pk])],
         "investigation_detail": [
             reverse("analytical:entry_new", args=[inv]),
             reverse("analytical:escalate", args=[inv]),
             reverse("analytical:authorize", args=[inv]),
             reverse("analytical:conclude", args=[inv]),
+            reverse("analytical:investigation_nonconformance", args=[inv]),
         ],
     }
     REFUSAL_NOTES.update(
@@ -373,6 +528,8 @@ def test_admin_cannot_open_or_post_any_scientific_mutation(client, world, django
         read_url = world["mutations"]["import_new"][0].replace("/import/", "/readings/")
         assert client.get(read_url).status_code == 405, actor
         assert client.post(read_url, {"target": "value", "connection": "1"}).status_code == 403
+        start_url = reverse("analytical:test_start", args=[world["unrecorded"].pk])
+        assert client.post(start_url, {"expected_revision": "1"}).status_code == 403
         assert _state() == before, actor
     assert not AnalyticalTest.objects.filter(sample=world["spare"]).exists()
 

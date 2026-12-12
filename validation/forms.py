@@ -2,10 +2,11 @@ from django import forms
 
 from catalog.forms import GroupedForm, reason_field
 from core.lookups import RemoteSelect
-from laboratory.forms import SigningForm
+from laboratory.forms import SigningForm, date_field
 from suppliers.models import http_url
 
-from .models import Rehearsal
+from . import reviews
+from .models import AccessDecision, PeriodicReview, Rehearsal, ReviewFinding
 from .services import owner_candidates
 
 
@@ -164,3 +165,156 @@ class AcceptUseForm(SigningForm):
 class WithdrawForm(forms.Form):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     reason = reason_field("Reason for withdrawing")
+
+
+# --- Periodic reviews --------------------------------------------------------------------------
+
+
+class ReviewOpenForm(GroupedForm):
+    kind = forms.ChoiceField(
+        label="Review of",
+        choices=PeriodicReview.Kind.choices,
+        widget=forms.RadioSelect,
+        help_text="Access: the accounts and their roles. Audit trail: the period's events, by "
+        "exception and at random. System: whether the system remains fit for its intended use.",
+    )
+    period_start = date_field(label="First day", help_text="First day of the period covered.")
+    period_end = date_field(
+        label="Last day", help_text="Last day of the period covered; it is before today."
+    )
+    procedure_ref = forms.CharField(
+        label="Procedure",
+        max_length=200,
+        help_text="The laboratory's procedure for this review, with its revision.",
+    )
+    sample_size = forms.IntegerField(
+        label="Events drawn at random",
+        min_value=0,
+        max_value=reviews.SAMPLE_LIMIT,
+        initial=10,
+        required=False,
+        help_text="An audit trail review only: how many events of the period, none of them "
+        f"yours, are drawn at random and kept with the review (0 to {reviews.SAMPLE_LIMIT}).",
+    )
+    groups = [
+        ("Review", ["kind", "procedure_ref"]),
+        ("Period", ["period_start", "period_end"]),
+        ("Audit trail sample", ["sample_size"]),
+    ]
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("period_start"), data.get("period_end")
+        if start and end and end < start:
+            self.add_error("period_end", "The period ends on or after its first day.")
+        return data
+
+
+class DecisionForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    decision = forms.ChoiceField(
+        label="Decision",
+        choices=AccessDecision.Decision.choices,
+        widget=forms.RadioSelect,
+        help_text="Access confirmed: the account and its roles are still needed for the person's "
+        "job. Change needed: a role is to be removed or added, or the account deactivated.",
+    )
+    note = _text(
+        "Note",
+        required=False,
+        max_length=2000,
+        help_text="For a change needed, what is to change. For access confirmed, anything the "
+        "next reviewer should know.",
+    )
+    action = _text(
+        "Action",
+        required=False,
+        max_length=2000,
+        help_text="For a change needed: what is to be done and by whom. It becomes a finding.",
+    )
+    quality_reference = forms.CharField(
+        label="Quality system reference",
+        max_length=200,
+        required=False,
+        help_text=ReviewFinding._meta.get_field("quality_reference").help_text,
+    )
+    due_on = date_field(label="Due", required=False, help_text="When the change is to be done.")
+    groups = [
+        ("Decision", ["decision", "note"]),
+        ("Follow-up of a change", ["action", "quality_reference", "due_on"]),
+    ]
+
+    def clean(self):
+        data = super().clean()
+        if data.get("decision") == AccessDecision.Decision.CHANGE:
+            if not (data.get("note") or "").strip():
+                self.add_error("note", "Say what needs to change.")
+            if not (data.get("action") or "").strip():
+                self.add_error("action", "Say what is to be done about it.")
+        return data
+
+
+class FindingForm(GroupedForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    description = _text(
+        "What was found",
+        max_length=4000,
+        help_text="What the review found, with the records or events it concerns.",
+    )
+    action = _text(
+        "Action",
+        max_length=2000,
+        help_text=ReviewFinding._meta.get_field("action").help_text,
+    )
+    quality_reference = forms.CharField(
+        label="Quality system reference",
+        max_length=200,
+        required=False,
+        help_text=ReviewFinding._meta.get_field("quality_reference").help_text,
+    )
+    due_on = date_field(label="Due", required=False, help_text="When the action is to be done.")
+    groups = [
+        ("Finding", ["description", "action"]),
+        ("Follow-up", ["quality_reference", "due_on"]),
+    ]
+
+
+class ConcludeReviewForm(SigningForm):
+    outcome = forms.ChoiceField(label="Outcome", widget=forms.RadioSelect)
+    summary = _text(
+        "Summary",
+        rows=4,
+        max_length=4000,
+        help_text="What the review covered and found, in a few sentences.",
+    )
+    quality_records = _text(
+        "Quality system records considered",
+        rows=3,
+        max_length=4000,
+        help_text="The incidents, deviations, changes and corrective actions from the quality "
+        "system that the review considered, with their references; or state that there were none.",
+    )
+    next_due = date_field(
+        label="Next review due", help_text="When the next review of this kind falls due."
+    )
+    # The evidence checksum the page showed (validation.reviews.token).
+    token = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, review, **kwargs):
+        super().__init__(*args, **kwargs)
+        outcomes = PeriodicReview.Outcome
+        choices = [
+            (outcomes.NO_FINDINGS, "No findings"),
+            (outcomes.FINDINGS, "Findings, with the actions recorded"),
+        ]
+        if review.kind == PeriodicReview.Kind.SYSTEM:
+            choices.append((outcomes.REVALIDATION, "Changes or re-validation needed"))
+        else:
+            del self.fields["quality_records"]
+        self.fields["outcome"].choices = choices
+
+
+class CloseFindingForm(SigningForm):
+    closure = _text(
+        "What was done", max_length=4000, help_text="The action taken and where it is recorded."
+    )

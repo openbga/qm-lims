@@ -21,7 +21,9 @@ pytestmark = pytest.mark.django_db(transaction=True)
 CHECK = (Path(__file__).parent / "panel_spacing.js").read_text()
 OPEN_DETAILS = "() => document.querySelectorAll('details').forEach(d => { d.open = true; })"
 PAGES = [
-    ("quality:dashboard", False),
+    ("quality:flow", False),
+    ("quality:analyst_dashboard", False),
+    ("quality:reviewer_dashboard", False),
     ("quality:lot_list", False),
     ("quality:lot_detail", True),
     ("catalog:specifications", False),
@@ -40,7 +42,7 @@ def test_panels_keep_their_inset_and_stack(live_server, integrated, width):
     lot = integrated["lot"]
     problems, panels = [], 0
     with browser_page({"width": width, "height": 900}) as page:
-        login(page, live_server, integrated["people"]["author"])
+        login(page, live_server, integrated["people"]["analyst"])
         for name, with_lot in PAGES:
             path = reverse(name, args=[lot.pk] if with_lot else [])
             page.goto(live_server.url + path)
@@ -64,7 +66,7 @@ def test_lists_fit_beside_the_open_help_drawer(live_server, integrated):
     lot = integrated["lot"]
     problems = []
     with browser_page({"width": 1440, "height": 900}) as page:
-        login(page, live_server, integrated["people"]["author"])
+        login(page, live_server, integrated["people"]["analyst"])
         page.goto(live_server.url + reverse("quality:lot_list"))
         page.locator(".vr-topbar [data-pagedocs-toggle]").click()
         page.locator("[data-pagedocs-panel]").wait_for()
@@ -96,7 +98,7 @@ def test_dashboard_fits_its_panels(live_server, integrated, width):
     problems = []
     with browser_page({"width": width, "height": 900}) as page:
         login(page, live_server, integrated["people"]["author"])
-        page.goto(live_server.url + reverse("quality:dashboard"))
+        page.goto(live_server.url + reverse("quality:flow"))
         problems += page.evaluate(OUTSIDE_PANEL)
         page.locator(".vr-topbar [data-pagedocs-toggle]").click()
         page.locator("[data-pagedocs-panel]").wait_for()

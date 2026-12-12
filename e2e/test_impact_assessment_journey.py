@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import PASSWORD, expect_form, field, fill_signature, pick, submit_signed
+from helpers import PASSWORD, expect_form, field, fill_signature, home_url, pick, submit_signed
 from playwright.sync_api import expect, sync_playwright
 
 from impact.models import Assessment, Item
@@ -33,7 +33,7 @@ def open_session(playwright, base, width=1440, height=1000):
         page.get_by_label(re.compile(r"^Username\b")).fill(username)
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
 
     return browser, page, login
 
@@ -72,6 +72,8 @@ def test_a_failure_after_release_is_assessed_and_its_certificate_withdrawn(
         field(page, "What happened").fill("Synthetic: the 100 g check weight read 100.6 g.")
         field(page, "Period of concern from").fill((today - timedelta(days=7)).isoformat())
         field(page, "Quality-system reference").fill("DEV-SYN-0042")
+        field(page, "Quality system").fill("Synthetic QMS")
+        field(page, "Nonconformance number").fill("NC-SYN-0042")
         page.get_by_role("button", name="Start assessment", exact=True).click()
         expect(page).to_have_url(re.compile(r"/impact/\d+/$"))
         detail_url = page.url
@@ -139,6 +141,7 @@ def test_a_failure_after_release_is_assessed_and_its_certificate_withdrawn(
         page.goto(detail_url)
         page.get_by_role("link", name="Conclude", exact=True).click()
         expect_form(page, base + reverse("impact:conclude", args=[assessment.pk]))
+        expect(page.locator("#vr-form-dialog.show")).to_contain_text("NC-SYN-0042")
         fill_signature(page, "rt_approver", reason="Impact assessed; follow-up recorded")
         assert submit_signed(page, "Sign and conclude") in (200, 302)
         expect(page).to_have_url(detail_url)
@@ -153,6 +156,7 @@ def test_a_failure_after_release_is_assessed_and_its_certificate_withdrawn(
     assert not errors, errors
     assessment.refresh_from_db()
     assert assessment.state == "concluded" and assessment.evidence["affected"] == 3
+    assert assessment.evidence["nonconformance"]["number"] == "NC-SYN-0042"
     assert Report.objects.get(pk=report.pk).state == "withdrawn"
 
 

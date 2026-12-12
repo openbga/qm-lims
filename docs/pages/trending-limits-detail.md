@@ -3,8 +3,8 @@ title: Limits record
 urls: trending:limits_detail
 views: trending.views.limits_detail
 templates: ops/record.html
-models: trending.Limits, trending.Chart, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-30
+models: trending.Limits, trending.Chart, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
+reviewed: 2026-12-09
 summary: One version of a chart's limits and rules, or of the rules of a stability chart: the figures or settings, the rules and the basis, with its signature and history. Quality changes a draft here and another quality person approves it.
 ---
 
@@ -31,6 +31,7 @@ summary: One version of a chart's limits and rules, or of the rules of a stabili
 - You cannot approve a draft you drafted or changed; the page shows the reason in place of the approve button.
 - An approved version never changes. To change limits, draft a new version; approving it ends this one.
 - Drafts from fewer than 20 baseline results are shown as uncertain. Rules of stability results have no baseline, figures or limits, only settings.
+- On a chart of media performance the baseline changes only when one of its checks is set aside. A check recorded after the draft was saved is not part of it.
 
 ## Purpose
 
@@ -43,11 +44,11 @@ Shows one limits version of a chart, or one rules version of a chart of stabilit
 
 ## Layout
 
-- **Header**: "Limits vN · test name · MAT-CODE" ("Rules vN · test name · protocol · storage condition" for stability results), the state (Draft, In force, Superseded), TC-n vN, "Revision N" and the action buttons.
-- **Notice**, drafts only: "Baseline changed" (amber) when the baseline results are no longer those used; "Short baseline" (blue) when a computed draft has fewer than 20 results. Superseded versions show "Superseded" ("A later version applies to results reviewed from <time>.").
-- **Details**: Chart (link with its title), Basis, for computed limits Baseline (first to last day), Baseline results (count) and Worked out (when the figures were worked out; results reviewed later are not part of the baseline), then Center line, Standard deviation, Lower limit, Upper limit, Rules, Basis of the limits, Drafted by, Drafted, and Approved and Superseded when they exist.
+- **Header**: "Limits vN · test name · MAT-CODE" ("Rules vN · test name · protocol · storage condition" for stability results; "Limits vN · quantity · organism strain · medium" for media performance), the state (Draft, In force, Superseded), TC-n vN, "Revision N" and the action buttons.
+- **Notice**, drafts only: "Baseline changed" (amber) when the baseline results are no longer those used; "Short baseline" (blue) when a computed draft has fewer than 20 results. Superseded versions show "Superseded" ("A later version applies to results reviewed from <time>."; on a chart of media performance "... applies to results of checks recorded from <time>.").
+- **Details**: Chart (link with its title), Basis, for computed limits Baseline (first to last day), Baseline results (count) and Worked out (when the figures were worked out; results reviewed later, or on a chart of media performance checks recorded later, are not part of the baseline), then Center line, Standard deviation, Lower limit, Upper limit, Rules, Basis of the limits, Drafted by, Drafted, and Approved and Superseded when they exist.
 - **Details** for stability rules: Chart, Rules, Confidence (95 % or 99 %, with either interval rule), Earlier time points needed (with the prediction rule), Other studies needed (with the time-point rule), Change from the initial result (only when set, in the chart's unit or as "N % of the initial result"), Shelf life (in months, only when set), Basis of the rules, Drafted by, Drafted, and Approved and Superseded when they exist.
-- **Baseline results** (computed limits): Test, Lot, Result, Review signed. Empty: "No baseline result."
+- **Baseline results** (computed limits): Test, Lot, Result, Review signed. Empty: "No baseline result." On a chart of media performance: Lot (link to the culture medium lot), Read on, Result, Recorded, with the note "The results of the checks read in the period, in the order the media were read, leaving out results that failed their check's criterion."
 - **Signatures** and **History**: the approval signature and the audit events of the version.
 
 ## Actions
@@ -57,7 +58,7 @@ Shows one limits version of a chart, or one rules version of a chart of stabilit
 | **Approve limits** / **Approve rules** | Draft, you did not draft or change it, baseline unchanged | Quality | Opens the signed approval page; it is the primary button |
 | The reason "You drafted or changed this version; another quality person approves it." or the baseline-changed text | Draft, quality, approval refused | Quality | Shown in place of the approve button |
 | **Change draft** | Draft | Quality | Opens the Change draft form |
-| Chart, T-n links | Always | Any viewer | Open the chart or the test |
+| Chart, T-n, lot links | Always | Any viewer | Open the chart, the test or, on a chart of media performance, the culture medium lot |
 
 ## Fields
 
@@ -79,7 +80,7 @@ Shows one limits version of a chart, or one rules version of a chart of stabilit
 - **State shown**: Draft; In force (approved, not superseded); Superseded (a later version was approved).
 - **Who cannot approve**: whoever drafted the version or changed it, read from the audit trail. The page shows the reason in place of the button.
 - **Rules of stability results**: the Basis row is not shown; the version has no baseline, center line or limits, so no baseline or short-baseline notice appears.
-- **Baseline check**: for computed limits the baseline results are read again; if they differ from those stored, approval is refused with "The results of the baseline changed since the draft was saved (a result was invalidated or its lot assigned again). Save the draft again to work out its limits from them."
+- **Baseline check**: for computed limits the baseline results are read again; if they differ from those stored, approval is refused with "The results of the baseline changed since the draft was saved (a result was invalidated or its lot assigned again). Save the draft again to work out its limits from them." On a chart of media performance the brackets read "(a check of the period was set aside)".
 - **Short baseline**: "These limits come from N results. Limits from fewer than 20 are uncertain; review them when more results are available."
 - **Immutability**: once approved the figures, rules and frozen content never change; only the superseded time is set when a later version is approved. The database refuses deleting a version.
 

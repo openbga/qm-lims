@@ -1,8 +1,14 @@
-"""Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications and
-proficiency testing results that fall due within a window of days, and the out-of-trend alerts no
-evaluation covers yet and the monitoring excursions no investigation covers yet, read from the
-same queries as their lists. Nothing is stored or sent: the
-page lists what is due, and each row opens the record that resolves it."""
+"""Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications,
+proficiency testing results and scheduled monitoring samples that fall due within a window of
+days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
+monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
+with no reason recorded, the open tests that must start before their sample's holding time ends
+(or whose holding time has ended), the reagent, standard and solution lots low in stock, the stock
+items to reorder, the consumable lots reaching their expiry date, and the periodic reviews and
+their findings falling due (shown only to the people who read periodic reviews), read from the
+same queries as their lists.
+Nothing is stored or sent: the page lists what is due, and each row opens the record that
+resolves it."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -26,7 +32,16 @@ KINDS = {
     "proficiency": "Proficiency testing",
     "trend": "Out-of-trend alert",
     "monitoring": "Monitoring excursion",
+    "monitoring_trend": "Monitoring trend alert",
+    "sampling": "Monitoring sample",
+    "periodic_review": "Periodic review",
+    "holding": "Sample holding time",
+    "stock": "Low stock",
+    "reorder": "Stock to reorder",
+    "consumable": "Consumable",
 }
+# Kinds shown only to people who may read the records they open (planning's readers are wider).
+RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
 
 
 @dataclass(frozen=True)
@@ -104,17 +119,20 @@ def _pulls(today, until):
 def _reagents(today, until):
     """Released lots whose last day of use falls from today to ``until``."""
     lots = ReagentLot.objects.filter(
-        state=ReagentLot.State.RELEASED, expiry_date__gte=today, expiry_date__lte=until
+        state=ReagentLot.State.RELEASED,
+        used_up_at__isnull=True,
+        last_use_on__gte=today,
+        last_use_on__lte=until,
     )
-    for lot in lots.order_by("expiry_date", "identifier"):
-        days = (lot.expiry_date - today).days
+    for lot in lots.order_by("last_use_on", "identifier"):
+        days = (lot.last_use_on - today).days
         status = "Expires today" if days == 0 else f"Expires in {_days(days)}"
         yield Reminder(
             "reagent",
-            lot.expiry_date,
+            lot.last_use_on,
             f"{lot.identifier} · {lot.name}",
             f"{lot.get_kind_display()}, lot {lot.lot_number}, last day of use "
-            f"{lot.expiry_date.isoformat()}",
+            f"{lot.last_use_on.isoformat()}",
             reverse("laboratory:reagent_detail", args=[lot.pk]),
             status,
             "warning" if days <= 7 else "neutral",
@@ -210,7 +228,7 @@ def _proficiency(today, until):
 def _trend_alerts(today, until):
     """Results that raised an out-of-trend alert no evaluation covers yet, whatever the window:
     like an overdue item, an alert stays listed until quality evaluates it. Dated by the day its
-    review was signed."""
+    review was signed (a result of media performance: the day its check was recorded)."""
     from trending.series import all_series, broken_text
 
     for series in all_series():
@@ -221,13 +239,20 @@ def _trend_alerts(today, until):
                     f"{chart.name} at {chart.condition} of {chart.protocol_code}, study "
                     f"{point.study.identifier} at {point.pull.timepoint.label}"
                 )
+            elif chart.is_media:
+                where = (
+                    f"{chart.name} of {chart.strain_text} on {chart.medium}, lot "
+                    f"{point.lot.identifier} read {point.read_on.isoformat()}"
+                )
             else:
                 where = f"{chart.name} of {chart.material.code}, lot {point.test.lot.number}"
+            value = f"{point.text} {chart.unit}".strip()
+            result = point.lot.identifier if chart.is_media else point.test.label
             yield Reminder(
                 "trend",
                 timezone.localtime(point.reviewed_at).date(),
-                f"{chart.identifier} · {point.test.label}",
-                f"{where}: {point.text} {chart.unit}. {broken_text(point)}",
+                f"{chart.identifier} · {result}",
+                f"{where}: {value}. {broken_text(point)}",
                 reverse("trending:chart_detail", args=[chart.pk]),
                 "Not evaluated",
                 "danger",
@@ -256,6 +281,237 @@ def _excursions(today, until):
         )
 
 
+def _monitoring_trends(today, until):
+    """Monitoring readings that broke a trend rule of their limits version and that no
+    investigation covers yet, whatever the window: like an excursion, a trend alert stays listed
+    until quality opens an investigation of it. Dated by the day its sample was taken."""
+    from monitoring.models import Reading
+    from monitoring.trends import open_alerts
+
+    found = open_alerts()
+    readings = (
+        Reading.objects.filter(pk__in=list(found))
+        .select_related("sample__point", "line")
+        .order_by("sample__taken_at", "pk")
+    )
+    for reading in readings:
+        sample = reading.sample
+        yield Reminder(
+            "monitoring_trend",
+            timezone.localtime(sample.taken_at).date(),
+            f"{sample.point.code} · {sample.identifier}",
+            f"{reading.line.name} at {sample.point.area}: {reading.qualifier}"
+            f"{plain(reading.value)} {reading.line.unit}. {found[reading.pk].text}.",
+            reverse("monitoring:sample_detail", args=[sample.pk]),
+            "Not investigated",
+            "warning",
+        )
+
+
+def _scheduled_samples(today, until):
+    """Scheduled monitoring samples: the sample of each schedule in use due now, or its next
+    one when that period starts by ``until``; and, whatever the window, each period that ended
+    with no sample and no reason recorded, even of a schedule since ended: like an overdue item,
+    a missed sample stays listed until someone records why. Dated by the period's first day."""
+    from monitoring.models import Schedule
+    from monitoring.schedules import frequency_text, standings
+
+    schedules = Schedule.objects.select_related("point")
+    for found in standings(schedules, today).values():
+        schedule = found.schedule
+        point = schedule.point
+        label = f"{point.code} · {schedule.identifier}"
+        what = (
+            f"{frequency_text(schedule)}, {schedule.get_occupancy_display().lower()}, at "
+            f"{point.area}"
+        )
+        href = reverse("monitoring:schedule_detail", args=[schedule.pk])
+        for period in found.unexplained:
+            yield Reminder(
+                "sampling",
+                period.start,
+                label,
+                f"{what}: no sample in {period.label}.",
+                href,
+                "Missed, no reason recorded",
+                "danger",
+            )
+        period = found.next_due
+        if period is None or period.start > until:
+            continue
+        if found.due:
+            last = period.last
+            status = "Due today" if last == today else f"Due now, until {last.isoformat()}"
+            tone = "warning"
+        else:
+            status = f"Due from {period.start.isoformat()}"
+            tone = "neutral"
+        yield Reminder(
+            "sampling",
+            period.start,
+            label,
+            f"{what}: one sample in {period.label}.",
+            href,
+            status,
+            tone,
+        )
+
+
+def _holding_times(today, until):
+    """Open tests whose method version states a sample holding time and on which testing has
+    not started, when the holding time ends by the end of ``until`` or has ended: dated by the
+    day it ends. A test whose requirement a supplier's result stands in for takes no work and is
+    left out."""
+    from analytical import holding
+
+    now = timezone.now()
+    for test, held in holding.awaiting_start():
+        ends = timezone.localdate(held.start_by)
+        if ends > until:
+            continue
+        status, tone = held.status(test.state, now)
+        material = test.material_text
+        yield Reminder(
+            "holding",
+            ends,
+            f"{test.label} · {test.test_code}",
+            f"{material[:1].upper()}{material[1:]}: start testing within {held.time.text} of "
+            f"sampling ({held.held_from_text}), by {holding.when(held.start_by)}",
+            reverse("analytical:test_detail", args=[test.pk]),
+            status,
+            tone,
+        )
+
+
+def _low_stock(today, until):
+    """Lots neither rejected nor used up whose stock is at or below their reminder level, dated
+    today: what is left now is what is low."""
+    from laboratory.eligibility import low_in_stock
+    from laboratory.stock import quantity_text
+
+    for lot in low_in_stock(ReagentLot.objects.all()).order_by("identifier", "pk"):
+        yield Reminder(
+            "stock",
+            today,
+            f"{lot.identifier} · {lot.name}",
+            f"{lot.get_kind_display()}, lot {lot.lot_number}: "
+            f"{quantity_text(lot.stock_left, lot.stock_unit)} left, reminder at "
+            f"{quantity_text(lot.stock_reminder, lot.stock_unit)}",
+            reverse("laboratory:reagent_detail", args=[lot.pk]),
+            "Low in stock",
+            "warning",
+        )
+
+
+def _reorder(today, until):
+    """Stock items with a reorder level at or below it across their lots, dated today: what is
+    in stock now is what is low."""
+    from laboratory.stock_items import items_to_reorder, left_out_text, level_text, stock_text
+
+    for item, held in items_to_reorder(today):
+        left_out = left_out_text(held)
+        yield Reminder(
+            "reorder",
+            today,
+            f"{item.code} · {item.name}",
+            f"{item.get_kind_display()}: {stock_text(item, held)} in stock, reorder at "
+            f"{level_text(item)}" + (f"; lots not added: {left_out}" if left_out else ""),
+            reverse("laboratory:stock_item_detail", args=[item.pk]),
+            "Reorder",
+            "warning",
+        )
+
+
+def _consumables(today, until):
+    """Consumable lots not used up whose expiry date falls from today to ``until``: once it has
+    passed they are not used, and the Consumables list's expiry filter shows them."""
+    from laboratory.consumables import expiring_lots
+
+    for lot in expiring_lots(today, until).order_by("expiry_date", "identifier"):
+        days = (lot.expiry_date - today).days
+        yield Reminder(
+            "consumable",
+            lot.expiry_date,
+            f"{lot.identifier} · {lot.item.name}",
+            "Consumable"
+            + (f", supplier lot {lot.lot_number}" if lot.lot_number else "")
+            + f", expiry date {lot.expiry_date.isoformat()}",
+            reverse("laboratory:consumable_detail", args=[lot.pk]),
+            "Expires today" if days == 0 else f"Expires in {_days(days)}",
+            "warning" if days <= 7 else "neutral",
+        )
+
+
+def _status(due, today):
+    days = (due - today).days
+    if days < 0:
+        return f"Overdue by {_days(-days)}", "danger"
+    if days == 0:
+        return "Due today", "warning"
+    return f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
+
+
+def _periodic_reviews(today, until):
+    """For each kind of periodic review, the next one when the latest concluded review says it
+    falls due by ``until`` (an open review of that kind is shown as in progress); and the open
+    findings of reviews not cancelled whose action falls due by ``until``. A kind never reviewed
+    has no due date and no reminder."""
+    from validation.models import PeriodicReview, ReviewFinding
+
+    for kind, label in PeriodicReview.Kind.choices:
+        latest = (
+            PeriodicReview.objects.filter(kind=kind, state="concluded")
+            .order_by("-concluded_at", "-pk")
+            .first()
+        )
+        if latest is None or latest.next_due > until:
+            continue
+        detail = (
+            f"Next {label.lower()} review after {latest.label} ({latest.period_start} to "
+            f"{latest.period_end}), due {latest.next_due.isoformat()}"
+        )
+        ongoing = (
+            PeriodicReview.objects.filter(
+                kind=kind, state="open", opened_at__gt=latest.concluded_at
+            )
+            .order_by("pk")
+            .first()
+        )
+        if ongoing is not None:
+            status, tone, target = f"In progress: {ongoing.label}", "neutral", ongoing
+        else:
+            (status, tone), target = _status(latest.next_due, today), latest
+        yield Reminder(
+            "periodic_review",
+            latest.next_due,
+            f"{label} review",
+            detail,
+            reverse("validation:review_detail", args=[target.pk]),
+            status,
+            tone,
+        )
+    findings = (
+        ReviewFinding.objects.filter(state="open", due_on__lte=until)
+        .exclude(review__state="cancelled")
+        .select_related("review")
+        .order_by("due_on", "review_id", "number")
+    )
+    for finding in findings:
+        status, tone = _status(finding.due_on, today)
+        description = finding.description
+        if len(description) > 120:
+            description = description[:119] + "…"
+        yield Reminder(
+            "periodic_review",
+            finding.due_on,
+            f"Finding {finding.label}",
+            f"{finding.review.get_kind_display()} review: {description}",
+            reverse("validation:review_detail", args=[finding.review_id]),
+            status,
+            tone,
+        )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
@@ -264,20 +520,37 @@ SOURCES = {
     "proficiency": _proficiency,
     "trend": _trend_alerts,
     "monitoring": _excursions,
+    "monitoring_trend": _monitoring_trends,
+    "sampling": _scheduled_samples,
+    "periodic_review": _periodic_reviews,
+    "holding": _holding_times,
+    "stock": _low_stock,
+    "reorder": _reorder,
+    "consumable": _consumables,
 }
 
 
-def reminders(today, within, kind=""):
-    """Every reminder due by ``today + within`` days, earliest first."""
+def shown_kinds(user):
+    """The kinds this person sees: a restricted kind only with one of its roles."""
+    held = set(user.groups.values_list("name", flat=True))
+    return [key for key in SOURCES if key not in RESTRICTED or held & set(RESTRICTED[key])]
+
+
+def reminders(today, within, kind="", user=None):
+    """Every reminder due by ``today + within`` days, earliest first, of the kinds ``user`` sees;
+    without a user, only the kinds anyone who reads planning sees."""
     until = today + timedelta(days=within)
+    allowed = shown_kinds(user) if user is not None else [k for k in SOURCES if k not in RESTRICTED]
     found = []
     for key, source in SOURCES.items():
-        if not kind or kind == key:
+        if key in allowed and (not kind or kind == key):
             found.extend(source(today, until))
     return sorted(found, key=lambda r: (r.on, list(SOURCES).index(r.kind), r.label))
 
 
 def expired_reagents(today):
-    """Released lots already past their last day of use (they need no reminder: the Reagents
+    """Released lots not used up and past their last day of use (they need no reminder: the Reagents
     list's Released but expired filter shows them)."""
-    return ReagentLot.objects.filter(state=ReagentLot.State.RELEASED, expiry_date__lt=today)
+    return ReagentLot.objects.filter(
+        state=ReagentLot.State.RELEASED, used_up_at__isnull=True, last_use_on__lt=today
+    )

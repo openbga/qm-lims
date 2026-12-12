@@ -683,11 +683,12 @@ def read(material, start, end):
             ("opened_at", "Opened"),
             ("opened_by", "Opened by"),
             ("closed_at", "Closed"),
+            *NONCONFORMANCE_COLUMNS,
         ],
     )
-    for investigation in sorted(
-        investigations + stability_investigations, key=lambda i: (i.opened_at, i.pk)
-    ):
+    found = investigations + stability_investigations
+    recorded = _nonconformances("investigation", [i.pk for i in found])
+    for investigation in sorted(found, key=lambda i: (i.opened_at, i.pk)):
         test = investigation.test
         if investigation.lot_id:
             subject = investigation.lot.number
@@ -711,6 +712,7 @@ def read(material, start, end):
                 "opened_at": moment(investigation.opened_at),
                 "opened_by": _person(investigation.opened_by),
                 "closed_at": moment(investigation.closed_at),
+                **_nonconformance(recorded.get(investigation.pk), investigation.nonconformance),
             }
         )
     tables["investigations"] = found_investigations
@@ -1152,13 +1154,15 @@ def _impact(lot_ids, test_ids):
             ("follow_up", "Follow-up"),
             ("decided_at", "Concluded"),
             ("reference", "Quality system reference"),
+            *NONCONFORMANCE_COLUMNS,
         ],
     )
-    items = (
+    items = list(
         Item.objects.filter(Q(lot_id__in=lot_ids) | Q(test_id__in=test_ids))
         .select_related("assessment", "lot", "test")
         .order_by("assessment__started_at", "assessment_id", "id")
     )
+    recorded = _nonconformances("assessment", {item.assessment_id for item in items})
     for item in items:
         assessment = item.assessment
         record = item.lot.number if item.lot_id else (item.test.label if item.test_id else "")
@@ -1178,9 +1182,40 @@ def _impact(lot_ids, test_ids):
                 if assessment.state == Assessment.State.CONCLUDED
                 else "",
                 "reference": assessment.quality_reference,
+                **_nonconformance(
+                    recorded.get(assessment.pk), assessment.evidence.get("nonconformance", {})
+                ),
             }
         )
     return table
+
+
+NONCONFORMANCE_COLUMNS = (
+    ("nonconformance", "Nonconformance"),
+    ("nonconformance_link", "Nonconformance link"),
+    ("no_nonconformance", "Why no nonconformance is needed"),
+)
+
+
+def _nonconformances(subject, ids):
+    """{investigation or assessment id: its nonconformance}, read once."""
+    from nonconformances.models import Nonconformance
+
+    rows = Nonconformance.objects.filter(**{f"{subject}_id__in": sorted(ids)})
+    return {getattr(row, f"{subject}_id"): row for row in rows}
+
+
+def _nonconformance(row, kept):
+    """The nonconformance recorded (as the signed conclusion kept it, once concluded), or the
+    reason the signed conclusion gives that none is needed."""
+    from nonconformances.services import NOT_NEEDED, shown
+
+    values = shown(row, kept)
+    return {
+        "nonconformance": f"{values['system']} · {values['number']}" if values else "",
+        "nonconformance_link": values["link"] if values else "",
+        "no_nonconformance": kept.get("reason", "") if kept.get("kind") == NOT_NEEDED else "",
+    }
 
 
 # --- The package --------------------------------------------------------------------------------

@@ -4,7 +4,7 @@ urls: accounts:password_change
 views: accounts.views.password_change
 templates: accounts/form.html
 models: accounts.User, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-06
 summary: Replace your own login password, when you choose to or when an administrator requires it. Your signature PIN does not change.
 ---
 
@@ -66,7 +66,7 @@ Success increments the account management revision and session generation, clear
 
 The demonstration seed marks the accounts it publishes in the sign-in announcement as shared. Such an account sees **This is a shared demonstration account. Its password and signature PIN are published on the sign-in page and cannot be changed here.** instead of the form; a POST returns status 403 and changes nothing. An administrator's **Force password reset** or **Require PIN re-enrollment** ends this for the account.
 
-No PIN verification or electronic signature is created. The signature PIN, roles, activation and historical signatures are unchanged. Passwords and hashes never appear in the audit values. The redirect to Material lots does not grant a laboratory role: an account without one reaches Account access instead.
+No PIN verification or electronic signature is created. The signature PIN, roles, activation and historical signatures are unchanged. Passwords and hashes never appear in the audit values. The redirect to the Dashboard does not grant a laboratory role: an account without one reaches Account access instead.
 
 ## Related pages
 

@@ -26,6 +26,7 @@ from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from core.services import require_role
@@ -96,6 +97,21 @@ def _training():
     from laboratory import forms
 
     return forms
+
+
+def _stock_left(lot):
+    """ " · 350 mL left" for a lot annotated with what is left in stock (``with_stock``)."""
+    if getattr(lot, "stock_left", None) is None:
+        return ""
+    from laboratory.stock import quantity_text
+
+    return f" · {quantity_text(lot.stock_left, lot.stock_unit)} left"
+
+
+def _laboratory_services():
+    from laboratory import services
+
+    return services
 
 
 def _trending():
@@ -196,6 +212,43 @@ register(
 )
 register(
     Lookup(
+        "preparation-sources",
+        lambda: _training().preparation_sources(),  # laboratory.forms
+        ("identifier", "name", "lot_number"),
+        ("identifier", "pk"),
+        label=lambda item: f"{item.identifier} · {item.name}" + _stock_left(item),
+    )
+)
+register(
+    Lookup(
+        "stock-items",
+        # The items a reagent lot names: a consumable's lots are recorded from the consumable.
+        lambda: _model("laboratory.StockItem").objects.exclude(kind="consumable"),
+        ("code", "name", "catalogue_number"),
+        ("code", "pk"),
+    )
+)
+register(
+    Lookup(
+        "consumable-items",
+        lambda: _model("laboratory.StockItem").objects.filter(kind="consumable"),
+        ("code", "name", "catalogue_number"),
+        ("code", "pk"),
+    )
+)
+register(
+    Lookup(
+        "reference-media",
+        lambda: _laboratory_services().reference_media(),
+        ("identifier", "name", "lot_number"),
+        ("identifier", "pk"),
+        label=lambda item: (
+            f"{item.identifier} · {item.name}" + (" (used up)" if item.used_up_at else "")
+        ),
+    )
+)
+register(
+    Lookup(
         "training-records",
         lambda: _training().supporting_training(),
         (
@@ -266,6 +319,22 @@ register(
         ("title", "description", "quality_reference"),
         ("-started_at", "-pk"),
         label=lambda assessment: f"{assessment.label} · {assessment.title}",
+    )
+)
+register(
+    Lookup(
+        "storage-excursions",
+        lambda: (
+            _model("stability.StorageExcursion")
+            .objects.exclude(state="withdrawn")
+            .select_related("location")
+        ),
+        ("location__code", "location__name", "description", "monitoring_reference"),
+        ("-started_at", "-pk"),
+        label=lambda excursion: (
+            f"{excursion.identifier} · {excursion.location.label} · "
+            f"{timezone.localtime(excursion.started_at):%Y-%m-%d %H:%M}"
+        ),
     )
 )
 register(

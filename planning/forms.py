@@ -8,7 +8,7 @@ from catalog.forms import GroupedForm
 from core.lookups import RemoteSelect, user_label
 
 from . import figures, services
-from .models import MAX_TARGET_DAYS, Work
+from .models import MAX_TARGET_DAYS, MAX_THRESHOLD_DAYS, Waiting, Work
 
 
 def _date(label, help_text):
@@ -146,19 +146,67 @@ class TargetForm(forms.Form):
         return decode_expected(self.cleaned_data.get("expected", ""))
 
 
+class ThresholdForm(forms.Form):
+    """The attention threshold of each kind of queue, in calendar days; blank: no threshold."""
+
+    expected = forms.CharField(widget=forms.HiddenInput, required=False)
+    reason = forms.CharField(
+        label="Reason",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Why the thresholds change, for example the procedure that sets them.",
+    )
+
+    def __init__(self, *args, current=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = current or {}
+        fields = {}
+        for queue, label in Waiting.choices:
+            threshold = current.get(queue)
+            fields[queue] = forms.IntegerField(
+                label=label,
+                required=False,
+                min_value=1,
+                max_value=MAX_THRESHOLD_DAYS,
+                initial=threshold.days if threshold else None,
+                widget=forms.NumberInput(attrs={"unit": "days", "min": 1}),
+                help_text="Leave blank for no threshold.",
+            )
+        reason = self.fields.pop("reason")
+        self.fields.update(fields)
+        self.fields["reason"] = reason
+        if not self.is_bound:
+            self.initial["expected"] = encode_expected(current)
+
+    def days(self):
+        return {queue: self.cleaned_data.get(queue) for queue in Waiting.values}
+
+    def expected_thresholds(self):
+        return decode_expected(self.cleaned_data.get("expected", ""), Waiting.values)
+
+
 def encode_expected(current):
-    return ",".join(f"{work}:{target.pk if target else ''}" for work, target in current.items())
+    return ",".join(f"{key}:{setting.pk if setting else ''}" for key, setting in current.items())
 
 
-def decode_expected(text):
+def decode_expected(text, keys=Work.values):
+    """{key: the id of the setting the page showed, or None} of an ``expected`` field."""
     try:
         pairs = dict(part.split(":") for part in text.split(",") if part)
-        return {work: int(pairs[work]) if pairs[work] else None for work in Work.values}
+        return {key: int(pairs[key]) if pairs[key] else None for key in keys}
     except KeyError, ValueError:
-        raise ValidationError("The page's targets are not readable. Open it again.") from None
+        raise ValidationError("The page's settings are not readable. Open it again.") from None
 
 
-WINDOWS = [(7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days"), (90, "90 days")]
+# 0 is "today": what is due today or overdue (the analyst's dashboard links to it).
+WINDOWS = [
+    (0, "Today"),
+    (7, "7 days"),
+    (14, "14 days"),
+    (30, "30 days"),
+    (60, "60 days"),
+    (90, "90 days"),
+]
 DEFAULT_WINDOW = 30
 
 
@@ -178,8 +226,23 @@ class ReminderFilterForm(forms.Form):
             ("proficiency", "Proficiency testing"),
             ("trend", "Out-of-trend alerts"),
             ("monitoring", "Monitoring excursions"),
+            ("monitoring_trend", "Monitoring trend alerts"),
+            ("sampling", "Monitoring samples"),
+            ("periodic_review", "Periodic reviews"),
+            ("holding", "Sample holding times"),
+            ("stock", "Low stock"),
+            ("reorder", "Stock to reorder"),
+            ("consumable", "Consumables"),
         ],
     )
+
+    def __init__(self, *args, kinds=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if kinds is not None:
+            field = self.fields["kind"]
+            field.choices = [
+                (key, label) for key, label in field.choices if not key or key in kinds
+            ]
 
 
 class WorkFilterForm(forms.Form):
@@ -202,6 +265,11 @@ class WorkFilterForm(forms.Form):
     equipment = forms.ChoiceField(label="Instrument", required=False)
     work = forms.ChoiceField(
         label="Work", required=False, choices=[("", "All work"), *Work.choices]
+    )
+    holding = forms.ChoiceField(
+        label="Holding time",
+        required=False,
+        choices=[("", "Any"), (services.HOLDING_SOON, "Ends within 24 hours or has ended")],
     )
 
     def __init__(self, *args, instruments=(), **kwargs):

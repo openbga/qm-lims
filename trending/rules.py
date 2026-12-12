@@ -25,6 +25,10 @@ from .models import CONFIDENCE_LEVELS, RELEASE_RULES, STABILITY_RULES, Rule
 
 D2 = Decimal("1.128")
 MIN_BASELINE = 8  # the fewest results computed limits are worked out from
+# The fewest results of a chart of media performance: ISO 11133:2014 Annex G sets up a chart from
+# at least 10 tests on different batches (20 preferred, ``ADVISED_BASELINE``). The product counts
+# results in force, so two checks of one lot count twice: the rationale of the limits says which.
+MEDIA_MIN_BASELINE = 10
 ADVISED_BASELINE = 20  # fewer results give limits that are shown as uncertain
 MAX_DECIMALS = 8  # the precision of the stored figures
 EXACT_DECIMALS = 6  # computed figures of a test that reports exact values
@@ -54,13 +58,14 @@ class Baseline:
     moving_range: Decimal
 
 
-def baseline(values, decimals):
-    """The computed limits of ``values`` (in the order they were reviewed)."""
+def baseline(values, decimals, minimum=MIN_BASELINE):
+    """The computed limits of ``values`` (in the order they were reviewed), from at least
+    ``minimum`` of them."""
     values = [Decimal(value) for value in values]
-    if len(values) < MIN_BASELINE:
+    if len(values) < minimum:
         raise ValidationError(
             f"The baseline holds {len(values)} result{'s' if len(values) != 1 else ''}; computed "
-            f"limits need at least {MIN_BASELINE}. Choose a longer period or enter the limits."
+            f"limits need at least {minimum}. Choose a longer period or enter the limits."
         )
     places = figure_places(decimals)
     with localcontext() as context:
