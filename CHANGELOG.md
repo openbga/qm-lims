@@ -641,6 +641,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The rows-per-page select of a prefixed list (`core.grids.paginate(..., prefix=...)`) has the id `per-page_<prefix>-<noun>`, where the prefix keeps `a`–`z` and `0`–`9` and writes every other character as `_<hex code point>_` (`A` becomes `_41_`), so prefixes that differ only by case keep distinct ids. An unprefixed list keeps `per-page-<noun>`. The label takes its `for` from the field.
   > - `{% pagination %}` takes an optional `label` for its navigation landmark, and `{% list_results %}` passes `pager_label` to it; without one the landmark is still named `<Noun> pages`.
 
+- **Fixed**: Show an empty supplier results queue on the reviewer dashboard · Lots · 2026-12-13 · [#167](https://github.com/openbga/qm-lims/pull/167)
+
+  **Supplier results** shows zero when you have no proposal you may accept, including when the **Review** attention threshold is set.
+
+  In the application: **Reviewer dashboard**
+
 - **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
 
   Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.

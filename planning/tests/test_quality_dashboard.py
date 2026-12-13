@@ -268,6 +268,21 @@ def test_without_a_quality_assessment_threshold_only_ages_are_shown(client, peop
     assert "No attention threshold" not in html
 
 
+def test_empty_quality_queues_calculate_with_attention_thresholds(client, people):
+    for kind in Waiting.values:
+        set_threshold(people, kind, 3)
+    client.force_login(people["quality"])
+
+    page = client.get(QUALITY)
+    assert_calculated(page)
+    counts = queue_counts(page)
+    assert counts["Lots awaiting my decision"] == 0
+    assert counts["Sampling deviations to assess"] == 0
+    assert counts["Sample receipts to assess"] == 0
+    assert counts["Impact assessments open"] == 0
+    assert_counts_equal_their_lists(client, page)
+
+
 # --- The frame's rules ------------------------------------------------------------------------
 
 
