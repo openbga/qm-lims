@@ -9,10 +9,11 @@ import pytest
 from django.contrib.auth import get_user_model
 
 from analytical import gates, services
+from core.services import set_pin
 from quality.models import Lot
 from sampling import services as sampling
 
-from .conftest import record, review, submit
+from .conftest import PASSWORD, PIN, record, review, submit
 from .test_isolate_review_filter import CODES, identify, pick
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -68,6 +69,12 @@ ANALYTICAL_SOURCES = {
     "foundation": "analyst",  # recorded a foundation result of the lot's sample
 }
 
+# Each person's only part in the investigation is one entry the authorship leaves out.
+NOT_AUTHORS = {
+    "escalator": "reviewer",  # escalated the investigation (an escalation entry)
+    "planner": "quality",  # signed a retest authorization (a plan entry)
+}
+
 
 def test_each_analytical_authorship_source_alone_makes_an_author(
     people, make_lot, django_user_model, settings
@@ -75,17 +82,19 @@ def test_each_analytical_authorship_source_alone_makes_an_author(
     """One person per source, an author through that source and nothing else, so leaving any
     source out of gates.lot_authored_by, or the foundation results out of
     quality.services.disposition_authored_by, leaves its person out and fails here. Whoever only
-    escalated the investigation is no author."""
+    escalated the investigation, and whoever only authorized a retest of it (its plan entry), is
+    no author: two people, so counting either kind of entry fails here on its own."""
     from django.contrib.auth.models import Group
 
     from analytical.models import Investigation
     from quality import services as quality
 
-    for key, role in {**ANALYTICAL_SOURCES, "escalator": "reviewer"}.items():
-        user = django_user_model.objects.create_user(f"src_{key}")
+    for key, role in {**ANALYTICAL_SOURCES, **NOT_AUTHORS}.items():
+        user = django_user_model.objects.create_user(f"src_{key}", password=PASSWORD)
         # Each also holds quality, so they would otherwise decide the lot.
         user.groups.add(*(Group.objects.get_or_create(name=r)[0] for r in (role, "quality")))
         people[key] = user
+    set_pin(actor=people["planner"], pin=PIN, password=PASSWORD)
 
     def assigned(number, tests=("assay", "identity")):
         _, sample = make_lot(number, tests=tests)
@@ -101,7 +110,8 @@ def test_each_analytical_authorship_source_alone_makes_an_author(
     record(people, observed, "1.30", who="observer")
     lots["observer"] = observed.lot
     # An out-of-specification result the analyst submits opens an investigation; another person
-    # writes an entry and a reviewer escalates it.
+    # writes an entry, a quality person signs a retest authorization (a plan entry) and a
+    # reviewer escalates it.
     failing = record(people, assigned("SYN-SRC-OOS")["identity"], "1.30")
     _, investigation = submit(people, failing)
     review(people, failing)
@@ -112,13 +122,25 @@ def test_each_analytical_authorship_source_alone_makes_an_author(
         text="Synthetic: no laboratory error found",
     )
     investigation.refresh_from_db()
+    services.authorize_retest(
+        actor=people["planner"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        kind="retest",
+        reason="Synthetic: one retest of the same sample",
+    )
+    investigation.refresh_from_db()
+    assert [entry.author for entry in investigation.entries.filter(kind="plan")] == [
+        people["planner"]
+    ]
     services.escalate(
         actor=people["escalator"],
         investigation=investigation,
         expected_revision=investigation.revision,
         reason="Synthetic: the laboratory phase found no cause",
     )
-    lots["entry"] = lots["escalator"] = failing.lot
+    lots["entry"] = failing.lot
     # Every service opens an investigation as the person who submitted or decided the test, so
     # an investigation opened by someone else is written directly.
     untouched = assigned("SYN-SRC-OPEN")["assay"]
@@ -160,7 +182,12 @@ def test_each_analytical_authorship_source_alone_makes_an_author(
         assert authored(user, gates.lot_authored_by) == analytical, key
         assert (user.pk in gates.lot_author_ids(lot)) is bool(analytical), key
         assert authored(user, sampling.lot_authored_by) == set(), key
-    escalator = people["escalator"]
-    assert authored(escalator, quality.disposition_authored_by) == set()
-    assert all(escalator.pk not in quality.disposition_authors(lot) for lot in Lot.objects.all())
+    for key in NOT_AUTHORS:
+        user = people[key]
+        assert authored(user, quality.disposition_authored_by) == set(), key
+        assert authored(user, gates.lot_authored_by) == set(), key
+        assert all(user.pk not in quality.disposition_authors(lot) for lot in Lot.objects.all()), (
+            key
+        )
+        assert all(user.pk not in gates.lot_author_ids(lot) for lot in Lot.objects.all()), key
     assert_agree()

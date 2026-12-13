@@ -15,6 +15,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.db.models import DateTimeField
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -282,6 +283,8 @@ def test_a_lot_answered_entirely_by_supplier_results_waits_for_a_decision(world,
         accept(world, proposal)
     # Not sampled: the release refuses a lot without a sampled record.
     assert lot.pk not in ready_lots()
+    assert not lot.samples.exists()
+    assert_ready_lots_follow_the_gate()
     assert sampled_tests(world, lot) == {}
     assert gates.lot_blockers(lot) == []
     assert lot.pk in ready_lots()
@@ -326,6 +329,16 @@ def test_results_to_accept_are_annotated_with_their_age_even_when_empty(world):
         {"n": 1, "oldest": proposal.proposed_at, "late": 1},
         [(lot.pk, proposal.proposed_at)],
     )
+
+    # Every path annotates the same type: a date and time, as the populated one does.
+    def annotated(user):
+        field = reliance.lots_with_results_to_accept(user).query.annotations["waiting_since"]
+        return type(field.output_field)
+
+    populated = annotated(people["reviewer"])
+    assert populated is DateTimeField
+    for name in ("analyst2", "analyst"):  # no role; the role and nothing eligible
+        assert annotated(people[name]) is populated, name
 
 
 def covered_lot(world):
@@ -462,6 +475,28 @@ def test_a_lot_answered_only_by_an_acceptance_that_no_longer_stands_is_not_ready
     assert gates.lot_blockers(lot)
     assert lot.pk not in ready_lots()
     assert everywhere(client, approver) == (0, [], 0, [])
+    assert_ready_lots_follow_the_gate()
+
+
+def test_an_open_investigation_keeps_a_lot_with_every_test_reviewed_out_of_the_queue(world):
+    """A lot whose every test is sampled, done and independently reviewed still waits while an
+    investigation of an out-of-specification result is open: the gate refuses it for that
+    investigation alone, and the queue leaves it out."""
+    approver = world["people"]["approver"]
+    readings = READINGS | {"impurity": "5.20"}  # less than 5 mg/g required
+    lot = another_ready_lot(world, 1, readings)
+    test = AnalyticalTest.objects.get(lot=lot, test_code="impurity")
+    investigation = test.triggered_investigation
+    assert investigation.is_open
+    # Everything else the queue reads is met: sampled, every test reviewed, nothing open.
+    assert lot.samples.exists()
+    assert set(AnalyticalTest.objects.filter(lot=lot).values_list("state", flat=True)) == {
+        "reviewed"
+    }
+    read = [b for b in gates.lot_blockers(lot) if any(reason in b for reason in QUEUE_READS)]
+    assert read == [f"{investigation.label} is open: {investigation.trigger}."]
+    assert gates.nothing_left_to_answer(Lot.objects.filter(pk=lot.pk)).count() == 0
+    assert lot.pk not in ready_lots() and decided(approver) == set()
     assert_ready_lots_follow_the_gate()
 
 
@@ -684,7 +719,7 @@ def test_a_reserved_release_still_leaves_the_rejection_to_an_unqualified_person(
     assert rejected.state == "rejected" and decided(approver) == set()
 
 
-def another_ready_lot(world, n):
+def another_ready_lot(world, n, readings=READINGS):
     """One more lot of the world's material, sampled, tested and reviewed."""
     people = world["people"]
     lot = quality.receive_lot(
@@ -720,7 +755,7 @@ def another_ready_lot(world, n):
     )
     assert holds == []
     for test in tests:
-        record(world, test, READINGS[test.test_code])
+        record(world, test, readings[test.test_code])
         submit(world, test)
         review(world, test)
     return lot

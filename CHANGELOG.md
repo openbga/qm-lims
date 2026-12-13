@@ -645,6 +645,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   **Parameter** shows an asterisk for fixed and percentage sampling plans. On lot receipt forms, **Supplier** is marked when the lot comes from a supplier, and **Examination notes** are marked when a discrepancy is found.
 
+- **Fixed**: Quality dashboard help names who counts as a lot's author · Page help · 2026-12-13 · [#171](https://github.com/openbga/qm-lims/pull/171)
+
+  The help of the **Quality dashboard** now says exactly which records make you an author of a lot and so keep it out of **Lots awaiting my decision**: opening an investigation or writing an investigative entry does, as does recording a foundation result; recording only an escalation or an authorized retest or resample does not.
+
+  In the application: **Quality dashboard**
+
 - **Fixed**: Rows per page keeps every other filter, and two lists on one page keep their own labels · Whole application · 2026-12-13 · [#156](https://github.com/openbga/qm-lims/pull/156)
 
   Changing **Rows per page** under a list now keeps its filters and search, and on a page with two lists, such as **Targets and thresholds**, the other list's page and rows per page. Where one page has two lists, each **Rows per page** label now belongs to its own list.
