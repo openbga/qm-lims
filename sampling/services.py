@@ -76,6 +76,7 @@ from quality.models import Lot, Sample
 from quality.services import add_sample, disposition_authors
 
 from .models import (
+    PARAMETER_BASES,
     AssignmentOrigin,
     AssignmentStatus,
     DeviationReview,
@@ -108,7 +109,7 @@ def containers_required(basis, parameter, total):
 
 
 def validate_plan_shape(basis, parameter):
-    if basis in (SamplingBasis.FIXED, SamplingBasis.PERCENT):
+    if basis in PARAMETER_BASES:
         if parameter is None or parameter <= 0:
             raise ValidationError({"parameter": "Enter a positive count or percentage."})
         if basis == SamplingBasis.FIXED and parameter != parameter.to_integral_value():

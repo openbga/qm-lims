@@ -4,7 +4,7 @@ urls: sampling:plan_new
 views: sampling.views.plan_new
 templates: catalog/form.html
 models: sampling.SamplingPlan, sampling.SamplingPlanRevision, catalog.Material
-reviewed: 2026-11-17
+reviewed: 2026-12-13
 summary: Create a sampling plan for one material at one stage, with its draft version 1. Another quality user approves the version before lots can be sampled against it.
 ---
 
@@ -53,8 +53,8 @@ Creates a sampling plan for one material at one stage together with its draft ve
 | Title | `SamplingPlan.title` | Text, max 200 | Yes | Plan title. |
 | Material | `SamplingPlan.material` | Choice of all materials | Yes | Material covered. |
 | Stage | `SamplingPlan.stage` | Incoming material, In-process, Finished product, Stability | Yes | Stage covered. |
-| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. |
-| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | Help: "Containers for a fixed plan, or percent for a percentage plan; otherwise blank." |
+| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. Defaults to Fixed number of containers. |
+| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | An asterisk appears for those two bases. Enter a positive whole number for a fixed plan, or a percentage above 0 and up to 100. Leave blank for the other bases. |
 | Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Whether samples may be composited. Shown on the plan; not checked by the sampling record. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity` | Decimal, up to 14 digits, 4 decimals, above 0 | Yes | Minimum total amount to collect. |
 | Amount unit | `SamplingPlanRevision.quantity_unit` | mg, g, kg, mL, L, units (items) | Yes | Unit of the amounts. |

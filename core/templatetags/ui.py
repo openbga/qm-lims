@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from django import template
 from django.http import QueryDict
 from django.template.base import token_kwargs
-from django.utils.html import strip_tags
+from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 
@@ -40,6 +40,18 @@ from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
 
 register = template.Library()
+
+
+@register.simple_tag
+def required_marker(field):
+    attrs = field.field.widget.attrs
+    required = field.field.required or attrs.get("aria-required") == "true"
+    if required or "data-vr-required-when" in attrs:
+        return format_html(
+            '<span class="vr-req" aria-hidden="true"{}>*</span>', "" if required else " hidden"
+        )
+    return ""
+
 
 # The one mapping from a status tone (includes/status.html) to a Bootstrap alert variant and the
 # label a notice opens with when the caller gives none.

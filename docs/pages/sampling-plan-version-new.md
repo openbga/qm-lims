@@ -4,7 +4,7 @@ urls: sampling:plan_version_new
 views: sampling.views.plan_version_new
 templates: catalog/form.html
 models: sampling.SamplingPlanRevision
-reviewed: 2026-11-17
+reviewed: 2026-12-13
 summary: Create the next draft version of a sampling plan. Another quality user approves it before lots can be sampled against it.
 ---
 
@@ -16,7 +16,7 @@ summary: Create the next draft version of a sampling plan. Another quality user 
 ### Have the version approved
 1. Another quality user selects [[Review and approve]] on the plan's page and signs.
 ## Good to know
-- The form starts empty. It does not copy the previous version.
+- The form starts with [[Fixed number of containers]]. It does not copy the previous version.
 - Approving this version retires an earlier approved version whose period it overlaps, never retroactively.
 - Lots keep the plan version frozen when their requirements were assigned.
 - You cannot approve a version you created.
@@ -47,8 +47,8 @@ Creates the next draft version of a sampling plan.
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. |
-| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | Help: "Containers for a fixed plan, or percent for a percentage plan; otherwise blank." |
+| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. Defaults to Fixed number of containers. |
+| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | An asterisk appears for those two bases. Enter a positive whole number for a fixed plan, or a percentage above 0 and up to 100. Leave blank for the other bases. |
 | Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Whether samples may be composited. Shown on the plan; not checked by the sampling record. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity` | Decimal, up to 14 digits, 4 decimals, above 0 | Yes | Minimum total amount to collect. |
 | Amount unit | `SamplingPlanRevision.quantity_unit` | mg, g, kg, mL, L, units (items) | Yes | Unit of the amounts. |
