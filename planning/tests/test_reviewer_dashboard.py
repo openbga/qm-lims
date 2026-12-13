@@ -32,6 +32,8 @@ from planning.tests.test_analyst_dashboard import (
     user_with,
 )
 from quality import reviewer_dashboard, role_dashboards
+from tests.test_supplier_certificates import certify
+from tests.test_supplier_reliance import build_reliance_world, fully_stated, propose, qualify
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +133,56 @@ def test_the_sections_come_in_order_and_fit_the_frame():
 # --- Queues -----------------------------------------------------------------------------------
 
 
+def test_supplier_results_are_empty_with_a_review_threshold_and_no_proposals(client, people):
+    set_review_threshold(people, 3)
+    client.force_login(people["reviewer"])
+
+    page = client.get(REVIEWER)
+    html = page.content.decode()
+    assert "No supplier result awaits your acceptance." in html
+    assert "Not calculated" not in html
+    assert queue_counts(page)["Lots with supplier results awaiting my acceptance"] == 0
+    assert_counts_equal_their_lists(client, page)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_supplier_results_age_an_eligible_proposal_and_exclude_its_author(
+    client, django_user_model, settings, monkeypatch
+):
+    settings.ANALYTICAL_REQUIREMENT_PROVIDER = "config.integrations.CatalogRequirementProvider"
+    settings.ANALYTICAL_BENCH = "config.integrations.LaboratoryBench"
+    world = build_reliance_world(django_user_model)
+    people = world["people"]
+    people["analyst"].groups.add(people["reviewer"].groups.get(name="reviewer"))
+    qualify(world)
+    proposal = propose(world, certify(world, fully_stated()))
+    set_review_threshold(people, 3)
+    later = proposal.proposed_at + timedelta(days=9)
+    monkeypatch.setattr(timezone, "now", lambda: later)
+
+    client.force_login(people["reviewer"])
+    page = client.get(REVIEWER)
+    html = page.content.decode()
+    assert "Not calculated" not in html
+    supplier = html.split('id="section-supplier-heading"')[1].split("Calculated")[0]
+    assert "1 waiting over 3 days" in supplier
+    assert "Oldest proposal" in supplier
+    assert timezone.localtime(proposal.proposed_at).isoformat() in supplier
+    waiting = html.split('id="section-waiting-heading"')[1].split("Calculated")[0]
+    assert re.search(r"Waiting longer than 3 days</span><span[^>]*>1<", waiting)
+    [(_, url, count)] = dict(sections(page))["Supplier results"]
+    assert count == 1
+    assert list(client.get(url).context["page_obj"]) == [world["lot"]]
+
+    client.force_login(people["analyst"])
+    page = client.get(REVIEWER)
+    html = page.content.decode()
+    assert "No supplier result awaits your acceptance." in html
+    assert "Not calculated" not in html
+    [(_, url, count)] = dict(sections(page))["Supplier results"]
+    assert count == client.get(url).context["page_obj"].paginator.count == 0
+
+
 def test_a_test_whose_data_i_recorded_is_not_mine_to_sign_on_the_dashboard_and_the_list(
     client, people, awaiting
 ):
@@ -179,21 +231,27 @@ def test_the_tests_queue_shows_the_parts_out_of_specification_overdue_and_due_to
         assert text in tests_section, text
 
 
-def test_a_queue_that_fails_says_so_and_the_others_still_show(client, people, monkeypatch):
+def test_a_supplier_query_that_fails_says_so_and_the_others_still_show(client, people, monkeypatch):
     def broken(user):
-        raise RuntimeError("synthetic failure")
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 / 0")
 
-    source = reviewer_dashboard.SOURCES["pulls"]
+    source = reviewer_dashboard.SOURCES["supplier"]
     monkeypatch.setitem(
         reviewer_dashboard.SOURCES,
-        "pulls",
+        "supplier",
         replace(source, rows=broken),
     )
+    set_review_threshold(people, 3)
     client.force_login(people["reviewer"])
     page = client.get(REVIEWER)
     html = page.content.decode()
-    assert html.count("Not calculated") == 2  # Stability pulls and Waiting too long
-    assert "Tests to review" in html and "Not mine to sign" in html
+    assert {s.section.key for s in page.context["sections"] if s.failed} == {"supplier", "waiting"}
+    assert html.count("Not calculated") == 2
+    assert "No supplier result awaits your acceptance." not in html
+    counts = queue_counts(page)
+    assert counts["Tests awaiting my review"] == 0
+    assert counts["Tests awaiting review whose data I recorded"] == 0
 
 
 def test_the_cost_does_not_grow_with_the_tests_waiting(client, people, awaiting):
@@ -269,7 +327,10 @@ def test_the_oldest_items_join_only_what_their_labels_read(people, awaiting):
             rows = reviewer_dashboard.rows_of(source, reviewer)
             base = rows.order_by("waiting_since", "pk")[: reviewer_dashboard.OLDEST]
             assert oldest.query.select_related is False, source.key
-            assert str(oldest.query) == str(base.query), source.key
+            if base.query.is_empty():
+                assert oldest.query.is_empty(), source.key
+            else:
+                assert str(oldest.query) == str(base.query), source.key
     # The tests queue has rows here; following every foreign key would have widened its query.
     tests = reviewer_dashboard.SOURCES["tests"]
     rows = reviewer_dashboard.rows_of(tests, reviewer)

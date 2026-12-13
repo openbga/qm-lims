@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Subquery
+from django.db.models import DateTimeField, Exists, OuterRef, Subquery, Value
 from django.utils import timezone
 
 from core.audit import record_event
@@ -480,6 +480,9 @@ def lots_with_results_to_accept(user, queryset=None):
         state=STATE.PROPOSED, lot__state="quarantine"
     ).select_related("lot", "result__certificate")
     allowed = [acceptance.pk for acceptance in proposed if not acceptance_denial(user, acceptance)]
+    if not allowed:
+        # Avoid an empty subquery becoming an untyped NULL in the dashboard's age aggregate.
+        return queryset.none().annotate(waiting_since=Value(None, output_field=DateTimeField()))
     mine = SupplierResultAcceptance.objects.filter(pk__in=allowed, lot=OuterRef("pk"))
     return queryset.filter(Exists(mine), state="quarantine").annotate(
         waiting_since=Subquery(mine.order_by("proposed_at").values("proposed_at")[:1])
