@@ -1,8 +1,9 @@
 """The lots awaiting a quality decision (quality.services.lots_to_decide, the QC flow's "All
 results reviewed" and the lot list's "All results reviewed, awaiting my decision"): readiness is
-the release gate's reading of the lot's tests and supplier results in SQL
+the release gate's reading of the lot's tests and supplier results
 (analytical.gates.nothing_left_to_answer), so a lot answered by accepted supplier results, wholly
-or in part, waits too; membership is "may decide", the authors of the lot's records left out
+or in part, waits too, and stops waiting once an acceptance no longer stands, whatever the
+supplier results source; membership is "may decide", the authors of the lot's records left out
 (quality.services.disposition_authored_by, the SQL form of disposition_authors), and a release
 reserved for a qualification the person lacks leaves them the rejection; the cost stays the
 same as ready lots and reserved activities grow (synthetic data only)."""
@@ -22,20 +23,21 @@ from analytical import gates
 from analytical import services as analytical
 from core.services import approve_rule, save_rule
 from planning.tests.test_analyst_dashboard import assert_counts_equal_their_lists
-from quality import authority, rejection
+from quality import authority, rejection, reliance
 from quality import dates as lot_dates
 from quality import services as quality
-from quality.dashboard import lot_queue
-from quality.models import Lot
+from quality.dashboard import LOT_QUEUES, lot_queue
+from quality.models import Lot, SupplierResultAcceptance
 from sampling import receipts
 from sampling import services as sampling
 from stability import services as stability
 from tests.receipts import on_site_receipt
+from tests.test_dashboard import linked_queues
 from tests.test_decision_authorization import RESERVED, base_policy
 from tests.test_decision_authorization import ready as ready_world
 from tests.test_integrated_journey import PIN, dispose
 from tests.test_result_types_journey import build_world, record, review, submit
-from tests.test_supplier_certificates import certify, withdraw
+from tests.test_supplier_certificates import certify, correct, withdraw
 from tests.test_supplier_reliance import (
     RELIED,
     accept,
@@ -52,6 +54,9 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 QUALITY = reverse("quality:quality_dashboard")
 MINE = reverse("quality:lot_list") + "?queue=results-reviewed-mine"
+FLOW = reverse("quality:flow")
+READY = reverse("quality:lot_list") + "?queue=results-reviewed"
+LOT_READY = LOT_QUEUES["results-reviewed"]
 READINGS = {"identity": "conforms", "salmonella": "absent", "tamc": "<10", "impurity": "4.20"}
 
 
@@ -80,6 +85,17 @@ def counted(client, user):
     assert len(found) == 1, "the queue is shown"
     rows = [lot.pk for lot in client.get(MINE).context["page_obj"]]
     return found[0][2], rows
+
+
+def everywhere(client, user):
+    """Where ``user`` sees lots ready for a decision: (the Quality dashboard's count, the rows
+    of the list it opens, QC flow's "All results reviewed" count, the rows of the list it
+    opens)."""
+    tile, mine = counted(client, user)
+    found = [(url, n) for label, url, n in linked_queues(client.get(FLOW)) if label == LOT_READY]
+    assert len(found) == 1 and found[0][0] == READY, found
+    rows = [lot.pk for lot in client.get(READY).context["page_obj"]]
+    return tile, mine, found[0][1], rows
 
 
 def assert_authors_agree():
@@ -136,9 +152,9 @@ def test_a_lot_answered_entirely_by_supplier_results_waits_for_a_decision(world,
     assert decided(approver) == set()
 
 
-def test_mixed_evidence_with_an_untouched_test_covered_by_a_supplier_result(world, client):
-    """Tests assigned before the supplier's assay result was accepted: the untouched assay test
-    stays open and is not work left undone; the other requirements are tested here."""
+def covered_lot(world):
+    """The world's lot sampled, received in the laboratory and its tests assigned, then the
+    supplier's assay result accepted: (lot, certificate, {test_code: test})."""
     people, lot = world["people"], world["lot"]
     qualify(world)
     certificate = certify(world, fully_stated(), lot=lot)
@@ -180,6 +196,14 @@ def test_mixed_evidence_with_an_untouched_test_covered_by_a_supplier_result(worl
     assert holds == []
     tests = {test.test_code: test for test in tests}
     accept(world, propose(world, certificate, "assay"))
+    return lot, certificate, tests
+
+
+def test_mixed_evidence_with_an_untouched_test_covered_by_a_supplier_result(world, client):
+    """Tests assigned before the supplier's assay result was accepted: the untouched assay test
+    stays open and is not work left undone; the other requirements are tested here."""
+    people = world["people"]
+    lot, _, tests = covered_lot(world)
     # Dates recorded by a quality person: an author of the lot from then on.
     lot_dates.record_dates(
         actor=people["quality"],
@@ -214,6 +238,109 @@ def test_mixed_evidence_with_an_untouched_test_covered_by_a_supplier_result(worl
     assert_authors_agree()
     assert counted(client, approver) == (1, [lot.pk])
     assert dispose(world, approver).state == "released"
+
+
+def review_all_but_the_assay(world, tests):
+    for code, test in tests.items():
+        if code != "assay":
+            record(world, test, READINGS[code])
+            submit(world, test)
+            review(world, test)
+
+
+def test_a_corrected_certificate_takes_the_covered_lot_out_of_every_ready_queue(world, client):
+    """The acceptance stays accepted after its certificate record is corrected but no longer
+    stands: the gate counts the untouched assay test as incomplete again, and so do the
+    queues."""
+    approver = world["people"]["approver"]
+    lot, certificate, tests = covered_lot(world)
+    review_all_but_the_assay(world, tests)
+    assert gates.lot_blockers(lot) == []
+    assert everywhere(client, approver) == (1, [lot.pk], 1, [lot.pk])
+    correct(world, certificate, fully_stated(), notes="Notes added")
+    acceptance = SupplierResultAcceptance.objects.get(lot=lot, test_code="assay")
+    assert acceptance.state == "accepted" and reliance.standing_problems(acceptance)
+    assert any("assay is incomplete" in blocker for blocker in gates.lot_blockers(lot))
+    assert lot.pk not in ready_lots() and decided(approver) == set()
+    assert everywhere(client, approver) == (0, [], 0, [])
+    with pytest.raises(ValidationError):
+        dispose(world, approver)
+
+
+def test_a_lot_answered_only_by_an_acceptance_that_no_longer_stands_is_not_ready(world, client):
+    approver = world["people"]["approver"]
+    rules = reliance_rules(world, code="synthetic-reliance-all", own=())
+    lot = receive(world, rules, "SYN-REL-STALE")
+    world["lot"] = lot
+    qualify(world, codes=["identity", *RELIED])
+    certificate = certify(world, fully_stated(), lot=lot)
+    for code in ("identity", *RELIED):
+        accept(world, propose(world, certificate, code))
+    assert sampled_tests(world, lot) == {}
+    assert gates.lot_blockers(lot) == []
+    assert everywhere(client, approver) == (1, [lot.pk], 1, [lot.pk])
+    correct(world, certificate, fully_stated(), notes="Notes added")
+    assert gates.lot_blockers(lot)
+    assert lot.pk not in ready_lots()
+    assert everywhere(client, approver) == (0, [], 0, [])
+
+
+class LegacySupplierResults:
+    """A deployment's supplier results source with only the documented methods."""
+
+    def lot(self, lot):
+        return reliance.lot_reliance(lot)
+
+    def standing(self, lot):
+        return reliance.standing_codes(lot)
+
+    def standing_by_lot(self, lot_ids):
+        return reliance.standing_by_lot(lot_ids)
+
+
+class UnsignedSupplierResults(LegacySupplierResults):
+    """A source that reports its acceptances without their signature."""
+
+    def lot(self, lot):
+        relied = super().lot(lot)
+        for entry in relied["accepted"].values():
+            entry["signature"] = None
+        return relied
+
+
+class OtherRequirementSupplierResults(LegacySupplierResults):
+    """A source that reports its acceptances for another requirement than the lot's."""
+
+    def lot(self, lot):
+        relied = super().lot(lot)
+        for entry in relied["accepted"].values():
+            entry["requirement_hash"] = "0" * 64
+        return relied
+
+
+@pytest.mark.parametrize(
+    "source, ready",
+    [
+        (LegacySupplierResults, True),
+        (UnsignedSupplierResults, False),
+        (OtherRequirementSupplierResults, False),
+    ],
+)
+def test_a_source_with_only_the_documented_methods_is_read_as_the_gate_reads_it(
+    world, client, settings, source, ready
+):
+    """QC flow, both lists and the Decisions section calculate with a source that has only
+    ``lot``, ``standing`` and ``standing_by_lot``; an acceptance the gate does not count (not
+    signed, or for another requirement) covers no open test there either."""
+    settings.ANALYTICAL_SUPPLIER_RESULTS = f"{__name__}.{source.__name__}"
+    approver = world["people"]["approver"]
+    lot, _, tests = covered_lot(world)
+    review_all_but_the_assay(world, tests)
+    assert (gates.lot_blockers(lot) == []) is ready
+    shown = [lot.pk] if ready else []
+    assert everywhere(client, approver) == (len(shown), shown, len(shown), shown)
+    client.force_login(approver)
+    assert client.get(FLOW).status_code == 200
 
 
 # --- A release reserved for a qualification ------------------------------------------------------
@@ -325,7 +452,9 @@ def test_the_cost_does_not_grow_with_ready_lots_or_reserved_activities(reserved,
         page = client.get(QUALITY)
     with CaptureQueriesContext(connection) as queue_more:
         assert len(decided(approver)) == 4
-    assert len(queue_more) == len(queue_few) <= 2, [q["sql"] for q in queue_more]
+    # The role check, the lots that may be ready, which of them rely on a supplier's result,
+    # the queue.
+    assert len(queue_more) == len(queue_few) <= 4, [q["sql"] for q in queue_more]
     assert len(more) == len(few), (len(few), len(more))
     assert counted(client, approver)[0] == 4
     assert page.status_code == 200

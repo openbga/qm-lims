@@ -119,10 +119,10 @@ def _supplier_results():
 def _results_reviewed():
     from analytical.gates import nothing_left_to_answer
 
-    # The release gate's own reading of the lot's tests and supplier results, in SQL: every
-    # result reviewed or accepted from the supplier's certificate, nothing in progress or
+    # The release gate's own reading of the lot's tests and supplier results: every result
+    # reviewed or answered by a supplier's result the gate counts, nothing in progress or
     # awaiting a reviewer, no open investigation (analytical.gates.nothing_left_to_answer).
-    return _quarantine().filter(requirement_status="ready").filter(nothing_left_to_answer())
+    return nothing_left_to_answer(_quarantine().filter(requirement_status="ready"))
 
 
 def _investigation():
@@ -162,13 +162,14 @@ _BUILDERS = {
 
 
 def lot_queue(key):
-    """The Lot queryset of one of LOT_QUEUES (lazy). Each reads only the modules it needs:
+    """The Lot queryset of one of LOT_QUEUES (lazy, except that "results-reviewed" reads which
+    lots rely on a supplier's result when built). Each reads only the modules it needs:
     the certificate queue reporting, the tests and investigation queues testing, and so on."""
     return _BUILDERS[key]()
 
 
 def lot_queues():
-    """{key: Lot queryset} for every one of LOT_QUEUES (lazy; nothing is queried until used)."""
+    """{key: Lot queryset} for every one of LOT_QUEUES (as lazy as ``lot_queue``)."""
     return {key: lot_queue(key) for key in LOT_QUEUES}
 
 

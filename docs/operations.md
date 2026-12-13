@@ -447,7 +447,7 @@ An acceptance is not updated when something underneath it changes. If the certif
 
 Revoking a qualification (any quality person, signed) stops further reliance at once; proposals not yet accepted are shown as no longer standing and are withdrawn. Acceptances already signed stay, are named where the disposition is signed and are listed on the qualification. The software records no assessment of them and holds no lot; decide under your procedure whether a lot needs a hold. How often a supplier is confirmed again is yours to set through the last day of each qualification: the software does not count lots, schedule full testing or compare a supplier's results with yours across lots.
 
-A deployment that replaced the testing adapters: `ANALYTICAL_SUPPLIER_RESULTS` names the class the lot gate asks for accepted supplier results (`lot`, `standing`, `standing_by_lot`). Without the setting no supplier result answers a requirement.
+A deployment that replaced the testing adapters: `ANALYTICAL_SUPPLIER_RESULTS` names the class the lot gate asks for accepted supplier results (`lot`, `standing`, `standing_by_lot`). Without the setting no supplier result answers a requirement. The lots ready for a decision (QC flow's **All results reviewed**, the Quality dashboard's **Lots awaiting my decision** and their lists) are read through the same three methods: `standing_by_lot` names the lots that rely on a supplier's result, and `lot` is read for each of them as the gate reads it, so a source keeps working unchanged.
 
 ## Revising a specification, a method, a sampling plan or a rule set
 

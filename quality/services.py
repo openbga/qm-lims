@@ -408,8 +408,8 @@ def disposition_authored_by(user_id):
 
 def lots_to_decide(user, queryset=None):
     """The lots of ``queryset`` (all by default) in the QC flow's "All results reviewed" queue
-    (``analytical.gates.nothing_left_to_answer``: every result reviewed or accepted from the
-    supplier's certificate, nothing in progress, no open investigation) whose disposition
+    (``analytical.gates.nothing_left_to_answer``: every result reviewed or answered by a
+    supplier's result the gate counts, nothing in progress, no open investigation) whose disposition
     ``user`` may decide, annotated with ``waiting_since``: when the lot was recorded.
 
     The person rules both decisions share: the quality role on an active account and not an
@@ -418,8 +418,9 @@ def lots_to_decide(user, queryset=None):
     reserve its release for a qualification ``user`` lacks still counts: they may reject it
     (``rejection.rejection_denial``), and ``dispose_lot`` keeps refusing them the release.
     Blockers that apply to everyone (an active hold, the lot's dates, the rest of the release
-    gate) are not applied: the lot still awaits a decision. One query whatever the number of
-    lots. Without the role the result is empty."""
+    gate) are not applied: the lot still awaits a decision. A fixed number of queries whatever
+    the number of lots, plus the gate's reading of each lot that relies on a supplier's result.
+    Without the role the result is empty."""
     from django.db.models import F
 
     from .dashboard import lot_queue

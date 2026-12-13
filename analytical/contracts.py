@@ -1413,14 +1413,6 @@ def supplier_standing(lot):
     return {} if source is None else source.standing(lot)
 
 
-def supplier_rows(accepted):
-    """The supplier results accepted in place of a test (``accepted``), or proposed and
-    awaiting acceptance, as a queryset with ``lot_id`` and ``test_code`` for lot filters in SQL;
-    None without a configured source."""
-    source = _supplier_source()
-    return None if source is None else source.rows(accepted)
-
-
 def supplier_standing_by_lot(lot_ids):
     """{(lot id, test_code): label} for a page of tests."""
     source = _supplier_source()
