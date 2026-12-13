@@ -12,7 +12,7 @@ block tag (directly inside it, not inside an `{% if %}`).
 | --- | --- | --- |
 | `panel` … `endpanel` | Every card | parts title, actions, count, footer; `table=True` flush table card, `hidden_title` for a list's single card, `collapsible`, `open` |
 | `panel_section` | Stacked bodies in `panel flush=True` | `rule` |
-| `list_results` | A list's table with pagination, empty, no-results and filter-error states | `items` (a Page), `noun`, `filtered`, `invalid`, `clear_url`, `sizes` (only with `core.grids.paginate`), `empty_*`, `no_results_*`, `action_url/label` |
+| `list_results` | A list's table with pagination, empty, no-results and filter-error states | `items` (a Page), `noun`, `filtered`, `invalid`, `clear_url`, `sizes` (only with `core.grids.paginate`), `empty_*`, `no_results_*`, `action_url/label`, `pager_label` (the pager's landmark name when two lists share a noun) |
 | `notice` | Every alert | `tone` neutral/info/progress/success/warning/danger/hold, `blocking` (role=alert), `dismissible`, `label`, `heading` |
 | `form_page` | Every form page | `form`, `formset`, `cancel_url`, `submit_label`, `submit_icon`, `destructive`, `secondary`, `multipart`; parts note, actions. Never `{{ form }}` in the body |
 | `form_actions` | Action row | destructive first, Cancel link, primary last; `name`/`value` for multi-action forms |
@@ -34,7 +34,7 @@ block tag (directly inside it, not inside an `{% if %}`).
 | `grid_toolbar …` | The one GET list toolbar: search, inline filter fields, More filters, Apply, Clear all, Columns, chips |
 | `grid_search`, `grid_columns_button`, `filter_chips` | Toolbar pieces |
 | `sort_header label= asc= desc= col= locked= hidden= priority=` | A sortable `<th>`; pass `desc` explicitly |
-| `pagination page_obj= noun= sizes=` | Count, rows per page, first/prev/next/last |
+| `pagination page_obj= noun= sizes= label=` | Count, rows per page, first/prev/next/last; `label` names the navigation landmark (default `<Noun> pages`) |
 | `empty_state kind=` | empty / no-results / error (inside `list_results` already) |
 | `select_all`, `row_select` | Bulk selection |
 | `post_button action= label=` | One-button POST (button-only state change) |

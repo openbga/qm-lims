@@ -403,7 +403,7 @@ COMPONENTS = {
         I + "list_results.html",
         ("items", "noun", "filtered", "invalid", "clear_url", "paginate", "sizes", "grid",
          "empty_title", "empty_body", "action_url", "action_label", "no_results_title",
-         "no_results_body", "error_body"),
+         "no_results_body", "error_body", "pager_label"),
         body="block",
         derive=list_results_values,
     ),
@@ -495,7 +495,7 @@ COMPONENTS = {
     ),
     "pagination": Component(
         I + "pagination.html",
-        ("page_obj", "noun", "filtered", "sizes", "grid"),
+        ("page_obj", "noun", "filtered", "sizes", "grid", "label"),
         derive=pagination_values,
     ),
     "select_all": Component(I + "select_all.html", ("name", "label", "ready_label")),
@@ -550,21 +550,32 @@ for _name, _spec in COMPONENTS.items():
     register.tag(_name, compile_component(_name, _spec))
 
 
+def prefix_id_part(prefix):
+    """A list prefix as an id fragment, losslessly: a-z and 0-9 stay, every other character
+    becomes _<hex code point>_ ("A" → "_41_", "th-1" → "th_2d_1"). The result has no "-", so it
+    ends where the noun's slug begins."""
+    return "".join(
+        char if char in "abcdefghijklmnopqrstuvwxyz0123456789" else f"_{ord(char):x}_"
+        for char in prefix
+    )
+
+
 @register.simple_tag
 def page_size_field(per_page, noun, prefix=""):
     """The rows-per-page select of includes/pagination.html, as a bound form field; named
     <prefix>-per_page for a prefixed list (core.grids.page_params).
 
     {% page_size_field paginator.per_page noun prefix as field %}{{ field }}
-    Its id is "per-page-<noun>", or "per-page-<prefix>-<noun>" for a prefixed list, so two pagers
-    with the same noun keep distinct ids; the label takes its for from field.id_for_label.
+    Its id is "per-page-<noun slug>", or "per-page_<prefix_id_part(prefix)>-<noun slug>" for a
+    prefixed list: distinct for every distinct prefix (A and a included) and never equal to an
+    unprefixed id. The label takes its for from field.id_for_label.
     """
     form = PageSizeForm(prefix=prefix or None, initial={"per_page": per_page})
     widget = form.fields["per_page"].widget
     slug = slugify(noun or "records")
     widget.attrs.update(
         {
-            "id": f"per-page-{slugify(prefix)}-{slug}" if prefix else f"per-page-{slug}",
+            "id": f"per-page_{prefix_id_part(prefix)}-{slug}" if prefix else f"per-page-{slug}",
             "class": "form-select form-select-sm w-auto",
             "data-vr-autosubmit": "",  # app.js submits on change; Show stays for no-JS
         }

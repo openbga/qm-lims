@@ -9,9 +9,11 @@ Parameters:
   grid      the table's grid key: the Columns button
   sizes     truthy when the view honours ?per_page= (core.grids.paginate): the rows-per-page form,
             core.grids.PageSizeForm's field ({% page_size_field %}, id per-page-<noun>)
+  label     the navigation landmark's name (default "<Noun> pages"); give two lists on one page
+            distinct labels when they share a noun
 A Page from core.grids.paginate(..., prefix=...) pages on <prefix>-page and <prefix>-per_page
 (core.grids.page_params): a second list on the same page, which neither pager moves. Its select's
-id is per-page-<prefix>-<noun>, so it stays distinct when both lists share a noun.
+id is per-page_<encoded prefix>-<noun> ({% page_size_field %}), distinct for every prefix.
 Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
 {% endcomment %}
 {% load ui %}{% with paginator=page_obj.paginator %}
@@ -31,7 +33,7 @@ Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
     </form>
     {% endif %}
     {% if paginator.num_pages > 1 %}
-    <nav aria-label="{{ noun|default:'Records'|capfirst }} pages">
+    <nav aria-label="{% if label %}{{ label }}{% else %}{{ noun|default:'Records'|capfirst }} pages{% endif %}">
       <ul class="pagination pagination-sm mb-0">
         {% if page_obj.has_previous %}
         <li class="page-item"><a class="page-link" href="{{ first_url }}" aria-label="First page">{% icon name="chevron-double-left" %}</a></li>

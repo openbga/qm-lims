@@ -42,7 +42,7 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 
 - **Section tabs** (Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds), title, the introduction and, for quality, **Change targets** and **Change thresholds**.
 - **Targets in force**: Work (Lot testing, Stability testing, Reassessment testing), Target ("N days" or "No target"), Since, Set by.
-- **Target changes**: every target set, newest first: Set, Work, Target, Set by, Reason. **Columns** chooses which columns show and their order, saved for your account. Footer: "Showing X–Y of N changes"; **Rows per page** (25, 50 or 100) with **Show**; and, with more than one page, first, previous, "Page N of M", next and last page buttons. Empty: "No target set yet".
+- **Target changes**: every target set, newest first: Set, Work, Target, Set by, Reason. **Columns** chooses which columns show and their order, saved for your account. Footer: "Showing X–Y of N changes"; **Rows per page** (25, 50 or 100), applied as soon as it is chosen (when scripts are off, **Show** applies it); and, with more than one page, first, previous, "Page N of M", next and last page buttons. Empty: "No target set yet".
 - **Attention thresholds in force**: Queue (Review, Quality assessment, Investigation, Impact assessment), Threshold ("N days" or "No threshold"), Since, Set by ("—" when never set).
 - **Threshold changes**: every threshold set, newest first: Set, Queue, Threshold, Set by, Reason, with its own **Columns**, footer ("Showing X–Y of N threshold changes"), **Rows per page** and page buttons. Empty: "No threshold set yet", "Without a threshold nothing is counted as waiting too long."
 
@@ -53,7 +53,8 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 | **Change targets** | Always, for quality | Quality | Opens Change targets |
 | **Change thresholds** | Always, for quality | Quality | Opens Change thresholds |
 | **Columns** (each history) | The history has at least one change | Any viewer | Chooses which columns of that history show and their order, saved for your account |
-| **Rows per page** / **Show** (each history) | The history has at least one change | Any viewer | Shows 25, 50 or 100 changes of that history per page, from its page 1; the other history keeps its page and size |
+| **Rows per page** (each history) | The history has at least one change | Any viewer | Choosing 25, 50 or 100 shows that many changes of that history per page, from its page 1; the other history keeps its page and size |
+| **Show** (each history) | The history has at least one change and scripts are off | Any viewer | Applies the chosen **Rows per page**, as choosing it does when scripts run |
 | Page buttons (each history) | More than one page | Any viewer | First, previous, next and last page of that history; the other history keeps its page and size |
 
 ## Fields

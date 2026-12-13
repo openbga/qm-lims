@@ -8,6 +8,8 @@ from django.core.paginator import Paginator
 from django.template import engines
 from django.test import RequestFactory
 
+from core.templatetags.ui import prefix_id_part
+
 PAGER = engines["django"].from_string(
     "{% load ui %}{% pagination page_obj=page_obj noun=noun sizes=True %}"
 )
@@ -51,9 +53,12 @@ def test_the_pager_keeps_repeated_parameters_and_one_named_lists():
         assert hidden(html) == [
             ("status", "open"), ("status", "held"), ("lists", lists), ("q", "a&b"),
         ]  # fmt: skip
-        for href in links(html):
-            assert f"status=open&status=held&lists={lists}&q=a%26b" in href
-            assert "per_page=25" in href
+        # Page 2 of 3: first, previous, next and last, each keeping every other parameter.
+        kept = f"?status=open&status=held&lists={lists}&q=a%26b"
+        assert links(html) == [
+            f"{kept}&page=1&per_page=25", f"{kept}&page=1&per_page=25",
+            f"{kept}&page=3&per_page=25", f"{kept}&page=3&per_page=25",
+        ]  # fmt: skip
 
 
 def test_a_prefixed_pager_keeps_the_other_lists_page_and_size():
@@ -89,10 +94,88 @@ def test_two_prefixed_pagers_with_one_noun_have_their_own_ids_and_labels():
     # An unprefixed pager keeps its id; a prefixed one carries its prefix.
     assert pairs == [
         ("per-page-changes", "per-page-changes"),
-        ("per-page-a-changes", "per-page-a-changes"),
-        ("per-page-b-changes", "per-page-b-changes"),
+        ("per-page_a-changes", "per-page_a-changes"),
+        ("per-page_b-changes", "per-page_b-changes"),
     ]
-    assert len(re.findall(r'id="per-page-[^"]*"', html)) == 3
+    assert len(set(re.findall(r'id="(per-page[^"]*)"', html))) == 3
+
+
+def size_controls(html):
+    """Each rows-per-page form's (label for, select id, select name)."""
+    return [
+        (re.search(r'<label[^>]* for="([^"]+)"', form).group(1),
+         re.search(r'<select[^>]* id="([^"]+)"', form).group(1),
+         re.search(r'<select name="([^"]+)"', form).group(1))
+        for form in re.findall(r"<form.*?</form>", html, re.S)
+    ]  # fmt: skip
+
+
+def test_prefixes_differing_only_by_case_keep_their_own_ids():
+    """Prefixes A and a are two lists (A-per_page, a-per_page): each label points at its own
+    select. A prefixed id never equals an unprefixed one, here noun "a changes"."""
+    pagers = engines["django"].from_string(
+        "{% load ui %}"
+        '{% pagination page_obj=upper noun="changes" sizes=True %}'
+        '{% pagination page_obj=lower noun="changes" sizes=True %}'
+        '{% pagination page_obj=plain noun="a changes" sizes=True %}'
+    )
+    html = pagers.render(
+        {
+            "upper": page(prefix="A"),
+            "lower": page(prefix="a"),
+            "plain": page(),
+            "request": RequestFactory().get("/list/"),
+        }
+    )
+    controls = size_controls(html)
+    assert controls == [
+        ("per-page__41_-changes", "per-page__41_-changes", "A-per_page"),
+        ("per-page_a-changes", "per-page_a-changes", "a-per_page"),
+        ("per-page-a-changes", "per-page-a-changes", "per_page"),
+    ]
+    assert len(set(re.findall(r'id="([^"]*)"', html))) == len(re.findall(r'id="', html))
+
+
+def test_a_prefix_becomes_a_lossless_html_safe_id_part():
+    for prefix, part in (
+        ("thresholds", "thresholds"),
+        ("A", "_41_"),
+        ("th-1", "th_2d_1"),
+        ("a_b", "a_5f_b"),
+        ('"<é>', "_22__3c__e9__3e_"),
+    ):
+        assert prefix_id_part(prefix) == part
+        assert re.fullmatch(r"[a-z0-9_]+", part)
+        decoded = re.sub(r"_([0-9a-f]+)_", lambda m: chr(int(m.group(1), 16)), part)
+        assert decoded == prefix
+
+
+def test_two_pagers_with_one_noun_take_their_own_landmark_labels():
+    """The navigation landmark is named "<Noun> pages" unless the caller gives a label, so two
+    lists sharing a noun can still be told apart."""
+    pagers = engines["django"].from_string(
+        "{% load ui %}"
+        '{% pagination page_obj=a noun="changes" label="Target changes pages" %}'
+        '{% pagination page_obj=b noun="changes" label="Threshold changes pages" %}'
+        '{% pagination page_obj=c noun="changes" %}'
+        '{% list_results items=d noun="changes" pager_label="Method changes pages" %}'
+        "<table></table>{% endlist_results %}"
+    )
+    html = pagers.render(
+        {
+            "a": page(),
+            "b": page(prefix="b"),
+            "c": page(prefix="c"),
+            "d": page(prefix="d"),
+            "request": RequestFactory().get("/list/"),
+        }
+    )
+    assert re.findall(r'<nav aria-label="([^"]*)"', html) == [
+        "Target changes pages",
+        "Threshold changes pages",
+        "Changes pages",
+        "Method changes pages",
+    ]
 
 
 def test_an_unprefixed_pager_without_a_noun_keeps_its_id():
