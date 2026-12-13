@@ -12,13 +12,21 @@ def mark_required_when(form, field, controller, *values):
     """
     choice = form[controller]
     widget = choice.field.widget
-    if not isinstance(widget, (forms.Select, forms.RadioSelect)) or widget.allow_multiple_selected:
+    name = type(form).__name__
+    if (
+        not isinstance(widget, (forms.Select, forms.RadioSelect))
+        or isinstance(widget, forms.NullBooleanSelect)
+        or widget.allow_multiple_selected
+    ):
         raise ValueError(
-            f"Required marker controller '{controller}' must be a single select or radio group."
+            f"{name}: required marker controller '{controller}' must be a single select or radio"
+            " group."
         )
     dependent = form[field]
     if dependent.use_fieldset or dependent.is_hidden:
-        raise ValueError(f"Required marker dependent field '{field}' must be one visible control.")
+        raise ValueError(
+            f"{name}: required marker dependent field '{field}' must be one visible control."
+        )
 
     value = choice.value()
     values = tuple(map(str, values))

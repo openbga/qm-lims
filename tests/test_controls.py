@@ -74,6 +74,7 @@ class Controls(forms.Form):
         (forms.CheckboxInput(), forms.TextInput(), "controller 'kind'"),
         (forms.SelectMultiple(), forms.TextInput(), "controller 'kind'"),
         (forms.TextInput(), forms.TextInput(), "controller 'kind'"),
+        (forms.NullBooleanSelect(), forms.TextInput(), "controller 'kind'"),
         (forms.Select(), forms.RadioSelect(), "dependent field 'detail'"),
         (forms.Select(), forms.CheckboxSelectMultiple(), "dependent field 'detail'"),
         (forms.Select(), forms.SplitDateTimeWidget(), "dependent field 'detail'"),
@@ -88,7 +89,7 @@ def test_conditional_required_refuses_unsupported_widgets(controller, dependent,
             super().__init__()
             mark_required_when(self, "detail", "kind", "a")
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=f"^ConditionalForm: required marker {message}"):
         ConditionalForm()
 
 

@@ -29,7 +29,6 @@ summary: Record what an isolate was identified as, by which method, when and whe
 ## Good to know
 
 - The choice in [[Identified to]] controls which fields show a required asterisk. The field help gives the conditions.
-
 - The earlier identification is kept, reviewed or not, and the new one is reviewed in its turn.
 - Genus and species are tidied: the genus starts with a capital, the species is lower case, letters only.
 - "Nothing was changed." refuses a replacement identical to the current one in every field, the day included.
