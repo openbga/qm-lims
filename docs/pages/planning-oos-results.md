@@ -24,6 +24,7 @@ summary: See the submitted failures behind a count in Lots and investigations an
 
 - The failed submission determines the date. A conclusion keeps the result in the same period.
 - A test may be for a lot, a stability pull or a reassessment.
+- If a linked retest also failed, it appears on its own row with the outcome of the same investigation.
 - A [[Synthetic scenario day]] is separate from the time the failing result was submitted.
 
 ## Purpose
@@ -36,7 +37,7 @@ Signed-in reviewers, quality staff, auditors and administrators. Other roles rec
 
 ## Layout
 
-The period and a link back to Lots and investigations appear above the filters. The list shows the test, its current investigation outcome, the submission day, the source lot and the kind of work. An empty period or invalid filter shows a message in place of the table.
+The period, a link back to Lots and investigations and a note about what counts as a result appear above the filters. The list shows the test, its current investigation outcome, the submission day, the source lot and the kind of work. An empty period or invalid filter shows a message in place of the table.
 
 ## Actions
 

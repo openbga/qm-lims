@@ -1087,7 +1087,7 @@ QUALITY_ROWS = (
     ("Invalidated", "invalidated", OOS_RESULTS, {"outcome": "invalidated"}),
     ("Confirmed", "confirmed", OOS_RESULTS, {"outcome": "confirmed"}),
     ("Under investigation", "open", OOS_RESULTS, {"outcome": "open"}),
-    ("Invalidated share of concluded cases", "invalidated_share", None, {}),
+    ("Invalidated share of concluded results", "invalidated_share", None, {}),
 )
 
 

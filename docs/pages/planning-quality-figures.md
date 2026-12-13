@@ -26,6 +26,7 @@ summary: Compare signed lot decisions, lot QC time and submitted out-of-specific
 - Both dates are included. The previous period ends the day before the selected one starts.
 - Lot QC time uses calendar days. A lot received and decided on the same day took zero days.
 - A case that concludes today can change the breakdown for the period when the failing result was submitted.
+- If an original test and its linked retest both failed, each contributes a result.
 - Demo scenario days in the comparison are separate from the times the signatures were made.
 
 ## Purpose
@@ -38,7 +39,7 @@ Signed-in reviewers, quality staff, auditors and administrators. Other roles rec
 
 ## Layout
 
-The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains that investigation outcomes can change. Another note appears when either period contains demo scenario days.
+The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days.
 
 ## Actions
 
@@ -59,7 +60,7 @@ The Planning tabs and today's date sit above the period comparison. The toolbar 
 | 9 in 10 lots decided within | Same as median | Days | — | Fewest elapsed days that at least 90% of the decided lots did not exceed |
 | Out-of-specification results | `AuditEvent.occurred_at`, `AuditEvent.after` | Tests | — | Tests first submitted as failing in the period |
 | Invalidated, Confirmed, Under investigation | `Investigation.outcome` | Tests | — | The outcome of the associated investigation at the time of reading |
-| Invalidated share of concluded cases | — | Percent | — | Invalidated failures divided by invalidated plus confirmed failures |
+| Invalidated share of concluded results | — | Percent | — | Invalidated results divided by the total invalidated and confirmed results |
 
 ## Rules and hidden logic
 

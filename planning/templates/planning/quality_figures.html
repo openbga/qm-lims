@@ -11,7 +11,7 @@
     {% empty_state kind="error" title="The figures cannot be shown" body="Correct the field marked above, or select Clear all for the last 30 days." %}
   {% else %}
     {% panel_section %}
-      <p class="vr-muted">Out-of-specification results are grouped by the investigation outcome today. The figures can change as cases conclude.</p>
+      <p class="vr-muted">Out-of-specification results are grouped by the investigation outcome today. The invalidated share uses only results with a concluded investigation. The figures can change as cases conclude.</p>
       {% if has_demo %}<p class="vr-muted">This comparison includes synthetic scenario days. Signatures keep their actual signing times.</p>{% endif %}
     {% endpanel_section %}
     <div class="vr-table-wrap">

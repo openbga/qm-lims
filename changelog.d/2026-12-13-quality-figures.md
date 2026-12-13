@@ -11,4 +11,4 @@ In **Planning**, open **Lots and investigations** to compare a period with the o
 
 ## Technical notes
 
-The demo reset seeds six months of synthetic lot history. It records scenario days separately and preserves actual signing times.
+The demo reset seeds six months of synthetic lot history. It records scenario days as separate `demo.figures_day` audit events on the lot or test and preserves actual signing times.

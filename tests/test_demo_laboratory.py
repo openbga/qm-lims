@@ -177,6 +177,37 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         .count()
         == 12
     )
+    lot_markers = AuditEvent.objects.filter(
+        action=figures.DEMO_DAY_ACTION, object_type="quality.lot"
+    )
+    decision_signers = dict(
+        ElectronicSignature.objects.filter(
+            object_type="quality.lot", meaning__in=figures.DECISION_SIGNATURES
+        ).values_list("object_id", "signer_id")
+    )
+    wrong_lot_actors = [
+        marker.object_id
+        for marker in lot_markers
+        if marker.actor_id != decision_signers[marker.object_id]
+    ]
+    test_markers = AuditEvent.objects.filter(
+        action=figures.DEMO_DAY_ACTION, object_type="analytical.analyticaltest"
+    )
+    assert {marker.actor_id for marker in test_markers} == {people["analyst"].pk}
+    marker = test_markers.first()
+    submission = AuditEvent.objects.get(
+        object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
+    )
+    assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
+    assert marker.occurred_at >= submission.occurred_at
+    client.force_login(people["quality"])
+    test_page = client.get(reverse("analytical:test_detail", args=[marker.object_id]))
+    assert test_page.status_code == 200
+    history = test_page.content.decode().split(f'data-audit-action="{figures.DEMO_DAY_ACTION}"')[1]
+    history_line = history.split("</li>", 1)[0]
+    shows_scenario_day = f"scenario day {marker.after['day']}" in history_line
+    assert (wrong_lot_actors, shows_scenario_day) == ([], True)
+
     for role in ("quality", "reviewer", "auditor", "admin"):
         client.force_login(people[role])
         page = client.get(reverse("planning:quality_figures"))

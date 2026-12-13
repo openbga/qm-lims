@@ -439,9 +439,10 @@ def oos_results(start, end):
 
 
 def _quality_measures(lots, failures):
+    """Count failing submissions by result, including any failing retests in the cohort."""
     decisions = Counter(decision for _, decision, _, _ in lots)
     released, rejected = (decisions[status] for status, _ in DECISIONS)
-    invalidated, confirmed, open_cases = (
+    invalidated, confirmed, open_results = (
         sum(outcome == status for _, outcome, _ in failures)
         for status in (Investigation.Outcome.INVALIDATED, Investigation.Outcome.CONFIRMED, "")
     )
@@ -456,7 +457,7 @@ def _quality_measures(lots, failures):
         "oos": len(failures),
         "invalidated": invalidated,
         "confirmed": confirmed,
-        "open": open_cases,
+        "open": open_results,
         "invalidated_share": share(invalidated, invalidated + confirmed),
         "has_demo": any(row[-1] is not None for row in lots + failures),
     }

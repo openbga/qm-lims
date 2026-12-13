@@ -16,7 +16,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   > **Technical notes**
   >
-  > The demo reset seeds six months of synthetic lot history. It records scenario days separately and preserves actual signing times.
+  > The demo reset seeds six months of synthetic lot history. It records scenario days as separate `demo.figures_day` audit events on the lot or test and preserves actual signing times.
 
 - **Added**: A quality dashboard of the decisions, approvals and investigations waiting for quality · Dashboard · 2026-12-11 · [#146](https://github.com/openbga/qm-lims/pull/146)
 

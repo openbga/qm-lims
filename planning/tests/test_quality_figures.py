@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.db import connection
-from django.test.utils import CaptureQueriesContext
+from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,9 +18,11 @@ from laboratory.tests.helpers import PIN
 from planning import figures
 from quality import rejection
 from quality.models import Lot
-from quality.services import receive_lot
+from quality.services import correct_receipt, receive_lot
+from stability.tests import helpers as stability
 from tests.overview_counts import listed
 from tests.receipts import on_site_receipt
+from tests.test_reassessment import begin, released_world, submit_all
 
 from .conftest import fresh, lot_tests
 from .test_figures import record, review, submit, url
@@ -153,7 +155,88 @@ def test_lot_decisions_use_local_signature_days_across_dst(client, people, rules
         assert "Creation day used" in drilldown.content.decode()
 
 
-def test_oos_uses_submission_day_and_outcome_at_reading(client, people):
+def test_lot_decisions_include_both_occurrences_of_the_fall_back_hour(client, people, rules):
+    day = date(2026, 11, 1)
+    since = datetime(2026, 11, 1, 4, tzinfo=UTC)
+    until = datetime(2026, 11, 2, 5, tzinfo=UTC)
+    instant = timedelta(microseconds=1)
+    decisions = (
+        ("PREVIOUS", since - instant),
+        ("FIRST", since),
+        ("EARLY-0130", since + timedelta(hours=1, minutes=30)),
+        ("LATE-0130", since + timedelta(hours=2, minutes=30)),
+        ("LAST", until - instant),
+        ("NEXT", until),
+    )
+    with timezone.override(ZoneInfo("America/New_York")):
+        for label, at in decisions:
+            lot = received(people, rules, f"SYN-{label}", since - timedelta(days=2))
+            sign_lot(people, lot, at, "released")
+        client.force_login(people["auditor"])
+        response = client.get(url(PAGE, start=day, end=day))
+        assert [period["decided"] for period in values(response)] == [4, 1]
+        for period, labels in (
+            (day, ("FIRST", "EARLY-0130", "LATE-0130", "LAST")),
+            (day - timedelta(days=1), ("PREVIOUS",)),
+        ):
+            rows = client.get(url("decided_lots", start=period, end=period)).context["page_obj"]
+            assert {lot.number for lot in rows} == {f"SYN-{label}" for label in labels}
+
+
+def test_spring_forward_week_compares_calendar_weeks_and_ranks_qc_time(client, people, rules):
+    start, end = date(2026, 3, 8), date(2026, 3, 14)
+    previous_start, previous_end = date(2026, 3, 1), date(2026, 3, 7)
+    decisions = (
+        (datetime(2026, 3, 1, 4, 59, 59, tzinfo=UTC), previous_start - timedelta(days=2)),
+        (datetime(2026, 3, 1, 5, tzinfo=UTC), date(2026, 2, 28)),
+        (datetime(2026, 3, 8, 4, 59, 59, tzinfo=UTC), date(2026, 3, 2)),
+        (datetime(2026, 3, 8, 5, tzinfo=UTC), start),
+        (datetime(2026, 3, 11, 12, tzinfo=UTC), date(2026, 3, 8)),
+        (datetime(2026, 3, 15, 3, 59, 59, tzinfo=UTC), date(2026, 3, 5)),
+        (datetime(2026, 3, 15, 4, tzinfo=UTC), end),
+    )
+    with timezone.override(ZoneInfo("America/New_York")):
+        for index, (at, receipt_on) in enumerate(decisions):
+            lot = received(people, rules, f"SYN-WEEK-{index}", at, receipt_on=receipt_on)
+            sign_lot(people, lot, at, "released")
+        client.force_login(people["auditor"])
+        response = client.get(url(PAGE, start=start, end=end))
+        assert [(p["start"], p["end"]) for p in response.context["periods"]] == [
+            (start, end),
+            (previous_start, previous_end),
+        ]
+        assert [(p["decided"], p["median"], p["ninth"]) for p in values(response)] == [
+            (3, Decimal("3.0"), 9),
+            (2, Decimal("3.0"), 5),
+        ]
+        check_count_links(client, response)
+
+
+def test_qc_time_uses_the_corrected_receipt_day(client, people, rules):
+    at = timezone.now()
+    day = timezone.localdate(at)
+    lot = received(people, rules, "SYN-CORRECTED", at, receipt_on=day - timedelta(days=9))
+    corrected_day = day - timedelta(days=4)
+    receipt = correct_receipt(
+        actor=people["analyst"],
+        receipt=lot.receipts.get(),
+        reason="Synthetic correction to the received date",
+        **on_site_receipt(received_on=corrected_day),
+    )
+    sign_lot(people, fresh(lot), at, "released")
+    client.force_login(people["auditor"])
+    response = client.get(url(PAGE, start=day, end=day))
+    current, _ = values(response)
+    assert (current["median"], current["ninth"]) == (Decimal("4.0"), 4)
+    rows = client.get(url("decided_lots", start=day, end=day)).context["page_obj"]
+    assert [(row.pk, row.receipt_on, row.qc_days) for row in rows] == [(lot.pk, corrected_day, 4)]
+    assert receipt.corrects.received_on == day - timedelta(days=9)
+
+
+@pytest.mark.parametrize(
+    "failing_retest", [False, True], ids=["originals", "failing-linked-retest"]
+)
+def test_oos_uses_submission_day_and_outcome_at_reading(client, people, failing_retest):
     today = timezone.localdate()
     day = today - timedelta(days=1)
     zone = ZoneInfo("America/New_York")
@@ -196,19 +279,31 @@ def test_oos_uses_submission_day_and_outcome_at_reading(client, people):
                 kind="assessment",
                 text="Synthetic investigation checked the source data.",
             )
-        case = fresh(invalidated_case)
-        analytical.authorize_retest(
-            actor=people["quality"],
-            pin=PIN,
-            investigation=case,
-            expected_revision=case.revision,
-            kind="retest",
-            reason="Synthetic assignable cause found",
+        confirmed_tests = {confirmed.pk}
+        for case, value in [(invalidated_case, "1.00")] + (
+            [(confirmed_case, "1.30")] if failing_retest else []
+        ):
+            case = fresh(case)
+            analytical.authorize_retest(
+                actor=people["quality"],
+                pin=PIN,
+                investigation=case,
+                expected_revision=case.revision,
+                kind="retest",
+                reason="Synthetic retest authorized",
+            )
+            retest = case.tests.get()
+            record(people, retest, value)
+            with mock.patch("django.utils.timezone.now", return_value=since):
+                submitted, new_case = submit(people, retest)
+            assert new_case is None and submitted.investigation_id == case.pk
+            review(people, retest)
+            if not submitted.conforms:
+                confirmed_tests.add(retest.pk)
+        open_rows = client.get(url("oos_results", start=day, end=day, outcome="open"))
+        assert {row.pk for row in open_rows.context["page_obj"]} == (
+            confirmed_tests | {invalidated.pk, open_test.pk}
         )
-        retest = case.tests.get()
-        record(people, retest, "1.00")
-        submit(people, retest)
-        review(people, retest)
         for case, outcome, cause in (
             (confirmed_case, "confirmed", ""),
             (invalidated_case, "invalidated", "Synthetic documented setup error"),
@@ -227,14 +322,22 @@ def test_oos_uses_submission_day_and_outcome_at_reading(client, people):
         response = client.get(address)
         current, _ = values(response)
         assert (current["oos"], current["open"], current["confirmed"], current["invalidated"]) == (
-            3,
+            4 if failing_retest else 3,
             1,
-            1,
+            2 if failing_retest else 1,
             1,
         )
-        assert current["invalidated_share"] == Decimal("50")
+        assert current["invalidated_share"] == Decimal("33" if failing_retest else "50")
         assert b"The figures can change as cases conclude." in response.content
         check_count_links(client, response)
+        confirmed_rows = client.get(url("oos_results", start=day, end=day, outcome="confirmed"))
+        assert {row.pk for row in confirmed_rows.context["page_obj"]} == confirmed_tests
+        wording = {
+            "share label": b"Invalidated share of concluded results" in response.content,
+            "list note": b"Each failing test appears once, including a failing linked retest."
+            in confirmed_rows.content,
+        }
+        assert wording == {"share label": True, "list note": True}
 
 
 def test_period_validation_empty_values_and_all_links(client, people):
@@ -288,22 +391,66 @@ def test_query_count_is_fixed_and_figures_do_not_name_people(client, people, rul
     day = timezone.localdate(at)
     client.force_login(people["reviewer"])
 
-    def fetch(start):
+    def fetch(name, start):
         with CaptureQueriesContext(connection) as queries:
-            response = client.get(url(PAGE, start=start, end=day))
+            response = client.get(url(name, start=start, end=day))
         for person in people.values():
             assert person.get_full_name() not in response.content.decode().split("<main", 1)[1]
         assert response.status_code == 200
-        return len(queries), values(response)[0]["decided"]
+        return len(queries), values(response)[0]["decided"] if name == PAGE else listed(response)
 
-    # First warm the shell; measure both URL spans before and after adding records.
-    fetch(day)
-    before, count = fetch(day)
-    assert count == 0 and fetch(day - timedelta(days=365)) == (before, 0)
-
-    for index in range(30):
+    def decide(index):
         lot = received(people, rules, f"SYN-DECIDED-{index}", at)
         sign_lot(people, lot, at, "released")
-    assert fetch(day) == fetch(day - timedelta(days=365)) == (before, 30)
+
+    decide(0)
+    names = (PAGE, "decided_lots")
+    fetch(PAGE, day)  # Warm the shell before measuring.
+    budgets = {name: fetch(name, day)[0] for name in names}
+    for name in names:
+        assert fetch(name, day) == fetch(name, day - timedelta(days=365)) == (budgets[name], 1)
+    for index in range(1, 30):
+        decide(index)
+    for name in names:
+        assert fetch(name, day) == fetch(name, day - timedelta(days=365)) == (budgets[name], 30)
     response = client.get(url("decided_lots", start=day, end=day))
     assert (len(response.context["page_obj"]), listed(response)) == (25, 30)
+
+
+def test_oos_list_query_count_is_fixed_for_lots_pulls_and_reassessments(
+    client, people, django_user_model
+):
+    day = timezone.localdate()
+    direct = lot_tests(people, "SYN-OOS-BUDGET", codes=("identity",))["identity"]
+    record(people, direct, "1.30")
+    submit(people, direct)
+    client.force_login(people["reviewer"])
+
+    def fetch(start, expected):
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url("oos_results", start=start, end=day))
+        assert response.status_code == 200 and listed(response) == len(expected)
+        assert {row.pk for row in response.context["page_obj"]} == set(expected)
+        html = response.content.decode()
+        for lot_number, work in expected.values():
+            assert f"<td>{lot_number}</td>" in html and f"<td>{work}</td>" in html
+        return len(queries)
+
+    expected = {direct.pk: (direct.lot.number, "Lot")}
+    fetch(day, expected)  # Warm the shell before measuring.
+    budget = fetch(day, expected)
+    earliest = day - timedelta(days=365)
+    assert fetch(earliest, expected) == budget
+
+    study, _ = stability.specified_study(people)
+    (pull_test,) = stability.assign(people, stability.pulled(people, study))
+    stability.observe(people, pull_test, "91.0")
+    stability.submit(people, pull_test)
+    with override_settings(
+        ANALYTICAL_REQUIREMENT_PROVIDER="config.integrations.CatalogRequirementProvider"
+    ):
+        world = released_world(django_user_model)
+        test, _ = submit_all(world, begin(world), impurity="5.50")["impurity"]
+    expected[pull_test.pk] = (study.lot.number, "Stability pull")
+    expected[test.pk] = (world["lot"].number, "Reassessment")
+    assert fetch(day, expected) == fetch(earliest, expected) == budget

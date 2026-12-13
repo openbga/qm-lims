@@ -17,13 +17,14 @@ FORCE = "break-force"
 
 
 @transaction.atomic
-def _scenario_day(ctx, record, offset):
+def _scenario_day(ctx, record, offset, *, actor):
+    day = ctx.day(offset).isoformat()
     record_event(
-        actor=ctx.people["analyst"],
+        actor=actor,
         action=DEMO_DAY_ACTION,
         obj=record,
-        after={"day": ctx.day(offset).isoformat()},
-        reason=ctx.reason("scenario day for the quality figures"),
+        after={"day": day},
+        reason=ctx.reason(f"scenario day {day} for the quality figures"),
     )
 
 
@@ -32,7 +33,7 @@ def _failing_force(lots, test, offset, outcome=""):
     ctx = lots.ctx
     lots.record(test, OUT_OF_SPECIFICATION[FORCE])
     submitted, investigation = lots.submit(test)
-    _scenario_day(ctx, submitted, offset)
+    _scenario_day(ctx, submitted, offset, actor=submitted.submitted_by)
     lots.review(test)
     if not outcome:
         return
@@ -73,6 +74,7 @@ def _failing_force(lots, test, offset, outcome=""):
 
 def seed_quality_history(ctx):
     lots = Lots(ctx)
+    quality = ctx.people["quality"]
     for month, offset in enumerate((-7, -37, -67, -97, -127, -157), start=1):
         released, tests = lots.received_with_tests(
             f"H{month}-R", received_on=ctx.day(offset - 3 - month)
@@ -81,7 +83,7 @@ def seed_quality_history(ctx):
             original = tests.pop(FORCE)
             _failing_force(lots, original, offset - 2, outcome="invalidated")
         lots.recorded(tests, review=True)
-        _scenario_day(ctx, lots.dispose(released), offset)
+        _scenario_day(ctx, lots.dispose(released), offset, actor=quality)
 
         rejected, tests = lots.received_with_tests(
             f"H{month}-F", received_on=ctx.day(offset - 8 - month)
@@ -89,7 +91,7 @@ def seed_quality_history(ctx):
         original = tests.pop(FORCE)
         lots.recorded(tests, review=True)
         _failing_force(lots, original, offset - 4, outcome="confirmed")
-        _scenario_day(ctx, lots.reject(rejected, grounds="results"), offset)
+        _scenario_day(ctx, lots.reject(rejected, grounds="results"), offset, actor=quality)
 
     # The live scenario supplies an open case in the selected period. Add one in the previous
     # period as well, so the distinction between all failures and concluded ones can be seen.
