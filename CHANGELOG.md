@@ -615,6 +615,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
+
+  Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.
+
 - **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
 
   On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
