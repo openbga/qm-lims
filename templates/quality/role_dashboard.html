@@ -10,7 +10,7 @@
   {% if shown.failed %}
   {% notice tone="danger" label="Not calculated" %}This section could not be calculated. The other sections are current: reload the page to try again.{% endnotice %}
   {% else %}
-  <ul class="vr-queues">{% for queue in shown.body.queues %}{% include "quality/includes/queue.html" with queue=queue only %}{% endfor %}</ul>
+  {% if shown.body.queues %}<ul class="vr-queues">{% for queue in shown.body.queues %}{% include "quality/includes/queue.html" with queue=queue only %}{% endfor %}</ul>{% endif %}
   {% if shown.body.note %}<p class="vr-muted vr-dashboard-note">{{ shown.body.note }}</p>{% endif %}
   {% if shown.body.items %}
   <div class="vr-table-wrap">
@@ -18,7 +18,7 @@
       <thead><tr><th scope="col">{{ shown.body.items_title }}</th><th scope="col">{{ shown.body.items_when }}</th></tr></thead>
       <tbody>{% for item in shown.body.items %}<tr>
         <th scope="row" class="vr-wrap"><a class="vr-row-link vr-id" href="{{ item.url }}">{{ item.label }}</a></th>
-        <td class="vr-wrap"><time datetime="{% if item.dated %}{{ item.when|date:'Y-m-d' }}{% else %}{{ item.when|date:'c' }}{% endif %}">{% if item.dated %}{{ item.when|date:"Y-m-d" }}{% else %}{{ item.when|date:"Y-m-d H:i T" }}{% endif %}</time><br>{% status label=item.status tone=item.tone plain=True %}</td>
+        <td class="vr-wrap">{% if item.when %}<time datetime="{% if item.dated %}{{ item.when|date:'Y-m-d' }}{% else %}{{ item.when|date:'c' }}{% endif %}">{% if item.dated %}{{ item.when|date:"Y-m-d" }}{% else %}{{ item.when|date:"Y-m-d H:i T" }}{% endif %}</time>{% else %}Not set{% endif %}<br>{% status label=item.status tone=item.tone plain=True %}</td>
       </tr>{% endfor %}</tbody>
     </table>
   </div>

@@ -4,6 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 
 from core.forms import SignForm
 
+from .inactivity import MAX_DAYS
 from .models import LoginAnnouncement
 from .services import ROLES
 
@@ -125,6 +126,18 @@ class OwnPasswordForm(forms.Form):
         if values.get("password") != values.get("password_confirmation"):
             self.add_error("password_confirmation", "Passwords do not match.")
         return values
+
+
+class InactivityThresholdForm(SignForm):
+    days = forms.IntegerField(
+        label="Inactivity threshold",
+        required=False,
+        min_value=1,
+        max_value=MAX_DAYS,
+        widget=forms.NumberInput(attrs={"inputmode": "numeric", "unit": "days"}),
+        help_text="Leave blank to flag only accounts that have never signed in.",
+    )
+    reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
 
 
 class AnnouncementForm(SignForm):

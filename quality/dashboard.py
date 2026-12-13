@@ -515,3 +515,23 @@ def quality(request):
             "can_receive": "analyst" in held,
         },
     )
+
+
+@login_required
+@require_GET
+def administrator(request):
+    """The administrator's read-only oversight dashboard."""
+    from .oversight_dashboard import ADMIN_SECTIONS
+
+    require_role(request.user, "admin")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Administrator dashboard",
+            "tabs": role_dashboards.tabs(request.user, "admin", held),
+            "sections": role_dashboards.calculate(ADMIN_SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
+        },
+    )

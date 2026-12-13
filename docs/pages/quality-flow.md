@@ -36,24 +36,24 @@ summary: The QC flow board. See what waits at each step from a received lot to i
 
 - A lot can wait in two queues at once, so a step's count can be more than the number of lots in it.
 - A released lot leaves Retest due when a reassessment gives it a later retest date or ends its use.
-- Auditors and admins land here from the home page. Quality, reviewers and analysts land on their own [[Quality]], [[Reviewer]] or [[Analyst]] tab.
+- Auditors with no other dashboard role land here from the home page. The other roles open [[Quality]], [[Reviewer]], [[Analyst]] or [[Admin]].
 - A queue and its linked list use the same filters. The count can change if a record changes between visits.
 - "All results reviewed" is not QC disposition: the lot record lists anything still in the way.
 
 ## Purpose
 
-The QC flow board, one tab of the home page. The home address opens it for people holding no role dashboard (quality, reviewers and analysts each have one), and it stays reachable as a tab for those who hold one. It shows the manufacturing QC flow as work queues, so you can see where lots, samples, results, reviews, decisions and certificates wait, and open the matching list.
+The QC flow board, one tab of the home page. The home address opens it for people holding no role dashboard (quality, reviewers, analysts and administrators each have one), and it stays reachable as a tab for those who hold one. It shows the manufacturing QC flow as work queues, so you can see where lots, samples, results, reviews, decisions and certificates wait, and open the matching list.
 
 ## Who can use it
 
 - Sign-in required; signed-out visitors go to the sign-in page.
-- The home address `/` only redirects: to the tab chosen last with the tabs while it is still offered, else the first role dashboard held (quality, then reviewer, then analyst), else this page. It is not a page of its own. Shared demonstration accounts keep no chosen tab.
+- The home address `/` only redirects: to the tab chosen last with the tabs while it is still offered, else the first role dashboard held (quality, then reviewer, then analyst, then admin), else this page. It is not a page of its own. Shared demonstration accounts keep no chosen tab.
 - Viewing requires one of the roles **analyst**, **reviewer**, **quality**, **admin** or **auditor**. Signed-in accounts without one are sent to [Account access](/accounts/access/). Superuser status does not bypass this check.
 - **New material lot** is shown only to **analysts**.
 
 ## Layout
 
-- **Tabs** above the header, only for people holding a role dashboard (**Quality** for the quality role, then **Reviewer** for reviewers, then **Analyst** for analysts, then **QC flow**); the current tab is highlighted.
+- **Tabs** above the header, only for people holding a role dashboard (**Quality** for the quality role, then **Reviewer** for reviewers, then **Analyst** for analysts, then **Admin** when the person holds the admin role, then **QC flow**); the current tab is highlighted.
 - **Header**: title "QC flow" with today's date and week (laboratory time zone), and **New material lot** for analysts.
 - **Work in progress** card, with the total of every queue: a band of six steps (Lots, Samples, Results, Review, Disposition, Certificates), each with its count and a link to its lane; then the six lanes, left to right. Each lane lists its queues in a fixed order; each queue shows its name (a link when a list shows it), its count and, when something waits, a status label and the date of the oldest item ("Oldest YYYY-MM-DD").
 - **Recently received lots** card: the eight newest lot records with Lot, Status, Material and Where it is, and **Material lots** to open the full list. Empty: "No material lots yet" with "Receive a lot to start the quality journey." and, for analysts, **New material lot**.
@@ -107,7 +107,7 @@ The QC flow board, one tab of the home page. The home address opens it for peopl
 
 ## Related pages
 
-- [Quality dashboard](/dashboard/quality/), [Reviewer dashboard](/dashboard/reviewer/) and [Analyst dashboard](/dashboard/analyst/): the role tabs.
+- [Quality dashboard](/dashboard/quality/), [Reviewer dashboard](/dashboard/reviewer/), [Analyst dashboard](/dashboard/analyst/) and [Administrator dashboard](/dashboard/admin/): the role tabs.
 - [Material lots](/lots/): every lot, with search, status and queue filters.
 - [Sampling](/sampling/): requirement assignments and sampling records.
 - [Testing](/testing/): tests, batches and investigations.

@@ -45,12 +45,12 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 - Sign-in required. Only holders of the **quality** role can open it; every other account receives 403, including admins without the quality role.
 - **New material lot** is shown only to people who also hold the **analyst** role.
-- The home address opens the tab chosen last while it is still offered; otherwise the first dashboard held, in the order quality, reviewer, analyst, so a quality person who is also a reviewer or analyst lands here. Shared demonstration accounts keep no chosen tab.
+- The home address opens the tab chosen last while it is still offered; otherwise the first dashboard held, in the order quality, reviewer, analyst, admin, so a quality person who is also a reviewer or analyst lands here. Shared demonstration accounts keep no chosen tab.
 - Signing is done on the record, not here: the page records nothing and signs nothing.
 
 ## Layout
 
-- **Tabs** above the header: **Quality**, then **Reviewer** and **Analyst** when the person holds those roles, then **QC flow**. A quality person always has at least **Quality** and **QC flow**.
+- **Tabs** above the header: **Quality**, then **Reviewer** and **Analyst** when the person holds those roles, then **Admin** when the person holds the admin role, then **QC flow**. A quality person always has at least **Quality** and **QC flow**.
 - **Header**: title "Quality dashboard", today's date and week, and **New material lot** for analysts.
 - One card per section, in this order (work first, then risk). A queue of a module the deployment does not install is left out (without certificates, both certificate queues).
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows a status, "N waiting over X days" where a threshold applies, and the oldest date with a label. At zero the row is muted and gives a sentence.
@@ -86,7 +86,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 |---|---|---|---|
 | **New material lot** | The person also holds the analyst role | Quality and analyst | Opens the New material lot form |
 | A queue name | Always (not on Awaiting my approval) | Quality | Opens its list with the filter above |
-| **Quality** / **Reviewer** / **Analyst** / **QC flow** tab | Two or more tabs | Quality | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Quality** / **Reviewer** / **Analyst** / **Admin** / **QC flow** tab | Two or more tabs | Quality | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 

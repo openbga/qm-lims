@@ -28,6 +28,7 @@ FORM_SURFACES = {
     "core:pin": ("sm", EVERYONE),
     "accounts:password_change": ("sm", EVERYONE),
     "accounts:announcement_change": ("md", ("admin",)),
+    "accounts:inactivity_threshold_change": ("sm", ("admin",)),
     "accounts:two_factor_setup": ("md", EVERYONE),
     "accounts:security_key_add": ("md", EVERYONE),
     "accounts:user_create": ("md", ("admin",)),

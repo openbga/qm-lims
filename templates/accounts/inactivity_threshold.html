@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'accounts:user_list' as users_url %}{% breadcrumbs section="Users and roles" section_url=users_url %}{% endblock %}
+{% block page_actions %}{% if not unavailable %}<a class="btn btn-primary" href="{% url 'accounts:inactivity_threshold_change' %}">{% icon name="pencil-square" %}Change inactivity threshold</a>{% endif %}{% endblock %}
+{% block content %}
+{% if unavailable %}{% notice tone="info" %}{{ unavailable }}{% endnotice %}{% endif %}
+{% panel title="Current threshold" heading_id="inactivity-current" %}
+  <dl class="vr-facts">
+    {% fact label="Inactivity threshold" %}{% if threshold.days %}{{ threshold.days }} day{{ threshold.days|pluralize }}{% else %}Not set{% endif %}{% endfact %}
+    {% fact label="Revision" value=threshold.revision %}
+  </dl>
+  <p>Active accounts with a laboratory role are flagged when they have never signed in or last signed in longer ago than the threshold. With no threshold, only accounts that have never signed in are flagged.</p>
+{% endpanel %}
+{% history_panel events=history title="Threshold history" heading_id="inactivity-history" empty_title="No threshold changes recorded." %}
+  {% for event in history %}{% history_item title="Inactivity threshold changed" at=event.occurred_at actor=event.actor reason=event.reason extra="accounts/includes/inactivity_evidence.html" %}{% endfor %}
+  {% fill footer %}{% if history %}{% pagination page_obj=history noun="threshold changes" %}{% endif %}{% endfill %}
+{% endhistory_panel %}
+{% endblock %}

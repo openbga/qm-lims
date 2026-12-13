@@ -27,7 +27,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Value
+from django.db.models import Exists, OuterRef, Value
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
@@ -125,7 +125,21 @@ def required(user):
         return False
     if "all" in roles:
         return True
-    return user.groups.filter(name__in=roles).exists()
+    return required_accounts(get_user_model().objects.filter(pk=user.pk)).exists()
+
+
+def required_accounts(users):
+    """Apply the sign-in requirement to a queryset without joining one row per group."""
+    roles = settings.MFA_REQUIRED_ROLES
+    if not roles:
+        return users.none()
+    users = users.filter(credentials_locked=False)
+    if "all" in roles:
+        return users
+    membership = get_user_model().groups.through.objects.filter(
+        user_id=OuterRef("pk"), group__name__in=roles
+    )
+    return users.filter(Exists(membership))
 
 
 def authenticator(user, *, for_update=False):

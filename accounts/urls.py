@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import inactivity_views, views
 
 app_name = "accounts"
 urlpatterns = [
@@ -14,6 +14,12 @@ urlpatterns = [
     path("announcement/", views.announcement, name="announcement"),
     path("announcement/change/", views.announcement_change, name="announcement_change"),
     path("users/", views.user_list, name="user_list"),
+    path("users/inactivity/", inactivity_views.threshold, name="inactivity_threshold"),
+    path(
+        "users/inactivity/change/",
+        inactivity_views.threshold_change,
+        name="inactivity_threshold_change",
+    ),
     path("users/new/", views.user_create, name="user_create"),
     path("users/<int:pk>/", views.user_detail, name="user_detail"),
     path("users/<int:pk>/<str:action>/", views.user_action, name="user_action"),
