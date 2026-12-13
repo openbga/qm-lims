@@ -158,7 +158,7 @@ def test_the_home_page_opens_the_analyst_tab_for_analysts_and_qc_flow_for_others
         (("quality",), reverse("quality:quality_dashboard")),
         (("reviewer",), reverse("quality:reviewer_dashboard")),
         (("auditor",), FLOW),
-        (("admin",), FLOW),
+        (("admin",), reverse("quality:admin_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "home-" + "-".join(roles), *roles))
         response = client.get(HOME)
@@ -179,7 +179,7 @@ def test_the_analyst_tab_is_served_only_to_a_holder_of_the_analyst_role(client, 
         assert client.get(ANALYST).status_code == 403
         flow = client.get(FLOW)
         assert flow.status_code == 200
-        if role not in ("reviewer", "quality"):  # each has a dashboard of its own
+        if role == "auditor":
             assert tab_labels(flow) == []  # one tab is no choice
     client.force_login(user_with(django_user_model, "tab-analyst", "analyst"))
     page = client.get(ANALYST)

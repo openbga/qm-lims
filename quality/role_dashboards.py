@@ -42,6 +42,7 @@ DASHBOARDS = {
     "quality": Dashboard("quality", "Quality", "quality:quality_dashboard"),
     "reviewer": Dashboard("reviewer", "Reviewer", "quality:reviewer_dashboard"),
     "analyst": Dashboard("analyst", "Analyst", "quality:analyst_dashboard"),
+    "admin": Dashboard("admin", "Admin", "quality:admin_dashboard"),
 }
 
 
@@ -135,7 +136,7 @@ class Item:
 
     label: str
     url: str
-    when: object  # a datetime
+    when: object  # date, datetime or None when unset
     status: str
     tone: str
     dated: bool = False  # only the day of ``when`` is known: shown without a time

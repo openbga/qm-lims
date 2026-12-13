@@ -138,3 +138,19 @@ class SingleSignOnLink(models.Model):
 
     def __str__(self):
         return self.label or self.subject
+
+
+class InactivityThreshold(models.Model):
+    """The laboratory's optional inactivity threshold, changed with a signed reason."""
+
+    days = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="single_inactivity_threshold"),
+            models.CheckConstraint(
+                condition=models.Q(days__isnull=True) | models.Q(days__gte=1),
+                name="positive_inactivity_threshold",
+            ),
+        ]
