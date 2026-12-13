@@ -668,6 +668,11 @@ def rehearsal_url(rehearsal):
 REHEARSAL_STATUS = with_my_acceptance(Rehearsal.State.choices)
 
 
+def rehearsals_awaiting_acceptance(queryset=None):
+    queryset = Rehearsal.objects.all() if queryset is None else queryset
+    return queryset.filter(state=Rehearsal.State.RECORDED)
+
+
 def rehearsals_to_accept(user, queryset=None):
     """The rehearsals of ``queryset`` (all by default) awaiting acceptance that ``user`` may
     accept, annotated with ``waiting_since`` (a datetime: when the rehearsal was recorded,
@@ -677,14 +682,10 @@ def rehearsals_to_accept(user, queryset=None):
     ``quality``): the rehearsal awaits acceptance and ``user`` did not record it
     (``recorded_by``). Refusals that apply to everyone (no evidence file) are not applied: the
     record still waits. None for an inactive account or one without the quality role."""
-    queryset = Rehearsal.objects.all() if queryset is None else queryset
+    queryset = rehearsals_awaiting_acceptance(queryset)
     if not can(user, services.KEEPER):
         return queryset.none()
-    return (
-        queryset.filter(state=Rehearsal.State.RECORDED)
-        .exclude(recorded_by=user.pk)
-        .annotate(waiting_since=F("recorded_at"))
-    )
+    return queryset.exclude(recorded_by=user.pk).annotate(waiting_since=F("recorded_at"))
 
 
 @login_required
@@ -699,6 +700,8 @@ def rehearsal_list(request):
         )
     if data.get("status") == "mine":
         queryset = rehearsals_to_accept(request.user, queryset)
+    elif data.get("status") == Rehearsal.State.RECORDED:
+        queryset = rehearsals_awaiting_acceptance(queryset)
     elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
