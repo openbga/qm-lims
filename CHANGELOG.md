@@ -615,6 +615,15 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Identifier links show the link colour in light and dark themes · Whole application · 2026-12-11 · [#154](https://github.com/openbga/qm-lims/pull/154)
+
+  Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes (and underline on hover), matching other links across the application. Identifiers that are not links keep plain strong text.
+
+  > **Technical notes**
+  >
+  > - Replaced `<a class="vr-id">` with `<a class="vr-row-link vr-id">` in first-column table headers (`<th scope="row">`) and plain `<a href="…">` elsewhere across 11 templates in `analytical`, `quality`, `reporting` and `sampling`.
+  > - Added the `plain-id-link` rule to `tests/test_ui_standards.py` to refuse anchors carrying `.vr-id` without `.vr-row-link`.
+
 - **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
 
   On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.

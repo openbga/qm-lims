@@ -28,7 +28,7 @@
         <tbody>
           {% for s in supplier_results %}
           <tr>
-            <th scope="row"><a class="vr-id" href="{% url 'quality:acceptance_detail' s.acceptance %}">{{ s.label }}</a></th>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:acceptance_detail' s.acceptance %}">{{ s.label }}</a></th>
             <td>{{ s.name }}<div class="vr-muted small">{{ s.test_code }}</div></td>
             <td class="text-end vr-nowrap">{{ s.stated.result }}{% if s.unit %} <span class="vr-muted small">{{ s.unit }}</span>{% endif %}</td>
             <td>{{ s.certificate.number }}<div class="vr-muted small">{{ s.supplier.name }}</div></td>
@@ -59,7 +59,7 @@
         <tbody>
           {% for t in sample.tests %}
           <tr>
-            <th scope="row"><a class="vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}</th>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}</th>
             <td>{{ t.test_code }}</td>
             <td>{% include "analytical/_test_status.html" with test=t plain=True only %}</td>
             <td class="text-end vr-nowrap">{% if t.reportable_display %}{{ t.reportable_display }}{% if t.spec.unit %} <span class="vr-muted small">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
@@ -90,7 +90,7 @@
 {% endif %}
 {% panel title="Investigations" heading_id="inv-heading" count=investigations|length class="mb-3" %}
     {% if investigations %}
-    <ul class="list-unstyled mb-0">{% for inv in investigations %}<li class="mb-1"><a class="vr-id" href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> {% include "analytical/_investigation_status.html" with inv=inv plain=True only %} {{ inv.trigger }}</li>{% endfor %}</ul>
+    <ul class="list-unstyled mb-0">{% for inv in investigations %}<li class="mb-1"><a href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> {% include "analytical/_investigation_status.html" with inv=inv plain=True only %} {{ inv.trigger }}</li>{% endfor %}</ul>
     {% else %}
     {% empty_state title="No investigations" body="Out-of-specification results open an investigation here automatically." %}
     {% endif %}
