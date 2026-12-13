@@ -4,7 +4,7 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
@@ -14,7 +14,7 @@ summary: What waits for a reviewer's signature: tests, monitoring samples, isola
 
 1. Read the counts in [[Tests to review]] and the other sections. Each queue leaves out what you may not sign yourself.
 2. Select a queue name to open its list with that filter set.
-3. Select a record there to open it and sign.
+3. Select a record there to open it. Sign it there once nothing it waits for remains, such as a holding time or a pull's other tests.
 
 ### Find what has waited too long
 

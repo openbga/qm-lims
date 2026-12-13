@@ -193,7 +193,15 @@ def pagination_values(values, body, slots, has_body):
         if page_obj.has_next():
             links["next_url"] = url(page_obj.next_page_number())
             links["last_url"] = url(paginator.num_pages)
-    return {"prefix": prefix, "page_key": page_key, "size_key": size_key, **links}
+    # The rows-per-page form's hidden inputs: every other parameter, one pair per value. Taken
+    # here, not from request.GET.lists in the template, which a parameter named "lists" shadows.
+    kept = [
+        (key, value)
+        for key, values in query.lists()
+        if key not in (page_key, size_key)
+        for value in values
+    ]
+    return {"prefix": prefix, "page_key": page_key, "size_key": size_key, "kept": kept, **links}
 
 
 def notice_values(values, body, slots, has_body):
@@ -547,13 +555,16 @@ def page_size_field(per_page, noun, prefix=""):
     """The rows-per-page select of includes/pagination.html, as a bound form field; named
     <prefix>-per_page for a prefixed list (core.grids.page_params).
 
-    {% page_size_field paginator.per_page noun prefix as field %}{{ field }}  (id "per-page-<noun>")
+    {% page_size_field paginator.per_page noun prefix as field %}{{ field }}
+    Its id is "per-page-<noun>", or "per-page-<prefix>-<noun>" for a prefixed list, so two pagers
+    with the same noun keep distinct ids; the label takes its for from field.id_for_label.
     """
     form = PageSizeForm(prefix=prefix or None, initial={"per_page": per_page})
     widget = form.fields["per_page"].widget
+    slug = slugify(noun or "records")
     widget.attrs.update(
         {
-            "id": f"per-page-{slugify(noun or 'records')}",
+            "id": f"per-page-{slugify(prefix)}-{slug}" if prefix else f"per-page-{slug}",
             "class": "form-select form-select-sm w-auto",
             "data-vr-autosubmit": "",  # app.js submits on change; Show stays for no-JS
         }

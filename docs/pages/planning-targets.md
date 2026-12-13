@@ -4,7 +4,7 @@ urls: planning:targets
 views: planning.views.targets
 templates: planning/targets.html
 models: planning.Target, planning.Threshold
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: How many calendar days a test of each kind of work is due after it is assigned, and after how many days a waiting item counts as waiting too long, with every change of both. Quality changes them.
 ---
 
@@ -52,6 +52,9 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 |---|---|---|---|
 | **Change targets** | Always, for quality | Quality | Opens Change targets |
 | **Change thresholds** | Always, for quality | Quality | Opens Change thresholds |
+| **Columns** (each history) | The history has at least one change | Any viewer | Chooses which columns of that history show and their order, saved for your account |
+| **Rows per page** / **Show** (each history) | The history has at least one change | Any viewer | Shows 25, 50 or 100 changes of that history per page, from its page 1; the other history keeps its page and size |
+| Page buttons (each history) | More than one page | Any viewer | First, previous, next and last page of that history; the other history keeps its page and size |
 
 ## Fields
 

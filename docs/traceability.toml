@@ -543,6 +543,7 @@
     "tests/test_include_isolation.py",
     "tests/test_list_grids.py",
     "tests/test_lot_route.py",
+    "tests/test_pagination.py",
     "tests/test_preferences.py",
     "tests/test_ui_standards.py",
 ]

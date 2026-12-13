@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-11)
+## December 2026 (2026-12-01 to 2026-12-13)
 
 ### High impact
 
@@ -615,13 +615,22 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Rows per page keeps every other filter, and two lists on one page keep their own labels · Whole application · 2026-12-13 · [#156](https://github.com/openbga/qm-lims/pull/156)
+
+  Changing **Rows per page** under a list now keeps every other filter and page in the address, including one named "lists", which could drop the other values or stop the page from opening. Where one page has two lists, each **Rows per page** label now belongs to its own list.
+
+  > **Technical notes**
+  >
+  > - The rows-per-page form's hidden inputs come from `QueryDict.lists()` in `core.templatetags.ui.pagination_values`, not from `request.GET.lists` in the template.
+  > - The rows-per-page select of a prefixed list (`core.grids.paginate(..., prefix=...)`) has the id `per-page-<prefix>-<noun>`; an unprefixed list keeps `per-page-<noun>`. The label takes its `for` from the field.
+
 - **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
 
   Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.
 
 - **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
 
-  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
+  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page by default, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
 
   In the application: **Targets and thresholds**
 
