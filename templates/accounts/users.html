@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}
 {% comment %}Users and roles (admin): every named account with its roles, status and two-factor state. Context: filters, page, filtered.{% endcomment %}
-{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'accounts:inactivity_threshold' %}">{% icon name="clock" %}Inactivity threshold</a><a class="btn btn-primary" href="{% url 'accounts:user_create' %}">{% icon name="plus-lg" %}New account</a>{% endblock %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'accounts:inactivity_threshold' %}">{% icon name="clock-history" %}Inactivity threshold</a><a class="btn btn-primary" href="{% url 'accounts:user_create' %}">{% icon name="plus-lg" %}New account</a>{% endblock %}
 {% block page_intro %}<p class="vr-page-intro">Named accounts and explicit roles. Administrative changes require a reason and your signature PIN.</p>{% endblock %}
 {% block content %}
 {% panel title="Accounts" heading_id="accounts-heading" table=True hidden_title=True %}
