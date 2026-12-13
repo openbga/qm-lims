@@ -873,7 +873,8 @@
   };
 
   DateField.prototype.setPopoverMessage = function (message) {
-    if (!this.message) {
+    // A time edit commits on blur. Moving the popover then can interrupt a click on Done.
+    if (!this.message || this.message.textContent === message) {
       return;
     }
     this.message.textContent = message;
@@ -1014,7 +1015,7 @@
       this.calendar.destroy();
       this.calendar = null;
       // Vanilla Calendar Pro's destroy() replaces mainElement with a clone of the original host.
-      this.host = this.popover.querySelector(".vr-cal-host") || this.popover.firstElementChild || this.host;
+      this.host = this.popover.querySelector(".vr-cal-host") || this.host;
       this.host.replaceChildren();
     }
   };

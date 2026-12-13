@@ -309,6 +309,41 @@ def test_datetime_picker_reopen_requires_day_and_keeps_arrows(live_server, djang
         no_violations(page, errors)
 
 
+def test_datetime_picker_done_after_time_edit_above_field(live_server, django_user_model):
+    staff(django_user_model)
+    errors = []
+    with browser_page(viewport={"width": 1280, "height": 850}) as page:
+        watch(page, errors)
+        sign_in(page, live_server.url, "quality", PASSWORD)
+        page.goto(live_server.url + reverse("catalog:specification_new"))
+        effective_from = field(page, f"Effective from ({settings.TIME_ZONE})")
+        hidden = wait_for_enhanced(effective_from)
+        effective_from.fill("2026-03-04 10:15")
+        effective_from.locator("xpath=..").locator(".vr-date-icon").click()
+        calendar = page.locator(".vr-datepicker:not([hidden])")
+        expect(calendar).to_be_visible()
+        field_box = effective_from.bounding_box()
+        original_box = calendar.bounding_box()
+        assert field_box and original_box
+        assert original_box["y"] + original_box["height"] < field_box["y"]
+
+        # March 2030 has one more week row than March 2026, so placing the picker again
+        # on blur would move Done out from under the pointer before mouseup.
+        calendar.locator('[data-vc="year"]').click()
+        calendar.locator('[data-vc-years-year="2030"]').click()
+        taller_box = calendar.bounding_box()
+        assert taller_box and taller_box["height"] > original_box["height"]
+        time_box = calendar.get_by_role("textbox", name="Time", exact=True)
+        expect(time_box).to_have_value("10:15")
+        time_box.fill("11:45")
+        calendar.get_by_role("button", name="Done", exact=True).click()
+
+        expect(calendar).to_have_count(0)
+        expect(effective_from).to_have_value("2026-03-04 11:45")
+        expect(hidden).to_have_value("2026-03-04T11:45")
+        no_violations(page, errors)
+
+
 def test_sidebar_collapse_follows_the_person(live_server, django_user_model):
     people = staff(django_user_model)
     errors = []
