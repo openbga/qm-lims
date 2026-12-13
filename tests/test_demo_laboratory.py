@@ -20,6 +20,7 @@ from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRe
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
 from planning import services as planning
+from planning.tests.test_admin_dashboard import check_seeded_admin_dashboard
 from planning.tests.test_analyst_dashboard import check_seeded_dashboards
 from planning.tests.test_quality_dashboard import check_seeded_quality_dashboard
 from planning.tests.test_reviewer_dashboard import check_seeded_reviewer_dashboard
@@ -28,7 +29,7 @@ from quality.models import Lot
 from stability.models import Pull
 from stability.views import _pull_filter
 from tests.demo_laboratory_support import about_noon
-from validation.models import PeriodicReview, ReviewFinding
+from validation.models import PeriodicReview, Rehearsal, ReviewFinding
 
 pytestmark = pytest.mark.django_db(transaction=True)
 PASSWORD = "Synthetic-demo-password-2026!"
@@ -159,6 +160,9 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     check_seeded_dashboards(client, people)
     check_seeded_reviewer_dashboard(client, people)
     check_seeded_quality_dashboard(client, people)
+    rehearsal = Rehearsal.objects.get(state=Rehearsal.State.RECORDED)
+    assert rehearsal.recorded_by == people["admin"] and rehearsal.files.count() == 1
+    check_seeded_admin_dashboard(client, people, review, rehearsal)
 
     # seed_demo --journey on the seeded demonstration leaves it unchanged.
     events = AuditEvent.objects.count()

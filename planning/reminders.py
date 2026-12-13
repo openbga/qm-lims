@@ -47,7 +47,7 @@ RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
 @dataclass(frozen=True)
 class Reminder:
     kind: str
-    on: date  # the date the row is sorted by: calibration due, pull due, expiry
+    on: date | None  # due date (unset only for a first review on an oversight dashboard)
     label: str
     detail: str
     href: str
@@ -451,45 +451,58 @@ def _status(due, today):
     return f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
 
 
-def _periodic_reviews(today, until):
-    """For each kind of periodic review, the next one when the latest concluded review says it
-    falls due by ``until`` (an open review of that kind is shown as in progress); and the open
-    findings of reviews not cancelled whose action falls due by ``until``. A kind never reviewed
-    has no due date and no reminder."""
-    from validation.models import PeriodicReview, ReviewFinding
+def next_periodic_reviews(today, until=None, *, include_first_open=False):
+    """The next due review of each kind, linked to its open successor when there is one.
+
+    Reminders supplies its window. Oversight can show every due date and first reviews already
+    in progress, where no prior conclusion has supplied a due date.
+    """
+    from validation.models import PeriodicReview
 
     for kind, label in PeriodicReview.Kind.choices:
         latest = (
-            PeriodicReview.objects.filter(kind=kind, state="concluded")
+            PeriodicReview.objects.filter(kind=kind, state=PeriodicReview.State.CONCLUDED)
             .order_by("-concluded_at", "-pk")
             .first()
         )
-        if latest is None or latest.next_due > until:
+        if latest is None and not include_first_open:
             continue
+        if latest is not None and until is not None and latest.next_due > until:
+            continue
+        open_reviews = PeriodicReview.objects.filter(kind=kind, state=PeriodicReview.State.OPEN)
+        if latest is not None:
+            open_reviews = open_reviews.filter(opened_at__gt=latest.concluded_at)
+        ongoing = open_reviews.order_by("pk").first()
+        if latest is None and ongoing is None:
+            continue
+
+        due = latest.next_due if latest is not None else None
         detail = (
             f"Next {label.lower()} review after {latest.label} ({latest.period_start} to "
-            f"{latest.period_end}), due {latest.next_due.isoformat()}"
-        )
-        ongoing = (
-            PeriodicReview.objects.filter(
-                kind=kind, state="open", opened_at__gt=latest.concluded_at
-            )
-            .order_by("pk")
-            .first()
+            f"{latest.period_end}), due {due.isoformat()}"
+            if latest is not None
+            else ""
         )
         if ongoing is not None:
             status, tone, target = f"In progress: {ongoing.label}", "neutral", ongoing
         else:
-            (status, tone), target = _status(latest.next_due, today), latest
+            (status, tone), target = _status(due, today), latest
         yield Reminder(
             "periodic_review",
-            latest.next_due,
+            due,
             f"{label} review",
             detail,
             reverse("validation:review_detail", args=[target.pk]),
             status,
             tone,
         )
+
+
+def _periodic_reviews(today, until):
+    """Scheduled reviews and open findings of reviews whose action falls due by ``until``."""
+    from validation.models import ReviewFinding
+
+    yield from next_periodic_reviews(today, until)
     findings = (
         ReviewFinding.objects.filter(state="open", due_on__lte=until)
         .exclude(review__state="cancelled")

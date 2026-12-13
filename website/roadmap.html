@@ -469,17 +469,18 @@
             <a class="site-back" href="#map-quality-figures" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
 <li class="site-card" id="dashboard-oversight" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-shield-lock"/></svg></span>The administrator's and the auditor's dashboards</h3>
-            <p>Administrators would see which accounts need attention. Auditors would see which findings remain open. Both dashboards would show periodic reviews and rehearsals awaiting acceptance, with each count linking to the relevant accounts or records.</p>
-            <p>The administrator’s dashboard would cover the following work.</p>
+            <p>The Admin tab shows which accounts need attention, rehearsals awaiting acceptance and upcoming or open periodic reviews. The auditor's dashboard is the remaining increment.</p>
+            <p>The administrator’s dashboard is implemented.</p>
             <ul>
               <li>Locked accounts. Count active accounts with sign-in or signature PIN locked now. Open Users and roles with a new Locked filter.</li>
               <li>Accounts to finish. Count active accounts that must replace passwords, accounts in MFA_REQUIRED_ROLES without two-factor sign-in, and accounts with a laboratory role and no signing PIN. Link each count to a filter in Users and roles, reusing the two-factor filter.</li>
-              <li>Unused accounts. Count active accounts with a role that never signed in or exceed the laboratory's inactivity threshold. Without a threshold show only those that never signed in.</li>
+              <li>Unused accounts. Count active accounts with a role that never signed in or exceed the laboratory's inactivity threshold. Administrators set the threshold with a reason and signature. Until they do, only accounts that have never signed in appear.</li>
               <li>Rehearsals. Show those awaiting quality acceptance and the day of the last accepted backup recovery rehearsal.</li>
+              <li>Periodic reviews. Use the Reminders rule for the next review of each kind and show its due date and status. A first open review shows as in progress before a due date is set.</li>
             </ul>
             <p>The auditor’s dashboard would also show what changed since the lab accepted its intended use.</p>
             <ul>
-              <li>Periodic reviews. Use the Reminders rule to show the next review by kind, its due date, and whether it is overdue or in progress. Also show reviews on the administrator's page.</li>
+              <li>Periodic reviews. Use the Reminders rule to show the next review by kind, its due date, and whether it is overdue or in progress. Reuse the administrator's periodic review section.</li>
               <li>Findings. Show open periodic review findings, the number overdue and the oldest.</li>
               <li>Intended use. Show whether the current release differs from the one frozen at acceptance. Open the intended-use record for the changes.</li>
               <li>Rehearsals. Show those awaiting acceptance, as on the administrator's page.</li>
