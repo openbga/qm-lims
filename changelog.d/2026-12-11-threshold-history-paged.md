@@ -7,7 +7,7 @@ area: Planning
 link: planning:targets
 pr: 143
 ---
-On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
+On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page by default, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
 
 ## Technical notes
 

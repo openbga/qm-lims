@@ -4,7 +4,7 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
@@ -14,7 +14,7 @@ summary: What waits for a reviewer's signature: tests, monitoring samples, isola
 
 1. Read the counts in [[Tests to review]] and the other sections. Each queue leaves out what you may not sign yourself.
 2. Select a queue name to open its list with that filter set.
-3. Select a record there to open it and sign.
+3. Select a record there to open it. Sign it there once nothing it waits for remains, such as quality accepting a late start or the review of a pull's other tests.
 
 ### Find what has waited too long
 
@@ -35,7 +35,7 @@ summary: What waits for a reviewer's signature: tests, monitoring samples, isola
 - A queue leaves out what you may not sign yourself: a record whose data you recorded and, for a test whose method asks for it, a method you are not currently qualified to review.
 - Each count equals the rows of the list it opens at the time you read it. A queue with nothing waiting stays visible, muted, with a sentence saying so.
 - Quality sets the attention threshold on [[Targets and thresholds]]. Without one, only the oldest age is shown.
-- A record nobody may sign yet (a holding time, a pull's tests not all reviewed, a medium's growth check) still counts and ages: it waits.
+- A record nobody may sign yet (a late start quality has not accepted, a pull's tests not all reviewed, a medium's growth check) still counts and ages: it waits.
 - "Calculated" at the foot of each section shows when its figures were read. Reload the page for current ones.
 
 ## Purpose
