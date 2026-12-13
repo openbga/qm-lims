@@ -615,9 +615,13 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
+
+  Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.
+
 - **Fixed**: Identifier links show the link colour in light and dark themes · Whole application · 2026-12-11 · [#154](https://github.com/openbga/qm-lims/pull/154)
 
-  Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes (and underline on hover), matching other links across the application. Identifiers that are not links keep plain strong text.
+  Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes, like other links across the application. Identifiers that are not links keep plain strong text.
 
   > **Technical notes**
   >

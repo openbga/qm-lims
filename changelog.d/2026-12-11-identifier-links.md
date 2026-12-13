@@ -6,7 +6,7 @@ title: Identifier links show the link colour in light and dark themes
 area: Whole application
 pr: 154
 ---
-Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes (and underline on hover), matching other links across the application. Identifiers that are not links keep plain strong text.
+Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes, like other links across the application. Identifiers that are not links keep plain strong text.
 
 ## Technical notes
 
