@@ -55,7 +55,7 @@ Adds receipt details to a quarantined lot that has none: a lot received before r
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Source | `LotReceipt.source` | Received from a supplier, Made on site | Yes | Where the lot came from. The menu opens on "—"; choose one. |
-| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. A quality user adds suppliers to the register. |
+| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. Help: "Required for a lot received from a supplier. A quality user adds suppliers to the register." |
 | Supplier lot number | `LotReceipt.supplier_lot` | Text, max 80 | No | Help: "As printed on the supplier's label or documents. Leave blank if not known." Blank for material made on site. |
 | Manufacturer | `LotReceipt.manufacturer` | Text, max 160 | Conditional | Help: "The manufacturer, when it is not the supplier and is known." Required when a manufacturer location or lot number is given. Blank for material made on site. |
 | Manufacturer location | `LotReceipt.manufacturer_location` | Text, max 160 | No | Blank for material made on site. |

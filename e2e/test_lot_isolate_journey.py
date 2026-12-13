@@ -9,7 +9,16 @@ import re
 import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
-from helpers import ACTION_TIMEOUT_MS, home_url, pick
+from helpers import (
+    ACTION_TIMEOUT_MS,
+    assert_conditional_required,
+    home_url,
+    no_violations,
+    pick,
+    sign_in,
+    submit_signed,
+    watch,
+)
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -43,7 +52,7 @@ def test_a_suspect_colony_is_identified_reviewed_and_released_with_the_lot(
         browser = playwright.chromium.launch(headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         page.set_default_timeout(ACTION_TIMEOUT_MS)
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        watch(page, errors)
 
         def goto(name, *args):
             page.goto(live_server.url + reverse(name, args=args))
@@ -60,6 +69,16 @@ def test_a_suspect_colony_is_identified_reviewed_and_released_with_the_lot(
 
         def field(label, scope=None):
             return labelled(scope or page, label)
+
+        def assert_identification_required(scope, *required):
+            for name, slug in (
+                ("Genus", "genus"),
+                ("Species", "species"),
+                ("Cell form", "form"),
+                ("Method", "method"),
+                ("Note", "note"),
+            ):
+                assert_conditional_required(scope, name, f"id_{slug}", name in required)
 
         def shots(name):
             page.screenshot(path=str(artifacts / f"{name}-desktop.png"), full_page=True)
@@ -92,7 +111,15 @@ def test_a_suspect_colony_is_identified_reviewed_and_released_with_the_lot(
             page.get_by_role("link", name="Record identification", exact=True).click()
             dialog = page.get_by_role("dialog")
             expect(dialog).to_be_visible()
-            dialog.get_by_label("The species", exact=True).check()
+            assert_identification_required(dialog)
+            for choice, required in (
+                ("The genus only", ("Genus", "Method")),
+                ("Gram stain and cell form only", ("Cell form", "Method")),
+                ("Not identified", ("Note",)),
+                ("The species", ("Genus", "Species", "Method")),
+            ):
+                dialog.get_by_role("radio", name=choice, exact=True).check()
+                assert_identification_required(dialog, *required)
             field("Genus", dialog).fill("citrobacter")
             field("Species", dialog).fill("Freundii")
             pick(field("Gram stain", dialog), label="Gram-negative")
@@ -104,6 +131,31 @@ def test_a_suspect_colony_is_identified_reviewed_and_released_with_the_lot(
                 page.get_by_text(re.compile(r"identified as Citrobacter freundii"))
             ).to_be_visible()
             expect(page.get_by_role("link", name="Review identification")).to_have_count(0)
+            replace = page.get_by_role("link", name="Replace identification", exact=True)
+            replace_url = live_server.url + replace.get_attribute("href")
+            replace.click()
+            expect(dialog.get_by_role("radio", name="The species", exact=True)).to_be_checked()
+            assert_identification_required(dialog, "Genus", "Species", "Method")
+            page.keyboard.press("Escape")
+
+            plain = browser.new_page(java_script_enabled=False)
+            try:
+                sign_in(plain, live_server.url, second.username, PASSWORD)
+                plain.goto(replace_url)
+                assert_identification_required(plain, "Genus", "Species", "Method")
+                plain.get_by_role("radio", name="Not identified", exact=True).check()
+                field("Genus", plain).clear()
+                field("Species", plain).clear()
+                field("Why it replaces the earlier identification", plain).fill(
+                    "Synthetic: replacement reason"
+                )
+                assert submit_signed(plain, "Replace identification") == 422
+                expect(plain.locator("#id_note_error")).to_contain_text(
+                    "State why the isolate was not identified."
+                )
+                assert_identification_required(plain, "Note")
+            finally:
+                plain.close()
             # The lot's testing page shows the release waiting for the review.
             goto("analytical:lot_testing", world["lot"].pk)
             expect(
@@ -149,6 +201,7 @@ def test_a_suspect_colony_is_identified_reviewed_and_released_with_the_lot(
             expect(page.locator("table").get_by_text("Citrobacter freundii")).to_be_visible()
             shots("lot-isolate-list")
             sign_out()
+            no_violations(page, errors)
         finally:
             browser.close()
 
