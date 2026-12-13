@@ -558,6 +558,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
+
+  **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
+
+  In the application: **Quality dashboard**
+
 - **Added**: Attention thresholds for items waiting for a signature · Planning · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
 
   Quality can set, on the page now called **Targets and thresholds**, after how many calendar days an item waiting for review, a quality assessment, an investigation or an impact assessment counts as waiting too long (**Change thresholds**, with a reason). The reviewer's dashboard shows the part of each queue beyond the review threshold. There is no default: without a threshold only ages are shown. Each change is kept with its history.

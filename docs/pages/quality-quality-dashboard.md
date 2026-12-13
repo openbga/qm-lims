@@ -2,10 +2,10 @@
 title: Quality dashboard
 urls: quality:quality_dashboard
 views: quality.dashboard.quality
-templates: quality/role_dashboard.html, quality/includes/queue.html
+templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
 models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
 reviewed: 2026-12-13
-summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work.
+summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work. Compare the last two complete 90-day periods.
 ---
 
 ## Common tasks
@@ -29,6 +29,12 @@ summary: What waits for quality: lots you may decide, certificates, assessments,
 
 1. In [[Unassigned signals]], select a queue to open the alerts, excursions or schedules without an owner.
 
+### Compare the last two 90-day periods
+
+1. Read the two columns in [[Figures]].
+2. Select [[Lots released]], [[Median lot QC time (days)]] or [[Out-of-specification results invalidated]] to open both periods in [[Lots and investigations]].
+3. Select the [[Tests reviewed on time]] value in either column to open that period in Planning's [[Figures]].
+
 ## Good to know
 
 - Lots to decide and approvals leave out what you may not sign yourself: a lot whose records you made, or a draft you wrote, edited or recorded. Holding other roles does not change that.
@@ -39,11 +45,12 @@ summary: What waits for quality: lots you may decide, certificates, assessments,
 
 ## Purpose
 
-The quality tab of the home page: the lots the signed-in quality person may decide, the approvals they may sign, the laboratory's certificates and assessments waiting for quality, the investigations still open, the signals nobody has picked up and the dates that block work. It is a set of queues, each linked to the list that shows its rows. No figures are shown here.
+The quality tab of the home page: the lots the signed-in quality person may decide, the approvals they may sign, the laboratory's certificates and assessments waiting for quality, the investigations still open, the signals nobody has picked up and the dates that block work. Below the queues, compare four laboratory figures and open their supporting pages.
 
 ## Who can use it
 
 - Sign-in required. Only holders of the **quality** role can open it; every other account receives 403, including admins without the quality role.
+- **Figures** requires access to Planning’s **Lots and investigations** page in addition to the quality role.
 - **New material lot** is shown only to people who also hold the **analyst** role.
 - The home address opens the tab chosen last while it is still offered; otherwise the first dashboard held, in the order quality, reviewer, analyst, so a quality person who is also a reviewer or analyst lands here. Shared demonstration accounts keep no chosen tab.
 - Signing is done on the record, not here: the page records nothing and signs nothing.
@@ -52,9 +59,10 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 - **Tabs** above the header: **Quality**, then **Reviewer** and **Analyst** when the person holds those roles, then **QC flow**. A quality person always has at least **Quality** and **QC flow**.
 - **Header**: title "Quality dashboard", today's date and week, and **New material lot** for analysts.
-- One card per section, in this order (work first, then risk). A queue of a module the deployment does not install is left out (without certificates, both certificate queues).
+- One card per section, in this order (work, then risk, then figures). A queue of a module the deployment does not install is left out (without certificates, both certificate queues).
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows a status, "N waiting over X days" where a threshold applies, and the oldest date with a label. At zero the row is muted and gives a sentence.
 - Under the queues of Assessments waiting and Open investigations, a muted line when a threshold is not set: "No attention threshold for quality assessment is set, so only ages are shown." (for investigation, impact assessment or both, in the same words).
+- **Figures**, last, compares **Latest 90 days** and **Previous 90 days** side by side. A cell shows **No figure** when its value is unavailable. If no measure has both values, the section says “There is nothing to compare.”
 - A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
@@ -85,6 +93,8 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **New material lot** | The person also holds the analyst role | Quality and analyst | Opens the New material lot form |
+| **Lots released**, **Median lot QC time (days)**, **Out-of-specification results invalidated** | Figures calculated | Quality | Opens Lots and investigations with the same comparison |
+| A value under **Tests reviewed on time** | Figures calculated | Quality | Opens Planning’s Figures for the column’s period |
 | A queue name | Always (not on Awaiting my approval) | Quality | Opens its list with the filter above |
 | **Quality** / **Reviewer** / **Analyst** / **QC flow** tab | Two or more tabs | Quality | Opens that tab through the home address, which keeps it as the tab chosen |
 
@@ -106,10 +116,15 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Out-of-trend evaluations open | `trending.Evaluation.state`, `opened_at` | Count; oldest opened | — | Open evaluations of out-of-trend alerts |
 | Unassigned signals | — | Count of charts, excursions, alerts or schedules | — | As the list each opens |
 | Dates that block work | `LotDates`, `Hold.state`, calibration due, `ReagentLot.last_use_on` | Count; earliest date | — | As the list each opens |
+| Lots released | — | Percent | — | Released out of lots with a signed release or rejection in the period |
+| Median lot QC time (days) | — | Calendar days | — | Median time from receipt to a signed release or rejection. Uses the lot’s creation day if there is no receipt |
+| Tests reviewed on time | — | Percent | — | Tests reviewed by their due date, out of the tests with a due date reviewed in the period |
+| Out-of-specification results invalidated | — | Percent | — | Failing results first submitted in the period that are now invalidated, out of the results now invalidated or confirmed |
 | Waiting over X days | `Threshold.days` | Count; calendar days | — | Records waiting since before today less X days |
 
 ## Rules and hidden logic
 
+- **Figures** uses the 90 calendar days through yesterday in the deployment time zone and the 90 days immediately before those. Its links carry those dates. The measures use the same rules as the linked pages and show no targets. The comparison identifies any synthetic scenario days.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
 - **Lots awaiting my decision** checks that a lot is sampled, no test is in progress or awaiting review, and no investigation is open. An untouched open test can be covered by a signed supplier acceptance that still stands for the current requirement. The lot needs at least one reviewed test or accepted supplier result. A proposal awaiting acceptance or an acceptance that has stopped standing takes the lot out of the queue. Correcting or withdrawing a supplier certificate stops its acceptances from standing. QC flow's **All results reviewed** applies these evidence checks across the laboratory. Signing a release also checks the requirements for each sample, conformity, holds and dates.
 - The queue first limits its checks to lots whose disposition you may sign. It excludes lots where you recorded the receipt, supplier certificate or its withdrawal, proposed a supplier result, or authored dates, sampling, sample receipt, test data, investigations or entries, isolates or identifications. Release and rejection both require an independent quality signer.
@@ -133,3 +148,4 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - [Material lots](/lots/): the lots to decide and the dates.
 - [Targets and thresholds](/planning/targets/): where quality sets the attention thresholds.
 - [Rule sets](/rules/): one of the lists the approvals open.
+- [Lots and investigations](/planning/figures/lots-and-investigations/) and [Figures](/planning/figures/) give the evidence behind the dashboard measures.
