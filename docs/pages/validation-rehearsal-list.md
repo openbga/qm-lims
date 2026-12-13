@@ -4,7 +4,7 @@ urls: validation:rehearsal_list
 views: validation.views.rehearsal_list
 templates: ops/list.html
 models: validation.Rehearsal, validation.RehearsalFile
-reviewed: 2026-12-06
+reviewed: 2026-12-11
 summary: Recorded rehearsals of recovery from backup, downtime with reconciliation, and upgrades. Find one, see its status and evidence count, or record a new one.
 ---
 
@@ -16,6 +16,8 @@ summary: Recorded rehearsals of recovery from backup, downtime with reconciliati
 ### Record a rehearsal
 1. Select [[New rehearsal]]. It shows to the quality and admin roles.
 2. Fill in the form and select [[Record rehearsal]] on that page. Then attach its evidence on the record.
+### Find the rehearsals you may accept
+1. Quality: choose [[Awaiting my acceptance]] in [[Status]] and select [[Apply]].
 ### See every rehearsal again
 1. Select [[Clear all]].
 ## Good to know
@@ -23,6 +25,7 @@ summary: Recorded rehearsals of recovery from backup, downtime with reconciliati
 - A rehearsal cannot be accepted until evidence is attached. [[Files]] shows how many files it holds.
 - The most recently performed rehearsal comes first, not the most recently recorded.
 - Withdrawn rehearsals stay in the list. Choose a state in Status to leave them out.
+- [[Awaiting my acceptance]] leaves out rehearsals you recorded, whatever other roles you hold. One without evidence still shows.
 
 ## Purpose
 
@@ -53,7 +56,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | `Rehearsal.title`, `.release`, `.procedure_ref` | Text, max 100 | No | Case-insensitive match in any of the three |
-| Status | `Rehearsal.state` | Choice | No | **All**, **Awaiting acceptance**, **Accepted**, **Withdrawn** |
+| Status | `Rehearsal.state` | Choice | No | **All**, **Awaiting acceptance**, **Awaiting my acceptance**, **Accepted**, **Withdrawn** |
 | Rehearsal of | `Rehearsal.kind` | Label | — | Recovery from backup, Downtime and reconciliation, Upgrade |
 | Performed | `Rehearsal.performed_on` | Date | — | The day it was performed |
 | Release | `Rehearsal.release` | Text | — | Release or source revision rehearsed |
@@ -64,6 +67,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 
 - Ordering: most recently performed first by default; ties by record number. Sorting applies to the whole list.
 - Withdrawn rehearsals stay in the list; filter by Status to separate them.
+- **Awaiting my acceptance** keeps the rehearsals awaiting acceptance that you may accept: you hold the quality role on an active account and did not record them. Holding other roles too does not lift this; the admin role alone accepts nothing. Other roles, and inactive accounts, get an empty list. A rehearsal with no evidence attached yet still shows: no one can accept it until evidence is attached. The quality dashboard counts the same rows.
 - Not enforced by this page: how often a rehearsal is performed. The list shows what was recorded; it does not schedule or warn.
 
 ## Related pages

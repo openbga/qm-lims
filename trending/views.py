@@ -6,7 +6,8 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import CharField, Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,6 +17,7 @@ from django.views.decorators.http import require_http_methods
 from catalog.units import plain
 from catalog.views import form_page
 from catalog.web import can, run
+from core.models import AuditEvent
 from core.people import person
 from core.services import require_role
 from laboratory.forms import SigningForm
@@ -76,6 +78,7 @@ CHART_FILTER = [
     ("alerts", "Open alerts"),
     ("no_limits", "No approved version"),
     ("draft", "Version drafted"),
+    ("mine", "Awaiting my approval"),
 ]
 EVALUATION_FILTER = [("open", "Open"), ("concluded", "Concluded")]
 
@@ -178,6 +181,45 @@ def reagent_url(lot_id):
 # Charts ---------------------------------------------------------------------------------------
 
 
+def charts_to_approve(user, queryset=None):
+    """The charts of ``queryset`` (all charts by default) with a draft version that ``user`` may
+    approve, annotated with ``waiting_since`` (a datetime: when that draft was drafted,
+    ``Limits.drafted_at``).
+
+    The person rule of ``services.approve_limits`` (permission ``quality``) and
+    ``services.approval_denial``: the version is a draft and ``user`` is none of
+    ``services.drafters``, whoever drafted it (``drafted_by``) or drafted or changed it (the
+    actors of ``services.DRAFT_ACTIONS``). Refusals that apply to everyone (a changed baseline,
+    version problems) are not applied: the draft still waits. None for an inactive account or one
+    without the quality role."""
+    queryset = Chart.objects.select_related("material") if queryset is None else queryset
+    if not can(user, QUALITY):
+        return queryset.none()
+    edited = AuditEvent.objects.filter(
+        object_type=Limits._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        action__in=services.DRAFT_ACTIONS,
+        actor=user.pk,
+    )
+    drafts = (
+        Limits.objects.filter(chart=OuterRef("pk"), state=Limits.State.DRAFT)
+        .exclude(drafted_by=user.pk)
+        .exclude(Exists(edited))
+    )
+    return queryset.filter(Exists(drafts)).annotate(
+        waiting_since=Subquery(drafts.order_by("drafted_at").values("drafted_at")[:1])
+    )
+
+
+def charts_with_open_alerts(queryset=None):
+    """The charts of ``queryset`` (all charts by default) with an open out-of-trend alert: a
+    result that broke a rule of the version in force and no evaluation covers yet (the
+    ``open_alerts`` of each chart's series, read once for all of them)."""
+    queryset = Chart.objects.select_related("material") if queryset is None else queryset
+    alerting = [s.chart.pk for s in all_series(queryset) if s.open_alerts]
+    return queryset.filter(pk__in=alerting)
+
+
 @login_required
 def chart_list(request):
     _read(request)
@@ -208,12 +250,13 @@ def chart_list(request):
         queryset = queryset.filter(stage=data["stage"])
     match data.get("status"):
         case "alerts":
-            alerting = [s.chart.pk for s in all_series(queryset) if s.open_alerts]
-            queryset = queryset.filter(pk__in=alerting)
+            queryset = charts_with_open_alerts(queryset)
         case "no_limits":
             queryset = queryset.exclude(versions__state=Limits.State.APPROVED)
         case "draft":
             queryset = queryset.filter(versions__state=Limits.State.DRAFT)
+        case "mine":
+            queryset = charts_to_approve(request.user, queryset)
     page, sort, descending = paginate(
         request,
         queryset.distinct(),

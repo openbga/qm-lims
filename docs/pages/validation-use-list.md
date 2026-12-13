@@ -4,7 +4,7 @@ urls: validation:use_list
 views: validation.views.use_list
 templates: validation/list.html, ops/list.html
 models: validation.UseAcceptance
-reviewed: 2026-12-01
+reviewed: 2026-12-11
 summary: The laboratory's records of its intended use of the system. See which record is accepted and whether the configuration or release changed since, or record a new one.
 ---
 
@@ -19,12 +19,15 @@ summary: The laboratory's records of its intended use of the system. See which r
 ### Record a new intended use
 1. Select [[New intended use]]. It shows only to the quality role.
 2. Fill in the form and select [[Record intended use]] on that page. A different quality person then accepts it.
+### Find the records you may accept
+1. Quality: choose [[Awaiting my acceptance]] in [[Status]] and select [[Apply]].
 ### See every record again
 1. Select [[Clear all]].
 ## Good to know
 - Only one record is accepted at a time. Accepting a newer record supersedes the one accepted before, and the superseded record is kept.
 - These records hold no work. A change since acceptance is shown so you can assess it under your own change control.
 - The comparison is made each time the page opens, from the approved versions in force now and the release the deployment states.
+- [[Awaiting my acceptance]] leaves out the records you recorded, whatever other roles you hold.
 - [[Release not compared]] means the deployment does not state its release now, or did not when the record was accepted.
 
 ## Purpose
@@ -57,7 +60,7 @@ List the records of the laboratory's intended use of the system and show whether
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | `UseAcceptance.title`, `.intended_use` | Text, max 100 | No | Case-insensitive match in the title or the intended-use text |
-| Status | `UseAcceptance.state` | Choice | No | **All**, **Awaiting acceptance**, **Accepted**, **Superseded**, **Withdrawn** |
+| Status | `UseAcceptance.state` | Choice | No | **All**, **Awaiting acceptance**, **Awaiting my acceptance**, **Accepted**, **Superseded**, **Withdrawn** |
 | Record | — | UA-n | — | Record number, linked to the record |
 | State | `UseAcceptance.state` | Label | — | As in Status |
 | Recorded by | `UseAcceptance.recorded_by` | User | — | Full name, else the username |
@@ -66,6 +69,7 @@ List the records of the laboratory's intended use of the system and show whether
 
 ## Rules and hidden logic
 
+- **Awaiting my acceptance** keeps the records awaiting acceptance that you may accept: you hold the quality role on an active account and did not record them. Holding other roles too does not lift this. Other roles, and inactive accounts, get an empty list. Refusals that apply to everyone (an owner no longer active, a supported assay without a version in force) are not applied here; the record's page says why it cannot be signed. The quality dashboard counts the same rows.
 - Ordering: newest recorded first by default; ties by record number. Sorting applies to the whole list, not only the page.
 - **Notice** above the table, based on the one accepted record (at most one exists):
   - "No accepted intended use": none has been accepted yet.

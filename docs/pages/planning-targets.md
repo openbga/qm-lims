@@ -26,7 +26,7 @@ summary: How many calendar days a test of each kind of work is due after it is a
 
 - A test keeps the target in force when it was assigned. A new target applies to tests assigned after it is set.
 - A planner's date on a test wins over the target. Without a target, a test has no due date until someone plans one.
-- A threshold applies at once to everything waiting. Without one, dashboards show only the oldest age and count nothing as waiting too long.
+- A threshold applies at once to everything waiting. Without one, a dashboard shows only the oldest age for that queue and counts nothing as waiting too long.
 - Every change is kept: Target changes and Threshold changes show who set each, when and why. Each pages on its own.
 
 ## Purpose
@@ -69,7 +69,7 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 
 - Targets are append-only: a change adds a new row and the database refuses any edit or deletion of an earlier one. The newest row of a kind is the target in force.
 - A test takes the target in force at the moment it was assigned; changing a target never moves a test already assigned. The days are calendar days, without a working-day calendar.
-- Thresholds are append-only like targets: the newest row of a queue is the threshold in force, and there is no default. A dashboard reads it when it is opened, so a change applies at once to everything waiting. Currently the reviewer dashboard reads the Review threshold.
+- Thresholds are append-only like targets: the newest row of a queue is the threshold in force, and there is no default. A dashboard reads it when it is opened, so a change applies at once to everything waiting. Review is read by the reviewer dashboard. On the quality dashboard, Quality assessment is read for sampling deviations, sample receipts and storage excursions; Investigation for out-of-specification investigations, monitoring investigations and out-of-trend evaluations; Impact assessment for open impact assessments. Each shows "N waiting over X days"; for a kind with no threshold the dashboard shows only ages.
 - **Paging**: each history pages on its own, 25 rows per page by default, or 50 or 100 through its **Rows per page**. Moving one history to another page or size keeps the other where it is. The rows per page of Target changes is remembered for your account; that of Threshold changes is not.
 - Assumption: which targets apply, and whether different materials need different ones, are the laboratory's decisions; the page holds one target per kind of work.
 
@@ -79,3 +79,4 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 - [Figures](/planning/figures/): how reviewed tests kept the due dates.
 - Change targets and Change thresholds: reached with **Change targets** and **Change thresholds**.
 - [Reviewer dashboard](/dashboard/reviewer/): counts what waits longer than the Review threshold.
+- [Quality dashboard](/dashboard/quality/): counts what waits longer than the Quality assessment, Investigation and Impact assessment thresholds.

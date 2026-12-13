@@ -8,6 +8,12 @@ from django.views.decorators.http import require_http_methods
 
 from catalog.models import Material
 from catalog.services import AUTHOR_ROLE
+from catalog.views import (
+    RevisionFilterForm,
+    documents_to_approve,
+    list_filters,
+    revision_status_filter,
+)
 from catalog.web import (
     approval_offer,
     approve_page,
@@ -77,7 +83,29 @@ def deviation_to_assess():
         .exclude(Exists(SamplingRecord.objects.filter(corrects=OuterRef("pk"))))
         .filter(Q(deviation_review__isnull=True) | Q(deviation_review__status="pending"))
     )
-    return Lot.objects.filter(state="quarantine").filter(Exists(awaiting))
+    return (
+        Lot.objects.filter(state="quarantine")
+        .filter(Exists(awaiting))
+        .annotate(
+            waiting_since=Subquery(awaiting.order_by("recorded_at").values("recorded_at")[:1])
+        )
+    )
+
+
+def plans_to_approve(user, queryset=None):
+    """The sampling plans of ``queryset`` (all by default) with a draft version awaiting
+    approval that ``user`` may approve, annotated with ``waiting_since`` (a datetime: the
+    earliest ``SamplingPlanRevision.created_at`` of those drafts).
+
+    Plan versions are approved by ``catalog.services.approve_revision`` (permission
+    ``quality``), so its person rules apply: ``ensure_independent``, "You authored this
+    revision; another quality approver must sign." (``author``) and "You edited this draft;
+    another quality approver must sign." (any audit event of ``user`` on the draft other than a
+    signature). Holding several roles never lifts them; refusals that apply to everyone (the
+    plan's approval check, a later approved version) are not applied. None for an inactive
+    account or one without the quality role."""
+    queryset = SamplingPlan.objects.all() if queryset is None else queryset
+    return documents_to_approve(user, queryset, SamplingPlanRevision)
 
 
 def tabs(current):
@@ -745,12 +773,15 @@ def plan_list(request):
         drafts=Count("revisions", filter=Q(revisions__status="draft")),
     )
     query = request.GET.get("q", "").strip()
+    filters, data = list_filters(request, RevisionFilterForm)
+    status = data.get("status", "")
     if query:
         plans = plans.filter(
             Q(code__icontains=query)
             | Q(title__icontains=query)
             | Q(material__code__icontains=query)
         )
+    plans = revision_status_filter(request, plans, status, SamplingPlanRevision)
     plans, sort = sorted_by(request, plans, {"code": ["code"], "-code": ["-code"]}, "code")
     return render(
         request,
@@ -761,8 +792,9 @@ def plan_list(request):
             "columns": PLAN_COLUMNS,
             "page_obj": page(request, plans),
             "query": query,
+            "filters": filters,
             "sort": sort,
-            "filtered": bool(query),
+            "filtered": bool(query or status),
             "can_edit": can(request.user, AUTHOR_ROLE),
         },
     )

@@ -4,7 +4,8 @@ their investigations (HTTP only; the rules are in ``monitoring.services`` and
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, F, Max, OuterRef, Q
+from django.db.models import CharField, Count, Exists, F, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 from catalog.units import plain
 from catalog.views import form_page
 from catalog.web import can, run
+from core.models import AuditEvent
 from core.people import person
 from core.services import require_role
 from laboratory.forms import SigningForm
@@ -74,6 +76,7 @@ POINT_FILTER = [
     ("trends", "Trend alerts not investigated"),
     ("no_limits", "No approved limits"),
     ("draft", "Version drafted"),
+    ("mine", "Awaiting my approval"),
     ("retired", "Retired"),
 ]
 MY_REVIEW = ("mine", "Awaiting my review")
@@ -277,6 +280,36 @@ def _columns_without(columns, *labels):
 # Points ---------------------------------------------------------------------------------------
 
 
+def points_to_approve(user, queryset=None):
+    """The points of ``queryset`` (all points by default) with a draft version of their limits
+    that ``user`` may approve, annotated with ``waiting_since`` (a datetime: when that draft was
+    drafted, ``Limits.drafted_at``).
+
+    The person rule of ``services.approve_limits`` (permission ``quality``) and
+    ``services.approval_denial``: the version is a draft and ``user`` is none of
+    ``services.drafters``, whoever drafted it (``drafted_by``) or drafted, changed, added or
+    removed a line of it or set its trend rules (the actors of ``services.DRAFT_ACTIONS``).
+    Refusals that apply to everyone (a retired point, version problems) are not applied: the
+    draft still waits. None for an inactive account or one without the quality role."""
+    queryset = Point.objects.all() if queryset is None else queryset
+    if not can(user, QUALITY):
+        return queryset.none()
+    edited = AuditEvent.objects.filter(
+        object_type=Limits._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        action__in=services.DRAFT_ACTIONS,
+        actor=user.pk,
+    )
+    drafts = (
+        Limits.objects.filter(point=OuterRef("pk"), state=Limits.State.DRAFT)
+        .exclude(drafted_by=user.pk)
+        .exclude(Exists(edited))
+    )
+    return queryset.filter(Exists(drafts)).annotate(
+        waiting_since=Subquery(drafts.order_by("drafted_at").values("drafted_at")[:1])
+    )
+
+
 @login_required
 def point_list(request):
     _read(request)
@@ -300,6 +333,8 @@ def point_list(request):
             queryset = queryset.exclude(versions__state=Limits.State.APPROVED)
         case "draft":
             queryset = queryset.filter(versions__state=Limits.State.DRAFT)
+        case "mine":
+            queryset = points_to_approve(request.user, queryset)
         case "retired":
             queryset = queryset.filter(retired_at__isnull=False)
     page, sort, descending = paginate(

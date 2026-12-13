@@ -5,7 +5,7 @@ from collections import Counter
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Max, Q
+from django.db.models import Case, Count, DateField, Max, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -132,6 +132,27 @@ def _schedule_queryset():
     return Schedule.objects.select_related("point", "created_by", "ended_by")
 
 
+def schedules_missed(queryset=None, today=None):
+    """The schedules of ``queryset`` (all by default) with a period missed on ``today`` (the
+    local date by default) and no reason recorded yet (``schedules.standings``' ``unexplained``),
+    annotated with ``waiting_since`` (a date: the first day of the earliest such period)."""
+    queryset = _schedule_queryset() if queryset is None else queryset
+    today = timezone.localdate() if today is None else today
+    since = {
+        pk: min(period.start for period in found.unexplained)
+        for pk, found in plan.standings(queryset, today).items()
+        if found.unexplained
+    }
+    if not since:  # annotated all the same, so that the rows always have the same shape
+        return queryset.none().annotate(waiting_since=Value(None, output_field=DateField()))
+    return queryset.filter(pk__in=list(since)).annotate(
+        waiting_since=Case(
+            *(When(pk=pk, then=Value(start)) for pk, start in since.items()),
+            output_field=DateField(),
+        )
+    )
+
+
 @login_required
 def schedule_list(request):
     _read(request)
@@ -159,10 +180,11 @@ def schedule_list(request):
             queryset = queryset.filter(ended_at__isnull=True)
         case "ended":
             queryset = queryset.filter(ended_at__isnull=False)
-        case "due" | "missed" as wanted:
+        case "due":
             found = plan.standings(queryset, today)
-            keep = [pk for pk, s in found.items() if (s.due if wanted == "due" else s.unexplained)]
-            queryset = queryset.filter(pk__in=keep)
+            queryset = queryset.filter(pk__in=[pk for pk, s in found.items() if s.due])
+        case "missed":
+            queryset = schedules_missed(queryset, today)
     page, sort, descending = paginate(
         request,
         queryset.distinct(),
