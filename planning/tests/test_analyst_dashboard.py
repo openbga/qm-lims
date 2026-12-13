@@ -73,6 +73,8 @@ def listed(response):
         page = response.context.get(key)
         if isinstance(page, Page):
             return page.paginator.count
+    if (rows := response.context.get("revisions")) is not None:  # Rule sets: one page
+        return len(rows)
     raise AssertionError("the list has no page of rows")
 
 
@@ -93,7 +95,7 @@ CONFORMING = {"identity": "1.00", "water": "0.20"}
 def check_seeded_dashboards(client, people):
     """On the demonstration laboratory (tests/test_demo_laboratory.py): demo_analyst lands on the
     analyst tab, where every section shows seeded work and each count is the rows of the list it
-    opens; demo_quality, who holds no analyst role, is not offered it and opens QC flow."""
+    opens; demo_quality, who holds no analyst role, is not offered it and opens its own tab."""
     client.force_login(people["analyst"])
     assert client.get(HOME).url == ANALYST
     with CaptureQueriesContext(connection) as captured:
@@ -106,9 +108,12 @@ def check_seeded_dashboards(client, people):
     assert "Soonest to start" in page.content.decode()  # the seeded holding time
     assert_counts_equal_their_lists(client, page)
     client.force_login(people["quality"])
-    assert client.get(HOME).url == FLOW and client.get(ANALYST).status_code == 403
+    quality = reverse("quality:quality_dashboard")
+    assert client.get(HOME).url == quality and client.get(ANALYST).status_code == 403
     flow = client.get(FLOW)
-    assert tab_labels(flow) == [] and "Work in progress" in flow.content.decode()
+    assert tab_labels(flow) == ["Quality", "QC flow"] and "Work in progress" in (
+        flow.content.decode()
+    )
 
 
 def submitted(people, test, who="analyst"):
@@ -149,8 +154,8 @@ def test_the_home_page_opens_the_analyst_tab_for_analysts_and_qc_flow_for_others
 ):
     for roles, expected in (
         (("analyst",), ANALYST),
-        (("analyst", "quality"), ANALYST),  # no quality dashboard yet: the analyst's is first
-        (("quality",), FLOW),
+        (("analyst", "quality"), reverse("quality:quality_dashboard")),  # quality's comes first
+        (("quality",), reverse("quality:quality_dashboard")),
         (("reviewer",), reverse("quality:reviewer_dashboard")),
         (("auditor",), FLOW),
         (("admin",), FLOW),
@@ -174,7 +179,7 @@ def test_the_analyst_tab_is_served_only_to_a_holder_of_the_analyst_role(client, 
         assert client.get(ANALYST).status_code == 403
         flow = client.get(FLOW)
         assert flow.status_code == 200
-        if role != "reviewer":  # the reviewer has a dashboard of its own
+        if role not in ("reviewer", "quality"):  # each has a dashboard of its own
             assert tab_labels(flow) == []  # one tab is no choice
     client.force_login(user_with(django_user_model, "tab-analyst", "analyst"))
     page = client.get(ANALYST)
@@ -205,17 +210,17 @@ def test_the_tab_chosen_is_kept_while_it_is_still_offered(client, django_user_mo
     assert UserPreference.objects.get(user=user, key="home.tab").value == "flow"
     assert client.get(HOME).url == FLOW
     assert client.get(HOME + "?tab=analyst").url == ANALYST
-    assert client.get(HOME + "?tab=quality").url == ANALYST  # not offered: the tab kept
+    assert client.get(HOME + "?tab=auditor").url == ANALYST  # not offered: the tab kept
     assert client.get(HOME).url == ANALYST
     # A tab no longer offered is not opened: the analyst role is removed.
     client.get(HOME + "?tab=flow")
-    user.groups.set([Group.objects.get_or_create(name="quality")[0]])
+    user.groups.set([Group.objects.get_or_create(name="auditor")[0]])
     assert client.get(HOME + "?tab=analyst").url == FLOW
 
 
 def test_without_a_choice_or_on_a_shared_account_no_tab_is_kept(client, django_user_model):
-    quality = user_with(django_user_model, "tab-single", "quality")
-    client.force_login(quality)
+    auditor = user_with(django_user_model, "tab-single", "auditor")
+    client.force_login(auditor)
     assert client.get(HOME + "?tab=flow").url == FLOW  # one tab is no choice
     shared = user_with(django_user_model, "tab-shared", "analyst")
     shared.credentials_locked = True  # a published demonstration account

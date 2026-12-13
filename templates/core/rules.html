@@ -1,16 +1,15 @@
 {% extends 'base.html' %}
 {% load ui %}
-{% comment %}Rule set revisions, their approval signatures, and a new draft revision for quality. Context: rules (each with signatures), form, can_configure.{% endcomment %}
+{% comment %}Rule set revisions, their approval signatures, and a new draft revision for quality. Context: revisions (each with signatures; the rows the Status filter keeps), columns (core.views.RULE_COLUMNS), filters (RuleFilterForm), filtered, form, can_configure.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Presets are synthetic starting points. Approve a reviewed revision before use. Approved revisions cannot be edited.</p>{% endblock %}
 {% block content %}
-{% panel title="Revisions" heading_id="revisions-heading" count=rules|length class="mb-3" %}
+{% panel title="Revisions" heading_id="revisions-heading" count=revisions|length table=True class="mb-3" %}
   <p>A lot is received under one rule set. A rule set whose policy states <code>applies_to</code> is an additional one: it is never chosen at receipt and applies, with the lot's own rule set, to every lot whose requirements are assigned for a material, stage and scope it names.</p>
-  {% if rules %}
-  <div class="vr-table-wrap">
-    <table class="table vr-table mb-0" aria-labelledby="revisions-heading">
-      <thead><tr><th scope="col">Rule</th><th scope="col">Status</th><th scope="col">Effective</th><th scope="col">Policy</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+  {% grid_toolbar label="Filter rule set revisions" no_search=True inline=filters active=filtered %}
+  {% list_results items=revisions grid="core.rules" noun="rule revisions" filtered=filtered clear_url=request.path empty_title="No rule revisions yet" no_results_body="Change or clear the filter." %}
+  {% grid_table grid="core.rules" columns=columns label="revisions-heading" %}
       <tbody>
-        {% for rule in rules %}<tr>
+        {% for rule in revisions %}<tr>
           <th scope="row">{% code value=rule %}<span class="vr-sub">{{ rule.segment }}</span></th>
           <td>{% if rule.status == "approved" %}{% status label="Approved" tone="success" plain=True %}{% elif rule.status == "draft" %}{% status label="Draft" tone="progress" plain=True %}{% else %}{% status label=rule.status|capfirst tone="neutral" plain=True %}{% endif %}{% if rule.superseded_from %}<br>{% status label="Superseded" tone="neutral" plain=True %}{% endif %}{% for sig in rule.signatures %}{% if forloop.last %}<span class="vr-sub">{{ sig.signer_name }} · {{ sig.meaning }} · {{ sig.signed_at|when }} · revision {{ sig.revision }}</span>{% endif %}{% endfor %}</td>
           <td>{% if rule.effective_until %}{{ rule.effective_from|when:"date" }}<span class="vr-sub">to {{ rule.effective_until|when:"date" }}</span>{% else %}from {{ rule.effective_from|when:"date" }}{% endif %}{% if rule.superseded_from %}<p>Superseded by version {{ rule.superseded_by.version }} {% if rule.superseded_from <= rule.effective_from %}before it took effect{% else %}from {{ rule.superseded_from|when }}{% endif %}</p>{% endif %}</td>
@@ -18,9 +17,8 @@
           <td class="text-end">{% if can_configure and rule.status == 'draft' and rule.author_id != request.user.pk %}<a href="{% url 'core:rule_approve' rule.pk %}">Review and approve</a>{% endif %}</td>
         </tr>{% endfor %}
       </tbody>
-    </table>
-  </div>
-  {% else %}{% empty_state title="No rule revisions yet" %}{% endif %}
+  {% endgrid_table %}
+  {% endlist_results %}
 {% endpanel %}
 {% if can_configure %}
 {% panel title="New revision" heading_id="new-revision-heading" %}

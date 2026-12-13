@@ -4,8 +4,8 @@ urls: core:rules
 views: core.views.rules
 templates: core/rules.html
 models: core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-04
-summary: The rule set revisions lots are received under: required tests, signature meanings and where an additional rule set applies. Quality creates draft revisions for independent approval.
+reviewed: 2026-12-11
+summary: The rule set revisions lots are received under: required tests, signature meanings and where an additional rule set applies. Quality creates drafts and finds those awaiting their approval.
 ---
 
 ## Common tasks
@@ -14,12 +14,13 @@ summary: The rule set revisions lots are received under: required tests, signatu
 2. Set [[Effective from]] and [[Effective until]], and enter a [[Reason]].
 3. Select [[Create draft]]. Quality role only.
 ### Approve another person's draft
-1. Select [[Review and approve]] beside the draft, then sign the approval on that page.
+1. In [[Status]], choose [[Awaiting my approval]], then select [[Apply]].
+2. Select [[Review and approve]] beside the draft, then sign the approval on that page.
 ### See which revision applies
 1. Read [[Status]] and [[Effective]] in the table. A retired revision shows [[Superseded]].
 ## Good to know
 - Approved revisions are never edited. Create a new version of the code to change one.
-- You cannot approve a draft you created. Another quality person approves it.
+- You cannot approve a draft you created, whatever other roles you hold. Another quality person approves it. Awaiting my approval leaves your own drafts out.
 - An effective end date is optional for a draft but required for approval.
 - Approving a version retires an overlapping approved version from the new version's start, or from approval if later, never retroactively.
 - Lots keep the revision chosen at receipt until their requirements are assigned again or replaced.
@@ -38,7 +39,8 @@ List rule set revisions (required tests, signature meanings, whether a supplier'
 
 - Title "Rule sets" and a note that presets are synthetic and approved revisions cannot be edited.
 - A second note: "A lot is received under one rule set. A rule set whose policy states `applies_to` is an additional one: it is never chosen at receipt and applies, with the lot's own rule set, to every lot whose requirements are assigned for a material, stage and scope it names."
-- **Revisions table**: Rule ("code vN", with the segment below), Status (Approved, Draft or the stored status, plus "Superseded" for a retired revision) with the latest approval signature below (signer, meaning, time, revision), Effective (start date, and "to <end date>" below when an end is set, or "from <date>"; a retired revision adds "Superseded by version N from <time>" or "Superseded by version N before it took effect"), Policy (the required test codes, with "Required tests" and the review and disposition meanings below, and "A lot is released with an expiry date" or the matching phrase when the policy states `material_dates`, and "Release decisions reserved for people qualified for “QC-RELEASE-TEST”" or "Issuing certificates reserved for people qualified for “COA-TEST”" when it states `authorization`, and "A sample takes its first tests once its receipt is accepted" when it states `sample_receipt`), Action. Under the policy of an additional rule set: "Applies in addition to a lot's own rule set" followed by what it names, for example "· stages incoming · scopes eu-market". Empty: "No rule revisions yet."
+- **Filter bar** (in the Revisions panel, under the note): **Status** (default "All statuses"; Draft, Awaiting my approval, Approved), **Apply**, **Clear all** when filtered. The count beside the panel title is the number of rows shown.
+- **Revisions table**, with **Columns** to hide, show or reorder columns (kept per user; Rule is always shown, Effective is hidden first on narrow screens): Rule ("code vN", with the segment below), Status (Approved, Draft or the stored status, plus "Superseded" for a retired revision) with the latest approval signature below (signer, meaning, time, revision), Effective (start date, and "to <end date>" below when an end is set, or "from <date>"; a retired revision adds "Superseded by version N from <time>" or "Superseded by version N before it took effect"), Policy (the required test codes, with "Required tests" and the review and disposition meanings below, and "A lot is released with an expiry date" or the matching phrase when the policy states `material_dates`, and "Release decisions reserved for people qualified for “QC-RELEASE-TEST”" or "Issuing certificates reserved for people qualified for “COA-TEST”" when it states `authorization`, and "A sample takes its first tests once its receipt is accepted" when it states `sample_receipt`), Action. Under the policy of an additional rule set: "Applies in addition to a lot's own rule set" followed by what it names, for example "· stages incoming · scopes eu-market". Empty: "No rule revisions yet."; when the filter leaves no row: "No rule revisions match these filters" ("Change or clear the filter.") with **Clear filters**.
 - **New revision** panel, for quality users only: its button opens the form with **Create draft** in a dialog (without JavaScript the form shows in place), under the note "Use the same code to create the next version. When it is approved, an approved version of the same code whose effective period it overlaps stops applying from this version's start, or from the moment of approval if that is later."
 
 ## Actions
@@ -52,6 +54,7 @@ List rule set revisions (required tests, signature meanings, whether a supplier'
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Status (filter) | `RuleSet.status`, `author` | All statuses, Draft, Awaiting my approval, Approved | No | Keeps one status, or the drafts you may approve (see Rules) |
 | Code | `RuleSet.code` | Slug | Yes | Rule family; reuse a code to create its next version |
 | Segment | `RuleSet.segment` | Slug | Yes | Industry segment preset label; not a legal policy |
 | Policy | `RuleSet.policy` | JSON | Yes | `required_tests` (non-empty list), `review_meaning` = reviewed, `disposition_meaning` = approved, and optionally `supplier_results` = `{"own_tests": [...]}` and `applies_to` = `{"materials": [...], "stages": [...], "scopes": [...]}` (at least one of the three), and `material_dates` = `expiry`, `retest`, `expiry_or_retest` or `expiry_and_retest`, and `authorization` = `{"release": "<activity>", "certificate": "<activity>"}` (either or both), and `sample_receipt` = `required`. No other key is accepted. Help: "Optional keys: supplier_results, with own_tests, lets a qualified supplier's result stand in for a test other than those listed. applies_to, with materials, stages and scopes (at least one, each a list of codes), makes this an additional rule set: it is not chosen when a lot is received and applies to every lot whose requirements are assigned for a material, stage and scope it names. material_dates (expiry, retest, expiry_or_retest or expiry_and_retest) states which of a lot's dates must be recorded before it is released. authorization, with release, certificate or both, each an activity code, reserves the release of the rule set's lots, and the certificates issued for them, for people holding an approved, current qualification for that activity. sample_receipt, required, lets a sample of the rule set's lots take its first tests only once its receipt in the laboratory is recorded and accepted." |
@@ -84,6 +87,7 @@ List rule set revisions (required tests, signature meanings, whether a supplier'
 - **Interval**: "Provide a reason and a valid effective interval." when the end is not after the start.
 - **Effective interval**: start inclusive, end exclusive. Approved revisions, their policy and their intervals are never edited. Approving a later version of the same code whose interval overlaps an approved one retires the earlier one from the later of the new version's start and the moment of approval, never retroactively; a revision retired before it started never applies. A revision applies only while inside its interval and not retired.
 - **Versioning**: new revisions start as draft; approved revisions are never edited. Creation is serialized so two drafts cannot get the same version.
+- **Status filter**: an unknown value lists every revision and shows the filter cleared. **Awaiting my approval** keeps the draft revisions you may approve by the person rule of approval: you hold the quality role on an active account and are not the revision's author ("Rule authors cannot approve their own revision."). Holding several roles never lifts this. Checks that apply to everyone (the policy, an effective end date, a later version already approved for the same dates) are not applied here; the approval page shows them. Without the quality role the filter lists nothing. The quality dashboard's "Approvals waiting for me" count opens this filter; it dates each draft from its `rule.created` audit event.
 - **Order and paging**: the table is not explicitly sorted and not paginated. A refused submission re-renders the page with a form-level error (status 200); success reloads the page with no message.
 - **Audit**: writes `rule.created` with the revision snapshot.
 

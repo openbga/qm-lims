@@ -1,13 +1,15 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
+from django.db.models import CharField, Count, Exists, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from core.grids import Column
+from core.models import AuditEvent
 from core.services import require_role
 
 from . import proficiency, services
@@ -71,12 +73,118 @@ def tabs(request, current):
     return [{"label": label, "url": url, "current": label == current} for label, url in items]
 
 
+# The Status filter of the specification, method and sampling plan lists: a document with a
+# draft version, and one with a draft version the signed-in person may approve.
+REVISION_STATUS = [
+    ("", "All statuses"),
+    ("draft", "Draft pending"),
+    ("mine", "Awaiting my approval"),
+]
+
+
 class SpecificationFilterForm(forms.Form):
-    """The specification list's stage filter; the search box is the toolbar's own (q)."""
+    """The specification list's stage and status filters; the search box is the toolbar's own
+    (q)."""
 
     stage = forms.ChoiceField(
         label="Stage", choices=[("", "All stages"), *Stage.choices], required=False
     )
+    status = forms.ChoiceField(label="Status", choices=REVISION_STATUS, required=False)
+
+
+class RevisionFilterForm(forms.Form):
+    """The status filter of the method and sampling plan lists; the search box is the toolbar's
+    own (q)."""
+
+    status = forms.ChoiceField(label="Status", choices=REVISION_STATUS, required=False)
+
+
+def list_filters(request, form_class):
+    """(form, cleaned values) of a list's filter form; an unknown value lists every row, as
+    though no filter were chosen, and shows the form unbound."""
+    form = form_class(request.GET)
+    if not form.is_valid():
+        form = form_class()
+        return form, {}
+    return form, form.cleaned_data
+
+
+def drafts_to_approve(user, revision_model):
+    """The draft versions of ``revision_model`` (a ``ControlledRevision``) that ``user`` may
+    approve by the person rules of ``services.approve_revision``: not the author and not anyone
+    with an audit event on the draft other than a signature (``services.ensure_independent``).
+    The role is the caller's to check. Refusals that apply to everyone (the approval checks,
+    ``services.retirements``) are not applied: such a draft still awaits approval."""
+    edited = AuditEvent.objects.filter(
+        object_type=revision_model._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        actor=user.pk,
+    ).exclude(action__startswith="signed.")
+    return (
+        revision_model.objects.filter(status=RevisionStatus.DRAFT)
+        .exclude(author=user.pk)
+        .exclude(Exists(edited))
+    )
+
+
+def documents_to_approve(user, queryset, revision_model):
+    """The rows of ``queryset`` (the parents of ``revision_model``) with at least one draft
+    version ``user`` may approve (``drafts_to_approve``), annotated with ``waiting_since``: the
+    earliest ``created_at`` of those drafts. None without the quality role on an active
+    account (``services.AUTHOR_ROLE``, the permission of ``approve_revision``)."""
+    if not can(user, services.AUTHOR_ROLE):
+        return queryset.none()
+    drafts = drafts_to_approve(user, revision_model).filter(
+        **{revision_model.PARENT_FIELD: OuterRef("pk")}
+    )
+    return queryset.filter(Exists(drafts)).annotate(
+        waiting_since=Subquery(drafts.order_by("created_at").values("created_at")[:1])
+    )
+
+
+def with_draft(queryset, revision_model):
+    """The rows of ``queryset`` with at least one draft version (the list's "Draft pending")."""
+    drafts = revision_model.objects.filter(
+        status=RevisionStatus.DRAFT, **{revision_model.PARENT_FIELD: OuterRef("pk")}
+    )
+    return queryset.filter(Exists(drafts))
+
+
+def revision_status_filter(request, queryset, status, revision_model):
+    """``queryset`` narrowed by the list's Status filter value (``REVISION_STATUS``)."""
+    if status == "draft":
+        return with_draft(queryset, revision_model)
+    if status == "mine":
+        return documents_to_approve(request.user, queryset, revision_model)
+    return queryset
+
+
+def specifications_to_approve(user, queryset=None):
+    """The specifications of ``queryset`` (all by default) with a draft version awaiting
+    approval that ``user`` may approve, annotated with ``waiting_since`` (a datetime: the
+    earliest ``SpecificationRevision.created_at`` of those drafts).
+
+    The person rules of ``services.approve_revision`` (permission ``quality``):
+    ``services.ensure_independent``, "You authored this revision; another quality approver must
+    sign." (``author``) and "You edited this draft; another quality approver must sign." (any
+    audit event of ``user`` on the draft other than a signature). Holding several roles never
+    lifts them. None for an inactive account or one without the quality role."""
+    queryset = Specification.objects.all() if queryset is None else queryset
+    return documents_to_approve(user, queryset, SpecificationRevision)
+
+
+def methods_to_approve(user, queryset=None):
+    """The methods of ``queryset`` (all by default) with a draft version awaiting approval that
+    ``user`` may approve, annotated with ``waiting_since`` (a datetime: the earliest
+    ``MethodRevision.created_at`` of those drafts).
+
+    The person rules of ``services.approve_revision`` as for ``specifications_to_approve``.
+    Whoever set the version's suitability evidence (``evidence.set_suitability``) or changed its
+    resources, QC checks, calculation, file import or plate count has an audit event on the
+    draft and so is excluded by the same rule. None for an inactive account or one without the
+    quality role."""
+    queryset = Method.objects.all() if queryset is None else queryset
+    return documents_to_approve(user, queryset, MethodRevision)
 
 
 def crumbs_for(*trail):
@@ -139,10 +247,8 @@ def specification_list(request):
         latest=Max("revisions__version"),
     )
     query = request.GET.get("q", "").strip()
-    filters = SpecificationFilterForm(request.GET)
-    if not filters.is_valid():  # an unknown stage lists every specification
-        filters = SpecificationFilterForm()
-    stage = filters.cleaned_data["stage"] if filters.is_bound else ""
+    filters, data = list_filters(request, SpecificationFilterForm)
+    stage, status = data.get("stage", ""), data.get("status", "")
     if query:
         specs = specs.filter(
             Q(code__icontains=query)
@@ -151,6 +257,7 @@ def specification_list(request):
         )
     if stage:
         specs = specs.filter(stage=stage)
+    specs = revision_status_filter(request, specs, status, SpecificationRevision)
     specs, sort = sorted_by(
         request,
         specs,
@@ -173,7 +280,7 @@ def specification_list(request):
             "query": query,
             "filters": filters,
             "sort": sort,
-            "filtered": bool(query or stage),
+            "filtered": bool(query or stage or status),
             "can_edit": can(request.user, services.AUTHOR_ROLE),
         },
     )
@@ -457,8 +564,11 @@ def method_list(request):
         pt_follow_up=Exists(participations.filter(state="follow_up")),
     )
     query = request.GET.get("q", "").strip()
+    filters, data = list_filters(request, RevisionFilterForm)
+    status = data.get("status", "")
     if query:
         methods = methods.filter(Q(code__icontains=query) | Q(title__icontains=query))
+    methods = revision_status_filter(request, methods, status, MethodRevision)
     methods, sort = sorted_by(request, methods, {"code": ["code"], "-code": ["-code"]}, "code")
     page_obj = page(request, methods)
     today = timezone.localdate()
@@ -477,8 +587,9 @@ def method_list(request):
             "columns": METHOD_COLUMNS,
             "page_obj": page_obj,
             "query": query,
+            "filters": filters,
             "sort": sort,
-            "filtered": bool(query),
+            "filtered": bool(query or status),
             "can_edit": can(request.user, services.AUTHOR_ROLE),
         },
     )
