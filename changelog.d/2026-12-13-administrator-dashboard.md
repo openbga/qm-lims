@@ -7,7 +7,7 @@ area: Dashboard
 link: quality:admin_dashboard
 pr: 169
 ---
-The **Admin** tab links to locked accounts, accounts with setup still to finish, unused accounts, and rehearsals awaiting quality acceptance. It also shows the last accepted backup-recovery rehearsal and the next periodic review of each kind. In **Users and roles**, administrators can sign a change to the inactivity threshold and review its history.
+The home page now opens the **Admin** tab for administrators. The tab links to locked accounts, accounts with setup still to finish, unused accounts, and rehearsals awaiting quality acceptance. It also shows the last accepted backup-recovery rehearsal and the next periodic review of each kind. In **Users and roles**, administrators can sign a change to the inactivity threshold and review its history.
 
 ## Technical notes
 

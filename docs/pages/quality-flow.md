@@ -107,7 +107,7 @@ The QC flow board, one tab of the home page. The home address opens it for peopl
 
 ## Related pages
 
-- [Quality dashboard](/dashboard/quality/), [Reviewer dashboard](/dashboard/reviewer/) [Analyst dashboard](/dashboard/analyst/) and [Administrator dashboard](/dashboard/admin/): the role tabs.
+- [Quality dashboard](/dashboard/quality/), [Reviewer dashboard](/dashboard/reviewer/), [Analyst dashboard](/dashboard/analyst/) and [Administrator dashboard](/dashboard/admin/): the role tabs.
 - [Material lots](/lots/): every lot, with search, status and queue filters.
 - [Sampling](/sampling/): requirement assignments and sampling records.
 - [Testing](/testing/): tests, batches and investigations.
