@@ -631,6 +631,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
+
+  **Parameter** shows an asterisk for fixed and percentage sampling plans. On lot receipt forms, **Supplier** is marked when the lot comes from a supplier, and **Examination notes** are marked when a discrepancy is found.
+
 - **Fixed**: Rows per page keeps every other filter, and two lists on one page keep their own labels · Whole application · 2026-12-13 · [#156](https://github.com/openbga/qm-lims/pull/156)
 
   Changing **Rows per page** under a list now keeps its filters and search, and on a page with two lists, such as **Targets and thresholds**, the other list's page and rows per page. Where one page has two lists, each **Rows per page** label now belongs to its own list.
@@ -641,7 +645,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The rows-per-page select of a prefixed list (`core.grids.paginate(..., prefix=...)`) has the id `per-page_<prefix>-<noun>`, where the prefix keeps `a`–`z` and `0`–`9` and writes every other character as `_<hex code point>_` (`A` becomes `_41_`), so prefixes that differ only by case keep distinct ids. An unprefixed list keeps `per-page-<noun>`. The label takes its `for` from the field.
   > - `{% pagination %}` takes an optional `label` for its navigation landmark, and `{% list_results %}` passes `pager_label` to it; without one the landmark is still named `<Noun> pages`.
 
-- **Fixed**: Show an empty supplier results queue on the reviewer dashboard · Lots · 2026-12-13 · [#167](https://github.com/openbga/qm-lims/pull/167)
+- **Fixed**: Show an empty supplier results queue on the reviewer dashboard · Dashboard · 2026-12-13 · [#167](https://github.com/openbga/qm-lims/pull/167)
 
   **Supplier results** shows zero when you have no proposal you may accept, including when the **Review** attention threshold is set.
 

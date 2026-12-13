@@ -3,7 +3,7 @@ date: 2026-12-13
 type: fixed
 impact: low
 title: Show an empty supplier results queue on the reviewer dashboard
-area: Lots
+area: Dashboard
 link: quality:reviewer_dashboard
 pr: 167
 ---

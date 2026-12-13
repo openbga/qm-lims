@@ -1,5 +1,6 @@
 """Receipt details through the pages: receiving, the lot record, corrections and search."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -363,6 +364,52 @@ def test_receipt_pages_close_when_the_lot_is_released(
     assert LotReceipt.objects.count() == 1
     body = client.get(reverse("quality:lot_detail", args=[earlier.pk])).content.decode()
     assert "Receipt details are not recorded" in body and "An analyst can record" not in body
+
+
+def assert_receipt_field_required(response, name, required):
+    label = re.search(rf'<label [^>]*for="id_{name}">(.*?)</label>', response.text)
+    marker = '<span class="vr-req" aria-hidden="true">*</span>'
+    assert label and (marker in label[1]) == required
+    assert ('aria-required="true"' in str(response.context["form"][name])) == required
+
+
+@pytest.mark.parametrize(
+    ("source", "condition", "field", "message"),
+    [
+        ("supplier", "acceptable", "supplier", "Select the supplier the lot was received from."),
+        ("on_site", "discrepancy", "condition_notes", "Describe the discrepancy found on receipt."),
+    ],
+)
+def test_receipt_required_markers_after_refusal(
+    client, people, rules, source, condition, field, message
+):
+    client.force_login(people["analyst"])
+    url = reverse("quality:lot_new")
+    initial = client.get(url)
+    for name in ("supplier", "condition_notes"):
+        assert_receipt_field_required(initial, name, False)
+    response = client.post(url, lot_form(rules) | dict(source=source, condition=condition))
+    assert response.status_code == 422
+    assert response.context["form"].errors[field] == [message]
+    assert_receipt_field_required(response, "supplier", source == "supplier")
+    assert_receipt_field_required(response, "condition_notes", condition == "discrepancy")
+
+
+@pytest.mark.parametrize("from_supplier", [False, True], ids=["on-site", "supplier"])
+def test_receipt_required_markers_for_current_details(
+    client, people, rules, supplier, from_supplier
+):
+    receipt = (
+        supplier_receipt(supplier, condition="discrepancy", condition_notes="Synthetic torn label")
+        if from_supplier
+        else on_site_receipt()
+    )
+    lot = receive(people, rules, receipt)
+    client.force_login(people["analyst"])
+    response = client.get(reverse("quality:receipt_correct", args=[lot.pk]))
+    assert response.status_code == 200
+    assert_receipt_field_required(response, "supplier", from_supplier)
+    assert_receipt_field_required(response, "condition_notes", from_supplier)
 
 
 def test_correction_page_needs_receipt_details_to_correct(client, people, rules):

@@ -6,24 +6,24 @@ Parameters: field; prefix, suffix (input-group text); label (visible label repla
 no_help (truthy to leave the help text out because the page renders it elsewhere under the same id,
 <field.auto_id>_helptext). Django sets aria-invalid and aria-describedby on the widget itself.
 {% endcomment %}
-{% with widget_type=field.widget_type required=field.field.required %}
+{% with widget_type=field.widget_type %}
 {% if widget_type == "checkbox" %}
 <div class="vr-field form-check">
   {{ field }}
-  <label class="form-check-label" for="{{ field.id_for_label }}">{% firstof label field.label %}{% if required %}<span class="vr-req" aria-hidden="true">*</span>{% endif %}</label>
+  <label class="form-check-label" for="{{ field.id_for_label }}">{% firstof label field.label %}{% required_marker field %}</label>
   {% if field.help_text and not no_help %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
   {% if field.errors %}<ul class="vr-field-errors" id="{{ field.auto_id }}_error">{% for error in field.errors %}<li>{% icon name="exclamation-circle-fill" %}{{ error }}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% elif field.use_fieldset %}
 <fieldset class="vr-field"{% if field.aria_describedby %} aria-describedby="{{ field.aria_describedby }}"{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}>
-  <legend class="form-label">{% firstof label field.label %}{% if required %}<span class="vr-req" aria-hidden="true">*</span>{% endif %}</legend>
+  <legend class="form-label">{% firstof label field.label %}{% required_marker field %}</legend>
   {{ field }}
   {% if field.help_text and not no_help %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
   {% if field.errors %}<ul class="vr-field-errors" id="{{ field.auto_id }}_error">{% for error in field.errors %}<li>{% icon name="exclamation-circle-fill" %}{{ error }}</li>{% endfor %}</ul>{% endif %}
 </fieldset>
 {% else %}
 <div class="vr-field">
-  {% if field.label %}<label class="form-label" for="{{ field.id_for_label }}">{% firstof label field.label %}{% if required %}<span class="vr-req" aria-hidden="true">*</span>{% endif %}</label>{% endif %}
+  {% if field.label %}<label class="form-label" for="{{ field.id_for_label }}">{% firstof label field.label %}{% required_marker field %}</label>{% endif %}
   {% if prefix or suffix %}
   <div class="input-group">
     {% if prefix %}<span class="input-group-text">{{ prefix }}</span>{% endif %}

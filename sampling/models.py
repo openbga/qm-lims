@@ -13,6 +13,9 @@ class SamplingBasis(models.TextChoices):
     PERCENT = "percent", "Percentage of containers, rounded up"
 
 
+PARAMETER_BASES = (SamplingBasis.FIXED, SamplingBasis.PERCENT)
+
+
 class SamplingPlan(models.Model):
     """Identity of the sampling plan for one material at one stage."""
 

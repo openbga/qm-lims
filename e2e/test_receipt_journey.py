@@ -82,10 +82,9 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
         expect(page.get_by_text("Select the supplier the lot was received from.")).to_be_visible()
         expect(page.get_by_text("Describe the discrepancy found on receipt.")).to_be_visible()
         expect(field("Lot number")).to_have_value("SYN-BROWSER-R-001")
-        pick(
-            page.get_by_label("Supplier", exact=True),
-            label="sup-syn-001 · Synthetic Ingredients Supply",
-        )
+        supplier = page.get_by_role("combobox", name="Supplier", exact=True)
+        expect(supplier).to_have_attribute("aria-required", "true")
+        pick(supplier, label="sup-syn-001 · Synthetic Ingredients Supply")
         field("Examination notes").fill("Synthetic drum 3 arrived with a torn outer label.")
         page.screenshot(path=str(artifacts / "receipt-new-lot-desktop.png"), full_page=True)
         page.set_viewport_size({"width": 390, "height": 844})
@@ -113,6 +112,7 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
         ).to_be_visible()
         expect(field("Supplier lot number")).to_have_value("SUP-LOT-SYN-001")
         expect(field("Quantity received")).to_have_value("125.5")
+        expect(supplier).to_have_attribute("aria-required", "true")
         page.get_by_role("button", name="Correct receipt details", exact=True).click()
         expect(page.get_by_role("alert")).to_be_visible()  # A reason is required.
         field("Reason for correction").fill("Nothing changed")
