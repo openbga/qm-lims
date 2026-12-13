@@ -163,7 +163,7 @@ def test_the_home_page_opens_the_quality_tab_first_for_quality(client, django_us
         (("reviewer",), REVIEWER),
         (("analyst",), ANALYST),
         (("auditor",), FLOW),
-        (("admin",), FLOW),
+        (("admin",), reverse("quality:admin_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "qhome-" + "-".join(roles), *roles))
         response = client.get(HOME)
@@ -436,7 +436,8 @@ def check_seeded_quality_dashboard(client, people):
     assert counts["Out of specification, phase I laboratory"] == 2
     assert counts["Monitoring excursions without an investigation"] == 1
     assert counts["Rule sets"] == 1 and counts["Specifications"] == 1
-    assert counts["Awaiting my approval"] >= 2
+    assert counts["Rehearsals"] == 1
+    assert counts["Awaiting my approval"] >= 3
     assert_calculated(page)
     assert_counts_equal_their_lists(client, page)
     client.force_login(people["config_author"])

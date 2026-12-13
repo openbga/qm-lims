@@ -4,7 +4,7 @@ urls: validation:rehearsal_list
 views: validation.views.rehearsal_list
 templates: ops/list.html
 models: validation.Rehearsal, validation.RehearsalFile
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: Recorded rehearsals of recovery from backup, downtime with reconciliation, and upgrades. Find one, see its status and evidence count, or record a new one.
 ---
 
@@ -18,6 +18,8 @@ summary: Recorded rehearsals of recovery from backup, downtime with reconciliati
 2. Fill in the form and select [[Record rehearsal]] on that page. Then attach its evidence on the record.
 ### Find the rehearsals you may accept
 1. Quality: choose [[Awaiting my acceptance]] in [[Status]] and select [[Apply]].
+### See rehearsals waiting for quality
+1. From [[Admin]], select [[Awaiting quality acceptance]] to open this list with [[Awaiting acceptance]] selected.
 ### See every rehearsal again
 1. Select [[Clear all]].
 ## Good to know

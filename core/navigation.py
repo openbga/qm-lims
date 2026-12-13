@@ -38,6 +38,7 @@ HOME_VIEWS = (
     "quality:quality_dashboard",
     "quality:reviewer_dashboard",
     "quality:analyst_dashboard",
+    "quality:admin_dashboard",
 )
 
 SECTIONS = (
@@ -123,6 +124,8 @@ SECTIONS = (
                     "accounts:user_create",
                     "accounts:user_detail",
                     "accounts:user_action",
+                    "accounts:inactivity_threshold",
+                    "accounts:inactivity_threshold_change",
                 ),
                 requires="can_manage_accounts",
             ),

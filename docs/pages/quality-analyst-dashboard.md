@@ -4,7 +4,7 @@ urls: quality:analyst_dashboard
 views: quality.dashboard.analyst
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Plan, analytical.AnalyticalTest, analytical.StartOfTesting, quality.Lot, quality.Sample, quality.Reassessment, sampling.LotAssignment, stability.Pull, monitoring.Schedule, monitoring.Missed, laboratory.TrainingRecord, laboratory.Qualification, core.AuditEvent
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: What an analyst picks up next: your open tests, tests nobody has, tests returned to you, lots to sample, holding times, scheduled samples, and your training and qualifications. Each queue opens its list.
 ---
 
@@ -55,7 +55,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 
 ## Layout
 
-- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer** when the person holds the reviewer role, then **Analyst**, then **QC flow**. An analyst always has **Analyst** and **QC flow**.
+- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer** when the person holds the reviewer role, then **Analyst**, then **Admin** when the person holds the admin role, then **QC flow**. An analyst always has **Analyst** and **QC flow**.
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
@@ -81,7 +81,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | **New material lot** | Always on this page | Analyst | Opens the New material lot form |
 | A queue name | Always | Analyst | Opens its list with the filters above |
 | A test in **Soonest to start** | A test's holding time ends within 24 hours or has ended | Analyst | Opens the test |
-| **Quality** / **Reviewer** / **Analyst** / **QC flow** tab | Always (only the tabs held) | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Quality** / **Reviewer** / **Analyst** / **Admin** / **QC flow** tab | Always (only the tabs held) | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 
