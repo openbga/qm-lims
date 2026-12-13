@@ -4,7 +4,7 @@ urls: planning:work_list
 views: planning.views.work_list
 templates: planning/work_list.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, planning.Plan, planning.Target, laboratory.Equipment
-reviewed: 2026-12-10
+reviewed: 2026-12-13
 summary: Every test still open or awaiting review, earliest due first, with its analyst and planned instrument. Find your own work, take an unassigned test, or select tests to plan.
 ---
 
@@ -57,7 +57,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 
 ## Layout
 
-- **Section tabs**: Work list, Workload, Reminders, Figures and Reviewed tests (these two not for analysts), Targets and thresholds.
+- **Section tabs**: Work list, Workload, Reminders, Figures, Reviewed tests and Lots and investigations (for reviewers, quality, auditors and administrators), Targets and thresholds.
 - Title "Work list", the introduction and, for planners, **Plan selected tests** at the right of the title.
 - The toolbar: **Find**, **Due**, **Analyst** and **Status**, then **More filters** (**Instrument**, **Work**, **Holding time**), **Apply** and **Clear all** when a filter is active.
 - For planners, a line under the toolbar: "Tick the tests to plan on this page, then select Plan selected tests." with the count selected.

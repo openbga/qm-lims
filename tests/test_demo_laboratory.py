@@ -2,6 +2,7 @@
 seeded records, counted by the same filters as the dashboard and the lists it opens."""
 
 from datetime import timedelta
+from decimal import Decimal
 from io import StringIO
 
 import pytest
@@ -19,9 +20,11 @@ from laboratory.eligibility import equipment_filter, equipment_queryset, reagent
 from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRecord
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
+from planning import figures
 from planning import services as planning
 from planning.tests.test_analyst_dashboard import check_seeded_dashboards
 from planning.tests.test_quality_dashboard import check_seeded_quality_dashboard
+from planning.tests.test_quality_figures import check_count_links
 from planning.tests.test_reviewer_dashboard import check_seeded_reviewer_dashboard
 from quality import dashboard
 from quality.models import Lot
@@ -57,6 +60,7 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     demo_env, django_user_model, client
 ):
     output = StringIO()
+    reset_started = timezone.now()
     call_command(
         "reset_demo", interactive=False, publish_accounts=True, stdout=output, stderr=StringIO()
     )
@@ -99,11 +103,11 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     assert lanes["Requirements not assigned"] == 1
     assert lanes["Awaiting sampling"] == 1
     assert lanes["Tests open"] == 7  # three of 0003, the returned one, three of 0005
-    assert lanes["Out of specification, investigation open"] == 1
+    assert lanes["Out of specification, investigation open"] == 2
     assert lanes["Awaiting review"] == 5
     assert lanes["All results reviewed"] == 1
-    assert lanes["Blocked by an investigation"] == 1
-    assert lanes["Certificates to issue"] == 1
+    assert lanes["Blocked by an investigation"] == 2
+    assert lanes["Certificates to issue"] == 7  # 0009 and six historical releases
     gates = counts(dashboard.gates())
     assert gates["Tests overdue"] == 1
     assert gates["Pulls due now"] == 1 and gates["Pulls awaiting acceptance"] == 1
@@ -124,8 +128,12 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     assert returned.count() == 1
     timings = holding.for_tests(AnalyticalTest.objects.filter(state="open"))
     assert len([t for t in timings.values() if not t.started]) == 1
-    assert Investigation.objects.exclude(phase="closed").count() == 1
-    assert dict(Lot.objects.exclude(state="quarantine").values_list("number", "state")) == {
+    assert Investigation.objects.exclude(phase="closed").count() == 2
+    assert dict(
+        Lot.objects.filter(number__startswith="SYNTHETIC-LOT-00")
+        .exclude(state="quarantine")
+        .values_list("number", "state")
+    ) == {
         "SYNTHETIC-LOT-0008": "released",
         "SYNTHETIC-LOT-0009": "released",
         "SYNTHETIC-LOT-0010": "rejected",
@@ -159,6 +167,67 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     check_seeded_dashboards(client, people)
     check_seeded_reviewer_dashboard(client, people)
     check_seeded_quality_dashboard(client, people)
+
+    # Every reader sees both periods and can open each count. Historic scenario days are
+    # separate from the true signing time, even for history viewed before the reset day.
+    assert not ElectronicSignature.objects.filter(signed_at__lt=reset_started).exists()
+    assert (
+        figures.decided_lots(today - timedelta(days=179), today)
+        .filter(demo_on__isnull=False)
+        .count()
+        == 12
+    )
+    lot_markers = AuditEvent.objects.filter(
+        action=figures.DEMO_DAY_ACTION, object_type="quality.lot"
+    )
+    decision_signers = dict(
+        ElectronicSignature.objects.filter(
+            object_type="quality.lot", meaning__in=figures.DECISION_SIGNATURES
+        ).values_list("object_id", "signer_id")
+    )
+    wrong_lot_actors = [
+        marker.object_id
+        for marker in lot_markers
+        if marker.actor_id != decision_signers[marker.object_id]
+    ]
+    test_markers = AuditEvent.objects.filter(
+        action=figures.DEMO_DAY_ACTION, object_type="analytical.analyticaltest"
+    )
+    assert {marker.actor_id for marker in test_markers} == {people["analyst"].pk}
+    marker = test_markers.first()
+    submission = AuditEvent.objects.get(
+        object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
+    )
+    assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
+    assert marker.occurred_at >= submission.occurred_at
+    client.force_login(people["quality"])
+    test_page = client.get(reverse("analytical:test_detail", args=[marker.object_id]))
+    assert test_page.status_code == 200
+    history = test_page.content.decode().split(f'data-audit-action="{figures.DEMO_DAY_ACTION}"')[1]
+    history_line = history.split("</li>", 1)[0]
+    shows_scenario_day = f"scenario day {marker.after['day']}" in history_line
+    assert (wrong_lot_actors, shows_scenario_day) == ([], True)
+
+    for role in ("quality", "reviewer", "auditor", "admin"):
+        client.force_login(people[role])
+        page = client.get(reverse("planning:quality_figures"))
+        assert page.status_code == 200 and page.context["has_demo"]
+        current, previous = (period["measures"] for period in page.context["periods"])
+        for result, decided, share, median, ninth in (
+            (current, 5, 60, "4.0", 45),
+            (previous, 2, 50, "7.5", 10),
+        ):
+            assert (result["decided"], result["released_share"]) == (decided, share)
+            assert (result["median"], result["ninth"]) == (Decimal(median), ninth)
+            assert (result["oos"], result["invalidated_share"]) == (3, 50)
+            assert all(result[key] == 1 for key in ("invalidated", "confirmed", "open"))
+        check_count_links(client, page)
+    client.force_login(people["analyst"])
+    assert client.get(reverse("planning:quality_figures")).status_code == 403
+    assert not any(
+        tab["label"] == "Lots and investigations"
+        for tab in client.get(reverse("planning:work_list")).context["tabs"]
+    )
 
     # seed_demo --journey on the seeded demonstration leaves it unchanged.
     events = AuditEvent.objects.count()

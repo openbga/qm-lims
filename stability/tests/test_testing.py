@@ -15,6 +15,7 @@ from analytical.contracts import canonical_hash
 from analytical.models import AnalyticalTest, Investigation, Observation
 from catalog import services as catalog
 from core.models import AuditEvent, ElectronicSignature
+from planning import figures
 from quality.models import Lot, Sample
 from stability import evidence, services, testing
 from stability.models import ProtocolCondition, Pull, Study
@@ -304,6 +305,8 @@ def test_a_failing_result_holds_the_pull_and_never_the_lot(people):
         accept(people, pull)
     assert lot_record(study.lot) == before
     assert gates.lot_blockers(study.lot) == before["status"]
+    today = timezone.localdate()
+    assert list(figures.oos_results(today, today)) == [test]
 
 
 def invalidate_with_retest(people, pull, test, investigation):
