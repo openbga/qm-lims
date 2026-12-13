@@ -68,7 +68,7 @@
       <tbody>
         {% for row in preview.tests %}
         <tr>
-          <th scope="row"><a class="vr-id" href="{% url 'analytical:test_detail' row.test %}">{{ row.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' row.test %}">{{ row.label }}</a></th>
           <td>{{ row.test_code }}</td>
           <td>{{ row.sample }}</td>
           <td>{% if row.state == "open" %}Open{% if row.has_results %} · results or raw data recorded{% endif %}{% elif row.state == "submitted" %}Awaiting review{% else %}Reviewed{% endif %}{% if row.conforms is False %} · out of specification{% endif %}</td>

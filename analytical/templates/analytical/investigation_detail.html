@@ -4,9 +4,9 @@
 {% block page_heading %}<span class="vr-id">{{ inv.label }}</span> out-of-specification investigation{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% include "analytical/_investigation_status.html" with inv=inv plain=True only %}</li>
-  {% if inv.lot_id %}<li>Lot <a class="vr-id" href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
-  {% elif inv.test.reassessment_id %}<li>Reassessment <a class="vr-id" href="{% url 'quality:reassessment_detail' inv.test.reassessment_id %}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
-  {% else %}<li>Stability pull <a class="vr-id" href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
+  {% if inv.lot_id %}<li>Lot <a href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
+  {% elif inv.test.reassessment_id %}<li>Reassessment <a href="{% url 'quality:reassessment_detail' inv.test.reassessment_id %}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
+  {% else %}<li>Stability pull <a href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
   <li>Opened <time datetime="{{ inv.opened_at|date:'c' }}">{{ inv.opened_at|date:"Y-m-d H:i T" }}</time></li>
   <li>Revision {{ inv.revision }}</li>
 {% endpage_meta %}{% endblock %}
@@ -53,7 +53,7 @@
       <table class="table vr-table" aria-labelledby="lineage-heading">
         <thead><tr><th scope="col">Test</th><th scope="col">Kind</th><th scope="col">Sample</th><th scope="col">Replicates</th><th scope="col" class="text-end">Reportable</th><th scope="col">Status</th></tr></thead>
         <tbody>{% for t in tests %}<tr>
-          <th scope="row"><a class="vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a></th>
           <td>{% if forloop.first %}Original result{% else %}{{ t.get_kind_display }}{% endif %}</td>
           <td class="vr-id">{{ t.sample_text }}</td>
           <td>{{ t.values|default:"—" }}</td>

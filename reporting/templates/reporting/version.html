@@ -11,7 +11,7 @@
 {% panel title="Issued record" heading_id="integrity-heading" class="mb-3" %}
   <dl class="vr-facts">
     {% fact label="Signature" %}{% if signature %}{{ signature.signer_name }} · {{ signature.meaning|meaning }} · {{ signature.signed_at|when:"seconds" }} · certificate record revision {{ signature.revision }}{% else %}Signature record not found{% endif %}{% endfact %}
-    {% if authorization %}{% fact label="Signed under" wide=True %}{% for item in authorization %}<a class="vr-id" href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}
+    {% if authorization %}{% fact label="Signed under" wide=True %}{% for item in authorization %}<a href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}
     {% fact label="Size" %}{{ version.pdf_size }} bytes{% endfact %}
     {% fact label="PDF format" %}{% if version.pdf_format %}{{ version.pdf_format }}{% else %}Not declared (issued before certificates were written as archival PDF){% endif %}{% endfact %}
     {% fact label="Certificate data" %}{% if version.has_data %}Attached to the PDF and downloadable beside it, as JSON ({{ version.data|length }} bytes){% else %}None: issued before certificate data was produced{% endif %}{% endfact %}

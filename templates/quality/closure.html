@@ -31,7 +31,7 @@
       <tbody>
         {% for row in tests %}
         <tr>
-          <th scope="row"><a class="vr-id" href="{% url 'analytical:test_detail' row.test %}">{{ row.label }}</a><br>{{ row.test_code }}{% if row.kind != "original" %}<br><span class="small">{{ row.kind_label }}</span>{% endif %}</th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' row.test %}">{{ row.label }}</a><br>{{ row.test_code }}{% if row.kind != "original" %}<br><span class="small">{{ row.kind_label }}</span>{% endif %}</th>
           <td>{{ row.state_label }}{% if row.state == "open" and row.results %} · results not submitted: {{ row.unsubmitted|join:", " }}{% if row.outside_limits %} ({{ row.outside_limits|join:", " }} outside the limits){% endif %}{% elif row.state == "open" and row.raw_data %} · raw data attached, no result{% elif row.state == "not_completed" and row.unsubmitted %} · recorded: {{ row.unsubmitted|join:", " }}{% if row.outside_limits %} ({{ row.outside_limits|join:", " }} outside the limits){% endif %}{% endif %}</td>
           <td>{% if row.conforms is True %}{% status label="Conforms" tone="success" plain=True %}{% elif row.conforms is False %}{% status label="Out of specification" tone="danger" plain=True %}{% else %}—{% endif %}</td>
           <td>{{ row.sample|default:"—" }}</td>
@@ -53,7 +53,7 @@
       <tbody>
         {% for item in evidence.investigations %}
         <tr>
-          <th scope="row"><a class="vr-id" href="{% url 'analytical:investigation_detail' item.investigation %}">{{ item.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:investigation_detail' item.investigation %}">{{ item.label }}</a></th>
           <td>{% if item.phase != "closed" %}{% status label="Open" tone="warning" plain=True %}{% elif item.outcome == "confirmed" %}{% status label="Out-of-specification result confirmed" tone="danger" plain=True %}{% else %}{% status label="Original result invalidated" tone="neutral" plain=True %}{% endif %}</td>
         </tr>
         {% endfor %}
