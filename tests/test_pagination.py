@@ -3,10 +3,12 @@ keeps and the rows-per-page field's id and label, rendered on synthetic pages.""
 
 import re
 from html import unescape
+from html.parser import HTMLParser
 
 from django.core.paginator import Paginator
 from django.template import engines
 from django.test import RequestFactory
+from django.utils.translation import gettext_lazy
 
 from core.templatetags.ui import prefix_id_part
 
@@ -184,3 +186,68 @@ def test_an_unprefixed_pager_without_a_noun_keeps_its_id():
         '<label class="vr-count text-nowrap" for="per-page-records">Rows per page</label>' in html
     )
     assert 'id="per-page-records"' in html and 'name="per_page"' in html
+
+
+class Landmarks(HTMLParser):
+    """Each <nav>'s attributes, decoded as a browser reads them."""
+
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.navs = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "nav":
+            self.navs.append(dict(attrs))
+
+
+def test_a_landmark_label_with_quotes_and_ampersands_stays_whole():
+    """A quoted literal label is marked safe by the template engine; a context variable is not.
+    Both name the landmark exactly, directly and through {% list_results %}, escaped once."""
+    label = 'Target "alert" & <history>'
+    literal = label.replace('"', '\\"')
+    pagers = engines["django"].from_string(
+        "{% load ui %}"
+        f'{{% pagination page_obj=a noun="changes" label="{literal}" %}}'
+        '{% pagination page_obj=b noun="changes" label=name %}'
+        f'{{% list_results items=c noun="changes" pager_label="{literal}" %}}'
+        "<table></table>{% endlist_results %}"
+        '{% list_results items=d noun="changes" pager_label=name %}'
+        "<table></table>{% endlist_results %}"
+        # The default name escapes a literal noun the same way.
+        "{% pagination page_obj=e noun='5\" pipes' %}"
+    )
+    html = pagers.render(
+        {
+            "a": page(),
+            "b": page(prefix="b"),
+            "c": page(prefix="c"),
+            "d": page(prefix="d"),
+            "e": page(prefix="e"),
+            "name": label,
+            "request": RequestFactory().get("/list/"),
+        }
+    )
+    assert Landmarks(html).navs == [{"aria-label": label}] * 4 + [{"aria-label": '5" pipes pages'}]
+
+
+def test_a_numeric_or_lazy_prefix_names_its_field_and_id_as_text():
+    """paginate(..., prefix=42) rendered 42-per_page before ids carried the prefix: the id
+    encodes the same text as the field name and the page links."""
+    for prefix, text in ((42, "42"), (gettext_lazy("th-1"), "th-1")):
+        html = render("", one=(page(prefix=prefix), "audit events"))["one"]
+        part = prefix_id_part(text)
+        assert size_controls(html) == [
+            (f"per-page_{part}-audit-events", f"per-page_{part}-audit-events", f"{text}-per_page")
+        ]
+        assert links(html)[0] == f"?{text}-page=1"
+
+
+def test_an_empty_or_missing_prefix_renders_the_unprefixed_pager_unchanged():
+    plain = render("q=x", one=(page(), "lots"))["one"]
+    for prefix in (None, ""):
+        found = page()
+        found.page_prefix = prefix
+        assert render("q=x", one=(found, "lots"))["one"] == plain
+    assert 'id="per-page-lots"' in plain and 'name="per_page"' in plain

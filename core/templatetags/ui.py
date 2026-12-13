@@ -553,10 +553,11 @@ for _name, _spec in COMPONENTS.items():
 def prefix_id_part(prefix):
     """A list prefix as an id fragment, losslessly: a-z and 0-9 stay, every other character
     becomes _<hex code point>_ ("A" → "_41_", "th-1" → "th_2d_1"). The result has no "-", so it
-    ends where the noun's slug begins."""
+    ends where the noun's slug begins. Encodes str(prefix), the text the field name and query
+    keys use (core.grids.page_params): a view may pass a number (paginate(..., prefix=42))."""
     return "".join(
         char if char in "abcdefghijklmnopqrstuvwxyz0123456789" else f"_{ord(char):x}_"
-        for char in prefix
+        for char in str(prefix)
     )
 
 
