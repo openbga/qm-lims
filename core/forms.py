@@ -1,4 +1,21 @@
+import json
+
 from django import forms
+
+
+def mark_required_when(form, field, controller, *values):
+    """Mark a field required for these values of a single select on the same form.
+
+    Use the displayed initial or submitted choice for server rendering. The widget's metadata
+    lets controls.js follow later changes. The form or service still validates the requirement.
+    """
+    choice = form[controller]
+    form.fields[field].widget.attrs.update(
+        {
+            "data-vr-required-when": json.dumps([choice.html_name, values]),
+            "aria-required": "true" if str(choice.value() or "") in values else False,
+        }
+    )
 
 
 class LocalDateTimeInput(forms.DateTimeInput):

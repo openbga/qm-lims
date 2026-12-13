@@ -63,6 +63,60 @@ def labelled(scope, name):
     return scope.get_by_label(re.compile(rf"^{re.escape(name)}\s*\*?$")).first
 
 
+def assert_conditional_required(scope, name, field_id, required):
+    # An enhanced select moves the label's "for" from the native select to the combobox.
+    marker = scope.locator(f".vr-field:has(#{field_id}) > label .vr-req")
+    control = field(scope, name)
+    expect(control).to_be_visible()
+    if required:
+        expect(marker).to_be_visible()
+        expect(control).to_have_attribute("aria-required", "true")
+    else:
+        expect(marker).to_be_hidden()
+        expect(control).not_to_have_attribute("aria-required", "true")
+
+
+def test_parameter_required_marker_follows_sampling_basis(live_server, django_user_model):
+    staff(django_user_model)
+    errors = []
+    with browser_page() as page:
+        watch(page, errors)
+        sign_in(page, live_server.url, "quality", PASSWORD)
+        page.goto(live_server.url + reverse("sampling:plan_new"))
+        assert_conditional_required(page, "Parameter", "id_parameter", True)
+        for basis, required in (
+            ("sqrt_plus_one", False),
+            ("percent", True),
+            ("all", False),
+            ("fixed", True),
+        ):
+            pick(field(page, "Basis"), basis)
+            assert_conditional_required(page, "Parameter", "id_parameter", required)
+        no_violations(page, errors)
+
+
+def test_receipt_required_markers_follow_their_choices(live_server, django_user_model):
+    staff(django_user_model)
+    errors = []
+    with browser_page(viewport={"width": 390, "height": 844}) as page:
+        watch(page, errors)
+        sign_in(page, live_server.url, "analyst", PASSWORD)
+        page.goto(live_server.url + reverse("quality:lot_list"))
+        page.locator(".vr-page-actions").get_by_role("link", name="New material lot").click()
+        expect_form(page, reverse("quality:lot_new"))
+        dialog = page.locator("#vr-form-dialog.show")
+        assert_conditional_required(dialog, "Supplier", "id_supplier", False)
+        pick(field(dialog, "Source"), "supplier")
+        assert_conditional_required(dialog, "Supplier", "id_supplier", True)
+        pick(field(dialog, "Source"), "on_site")
+        assert_conditional_required(dialog, "Supplier", "id_supplier", False)
+        pick(field(dialog, "Examination on receipt"), "discrepancy")
+        assert_conditional_required(dialog, "Examination notes", "id_condition_notes", True)
+        pick(field(dialog, "Examination on receipt"), "acceptable")
+        assert_conditional_required(dialog, "Examination notes", "id_condition_notes", False)
+        no_violations(page, errors)
+
+
 def test_receipt_form_by_mouse_and_keyboard(live_server, django_user_model):
     people = staff(django_user_model)
     approved_rules(people)

@@ -6,12 +6,13 @@ from django.utils import timezone
 from catalog.forms import TZ, GroupedForm, LocalDateTimeInput, effective_fields, reason_field
 from catalog.models import Material, Stage
 from catalog.units import QUANTITY_UNITS
-from core.forms import SignatureIdentityForm
+from core.forms import SignatureIdentityForm, mark_required_when
 from core.lookups import RemoteSelect
 from quality.models import Sample
 from stability.forms import location_field
 
 from .models import (
+    PARAMETER_BASES,
     SamplingBasis,
     SamplingPlan,
     SamplingPurpose,
@@ -22,12 +23,13 @@ from .services import MAX_SCOPES, clean_scopes
 
 
 class PlanRevisionForm(GroupedForm):
-    basis = forms.ChoiceField(choices=SamplingBasis.choices)
+    basis = forms.ChoiceField(choices=SamplingBasis.choices, initial=SamplingBasis.FIXED)
     parameter = forms.DecimalField(
         max_digits=8,
         decimal_places=3,
         required=False,
-        help_text="Containers for a fixed plan, or percent for a percentage plan; otherwise blank.",
+        help_text="Required for a fixed or percentage plan. Enter a positive whole number for "
+        "a fixed plan, or a percentage above 0 and up to 100. Leave blank for other bases.",
     )
     minimum_quantity = forms.DecimalField(
         label="Minimum total amount", max_digits=14, decimal_places=4, min_value=0
@@ -44,6 +46,7 @@ class PlanRevisionForm(GroupedForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        mark_required_when(self, "parameter", "basis", *PARAMETER_BASES)
         self.fields.update(effective_fields())
 
     groups = [

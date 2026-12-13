@@ -7,6 +7,7 @@
 //   input[data-vr-date]         typed date or date-time field with an inline calendar popover
 //   [data-vr-file]              file drop zone with the chosen file's name
 //   input[type=search]          one clear button
+//   [data-vr-required-when]      required marker and accessible state follow a choice in the form
 //   [title]                     Bootstrap tooltip (focus and hover) instead of the native tooltip
 //   form                        novalidate: errors are server-rendered inline feedback
 (function () {
@@ -94,7 +95,7 @@
       node.focus({ preventScroll: true });
     }
     native.setAttribute("aria-hidden", "true"); // The labelled combobox is the accessible control.
-    ["aria-describedby", "aria-invalid"].forEach(function (name) {
+    ["aria-describedby", "aria-invalid", "aria-required"].forEach(function (name) {
       if (native.hasAttribute(name)) {
         node.setAttribute(name, native.getAttribute(name));
       }
@@ -1333,6 +1334,37 @@
     }
   });
 
+  // ---------------------------------------------------------------- conditional requirements
+
+  var CONDITIONAL_REQUIRED = "[data-vr-required-when]";
+
+  function syncRequired(field) {
+    var [name, values] = JSON.parse(field.dataset.vrRequiredWhen);
+    var choice = field.form && field.form.elements.namedItem(name);
+    if (!choice) {
+      return;
+    }
+    var required = values.includes(choice.value);
+    var group = field.closest(".vr-field");
+    var marker = group && group.querySelector(".vr-req");
+    if (marker) {
+      marker.hidden = !required;
+    }
+    [field, field.tomselect && field.tomselect.focus_node].filter(Boolean).forEach(function (node) {
+      if (required) {
+        node.setAttribute("aria-required", "true");
+      } else {
+        node.removeAttribute("aria-required");
+      }
+    });
+  }
+
+  document.addEventListener("change", function (event) {
+    if (event.target instanceof HTMLSelectElement && event.target.form) {
+      each(event.target.form, CONDITIONAL_REQUIRED, syncRequired);
+    }
+  });
+
   // ---------------------------------------------------------------- init
 
   function init(scope) {
@@ -1343,6 +1375,7 @@
     each(scope, "input[data-vr-date]", initDate);
     each(scope, "[data-vr-file]", initFile);
     each(scope, "input[type=search]", initSearch);
+    each(scope, CONDITIONAL_REQUIRED, syncRequired);
     each(scope, "[title]", initTooltip);
   }
 

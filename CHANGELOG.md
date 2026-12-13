@@ -631,6 +631,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
+
+  **Parameter** shows an asterisk for fixed and percentage sampling plans. On lot receipt forms, **Supplier** is marked when the lot comes from a supplier, and **Examination notes** are marked when a discrepancy is found.
+
 - **Fixed**: Rows per page keeps every other filter, and two lists on one page keep their own labels · Whole application · 2026-12-13 · [#156](https://github.com/openbga/qm-lims/pull/156)
 
   Changing **Rows per page** under a list now keeps its filters and search, and on a page with two lists, such as **Targets and thresholds**, the other list's page and rows per page. Where one page has two lists, each **Rows per page** label now belongs to its own list.

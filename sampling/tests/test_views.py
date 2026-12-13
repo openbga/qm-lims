@@ -170,6 +170,49 @@ def _ready_for_sampling(people, lot):
     )
 
 
+@pytest.mark.parametrize("version", [False, True], ids=["new-plan", "new-version"])
+def test_parameter_required_marker_on_initial_render(client, people, version):
+    author = people["author"]
+    client.force_login(author)
+    if version:
+        existing = plan_revision(author, material(author))
+        url = reverse("sampling:plan_version_new", args=[existing.plan_id])
+    else:
+        url = reverse("sampling:plan_new")
+    response = client.get(url)
+    assert response.status_code == 200
+    assert_parameter_required(response, True)
+    assert 'value="fixed" selected' in str(response.context["form"]["basis"])
+
+
+@pytest.mark.parametrize(
+    ("basis", "parameter", "error"),
+    [
+        ("fixed", "", "Enter a positive count or percentage."),
+        ("percent", "", "Enter a positive count or percentage."),
+        ("sqrt_plus_one", "1", "This basis takes no parameter."),
+        ("all", "1", "This basis takes no parameter."),
+    ],
+)
+def test_parameter_required_marker_after_refusal(client, people, basis, parameter, error):
+    author = people["author"]
+    client.force_login(author)
+    data = _plan_data("syn-required-marker", material(author))
+    response = client.post(
+        reverse("sampling:plan_new"), data | dict(basis=basis, parameter=parameter)
+    )
+    assert response.status_code == 422
+    assert response.context["form"].errors["parameter"] == [error]
+    assert_parameter_required(response, basis in {"fixed", "percent"})
+
+
+def assert_parameter_required(response, required):
+    label = re.search(r'<label [^>]*for="id_parameter">Parameter(.*?)</label>', response.text)
+    marker = '<span class="vr-req" aria-hidden="true">*</span>'
+    assert label and (marker in label[1]) == required
+    assert ('aria-required="true"' in str(response.context["form"]["parameter"])) == required
+
+
 @pytest.mark.parametrize("kind", ["plan code", "plan applicability", "sample reference"])
 def test_concurrent_duplicate_is_a_form_error(client, people, lot, monkeypatch, kind):
     """A plan or sample reference committed by another request after every check of this one

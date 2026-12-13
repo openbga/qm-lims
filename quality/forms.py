@@ -6,7 +6,12 @@ from django.utils.html import escape
 
 from catalog.forms import GroupedForm, reason_field
 from catalog.units import QUANTITY_UNITS
-from core.forms import LocalDateTimeInput, SignatureIdentityForm, SigningFieldOrder
+from core.forms import (
+    LocalDateTimeInput,
+    SignatureIdentityForm,
+    SigningFieldOrder,
+    mark_required_when,
+)
 from core.lookups import RemoteSelect
 from core.models import RuleSet
 from core.services import APPLIES_TO, applies_at
@@ -113,6 +118,11 @@ class ReceiptForm(GroupedForm):
     )
     reason = reason_field("Reason")
     groups = [*RECEIPT_GROUPS, ("Change control", ["reason"])]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        mark_required_when(self, "supplier", "source", ReceiptSource.SUPPLIER)
+        mark_required_when(self, "condition_notes", "condition", ReceiptCondition.DISCREPANCY)
 
     def receipt_values(self):
         return {name: self.cleaned_data[name] for name in RECEIPT_FIELDS}
