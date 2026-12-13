@@ -405,9 +405,24 @@ def test_the_threshold_history_pages_apart_from_the_target_history(client, peopl
     # The target pager keeps the threshold page, and the reverse.
     assert 'href="?thresholds-page=2&amp;page=2"' in html
     assert 'href="?thresholds-page=1&amp;page=1"' in html
-    # Changing the threshold rows per page keeps the target page; and the reverse.
-    assert '<input type="hidden" name="page" value="1">' in html
-    assert '<input type="hidden" name="thresholds-page" value="2">' in html
+
+    # Both histories on page 2, and a parameter named lists, which once shadowed QueryDict.lists
+    # in the pager's template. Each rows-per-page form keeps the other history's page and every
+    # other parameter, not its own page: submitted as it stands, it returns only its own history
+    # to page 1.
+    page = client.get(TARGETS, {"thresholds-page": 2, "page": 2, "lists": ""})
+    assert (page.context["threshold_history"].number, page.context["page_obj"].number) == (2, 2)
+    forms = rows_per_page_forms(page.content.decode())
+    assert forms == {
+        "thresholds-per_page": [("page", "2"), ("lists", "")],
+        "per_page": [("thresholds-page", "2"), ("lists", "")],
+    }
+    for size_key, resized, kept in (
+        ("thresholds-per_page", "threshold_history", "page_obj"),
+        ("per_page", "page_obj", "threshold_history"),
+    ):
+        page = client.get(TARGETS, {**dict(forms[size_key]), size_key: 25})
+        assert (page.context[resized].number, page.context[kept].number) == (1, 2)
 
     page = client.get(TARGETS, {"thresholds-per_page": 50, "page": 2})
     thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
@@ -416,6 +431,19 @@ def test_the_threshold_history_pages_apart_from_the_target_history(client, peopl
     page = client.get(TARGETS, {"per_page": 50})
     thresholds, changes = page.context["threshold_history"], page.context["page_obj"]
     assert (thresholds.paginator.per_page, changes.paginator.per_page) == (25, 50)
+
+
+def rows_per_page_forms(html):
+    """Each rows-per-page form on the page, by its select's name: the hidden (name, value) pairs
+    that form submits."""
+    forms = {}
+    for form in re.findall(r"<form[^>]*method=\"get\".*?</form>", html, re.S):
+        size = re.search(r'<select name="([^"]*per_page)"', form)
+        if size:
+            forms[size.group(1)] = re.findall(
+                r'<input type="hidden" name="([^"]*)" value="([^"]*)">', form
+            )
+    return forms
 
 
 # --- The demonstration ------------------------------------------------------------------------

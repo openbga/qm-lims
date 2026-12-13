@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#165](https://github.com/openbga/qm-lims/pull/165)
+- **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
   In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.
 
@@ -641,6 +641,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Rows per page keeps every other filter, and two lists on one page keep their own labels · Whole application · 2026-12-13 · [#156](https://github.com/openbga/qm-lims/pull/156)
+
+  Changing **Rows per page** under a list now keeps its filters and search, and on a page with two lists, such as **Targets and thresholds**, the other list's page and rows per page. Where one page has two lists, each **Rows per page** label now belongs to its own list.
+
+  > **Technical notes**
+  >
+  > - The rows-per-page form's hidden inputs come from `QueryDict.lists()` in `core.templatetags.ui.pagination_values`, not from `request.GET.lists` in the template. A query parameter named `lists` used to shadow that method: an empty value dropped every other kept parameter, and a non-empty one could stop the page from rendering.
+  > - The rows-per-page select of a prefixed list (`core.grids.paginate(..., prefix=...)`) has the id `per-page_<prefix>-<noun>`, where the prefix keeps `a`–`z` and `0`–`9` and writes every other character as `_<hex code point>_` (`A` becomes `_41_`), so prefixes that differ only by case keep distinct ids. An unprefixed list keeps `per-page-<noun>`. The label takes its `for` from the field.
+  > - `{% pagination %}` takes an optional `label` for its navigation landmark, and `{% list_results %}` passes `pager_label` to it; without one the landmark is still named `<Noun> pages`.
+
 - **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
 
   Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.
@@ -656,7 +666,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
 
-  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
+  On **Targets and thresholds**, **Threshold changes** now shows 25 changes per page by default, with its own **Rows per page**, **Columns** and page buttons, as **Target changes** does. Paging one history leaves the other on the page it shows.
 
   In the application: **Targets and thresholds**
 
