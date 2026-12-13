@@ -4,7 +4,7 @@ urls: planning:figures
 views: planning.views.figures
 templates: planning/figures.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-10
+reviewed: 2026-12-13
 summary: Turnaround and right-first-time figures for the tests reviewed in a period, overall and by kind of work, material, method, analyst or month. Every count opens the reviewed tests behind it.
 ---
 
@@ -44,11 +44,11 @@ Shows how long reviewed tests took and how many were right first time, so that a
 
 ## Who can use it
 
-- Sign-in required. The roles **reviewer**, **quality**, **auditor** and **admin** can open it. An **analyst** without one of those roles receives 403, and the Figures and Reviewed tests tabs are not shown. The page changes nothing.
+- Sign-in required. The roles **reviewer**, **quality**, **auditor** and **admin** can open it. An **analyst** without one of those roles receives 403, and the Figures, Reviewed tests and Lots and investigations tabs are not shown. The page changes nothing.
 
 ## Layout
 
-- **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Targets and thresholds), title, today's date and the introduction naming the period.
+- **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Lots and investigations, Targets and thresholds), title, today's date and the introduction naming the period.
 - **In the period**: the toolbar (From, To, Figures by; More filters: Work; Show figures; Clear all when anything other than the default is chosen) and its note. Then the facts Reviewed tests, Median turnaround, 9 in 10 reviewed within, Reviewed on time and Right first time, and a table of counts: Figure, Tests, Share.
 - **By ...** (By kind of work, By material, By method, By analyst or By month reviewed): one row for each value, most reviewed first (months in order). Columns: the value, Reviewed, Median days, 9 in 10 within days, On time (with its share of the tests that had a due date), Late, Right first time (with its share of the reviewed tests), Returned, Corrected, Repeat.
 - Empty: "No test was reviewed in this period". Invalid filters: "The figures cannot be shown", with the error beside the field.
@@ -96,3 +96,5 @@ Shows how long reviewed tests took and how many were right first time, so that a
 - [Reviewed tests](/planning/figures/tests/): the tests behind every count, with a CSV export.
 - [Targets and thresholds](/planning/targets/): the targets that give tests their due date.
 - [Work list](/planning/): open work and its due dates.
+
+- [Lots and investigations](/planning/figures/lots-and-investigations/) compares lot decisions and submitted failures.

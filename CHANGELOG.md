@@ -8,6 +8,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
+
+  In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > The demo reset seeds six months of synthetic lot history. It records scenario days as separate `demo.figures_day` audit events on the lot or test and preserves actual signing times.
+
 - **Added**: Open account and validation oversight from the Admin tab · Dashboard · 2026-12-13 · [#169](https://github.com/openbga/qm-lims/pull/169)
 
   The **Admin** tab links to locked accounts, accounts with setup still to finish, unused accounts, and rehearsals awaiting quality acceptance. It also shows the last accepted backup-recovery rehearsal and the next periodic review of each kind. In **Users and roles**, administrators can sign a change to the inactivity threshold and review its history.

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block page_dateline %}{% dateline %}{% endblock %}
+{% block page_intro %}
+<p class="vr-page-intro">Compare signed lot decisions, lot QC time and submitted out-of-specification results with the preceding period. Each count opens the records behind it.</p>
+{% endblock %}
+{% block content %}
+{% panel title="Period comparison" heading_id="comparison-heading" table=True %}
+  {% grid_toolbar label="Choose the period" no_search=True inline=inline_fields invalid=invalid active=active submit_label="Show figures" note="Choose up to 366 calendar days in the deployment time zone. The previous period has the same length." %}
+  {% if invalid %}
+    {% empty_state kind="error" title="The figures cannot be shown" body="Correct the field marked above, or select Clear all for the last 30 days." %}
+  {% else %}
+    {% panel_section %}
+      <p class="vr-muted">Out-of-specification results are grouped by the investigation outcome today. The invalidated share uses only results with a concluded investigation. The figures can change as cases conclude.</p>
+      {% if has_demo %}<p class="vr-muted">This comparison includes synthetic scenario days. Signatures keep their actual signing times.</p>{% endif %}
+    {% endpanel_section %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-labelledby="comparison-heading">
+        <caption class="visually-hidden">Lot and investigation figures for the two periods</caption>
+        <thead><tr>
+          <th scope="col">Figure</th>
+          {% for period in periods %}
+            <th scope="col" class="text-end">{{ period.label }}<span class="vr-sub">{{ period.start|date:"Y-m-d" }} to {{ period.end|date:"Y-m-d" }}</span></th>
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+          {% for row in summary %}
+          <tr>
+            <th scope="row" class="vr-wrap">{{ row.label }}{% if row.days %} <span class="vr-unit">(days)</span>{% endif %}</th>
+            {% for cell in row.cells %}
+            <td class="text-end">{% if cell.url %}<a href="{{ cell.url }}" aria-label="{{ row.label }}, {{ cell.period }} {{ cell.value }}">{{ cell.value }}</a>{% elif cell.value is None %}<span class="vr-muted" aria-label="No value">—</span>{% else %}{{ cell.value }}{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endpanel %}
+{% endblock %}

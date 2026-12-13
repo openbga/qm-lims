@@ -66,12 +66,16 @@ def link_label(url_name):
 
 def reachable(url_name, flags):
     """Whether the sidebar would show the page's navigation home to someone with these flags
-    (accounts.context_processors.account_navigation), and, for a role dashboard, whether they
-    hold its role. Pages without one are not limited here; the page's own view still decides."""
+    (accounts.context_processors.account_navigation), including role limits on dashboards and
+    Lots and investigations. The page's own view still authorizes the request."""
+    from planning.services import FIGURE_READERS
     from quality.role_dashboards import DASHBOARDS
 
+    roles = flags.get("account_roles", ())
+    if url_name == "planning:quality_figures":
+        return bool(set(FIGURE_READERS).intersection(roles))
     for dashboard in DASHBOARDS.values():
-        if url_name == dashboard.url_name and dashboard.role not in flags.get("account_roles", ()):
+        if url_name == dashboard.url_name and dashboard.role not in roles:
             return False
     namespace = url_name.split(":", 1)[0]
     for section in SECTIONS:
