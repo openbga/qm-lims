@@ -49,10 +49,11 @@ the evidence relied on. That evidence is frozen on each observation under ``CONT
 observation that carries it was reported by the contract laboratory, not made at this bench.
 
 settings.ANALYTICAL_SUPPLIER_RESULTS names the source (``lot``, ``standing``,
-``standing_by_lot``, ``rows``) of supplier certificate results accepted in place of a test. Such a
+``standing_by_lot``) of supplier certificate results accepted in place of a test. Such a
 result is never an observation: the lot gate counts a signed acceptance as the answer to its
 requirement, and a test of that requirement takes no result while a proposal or an acceptance
-stands. Without the setting no supplier result answers a requirement.
+stands. An optional ``lot_answers_by_lot`` supplies the same standing and accepted evidence in
+bulk for the decision queue. Without the setting no supplier result answers a requirement.
 
 settings.ANALYTICAL_STABILITY_PULLS names the source of stability pulls (``requirements``,
 ``refusal``, ``lock``). A test belongs to the testing of a lot or to a stability pull, and for
@@ -1226,6 +1227,27 @@ def resolve(lot):
     return _accepted(raw)
 
 
+def _batch_method(adapter, name):
+    # Opt in on the concrete class. An existing subclass may override the single-lot read.
+    if name in vars(type(adapter)):
+        method = getattr(adapter, name, None)
+        if callable(method):
+            return method
+    return None
+
+
+def resolve_by_lot(lots):
+    """The accepted payloads from ``resolve``, keyed by lot ID, for the read-only queue."""
+    try:
+        batch = _batch_method(provider(), "requirements_by_lot")
+    except ImproperlyConfigured:
+        return {lot.pk: {} for lot in lots}
+    if batch is None:
+        return {lot.pk: resolve(lot)[0] for lot in lots}
+    raw = batch(lots)
+    return {lot.pk: _accepted(raw[lot.pk])[0] for lot in lots}
+
+
 def stability_pulls():
     """The configured source of stability pulls (settings.ANALYTICAL_STABILITY_PULLS); without
     one, no pull is tested here."""
@@ -1417,6 +1439,18 @@ def supplier_standing_by_lot(lot_ids):
     """{(lot id, test_code): label} for a page of tests."""
     source = _supplier_source()
     return {} if source is None else source.standing_by_lot(lot_ids)
+
+
+def supplier_results_by_lot(lots, current):
+    """Standing codes and accepted evidence from ``supplier_results`` keyed by lot ID.
+
+    The optional bulk reader receives the current requirement hashes by lot and test code.
+    Other sources keep supplying the same evidence through ``lot``.
+    """
+    batch = _batch_method(_supplier_source(), "lot_answers_by_lot")
+    if batch is not None:
+        return batch(lots, current)
+    return {lot.pk: supplier_results(lot) for lot in lots}
 
 
 def bench_resources(evidence):

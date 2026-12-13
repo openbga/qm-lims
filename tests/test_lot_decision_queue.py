@@ -57,7 +57,13 @@ MINE = reverse("quality:lot_list") + "?queue=results-reviewed-mine"
 FLOW = reverse("quality:flow")
 READY = reverse("quality:lot_list") + "?queue=results-reviewed"
 LOT_READY = LOT_QUEUES["results-reviewed"]
-READINGS = {"identity": "conforms", "salmonella": "absent", "tamc": "<10", "impurity": "4.20"}
+READINGS = {
+    "identity": "conforms",
+    "salmonella": "absent",
+    "tamc": "<10",
+    "impurity": "4.20",
+    "assay": "99.60",
+}
 
 
 @pytest.fixture
@@ -65,8 +71,8 @@ def world(django_user_model):
     return build_reliance_world(django_user_model)
 
 
-def decided(user):
-    return set(quality.lots_to_decide(user).values_list("pk", flat=True))
+def decided(user, queryset=None):
+    return set(quality.lots_to_decide(user, queryset).values_list("pk", flat=True))
 
 
 def ready_lots():
@@ -285,6 +291,65 @@ def test_a_lot_answered_only_by_an_acceptance_that_no_longer_stands_is_not_ready
     assert everywhere(client, approver) == (0, [], 0, [])
 
 
+def supplier_lot(world, rules, name, *, sign=True):
+    lot = receive(world, rules, f"SYN-REL-{name}")
+    certificate = certify(world, fully_stated(), lot=lot)
+    proposals = [propose(world, certificate, code) for code in ("identity", *RELIED)]
+    if sign:
+        for proposal in proposals:
+            accept(world, proposal)
+    sampling.record_sampling(
+        actor=world["people"]["analyst"],
+        lot=lot,
+        reference=f"SYN-REL-{name}-S1",
+        sampled_at=timezone.now(),
+        containers_total=1,
+        containers_sampled=1,
+        container_ids="SYN-C001",
+        quantity=Decimal("10"),
+        quantity_unit="g",
+        location="Synthetic sampling booth",
+        reason="Synthetic controlled sampling",
+    )
+    return lot, certificate, proposals
+
+
+def test_batch_supplier_answers_match_the_single_lot_gate(world):
+    mixed, _, tests = covered_lot(world)
+    review_all_but_the_assay(world, tests)
+    rules = reliance_rules(world, code="synthetic-reliance-all", own=())
+    qualify(world, codes=["identity", *RELIED])
+    standing, _, _ = supplier_lot(world, rules, "STANDING")
+    corrected, certificate, _ = supplier_lot(world, rules, "CORRECTED")
+    correct(world, certificate, fully_stated(), notes="Notes added")
+    unsigned, _, proposals = supplier_lot(world, rules, "UNSIGNED", sign=False)
+    # Simulate acceptance records missing their corresponding signatures.
+    SupplierResultAcceptance.objects.filter(pk__in=[row.pk for row in proposals]).update(
+        state="accepted", accepted_at=timezone.now()
+    )
+    changed, _, _ = supplier_lot(world, rules, "CHANGED")
+    sampling.assign_requirements(
+        actor=world["people"]["analyst"],
+        lot=changed,
+        material=world["material"],
+        stage="incoming",
+        reason="Freeze a new assignment for the same specification",
+    )
+    proposed, _, _ = supplier_lot(world, rules, "PROPOSED", sign=False)
+    laboratory = another_ready_lot(world, 1)
+    lots = [standing, corrected, unsigned, changed, proposed, mixed, laboratory]
+    supplier_codes = {lot.pk: set() for lot in lots} | {
+        standing.pk: {"identity", *RELIED},
+        mixed.pk: {"assay"},
+    }
+    single = {lot.pk: set(gates._status(lot)[4]) for lot in lots}
+    assert single == supplier_codes
+    assert gates._supplier_answers_by_lot(lots) == {
+        lot.pk: (single[lot.pk] if lot in (standing, mixed, laboratory) else None) for lot in lots
+    }
+    assert decided(world["people"]["approver"]) == {standing.pk, mixed.pk, laboratory.pk}
+
+
 class LegacySupplierResults:
     """A deployment's supplier results source with only the documented methods."""
 
@@ -458,3 +523,30 @@ def test_the_cost_does_not_grow_with_ready_lots_or_reserved_activities(reserved,
     assert len(more) == len(few), (len(few), len(more))
     assert counted(client, approver)[0] == 4
     assert page.status_code == 200
+
+
+def test_supplier_backed_decision_queue_query_budget(world):
+    people = world["people"]
+    approver = people["approver"]
+    with CaptureQueriesContext(connection) as empty:
+        assert decided(approver) == set()
+    rules = reliance_rules(world, code="synthetic-reliance-all", own=())
+    qualify(world, codes=["identity", *RELIED])
+    first, _, _ = supplier_lot(world, rules, "BUDGET-1")
+    with CaptureQueriesContext(connection) as one:
+        assert decided(approver) == {first.pk}
+    more = [supplier_lot(world, rules, f"BUDGET-{n}")[0] for n in range(2, 5)]
+    with CaptureQueriesContext(connection) as four:
+        assert decided(approver) == {first.pk, *(lot.pk for lot in more)}
+    with CaptureQueriesContext(connection) as authored:
+        assert decided(people["analyst"]) == set()
+    with CaptureQueriesContext(connection) as excluded:
+        assert decided(approver, Lot.objects.exclude(number__startswith="SYN-REL-BUDGET")) == set()
+    mixed, _, tests = covered_lot(world)
+    review_all_but_the_assay(world, tests)
+    with CaptureQueriesContext(connection) as one_acceptance:
+        assert decided(approver, Lot.objects.filter(pk=mixed.pk)) == {mixed.pk}
+    counts = tuple(map(len, (empty, one, four, authored, excluded, one_acceptance)))
+    print(f"Queue SQL counts (empty, one, four, authored, excluded, one acceptance): {counts}")
+    assert len(one) == len(four) == len(one_acceptance), counts
+    assert len(authored) == len(excluded) == len(empty), counts

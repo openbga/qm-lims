@@ -19,8 +19,10 @@ from .contracts import (
     content_hash,
     reported_source,
     resolve,
+    resolve_by_lot,
     samples_out_of_testing,
     supplier_results,
+    supplier_results_by_lot,
     supplier_standing_by_lot,
 )
 from .models import (
@@ -60,6 +62,27 @@ def _root(test, by_pk):
     return test
 
 
+def _tests_with_work(tests):
+    test = OuterRef("pk")
+    return tests.filter(
+        ~Q(state__in=(STATE.OPEN, STATE.SUPERSEDED, STATE.NOT_COMPLETED))
+        | Q(evaluated_at__isnull=False)
+        | Q(batch_id__isnull=False)
+        | Exists(Observation.objects.filter(test=test))
+        | Exists(RawDataFile.objects.filter(test=test))
+        | Exists(PlateSet.objects.filter(test=test))
+        | Exists(SampleUse.objects.filter(test=test, withdrawal__isnull=True))
+    ).order_by("pk")
+
+
+def _work_refusal(test):
+    return (
+        f"{test.label} {test.test_code} already holds laboratory work (a result, a raw-data "
+        "file, a quantity of sample used, a QC batch or a decision). A supplier's result "
+        "cannot stand in for a requirement the laboratory has started testing."
+    )
+
+
 def tested_here(lot, test_code):
     """Why a supplier's result cannot stand in for this requirement of the lot, or "": the
     laboratory has started testing it. A test that is still open, in no QC batch, without any
@@ -69,23 +92,18 @@ def tested_here(lot, test_code):
     replaced, or recorded in that condition as not completed.
     Laboratory work on a superseded test still counts: replacing a requirement does not make
     room for a supplier's result where the laboratory already has its own."""
-    tests = AnalyticalTest.objects.filter(lot_id=lot.pk, test_code=test_code).order_by("pk")
-    for test in tests:
-        if (
-            test.state not in (STATE.OPEN, STATE.SUPERSEDED, STATE.NOT_COMPLETED)
-            or test.evaluated_at is not None
-            or test.batch_id is not None
-            or Observation.objects.filter(test=test).exists()
-            or RawDataFile.objects.filter(test=test).exists()
-            or PlateSet.objects.filter(test=test).exists()
-            or SampleUse.objects.filter(test=test, withdrawal__isnull=True).exists()
-        ):
-            return (
-                f"{test.label} {test_code} already holds laboratory work (a result, a raw-data "
-                "file, a quantity of sample used, a QC batch or a decision). A supplier's result "
-                "cannot stand in for a requirement the laboratory has started testing."
-            )
-    return ""
+    tests = AnalyticalTest.objects.filter(lot_id=lot.pk, test_code=test_code)
+    test = _tests_with_work(tests).first()
+    return _work_refusal(test) if test is not None else ""
+
+
+def tested_here_by_lot(lot_ids):
+    """The same refusals as ``tested_here``, by lot ID and test code."""
+    started = {}
+    tests = _tests_with_work(AnalyticalTest.objects.filter(lot_id__in=lot_ids))
+    for test in tests.only("id", "lot_id", "test_code"):
+        started.setdefault(test.lot_id, {}).setdefault(test.test_code, _work_refusal(test))
+    return started
 
 
 def lot_status(lot):
@@ -290,15 +308,26 @@ def authored_by(user_id):
     )
 
 
-def _supplier_answers(lot):
-    """The requirements of ``lot`` the gate counts as answered by a supplier's result, or None
+def _supplier_answers(relied, current):
+    """The requirements the gate counts as answered by a supplier's result, or None
     while the source names one it does not count: a proposal awaiting acceptance, an acceptance
     that no longer stands on what it relied on, or one not signed for the current requirement.
-    The gate's own reading (``supplier_results`` and ``_counted``), so the two never differ."""
-    required, _ = resolve(lot)
-    relied = supplier_results(lot)
-    accepted, _ = _counted(relied, {code: canonical_hash(p) for code, p in required.items()})
+    Use the gate's own signature and current requirement check."""
+    accepted, _ = _counted(relied, current)
     return set(accepted) if set(relied["standing"]) <= set(accepted) else None
+
+
+def _supplier_answers_by_lot(lots):
+    if not lots:
+        return {}
+    current = {
+        lot_id: {code: canonical_hash(payload) for code, payload in required.items()}
+        for lot_id, required in resolve_by_lot(lots).items()
+    }
+    return {
+        lot_id: _supplier_answers(relied, current[lot_id])
+        for lot_id, relied in supplier_results_by_lot(lots, current).items()
+    }
 
 
 def nothing_left_to_answer(lots):
@@ -314,9 +343,9 @@ def nothing_left_to_answer(lots):
     requirement). The rest of the gate (each sample answered for each requirement, conformity,
     isolates, reagent lots) applies to every signer and is read when the decision is signed.
 
-    Evaluated when called: everything but the supplier results in SQL, then the lots the
-    source names a supplier's result for (``standing_by_lot``) one by one with the gate's own
-    reading. A fixed number of queries, plus that reading for each such lot."""
+    When called, SQL applies the candidate filters before any supplier evidence is read.
+    The default source batches that evidence, and sources with the three-method contract
+    read it lot by lot. The result is a queryset."""
     lot, test = OuterRef("pk"), OuterRef("pk")
     tests = AnalyticalTest.objects.filter(lot_id=lot)
     worked = (
@@ -331,9 +360,10 @@ def nothing_left_to_answer(lots):
         ~Exists(tests.filter(state=STATE.OPEN).filter(worked)),
         ~Exists(Investigation.objects.filter(lot_id=lot).exclude(phase="closed")),
     )
-    relying = {
-        lot_id for lot_id, _ in supplier_standing_by_lot(list(found.values_list("pk", flat=True)))
-    }
+    candidates = list(found.values_list("pk", flat=True))
+    if not candidates:
+        return found.none()
+    relying = {lot_id for lot_id, _ in supplier_standing_by_lot(candidates)}
     ready = set()
     if relying:
         reviewed = set(
@@ -346,14 +376,13 @@ def nothing_left_to_answer(lots):
             lot_id__in=relying, state=STATE.OPEN
         ).values_list("lot_id", "test_code"):
             still_open.setdefault(lot_id, set()).add(code)
-        for each in found.filter(pk__in=relying):
-            codes = _supplier_answers(each)
+        for lot_id, codes in _supplier_answers_by_lot(list(found.filter(pk__in=relying))).items():
             if (
                 codes is not None
-                and (codes or each.pk in reviewed)
-                and still_open.get(each.pk, set()) <= codes
+                and (codes or lot_id in reviewed)
+                and still_open.get(lot_id, set()) <= codes
             ):
-                ready.add(each.pk)
+                ready.add(lot_id)
     answered = Exists(tests.filter(state=STATE.REVIEWED)) & ~Exists(tests.filter(state=STATE.OPEN))
     return found.filter((answered & ~Q(pk__in=relying)) | Q(pk__in=ready))
 

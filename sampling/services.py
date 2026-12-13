@@ -197,13 +197,26 @@ def current_assignment(lot):
     return LotAssignment.objects.filter(lot=lot).order_by("-assigned_at", "-id").first()
 
 
-def current_requirements(lot):
-    assignment = current_assignment(lot)
+def current_assignments(lot_ids):
+    """The same latest assignments as ``current_assignment``, keyed by lot ID."""
+    rows = (
+        LotAssignment.objects.filter(lot_id__in=lot_ids)
+        .order_by("lot_id", "-assigned_at", "-id")
+        .distinct("lot_id")
+    )
+    return {row.lot_id: row for row in rows}
+
+
+def _ready_assignment(assignment):
     if assignment is None:
         raise ApplicabilityHold(["No specification or sampling requirements are assigned."])
     if assignment.status != AssignmentStatus.READY:
         raise ApplicabilityHold(assignment.hold_reasons)
-    return assignment.payload
+    return assignment
+
+
+def current_requirements(lot):
+    return _ready_assignment(current_assignment(lot)).payload
 
 
 def test_requirements(lot):
@@ -212,9 +225,13 @@ def test_requirements(lot):
     Information-only tests are not requirements. ``source`` names the frozen specification
     version and the lot's requirement payload hash, so it changes whenever requirements do.
     """
-    payload = current_requirements(lot)
-    assignment = current_assignment(lot)
-    return _test_requirements(payload, assignment.payload_hash)
+    return assignment_test_requirements(current_assignment(lot))
+
+
+def assignment_test_requirements(assignment):
+    """Translate a ready assignment into the test requirement payloads."""
+    assignment = _ready_assignment(assignment)
+    return _test_requirements(assignment.payload, assignment.payload_hash)
 
 
 def payload_scopes(payload):

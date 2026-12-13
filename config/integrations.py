@@ -5,15 +5,33 @@ from django.db.models import Q
 
 from analytical.contracts import RequirementHold, parse_method, parse_requirement
 from catalog.services import ApplicabilityHold, batch_method_requirements
-from sampling.services import require_additional_rules, test_requirements
+from sampling.services import (
+    assignment_test_requirements,
+    current_assignment,
+    current_assignments,
+    require_additional_rules,
+)
 
 
 class CatalogRequirementProvider:
     """Validate the public catalog/sampling translation; never supply execution defaults."""
 
     def requirements(self, lot):
+        return self._requirements(current_assignment(lot))
+
+    def requirements_by_lot(self, lots):
+        assignments = current_assignments([lot.pk for lot in lots])
+        requirements = {}
+        for lot in lots:
+            try:
+                requirements[lot.pk] = self._requirements(assignments.get(lot.pk))
+            except RequirementHold:
+                requirements[lot.pk] = {}
+        return requirements
+
+    def _requirements(self, assignment):
         try:
-            payloads = test_requirements(lot)
+            payloads = assignment_test_requirements(assignment)
         except ApplicabilityHold as exc:
             raise RequirementHold(exc.reasons) from exc
         except (KeyError, TypeError) as exc:
@@ -388,6 +406,11 @@ class AcceptedSupplierResults:
         from quality.reliance import standing_by_lot
 
         return standing_by_lot(lot_ids)
+
+    def lot_answers_by_lot(self, lots, current):
+        from quality.reliance import lot_answers_by_lot
+
+        return lot_answers_by_lot(lots, current)
 
 
 class TestingUnderReplacement:

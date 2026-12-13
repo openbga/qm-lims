@@ -27,6 +27,8 @@ Published for other modules:
 - ``disposition_notices(lot)`` -> what a disposition signer should see; never a blocker.
 """
 
+from dataclasses import dataclass
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -41,6 +43,7 @@ from core.services import validate_rules as check_rules
 from . import certificates
 from .models import (
     Lot,
+    LotReceipt,
     ReceiptSource,
     SupplierCertificate,
     SupplierCertificateResult,
@@ -163,20 +166,21 @@ def _tested_here(lot, test_code):
     return tested_here(lot, test_code)
 
 
-def conflicting_certificates(lot, result):
+def conflicting_certificates(lot, result, *, heads=None):
     """Numbers of the lot's other current certificate records that state, for the same test, a
     result that does not meet the specification. A supplier's result is not relied on while
     another certificate of the same lot contradicts it."""
-    numbers = []
-    for chain in certificates.lot_chains(lot):
-        head = chain[-1]
-        if head.pk == result.certificate_id or certificates.is_withdrawn(head):
-            continue
-        if any(
+    if heads is None:
+        heads = (chain[-1] for chain in certificates.lot_chains(lot))
+    return [
+        head.number
+        for head in heads
+        if head.pk != result.certificate_id
+        and not certificates.is_withdrawn(head)
+        and any(
             line.test_code == result.test_code and not line.conforms for line in head.results.all()
-        ):
-            numbers.append(head.number)
-    return numbers
+        )
+    ]
 
 
 def _conflict_text(numbers, test_code):
@@ -630,7 +634,15 @@ def withdraw_accepted(*, actor, pin, acceptance, expected_revision, reason):
 # Reading -----------------------------------------------------------------------------------------
 
 
-def standing_problems(acceptance, lot=None, required=None):
+@dataclass
+class _StandingRead:
+    certificates: dict[int, SupplierCertificate]
+    receipt: LotReceipt | None
+    requirement_hashes: dict[str, str]
+    testing_started: dict[str, str]
+
+
+def standing_problems(acceptance, lot=None, required=None, *, read=None):
     """Why a proposal or an acceptance no longer stands on what it relied on (empty when it
     does).
 
@@ -646,14 +658,21 @@ def standing_problems(acceptance, lot=None, required=None):
     except KeyError, TypeError:
         return [UNREADABLE]
     certificate = acceptance.result.certificate
-    if certificates.change_blocker(certificate):
+    changed = (
+        certificates.change_blocker(certificate)
+        if read is None
+        else certificate.pk not in read.certificates
+    )
+    if changed:
         problems.append(
             f"supplier certificate {certificate.number} was corrected or withdrawn after the "
             "result was taken from it"
         )
-    elif conflict := conflicting_certificates(lot, acceptance.result):
+    elif conflict := conflicting_certificates(
+        lot, acceptance.result, heads=None if read is None else read.certificates.values()
+    ):
         problems.append(_conflict_text(conflict, acceptance.test_code))
-    receipt = current_receipt(lot)
+    receipt = current_receipt(lot) if read is None else read.receipt
     if receipt is None or receipt.source != ReceiptSource.SUPPLIER:
         problems.append("the receipt details no longer name a supplier")
     elif receipt.supplier_id != supplier_id:
@@ -663,12 +682,18 @@ def standing_problems(acceptance, lot=None, required=None):
             f"the date received was corrected from {received_on} to "
             f"{receipt.received_on.isoformat()}"
         )
-    if required is None:
-        required, _ = certificates.lot_requirements(lot)
     code = acceptance.test_code
-    if code not in required or canonical_hash(required[code][0]) != acceptance.requirement_hash:
+    if read is None:
+        if required is None:
+            required, _ = certificates.lot_requirements(lot)
+        current_hash = canonical_hash(required[code][0]) if code in required else None
+        started = _tested_here(lot, code)
+    else:
+        current_hash = read.requirement_hashes.get(code)
+        started = read.testing_started.get(code, "")
+    if current_hash != acceptance.requirement_hash:
         problems.append("the lot's requirement for this test has changed")
-    if started := _tested_here(lot, code):
+    if started:
         problems.append(started.rstrip("."))
     if acceptance.state == STATE.PROPOSED:
         # Read now, not from a copy loaded with the proposal: a revocation may have followed.
@@ -712,19 +737,19 @@ def standing_by_lot(lot_ids):
     return {(row.lot_id, row.test_code): row.label for row in rows}
 
 
-def acceptance_signature(acceptance):
-    return (
-        ElectronicSignature.objects.filter(
-            object_type=SIGNED_TYPE, object_id=str(acceptance.pk), meaning="accepted"
-        )
-        .order_by("-signed_at", "-pk")
-        .first()
+def _acceptance_signatures():
+    return ElectronicSignature.objects.filter(object_type=SIGNED_TYPE, meaning="accepted").order_by(
+        "-signed_at", "-pk"
     )
 
 
-def _gate_entry(acceptance):
+def acceptance_signature(acceptance):
+    return _acceptance_signatures().filter(object_id=str(acceptance.pk)).first()
+
+
+def _gate_entry(acceptance, signature):
     """An accepted supplier result as the lot's analytical evidence holds it."""
-    evidence, signature = acceptance.evidence, acceptance_signature(acceptance)
+    evidence = acceptance.evidence
     qualification = evidence["qualification"]
     return {
         "acceptance": acceptance.pk,
@@ -787,7 +812,7 @@ def lot_reliance(lot):
                 "a reviewer."
             )
         else:
-            accepted[row.test_code] = _gate_entry(row)
+            accepted[row.test_code] = _gate_entry(row, acceptance_signature(row))
             authors.add(row.proposed_by_id)
             authors.update(row.evidence["certificate"]["author_ids"])
     return {
@@ -796,6 +821,60 @@ def lot_reliance(lot):
         "blockers": blockers,
         "author_ids": sorted(authors),
     }
+
+
+def lot_answers_by_lot(lots, current):
+    """Batch the standing checks and accepted evidence for the read-only decision queue."""
+    from analytical.gates import tested_here_by_lot
+
+    lot_by_id = {lot.pk: lot for lot in lots}
+    answers = {lot_id: {"standing": {}, "accepted": {}} for lot_id in lot_by_id}
+    rows = list(
+        SupplierResultAcceptance.objects.filter(
+            lot_id__in=lot_by_id, state__in=STANDING
+        ).select_related("result__certificate", "proposed_by")
+    )
+    accepted = []
+    for row in rows:
+        answers[row.lot_id]["standing"][row.test_code] = row.label
+        if row.state == STATE.ACCEPTED:
+            accepted.append(row)
+    if not accepted:
+        return answers
+
+    lot_ids = {row.lot_id for row in accepted}
+    heads = {}
+    for certificate in (
+        SupplierCertificate.objects.filter(
+            lot_id__in=lot_ids, corrected_by__isnull=True, withdrawal__isnull=True
+        )
+        .select_related("withdrawal")
+        .prefetch_related("results")
+    ):
+        heads.setdefault(certificate.lot_id, {})[certificate.pk] = certificate
+    receipts = {
+        row.lot_id: row
+        for row in LotReceipt.objects.filter(lot_id__in=lot_ids, corrected_by__isnull=True)
+    }
+    started = tested_here_by_lot(lot_ids)
+    reads = {
+        lot_id: _StandingRead(
+            heads.get(lot_id, {}),
+            receipts.get(lot_id),
+            current[lot_id],
+            started.get(lot_id, {}),
+        )
+        for lot_id in lot_ids
+    }
+    signatures = {}
+    for signature in _acceptance_signatures().filter(object_id__in=[str(r.pk) for r in accepted]):
+        signatures.setdefault(signature.object_id, signature)
+    for row in accepted:
+        if not standing_problems(row, lot_by_id[row.lot_id], read=reads[row.lot_id]):
+            answers[row.lot_id]["accepted"][row.test_code] = _gate_entry(
+                row, signatures.get(str(row.pk))
+            )
+    return answers
 
 
 def acceptance_author_ids(lot):

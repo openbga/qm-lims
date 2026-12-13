@@ -122,15 +122,6 @@ def lot_list(request):
     state = chosen["state"]
     if state:
         lots = lots.filter(state=state)
-    # The dashboard counts the same queryset, so its count equals the rows listed here.
-    queue = chosen["queue"]
-    if queue == MY_SUPPLIER_RESULTS:
-        # Who may accept depends on the signed-in person, not only on the lot.
-        lots = reliance.lots_with_results_to_accept(request.user, lots)
-    elif queue == MY_DECISIONS:
-        lots = services.lots_to_decide(request.user, lots)
-    elif queue:
-        lots = lots.filter(pk__in=dashboard.lot_queue(queue).values("pk"))
     on = dates.today()
     wanted_dates = chosen["dates"]
     if wanted_dates:
@@ -145,6 +136,16 @@ def lot_list(request):
                 )
             )
         )
+    # Apply the list filters before either decision queue reads standing evidence.
+    queue = chosen["queue"]
+    if queue == MY_SUPPLIER_RESULTS:
+        lots = reliance.lots_with_results_to_accept(request.user, lots)
+    elif queue == MY_DECISIONS:
+        lots = services.lots_to_decide(request.user, lots)
+    elif queue == "results-reviewed":
+        lots = dashboard.lots_with_results_reviewed(lots)
+    elif queue:
+        lots = lots.filter(pk__in=dashboard.lot_queue(queue).values("pk"))
     page_obj = paginate(request, route.annotate_route(lots))
     for lot in page_obj:
         lot.route = route.list_route(lot)

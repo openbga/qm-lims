@@ -4,7 +4,7 @@ urls: quality:flow
 views: quality.dashboard.flow
 templates: quality/dashboard.html, quality/includes/queue.html
 models: planning.Plan, planning.Target, reporting.RecipientNotification, stability.Hold, quality.Lot, quality.LotDates, quality.Reassessment, quality.Sample, quality.LotReceipt, quality.SupplierCertificate, quality.SupplierResultAcceptance, sampling.LotAssignment, sampling.SamplingRecord, sampling.DeviationReview, analytical.AnalyticalTest, analytical.Investigation, reporting.Report, stability.Pull, laboratory.ReagentLot
-reviewed: 2026-12-11
+reviewed: 2026-12-13
 summary: The QC flow board. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
 ---
 
@@ -37,7 +37,7 @@ summary: The QC flow board. See what waits at each step from a received lot to i
 - A lot can wait in two queues at once, so a step's count can be more than the number of lots in it.
 - A released lot leaves Retest due when a reassessment gives it a later retest date or ends its use.
 - Auditors and admins land here from the home page. Quality, reviewers and analysts land on their own [[Quality]], [[Reviewer]] or [[Analyst]] tab.
-- A queue's count is always the number of rows its list shows when you open it.
+- A queue and its linked list use the same filters. The count can change if a record changes between visits.
 - "All results reviewed" is not QC disposition: the lot record lists anything still in the way.
 
 ## Purpose
@@ -98,7 +98,7 @@ The QC flow board, one tab of the home page. The home address opens it for peopl
 
 ## Rules and hidden logic
 
-- **One query per queue**: each count and oldest date come from one aggregate query over the same queryset the linked list filters by, so a queue's count always equals the rows of the list it opens; the page's cost does not grow with the number of lots.
+- **Count and oldest date** come from the same filters the linked list uses. **All results reviewed** also checks supplier evidence for the lots that pass its other filters.
 - **Every queue opens its list**: each queue name is a link, and its count is the number of rows that list shows. Queues that open a list of lots count lots (a lot with two untested samples counts once).
 - **Scope**: counts cover the whole laboratory for every reader role; there is no per-user restriction. Tests open, Awaiting review and open investigations include stability testing, as their lists do.
 - **Step totals**: a step's count is the sum of its queues; a lot can be counted in more than one queue.

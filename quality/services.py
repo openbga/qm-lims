@@ -418,18 +418,18 @@ def lots_to_decide(user, queryset=None):
     reserve its release for a qualification ``user`` lacks still counts: they may reject it
     (``rejection.rejection_denial``), and ``dispose_lot`` keeps refusing them the release.
     Blockers that apply to everyone (an active hold, the lot's dates, the rest of the release
-    gate) are not applied: the lot still awaits a decision. A fixed number of queries whatever
-    the number of lots, plus the gate's reading of each lot that relies on a supplier's result.
+    gate) are not applied: the lot still awaits a decision. The caller's filters and authorship
+    narrow the candidates before the queue reads their supplier evidence.
     Without the role the result is empty."""
     from django.db.models import F
 
-    from .dashboard import lot_queue
+    from .dashboard import lots_with_results_reviewed
 
     queryset = Lot.objects.all() if queryset is None else queryset
     if not (user.pk and user.is_active and user.groups.filter(name="quality").exists()):
         return queryset.none()
-    ready = lot_queue("results-reviewed").exclude(disposition_authored_by(user.pk))
-    return queryset.filter(pk__in=ready.values("pk")).annotate(waiting_since=F("created_at"))
+    candidates = queryset.exclude(disposition_authored_by(user.pk))
+    return lots_with_results_reviewed(candidates).annotate(waiting_since=F("created_at"))
 
 
 def disposition_blockers(lot):

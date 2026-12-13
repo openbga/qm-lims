@@ -1,12 +1,11 @@
 """The home page and its tabs. QC flow: the QC flow as work queues (lot, samples, results,
 review, disposition, certificate). The role dashboards' frame is quality/role_dashboards.py.
 
-Every queue is one aggregate query (its count and its oldest date) over the very queryset its
-linked list filters by (LOT_QUEUES for the material lot list, the lists' own filters elsewhere),
-so a count always equals the rows of the list it opens (tests/test_dashboard.py). Counts are not
-scoped per user: every reader role sees the same laboratory, like the lists; the services decide
-who may act. No queue loops over lots in Python. A lot can sit in two queues; a stage total is
-the sum of its queues.
+Each queue aggregates its count and oldest date over the queryset used by its linked list.
+All results reviewed evaluates candidate lots and checks their standing supplier evidence in
+Python before aggregation. The default source reads that evidence in batches. QC flow counts
+are lab-wide for every reader role. The services decide who may act. A lot can sit in two
+queues. A stage total is the sum of its queues.
 """
 
 from dataclasses import dataclass
@@ -60,11 +59,12 @@ LOT_QUEUES = {
 }
 
 
-def _quarantine():
+def _quarantine(lots=None):
     from sampling.models import LotAssignment
 
     latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
-    return Lot.objects.filter(state="quarantine").annotate(
+    lots = Lot.objects.all() if lots is None else lots
+    return lots.filter(state="quarantine").annotate(
         requirement_status=Subquery(latest.values("status")[:1])
     )
 
@@ -116,13 +116,13 @@ def _supplier_results():
     )
 
 
-def _results_reviewed():
+def lots_with_results_reviewed(lots=None):
     from analytical.gates import nothing_left_to_answer
 
     # The release gate's own reading of the lot's tests and supplier results: every result
     # reviewed or answered by a supplier's result the gate counts, nothing in progress or
     # awaiting a reviewer, no open investigation (analytical.gates.nothing_left_to_answer).
-    return nothing_left_to_answer(_quarantine().filter(requirement_status="ready"))
+    return nothing_left_to_answer(_quarantine(lots).filter(requirement_status="ready"))
 
 
 def _investigation():
@@ -155,7 +155,7 @@ _BUILDERS = {
     "awaiting-sampling": _awaiting_sampling,
     "untested-samples": _untested_samples,
     "supplier-results": _supplier_results,
-    "results-reviewed": _results_reviewed,
+    "results-reviewed": lots_with_results_reviewed,
     "investigation": _investigation,
     "certificate": _certificate,
 }
