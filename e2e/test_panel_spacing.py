@@ -24,6 +24,7 @@ PAGES = [
     ("quality:flow", False),
     ("quality:analyst_dashboard", False),
     ("quality:reviewer_dashboard", False),
+    ("quality:quality_dashboard", False),
     ("quality:lot_list", False),
     ("quality:lot_detail", True),
     ("catalog:specifications", False),

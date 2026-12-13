@@ -124,7 +124,7 @@ def test_quality_signs_that_a_test_cannot_be_completed_and_repeats_it(
         page.screenshot(path=f"{SHOTS}/test-notice-phone.png", full_page=True)
         page.set_viewport_size({"width": 1440, "height": 1000})
 
-        notice.locator("a.vr-id").click()
+        notice.locator("a").click()
         expect(page).not_to_have_url(test_url)
         expect(page).to_have_url(re.compile(r"/testing/tests/\d+/$"))
         repeat_url = page.url

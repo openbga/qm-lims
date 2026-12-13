@@ -3,7 +3,7 @@ deviation, where they are kept and their disposal. Policy lives in ``sampling.re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -68,24 +68,38 @@ def _location_cell(location):
     return cell(location.label, reverse("stability:location_detail", args=[location.pk]))
 
 
+def receipts_to_assess(queryset=None):
+    """The samples of ``queryset`` (all by default) the sample list shows under "Awaiting quality
+    assessment": a receipt awaiting assessment, not disposed of, of a lot still in quarantine
+    (a receipt is assessed only then). Annotated with ``waiting_since``, when the receipt was
+    recorded. The quality dashboard counts the same."""
+    queryset = receipts.with_handling(Sample.objects.all() if queryset is None else queryset)
+    return queryset.filter(handling=State.PENDING, lot__state="quarantine").annotate(
+        waiting_since=Subquery(
+            SampleReceipt.objects.filter(sample=OuterRef("pk")).values("recorded_at")[:1]
+        )
+    )
+
+
 @login_required
 def sample_list(request):
     read_access(request)
     locations = [(str(pk), code) for pk, code in StorageLocation.objects.values_list("pk", "code")]
     form, data = make_filter(request, State.CHOICES, extra={"location": ("Stored in", locations)})
-    queryset = receipts.with_handling(Sample.objects.select_related("lot"))
+    queryset = Sample.objects.select_related("lot")
+    if data.get("status") == State.PENDING:
+        # Work for quality, as the dashboard counts it.
+        queryset = receipts_to_assess(queryset)
+    else:
+        queryset = receipts.with_handling(queryset)
     if data.get("q"):
         q = data["q"]
         named = SampleAliquot.objects.filter(sample=OuterRef("pk"), identifier__icontains=q)
         queryset = queryset.filter(
             Q(reference__icontains=q) | Q(lot__number__icontains=q) | Exists(named)
         )
-    if data.get("status"):
+    if data.get("status") and data["status"] != State.PENDING:
         queryset = queryset.filter(handling=data["status"])
-        if data["status"] == State.PENDING:
-            # Work for quality, as the dashboard counts it: a receipt is assessed only while
-            # its lot is in quarantine.
-            queryset = queryset.filter(lot__state="quarantine")
     if data.get("location"):
         queryset = queryset.filter(location_now_id=data["location"])
     page, sort, descending = paginate(

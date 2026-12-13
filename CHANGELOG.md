@@ -8,6 +8,22 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: A quality dashboard of the decisions, approvals and investigations waiting for quality · Dashboard · 2026-12-11 · [#146](https://github.com/openbga/qm-lims/pull/146)
+
+  Quality staff now have a **Quality** tab on the home page, which opens first for them unless they last chose another tab. It shows the lots with every result reviewed or accepted from the supplier's certificate that you may release or reject, certificates to issue and withdrawn certificates with no recipient notification recorded; the sampling deviations, sample receipts and storage excursions awaiting quality; one count of everything awaiting your approval with each kind that has some; open investigations, impact assessments and out-of-trend evaluations; signals nobody has picked up; and the dates that block work. A lot or a draft you authored, recorded or edited is never counted as yours to decide or sign, whatever other roles you hold; a lot whose release needs a qualification you lack still counts, since you may reject it. Each list behind an approval has an **Awaiting my approval** choice (**Awaiting my approval, staff and equipment** for qualifications, **Awaiting my acceptance** for intended use and rehearsals), the out-of-specification investigations have a **Phase** filter, the material lots have the queue **All results reviewed, awaiting my decision**, the supplier list has a **Status** filter, and **Reagents and standards** has **Past last day of use, stock left**. QC flow's **All results reviewed** now also holds lots answered wholly or partly by supplier results accepted in place of tests, as long as each acceptance still stands.
+
+  In the application: **Quality dashboard**
+
+  > **Technical notes**
+  >
+  > - New page `quality:quality_dashboard` (`/dashboard/quality/`), served only to the quality role; the home page opens it first for a person holding it, unless their last chosen tab is still offered.
+  > - New list values: `status=mine` on the specification, method, sampling plan, rule set, method evidence, monitoring point, trend chart, stability protocol, qualification, contract laboratory, supplier, intended use and rehearsal lists; `phase=laboratory|full` on the investigation list; `queue=results-reviewed-mine` on the material lot list; `status=expired_stock` on the reagent list; a Status filter on the supplier list.
+  > - The rule set list moves onto the shared list grid (column choice kept per user under `core.rules`) with a Status filter.
+  > - The lot decision queues apply list filters before reading supplier evidence. **Lots awaiting my decision** also applies the authorship filter first. The default adapters batch standing evidence, signatures and current requirements across candidate lots. The queue and the locked release gate share the checks for a signed acceptance that still stands for its current requirement. A source with `lot`, `standing` and `standing_by_lot` continues to supply evidence one lot at a time.
+  > - The attention thresholds for quality assessment, investigation and impact assessment set on **Targets and thresholds** now apply on this dashboard.
+  > - The demonstration laboratory leaves a new draft rule set (`chemical-proposal`) and a new version of the solvent's specification, both drafted by `demo_config_author`, for approval.
+  > - QC flow's **Sample receipts to assess** now leaves out disposed samples, as the sample list's filter already did, and its withdrawn certificates queue reads **Withdrawn, no recipient notification recorded**.
+
 - **Added**: A reviewer's dashboard of what waits for that person's signature · Dashboard · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
 
   Reviewers now open the **Reviewer** tab of the home page. It leaves out what you may not sign yourself: a record whose data you recorded and, where a method version asks for qualified reviewers, a test of a method you are not currently qualified to review. It shows tests awaiting your review (out of specification, overdue, due today), monitoring samples and isolate identifications, stability pulls, supplier results, calibrations and reagent lots awaiting you, the five oldest items waiting, and the tests whose data you recorded that another reviewer must take. Each list it opens has the matching **Awaiting my review**, **Awaiting my acceptance** or **Awaiting my release** choice, and **Testing** has **Awaiting review, mine**.
@@ -628,6 +644,15 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Date and date-time pickers keep their calendar, arrows and typed time · Whole application · 2026-12-11 · [#149](https://github.com/openbga/qm-lims/pull/149)
 
   Opening a date or date-time picker a second time now shows the full calendar grid with the current date selected. Clicking **Done** or pressing Enter in the **Time** box without choosing a day keeps the picker open with the typed time and asks to pick a day in the calendar, and changing the year or month keeps the previous and next arrows visible.
+
+- **Fixed**: Identifier links show the link colour in light and dark themes · Whole application · 2026-12-11 · [#154](https://github.com/openbga/qm-lims/pull/154)
+
+  Clickable test, investigation, sample, lot, batch and certificate identifiers on record and testing pages now show in the link colour in both light and dark themes, like other links across the application. Identifiers that are not links keep plain strong text.
+
+  > **Technical notes**
+  >
+  > - Replaced `<a class="vr-id">` with `<a class="vr-row-link vr-id">` in first-column table headers (`<th scope="row">`) and plain `<a href="…">` elsewhere across 11 templates in `analytical`, `quality`, `reporting` and `sampling`.
+  > - Added the `plain-id-link` rule to `tests/test_ui_standards.py` to refuse anchors carrying `.vr-id` without `.vr-row-link`.
 
 - **Changed**: The threshold history on Targets and thresholds is paged · Planning · 2026-12-11 · [#143](https://github.com/openbga/qm-lims/pull/143)
 

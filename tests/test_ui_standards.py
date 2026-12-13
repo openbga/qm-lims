@@ -89,6 +89,18 @@ def too_many_primaries(source):
     return most_primaries(page_actions(source)) > 1
 
 
+ANCHOR_VR_ID = re.compile(r"""<a\b[^>]*\bclass=["']([^"']*)["']""", re.I)
+
+
+def plain_id_link(source):
+    """An anchor carrying .vr-id without .vr-row-link paints in text colour, not link colour."""
+    for match in ANCHOR_VR_ID.finditer(source):
+        classes = match.group(1).split()
+        if "vr-id" in classes and "vr-row-link" not in classes:
+            return True
+    return False
+
+
 # name: (what the standard asks instead, pattern or predicate, templates exempt besides
 # DOCUMENTS: owners of the pattern; entries ending in "/" are folders)
 RULES = {
@@ -219,6 +231,12 @@ RULES = {
         too_many_primaries,
         (),
     ),
+    "plain-id-link": (
+        "Identifier links use a.vr-row-link in a table's first column or an ordinary <a> "
+        "elsewhere; .vr-id alone paints in body text colour",
+        plain_id_link,
+        (),
+    ),
 }
 
 # Rules not yet enforced: none. A new rule may start here while templates move onto a component;
@@ -306,3 +324,11 @@ def test_unthemed_utilities_are_caught_and_themed_ones_allowed():
     assert UNTHEMED_UTILITY.search('<div class="card bg-light">')
     assert not UNTHEMED_UTILITY.search('<p class="vr-muted text-danger">')
     assert not UNTHEMED_UTILITY.search('<button class="btn btn-danger">')
+
+
+def test_plain_id_links_are_caught_and_row_links_allowed():
+    assert plain_id_link('<a class="vr-id" href="/t/1/">T-1</a>')
+    assert plain_id_link('<a href="/t/1/" class="vr-id text-break">T-1</a>')
+    assert not plain_id_link('<a class="vr-row-link vr-id" href="/t/1/">T-1</a>')
+    assert not plain_id_link('<a href="/t/1/">T-1</a>')
+    assert not plain_id_link('<span class="vr-id">T-1</span>')

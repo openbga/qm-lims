@@ -5032,3 +5032,9 @@ a.vr-queue-label:hover {
 .vr-queue-empty {
   margin: 0;
 }
+
+/* A section's note under its queues, such as an attention threshold not set. */
+.vr-dashboard-note {
+  margin: var(--vr-space-2) 0 0;
+  font-size: var(--vr-font-size-3);
+}

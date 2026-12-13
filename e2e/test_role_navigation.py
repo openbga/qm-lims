@@ -58,9 +58,9 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            # The home page opens the first role dashboard held (reviewer, then analyst), else
-            # QC flow.
-            dashboards = [role for role in ("reviewer", "analyst") if role in roles]
+            # The home page opens the first role dashboard held (quality, reviewer, then
+            # analyst), else QC flow.
+            dashboards = [role for role in ("quality", "reviewer", "analyst") if role in roles]
             landing = (
                 (f"/dashboard/{dashboards[0]}/" if dashboards else "/flow/")
                 if roles
