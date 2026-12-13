@@ -39,6 +39,26 @@ def seeded_drafts():
     )
 
 
+def _allow_demo_retest(ctx, revision):
+    """Allow one investigated retest of tensile force in the synthetic housing profile."""
+    author = ctx.people["config_author"]
+    line = revision.tests.get(code="break-force")
+    housing = next(profile for profile in PROFILES if profile["material"][0] == "syn-housing")
+    fields = next(test for test in housing["tests"] if test["code"] == line.code)
+    reason = ctx.reason("allow one authorized retest for the synthetic investigation")
+    method, position = line.method, line.position
+    revision = catalog.remove_test_line(actor=author, line=line, reason=reason)
+    catalog.add_test_line(
+        actor=author,
+        revision=revision,
+        reason=reason,
+        position=position,
+        **(fields | {"method": method, "max_retests": 1}),
+    )
+    revision.refresh_from_db()
+    return revision
+
+
 @sensitive_variables()
 def approve_configuration(ctx):
     """Sign every draft rule set, method, specification and sampling plan of the seed.
@@ -62,6 +82,11 @@ def approve_configuration(ctx):
     for model, seeded in seeded_drafts():
         drafts = model.objects.filter(author=author, status=RevisionStatus.DRAFT, **seeded)
         for revision in drafts.order_by("pk"):
+            if (
+                model is SpecificationRevision
+                and revision.specification.code == "syn-housing-incoming"
+            ):
+                revision = _allow_demo_retest(ctx, revision)
             catalog.approve_revision(
                 actor=quality,
                 pin=ctx.pin("quality"),

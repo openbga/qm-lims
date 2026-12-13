@@ -32,7 +32,10 @@ from . import reminders as reminder_list
 from . import services
 from .forms import (
     DEFAULT_WINDOW,
+    EARLIEST,
+    DecidedLotsForm,
     FigureFilterForm,
+    OOSResultsForm,
     PeriodForm,
     PlanForm,
     ReminderFilterForm,
@@ -1065,3 +1068,175 @@ def reviewed(request):
             + urlencode({"start": start.isoformat(), "end": end.isoformat()}),
         },
     )
+
+
+# --- Lots and investigations ---------------------------------------------------------------
+
+QUALITY_FIGURES = "planning:quality_figures"
+DECIDED_LOTS = "planning:decided_lots"
+OOS_RESULTS = "planning:oos_results"
+
+QUALITY_ROWS = (
+    ("Lots decided", "decided", DECIDED_LOTS, {}),
+    ("Released", "released", DECIDED_LOTS, {"decision": "released"}),
+    ("Rejected", "rejected", DECIDED_LOTS, {"decision": "rejected"}),
+    ("Released share", "released_share", None, {}),
+    ("Median lot QC time", "median", None, {}),
+    ("9 in 10 lots decided within", "ninth", None, {}),
+    ("Out-of-specification results", "oos", OOS_RESULTS, {}),
+    ("Invalidated", "invalidated", OOS_RESULTS, {"outcome": "invalidated"}),
+    ("Confirmed", "confirmed", OOS_RESULTS, {"outcome": "confirmed"}),
+    ("Under investigation", "open", OOS_RESULTS, {"outcome": "open"}),
+    ("Invalidated share of concluded cases", "invalidated_share", None, {}),
+)
+
+
+def _period_url(name, start, end, **filters):
+    return reverse(name) + "?" + urlencode({"start": start, "end": end, **filters})
+
+
+def _quality_rows(periods):
+    rows = []
+    for label, key, target, filters in QUALITY_ROWS:
+        cells = []
+        for period in periods:
+            value = period["measures"][key]
+            if value is not None and key.endswith("_share"):
+                value = f"{value}%"
+            cells.append(
+                {
+                    "value": value,
+                    "period": period["label"],
+                    "url": _period_url(target, period["start"], period["end"], **filters)
+                    if target
+                    else "",
+                }
+            )
+        rows.append({"label": label, "cells": cells, "days": key in ("median", "ninth")})
+    return rows
+
+
+@login_required
+@require_http_methods(["GET"])
+def quality_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = PeriodForm(period_query(request, today))
+    start, end = form.period(today)
+    periods = []
+    if form.is_valid():
+        previous_start, previous_end = figure_rules.previous_period(start, end)
+        current, previous = figure_rules.quality_comparison(start, end)
+        periods = [
+            {"label": "Selected period", "start": start, "end": end, "measures": current},
+            {
+                "label": "Previous period",
+                "start": previous_start,
+                "end": previous_end,
+                "measures": previous,
+            },
+        ]
+    return render(
+        request,
+        "planning/quality_figures.html",
+        {
+            "page_title": "Lots and investigations",
+            "tabs": planning_tabs(request),
+            "inline_fields": [form["start"], form["end"]],
+            "invalid": form.errors,
+            "active": bool(form.errors) or (start, end) != figure_rules.default_period(today),
+            "periods": periods,
+            "summary": _quality_rows(periods),
+            "has_demo": any(period["measures"]["has_demo"] for period in periods),
+        },
+    )
+
+
+DECIDED_COLUMNS = (
+    Column("lot", "Lot", asc="record", desc="-record", locked=True),
+    Column("decision", "Decision"),
+    Column("dated", "Decision day", asc="day", desc="-day"),
+    Column("receipt", "Receipt day"),
+    Column("qc_days", "QC time (days)", asc="time", desc="-time", css="text-end"),
+)
+OOS_COLUMNS = (
+    Column("test", "Test", asc="record", desc="-record", locked=True),
+    Column("outcome", "Investigation outcome"),
+    Column("dated", "Submission day", asc="day", desc="-day"),
+    Column("lot", "Lot"),
+    Column("work", "Work", priority="low"),
+)
+
+
+def _quality_list(request, *, lots):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form_class = DecidedLotsForm if lots else OOSResultsForm
+    form = form_class(period_query(request, today))
+    start, end = form.period(today)
+    records = (
+        figure_rules.decided_lots(start, end) if lots else figure_rules.oos_results(start, end)
+    )
+    key = "decision" if lots else "outcome"
+    choice = form.cleaned_data.get(key) if form.is_valid() else ""
+    if form.errors:
+        records = records.none()
+    elif choice and lots:
+        records = records.filter(state=choice)
+    elif choice:
+        records = records.filter(oos_outcome="" if choice == "open" else choice)
+
+    sorts = {"day": "figure_on", "record": "number" if lots else "pk"}
+    if lots:
+        sorts["time"] = "qc_days"
+    sort = request.GET.get("sort", "-day")
+    if sort.removeprefix("-") not in sorts:
+        sort = "-day"
+    field = sorts[sort.removeprefix("-")]
+    order = "-" + field if sort.startswith("-") else field
+    records = records.order_by(order, "pk")
+    if not lots:
+        records = records.select_related("lot", "pull__study__lot", "reassessment__lot")
+    tabs = planning_tabs(request)
+    for tab in tabs:
+        if tab["url"] == reverse(QUALITY_FIGURES):
+            tab["current"] = True
+
+    return render(
+        request,
+        "planning/quality_figure_records.html",
+        {
+            "page_title": "Decided lots" if lots else "Out-of-specification results",
+            "tabs": tabs,
+            "columns": DECIDED_COLUMNS if lots else OOS_COLUMNS,
+            "grid": "planning.decided_lots" if lots else "planning.oos_results",
+            "inline_fields": [form["start"], form["end"], form[key]],
+            "invalid": form.errors,
+            "filtered": bool(choice or form.errors)
+            or (start, end) != figure_rules.default_period(today),
+            "start": start,
+            "end": end,
+            "page_obj": grids.paginate(request, records),
+            "sort": sort,
+            "lot_records": lots,
+            "outcome_labels": dict(figure_rules.OOS_OUTCOMES),
+            "figures_url": _period_url(QUALITY_FIGURES, start, end)
+            if start >= EARLIEST
+            else reverse(QUALITY_FIGURES),
+            "figures_link_label": "Lots and investigations for this period"
+            if start >= EARLIEST
+            else "Lots and investigations",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def decided_lots(request):
+    return _quality_list(request, lots=True)
+
+
+@login_required
+@require_http_methods(["GET"])
+def oos_results(request):
+    return _quality_list(request, lots=False)

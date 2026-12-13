@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block page_intro %}
+<p class="vr-page-intro">{{ start|date:"Y-m-d" }} to {{ end|date:"Y-m-d" }}. <a href="{{ figures_url }}">{{ figures_link_label }}</a>.</p>
+{% endblock %}
+{% block content %}
+{% panel title=page_title heading_id="quality-records-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter the records" no_search=True inline=inline_fields active=filtered invalid=invalid sort=sort grid=grid note="Dates are calendar days in the deployment time zone." %}
+  {% list_results items=page_obj grid=grid noun="records" filtered=filtered invalid=invalid sizes=True empty_title="No records in this period" empty_body="Choose a longer or earlier period." %}
+    {% grid_table grid=grid columns=columns sort=sort label="quality-records-heading" %}
+      <tbody>
+        {% for row in page_obj %}
+        <tr>
+          {% if lot_records %}
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:lot_detail' row.pk %}">{{ row.number }}</a></th>
+            <td>{% include "quality/includes/lot_status.html" with lot=row plain=True only %}</td>
+          {% else %}
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' row.pk %}">{{ row.label }}</a><span class="vr-sub">{{ row.test_code }}</span></th>
+            <td>{% if row.oos_outcome == "invalidated" %}{% status label=outcome_labels.invalidated tone="neutral" plain=True %}{% elif row.oos_outcome == "confirmed" %}{% status label=outcome_labels.confirmed tone="danger" plain=True %}{% else %}{% status label=outcome_labels.open tone="warning" plain=True %}{% endif %}</td>
+          {% endif %}
+          <td class="vr-nowrap">{{ row.figure_on|date:"Y-m-d" }}{% if row.demo_on %}<span class="vr-sub">Synthetic scenario day</span>{% endif %}</td>
+          {% if lot_records %}
+            <td class="vr-nowrap">{% if row.receipt_on %}{{ row.receipt_on|date:"Y-m-d" }}{% else %}<span class="vr-muted">Creation day used</span>{% endif %}</td>
+            <td class="text-end">{{ row.qc_days }}</td>
+          {% else %}
+            <td>{{ row.source_lot.number }}</td>
+            <td>{% if row.pull_id %}Stability pull{% elif row.reassessment_id %}Reassessment{% else %}Lot{% endif %}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    {% endgrid_table %}
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

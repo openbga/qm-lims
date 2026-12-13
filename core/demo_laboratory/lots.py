@@ -186,14 +186,14 @@ class Lots:
         )
 
     @sensitive_variables()
-    def reject(self, lot):
+    def reject(self, lot, grounds="receipt"):
         lot = Lot.objects.get(pk=lot.pk)
         return rejection.reject_lot(
             actor=self.ctx.people["quality"],
             pin=self.ctx.pin("quality"),
             lot=lot,
             expected_revision=lot.revision,
-            grounds="receipt",
+            grounds=grounds,
             reason=self.ctx.reason("the lot cannot be used"),
             reference=self.ctx.number("NCR-0001"),
             basis=rejection.rejection_preview(lot).basis,

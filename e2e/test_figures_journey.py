@@ -13,7 +13,7 @@ from unittest import mock
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import ACTION_TIMEOUT_MS, field, pick
+from helpers import ACTION_TIMEOUT_MS, field, pick, wait_for_enhanced
 from playwright.sync_api import expect, sync_playwright
 from test_planning_journey import WIDER_THAN_THE_PAGE, open_session, people_for
 
@@ -141,3 +141,69 @@ def test_figures_open_the_reviewed_tests_behind_them(
         browser.close()
 
     assert errors == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_quality_figures_open_the_source_records(live_server, django_user_model, settings):
+    from planning.tests.test_quality_figures import received, sign_lot
+
+    settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
+    settings.ANALYTICAL_BENCH = "analytical.fixtures.SyntheticBench"
+    people = people_for(django_user_model)
+    at = timezone.now()
+    (test,) = lot_tests(people, "SYN-FIG-OOS", codes=("identity",)).values()
+    decided = received(people, test.lot.rules, "SYN-FIG-DECIDED", at)
+    sign_lot(people, decided, at, "rejected")
+    analytical.record_observation(
+        actor=people["analyst"], test=test, value=Decimal("1.30"), raw_reference="NB-FIG-E2E"
+    )
+    test = fresh(test)
+    analytical.submit_test(
+        actor=people["analyst"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    base = live_server.url
+    overview = base + reverse("planning:quality_figures")
+
+    with sync_playwright() as playwright:
+        browser, page, login = open_session(playwright, base, width=1280)
+        login("reviewer")
+        page.goto(base + reverse("planning:work_list"))
+        page.get_by_role("link", name="Lots and investigations", exact=True).click()
+        expect(page).to_have_url(overview)
+        expect(page.get_by_role("columnheader", name=re.compile("Previous period"))).to_be_visible()
+        page.get_by_role("button", name="Page documentation", exact=True).click()
+        help_panel = page.get_by_role("complementary", name="Page documentation", exact=True)
+        expect(help_panel.get_by_role("heading", name="Compare two periods")).to_be_visible()
+        help_panel.get_by_role("button", name="Close page documentation").click()
+
+        page.get_by_role("link", name="Rejected, Selected period 1", exact=True).click()
+        expect(
+            page.get_by_role("heading", name="Decided lots", exact=True, level=1)
+        ).to_be_visible()
+        rows = page.locator("table tbody tr")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text(decided.number)
+        expect(wait_for_enhanced(field(page, "Decision"))).to_have_value("rejected")
+
+        page.get_by_role("link", name="Lots and investigations for this period").click()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(color_scheme="dark")
+        assert page.evaluate(WIDER_THAN_THE_PAGE) == []
+        page.get_by_role("link", name="Under investigation, Selected period 1", exact=True).click()
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("SYN-FIG-OOS")
+        expect(rows.first).to_contain_text("Under investigation")
+        rows.first.get_by_role("link", name=test.label, exact=True).click()
+        expect(page).to_have_url(base + reverse("analytical:test_detail", args=[test.pk]))
+        browser.close()
+
+        browser, page, login = open_session(playwright, base)
+        login("analyst")
+        page.goto(base + reverse("planning:work_list"))
+        expect(page.get_by_role("link", name="Lots and investigations", exact=True)).to_have_count(
+            0
+        )
+        assert page.goto(overview).status == 403
+        assert page.goto(base + reverse("planning:decided_lots")).status == 403
+        assert page.goto(base + reverse("planning:oos_results")).status == 403
+        browser.close()

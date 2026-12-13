@@ -4,9 +4,19 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-11)
+## December 2026 (2026-12-01 to 2026-12-13)
 
 ### High impact
+
+- **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#165](https://github.com/openbga/qm-lims/pull/165)
+
+  In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > The demo reset seeds six months of synthetic lot history. It records scenario days separately and preserves actual signing times.
 
 - **Added**: A quality dashboard of the decisions, approvals and investigations waiting for quality · Dashboard · 2026-12-11 · [#146](https://github.com/openbga/qm-lims/pull/146)
 

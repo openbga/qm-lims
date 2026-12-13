@@ -13,6 +13,7 @@ not completed) nor followed by one. A repeat under replaced requirements is new 
 requirements, not a repeat of failed work, so it counts neither way.
 """
 
+from collections import Counter
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -21,6 +22,7 @@ from django.db.models import (
     Case,
     CharField,
     Count,
+    DateField,
     Exists,
     F,
     Func,
@@ -37,6 +39,7 @@ from django.utils import timezone
 
 from analytical.models import AnalyticalTest, Investigation, Observation
 from core.models import AuditEvent, ElectronicSignature
+from quality.models import Lot, LotReceipt, LotState
 
 from .models import Work
 from .services import WORK_SUBJECT, with_due
@@ -353,3 +356,130 @@ def filter_options(tests):
         "method": sorted(m for m in methods if m),
         "analyst": analysts - {None},
     }
+
+
+# Quality figures use the same calendar and statistics as the reviewed-test figures.
+DECISIONS = (
+    (LotState.RELEASED, "Released"),
+    (LotState.REJECTED, "Rejected"),
+)
+DECISION_SIGNATURES = ("approved", "rejected")
+OOS_OUTCOMES = (
+    (Investigation.Outcome.INVALIDATED, "Invalidated"),
+    (Investigation.Outcome.CONFIRMED, "Confirmed"),
+    ("open", "Under investigation"),
+)
+DEMO_DAY_ACTION = "demo.figures_day"
+
+
+def previous_period(start, end):
+    """The adjacent period of the same number of inclusive calendar days."""
+    previous_end = start - timedelta(days=1)
+    return previous_end - (end - start), previous_end
+
+
+def _dated_evidence(records, evidence, date_field, start, end):
+    """Select records by their first matching evidence event in the deployment time zone.
+
+    The synthetic seed can supply a separate scenario day. The production services supply
+    only the real timestamp and never write scenario days.
+    """
+    marked_day = AuditEvent.objects.filter(
+        object_type=records.model._meta.label_lower, object_id=_pk_text(), action=DEMO_DAY_ACTION
+    ).values(scenario_day=Cast(KT("after__day"), DateField()))
+    since, until = period_bounds(start, end)
+    return (
+        records.alias(evidence_at=Subquery(evidence.values(date_field)[:1]))
+        .annotate(demo_on=Subquery(marked_day[:1]))
+        .filter(evidence_at__isnull=False)
+        .filter(
+            Q(demo_on__range=(start, end))
+            | Q(demo_on__isnull=True, evidence_at__gte=since, evidence_at__lt=until)
+        )
+        .annotate(
+            figure_on=Coalesce(
+                "demo_on", TruncDate("evidence_at", tzinfo=timezone.get_current_timezone())
+            )
+        )
+    )
+
+
+def decided_lots(start, end):
+    """A row per lot whose original signed release or rejection falls in the period."""
+    decisions = ElectronicSignature.objects.filter(
+        meaning__in=DECISION_SIGNATURES,
+        audit_event__object_type=Lot._meta.label_lower,
+        audit_event__object_id=_pk_text(),
+    ).order_by("signed_at", "pk")
+    receipts = LotReceipt.objects.filter(lot=OuterRef("pk"), corrected_by__isnull=True)
+    lots = Lot.objects.filter(state__in=(LotState.RELEASED, LotState.REJECTED))
+    return _dated_evidence(lots, decisions, "signed_at", start, end).annotate(
+        receipt_on=Subquery(receipts.values("received_on")[:1]),
+        qc_days=DaysBetween(
+            F("figure_on"),
+            Coalesce("receipt_on", TruncDate("created_at", tzinfo=timezone.get_current_timezone())),
+        ),
+    )
+
+
+def oos_results(start, end):
+    """One row per test first submitted as failing in the period, with its outcome now."""
+    submissions = AuditEvent.objects.filter(
+        object_type=TEST_TYPE,
+        object_id=_pk_text(),
+        action="test.submitted",
+        after__conforms=False,
+    )
+    tests = AnalyticalTest.objects.all()
+    return _dated_evidence(tests, submissions, "occurred_at", start, end).annotate(
+        oos_outcome=Coalesce(
+            "triggered_investigation__outcome", "investigation__outcome", Value("")
+        ),
+    )
+
+
+def _quality_measures(lots, failures):
+    decisions = Counter(decision for _, decision, _, _ in lots)
+    released, rejected = (decisions[status] for status, _ in DECISIONS)
+    invalidated, confirmed, open_cases = (
+        sum(outcome == status for _, outcome, _ in failures)
+        for status in (Investigation.Outcome.INVALIDATED, Investigation.Outcome.CONFIRMED, "")
+    )
+    days = sorted(row[2] for row in lots)
+    return {
+        "decided": len(lots),
+        "released": released,
+        "rejected": rejected,
+        "released_share": share(released, len(lots)),
+        "median": median(days),
+        "ninth": ninth_decile(days),
+        "oos": len(failures),
+        "invalidated": invalidated,
+        "confirmed": confirmed,
+        "open": open_cases,
+        "invalidated_share": share(invalidated, invalidated + confirmed),
+        "has_demo": any(row[-1] is not None for row in lots + failures),
+    }
+
+
+def quality_comparison(start, end):
+    """Both sets of measures, in two queries, for the chosen period and the one before it."""
+    previous_start, _ = previous_period(start, end)
+    lots = ([], [])
+    failures = ([], [])
+    for row in (
+        decided_lots(previous_start, end)
+        .order_by()
+        .values_list("figure_on", "state", "qc_days", "demo_on")
+    ):
+        lots[0 if row[0] >= start else 1].append(row)
+    for row in (
+        oos_results(previous_start, end)
+        .order_by()
+        .values_list("figure_on", "oos_outcome", "demo_on")
+    ):
+        failures[0 if row[0] >= start else 1].append(row)
+    return tuple(
+        _quality_measures(lot_rows, test_rows)
+        for lot_rows, test_rows in zip(lots, failures, strict=True)
+    )

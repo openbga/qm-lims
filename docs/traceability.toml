@@ -66,6 +66,7 @@
     "validation/tests/test_awaiting_my_acceptance.py",
 ]
 "OQ-004" = [
+    "planning/tests/test_quality_figures.py::test_figures_and_drilldowns_require_a_reader_role",
     "accounts/tests/test_access.py",
     "accounts/tests/test_admin_password.py",
     "accounts/tests/test_administration.py",
@@ -253,6 +254,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "planning/tests/test_quality_figures.py",
+    "e2e/test_figures_journey.py",
     "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_content_uniformity.py",
     "analytical/tests/test_contract_results.py",
@@ -303,6 +306,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_quality_figures.py",
+    "e2e/test_figures_journey.py",
     "analytical/tests/test_lot_authored_by.py",
     "analytical/tests/test_replacement.py",
     "analytical/tests/test_services.py",

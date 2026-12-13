@@ -299,13 +299,14 @@ class PeriodForm(forms.Form):
     """A period of review days: From and To (both optional: the last 30 days by default), at
     most a year. GET-bound so the address is the whole state."""
 
+    earliest = EARLIEST
     start = _date("From", "")
     end = _date("To", "")
 
     def _within(self, name):
         value = self.cleaned_data.get(name)
-        if value and not EARLIEST <= value <= LATEST:
-            raise ValidationError(f"Enter a date from {EARLIEST} to {LATEST}.")
+        if value and not self.earliest <= value <= LATEST:
+            raise ValidationError(f"Enter a date from {self.earliest} to {LATEST}.")
         return value
 
     def clean_start(self):
@@ -385,3 +386,22 @@ class ReviewedFilterForm(PeriodForm):
             *((str(user.pk), user_label(user)) for user in people),
             ("none", "No analyst recorded"),
         ]
+
+
+class FigureRecordsPeriodForm(PeriodForm):
+    # A comparison for the earliest selectable day can look back another 366 days.
+    earliest = EARLIEST - timedelta(days=figures.MAX_PERIOD_DAYS)
+
+
+class DecidedLotsForm(FigureRecordsPeriodForm):
+    decision = forms.ChoiceField(
+        label="Decision", required=False, choices=[("", "All decisions"), *figures.DECISIONS]
+    )
+
+
+class OOSResultsForm(FigureRecordsPeriodForm):
+    outcome = forms.ChoiceField(
+        label="Investigation outcome",
+        required=False,
+        choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
+    )

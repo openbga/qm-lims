@@ -84,6 +84,7 @@ SECTION_TABS = {
         ("Reminders", "reminders"),
         ("Figures", "figures"),
         ("Reviewed tests", "reviewed"),
+        ("Lots and investigations", "quality_figures", ("reviewer", "quality", "auditor", "admin")),
         ("Targets and thresholds", "targets"),
     ],
     "validation": [

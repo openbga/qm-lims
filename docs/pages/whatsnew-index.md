@@ -4,7 +4,7 @@ urls: whatsnew:index
 views: whatsnew.views.index
 templates: whatsnew/index.html, whatsnew/button.html
 models: core.UserPreference
-reviewed: 2026-11-17
+reviewed: 2026-12-13
 summary: See what changed in OpenBGA QM LIMS, newest first: by month, then by impact, with what each change means for your work and where to find it.
 ---
 
@@ -51,7 +51,7 @@ Lists every change to the application that users, deployers or integrators can o
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **What's new** (top bar) | Signed in | Everyone | Opens this page |
-| Page link under a change | The change names a page and your roles show that page in the sidebar | Everyone allowed | Opens that page |
+| Page link under a change | The change names a page and your roles allow its link | Everyone allowed | Opens that page |
 | **Technical notes** | The change has technical notes | Everyone | Opens or closes them; nothing is saved |
 | **Pull request #N** | The change names a pull request | Everyone | Opens the pull request in the public source repository |
 
@@ -75,7 +75,7 @@ Lists every change to the application that users, deployers or integrators can o
 - **Unread count**: changes whose identifier (date, then name) is later than the last one you were shown. The first page you open after your account is created records the newest change as seen, so a new account shows no count and no **New** labels; the list still shows every change.
 - **Clearing**: opening this page records the newest change as seen for your account (a presentation preference, stored on the server so it follows you between workstations). No audit event is written; the browser cannot set this value.
 - **Unreadable entries**: an entry file that breaks the format is left out and named in the warning notice; the rest are listed.
-- **Links**: a page link is shown only when the sidebar would show that page's section to you; the page itself still checks your access.
+- **Links**: Page links follow sidebar visibility and the role rules for dashboards and Lots and investigations. Every linked page checks access when you open it.
 
 ## Related pages
 
