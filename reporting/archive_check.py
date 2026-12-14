@@ -542,6 +542,20 @@ def _content(label, row, evidence):
     evidence.counted += 1
 
 
+def _conclusion_digest(row):
+    """Reproduce the signed fields of a concluded periodic review.
+
+    The recorded opening time and full evidence are excluded from the signature.
+    The signature includes the evidence checksum and uses Django's millisecond
+    projection for non-integral UTC instants. The archive retains microseconds.
+    """
+    if not isinstance(row.get("evidence"), dict) or not isinstance(row.get("concluded_at"), str):
+        return None
+    fields = {k: v for k, v in row.items() if k not in ("opened_at", "evidence")}
+    fields["concluded_at"] = re.sub(r"(\.\d{3})\d{3}Z$", r"\1Z", row["concluded_at"])
+    return _digest(fields)
+
+
 class LaboratoryCheck:
     """The tables are streamed. Keep ids for cross-references and digests for signed events,
     not the full history or file contents."""
@@ -557,6 +571,7 @@ class LaboratoryCheck:
         self.held = {label: set() for label in (*LAB_TABLES, "accounts.user")}
         self.needed = {label: set() for label in self.held}
         self.signed_events = {}
+        self.conclusions = {}
         self.attachments = {}
 
     def file(self, name, entry):
@@ -592,7 +607,8 @@ class LaboratoryCheck:
         kind, subject, pk = row["object_type"], row["object_id"], row["id"]
         if kind not in LAB_RECORDS:
             raise ValueError(f"{label} #{pk} names a record outside the archive")
-        self.needed[kind].add(int(subject))
+        record_id = int(subject)
+        self.needed[kind].add(record_id)
         if label == "core.auditevent":
             if row["action"].startswith("signed."):
                 self.signed_events[pk] = (
@@ -603,11 +619,19 @@ class LaboratoryCheck:
                     _digest(row["after"]),
                 )
             return
-        signed = (kind, subject, row["signer"], "signed." + row["meaning"], _digest(row["content"]))
+        content = mapping(row["content"])
+        digest = _digest(content)
+        signed = (kind, subject, row["signer"], "signed." + row["meaning"], digest)
         if self.signed_events.pop(row["audit_event"], None) != signed or (
-            mapping(row["content"]).get("revision") != row["revision"]
+            content.get("revision") != row["revision"]
         ):
             self.evidence.problem(f"signature #{pk} does not match its signed event")
+        if kind == "validation.periodicreview" and row["meaning"] == "concluded":
+            expected = self.conclusions.pop(record_id, None)
+            if expected != digest:
+                self.evidence.problem(
+                    f"{kind} #{subject}: review or evidence differs from its signed conclusion"
+                )
 
     def row(self, label, row, links):
         for field, target in links.items():
@@ -617,6 +641,10 @@ class LaboratoryCheck:
                 self.needed[target].add(row[field])
         if label == "laboratory.qualification":
             self.needed["laboratory.trainingrecord"].update(row["training"])
+        elif label == "validation.periodicreview" and row["state"] == "concluded":
+            # A conclusion freezes the review. Later actions revise separate findings.
+            # Its signature carries only the checksum of the evidence, verified below.
+            self.conclusions[row["id"]] = _conclusion_digest(row)
         elif label == "validation.rehearsal" and row["evidence"] is not None:
             for file in row["evidence"]:
                 self.attachments[file["id"]] = (row["id"], file)
@@ -700,6 +728,8 @@ class LaboratoryCheck:
             self.complete.problem(f"{len(self.attachments)} accepted rehearsal files are missing")
         if self.signed_events:
             self.complete.problem(f"{len(self.signed_events)} signed events lack their signatures")
+        for pk in self.conclusions:
+            self.complete.problem(f"validation.periodicreview #{pk} lacks its signed conclusion")
         for extra in sorted(self.present - self.expected):
             self.complete.problem(f"{extra} is in the folder but not in the index")
 

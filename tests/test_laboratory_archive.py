@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from catalog.tests.conftest import people  # noqa: F401
 from catalog.tests.factories import PIN, person
-from core.models import AuditEvent, PINCredential
+from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import review_audit
 from laboratory import services as resources
 from laboratory.tests.helpers import accept_new_calibration, make_equipment, record_training
@@ -27,9 +27,11 @@ from quality.models import Lot
 from reporting import archive, archive_check, laboratory_archive
 from tests.test_integrated_journey import integrated  # noqa: F401
 from tests.test_record_archive import index_of, problems, reseal, statuses
+from validation import reviews
+from validation import services as validation
 from validation.tests import test_use_acceptance as intended_use
 from validation.tests.conftest import configured  # noqa: F401
-from validation.tests.test_periodic_reviews import conclude, open_review
+from validation.tests.test_periodic_reviews import conclude, finding, open_review
 from validation.tests.test_rehearsals import accept, attach, rehearse
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -383,6 +385,147 @@ def test_accepted_use_preserves_and_checks_frozen_configuration(people, configur
     check = archive_check.build_report(folder)
     assert statuses(check)["evidence"] == "review"
     assert any("configuration differs" in p for p in problems(check, "evidence"))
+
+
+@pytest.mark.parametrize("microseconds", [0, 1, 999, 1000, 999999])
+def test_standalone_review_check_matches_signed_time_precision(microseconds):
+    from django.core.serializers.json import DjangoJSONEncoder
+
+    stamp = timezone.now().replace(microsecond=microseconds)
+    signed = json.loads(json.dumps({"concluded_at": stamp}, cls=DjangoJSONEncoder))
+    archived = {
+        "concluded_at": stamp.isoformat().replace("+00:00", "Z"),
+        "opened_at": None,
+        "evidence": {},
+    }
+    assert archive_check._conclusion_digest(archived) == archive_check._digest(signed)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "changed",
+        "missing",
+        "another review",
+        "wrong revision",
+        "unsigned checksum",
+        "summary",
+        "outcome",
+        "conclusion time",
+        "signed identifier",
+    ],
+)
+def test_periodic_evidence_must_match_its_own_signed_conclusion(
+    people,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    damage,
+):
+    actor = people["auditor"]
+    end = timezone.localdate() - timedelta(days=1)
+    review = conclude(open_review(actor, period_end=end), actor)
+    other = conclude(open_review(actor, period_end=end), actor)
+    assert review.revision == other.revision and review.evidence_sha256 != other.evidence_sha256
+    folder = tmp_path / "laboratory"
+    original = laboratory_archive._row
+
+    def read_damage(obj, *args):
+        row = original(obj, *args)
+        if obj == review:
+            if damage == "changed":
+                row["evidence"]["period"][0] = "2000-01-01"
+                row["evidence_sha256"] = reviews.checksum(row["evidence"])
+            elif damage == "missing":
+                row.update(evidence=None, evidence_sha256="")
+            elif damage == "another review":
+                row.update(evidence=other.evidence, evidence_sha256=other.evidence_sha256)
+            elif damage == "wrong revision":
+                row["revision"] += 1
+            elif damage == "summary":
+                row["summary"] = "Changed conclusion"
+            elif damage == "outcome":
+                row["outcome"] = "findings"
+            elif damage == "conclusion time":
+                row["concluded_at"] = "2001-02-03T04:05:06Z"
+        if damage == "signed identifier" and row.get("object_id") == str(review.pk):
+            if row.get("action") == "signed.concluded":
+                row["after"]["id"] = other.pk
+            elif row.get("meaning") == "concluded":
+                row["content"]["id"] = other.pk
+                row["content_hash"] = archive_check._digest(row["content"])
+        if damage == "unsigned checksum" and row.get("object_id") == str(review.pk):
+            if row.get("action") == "signed.concluded":
+                del row["after"]["evidence_sha256"]
+            elif row.get("meaning") == "concluded":
+                del row["content"]["evidence_sha256"]
+                row["content_hash"] = archive_check._digest(row["content"])
+        return row
+
+    monkeypatch.setattr(laboratory_archive, "_row", read_damage)
+    with pytest.raises(CommandError, match="marked REVIEW") as result:
+        write(folder, actor)
+    assert result.value.returncode == 2
+    report = archive_check.build_report(folder)
+    assert statuses(report)["checksums"] == statuses(report)["completeness"] == "passed"
+    (problem,) = problems(report, "evidence")
+    assert f"validation.periodicreview #{review.pk}" in problem and "signed conclusion" in problem
+    assert standalone(folder).returncode == 2
+
+
+def test_periodic_conclusion_cannot_lose_both_signature_and_event(people, tmp_path, monkeypatch):  # noqa: F811
+    actor = people["auditor"]
+    review = open_review(actor, period_end=timezone.localdate() - timedelta(days=1))
+    conclude(review, actor)
+    original = laboratory_archive._tables
+
+    def without_conclusion():
+        for table in original():
+            if table.model is AuditEvent:
+                table = table.exclude(action="signed.concluded")
+            elif table.model is ElectronicSignature:
+                table = table.exclude(meaning="concluded")
+            yield table
+
+    monkeypatch.setattr(laboratory_archive, "_tables", without_conclusion)
+    folder = tmp_path / "laboratory"
+    with pytest.raises(CommandError, match="fails its check"):
+        write(folder, actor)
+    report = archive_check.build_report(folder)
+    assert statuses(report)["completeness"] == "failed"
+    assert any("signed conclusion" in p for p in problems(report, "completeness"))
+    assert standalone(folder).returncode == 1
+
+
+def test_periodic_review_after_a_finding_closes_and_unsigned_reviews(people, tmp_path):  # noqa: F811
+    actor = people["auditor"]
+    end = timezone.localdate() - timedelta(days=1)
+    review = open_review(actor, period_end=end)
+    item = finding(review, actor)
+    concluded = conclude(review, actor, outcome="findings")
+    cancelled = open_review(actor, period_end=end)
+    validation.cancel_review(
+        actor=actor, review=cancelled, expected_revision=cancelled.revision, reason="Wrong period"
+    )
+    open_review(actor, period_end=end)
+    before, after = tmp_path / "before", tmp_path / "after"
+    write(before, actor)
+    validation.close_finding(
+        actor=people["author"],
+        pin=PIN,
+        finding=item,
+        expected_revision=item.revision,
+        reason="Action complete",
+        closure="Synthetic correction checked.",
+    )
+    write(after, actor)
+    saved = rows(after, "validation.periodicreview")
+    assert [row["state"] for row in saved] == ["concluded", "cancelled", "open"]
+    assert saved[0]["evidence"] == concluded.evidence
+    assert standalone(after).returncode == 0
+    report = archive_check.build_report(after, before)
+    assert statuses(report)["retained"] == statuses(report)["evidence"] == "passed"
+    assert statuses(report)["changed values"] == "review"
+    assert all("validation.reviewfinding" in p for p in problems(report, "changed values"))
 
 
 def test_changed_audit_history_fails_comparison(people, tmp_path):  # noqa: F811

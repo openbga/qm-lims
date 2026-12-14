@@ -285,13 +285,17 @@ Before and after an upgrade, pause work and create both kinds of archive. Compar
 python3 "$later/verify_archive.py" "$later" --earlier "$earlier" --report "$later-check.json"
 ```
 
-Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews and attachments across archives. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types. Before retirement, verify both archives, take a final database backup with its manifest, check its restoration in isolation and retain all copies and results under the laboratory's policy.
+Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews and attachments across archives. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types.
+
+Each concluded periodic review must have its own signed conclusion. A missing signature fails the check. A difference in any signed field, including the outcome, summary, revision or evidence checksum, requires review. For the conclusion time the comparison uses the precision of the signature. The archive retains the full timestamp. The checker compares the frozen evidence with the signature even without an earlier archive. It does not recreate the evidence from current records. Closing a finding later changes the finding and leaves the signed review intact.
+
+Before retirement, verify both archives, take a final database backup with its manifest, check its restoration in isolation and retain all copies and results under the laboratory's policy.
 
 ### Capacity planning
 
 Budget space for both archives, the final backup and the retained copies. Neither archive command limits the number of records. Stored attachments contribute their full size. A test or rehearsal accepts up to 20 files. The per-file limit defaults to 10 MiB and can be set up to 50 MiB. The optional shared storage ceiling also applies when files are attached. See [Raw-data files](#raw-data-files).
 
-The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets and signed-event details in memory. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
+The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets, signed-event details and the revisions and checksums of concluded reviews in memory. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
 
 On 14 December 2026, both archives below passed the export check and the standalone check on an isolated PostgreSQL 17 installation with synthetic data. The folder sizes include all files in each archive. These measurements illustrate the space used by these samples only.
 
