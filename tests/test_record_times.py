@@ -9,6 +9,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
+from django.utils.module_loading import import_string
 
 from core.models import AuditEvent, ElectronicSignature
 from core.templatetags.ui import when
@@ -39,6 +40,40 @@ def test_display_uses_the_offset_at_the_recorded_instant(zone, source, local, sh
             assert f'datetime="{local}{shift}"' in html
             assert strip_tags(html) == f"{local[:length].replace('T', ' ')} UTC{shift} · {zone}"
         assert strip_tags(when(source, "date")) == local[:10]
+
+
+@pytest.mark.parametrize(
+    "form_path",
+    [
+        "catalog.forms.SpecificationForm",
+        "catalog.forms.SpecificationRevisionForm",
+        "catalog.forms.MethodForm",
+        "catalog.forms.MethodRevisionForm",
+        "sampling.forms.PlanForm",
+        "sampling.forms.PlanRevisionForm",
+    ],
+)
+def test_effective_period_labels_follow_the_picker_zone_after_import(form_path, settings):
+    form_class = import_string(form_path)
+    start = datetime(2026, 1, 13, 22, 15, tzinfo=UTC)
+    end = start + timedelta(hours=2)
+    settings.TIME_ZONE = "Asia/Kathmandu"
+    for active, zone, first, last in (
+        (None, "Asia/Kathmandu", "2026-01-14T04:00", "2026-01-14T06:00"),
+        ("UTC", "UTC", "2026-01-13T22:15", "2026-01-14T00:15"),
+    ):
+        with timezone.override(active):
+            form = form_class(initial={"effective_from": start, "effective_until": end})
+            for name, label, value, instant in (
+                ("effective_from", "Effective from", first, start),
+                ("effective_until", "Effective until", last, end),
+            ):
+                field = form[name]
+                html = field.as_field_group()
+                assert f'for="{field.id_for_label}">{label} ({zone})' in html
+                assert f'data-vr-time-zone="{zone}"' in html
+                assert f'value="{value}"' in html
+                assert field.field.clean(value) == instant
 
 
 def test_default_utc_display_and_frozen_certificate_time():

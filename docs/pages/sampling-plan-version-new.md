@@ -4,7 +4,7 @@ urls: sampling:plan_version_new
 views: sampling.views.plan_version_new
 templates: catalog/form.html
 models: sampling.SamplingPlanRevision
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Create the next draft version of a sampling plan. Another quality user approves it before lots can be sampled against it.
 ---
 
@@ -67,7 +67,7 @@ Creates the next draft version of a sampling plan.
 - **Interval**: "The effective end must be after the start." (form) and "The effective end must be after the effective start." (server).
 - **Overlap** with approved versions is worked out only at approval: approving this version retires an earlier approved version whose period it overlaps (see Approve sampling plan version).
 - **Audit**: `sampling_plan_revision.created` with your reason.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages
