@@ -23,6 +23,7 @@ from laboratory.ui import SECTION_TABS
 from nonconformances import forms as nc_forms
 from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
+from nonconformances import views as lab_ops_views
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
@@ -578,6 +579,7 @@ def investigation_list(request):
             "page_title": "Testing",
             "tabs": tabs(request, "analytical:investigation_list"),
             "columns": INVESTIGATION_COLUMNS,
+            "show_lab_ops_list": lab_ops_views.visible(request.user),
             "page_obj": paginate(request, investigations),
             "query": query,
             "filters": filters,
@@ -2159,6 +2161,7 @@ def investigation_detail(request, pk):
                 nonconformances.current(inv), inv.nonconformance
             ),
             "lab_ops_request": item,
+            "lab_ops_status": lab_ops_views.status_fact(item),
             "can_cancel_handoff": (
                 "quality" in user_roles and inv.is_open and item and item.active and not item.number
             ),

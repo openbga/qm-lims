@@ -22,6 +22,7 @@ from datetime import timedelta
 
 from django.apps import apps
 from django.db.models import Count, F, Min, Q
+from django.urls import reverse
 
 from planning.services import FIGURE_READERS
 
@@ -439,6 +440,20 @@ def investigations(user, today, now):
                 empty="No out-of-trend evaluation is open.",
             )
         )
+    if all(installed(m) for m in ("nonconformances", "analytical", "impact")):
+        from nonconformances import followup, lab_ops
+
+        if lab_ops.configured():
+            queues.append(
+                counted(
+                    followup.TITLE,
+                    followup.open_records(user),
+                    reverse("impact:lab_ops_open"),
+                    oldest_label="Oldest conclusion",
+                    status="Open at last check",
+                    empty="No concluded record has a nonconformance last checked as open.",
+                )
+            )
     if not days and any(installed(m) for m in ("analytical", "monitoring", "trending")):
         unset.insert(0, Waiting.INVESTIGATION)
     return Body(queues, note=_no_threshold(*unset))

@@ -3,8 +3,8 @@ title: Quality dashboard
 urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
-models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
-reviewed: 2026-12-13
+models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot, nonconformances.LabOpsStatus
+reviewed: 2026-12-14
 summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work. Compare the last two complete 90-day periods.
 ---
 
@@ -24,6 +24,7 @@ summary: What waits for quality: lots you may decide, certificates, assessments,
 
 1. In [[Open investigations]], read each count and the part waiting over the threshold.
 2. Select a queue name to open the list with that filter set.
+3. On a connected deployment, select [[Open Lab Ops nonconformances]] to follow up on concluded records. Check the time of the last successful status check on each row.
 
 ### Pick up signals nobody has taken
 
@@ -79,6 +80,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | | **Impact assessments open** | Oldest started | Impact assessments, Status Open | "No impact assessment is open." |
 | | **Monitoring investigations open** | Oldest opened | Monitoring investigations, Status Open | "No investigation of an excursion or a trend alert is open." |
 | | **Out-of-trend evaluations open** | Oldest opened | Out-of-trend evaluations, Status Open | "No out-of-trend evaluation is open." |
+| | **Open Lab Ops nonconformances** | Oldest conclusion | Open Lab Ops nonconformances | "No concluded record has a nonconformance last checked as open." |
 | Unassigned signals | **Charts with out-of-trend alerts not evaluated** | — | Trend charts, Status Open alerts | "Every out-of-trend alert has an evaluation." |
 | | **Monitoring excursions without an investigation** | Oldest sample taken | Monitoring excursions, Status Not investigated | "Every monitoring excursion has an investigation." |
 | | **Trend alerts without an investigation** | Oldest sample taken | Monitoring trend alerts, the alerts no investigation covers | "Every monitoring trend alert has an investigation." |
@@ -112,6 +114,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Each approval kind | the draft's author, recorder, drafter or editor | Count of rows of its list; oldest drafted or recorded | — | Records awaiting approval or acceptance by someone allowed to sign them, you included; whether each is ready is checked on the record |
 | Out of specification, phase I / phase II | `Investigation.phase`, `opened_at` | Count; oldest opened | — | Open investigations in that phase |
 | Impact assessments open | `Assessment.state`, `started_at` | Count; oldest started | — | Impact assessments not concluded or withdrawn |
+| Open Lab Ops nonconformances | `LabOpsStatus.status`, `Investigation.closed_at`, `Assessment.decided_at` | Count and oldest conclusion | — | Concluded investigations and assessments still open in Lab Ops at the last successful check |
 | Monitoring investigations open | `monitoring.Investigation.state`, `opened_at` | Count; oldest opened | — | Open investigations of monitoring excursions and trend alerts |
 | Out-of-trend evaluations open | `trending.Evaluation.state`, `opened_at` | Count; oldest opened | — | Open evaluations of out-of-trend alerts |
 | Unassigned signals | — | Count of charts, excursions, alerts or schedules | — | As the list each opens |
@@ -135,6 +138,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - A kind with nothing waiting for you is not listed under Approvals waiting for me; the total says "Nothing awaits your approval." when nothing waits at all.
 - **Certificates, assessments, investigations, signals and dates** are the laboratory's, not filtered by who you are: who may sign is checked on each record. Issuing a certificate, for example, refuses an author of the lot's evidence and, where the lot's rule sets reserve it, a signer without the qualification.
 - **Withdrawn certificates** leave the queue once any recipient notification is recorded for them, as the certificate list's Awaiting notification does; the software does not know which recipients must be told.
+- **Open Lab Ops nonconformances** appears only with a configured connection. It counts concluded records linked by that connection after a successful check. A failed check leaves the previous status in use. A check showing Closed removes the record. No attention threshold applies.
 - **Thresholds**: Assessments waiting uses the attention threshold for quality assessment; the investigations and evaluations use the one for investigation; impact assessments use the one for impact assessment. They apply at once and are read when the page is opened.
 - **Oldest** is the earliest time (or date, for dates and calibrations) in the queue.
 - **Failed sections**: each section is calculated alone; a failure is logged and only that section shows the notice.
@@ -149,3 +153,4 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - [Targets and thresholds](/planning/targets/): where quality sets the attention thresholds.
 - [Rule sets](/rules/): one of the lists the approvals open.
 - [Lots and investigations](/planning/figures/lots-and-investigations/) and [Figures](/planning/figures/) give the evidence behind the dashboard measures.
+- [Open Lab Ops nonconformances](/impact/lab-ops/) on connected deployments.
