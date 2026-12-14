@@ -54,6 +54,7 @@ One certificate of analysis series: its status, every issued version with who si
 - **Electronic signatures** (once issued): every signature of the certificate record (issued, amended, withdrawn) with signer, meaning, server time, bound revision and the start of the content hash.
 - **History** (quality, auditor and admin only): audit events for this record, oldest first, or the empty state "No history yet".
 - A record with no version says "No version has been issued. A draft record holds no evidence."
+- Issue, check, signature, history and **Viewed** times use the laboratory time zone, with the offset at each instant outside UTC. Times in the issued certificate stay in UTC.
 
 ## Actions
 
@@ -86,7 +87,7 @@ One certificate of analysis series: its status, every issued version with who si
 | Recipient, Notified on, Means, Evidence, Recorded | `RecipientNotification.recipient`, `notified_on`, `means`, `note`, `evidence_ref`, `recorded_at`, `recorded_by` | Text, date, choice, user | — | Who was told of the withdrawal, when, how and where the evidence is kept |
 | Kind | `ReportVersion.kind` | Issue, Amendment | — | First issue or later amendment |
 | Status | `ReportVersion.number`, `Report.version_count`, `Report.state` | Current, Superseded, Withdrawn | — | Only the highest version is current; it shows Withdrawn once the certificate is withdrawn |
-| Issued | `ReportVersion.issued_at` | UTC date and time | — | Server signing time |
+| Issued | `ReportVersion.issued_at` | Date and time | — | Server signing time in the laboratory time zone |
 | Signed by | `ElectronicSignature.signer_name`, `meaning` | Text | — | Signer and meaning (issued, amended) |
 | Reason | `ReportVersion.reason` | Text, first 80 characters | — | Reason given when signed |
 | Checked, Version, File, Answer, By | `CertificateCheck.checked_at`, `version`, `matched`, `answer`, `checked_by` | Date and time, version, choice, choice, user or none | — | A check that found one of the versions, and what it answered then |

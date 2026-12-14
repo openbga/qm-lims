@@ -4,7 +4,7 @@ urls: catalog:evidence_detail
 views: catalog.evidence_views.evidence_detail
 templates: ops/record.html
 models: catalog.MethodEvidence, catalog.MethodEvidenceCharacteristic, catalog.MethodRevision, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One evidence record: what was studied, its characteristics with criteria and results, the conclusion, the method versions relying on it, signatures and history. Add characteristics, change, approve or withdraw it here.
 ---
 
@@ -55,6 +55,7 @@ Shows one method evidence record with its characteristics and the method version
 - **Characteristics evaluated**: Characteristic, Acceptance criterion, Result obtained, Criterion (Met or Not met), and **Remove** on a draft for recorders. Empty: "No characteristics recorded yet."
 - **Method versions relying on it**: Version (link to the method version), Status, In force ("Yes" or "No"). Empty: "No method version relies on this record."
 - **Signatures** and **History**: signatures and audit events of the record. Empty: "No signatures yet." and "No history recorded".
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

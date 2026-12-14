@@ -178,11 +178,9 @@ def supplier_detail(request, pk):
         .select_related("lot")
         .order_by("-received_on", "-id")
     )
-    from .qualification_views import qualification_rows, tests_text
+    from .qualification_views import qualification_rows
 
     qualifications = qualification_rows(supplier)
-    for row in qualifications:
-        row["tests"] = tests_text(row["qualification"])
     return render(
         request,
         "suppliers/detail.html",
@@ -193,6 +191,7 @@ def supplier_detail(request, pk):
             "page_obj": page(request, receipts),
             "history": history(supplier),
             "qualifications": qualifications,
+            "intervals": [row for row in qualifications if row["plan"]],
             "can_qualify": can(request.user, services.AUTHOR_ROLE),
             "can_assess": can(request.user, "quality"),
         },

@@ -4,7 +4,7 @@ urls: quality:reassessment_tests
 views: quality.reassessment_views.reassessment_tests
 templates: quality/reassessment_tests.html
 models: quality.Reassessment, analytical.AnalyticalTest, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Assign the tests of an open reassessment, one for each required test of the specifications in force for the lot. Each test freezes the acceptance criterion and method version shown. Analysts only.
 ---
 
@@ -61,6 +61,8 @@ Create the tests of an open reassessment, one for each required test of the spec
 | Criteria (hidden) | — | Token | Yes | Identifies the criteria the page showed (specification and method versions); a difference is refused |
 
 ## Rules and hidden logic
+
+- A lot-size inspection can reuse its signed selection only for the same specification version, source and population. A new inspection scheme cannot be selected on a released lot.
 
 - **When the page opens**: only for an open reassessment with tests still to assign. Otherwise you return to the reassessment record with a message: "RA-n is concluded; its tests take no more work."; "RA-n was withdrawn; its tests take no more work."; "Tests cannot be assigned: …" with the reasons the specifications cannot state the tests; or "Every test of the reassessment is already assigned."
 - **Criteria**: the required tests of the specifications in force for the lot's material, stage and scopes now. A later approved version changes what is shown here, not what the lot was released against.

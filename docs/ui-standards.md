@@ -51,7 +51,7 @@ Forms use Django validation with escaped values and CSRF. Preserve nonsecret inp
 | Reason | Capture the transition reason when required; distinguish review comments from credential input. Every signing form asks in one order: its own fields, the reason, then the signing username and the PIN (`core.forms.SigningFieldOrder`) |
 | Failure | Preserve safe input, clear PIN, explain invalid credential, lockout or stale revision without silently retrying |
 | Keyboard | Focus enters the dialog, stays within it, and returns to the opener; Escape/Cancel has no mutation |
-| Manifestation | Display signer, meaning, timestamp and bound revision beside the signed record/history |
+| Manifestation | Display signer, meaning, timestamp and bound revision beside the signed record/history. Show the laboratory time zone and the UTC offset at signing for non-UTC sites. Keep the full instant in the time element. |
 
 Before rendering an action or signing form, check the role, state, authorship and prerequisites already known on GET. Explain an unavailable action and return to its record or review page before requesting a PIN. Reuse domain predicates without mutating evidence; the submitted action must still revalidate current authority and state under its transaction locks.
 

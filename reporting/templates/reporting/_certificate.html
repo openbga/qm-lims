@@ -43,6 +43,9 @@
     <p class="small mt-3">The specifications that apply to this lot state {{ snapshot.native.decisions|length|pluralize:"a test,tests" }} differently. The laboratory's quality unit decided with a signature which requirement applies, and the lot was tested against it:</p>
     <ul class="small">{% for item in snapshot.native.decisions %}<li>{{ item.code }}{% if item.differs %} (stated differently in {{ item.differs|join:", " }}){% endif %}: {{ item.applies.specification }} ({{ item.applies.scopes|join:", " }}) applies, {{ item.applies.requirement }}. Not applied: {% for alt in item.not_applied %}{{ alt.specification }} ({{ alt.scopes|join:", " }}), {{ alt.requirement }}{% if not forloop.last %}; {% endif %}{% endfor %}.{% if item.decided %} Decided by {{ item.decided.by }} on {{ item.decided.at|stamp }}{% if item.decided.with == "replacement" %}, with the replacement of the lot's requirements{% endif %}: {{ item.decided.reason }}{% if item.decided.carried %} Carried unchanged by the replacement of the lot's requirements signed by {{ item.decided.carried.by }} on {{ item.decided.carried.at|stamp }}.{% endif %}{% endif %}</li>{% endfor %}</ul>
     {% endif %}
+    {% if view.inspections or not view and snapshot.native.inspections %}
+    <ul class="small">{% for item in snapshot.native.inspections %}{% if not view or item.scope == view.scope %}<li>{{ item.code }} ({{ item.scope }}) · {{ item.severity }} inspection · {{ item.level }} · {{ item.population }} items in the lot ({{ item.minimum }} to {{ item.maximum }}){% if not view and not item.applied %} · alternative statement, not applied to this lot{% endif %}</li>{% endif %}{% endfor %}</ul>
+    {% endif %}
     <h{{ h.section }} class="h6 fw-bold mt-4">{% translate "Results" noop context "Certificate heading" %}</h{{ h.section }}>
 {% if view %}
     {% if not view.results and view.supplier_results %}

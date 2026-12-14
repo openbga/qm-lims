@@ -3,8 +3,8 @@ title: Study record
 urls: stability:study_detail
 views: stability.views.study_detail
 templates: ops/record.html
-models: stability.Study, stability.ShelfLifeEvaluation, stability.Pull, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-12-04
+models: stability.Study, stability.ShelfLifeEvaluation, stability.Pull, analytical.AnalyticalTest, core.ElectronicSignature, stability.Protocol
+reviewed: 2026-12-14
 summary: One stability study: its lot, protocol, next pull, the pull schedule by condition and time point, and the reviewed results so far. Quality users close the study here.
 ---
 
@@ -54,6 +54,7 @@ A study's lot, protocol and every scheduled pull with its timing status; where a
 - **Notice** "Out-of-trend alerts" (amber), when no "Criteria not met" notice shows and results of this study have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record.
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -73,6 +74,7 @@ Only one link shows in a pull row: Record pull takes precedence for Analysts. Th
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Lot / Protocol | `Study.lot`, `Study.protocol` | Links | — | What is under study (lot number, protocol identifier) |
+| Primary packaging / Additional study | `Study.packaging`, `Study.additional_reason` | Type and reason | When applicable | Type on the approved yearly programme and any reason for starting an additional study |
 | Container and closure, Time zero | `Study.*` | Text, date | — | Study design |
 | Lot rule basis at start | `Study.rule_basis` | Text | — | Rule set code, version and revision at the start |
 | Started by | `Study.created_by` | User | — | Cannot close the study |
@@ -82,6 +84,7 @@ Only one link shows in a pull row: Record pull takes precedence for Analysts. Th
 
 ## Rules and hidden logic
 
+- For a yearly programme the packaging and any additional-study reason are frozen at the start. Open the protocol to see whether the study counts under the latest production facts. Additional studies never count. A late start retains its actual time zero.
 - Windows are the due date plus or minus the timepoint's window days. Status is Upcoming, Due now or Overdue while Scheduled (by today's local date), then Awaiting acceptance (pulled), Accepted or Missed; the labels match the pull list's Status filter.
 - A terminated study's pulls that were not taken or not accepted take no more work: they read "Terminated" and never count as Overdue, Due now, Upcoming or Awaiting acceptance. **Mark missed** is offered only when marking it missed would be accepted (an active study, the window closed).
 - Pulls are listed by due date, then identifier.

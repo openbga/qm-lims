@@ -55,6 +55,16 @@ class CatalogRequirementProvider:
         no longer in force (testing checks the lot's own rule set itself)."""
         require_additional_rules(lot)
 
+    def inspection_refusal(self, lot_id):
+        """A changed receipt can leave an existing inspection without an approved basis."""
+        from sampling.inspections import correction
+        from sampling.models import LotAssignment
+
+        assignment = LotAssignment.objects.filter(
+            lot_id=lot_id, superseded_by__isnull=True, payload__has_key="inspections"
+        ).first()
+        return (correction(assignment) or None) if assignment else None
+
     def sample_refusal(self, sample, tested):
         """Why this lot sample takes no tests now, or None: its receipt awaits quality
         assessment or was rejected, or its lot's rule set requires a receipt it does not have

@@ -4,7 +4,7 @@ urls: sampling:receipt_assess
 views: sampling.sample_views.receipt_assess
 templates: sampling/receipt_assess.html
 models: sampling.SampleReceipt, quality.Sample, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Quality's signed assessment of a sample receipt that found a deviation: accept the sample for testing with the deviation, or reject it. Until it is accepted the sample takes no tests.
 ---
 
@@ -40,6 +40,7 @@ Independent, signed quality assessment of a sample receipt whose checks found a 
 - **Sign receipt assessment**: a statement of what your signature records and that the server binds it to receipt revision N+1, "Signer:" with your name and username, and the link **Enroll or change your signature PIN**.
 - **Form**: Decision, Assessment, Signing username, Signature PIN; buttons **Cancel** and **Sign assessment**. With JavaScript it opens in the shared form dialog (large).
 - **Blocked state**: alert "Not permitted" with the reason and "Independent assessment cannot be bypassed by any role.", plus **Back to <sample>**.
+- The receipt time uses the laboratory time zone. Outside UTC, check the offset when the same local time occurs twice.
 
 ## Actions
 

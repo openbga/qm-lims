@@ -31,6 +31,7 @@ LAB = "https://lab.example.invalid"
 QM = "https://qm.example.invalid"
 TOKEN = "synthetic-token-echo-sentinel"
 RECEIPT = {"number": "NC-000123", "status": "open", "url": LAB + "/quality/nonconformances/123/"}
+OTHER = {"number": "NC-000124", "status": "open", "url": LAB + "/quality/nonconformances/124/"}
 
 
 class Double:
@@ -43,8 +44,18 @@ class Double:
         self.capability_calls = 0
         self.requests = []
         self.receipts = {}
+        self.receipt = RECEIPT
+        self.reads = []
+        self.answers = {}
+
         self.entered = Event()
         self.release = Event()
+
+    def answer(self, status, receipt=RECEIPT):
+        self.answers[receipt["number"]] = (
+            200,
+            {**receipt, "status": status, "capas": [{"number": "CAPA-SYN-1", "status": "open"}]},
+        )
 
     def post(self, key, body):
         self.requests.append((key, body))
@@ -66,7 +77,7 @@ class Double:
         self.entered.set()
         if self.hold or self.timeout:
             self.release.wait(4)
-        return 201, RECEIPT
+        return 201, self.receipt
 
 
 @pytest.fixture
@@ -90,10 +101,25 @@ def lab(settings, monkeypatch):
             self.wfile.write(data)
 
         def do_GET(self):
-            assert self.path == "/api/v1/capabilities/"
             assert self.headers["Authorization"] == f"Bearer {TOKEN}"
-            double.capability_calls += 1
-            self.reply(200, {"modules": {"nonconformance": double.enabled}, "scopes": ["nc.open"]})
+            if not self.path.startswith("/api/v1/nonconformances/"):
+                assert self.path == "/api/v1/capabilities/"
+                double.capability_calls += 1
+                self.reply(
+                    200, {"modules": {"nonconformance": double.enabled}, "scopes": ["nc.open"]}
+                )
+                return
+            number = self.path.split("/")[-2]
+            assert self.path == f"/api/v1/nonconformances/{number}/"
+            assert "Idempotency-Key" not in self.headers and "Content-Length" not in self.headers
+            double.reads.append(number)
+            double.entered.set()
+            if double.hold or double.timeout:
+                double.release.wait(4)
+            try:
+                self.reply(*double.answers[number])
+            except BrokenPipeError, ConnectionResetError:
+                pass
 
         def do_POST(self):
             assert self.path == "/api/v1/nonconformances/"

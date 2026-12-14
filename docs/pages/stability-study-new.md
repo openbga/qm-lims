@@ -3,8 +3,8 @@ title: New study
 urls: stability:study_new
 views: stability.views.study_new
 templates: ops/form.html
-models: stability.Study, stability.Pull, quality.Lot, core.AuditEvent
-reviewed: 2026-11-17
+models: stability.Study, stability.Pull, quality.Lot, core.AuditEvent, stability.Protocol, stability.ProductionFacts, sampling.LotAssignment
+reviewed: 2026-12-14
 summary: Start a stability study of one lot on an approved protocol. A pull is scheduled for every timepoint, due from time zero. Analysts and quality users only.
 ---
 
@@ -13,6 +13,10 @@ summary: Start a stability study of one lot on an approved protocol. A pull is s
 1. Enter the [[Identifier]] and choose the [[Approved protocol]] and the [[Lot]].
 2. Enter the [[Container and closure]] and the [[Time zero]], the date the study actually started.
 3. Enter a [[Reason]] and select [[Start study]]. The study record opens with its pull schedule.
+### Start a study on a yearly programme
+1. Open [[Start study]] beside the lot on its yearly line. Check the [[Approved protocol]], [[Lot]] and [[Primary packaging]].
+2. For work beyond the yearly count, select the reason in [[Additional study]]. Leave it at No for ordinary enrolment.
+3. Give the identifier, closure, actual start date and reason. Select [[Start study]].
 ### Leave without starting a study
 1. Select [[Cancel]]. Nothing is saved.
 ## Good to know
@@ -28,7 +32,8 @@ Start a stability study on an approved protocol and schedule its pulls from time
 
 ## Who can use it
 
-- Sign-in required. Roles: Analyst or Quality; others receive 403.
+- Sign in as an analyst or quality user. Other roles receive 403.
+- The system rechecks your permission before saving. If you no longer hold either role, you receive 403. The system creates no study or pulls.
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority, and independence rules (no self-review) still apply.
 
 ## Layout
@@ -48,16 +53,21 @@ Start a stability study on an approved protocol and schedule its pulls from time
 |---|---|---|---|---|
 | Identifier | `Study.identifier` | Text, max 60, unique | Yes | "This study identifier already exists." if taken |
 | Approved protocol | `Study.protocol` | Approved protocol versions only | Yes | Preselected when opened with a protocol in the link (as from a protocol record) |
-| Lot | `Study.lot` | Lots in quarantine or released, listed by lot number | Yes | The lot under study; released lots are allowed. Rejected and cancelled lots are not offered. When the protocol names a specification, the lot must be of that specification's material |
+| Lot | `Study.lot` | Lots in quarantine or released, listed by lot number | Yes | Preselected from a yearly line. The lot under study; released lots are allowed. Rejected and cancelled lots are not offered. When the protocol names a specification, the lot must be of that specification's material |
+| Primary packaging | `Study.packaging` | Approved packaging type | For a yearly programme | Preselected from a yearly line. Choose only a type named on the approved version |
+| Additional study | `Study.additional_reason` | Choice, initially No | No | Significant change, Significant deviation, Reworking, Reprocessing or Recovery. Choosing a reason keeps the study outside the yearly count |
 | Container and closure | `Study.container_closure` | Text, max 200 | Yes | Marketed or proposed system |
 | Time zero | `Study.start_date` | Date, today or earlier | Yes | Date the study actually started; due dates are Time zero plus each timepoint's days |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the event |
 
 ## Rules and hidden logic
 
+- A yearly programme checks the assigned material, using an unambiguous catalog code or name only when the lot was never assigned and no specification requires an assignment. Choosing a protocol updates **Primary packaging** to list its approved types. A choice that no longer applies clears. Choosing a protocol without a yearly programme clears and disables both yearly fields. Without scripts, an unfiltered form lists all current types and the server checks the submitted protocol. If a type is unavailable, submit the form and choose from the revised list.
+- A study can start with missing production facts or a packaging mismatch. It does not count until the current production record supports its packaging and manufacture year. A start before the recorded manufacture date or year stays visible but cannot count. A start after that year is late and can still count. Additional studies never count.
+- The time zero and closure keep their usual meaning for the schedule and shelf-life evaluations.
 - "Studies start only on the current approved protocol revision." The lot's rule revision at the start is stored as the decision basis.
-- When the protocol names a specification, the lot's latest assigned requirements decide its material. Refused: "Lot <number> has no requirements assigned, so its material is not established. <protocol> tests against specification <code> of <material>; assign the lot's requirements first." or "Lot <number> is <material>; <protocol> tests against specification <code> of <material>." A protocol with no specification has no such check.
-- One study per protocol, lot and container closure; a repeat is refused by the model's uniqueness check.
+- When the protocol names a specification, the lot's latest assigned requirements decide its material. Refused: "Lot <number> has no requirements assigned, so its material is not established. <protocol> tests against specification <code> of <material>; assign the lot's requirements first." or "Lot <number> is <material>; <protocol> tests against specification <code> of <material>." The separate yearly programme check also applies without a specification.
+- Without a yearly rule, the same protocol, lot and container closure can be used once. A yearly programme permits more studies with unique identifiers. A lot still counts only once for each protocol code, material, manufacture year and packaging type.
 - Creates one Pull per protocol timepoint (all conditions), due on Time zero plus the timepoint's interval days; starts Active with revision 1 and records you as the starter (you cannot close it later).
 - Event `study.started` records how many pulls were scheduled and the protocol.
 - Every due date and its window must be a representable calendar date; otherwise the start is refused with "<condition> <timepoint>: the pull date or its window falls outside the supported calendar range from this time zero." and no study or pull is saved.

@@ -5,13 +5,15 @@
 {% block page_intro %}<p class="vr-page-intro">The tests reviewed from {{ start|date:"Y-m-d" }} to {{ end|date:"Y-m-d" }}: how long each took from assignment to review, whether it kept its due date, and whether it was right first time, with no return, corrected reading or repeat. Each count opens the reviewed tests behind it.</p>{% endblock %}
 {% block content %}
 {% panel title="In the period" heading_id="period-heading" table=True %}
-  {% grid_toolbar label="Choose the period" no_search=True inline=inline_fields more=more_fields more_open=filters.work.value invalid=invalid active=active submit_label="Show figures" note="Dates are the days the reviews were signed, in the deployment time zone; a period is at most 366 days." %}
+  {% grid_toolbar label="Choose the period" no_search=True inline=inline_fields more=more_fields more_open=filters.work.value invalid=invalid active=active submit_label="Show figures" note="Choose up to 366 days by local review date." %}
   {% if invalid %}
   {% empty_state kind="error" title="The figures cannot be shown" body="Correct the field marked above, or select Clear all for the last 30 days." %}
   {% elif not totals.reviewed %}
   {% empty_state kind="empty" title="No test was reviewed in this period" body="Figures count the tests whose review was signed in the period. Choose a longer or earlier period." %}
   {% else %}
-  {% panel_section %}<dl class="vr-facts">
+  {% panel_section %}
+  {% if totals.has_demo %}<p class="vr-muted">This period includes synthetic scenario days for assignment, due dates and reviews. Signatures keep their actual signing times.</p>{% endif %}
+  <dl class="vr-facts">
     {% fact label="Reviewed tests" %}<span class="vr-data">{{ totals.reviewed }}</span>{% endfact %}
     {% fact label="Median turnaround" %}<span class="vr-data">{{ totals.median }}</span> <span class="vr-unit">days</span>{% endfact %}
     {% fact label="9 in 10 reviewed within" %}<span class="vr-data">{{ totals.ninth }}</span> <span class="vr-unit">days</span>{% endfact %}

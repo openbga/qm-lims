@@ -4,7 +4,7 @@ urls: accounts:announcement
 views: accounts.views.announcement
 templates: accounts/announcement.html, accounts/includes/announcement.html
 models: accounts.LoginAnnouncement, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: The one notice shown on the sign-in page to anyone who opens it, before they sign in. See it as visitors do and every signed change; change it from the header. Admin role only.
 ---
 
@@ -39,6 +39,8 @@ The header has one action, **Change announcement**, which opens the signed chang
 **Current announcement** shows the status (**Published** or **Not published**), **Sign-in page** ("Shows the notice below" or "Shows no notice"), and the revision. Below it the saved text appears exactly as visitors see it, or **No announcement text has been saved.**
 
 **Announcement history** lists every signed change, newest first, titled "Announcement published", "Announcement withdrawn", "Published announcement changed" or "Unpublished text changed", with its time, reason, actor, signature and **Inspect recorded values**, then the history's pager. Its empty text is **No announcement changes recorded.** After saving, the page says "Announcement saved. It is shown on the sign-in page." or "Announcement saved. The sign-in page shows no notice."
+
+History and signature times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% status label="Applicability hold" tone="hold" %}</li><li class="vr-id">{{ lot.number }}</li><li>Lot revision {{ lot.revision }}</li>{% endpage_meta %}{% endblock %}
+{% block content %}
+{% panel title="Confirm the inspection lot" heading_id="population-heading" class="mb-3" %}
+  <p>Check that this receipt covers the entire lot. Leave the lot on hold if the shipment is partial or any detail is uncertain.</p>
+  <dl class="vr-facts">
+    {% fact label="Material" %}{{ preview.current.material }} · {{ preview.current.get_stage_display }}{% endfact %}
+    {% fact label="Received" %}<strong>{{ receipt.quantity_text }} items</strong> · {{ receipt.containers }} container{{ receipt.containers|pluralize }} · {{ receipt.received_on|date:"Y-m-d" }}{% endfact %}
+    {% fact label="Receipt" %}<a href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a> · receipt {{ receipt.pk }} · {{ receipt.shipment_ref }}{% endfact %}
+    {% fact label="Source" %}{{ receipt.get_source_display }}{% if receipt.supplier %} · {{ receipt.supplier }} · {{ receipt.supplier_lot }}{% endif %}{% endfact %}
+    {% if receipt.manufacturer %}{% fact label="Manufacturer" %}{{ receipt.manufacturer }} {{ receipt.manufacturer_location }} {{ receipt.manufacturer_lot }}{% endfact %}{% endif %}
+    {% fact label="Examination" %}{{ receipt.get_condition_display }} {{ receipt.condition_notes }}{% endfact %}
+  </dl>
+{% endpanel %}
+{% for item in preview.requests %}
+{% panel title=item.line.name class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Test" %}{{ item.line.code }} · <a href="{% url 'catalog:specification_revision' item.revision.pk %}">{{ item.revision }}</a> ({{ item.revision.specification.scope }}){% endfact %}
+    {% fact label="Procedure" %}{{ item.line.stages.procedure }} · {{ item.line.stages.level }}{% endfact %}
+    {% fact label="Count" %}{{ item.counted|capfirst }}{% endfact %}
+    {% fact label="Lot size" %}{{ item.band.minimum }} to {{ item.band.maximum }} items{% endfact %}
+    {% fact label="Last selection in series" %}{% if item.previous %}{{ item.previous.get_severity_display }} for <a href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a> · decision {{ item.previous.sequence }} · {{ item.previous.evidence }}{% else %}First selection for this source, specification version and test.{% endif %}{% endfact %}
+    {% for severity, summary in item.choices.items %}{% fact %}{% fill label %}{{ severity|capfirst }}{% endfill %}{{ summary }}{% endfact %}{% endfor %}
+  </dl>
+{% endpanel %}
+{% endfor %}
+{% signature_card title="Sign the inspection selection" %}
+  {% if denied %}
+    {% notice tone="warning" label="Not permitted" blocking=True %}{{ denied }}{% endnotice %}
+    <p><a href="{{ cancel_url }}">Back to {{ lot.number }}</a></p>
+  {% else %}
+    <p>Review prior outcomes and apply the site's procedure. The last selection is shown for reference. Each choice applies to this lot only. Any conflicting specifications still need a separate decision.</p>
+    <p>Your signature records <strong>inspection selected</strong> for {{ lot.number }} at revision {{ lot.revision|add:"1" }}. Another quality person must sign the QC disposition.</p>
+    <p>You are signing as <strong>{{ request.user|person }}</strong> ({{ request.user.username }}). Sign out to change the signer. <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a>.</p>
+    {% form_page form=form cancel_url=cancel_url submit_label="Sign inspection selection" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
+  {% endif %}
+{% endsignature_card %}
+{% endblock %}

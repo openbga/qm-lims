@@ -4,7 +4,7 @@ urls: analytical:investigation_list
 views: analytical.views.investigation_list
 templates: analytical/investigation_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_investigation_status.html
 models: analytical.Investigation
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Out-of-specification investigations, open ones by default. An open investigation holds its lot, its stability pull or its reassessment until quality signs a conclusion.
 ---
 
@@ -18,6 +18,11 @@ summary: Out-of-specification investigations, open ones by default. An open inve
 1. Choose [[Phase I laboratory]] or [[Phase II full-scale]] in [[Phase]], then select [[Apply]].
 ### Go back to the open investigations
 1. Select [[Clear all]].
+### Follow up after a conclusion
+
+1. With the quality or reviewer role and a configured connection, select [[Open Lab Ops nonconformances]].
+2. Compare the last status and check time with the work in Lab Ops.
+
 ## Good to know
 - The list shows only open investigations unless you choose another status. Phase narrows the list further and combines with Status: Closed with a phase shows nothing.
 - A submitted out-of-specification result, or an out-of-limit value in a rejected QC batch, opens an investigation automatically.
@@ -35,6 +40,7 @@ List out-of-specification investigations. An open investigation holds its lot, f
 
 ## Layout
 
+- The header link **Open Lab Ops nonconformances** appears for quality and reviewers with a configured connection.
 - **Section tabs**: **Tests**, **QC batches**, **Investigations**, **Isolates**. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view.
 - **Header**: title "Testing", followed by the introduction.
 - **Filter bar**: **Find**, **Status** (default **Open**), **Phase** (Any phase, Phase I laboratory, Phase II full-scale), **Apply**, and **Clear all** when a search or a phase is entered or Status is not Open; it returns to the open investigations.
@@ -46,6 +52,7 @@ List out-of-specification investigations. An open investigation holds its lot, f
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Open Lab Ops nonconformances** | Lab Ops configured | Quality or reviewer | Opens the concluded investigations and assessments whose last check showed an open nonconformance |
 | **Apply** / **Clear all** | Always / a search or a phase is entered or Status is not Open | Any viewer | Applies the filter or returns to open investigations |
 | Investigation, Lot and Test links | Each row | Any viewer | Open the investigation, the lot's testing page (or the stability pull, or the reassessment) or the test |
 
@@ -73,3 +80,4 @@ List out-of-specification investigations. An open investigation holds its lot, f
 - [Testing: QC batches](/testing/batches/)
 - [Isolates](/testing/isolates/)
 - Investigation record, lot testing page.
+- [Open Lab Ops nonconformances](/impact/lab-ops/)

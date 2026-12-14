@@ -4,7 +4,7 @@ urls: quality:reassessment_detail
 views: quality.reassessment_views.reassessment_detail
 templates: ops/record.html
 models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, analytical.SampleUse, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One reassessment of a released lot: the sample and what its tests used of it, its tests and results, and the quality conclusion that gives a later retest date or ends its use. Analysts test; quality concludes.
 ---
 
@@ -53,6 +53,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 - **Used by tests** (once tests are assigned, after Tests): columns Test (T-n link with the code under it), Quantity, Used (time and who recorded it), Status (Used, or Withdrawn for a use recorded in error) and Note; empty state "No test recorded a quantity used of this sample." The note gives "Left after tests: <quantity>."
 - **Isolates** (only when a test is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The reassessment is concluded only once every isolate has a reviewed identification."
 - **Signatures** and **History**: the conclusion or withdrawal signature, and the audit events of the reassessment with their reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

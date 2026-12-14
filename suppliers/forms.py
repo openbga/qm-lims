@@ -2,6 +2,7 @@ from django import forms
 
 from catalog.forms import GroupedForm, reason_field
 from core.lookups import RemoteSelect
+from laboratory.forms import SigningForm
 
 from .models import Supplier
 
@@ -67,14 +68,33 @@ class QualificationForm(GroupedForm):
     valid_until = forms.DateField(
         label="Valid until (inclusive)",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Last day of receipt covered. Set it to when the supplier's results are to "
-        "be confirmed again; a renewal is a new qualification.",
+        help_text="Last day of receipt covered. A renewal is a new qualification.",
+    )
+    initial_lots = forms.IntegerField(
+        label="Lots before first reliance",
+        required=False,
+        min_value=1,
+        help_text="Test and confirm this many lots before using this qualification.",
+    )
+    every_lots = forms.IntegerField(
+        label="Every (lots)",
+        required=False,
+        min_value=1,
+        help_text="The lot reaching this count is due for testing in full.",
+    )
+    every_months = forms.IntegerField(
+        label="Every (months)",
+        required=False,
+        min_value=1,
+        help_text="The first lot received after this many months is due. With both intervals, "
+        "the earlier one applies. Leave all three fields blank to use dates alone.",
     )
     reason = reason_field("Reason")
     groups = [
         ("Scope", ["test_codes"]),
         ("Evidence", ["basis", "evidence_ref", "evidence_url"]),
         ("Validity", ["valid_from", "valid_until"]),
+        ("Reconfirmation", ["initial_lots", "every_lots", "every_months"]),
         ("Change control", ["reason"]),
     ]
 
@@ -98,3 +118,7 @@ class QualificationForm(GroupedForm):
         if start and end and end < start:
             self.add_error("valid_until", "The last day of validity cannot be before the first.")
         return data
+
+
+class ComparisonForm(SigningForm):
+    basis = forms.CharField(widget=forms.HiddenInput, min_length=64, max_length=64)
