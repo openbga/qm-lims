@@ -230,3 +230,316 @@ def test_withdrawal_page_waits_for_the_hold(client, world):
     )
     response = client.get(reverse("impact:withdraw", args=[assessment.pk]))
     assert response.status_code == 403 and "is active" in text(response)
+
+
+@pytest.fixture
+def lab_ops_connection(settings, monkeypatch):
+    from tests.lab_ops import connect
+
+    return connect(settings, monkeypatch)
+
+
+def test_start_assessment_with_lab_ops_request(client, world, lab_ops_connection):
+    import json
+
+    from nonconformances import handoff
+
+    people = world["people"]
+    client.force_login(people["author"])
+    start = reverse("impact:new")
+    assert "Proposed severity for Lab Ops" in text(client.get(start))
+    values = {
+        "cause": "equipment",
+        "equipment": world["balance"].pk,
+        "title": "Synthetic calibration failure",
+        "description": "Internal notes stay in QM LIMS",
+        "found_on": today(),
+        "period_from": today(),
+        "period_until": today(),
+        "lab_ops_severity": "minor",
+    }
+    assert (
+        client.post(
+            start,
+            {
+                **values,
+                "nonconformance_system": "Manual",
+                "nonconformance_number": "MANUAL-1",
+            },
+        ).status_code
+        == 422
+    )
+    assert not Assessment.objects.exists()
+
+    response = client.post(start, values)
+    assert response.status_code == 302
+    assessment = Assessment.objects.get()
+    item = handoff.current(assessment)
+    assert item.step == "start" and item.requested_by == people["author"]
+    assert not lab_ops_connection.posts
+    payload = json.loads(item.body)
+    assert payload["title"] == assessment.title
+    assert "SYN-BAL-07" in payload["description"]
+    assert f"Period of concern: {today()}" in payload["description"]
+    assert "Internal notes" not in item.body
+    assert payload["reference"]["url"] == "https://qm.example.invalid" + response["Location"]
+    detail = client.get(response["Location"])
+    assert "Waiting for Lab Ops" in text(detail) and "Cancel Lab Ops request" in text(detail)
+    assert handoff.deliver_waiting() == 1
+    assert "NC-000125" in text(client.get(response["Location"]))
+
+
+def test_affected_assessment_concludes_with_a_waiting_lab_ops_request(
+    client, world, lab_ops_connection
+):
+    from nonconformances import handoff
+
+    assessment = begin(world)
+    decide_all(world, assessment, decision=Item.Decision.AFFECTED)
+    assessment = fresh(assessment)
+    url = reverse("impact:conclude", args=[assessment.pk])
+    request_url = reverse("impact:nonconformance", args=[assessment.pk]) + "?lab_ops=request"
+    request_data = {
+        "expected_revision": assessment.revision,
+        "severity": "major",
+        "step": "conclusion",
+    }
+    client.force_login(world["people"]["reviewer"])
+    assert client.post(request_url, request_data).status_code == 403
+
+    quality = world["people"]["approver"]
+    client.force_login(quality)
+    response = client.get(url)
+    assert "Request Lab Ops nonconformance" in text(response)
+    # The conclusion page's link says where the request is made.
+    request_url += "&step=conclusion"
+    assert request_url.replace("&", "&amp;") in response.content.decode()
+    assert 'name="step" value="conclusion"' in client.get(request_url).content.decode()
+    assert client.post(request_url, request_data).status_code == 302
+    item = handoff.current(assessment)
+    assert item.step == "conclusion" and item.requested_by == quality
+    assert "Waiting for Lab Ops" in text(client.get(url))
+    assert "nonconformance_number" not in client.get(url).content.decode()
+    assert (
+        client.post(url, signed(quality, expected_revision=assessment.revision)).status_code == 422
+    )
+    assert (
+        client.post(url, signed(quality, expected_revision=fresh(assessment).revision)).status_code
+        == 302
+    )
+    frozen = fresh(assessment).evidence
+    assert frozen["nonconformance"]["kind"] == "lab_ops_request"
+    assert handoff.deliver_waiting() == 1
+    assert fresh(assessment).evidence == frozen
+    detail = client.get(reverse("impact:detail", args=[assessment.pk]))
+    assert "NC-000125" in text(detail)
+    assert "The signed conclusion kept the waiting request" in text(detail)
+
+
+def test_a_request_from_the_assessment_record_says_so(client, world, lab_ops_connection):
+    import json
+
+    from nonconformances import handoff
+
+    assessment = begin(world)
+    client.force_login(world["people"]["author"])
+    record_page = reverse("impact:nonconformance", args=[assessment.pk])
+    request_url = record_page + "?lab_ops=request"
+    assert request_url in client.get(record_page).content.decode()
+    assert 'name="step" value="record"' in client.get(request_url).content.decode()
+    data = {"expected_revision": assessment.revision, "severity": "minor"}
+    assert client.post(request_url, {**data, "step": "start"}).status_code == 422
+    assert handoff.current(assessment) is None
+    assert client.post(request_url, {**data, "step": "record"}).status_code == 302
+    item = handoff.current(assessment)
+    assert item.step == "record"
+    assert "Trigger: From the record" in json.loads(item.body)["description"]
+
+
+def test_a_stopped_lab_ops_request_does_not_count_for_an_affected_assessment(
+    client, world, lab_ops_connection
+):
+    import json
+
+    from django.core.exceptions import ValidationError
+    from django.db import DatabaseError, connection, transaction
+
+    from nonconformances import handoff
+    from nonconformances import services as nonconformances
+    from tests.test_impact_assessment import conclude
+
+    assessment = begin(world, lab_ops_severity="major")
+    decide_all(world, assessment, decision=Item.Decision.AFFECTED)
+    item = handoff.current(assessment)
+    assert item.waiting
+    lab_ops_connection.status = 400  # for example a link-back host Lab Ops does not accept
+    assert handoff.deliver_waiting() == 1
+    item = handoff.current(assessment)
+    assert item.stopped and "(400)" in item.failure
+    assert handoff.deliver_waiting() == 0 and len(lab_ops_connection.posts) == 1
+
+    with pytest.raises(ValidationError, match="Lab Ops delivery stopped"):
+        conclude(world, assessment)
+    quality = world["people"]["approver"]
+    client.force_login(quality)
+    url = reverse("impact:conclude", args=[assessment.pk])
+    assert nonconformances.STOPPED in text(client.get(url))
+    response = client.post(url, signed(quality, expected_revision=fresh(assessment).revision))
+    assert response.status_code == 403 and fresh(assessment).state == "open"
+
+    # The database refuses the same conclusion written directly.
+    evidence = {
+        "schema": "oq.impact-assessment/1",
+        "affected": 1,
+        "nonconformance": item.frozen(),
+    }
+    assert evidence["nonconformance"]["kind"] == "lab_ops_request"
+    write = (
+        "UPDATE impact_assessment SET state = 'concluded', decided_at = now(), "
+        "decision_reason = 'Synthetic', evidence = %s::jsonb WHERE id = %s"
+    )
+    with pytest.raises(DatabaseError, match="A kept nonconformance"), transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(write, [json.dumps(evidence), assessment.pk])
+    assert fresh(assessment).state == "open"
+
+    # Quality cancels it; the record says so until a reference is entered by hand.
+    record_page = reverse("impact:nonconformance", args=[assessment.pk])
+    cancel = {"expected_revision": fresh(assessment).revision, "reason": "Synthetic: host refused"}
+    assert client.post(record_page, cancel).status_code == 302
+    cancelled = handoff.current(assessment)
+    assert cancelled.cancelled_by == quality and cancelled.state == "cancelled"
+    detail = text(client.get(reverse("impact:detail", args=[assessment.pk])))
+    assert "Lab Ops request cancelled" in detail and "Synthetic: host refused" in detail
+    assert f"Cancelled by {quality.get_full_name()}" in detail
+    assert "Record nonconformance" in detail
+    with pytest.raises(ValidationError, match="concluded with its nonconformance"):
+        conclude(world, assessment)
+    manual = {
+        "expected_revision": fresh(assessment).revision,
+        "nonconformance_system": "Synthetic QMS",
+        "nonconformance_number": "NC-SYN-0500",
+    }
+    assert client.post(record_page, manual).status_code == 302
+    detail = text(client.get(reverse("impact:detail", args=[assessment.pk])))
+    assert "NC-SYN-0500" in detail and "Lab Ops request cancelled" not in detail
+    done = conclude(world, assessment)
+    assert done.evidence["nonconformance"]["number"] == "NC-SYN-0500"
+
+
+def test_withdrawal_requires_cancelling_the_saved_request(client, world, lab_ops_connection):
+    from core.models import AuditEvent, ElectronicSignature
+    from nonconformances import handoff
+
+    quality = world["people"]["author"]
+    client.force_login(quality)
+    assessment = begin(world)
+    detail = reverse("impact:detail", args=[assessment.pk])
+    withdraw = reverse("impact:withdraw", args=[assessment.pk])
+    cancel = reverse("impact:nonconformance", args=[assessment.pk])
+    assert client.get(withdraw).status_code == 200
+    item = handoff.request_from_record(
+        actor=quality, subject=assessment, expected_revision=assessment.revision, severity="minor"
+    )
+    current = fresh(assessment)
+    body = client.get(detail).content.decode()
+    assert f'href="{withdraw}"' not in body and "Cancel Lab Ops request" in body
+    for response in (
+        client.get(withdraw),
+        client.post(withdraw, signed(quality, expected_revision=current.revision)),
+    ):
+        assert response.status_code == 403
+        assert "Cancel the Lab Ops request" in text(response)
+        assert 'name="pin"' not in response.content.decode()
+
+    assert fresh(assessment).state == Assessment.State.OPEN
+    assert fresh(item).cancelled_at is None
+    reason = "Synthetic assessment started in error"
+    client.force_login(world["people"]["reviewer"])
+    cancellation = {"expected_revision": current.revision, "reason": reason}
+    assert client.post(cancel, cancellation).status_code == 403
+    client.force_login(quality)
+    assert client.post(cancel, cancellation).status_code == 302
+    assert fresh(item).cancelled_at and handoff.deliver_waiting() == 0
+    event = AuditEvent.objects.get(action="nonconformance.lab_ops_cancelled")
+    assert event.actor == quality and event.reason == reason
+    assert f'href="{withdraw}"' in client.get(detail).content.decode()
+
+    # A page opened before the request and its cancellation is still out of date.
+    stale = client.post(withdraw, signed(quality, expected_revision=assessment.revision))
+    assert stale.status_code == 422 and "Record changed" in text(stale)
+    signatures = ElectronicSignature.objects.filter(
+        object_type="impact.assessment", object_id=str(assessment.pk), meaning="withdrawn"
+    )
+    assert not signatures.exists()
+    revision = fresh(assessment).revision
+    assert client.post(withdraw, signed(quality, expected_revision=revision)).status_code == 302
+    assert fresh(assessment).state == Assessment.State.WITHDRAWN
+    assert signatures.get().revision == revision + 1
+    assert not lab_ops_connection.posts
+
+
+def test_withdrawal_rechecks_the_request_and_keeps_a_delivered_receipt(world, lab_ops_connection):
+    from django.core.exceptions import ValidationError
+
+    from core.models import AuditEvent
+    from impact import services
+    from nonconformances import handoff
+
+    assessment = begin(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+
+    def withdraw(revision):
+        return services.withdraw(
+            actor=world["people"]["approver"],
+            pin=PIN,
+            assessment=assessment,
+            expected_revision=revision,
+            reason="Synthetic assessment opened in error",
+        )
+
+    with pytest.raises(ValidationError, match="Cancel the Lab Ops request"):
+        withdraw(assessment.revision)
+    assert fresh(assessment).revision == assessment.revision
+    assert not AuditEvent.objects.filter(action="signed.withdrawn").exists()
+    assert handoff.deliver_waiting() == 1
+    with pytest.raises(ValidationError, match="Record changed"):
+        withdraw(assessment.revision)
+    withdrawn = withdraw(fresh(assessment).revision)
+    assert withdrawn.state == Assessment.State.WITHDRAWN
+    assert fresh(item).number == "NC-000125"
+    assert handoff.deliver_waiting() == 0 and len(lab_ops_connection.posts) == 1
+
+
+def test_worker_stops_a_request_left_on_a_withdrawn_assessment(
+    world, lab_ops_connection, monkeypatch
+):
+    from core.models import AuditEvent, ElectronicSignature
+    from impact import services
+    from nonconformances import handoff
+
+    assessment = begin(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+    # Simulate a withdrawal signed by an older web process before the worker picked it up.
+    with monkeypatch.context() as old_web:
+        old_web.setattr(services, "withdrawal_refusal", lambda assessment: "")
+        withdrawn = services.withdraw(
+            actor=world["people"]["approver"],
+            pin=PIN,
+            assessment=assessment,
+            expected_revision=assessment.revision,
+            reason="Synthetic withdrawal",
+        )
+    signature = ElectronicSignature.objects.get(
+        object_type="impact.assessment", object_id=str(assessment.pk), meaning="withdrawn"
+    )
+    assert handoff.deliver_waiting() == 1
+    assert not lab_ops_connection.posts
+    stopped = fresh(item)
+    assert stopped.next_attempt_at is None and not stopped.number and not stopped.cancelled_at
+    assert "withdrawn" in stopped.failure and stopped.attempts == 0
+    assert handoff.deliver_waiting() == 0
+    assert fresh(withdrawn).revision == withdrawn.revision
+    assert fresh(signature).content == signature.content
+    event = AuditEvent.objects.get(action="nonconformance.lab_ops_delivery")
+    assert event.after == {"request": item.pk, "outcome": "stopped"}

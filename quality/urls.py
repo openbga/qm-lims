@@ -20,6 +20,7 @@ urlpatterns = [
     path("dashboard/quality/", dashboard.quality, name="quality_dashboard"),
     path("dashboard/reviewer/", dashboard.reviewer, name="reviewer_dashboard"),
     path("dashboard/analyst/", dashboard.analyst, name="analyst_dashboard"),
+    path("dashboard/auditor/", dashboard.auditor, name="auditor_dashboard"),
     path("dashboard/admin/", dashboard.administrator, name="admin_dashboard"),
     path("lots/", views.lot_list, name="lot_list"),
     path("lots/new/", views.lot_new, name="lot_new"),

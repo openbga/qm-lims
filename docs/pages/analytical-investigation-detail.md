@@ -4,7 +4,7 @@ urls: analytical:investigation_detail
 views: analytical.views.investigation_detail
 templates: analytical/investigation_detail.html, includes/signature_list.html, includes/history_panel.html, analytical/_investigation_status.html, analytical/_test_status.html
 models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One out-of-specification investigation: the original result and any retests, the written record, and quality's signed conclusion. Its lot, pull or reassessment stays held while it is open.
 ---
 
@@ -45,7 +45,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 
 - **Header**: "INV-n out-of-specification investigation"; status, Lot link (for a stability test: "Stability pull <pull> · lot <number>", the pull linking to the pull record; for a reassessment test: "Reassessment RA-n · lot <number>", linking to the reassessment record), Opened, Revision; action buttons.
 - **Open**: alert "Lot held" with the trigger. For a stability test the alert is "Pull held": the trigger, "Stability pull <pull> cannot be accepted until quality signs a conclusion.", the retest rule, and that the record of the lot is not changed by the investigation (whether the lot needs a hold or other action is for quality to decide). For a reassessment test the alert is "Reassessment held": the trigger, "Reassessment RA-n cannot be concluded until quality signs a conclusion of this investigation.", the retest rule, "A confirmed failure is concluded on the reassessment as the end of the lot's use." and that the record of the lot is not changed by the investigation. **Closed**: **Conclusion** card (Outcome, Assignable cause, Conclusion, Closed).
-- **Nonconformance** panel (between the header cards and Results and lineage), with **Record nonconformance** or **Correct nonconformance** in its header while you may use it. With a reference recorded: Quality system, Number (a link when a link was given), Recorded (person, time and where: from the record, at the escalation or at the conclusion), Corrected (person, time and revision, only after a correction) and, once closed, Conclusion "Kept by the signed conclusion". Closed without one: Nonconformance "None needed, as signed with the conclusion" and Reason. Otherwise "No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed." while open, or "No nonconformance was recorded." once closed.
+- **Nonconformance** panel (between the header cards and Results and lineage), with **Record nonconformance** or **Correct nonconformance** in its header while you may use it. With a reference recorded: Quality system, Number (a link when a link was given), Recorded (person, time and where: from the record, at the escalation or at the conclusion), Corrected (person, time and revision, only after a correction) and, once closed, Conclusion "Kept by the signed conclusion". Closed without one: Nonconformance "None needed, as signed with the conclusion" and Reason. Otherwise "No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed." while open, or "No nonconformance was recorded." once closed. With a Lab Ops request: Quality system "OpenBGA Lab Ops", Lab Ops request (the returned number as a link, or the waiting or stopped status with its reason), Requested by and, once closed, what the conclusion kept. With a cancelled request and no reference: Lab Ops request "Cancelled", Cancelled (person and time) and Reason.
 - **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status (as on Testing and investigations, including "Reviewed · conditional pass" for a conditional pass). First row is "Original result".
 - **Investigation record**: dated entries; empty "No laboratory assessment yet".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
@@ -59,6 +59,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 | **Record nonconformance** / **Correct nonconformance** (panel header) | Open; recorded or not | Reviewer, quality | Opens the form to record, or correct with a reason, the investigation's nonconformance |
 | **Authorize retest** | Open, and authorizing would be accepted (the assessment is recorded, the allowance is not used up, you are not an author of the result, the lot, pull or reassessment still takes testing) | Quality | Opens the signing page. Otherwise the header shows the reason instead, for example "The approved specification allows no further retests or resamples." |
 | **Conclude** | Open, and concluding would be accepted (the same checks as its signing page) | Quality | Opens the signing page; it is quality's primary action. Otherwise the header shows the reason instead, for example "Record the laboratory assessment first." |
+| **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
 
@@ -85,6 +86,9 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Nonconformance**: at most one, recorded or corrected only while the investigation is open, by a reviewer or quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the investigation revision, so a conclusion page opened before is refused as stale. The signed conclusion keeps a copy, and once closed the reference cannot change (service and database). The history lists these events. It sits beside an entry's "Controlled reference", which is unchanged.
 - **Records are append-only**: entries and history cannot be edited. Each change raises the investigation revision.
 - Not enforced by this page: any time limit for phases, or Phase II before a retest.
+- **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
+- **Delivery stopped**: when Lab Ops refuses a request for good the record shows "Lab Ops delivery stopped." with the reason. That request does not count at the conclusion. Quality cancels it, then a reference is entered by hand.
+- **Cancelled request**: until a reference is entered by hand, the Nonconformance panel shows Lab Ops request "Cancelled", Cancelled (person and time) and Reason, above "No nonconformance is recorded. …" while the investigation is open. It stays in History afterwards. A cancelled request does not count at the conclusion, and a new request cannot be made for the same record.
 
 ## Related pages
 

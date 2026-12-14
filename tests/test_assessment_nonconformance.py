@@ -189,3 +189,92 @@ def test_the_lot_record_export_lists_the_nonconformances(world):
         e for e in record["audit_trail"] if e["fields"]["action"] == "nonconformance.recorded"
     ]
     assert len(events) == 1
+
+
+def test_the_lot_record_export_lists_the_lab_ops_request_of_an_assessment(
+    world, settings, monkeypatch
+):
+    """The request of an assessment that names one of the lot's records, here cancelled: who
+    cancelled it and why are on the request, as the assessment itself is not in the package."""
+    from nonconformances import handoff
+    from tests.lab_ops import connect
+    from tests.test_lot_record_export import section, unpack
+
+    connect(settings, monkeypatch)
+    assessment = assessed(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+    handoff.cancel(
+        actor=world["people"]["approver"],
+        subject=assessment,
+        expected_revision=assessment.revision,
+        reason="Synthetic: raised by hand instead",
+    )
+    package = lot_record.export_lot_record(
+        actor=world["people"]["approver"], lot_pk=world["lot"].pk, purpose="Synthetic review"
+    )
+    _, _, members = unpack(package)
+    record = json.loads(members["record.json"])
+    (row,) = section(record, "lab_ops_requests")["records"]
+    fields = row["fields"]
+    assert (row["id"], fields["assessment"], fields["investigation"]) == (
+        item.pk,
+        assessment.pk,
+        None,
+    )
+    assert (fields["step"], fields["requested_by"]) == ("start", world["people"]["author"].pk)
+    assert fields["cancelled_by"] == world["people"]["approver"].pk and fields["cancelled_at"]
+    assert fields["cancellation_reason"] == "Synthetic: raised by hand instead"
+    assert (fields["number"], fields["next_attempt_at"]) == ("", None)
+    assert section(record, "nonconformances") is None
+
+
+def test_one_lot_export_keeps_the_receipt_without_other_lots_in_the_request(
+    world, settings, monkeypatch
+):
+    from nonconformances import handoff
+    from quality import services as quality
+    from reporting.tests.test_certificate_pdf import pdf_text
+    from suppliers.models import Supplier
+    from tests.lab_ops import connect
+    from tests.receipts import supplier_receipt
+    from tests.test_lot_record_export import section, unpack
+
+    lab = connect(settings, monkeypatch)
+    people = world["people"]
+    supplier = Supplier.objects.create(
+        code="syn-trace", name="Synthetic trace", location="Nowhere", created_by=people["author"]
+    )
+    lots = [
+        quality.receive_lot(
+            actor=people["analyst"],
+            number=number,
+            material=world["material"].name,
+            rules=world["lot"].rules,
+            reason="Synthetic receipt",
+            receipt=supplier_receipt(supplier),
+        )
+        for number in ("SYNLOCAL", "SYNSIBLING")
+    ]
+    assessment = begin(world, cause="supplier", supplier=supplier, lab_ops_severity="minor")
+    request = handoff.current(assessment)
+    assert all(lot.number in request.body for lot in lots)
+    assert handoff.deliver_waiting() == 1
+    request.refresh_from_db()
+    for chosen, other in [lots, lots[::-1]]:
+        package = lot_record.export_lot_record(
+            actor=people["approver"], lot_pk=chosen.pk, purpose="Synthetic review"
+        )
+        _, _, members = unpack(package)
+        text = members["record.json"].decode()
+        printed = " ".join(pdf_text(members["record.pdf"]).split())
+        (row,) = section(json.loads(text), "lab_ops_requests")["records"]
+        fields = row["fields"]
+        assert row["id"] == request.pk and fields["assessment"] == assessment.pk
+        assert fields["number"] == request.number and fields["link"] == lab.link(request.number)
+        assert fields["delivered_at"] and fields["attempts"] == 1
+        for content in (text, printed):
+            assert request.number in content and chosen.number in content
+            assert other.number not in content
+            assert str(request.key) not in content
+        assert {"body", "endpoint", "key"}.isdisjoint(fields)
+    assert all(lot.number in fresh(request).body for lot in lots)

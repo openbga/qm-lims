@@ -9,7 +9,7 @@ no record of it, placed none of its holds and produced none of the data of its t
 it with a signature (meaning ``impact_assessed``) once every record has a decision and the cause
 finds nothing that is not in the assessment; the conclusion freezes the records and decisions
 (``oq.impact-assessment/1``). An assessment started in error is withdrawn with a signature,
-once no hold placed through it is active.
+once no hold placed through it is active and no Lab Ops request awaits delivery.
 
 Locks: the actor's account, then the assessment, then the record, then (placing a hold) the lot.
 Every change to a record advances the assessment's revision, so a conclusion page opened before
@@ -26,6 +26,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event
 from core.services import require_role, sign_transition
+from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 
 from . import scope
@@ -182,12 +183,15 @@ def start(
     contract_laboratory=None,
     excursion=None,
     nonconformance=None,
+    lab_ops_severity="",
 ):
     """Start an assessment and add the records found from its cause; ``nonconformance`` (a
     ``nonconformances.services.Reference``) records the nonconformance raised with it. A storage
     excursion is assessed unless it was withdrawn; its lock keeps its review from concluding
     while the assessment starts."""
     require_role(actor, QUALITY)
+    if lab_ops_severity and not lab_ops.enabled(fresh=True):
+        raise ValidationError(lab_ops.UNAVAILABLE)
     if cause not in CAUSE.values:
         raise ValidationError({"cause": "Choose what failed."})
     named = {
@@ -257,7 +261,15 @@ def start(
     )
     if created := _add_found(assessment, actor, found):
         _record_found(actor, assessment, created)
-    if nonconformance is not None:
+    if lab_ops_severity:
+        handoff.save_request(
+            actor=actor,
+            subject=assessment,
+            step=nonconformances.STEP.START,
+            severity=lab_ops_severity,
+            entered=nonconformance,
+        )
+    elif nonconformance is not None:
         nonconformances.write(
             actor=actor,
             subject=assessment,
@@ -696,6 +708,9 @@ def withdrawal_refusal(assessment):
             f"A hold placed through this assessment is active ({names}). Release it with its "
             "signature first, or conclude the assessment."
         )
+    request = handoff.current(assessment)
+    if request and request.active and not request.number:
+        return "Cancel the Lab Ops request before withdrawing this assessment."
     return ""
 
 

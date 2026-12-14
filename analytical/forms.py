@@ -42,10 +42,12 @@ class RevisionReasonForm(ReasonForm):
 class EscalateForm(RevisionReasonForm):
     """The escalation offers the nonconformance raised with it while none is recorded."""
 
-    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+    def __init__(self, *args, offer_nonconformance=False, offer_lab_ops=False, **kwargs):
         super().__init__(*args, **kwargs)
         if offer_nonconformance:
             nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+            if offer_lab_ops:
+                nonconformance_fields.offer_handoff(self)
 
     def clean(self):
         return nonconformance_fields.clean_offered(self, super().clean())

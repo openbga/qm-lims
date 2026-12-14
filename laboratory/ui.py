@@ -92,6 +92,7 @@ SECTION_TABS = {
         ("Rehearsals", "rehearsal_list"),
         # Periodic reviews hold the audit trail and the account list: the audit trail's readers.
         ("Periodic reviews", "review_list", ("quality", "auditor", "admin")),
+        ("Findings", "finding_list", ("quality", "auditor", "admin")),
     ],
 }
 

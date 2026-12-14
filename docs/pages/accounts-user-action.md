@@ -4,7 +4,7 @@ urls: accounts:user_action
 views: accounts.views.user_action
 templates: accounts/form.html
 models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Authorize one change to an existing account: identity, roles, activation, password, PIN, two-factor sign-in or organization link. Admin role, a reason and your signature PIN are required.
 ---
 
@@ -80,6 +80,8 @@ Submit buttons and editable fields below appear only when the form is available.
 | Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Names who authorizes the change; the meaning shows as "account authorized" (stored as `account_authorized`) |
 
 ## Rules and hidden logic
+
+The inactive Lab Ops delivery account is read-only. Attempting an action on it returns 403 before the signing form opens.
 
 Known blockers are shown before requesting a signing PIN:
 

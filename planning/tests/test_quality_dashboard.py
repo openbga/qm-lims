@@ -163,7 +163,7 @@ def test_the_home_page_opens_the_quality_tab_first_for_quality(client, django_us
         (("quality", "reviewer", "analyst"), QUALITY),
         (("reviewer",), REVIEWER),
         (("analyst",), ANALYST),
-        (("auditor",), FLOW),
+        (("auditor",), reverse("quality:auditor_dashboard")),
         (("admin",), reverse("quality:admin_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "qhome-" + "-".join(roles), *roles))

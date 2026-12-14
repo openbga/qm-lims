@@ -35,6 +35,9 @@ KEPT = """  IF NEW.state = 'concluded' AND (NEW.evidence ? 'nonconformance') AND
   END IF;
 """
 assert PREVIOUS.count(WITHDRAWN) == 1 and PREVIOUS.count("CREATE OR REPLACE FUNCTION") == 1
+# nonconformances.0004_signed_lab_ops_requests rebuilds this function from FORWARD and adds a
+# clause that accepts a waiting Lab Ops request. A later migration that redefines the function
+# starts from the text built there, not from FORWARD, or it drops that clause.
 FORWARD = PREVIOUS.replace(WITHDRAWN, KEPT + WITHDRAWN)
 
 

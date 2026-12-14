@@ -19,7 +19,7 @@ summary: Recorded rehearsals of recovery from backup, downtime with reconciliati
 ### Find the rehearsals you may accept
 1. Quality: choose [[Awaiting my acceptance]] in [[Status]] and select [[Apply]].
 ### See rehearsals waiting for quality
-1. From [[Admin]], select [[Awaiting quality acceptance]] to open this list with [[Awaiting acceptance]] selected.
+1. From [[Admin]] or [[Auditor]], select [[Awaiting quality acceptance]] to open this list with [[Awaiting acceptance]] selected.
 ### See every rehearsal again
 1. Select [[Clear all]].
 ## Good to know
@@ -40,7 +40,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 
 ## Layout
 
-- Tabs **Intended use**, **Rehearsals** and **Periodic reviews** (this tab only for quality, auditor and admin), the title and an introduction.
+- Tabs **Intended use**, **Rehearsals**, **Periodic reviews** and **Findings** (the last two tabs are shown to quality, auditor and admin), the title and an introduction.
 - A filter bar: **Search**, **Status**, **Apply**, and **Clear all** once a filter is set.
 - A table with the columns **Record** (with the title under it), **Rehearsal of**, **Performed**, **Release**, **Status**, **Files**; paging at 25, 50 or 100 rows.
 - Empty state "No records yet": "Record a rehearsal after it took place, attach its evidence, then have a quality person accept it."
