@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'quality:lot_list' as lots_url %}{% url 'manufacturing:list' as batches_url %}{% breadcrumbs section="Lots" section_url=lots_url tab="Manufacturing batches" tab_url=batches_url record=batch.number record_url=cancel_url current=page_title %}{% endblock %}
+{% block content %}
+{% form_page form=form cancel_url=cancel_url submit_label=page_title destructive=withdraw %}
+  {% fill note %}{% if batch %}{{ batch.system }} · Batch {{ batch.number }} · Revision {{ batch.revision }}.{% if link %} {{ link.subject }} · {{ link.reference }}. {% if withdraw %}This removes the link from current trace searches.{% else %}For a different lot, batch or shipment, withdraw the link and record a new one.{% endif %}{% endif %}{% else %}Record the first material lot for this batch. Add further lots and shipments from the batch record.{% endif %}{% endfill %}
+{% endform_page %}
+{% endblock %}

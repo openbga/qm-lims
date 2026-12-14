@@ -494,3 +494,100 @@ def test_the_list_reads_a_page_of_tests_in_a_fixed_number_of_queries(
     assert listed(response) == 6
     with django_assert_max_num_queries(20):
         client.get(url("figures", by="analyst"))
+
+
+def test_demo_review_calendar_requires_a_signature_and_preserves_it(client, people):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+    from core.models import AuditEvent, ElectronicSignature
+
+    ctx = Context(people=people, pins={})
+    tests = lot_tests(people, "SYN-REVIEW-CALENDAR")
+    early = done(people, tests["identity"])
+    late = done(people, tests["water"], "0.20")
+    unsigned = lot_tests(people, "SYN-UNSIGNED-CALENDAR")["identity"]
+    ordinary = done(people, lot_tests(people, "SYN-REAL-CALENDAR")["identity"])
+    signed = ElectronicSignature.objects.get(
+        object_type=figures.TEST_TYPE, object_id=str(early.pk), meaning="reviewed"
+    )
+    _review_days(ctx, early, assigned=-46, due=-44, reviewed=-44)
+    _review_days(ctx, late, assigned=-43, due=-42, reviewed=-41)
+    # A date marker alone cannot be evidence of a review.
+    _review_days(ctx, unsigned, assigned=-42, due=-41, reviewed=-41)
+
+    assert list(figures.reviewed_tests(ctx.today, ctx.today)) == [ordinary]
+    start, end = ctx.day(-44), ctx.day(-41)
+    historical = figures.reviewed_tests(start, end)
+    assert set(historical) == {early, late}
+    assert not figures.reviewed_tests(ctx.day(-40), ctx.day(-1)).exists()
+    row = historical.get(pk=early.pk)
+    assert row.reviewed_at == signed.signed_at
+    assert (row.assigned_on, row.due, row.reviewed_on) == (ctx.day(-46), start, start)
+    assert row.timeliness == figures.ON_TIME and row.turnaround == 2
+    assert historical.get(pk=late.pk).timeliness == figures.LATE
+    event = AuditEvent.objects.get(action=figures.DEMO_REVIEW_ACTION, object_id=str(early.pk))
+    assert event.actor_id == signed.signer_id
+    assert event.occurred_at >= signed.signed_at
+
+    login(client, people["quality"])
+    page = client.get(url("figures", start=start, end=end, by="month"))
+    assert page.context["on_time_share"] == "50%"
+    assert "synthetic scenario days" in page.content.decode()
+    for group in page.context["group_rows"]:
+        count, link = group["reviewed"]
+        assert listed(client.get(link)) == count
+    response = client.get(url("reviewed", start=start, end=end))
+    assert [test.pk for test in response.context["page_obj"]] == [late.pk, early.pk]
+    assert response.content.decode().count("Scenario day") == 2
+    assert "From the target" not in response.content.decode()
+    actual = client.get(url("reviewed", start=ctx.today, end=ctx.today))
+    assert "Scenario day" not in actual.content.decode()
+    rows = csv_rows(client.get(url("reviewed", start=start, end=end, export="csv")))
+    assert len(rows) == 3
+    exported = dict(zip(rows[0], rows[-1], strict=True))
+    assert exported["Reviewed on"] == start.isoformat()
+    assert exported["Reviewed at"] == timezone.localtime(signed.signed_at).isoformat()
+    assert exported["Due from"] == "synthetic scenario"
+
+
+@pytest.mark.parametrize("with_marker", [False, True], ids=["signed", "scenario"])
+def test_review_accepts_the_full_test_id_range(people, with_marker):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    create_test = AnalyticalTest.objects.create
+
+    def large_id(**fields):
+        return create_test(pk=2**31, **fields)
+
+    with mock.patch.object(AnalyticalTest.objects, "create", side_effect=large_id):
+        test = lot_tests(people, "SYN-LARGE-ID", codes=("identity",))["identity"]
+    assert test.pk == 2**31
+    reviewed = done(people, test)
+    ctx = Context(people=people, pins={})
+    if with_marker:
+        _review_days(ctx, reviewed, assigned=-10, due=-7, reviewed=-8)
+    day = ctx.day(-8) if with_marker else ctx.today
+    assert list(figures.reviewed_tests(day, day)) == [test]
+
+
+@pytest.mark.parametrize("before_review", [True, False], ids=["early", "other-signer"])
+def test_only_the_reviewers_subsequent_marker_can_move_a_review(people, before_review):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    ctx = Context(people=people, pins={})
+    test = lot_tests(people, "SYN-MARK", codes=("identity",))["identity"]
+    if before_review:
+        _review_days(ctx, test, assigned=-10, due=-7, reviewed=-8)
+        assert not figures.reviewed_tests(ctx.day(-8), ctx.day(-8)).exists()
+        done(people, test)
+    else:
+        record(people, test, "1.00")
+        submit(people, test)
+        review(people, test, who="reviewer2")
+        _review_days(ctx, test, assigned=-10, due=-7, reviewed=-8)
+    assert not figures.reviewed_tests(ctx.day(-8), ctx.day(-8)).exists()
+    actual = figures.reviewed_tests(ctx.today, ctx.today).get()
+    assert actual.pk == test.pk and actual.reviewed_on == ctx.today
+    assert actual.demo_review_on is None and actual.assigned_on == ctx.today
