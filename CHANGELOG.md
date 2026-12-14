@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-13)
+## December 2026 (2026-12-01 to 2026-12-14)
 
 ### High impact
 
@@ -568,6 +568,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14
+
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** labels periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+
+  In the application: **Figures**
+
+  > **Technical notes**
+  >
+  > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
 
 - **Added**: Attention thresholds for items waiting for a signature · Planning · 2026-12-10 · [#139](https://github.com/openbga/qm-lims/pull/139)
 

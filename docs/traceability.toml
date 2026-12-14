@@ -24,6 +24,7 @@
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
+    "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
     "e2e/test_lot_record_journey.py",
