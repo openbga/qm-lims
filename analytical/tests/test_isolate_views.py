@@ -177,6 +177,49 @@ def test_the_recorders_are_refused_the_review(client, people, micro):
     assert fresh(later).state == "awaiting_review"
 
 
+@pytest.mark.parametrize(
+    ("level", "values"),
+    [
+        ("species", {"genus": "Escherichia", "species": "coli", "method": "biochemical"}),
+        ("genus", {"genus": "Escherichia", "method": "biochemical"}),
+        ("characterised", {"form": "rods", "method": "microscopy"}),
+        ("none", {"note": "Synthetic: isolate was lost"}),
+    ],
+)
+def test_identification_requirements_in_server_rendered_forms(client, people, micro, level, values):
+    _, tests = micro
+    isolate = picked(people, tests["pathogen"])
+    login(client, people["analyst2"])
+    url = reverse("analytical:identification_record", args=[isolate.pk])
+
+    def assert_required(response, required_fields):
+        form = response.context["form"]
+        for name in ("genus", "species", "form", "method", "note"):
+            required = name in required_fields
+            marker = "" if required else " hidden"
+            assert f'<span class="vr-req" aria-hidden="true"{marker}>*</span>' in str(
+                form[name].as_field_group()
+            )
+            assert ('aria-required="true"' in str(form[name])) == required
+
+    assert_required(client.get(url), ())
+    post = {
+        "expected_revision": isolate.revision,
+        "level": level,
+        "identified_on": timezone.localdate().isoformat(),
+    }
+    refused = client.post(url, post)
+    assert refused.status_code == 422
+    assert set(refused.context["form"].errors) == values.keys()
+    assert_required(refused, values)
+
+    assert client.post(url, {**post, **values}).status_code == 302
+    replacing = client.get(url)
+    assert replacing.status_code == 200 and "Replace identification" in replacing.text
+    assert replacing.context["form"]["level"].value() == level
+    assert_required(replacing, values)
+
+
 def test_the_list_filters_isolates(client, people, micro):
     _, tests = micro
     first = picked(people, tests["pathogen"])

@@ -1339,12 +1339,14 @@
   var CONDITIONAL_REQUIRED = "[data-vr-required-when]";
 
   function syncRequired(field) {
-    var [name, values] = JSON.parse(field.dataset.vrRequiredWhen);
-    var choice = field.form && field.form.elements.namedItem(name);
-    if (!choice) {
+    var rule = JSON.parse(field.dataset.vrRequiredWhen);
+    var choice = field.form && field.form.elements.namedItem(rule[0]);
+    if (!choice || choice.disabled) {
       return;
     }
-    var required = values.includes(choice.value);
+    // A radio group has the checked value. A lone radio is returned as an input.
+    var value = choice.type === "radio" && !choice.checked ? "" : choice.value;
+    var required = rule[1].includes(value);
     var group = field.closest(".vr-field");
     var marker = group && group.querySelector(".vr-req");
     if (marker) {
@@ -1360,8 +1362,9 @@
   }
 
   document.addEventListener("change", function (event) {
-    if (event.target instanceof HTMLSelectElement && event.target.form) {
-      each(event.target.form, CONDITIONAL_REQUIRED, syncRequired);
+    var control = event.target;
+    if (control.matches("select, input[type=radio]") && control.form) {
+      each(control.form, CONDITIONAL_REQUIRED, syncRequired);
     }
   });
 

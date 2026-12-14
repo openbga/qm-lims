@@ -4,7 +4,7 @@ urls: monitoring:identification_record
 views: monitoring.isolate_views.identification_record
 templates: catalog/form.html
 models: monitoring.Identification, monitoring.Isolate, laboratory.ContractLaboratory, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-13
 summary: Record what an isolate was identified as, by which method, when and where, or replace the current identification with a reason. Analyst only. A reviewer who recorded neither signs its review.
 ---
 
@@ -28,6 +28,7 @@ summary: Record what an isolate was identified as, by which method, when and whe
 
 ## Good to know
 
+- The choice in [[Identified to]] controls which fields show a required asterisk. The field help gives the conditions.
 - The earlier identification is kept, reviewed or not, and the new one is reviewed in its turn.
 - Genus and species are tidied: the genus starts with a capital, the species is lower case, letters only.
 - "Nothing was changed." refuses a replacement identical to the current one in every field, the day included.
