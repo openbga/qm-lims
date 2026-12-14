@@ -66,6 +66,7 @@
     "validation/tests/test_awaiting_my_acceptance.py",
 ]
 "OQ-004" = [
+    "tests/test_lot_read_access.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
     "planning/tests/test_quality_figures.py::test_figures_and_drilldowns_require_a_reader_role",
     "accounts/tests/test_access.py",
