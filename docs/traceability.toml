@@ -196,6 +196,7 @@
     "tests/test_supplier_reliance_views.py",
 ]
 "OQ-007" = [
+    "tests/test_decision_boundary.py",
     "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_calculations_bench.py",
     "analytical/tests/test_content_uniformity.py",
@@ -260,6 +261,7 @@
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
+    "tests/test_decision_boundary.py",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
@@ -347,6 +349,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-010" = [
+    "tests/test_decision_boundary.py",
     "e2e/test_certificate_check_journey.py",
     "e2e/test_certificate_withdrawal_journey.py",
     "e2e/test_contract_laboratory_journey.py",
