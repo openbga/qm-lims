@@ -13,11 +13,15 @@
     {% fact label="Roles" value=evidence.roles|join:", "|default:"No role assigned" %}
     {% fact label="Status" value=target.is_active|yesno:"Active,Inactive" %}
     {% fact label="Last sign-in" value=target.last_login|date:"Y-m-d H:i T"|default:"Never signed in" %}
+    {% if target.lab_ops_delivery %}
+      {% fact label="System account" wide=True %}Reserved for Lab Ops delivery. This account cannot sign in or sign records.{% endfact %}
+    {% else %}
     {% fact label="Password change required" value=target.password_change_required|yesno:"Yes,No" %}
     {% fact label="Signature PIN" %}{{ evidence.pin_enrolled|yesno:"Enrolled,Enrollment required" }}{% if evidence.pin_locked_until %}; lock until {{ evidence.pin_locked_until }}{% endif %}; {{ evidence.pin_failures }} failed attempts{% endfact %}
     {% fact label="Two-factor sign-in" wide=True %}{% if two_factor.enabled %}On since {{ two_factor.since|date:"Y-m-d" }}: {% if two_factor.app %}authenticator app{% if two_factor.keys %}, {% endif %}{% endif %}{% if two_factor.keys %}{{ two_factor.keys|length }} security key{{ two_factor.keys|length|pluralize }}{% endif %}; {{ two_factor.recovery_codes_left }} unused recovery code{{ two_factor.recovery_codes_left|pluralize }}{% if two_factor.stopped %}; <strong>stopped after too many wrong codes or refused keys</strong>: reset it once the person's identity is verified{% endif %}{% else %}Off{% endif %}{% if two_factor.required %}; required for this account{% endif %}{% endfact %}
     {% fact label="Organization sign-in" wide=True %}{% if single_sign_on %}Linked to <span class="text-break">{{ single_sign_on.label|default:single_sign_on.subject }}</span> (subject <span class="text-break">{{ single_sign_on.subject }}</span>) since {{ single_sign_on.created_at|date:"Y-m-d" }}; last used {{ single_sign_on.last_used_at|date:"Y-m-d H:i T"|default:"not yet" }}{% if single_sign_on.issuer != single_sign_on_issuer %}; <strong>made with another identity provider</strong> (<span class="text-break">{{ single_sign_on.issuer }}</span>), so it no longer signs in{% endif %}{% elif single_sign_on_configured %}Not linked{% else %}Not configured for this deployment{% endif %}{% endfact %}
     {% if target.credentials_locked %}{% fact label="Shared demonstration account" wide=True %}Cannot change its own password or signature PIN. <strong>Force password reset</strong> or <strong>Require PIN re-enrollment</strong> ends this.{% endfact %}{% endif %}
+    {% endif %}
     {% fact label="Management revision" value=target.management_revision %}
     {% fact label="Django staff / superuser" %}{{ target.is_staff|yesno:"Yes,No" }} / {{ target.is_superuser|yesno:"Yes,No" }} (read-only){% endfact %}
   </dl>

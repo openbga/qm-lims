@@ -537,3 +537,132 @@ def test_investigations_and_impact_assessments_list_their_nonconformance(trend):
     (row,) = rows(data, "impact")
     assert row["nonconformance"] == "Synthetic QMS · NC-SYN-0201"
     assert "nonconformance" in data.table("impact").csv().splitlines()[0].lower()
+
+
+def test_investigations_and_impact_assessments_list_their_lab_ops_nonconformance(
+    trend, settings, monkeypatch
+):
+    """A nonconformance requested in Lab Ops has no reference entered by hand: the review reads
+    the request, and what the signed conclusion kept of it."""
+    from analytical import services as analytical
+    from impact import services as impact
+    from nonconformances import handoff
+    from tests.lab_ops import SYSTEM, connect
+
+    lab = connect(settings, monkeypatch)
+    people = trend["people"]
+    failing = reviewed_lot(trend, "50.0")  # out of specification: an investigation opens
+    investigation = failing.triggered_investigation
+
+    def listed(key):
+        (row,) = rows(read(trend), key)
+        return row["nonconformance"], row["nonconformance_link"], row["no_nonconformance"]
+
+    assert listed("investigations") == ("", "", "")
+    handoff.request_from_record(
+        actor=people["reviewer"],
+        subject=investigation,
+        expected_revision=investigation.revision,
+        severity="major",
+    )
+    assert listed("investigations") == (f"{SYSTEM} · waiting for delivery", "", "")
+
+    # Delivered while the investigation is open, then kept by its signed conclusion.
+    assert handoff.deliver_waiting() == 1
+    delivered = (f"{SYSTEM} · NC-000125", lab.link("NC-000125"), "")
+    assert listed("investigations") == delivered
+    analytical.add_entry(
+        actor=people["analyst"],
+        investigation=investigation,
+        kind="assessment",
+        text="Synthetic: no laboratory error found",
+    )
+    investigation.refresh_from_db()
+    closed = analytical.conclude(
+        actor=people["approver"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        outcome="confirmed",
+        assignable_cause="",
+        reason="Synthetic independent conclusion",
+    )
+    assert closed.nonconformance["kind"] == "reference"
+    assert listed("investigations") == delivered
+
+    # An assessment concluded while its request waits: the number arrives after the signature.
+    assessment = impact.start(
+        actor=people["author"],
+        cause="other",
+        title="Synthetic mislabelled diluent",
+        description="Synthetic: found at the weekly check.",
+        found_on=timezone.localdate(),
+        period_from=timezone.localdate(),
+        period_until=timezone.localdate(),
+        lab_ops_severity="minor",
+    )
+    impact.add_record(
+        actor=people["author"],
+        assessment=assessment,
+        expected_revision=assessment.revision,
+        kind="lot",
+        identifier=failing.lot.number,
+        reason="Synthetic: the diluent was used for this lot",
+    )
+    assert listed("impact") == (f"{SYSTEM} · waiting for delivery", "", "")
+    item = assessment.items.get()
+    impact.decide(
+        actor=people["author"],
+        item=item,
+        expected_revision=item.revision,
+        decision="affected",
+        rationale="Synthetic: the diluent was out of date",
+        follow_up="Synthetic: retest under the nonconformance",
+    )
+    assessment.refresh_from_db()
+    concluded = impact.conclude(
+        actor=people["approver"],
+        pin=PIN,
+        assessment=assessment,
+        expected_revision=assessment.revision,
+        reason="Synthetic independent conclusion",
+    )
+    assert concluded.evidence["nonconformance"]["kind"] == "lab_ops_request"
+    assert listed("impact") == (
+        f"{SYSTEM} · waiting for delivery · kept by the signed conclusion",
+        "",
+        "",
+    )
+    assert handoff.deliver_waiting() == 1
+    assert listed("impact") == (
+        f"{SYSTEM} · NC-000126 · delivered after the signed conclusion",
+        lab.link("NC-000126"),
+        "",
+    )
+    assert listed("investigations") == delivered
+
+
+@pytest.mark.parametrize(
+    ("state", "kept", "text"),
+    [
+        ("stopped", {}, "delivery stopped"),
+        (
+            "stopped",
+            {"kind": "lab_ops_request"},
+            "delivery stopped · kept by the signed conclusion",
+        ),
+        ("cancelled", {}, "request cancelled"),
+        ("cancelled", {"kind": "not_needed", "reason": "Synthetic"}, None),
+    ],
+)
+def test_a_lab_ops_request_that_stopped_or_was_cancelled_is_stated_as_such(state, kept, text):
+    from nonconformances.models import LabOpsRequest
+    from nonconformances.services import stated
+
+    item = LabOpsRequest(
+        next_attempt_at=None, cancelled_at=timezone.now() if state == "cancelled" else None
+    )
+    assert item.state == state
+    expected = {"text": f"OpenBGA Lab Ops · {text}" if text else "", "link": ""}
+    assert stated(None, item, kept) == expected
+    assert stated(None, None, kept) == {"text": "", "link": ""}

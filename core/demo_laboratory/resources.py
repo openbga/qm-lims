@@ -82,8 +82,27 @@ def _lot(ctx, identifier, name, lot_number, *, received_days_ago, expires_in_day
 
 
 @sensitive_variables()
+def _calibration_history(ctx):
+    """Six deadlines with alternating late and early passes, ending with a current pass."""
+    gauge = _register(ctx, "GAUGE-01", "Synthetic pressure gauge", "gauge", "Room 1")
+    performed = -187
+    for index, due in enumerate((-157, -127, -97, -67, -37, -7, 90)):
+        _accept(
+            ctx,
+            _calibration(
+                ctx,
+                gauge,
+                days_ago=-performed,
+                valid_days=due,
+                note="Synthetic pressure readings within tolerance.",
+            ),
+        )
+        performed = due + (1 if index % 2 == 0 else -1)
+
+
+@sensitive_variables()
 def seed_resources(ctx):
-    """Two instruments, two reagent lots and a training record, each with work waiting.
+    """A gauge with six past deadlines, two other instruments, two lots and a training record.
 
     The analyst registers the equipment, records its calibrations, receives the lots and is the
     trainee. Another person accepts, releases and records: the reviewer accepts the balance's
@@ -93,6 +112,7 @@ def seed_resources(ctx):
     """
     analyst = ctx.people["analyst"]
 
+    _calibration_history(ctx)
     balance = _register(ctx, "BAL-01", "Synthetic analytical balance", "balance", "Room 1")
     balance_calibration = _accept(
         ctx,

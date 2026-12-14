@@ -50,6 +50,7 @@ from core.services import (
     validate_approved_rules,
     validate_rules,
 )
+from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from quality.models import Lot, Sample
 
@@ -2572,11 +2573,15 @@ def add_entry(*, actor, investigation, kind, text, external_reference=""):
         return entry
 
 
-def escalate(*, actor, investigation, expected_revision, reason, nonconformance=None):
+def escalate(
+    *, actor, investigation, expected_revision, reason, nonconformance=None, lab_ops_severity=""
+):
     """Escalate to a full-scale investigation; ``nonconformance`` (a
     ``nonconformances.services.Reference``) records the nonconformance raised with it."""
     require_role(actor, REVIEWER, QUALITY)
     _require_reason(reason)
+    if lab_ops_severity and not lab_ops.enabled(fresh=True):
+        raise ValidationError(lab_ops.UNAVAILABLE)
     with transaction.atomic():
         investigation = Investigation.objects.select_for_update().get(pk=investigation.pk)
         _check_revision(investigation, expected_revision)
@@ -2595,7 +2600,15 @@ def escalate(*, actor, investigation, expected_revision, reason, nonconformance=
             after={"phase": "full"},
             reason=reason,
         )
-        if nonconformance is not None:
+        if lab_ops_severity:
+            handoff.save_request(
+                actor=actor,
+                subject=investigation,
+                step=nonconformances.STEP.ESCALATION,
+                severity=lab_ops_severity,
+                entered=nonconformance,
+            )
+        elif nonconformance is not None:
             nonconformances.write(
                 actor=actor,
                 subject=investigation,
