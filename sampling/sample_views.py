@@ -29,7 +29,7 @@ from laboratory.ui import (
 from quality.models import Sample
 from stability.models import StorageLocation
 
-from . import aliquot_views, aliquots, receipts
+from . import aliquot_views, aliquots, preparation_views, receipts
 from .forms import DisposeSampleForm, MoveSampleForm, ReceiptAssessmentForm, ReceiptForm
 from .models import SampleAliquot, SampleCustody, SampleReceipt
 from .views import crumbs_for, form_page
@@ -328,6 +328,7 @@ def sample_detail(request, pk):
                 more=True,
             )
         )
+    actions.append(preparation_views.entry_action(user, sample, rows=used))
     actions.append(label_action("sample", sample.pk))
     return record_page(
         request,
@@ -354,6 +355,7 @@ def sample_detail(request, pk):
                 "Not received in the laboratory.",
             ),
             *([aliquot_views.sample_section(sample)] if receipt is not None else []),
+            *preparation_views.panels(sample),
             *([aliquot_views.uses_section(sample, used)] if used else []),
             *_excursions(sample),
         ],

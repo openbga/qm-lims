@@ -4,7 +4,7 @@ urls: laboratory:use_list
 views: laboratory.views.use_list
 templates: ops/list.html
 models: laboratory.ResourceUse
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Append-only record of the equipment and reagent lots used for work, by whom and when. Find the uses for a sample, lot, test or resource, or record a new use.
 ---
 
@@ -66,6 +66,7 @@ Append-only record of the eligible equipment and reagents used for work.
 - **Order**: Used, newest first, by default; only Used is sortable. Ties break on record number. Unknown sort keys fall back to the default.
 - Rows are written by the use gate and by result entry in the testing module (which records the use in its own transaction). They cannot be edited or deleted (database guard). A use records the evidence relied on, but this list does not display it.
 - Refused attempts are not listed here; they are audit events.
+- An operator can preserve every equipment use with `archive_records --laboratory --equipment-uses`. The archive keeps the work type and ID, who used the equipment, when and the evidence of eligibility. Reagent use rows stay outside this selection.
 
 ## Related pages
 

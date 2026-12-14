@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -85,6 +85,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.
 - **Nothing to replace**: the page does not open ("The versions frozen for this lot are the ones in force now. There is nothing to replace.") when the lot's rule set version, every additional rule set and specification version and every requirement line are the same as frozen.
 - **Choosing another requirement**: when nothing differs but the lot's requirements carry a choice between specifications that state a test differently, the page opens without a signing form. **Requirements stated differently** shows the choice frozen for the lot and reads "The requirement selected for each test is the one frozen for the lot, and the versions in force are the frozen ones: there is nothing to replace. To apply another requirement, choose it and review the replacement; the test made under the requirement it replaces is then superseded and repeated." Choosing another requirement and **Review the replacement with these requirements** shows the replacement that choice makes, which is signed like any other and is subject to every refusal above. A signature posted while nothing differs returns status 422 and records nothing.
