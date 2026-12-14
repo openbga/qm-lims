@@ -181,6 +181,21 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         .count()
         == 12
     )
+    # The two complete 90-day periods each have a meaningful comparison of reviews.
+    client.force_login(people["quality"])
+    for offset in (0, 90):
+        start = today - timedelta(days=90 + offset)
+        end = today - timedelta(days=1 + offset)
+        url = reverse("planning:figures") + f"?start={start}&end={end}"
+        page = client.get(url)
+        totals = page.context["totals"]
+        assert totals["on_time"] and totals["late"]
+        assert totals["reviewed"] == totals["with_due"]
+        assert all(t.reviewed_at >= reset_started for t in figures.reviewed_tests(start, end))
+        assert b"synthetic scenario days" in page.content
+        for row in page.context["summary"]:
+            assert client.get(row["href"]).context["page_obj"].paginator.count == row["count"]
+
     history_start = today - timedelta(days=179)
     deadlines = period_measures.calibrations(history_start, today).order_by("due_date")
     assert list(deadlines.values_list("timely", flat=True)) == [False, True] * 3

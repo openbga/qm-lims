@@ -3,7 +3,7 @@ figures are derived from the records the testing keeps (the review signature, th
 returns, the corrected readings and the repeats), so they need no table of their own and can
 never disagree with the record.
 
-A test counts in the period of its review signature (the local day it was signed). Its
+Except in labelled demo history, a test counts on the local day its review was signed. Its
 turnaround is the number of calendar days from the local day it was assigned to that day, and
 it is on time when it was reviewed on or before its due date (the planner's date, else the
 turnaround target in force when it was assigned, ``services.with_due``). It is right first time
@@ -48,6 +48,7 @@ from .models import Work
 from .services import WORK_SUBJECT, with_due
 
 TEST_TYPE = AnalyticalTest._meta.label_lower
+DEMO_REVIEW_ACTION = "demo.review_days"
 REVIEWED = "reviewed"  # the meaning of the review signature (analytical.services.review_test)
 RETURNED = "test.returned"  # the audit action of a return for correction
 Kind = AnalyticalTest.Kind
@@ -121,19 +122,72 @@ def default_period(today):
     return today - timedelta(days=DEFAULT_PERIOD_DAYS - 1), today
 
 
+def _review_calendar(start, end):
+    """Restrict the cohort before looking up each signature. A demonstration marker
+    moves a signed review to its scenario day, never into both periods. The planner
+    and test record keep their real dates.
+    """
+    since, until = period_bounds(start, end)
+    reviews = _reviews().filter(signed_at__gte=since, signed_at__lt=until)
+    ids = reviews.order_by().values(test_id=Cast("audit_event__object_id", BigIntegerField()))
+    # Only the actual reviewer can mark an already signed test. A marker
+    # recorded before review cannot move a later signature into a past period.
+    reviewed = _reviews().filter(
+        audit_event__object_id=OuterRef("object_id"),
+        signer_id=OuterRef("actor_id"),
+        signed_at__lte=OuterRef("occurred_at"),
+    )
+    markers = AuditEvent.objects.filter(
+        Exists(reviewed), object_type=TEST_TYPE, action=DEMO_REVIEW_ACTION
+    )
+    zone = timezone.get_current_timezone()
+    signature = Subquery(
+        _reviews()
+        .filter(audit_event__object_id=_pk_text())
+        .order_by("signed_at")
+        .values("signed_at")[:1]
+    )
+    if not markers.exists():
+        return with_due(AnalyticalTest.objects.filter(pk__in=Subquery(ids))).annotate(
+            reviewed_at=signature,
+            demo_review_on=Value(None, output_field=DateField()),
+            reviewed_on=TruncDate("reviewed_at", tzinfo=zone),
+        )
+
+    dated = markers.annotate(day=Cast(KT("after__reviewed"), DateField()))
+    scenario_ids = (
+        dated.filter(day__range=(start, end))
+        .order_by()
+        .values(test_id=Cast("object_id", BigIntegerField()))
+    )
+    candidates = AnalyticalTest.objects.filter(pk__in=Subquery(ids.union(scenario_ids, all=True)))
+    marker = markers.filter(object_id=_pk_text())
+
+    def day(field):
+        return Subquery(marker.values(value=Cast(KT(f"after__{field}"), DateField()))[:1])
+
+    # The actual review may be outside this window. Always require the signature,
+    # and count marked tests only on their scenario date.
+    return (
+        with_due(candidates)
+        .annotate(
+            reviewed_at=signature,
+            demo_review_on=day("reviewed"),
+            assigned_on=Coalesce(day("assigned"), F("assigned_on")),
+            due=Coalesce(day("due"), F("due")),
+            reviewed_on=Coalesce("demo_review_on", TruncDate("reviewed_at", tzinfo=zone)),
+        )
+        .filter(reviewed_at__isnull=False, reviewed_on__range=(start, end))
+    )
+
+
 def reviewed_tests(start, end):
-    """The tests whose review was signed on a local day from ``start`` to ``end``, annotated
+    """Tests with a signed review counted on a local day from ``start`` to ``end``, annotated
     with what the figures count: ``reviewed_at``, ``reviewed_on``, ``assigned_on``, ``due``,
     ``turnaround`` (days), ``timeliness``, ``returns``, ``corrections``, ``is_repeat``,
     ``repeated``, ``invalidated`` (an investigation of its result concluded that it was invalid),
     ``first_time``, ``work``, ``material``, ``method`` and ``month``."""
-    since, until = period_bounds(start, end)
-    in_period = _reviews().filter(signed_at__gte=since, signed_at__lt=until)
-    zone = timezone.get_current_timezone()
-    # The signatures of the period name their tests by text; their ids, as integers, select
-    # the tests by primary key (only rows of the test type are cast).
-    ids = in_period.values(test_id=Cast("audit_event__object_id", IntegerField()))
-    tests = AnalyticalTest.objects.filter(pk__in=Subquery(ids)).select_related(
+    tests = _review_calendar(start, end).select_related(
         "lot",
         "sample",
         "pull__study__lot",
@@ -142,15 +196,8 @@ def reviewed_tests(start, end):
         "submitted_by",
         "plan",
     )
-    tests = with_due(tests).annotate(
-        reviewed_at=Subquery(
-            _reviews()
-            .filter(audit_event__object_id=_pk_text())
-            .order_by("signed_at")
-            .values("signed_at")[:1]
-        ),
-        reviewed_on=TruncDate("reviewed_at", tzinfo=zone),
-        month=TruncMonth("reviewed_at", tzinfo=zone),
+    tests = tests.annotate(
+        month=TruncMonth("reviewed_on"),
         turnaround=DaysBetween(F("reviewed_on"), F("assigned_on")),
         timeliness=Case(
             When(due__isnull=True, then=Value(NO_DUE)),
@@ -238,6 +285,7 @@ def filter_reviewed(tests, data):
 
 # What one row of the figures reads of each test (reviewed_tests annotations).
 MEASURED = (
+    "demo_review_on",
     "turnaround",
     "timeliness",
     "first_time",
@@ -300,6 +348,7 @@ def measure(rows):
         count["invalidated"] += row["invalidated"]
     return {
         **count,
+        "has_demo": any(row["demo_review_on"] is not None for row in rows),
         "with_due": count["on_time"] + count["late"],
         "median": median(days),
         "ninth": ninth_decile(days),

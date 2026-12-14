@@ -4,7 +4,7 @@ urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
 models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work. Compare the last two complete 90-day periods.
 ---
 
@@ -124,7 +124,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 ## Rules and hidden logic
 
-- **Figures** uses the 90 calendar days through yesterday in the deployment time zone and the 90 days immediately before those. Its links carry those dates. The measures use the same rules as the linked pages and show no targets. The comparison identifies any synthetic scenario days.
+- **Figures** uses the 90 calendar days through yesterday in the deployment time zone and the 90 days immediately before those. Its links carry those dates. The measures use the same rules as the linked pages and show no targets. The comparison identifies synthetic scenario days, including review dates. The signatures keep their actual signing times.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
 - **Lots awaiting my decision** checks that a lot is sampled, no test is in progress or awaiting review, and no investigation is open. An untouched open test can be covered by a signed supplier acceptance that still stands for the current requirement. The lot needs at least one reviewed test or accepted supplier result. A proposal awaiting acceptance or an acceptance that has stopped standing takes the lot out of the queue. Correcting or withdrawing a supplier certificate stops its acceptances from standing. QC flow's **All results reviewed** applies these evidence checks across the laboratory. Signing a release also checks the requirements for each sample, conformity, holds and dates.
 - The queue first limits its checks to lots you did not author. It excludes lots where you recorded the receipt, a supplier certificate or its withdrawal, proposed a supplier result, recorded the dates, sampled or recorded a sampling record, received a sample, authored test data, opened an investigation or wrote an investigative entry, recorded an isolate or an identification, or recorded a foundation result. Recording only an escalation or an authorized retest or resample does not make you an author, so it leaves you eligible on authorship grounds. Release and rejection both require an independent quality signer.
