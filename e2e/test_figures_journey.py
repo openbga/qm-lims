@@ -210,11 +210,12 @@ def test_quality_figures_open_the_source_records(live_server, django_user_model,
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("same_instant", [False, True])
 def test_monthly_investigations_and_deadlines_open_their_evidence(
-    live_server, django_user_model, settings
+    live_server, django_user_model, settings, same_instant
 ):
     from laboratory.tests.helpers import accept_new_calibration, make_equipment
-    from planning.tests.test_period_measures import conclude, opened
+    from planning.tests.test_period_measures import at, conclude, opened
 
     settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
     settings.ANALYTICAL_BENCH = "analytical.fixtures.SyntheticBench"
@@ -223,8 +224,12 @@ def test_monthly_investigations_and_deadlines_open_their_evidence(
     case = opened(people, "SYN-FIG-CLOSED", timezone.now() - timedelta(days=5))
     conclude(people, case, timezone.now())
     gauge = make_equipment(people, "SYN-FIG-GAUGE", ready=False)
-    accept_new_calibration(people, gauge, days_valid=0)
-    accept_new_calibration(people, gauge, performed_hours_ago=0)
+    with at(timezone.now()):
+        first = accept_new_calibration(
+            people, gauge, days_valid=0, performed_hours_ago=0 if same_instant else 1
+        )
+        renewal = accept_new_calibration(people, gauge, performed_hours_ago=0)
+    assert (first.performed_at == renewal.performed_at) == same_instant
     base = live_server.url
     overview = base + reverse("planning:quality_figures")
     month = today.strftime("%Y-%m")
@@ -268,6 +273,7 @@ def test_monthly_investigations_and_deadlines_open_their_evidence(
         expect(wait_for_enhanced(field(page, "Deadline"))).to_have_value("on_time")
         expect(page.locator("table tbody tr")).to_have_count(1)
         assert page.evaluate(WIDER_THAN_THE_PAGE) == []
+        expect(page.locator("table tbody tr")).to_contain_text("Passed")
         page.get_by_role("link", name=gauge.asset_id, exact=True).click()
         expect(page).to_have_url(base + reverse("laboratory:equipment_detail", args=[gauge.pk]))
         browser.close()

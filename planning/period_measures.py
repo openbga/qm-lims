@@ -127,11 +127,15 @@ def calibrations(start, end):
     passes = Calibration.objects.filter(
         outcome=Calibration.Outcome.PASS, state=Calibration.State.ACCEPTED
     )
-    later = passes.filter(
+    # Match latest_calibration for both renewals and the first return to service.
+    following = passes.filter(
+        Q(performed_at__gt=OuterRef("performed_at"))
+        | Q(performed_at=OuterRef("performed_at"), pk__gt=OuterRef("pk")),
         equipment_id=OuterRef("equipment_id"),
-        performed_at__gt=OuterRef("performed_at"),
-        performed_at__date__lte=OuterRef("due_date"),
-    ).order_by("performed_at", "pk")
+    )
+    later = following.filter(performed_at__date__lte=OuterRef("due_date")).order_by(
+        "performed_at", "pk"
+    )
     changes = AuditEvent.objects.filter(
         object_type=Equipment._meta.label_lower,
         object_id=Cast(OuterRef("equipment_id"), CharField()),
@@ -145,15 +149,9 @@ def calibrations(start, end):
     )
     removed = during.filter(action=REMOVED).order_by("occurred_at", "id")
     # A pass during maintenance contributes only if it could cover the first
-    # return to service. Follow latest_calibration's performance order, including
-    # its tie break, using only passes accepted by the time of that return.
+    # return to service. Only consider passes accepted by the time of that return.
     returned = during.filter(action=RETURNED).order_by("occurred_at", "id")
-    superseded = passes.filter(
-        Q(performed_at__gt=OuterRef("performed_at"))
-        | Q(performed_at=OuterRef("performed_at"), pk__gt=OuterRef("pk")),
-        equipment_id=OuterRef("equipment_id"),
-        accepted_at__lte=OuterRef("first_return"),
-    )
+    superseded = following.filter(accepted_at__lte=OuterRef("first_return"))
     return (
         passes.filter(due_date__range=(start, min(end, timezone.localdate())))
         .alias(

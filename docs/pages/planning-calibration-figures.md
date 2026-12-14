@@ -64,7 +64,7 @@ The dates and a link to Lots and investigations sit above the filters. Each row 
 
 - From alone covers up to 30 days, ending by today or covering one future day. To alone ends a 30-day period. Invalid filters show errors and no records.
 - Each accepted pass that covered equipment in service contributes one deadline through today. Equipment without a pass or out of service throughout the interval contributes none. If several passes were accepted during an outage, only the latest by performance time can cover the first return to service.
-- A later pass counts by the day it was performed once independently accepted. A removal counts by the day recorded. Dates use the deployment time zone. An action today or later acceptance can change the figures.
+- A later pass counts by the day it was performed once independently accepted. When two passes have the same performance time, the one with the higher calibration ID counts as later. A removal counts by the day recorded. Dates use the deployment time zone. An action today or later acceptance can change the figures.
 - The default order is last valid day descending, then calibration ID. Pages hold 25, 50 or 100 records. This page changes no evidence and takes no signatures.
 
 ## Related pages

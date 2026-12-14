@@ -176,6 +176,39 @@ def test_calibration_uses_last_valid_day_and_service_history(client, people):
     )
 
 
+def test_passes_performed_together_follow_the_equipment_order(client, people):
+    from laboratory.eligibility import latest_calibration
+    from planning.reminders import reminders
+
+    client.force_login(people["auditor"])
+    instant = datetime(2026, 4, 21, 15, tzinfo=UTC)
+    with at(instant):
+        asset = make_equipment(people, "SYN-SAME-TIME", ready=False, requires_qualification=False)
+        first = accept_new_calibration(people, asset, days_valid=10, performed_hours_ago=0)
+        second = accept_new_calibration(people, asset, days_valid=41, performed_hours_ago=0)
+        pending = accept_new_calibration(people, asset, performed_hours_ago=0, accept=False)
+    assert first.performed_at == second.performed_at == pending.performed_at
+    assert first.pk < second.pk < pending.pk
+    with at(instant + 45 * DAY):
+        asset.refresh_from_db()
+        assert latest_calibration(asset) == second
+        due = reminders(timezone.localdate(), 0, kind="calibration")
+        assert [row.on for row in due] == [second.due_date]
+        page = get(client, first.due_date, second.due_date)
+        totals = values(page)[0]
+        assert totals["calibrations"] == 2
+        assert totals["calibrated"] == totals["missed"] == 1
+        assert [m["measures"]["calibrated"] for m in page.context["months"]] == [1, 0]
+        check_count_links(client, page)
+        for result, expected in (("on_time", first), ("missed", second)):
+            response = client.get(
+                url(LISTS[1], start=first.due_date, end=second.due_date, result=result)
+            )
+            (record,) = response.context["page_obj"]
+            assert record.pk == expected.pk
+            assert record.renewed_on == (instant.date() if expected == first else None)
+
+
 def test_only_the_current_pass_at_return_contributes_a_deadline(client, people):
     client.force_login(people["quality"])
     due = datetime(2026, 5, 1, 14, tzinfo=UTC)
