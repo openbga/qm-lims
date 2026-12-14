@@ -209,12 +209,13 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         action=figures.DEMO_DAY_ACTION, object_type="analytical.analyticaltest"
     )
     assert {marker.actor_id for marker in test_markers} == {people["analyst"].pk}
+    for marker in test_markers:
+        submission = AuditEvent.objects.get(
+            object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
+        )
+        assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
+        assert marker.occurred_at >= submission.occurred_at
     marker = test_markers.first()
-    submission = AuditEvent.objects.get(
-        object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
-    )
-    assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
-    assert marker.occurred_at >= submission.occurred_at
     client.force_login(people["quality"])
     test_page = client.get(reverse("analytical:test_detail", args=[marker.object_id]))
     assert test_page.status_code == 200

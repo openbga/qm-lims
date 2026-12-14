@@ -17,6 +17,8 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > The demo reset adds six months of calibration deadlines and labels synthetic investigation and threshold dates separately from actual signature times.
+  >
+  > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
 
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 

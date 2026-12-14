@@ -258,6 +258,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
@@ -312,6 +313,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py::test_months_clip_partial_periods_keep_gaps_and_match_all_links",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "planning/tests/test_quality_figures.py",

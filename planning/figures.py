@@ -17,7 +17,9 @@ from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.postgres.aggregates import ArrayAgg
+from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import (
+    BigIntegerField,
     BooleanField,
     Case,
     CharField,
@@ -383,29 +385,44 @@ def previous_period(start, end):
     return previous_end - (end - start), previous_end
 
 
-def _dated_evidence(records, evidence, date_field, start, end):
-    """Select records by their first matching evidence event in the deployment time zone.
+def _dated_evidence(records, evidence, object_field, date_field, start, end):
+    """Look up the first event only for IDs with evidence or a scenario day in the period.
 
-    The synthetic seed can supply a separate scenario day. The production services supply
-    only the real timestamp and never write scenario days.
+    The range limits candidate IDs, never the search for the *first* matching evidence.
+    A second submission in this period must not move an old failure into it. Conversely
+    a labelled scenario day can bring in a record whose real signature is outside it.
     """
-    marked_day = AuditEvent.objects.filter(
-        object_type=records.model._meta.label_lower, object_id=_pk_text(), action=DEMO_DAY_ACTION
-    ).values(scenario_day=Cast(KT("after__day"), DateField()))
     since, until = period_bounds(start, end)
+    in_period = evidence.filter(**{f"{date_field}__gte": since, f"{date_field}__lt": until})
+    markers = AuditEvent.objects.filter(
+        object_type=records.model._meta.label_lower, action=DEMO_DAY_ACTION
+    ).annotate(scenario_day=Cast(KT("after__day"), DateField()))
+    # PostgreSQL builds the candidate array once and probes the primary key. An IN
+    # subquery can be joined after all the related records on the failing-result list.
+    ids = in_period.order_by().values(candidate=Cast(object_field, BigIntegerField()))
+    marked = markers.filter(scenario_day__range=(start, end)).order_by()
+    ids = ids.union(marked.values(candidate=Cast("object_id", BigIntegerField())), all=True)
+    candidates = Func(
+        F("pk"),
+        ArraySubquery(ids),
+        arg_joiner=" = ANY(",
+        template="%(expressions)s)",
+        output_field=BooleanField(),
+    )
+    first = evidence.filter(**{object_field: _pk_text()}).values(date_field)[:1]
+    marker = markers.filter(object_id=_pk_text()).values("scenario_day")[:1]
     return (
-        records.alias(evidence_at=Subquery(evidence.values(date_field)[:1]))
-        .annotate(demo_on=Subquery(marked_day[:1]))
+        records.filter(candidates)
+        .alias(evidence_at=Subquery(first))
+        # Uncorrelated EXISTS runs once, avoiding per-record marker lookups outside the demo.
+        .annotate(demo_on=Case(When(Exists(markers), then=Subquery(marker))))
         .filter(evidence_at__isnull=False)
-        .filter(
-            Q(demo_on__range=(start, end))
-            | Q(demo_on__isnull=True, evidence_at__gte=since, evidence_at__lt=until)
-        )
         .annotate(
             figure_on=Coalesce(
                 "demo_on", TruncDate("evidence_at", tzinfo=timezone.get_current_timezone())
             )
         )
+        .filter(figure_on__range=(start, end))
     )
 
 
@@ -414,11 +431,12 @@ def decided_lots(start, end):
     decisions = ElectronicSignature.objects.filter(
         meaning__in=DECISION_SIGNATURES,
         audit_event__object_type=Lot._meta.label_lower,
-        audit_event__object_id=_pk_text(),
     ).order_by("signed_at", "pk")
     receipts = LotReceipt.objects.filter(lot=OuterRef("pk"), corrected_by__isnull=True)
     lots = Lot.objects.filter(state__in=(LotState.RELEASED, LotState.REJECTED))
-    return _dated_evidence(lots, decisions, "signed_at", start, end).annotate(
+    return _dated_evidence(
+        lots, decisions, "audit_event__object_id", "signed_at", start, end
+    ).annotate(
         receipt_on=Subquery(receipts.values("received_on")[:1]),
         qc_days=DaysBetween(
             F("figure_on"),
@@ -431,12 +449,11 @@ def oos_results(start, end):
     """One row per test first submitted as failing in the period, with its outcome now."""
     submissions = AuditEvent.objects.filter(
         object_type=TEST_TYPE,
-        object_id=_pk_text(),
         action="test.submitted",
         after__conforms=False,
     )
     tests = AnalyticalTest.objects.all()
-    return _dated_evidence(tests, submissions, "occurred_at", start, end).annotate(
+    return _dated_evidence(tests, submissions, "object_id", "occurred_at", start, end).annotate(
         oos_outcome=Coalesce(
             "triggered_investigation__outcome", "investigation__outcome", Value("")
         ),
