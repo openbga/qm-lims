@@ -1,9 +1,11 @@
+import json
+
 from django import forms
 from django.conf import settings
 from django.utils import timezone
 
-from catalog.models import Specification
-from core.forms import LocalDateTimeInput
+from catalog.models import Material, Specification
+from core.forms import LocalDateTimeInput, mark_required_when
 from core.lookups import LOOKUPS, RemoteSelect
 from laboratory.eligibility import equipment_eligibility
 from laboratory.forms import (
@@ -16,6 +18,7 @@ from laboratory.forms import (
 from laboratory.models import Equipment
 from quality.models import Lot, LotState
 
+from . import enrolment
 from .models import (
     Hold,
     Protocol,
@@ -45,6 +48,21 @@ class SpecificationChoiceField(forms.ModelChoiceField):
 
 
 class ProtocolForm(forms.ModelForm):
+    material = forms.ModelChoiceField(
+        label="Ongoing stability material",
+        queryset=Material.objects.all(),
+        widget=RemoteSelect("materials"),
+        required=False,
+        help_text="Choose the catalog material for yearly enrolment. Leave both this "
+        "and the yearly counts blank for a protocol without a yearly programme.",
+    )
+    annual_batches = forms.CharField(
+        label="Yearly batches by primary packaging",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="One packaging type and required lot count per line, for example "
+        "Bottle = 2. Use each type once.",
+    )
     specification = SpecificationChoiceField(
         queryset=Specification.objects.none(),
         widget=RemoteSelect("specifications"),
@@ -67,6 +85,8 @@ class ProtocolForm(forms.ModelForm):
             "document_url",
             "test_profile_ref",
             "specification",
+            "material",
+            "annual_batches",
             "basis",
         ]
         widgets = {"basis": forms.Textarea(attrs={"rows": 3})}
@@ -76,6 +96,25 @@ class ProtocolForm(forms.ModelForm):
         self.fields["specification"].queryset = Specification.objects.select_related(
             "material"
         ).order_by("code")
+
+    def clean_annual_batches(self):
+        lines = []
+        for row in self.cleaned_data["annual_batches"].splitlines():
+            if not row.strip():
+                continue
+            name, _, count = row.rpartition("=")
+            try:
+                batches = int(count.strip())
+            except ValueError:
+                batches = 0
+            if not name.strip() or not count.strip().isdecimal() or batches < 1:
+                raise forms.ValidationError(
+                    "Use a packaging type = positive whole number on each line."
+                )
+            lines.append({"type": " ".join(name.split()), "batches": batches})
+        if lines:
+            enrolment.validate_packaging([item["type"] for item in lines])
+        return lines
 
 
 class ConditionForm(forms.ModelForm):
@@ -113,15 +152,50 @@ class StudyForm(forms.Form):
     identifier = forms.CharField(max_length=60)
     protocol = forms.ModelChoiceField(queryset=Protocol.objects.none(), label="Approved protocol")
     lot = forms.ModelChoiceField(queryset=Lot.objects.none(), widget=RemoteSelect("study-lots"))
+    packaging = forms.ChoiceField(
+        label="Primary packaging",
+        required=False,
+        help_text="For an ongoing programme, select a type on the approved protocol.",
+    )
     container_closure = forms.CharField(max_length=200, label="Container and closure")
     start_date = date_field(
         label="Time zero", help_text="Date the study actually started; today or earlier."
+    )
+    additional_reason = forms.ChoiceField(
+        label="Additional study",
+        required=False,
+        choices=[("", "No"), *Study.Additional.choices],
+        help_text="Select a reason only for work beyond the yearly count. Explain it below.",
     )
     reason = reason_field(max_length=2000)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["protocol"].queryset = Protocol.objects.filter(state="approved")
+        selected = self["protocol"].value()
+        versions = self.fields["protocol"].queryset.filter(material__isnull=False)
+        rules = {str(pk): rule for pk, rule in versions.values_list("pk", "annual_batches")}
+        available = [rules.get(str(selected), [])] if selected else rules.values()
+        names = {item["type"] for rule in available for item in rule}
+        self.fields["packaging"].choices = [("", "—"), *((name, name) for name in sorted(names))]
+        if rules:
+            mark_required_when(self, "packaging", "protocol", *rules)
+            # The browser can switch protocols before submitting. Keep the choice field
+            # above limited to the submitted version even when scripts are unavailable.
+            groups = {
+                pk: [(name, name) for name in sorted(item["type"] for item in rule)]
+                for pk, rule in rules.items()
+            }
+            for field, choices in (
+                ("packaging", groups),
+                ("additional_reason", dict.fromkeys(rules, Study.Additional.choices)),
+            ):
+                self.fields[field].widget.attrs["data-vr-options-when"] = json.dumps(
+                    [self["protocol"].html_name, choices]
+                )
+        elif not any(self.data.get(key) for key in ("packaging", "additional_reason")):
+            del self.fields["packaging"]
+            del self.fields["additional_reason"]
         self.fields["lot"].queryset = Lot.objects.exclude(
             state__in=[LotState.REJECTED, LotState.CANCELLED]
         ).order_by("number")
@@ -140,6 +214,38 @@ class StudyForm(forms.Form):
                 "actually started."
             )
         return start
+
+
+class ProductionForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    expected_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    year = forms.IntegerField(
+        min_value=1,
+        max_value=9999,
+        label="Year of manufacture",
+        required=False,
+        help_text="Give the year or the full date of manufacture.",
+    )
+    manufactured_on = date_field(label="Date of manufacture", required=False)
+    packaging = forms.MultipleChoiceField(
+        label="Primary packaging types",
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Select every type the lot was filled into, including any since retired.",
+    )
+    basis = forms.CharField(
+        label="Basis", max_length=500, help_text="For example, the batch record reference."
+    )
+    reason = reason_field(max_length=2000)
+
+    def __init__(self, *args, material_id, **kwargs):
+        super().__init__(*args, **kwargs)
+        names = enrolment.packaging_types(material_id)
+        self.fields["packaging"].choices = [(name, name) for name in names]
+        if self.initial.get("packaging"):
+            keys = {enrolment.packaging_key(label) for label in self.initial["packaging"]}
+            self.initial["packaging"] = [
+                name for name in names if enrolment.packaging_key(name) in keys
+            ]
 
 
 class PullForm(forms.Form):

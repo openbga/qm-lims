@@ -4,7 +4,7 @@ urls: analytical:batch_detail
 views: analytical.views.batch_detail
 templates: analytical/batch_detail.html, analytical/_resources.html, includes/signature_list.html, includes/history_panel.html, analytical/_qc_status.html, analytical/_test_status.html
 models: analytical.QCBatch, analytical.QCResult, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One QC batch: its QC checks and results, the tests run in it, signatures and history. Record or correct QC results, or reject the batch when its QC failed.
 ---
 
@@ -43,6 +43,7 @@ One QC batch: its method's QC checks and results, the tests run in it, and rejec
 - Note "QC entries are frozen once a test in this batch is submitted."
 - **Tests in this batch**: Test (with its kind as a tag when it is not an original), Lot, Sample, Code, Status (as on Testing and investigations; a conditional pass under a non-binary decision rule reads "Awaiting review · conditional pass" or "Reviewed · conditional pass"; for a stability test: the study's lot, and the pull with the note "stability pull" in place of the sample; for a reassessment test: the reassessed lot, and the sample taken for it with the note "reassessment"); empty "No tests in this batch".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
+- QC entries, their corrections, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -43,6 +43,7 @@ Evidence that a person or instrument is qualified for an activity within stated 
 - **Decisions relying on it** (only for Release decisions and Issuing certificates): a table of Decision (Release, Reassessment concluded suitable, Certificate issued or Certificate amended) and Record (a link to the lot, reassessment or certificate version). Empty: "No decision has relied on this qualification yet."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

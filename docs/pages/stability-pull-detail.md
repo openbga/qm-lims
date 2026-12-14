@@ -51,6 +51,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Storage excursions** (only when an excursion that is not withdrawn affected the pull; see [[Storage excursions]]): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the pull is Pulled the note says "Acceptance waits for the review of an excursion awaiting it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -81,6 +82,8 @@ For a pull tested in the system the button is hidden while testing is incomplete
 | Revision | `Pull.revision` | Integer | — | Raised by each change |
 
 ## Rules and hidden logic
+
+- A lot-size inspection scheme needs a signed decision for a whole received lot. It cannot judge a stability pull. Choose a specification that states the time point's tests independently of lot size.
 
 - The due date, window and day pulled use the laboratory’s date format. When recording or accepting a pull, you see dates as YYYY-MM-DD.
 - Results stay in the testing module; this page only reports them and whether acceptance would be blocked. Blockers come from the pull's own tests or, for a linked sample, that sample's tests and investigations. A pull is tested in the system or linked to other evidence, never both.

@@ -3,8 +3,8 @@ title: Withdraw aliquot
 urls: sampling:aliquot_withdraw
 views: sampling.aliquot_views.aliquot_withdraw
 templates: catalog/form.html
-models: sampling.AliquotCustody, sampling.SampleAliquot, core.AuditEvent
-reviewed: 2026-12-08
+models: sampling.SamplePreparation, sampling.AliquotCustody, sampling.SampleAliquot, core.AuditEvent
+reviewed: 2026-12-14
 summary: Withdraw an aliquot recorded in error, before it was moved. Its quantity counts as left of what it was taken from again; the record stays, marked withdrawn.
 ---
 
@@ -17,7 +17,7 @@ summary: Withdraw an aliquot recorded in error, before it was moved. Its quantit
 
 ## Good to know
 - Withdraw only when the aliquot was never taken or was entered wrongly. A real aliquot that is gone is recorded used up or disposed of.
-- You cannot withdraw an aliquot that was moved, that a test used, that another aliquot was taken from, or that an excursion awaiting review found. Withdraw the use or that aliquot first.
+- A move, a current preparation, a use by a test, an aliquot taken from this one or an excursion awaiting review can block withdrawal. Withdraw the use or that aliquot first.
 - The quantity counts as left of the sample, or of the aliquot it was taken from, again. The number is not reused.
 - Record a correct aliquot afterwards if one was taken.
 
@@ -29,7 +29,7 @@ Correct an aliquot recorded in error without erasing it.
 
 - Sign-in required. Analyst or Quality roles; others receive 403. An unknown aliquot returns 404.
 - An account holding only the Admin role is refused (403).
-- An aliquot that already ended, was moved, was used by a test, has an aliquot taken from it, or was found by an excursion awaiting review returns you to its record with an error.
+- An aliquot that already ended, was moved, has a current preparation, was used by a test, has an aliquot taken from it, or was found by an excursion awaiting review returns you to its record with an error.
 
 ## Layout
 
@@ -50,10 +50,12 @@ Correct an aliquot recorded in error without erasing it.
 
 ## Rules and hidden logic
 
+- A current preparation blocks withdrawal with "Aliquot <id> has a preparation record. Only withdraw a preparation if it was recorded in error." A superseded or withdrawn entry does not block it.
 - **Refusals**: "Aliquot <id> was <used up, disposed of or withdrawn>.", "Aliquot <id> was moved, so it exists: record it used up or dispose of it.", "<T-n> used aliquot <id>, so it exists: record it used up or dispose of it." (while a test's use of it stands; a withdrawn use does not count), "Aliquot <child> was taken from aliquot <id>, so it exists: record it used up or dispose of it." (while an aliquot taken from it stands; a withdrawn one does not count) and "<EXC-n> awaits review and found aliquot <id>: it is withdrawn only once the excursion is reviewed."
 - **Effect**: one custody record (kind Withdrawn) and event `aliquot.withdrawn` are written together. Not a signature: no PIN is asked.
 - **Afterwards**: the quantity is no longer deducted from what is left of the sample, or of the aliquot it was taken from; the aliquot does not count as held at its place, and a storage excursion no longer lists it.
 
 ## Related pages
 
+- Sample preparation, Withdraw preparation
 - Aliquot record (opened from here and returned to)

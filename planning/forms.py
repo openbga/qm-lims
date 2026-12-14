@@ -226,8 +226,13 @@ class ReminderFilterForm(forms.Form):
             ("", pgettext_lazy("Reminder filter", "All reminders")),
             ("calibration", pgettext_lazy("Reminder filter", "Calibrations")),
             ("pull", pgettext_lazy("Reminder filter", "Stability pulls")),
+            ("enrolment", pgettext_lazy("Reminder filter", "Yearly stability enrolment")),
             ("reagent", pgettext_lazy("Reminder filter", "Reagents and standards")),
             ("qualification", pgettext_lazy("Reminder filter", "Qualifications")),
+            (
+                "supplier_reconfirmation",
+                pgettext_lazy("Reminder filter", "Supplier reconfirmation"),
+            ),
             ("proficiency", pgettext_lazy("Reminder filter", "Proficiency testing")),
             ("trend", pgettext_lazy("Reminder filter", "Out-of-trend alerts")),
             ("monitoring", pgettext_lazy("Reminder filter", "Monitoring excursions")),
@@ -409,4 +414,25 @@ class OOSResultsForm(FigureRecordsPeriodForm):
         label="Investigation outcome",
         required=False,
         choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
+    )
+
+
+class InvestigationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Investigation",
+        required=False,
+        choices=[
+            ("", "All concluded"),
+            ("confirmed", "Confirmed"),
+            ("invalidated", "Invalidated"),
+            ("beyond", "Open beyond the threshold"),
+        ],
+    )
+
+
+class CalibrationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Deadline",
+        required=False,
+        choices=[("", "All deadlines"), ("on_time", "Met"), ("missed", "Missed")],
     )

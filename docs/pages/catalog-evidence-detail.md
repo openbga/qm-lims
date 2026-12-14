@@ -55,6 +55,7 @@ Shows one method evidence record with its characteristics and the method version
 - **Characteristics evaluated**: Characteristic, Acceptance criterion, Result obtained, Criterion (Met or Not met), and **Remove** on a draft for recorders. Empty: "No characteristics recorded yet."
 - **Method versions relying on it**: Version (link to the method version), Status, In force ("Yes" or "No"). Empty: "No method version relies on this record."
 - **Signatures** and **History**: signatures and audit events of the record. Empty: "No signatures yet." and "No history recorded".
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

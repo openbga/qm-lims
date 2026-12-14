@@ -48,6 +48,7 @@ Shows one sampling schedule with how each of its periods stands, and leads to it
 - **Missed, no reason recorded** (when there are some): Period, State, Sample or reason, with a **Record why** link for analyst and quality.
 - **Periods**: Period, State, Sample or reason; newest first, the next period to come on top, the latest 25 with a note. Empty: "No period has started yet."
 - **Signatures** and **History**: the audit events of the schedule and of its missed-sample records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

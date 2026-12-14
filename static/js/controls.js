@@ -7,6 +7,7 @@
 //   input[data-vr-date]         typed date or date-time field with an inline calendar popover
 //   [data-vr-file]              file drop zone with the chosen file's name
 //   input[type=search]          one clear button
+//   select[data-vr-options-when] choices follow another select in the same form
 //   [data-vr-required-when]      required marker and accessible state follow a choice in the form
 //   [title]                     Bootstrap tooltip (focus and hover) instead of the native tooltip
 //   form                        novalidate: errors are server-rendered inline feedback
@@ -360,7 +361,8 @@
     var label = labelText(select); // before Tom Select points the <label> at its own control
     var multiple = select.multiple;
     var remote = select.hasAttribute("data-vr-lookup");
-    var searchable = multiple || remote || select.options.length > LONG_LIST;
+    var searchable = multiple || remote || select.options.length > LONG_LIST ||
+      select.vrLongestList > LONG_LIST;
     var empty = Array.prototype.find.call(select.options, function (option) { return option.value === ""; });
     var plugins = {};
     if (multiple) {
@@ -1334,6 +1336,47 @@
     }
   });
 
+  // A single select can offer a different list for each value of another select.
+  // Keep the empty choice and keep an entered value only while it is still offered.
+  var DEPENDENT_SELECT = "select[data-vr-options-when]";
+
+  function syncOptions(select) {
+    if (!select.form || settling(select)) {
+      return;
+    }
+    if (!select.vrChoices) {
+      select.vrChoices = JSON.parse(select.dataset.vrOptionsWhen);
+      select.vrLongestList = Object.values(select.vrChoices[1]).reduce(function (longest, group) {
+        return Math.max(longest, group.length + 1);
+      }, 0);
+    }
+    var rule = select.vrChoices;
+    var source = select.form.elements.namedItem(rule[0]);
+    if (!source || select.vrOptionSource === source.value) {
+      return;
+    }
+    select.vrOptionSource = source.value;
+    var options = rule[1][source.value] || [];
+    var previous = select.value;
+    var empty = select.querySelector('option[value=""]');
+    var picker = select.tomselect;
+    if (picker) {
+      picker.clear(true);
+      picker.clearOptions();
+    }
+    select.replaceChildren(empty);
+    options.forEach(function (pair) {
+      select.add(new Option(pair[1], pair[0], false, pair[0] === previous));
+    });
+    select.disabled = options.length === 0;
+    if (picker) {
+      picker.sync();
+      if (select.value !== previous) {
+        picker.trigger("change", select.value);
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- conditional requirements
 
   var CONDITIONAL_REQUIRED = "[data-vr-required-when]";
@@ -1364,6 +1407,7 @@
   document.addEventListener("change", function (event) {
     var control = event.target;
     if (control.matches("select, input[type=radio]") && control.form) {
+      each(control.form, DEPENDENT_SELECT, syncOptions);
       each(control.form, CONDITIONAL_REQUIRED, syncRequired);
     }
   });
@@ -1373,6 +1417,7 @@
   function init(scope) {
     scope = scope || document;
     each(scope, "form", function (form) { form.noValidate = true; });
+    each(scope, DEPENDENT_SELECT, syncOptions);
     each(scope, "select", initSelect);
     each(scope, "input[data-vr-suggest]", initSuggest);
     each(scope, "input[data-vr-date]", initDate);

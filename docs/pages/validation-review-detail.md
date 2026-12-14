@@ -57,6 +57,7 @@ Shows one periodic review: facts, findings and the evidence for its kind (accoun
 - **Audit trail review**: **Exceptions** (six lists with counts, each linking to its events), **Events drawn at random** and "Activity in the period (N events)" by action.
 - **System review**: Release and intended use, Rehearsals performed in the period, Configuration approved in the period, Access and audit trail reviews concluded in the period, Findings of other reviews still open.
 - **History**: the signatures and audit history of the review and its findings.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

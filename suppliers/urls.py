@@ -1,10 +1,23 @@
 from django.urls import path
 
-from . import qualification_views, views
+from . import comparison_views, qualification_views, views
+from .models import Reconfirmation
 
 app_name = "suppliers"
 urlpatterns = [
     path("", views.supplier_list, name="list"),
+    path(
+        "comparisons/<int:pk>/lot/<int:lot_pk>/confirm/",
+        comparison_views.decide,
+        {"outcome": Reconfirmation.State.CONFIRMED},
+        name="confirm",
+    ),
+    path(
+        "comparisons/<int:pk>/lot/<int:lot_pk>/do-not-confirm/",
+        comparison_views.decide,
+        {"outcome": Reconfirmation.State.FAILED},
+        name="do_not_confirm",
+    ),
     path("new/", views.supplier_new, name="new"),
     path("<int:pk>/", views.supplier_detail, name="detail"),
     path(

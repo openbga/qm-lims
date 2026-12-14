@@ -53,6 +53,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 - **Used by tests** (once tests are assigned, after Tests): columns Test (T-n link with the code under it), Quantity, Used (time and who recorded it), Status (Used, or Withdrawn for a use recorded in error) and Note; empty state "No test recorded a quantity used of this sample." The note gives "Left after tests: <quantity>."
 - **Isolates** (only when a test is a count in CFU or a presence or absence test, or an isolate was picked): columns Isolate (LI-n link), Test, Colony, Organism, State, with the note "Microorganisms picked from the counts in CFU and the presence or absence tests. The reassessment is concluded only once every isolate has a reviewed identification."
 - **Signatures** and **History**: the conclusion or withdrawal signature, and the audit events of the reassessment with their reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -79,6 +80,8 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 | Revision | `Reassessment.revision` | Integer | — | Raised by each test assigned or changed, and by the conclusion or withdrawal; signing pages bind to it |
 
 ## Rules and hidden logic
+
+- A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
 - The sampling date and new retest date follow the laboratory’s date format. The dates in force at the start stay as recorded, in YYYY-MM-DD.
 - **States**: Open, then Concluded (outcome Suitable or Use ended) or Withdrawn. One reassessment of a lot is open at a time. A concluded or withdrawn reassessment takes no more testing.

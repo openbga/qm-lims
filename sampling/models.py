@@ -58,7 +58,9 @@ class SamplingPlanRevision(ControlledRevision):
         help_text="Minimum total amount to collect, including any reserve.",
     )
     quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
+    validated_procedure = models.CharField(max_length=200, blank=True, db_default="")
     composite_allowed = models.BooleanField(default=False)
+    max_composite = models.PositiveIntegerField(blank=True, null=True)
     instructions = models.TextField(
         help_text="Sampling tools, location, precautions and labelling."
     )
@@ -72,6 +74,13 @@ class SamplingPlanRevision(ControlledRevision):
                 fields=["plan", "version"], name="sampling_plan_version_unique"
             ),
             models.CheckConstraint(
+                # Existing versions may have allowed composites without setting a maximum.
+                # They keep their signature and cannot create a composite.
+                condition=Q(max_composite__isnull=True)
+                | Q(composite_allowed=True, max_composite__gte=2),
+                name="sampling_plan_composite_limit",
+            ),
+            models.CheckConstraint(
                 condition=Q(minimum_quantity__gt=0), name="sampling_plan_quantity_positive"
             ),
             models.CheckConstraint(
@@ -83,6 +92,17 @@ class SamplingPlanRevision(ControlledRevision):
 
     def __str__(self):
         return f"{self.plan.code} v{self.version}"
+
+    @property
+    def marked_basis_label(self):
+        if not self.validated_procedure:
+            return str(SamplingBasis.ALL.label)
+        label = self.get_basis_display()
+        if self.parameter is not None:
+            label += f" · {plain(self.parameter)}"
+            if self.basis == SamplingBasis.PERCENT:
+                label += " %"
+        return label
 
     def content(self):
         return {
@@ -100,6 +120,12 @@ class SamplingPlanRevision(ControlledRevision):
             "minimum_quantity": plain(self.minimum_quantity),
             "quantity_unit": self.quantity_unit,
             "composite_allowed": self.composite_allowed,
+            **(
+                {"validated_procedure": self.validated_procedure}
+                if self.validated_procedure
+                else {}
+            ),
+            **({"max_composite": self.max_composite} if self.max_composite is not None else {}),
             "instructions": self.instructions,
             "rationale": self.rationale,
             "effective_from": self.effective_from.isoformat(),
@@ -223,6 +249,7 @@ class LotAssignment(models.Model):
 
 class SamplingPurpose(models.TextChoices):
     ROUTINE = "routine", "Routine sampling"
+    LOT = "lot", "Separate lot sample for unmarked tests"
     RESAMPLE = "resample", "Resample for an investigation"
 
 
@@ -239,6 +266,9 @@ class SamplingRecord(models.Model):
     plan_revision = models.ForeignKey(
         SamplingPlanRevision, on_delete=models.PROTECT, related_name="+"
     )
+    # Legacy records describe just their sample. A structured record links all its
+    # samples through SampleSource, including that first sample, in the same transaction.
+    linked_samples = models.PositiveIntegerField(default=0, db_default=0)
     containers_total = models.PositiveIntegerField()
     containers_required = models.PositiveIntegerField()
     containers_sampled = models.PositiveIntegerField()
@@ -271,12 +301,17 @@ class SamplingRecord(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="sampling_quantity_positive"),
             models.CheckConstraint(
+                condition=Q(linked_samples=0)
+                | Q(purpose="routine", linked_samples__gte=models.F("containers_sampled")),
+                name="sampling_linked_sample_count",
+            ),
+            models.CheckConstraint(
                 condition=Q(containers_sampled__gte=1)
                 & Q(containers_sampled__lte=models.F("containers_total")),
                 name="sampling_containers_within_lot",
             ),
             models.CheckConstraint(
-                condition=(Q(purpose="routine") & Q(resample_of__isnull=True))
+                condition=(Q(purpose__in=["routine", "lot"]) & Q(resample_of__isnull=True))
                 | (Q(purpose="resample") & Q(resample_of__isnull=False)),
                 name="sampling_resample_link",
             ),
@@ -288,6 +323,52 @@ class SamplingRecord(models.Model):
     @property
     def deviates(self):
         return bool(self.deviation)
+
+
+class SampleSource(models.Model):
+    """One sample of an individual sampling record. A correction copies the same samples.
+
+    The identifier belongs only to a container sample. A composite names its individual
+    samples by their primary keys, fixed with the record. Storage is the place at collection.
+    Laboratory custody starts separately at sample receipt.
+    """
+
+    class Kind(models.TextChoices):
+        CONTAINER = "container", "Individual container"
+        LOT = "lot", "Lot sample"
+        COMPOSITE = "composite", "Composite"
+
+    record = models.ForeignKey(SamplingRecord, on_delete=models.PROTECT, related_name="sources")
+    sample = models.ForeignKey("quality.Sample", on_delete=models.PROTECT, related_name="sources")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    identifier = models.CharField(max_length=80, blank=True)
+    members = models.JSONField(default=list, blank=True)
+    quantity = models.DecimalField(max_digits=14, decimal_places=4)
+    storage = models.CharField(max_length=160)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["record", "sample"], name="sampling_one_source"),
+            models.UniqueConstraint(
+                fields=["record", "identifier"],
+                condition=Q(kind="container"),
+                name="sampling_one_container",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0)
+                & ~Q(storage__regex=r"^\s*$")
+                & (
+                    Q(kind="container", members=[]) & ~Q(identifier__regex=r"^\s*$")
+                    | Q(kind="lot", identifier="", members=[])
+                    | Q(kind="composite", identifier="") & ~Q(members=[])
+                ),
+                name="sampling_source_shape",
+            ),
+        ]
+
+    def __str__(self):
+        return self.identifier or self.get_kind_display()
 
 
 class DeviationStatus(models.TextChoices):
@@ -625,3 +706,55 @@ class AliquotCustody(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.aliquot}"
+
+
+class SamplePreparation(models.Model):
+    """Work on a received lot sample or one of its aliquots, independent of quantity used.
+
+    Each correction or withdrawal is a new record attributed to its recorder. The person
+    who prepared the material stays the same throughout the chain.
+    """
+
+    sample = models.ForeignKey(
+        "quality.Sample", on_delete=models.PROTECT, related_name="preparations"
+    )
+    aliquot = models.ForeignKey(
+        SampleAliquot, on_delete=models.PROTECT, null=True, blank=True, related_name="preparations"
+    )
+    procedure = models.CharField(max_length=160)
+    procedure_version = models.CharField(max_length=60)
+    work = models.TextField(max_length=2000)
+    prepared_at = models.DateTimeField()
+    prepared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField(max_length=2000)
+    corrects = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="corrected_by"
+    )
+    withdrawn = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~(Q(procedure="") | Q(procedure_version="") | Q(work="") | Q(reason="")),
+                name="sample_preparation_details",
+            ),
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=False)
+                | Q(withdrawn=False, prepared_by=models.F("recorded_by")),
+                name="sample_preparation_origin",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"PREP-{self.pk}"
+
+    def __str__(self):
+        return self.identifier

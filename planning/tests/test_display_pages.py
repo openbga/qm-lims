@@ -149,13 +149,23 @@ def test_work_dates_and_the_plan_input_keep_distinct_formats(client, people):
 def test_large_counts_agree_in_the_link_text_accessible_name_and_share(client, people, monkeypatch):
     # Exercise display of large counts without creating a thousand unrelated lot records.
     today = timezone.localdate()
-    current, previous = figures.quality_comparison(today, today)
-    current.update(decided=1234, released=1234, released_share=Decimal("100"))
-    monkeypatch.setattr(figures, "quality_comparison", lambda start, end: (current, previous))
+    periods = figures.quality_periods
+
+    def large_periods(windows):
+        rows = periods(windows)
+        # The selected day and its single month have the same cohort.
+        assert windows[0] == windows[2] == (today, today)
+        for row in (rows[0], rows[2]):
+            row.update(decided=1234, released=1234, released_share=Decimal("100"))
+        return rows
+
+    monkeypatch.setattr(figures, "quality_periods", large_periods)
     login(client, people["quality"])
     html = client.get(url("quality_figures", start=today, end=today)).content.decode()
     assert 'aria-label="Lots decided, Selected period 1.234">1.234</a>' in html
     assert 'aria-label="Lots decided, Previous period 0">0</a>' in html
+    assert f'aria-label="Lots decided, {today:%Y-%m} 1.234">1.234</a>' in html
+    assert f"{today:%Y-%m} · 1.234" in html
     totals = dict.fromkeys(views.COUNTS, 0)
     totals.update(reviewed=1234, with_due=1234, on_time=617)
     summary = views._summary(totals, {})

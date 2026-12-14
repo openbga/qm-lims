@@ -14,7 +14,7 @@
       {% if preview.additional_rules %}{% fact label="Additional rule sets in force" %}{% for rule in preview.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}{% endif %}
       {% if preview.plan %}{% fact label="Sampling plan" %}{{ preview.plan }}{% if preview.plan.pk == current.plan_revision_id %} · kept{% endif %}{% endfact %}{% endif %}
       {% fact label="Rule set" %}{{ lot.rules }}{% if preview.rules.pk != lot.rules_id %} <span aria-hidden="true">→</span><span class="visually-hidden">replaced by</span> <strong>{{ preview.rules }}</strong>, the version in force{% endif %}{% endfact %}
-      {% fact label="Hold recorded" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+      {% fact label="Hold recorded" %}{{ current.assigned_by|person }} · {{ current.assigned_at|when:"record" }}{% endfact %}
     </dl>
 {% endpanel %}
 {% if preview.reasons %}

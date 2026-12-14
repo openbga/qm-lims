@@ -5,7 +5,8 @@ what the checks on receipt found and the storage location it was put in. A recei
 all found what was expected is accepted as recorded; any other is a deviation that a quality
 person who neither received nor sampled the sample assesses with a signature: accepted for
 testing with the deviation, or rejected. A rejected sample takes no tests and answers for nothing
-in the lot's testing; the lot is sampled again. A rule set may require the receipt
+in the lot's testing. A rejected individual from a marked lot blocks release even if other
+containers are sampled. A rule set may require the receipt
 (``sample_receipt``): a sample of its lots then takes its first tests only once received and
 accepted.
 
@@ -27,6 +28,7 @@ from django.db.models import (
     Exists,
     F,
     OuterRef,
+    Q,
     Subquery,
     Value,
     When,
@@ -46,6 +48,7 @@ from .models import (
     ReceiptStatus,
     SampleCustody,
     SampleReceipt,
+    SampleSource,
     SamplingRecord,
 )
 
@@ -109,6 +112,25 @@ def _need_reason(reason):
 # --- Reading ---------------------------------------------------------------------------------
 
 
+def with_individual_source():
+    """Use one query for a lot's receipts, including any rejected individual."""
+    identifier = SampleSource.objects.filter(
+        sample_id=OuterRef("sample_id"),
+        kind=SampleSource.Kind.CONTAINER,
+        record__corrected_by__isnull=True,
+    ).values("identifier")[:1]
+    return SampleReceipt.objects.annotate(container_identifier=Subquery(identifier))
+
+
+def rejection_advice(receipt):
+    if receipt.container_identifier:
+        return (
+            f"Rejection of container {receipt.container_identifier} prevents QC release. "
+            "Another sample cannot replace this individual. Refer the discrepancy to quality."
+        )
+    return "Sample the lot again."
+
+
 def receipt_of(sample):
     return SampleReceipt.objects.filter(sample_id=sample.pk).select_related("location").first()
 
@@ -116,10 +138,13 @@ def receipt_of(sample):
 def current_record(sample):
     """The latest sampling record of the sample's correction chain, or None for a sample
     recorded without sampling provenance."""
-    records = list(SamplingRecord.objects.filter(sample_id=sample.pk))
-    corrected = {r.corrects_id for r in records if r.corrects_id}
-    current = [r for r in records if r.pk not in corrected]
-    return current[-1] if current else None
+    return (
+        SamplingRecord.objects.filter(
+            Q(sample_id=sample.pk) | Q(sources__sample_id=sample.pk), corrected_by__isnull=True
+        )
+        .order_by("-recorded_at", "-pk")
+        .first()
+    )
 
 
 def latest_move(sample):
@@ -218,7 +243,26 @@ def testing_refusal(sample, tested):
     """Why this sample takes no tests now, or None. ``tested``: whether it already has tests
     (testing knows; a receipt comes before the first). Read-only: testing calls it under its
     lock on the lot, which every receipt and assessment takes too."""
-    receipt = receipt_of(sample)
+    receipt = with_individual_source().filter(sample_id=sample.pk).first()
+    rules = receipt_rules(Lot.objects.get(pk=sample.lot_id)) if not receipt and not tested else []
+    return _testing_refusal(sample, receipt, rules)
+
+
+def testing_refusals(lot, samples, tested):
+    """The single-sample preflight, reading the lot's receipts and rules once."""
+    received = {r.sample_id: r for r in with_individual_source().filter(sample__lot=lot)}
+    rules = (
+        receipt_rules(lot)
+        if any(s.pk not in tested and s.pk not in received for s in samples)
+        else []
+    )
+    return {
+        s.pk: _testing_refusal(s, received.get(s.pk), [] if s.pk in tested else rules)
+        for s in samples
+    }
+
+
+def _testing_refusal(sample, receipt, rules):
     if receipt is not None:
         if receipt.status == ReceiptStatus.PENDING:
             return (
@@ -228,10 +272,10 @@ def testing_refusal(sample, tested):
         if receipt.status == ReceiptStatus.REJECTED:
             return (
                 f"Sample {sample.reference} was rejected on receipt and takes no tests. "
-                "Sample the lot again."
+                + rejection_advice(receipt)
             )
         return None
-    if not tested and (rules := receipt_rules(Lot.objects.get(pk=sample.lot_id))):
+    if rules:
         return (
             f"Rule set {rules[0]} requires the receipt of each sample in the laboratory before "
             f"its first tests. Record the receipt of sample {sample.reference}."
@@ -251,7 +295,7 @@ def rejected_samples(lot):
 def lot_blockers(lot, samples):
     """Reasons the receipts of the lot's samples hold its QC disposition: a receipt awaiting
     quality assessment, and every sample rejected on receipt. Read-only, under the lot lock."""
-    receipts = {r.sample_id: r for r in SampleReceipt.objects.filter(sample__lot_id=lot.pk)}
+    receipts = {r.sample_id: r for r in with_individual_source().filter(sample__lot_id=lot.pk)}
     reasons = [
         f"The receipt of sample {s.reference} awaits quality assessment."
         for s in samples
@@ -261,7 +305,10 @@ def lot_blockers(lot, samples):
         (r := receipts.get(s.pk)) is not None and r.status == ReceiptStatus.REJECTED
         for s in samples
     ):
-        reasons.append("Every sample of the lot was rejected on receipt. Sample the lot again.")
+        reason = "Every sample of the lot was rejected on receipt."
+        if not any(r.container_identifier for r in receipts.values()):
+            reason += " Sample the lot again."
+        reasons.append(reason)
     return reasons
 
 
@@ -311,7 +358,7 @@ def assessment_authors(receipt):
     from .services import record_author_ids
 
     ids = {receipt.received_by_id}
-    for record in SamplingRecord.objects.filter(sample_id=receipt.sample_id):
+    if record := current_record(receipt.sample):
         ids |= record_author_ids(record)
     return ids
 

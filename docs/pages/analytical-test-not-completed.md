@@ -4,7 +4,7 @@ urls: analytical:test_not_completed
 views: analytical.views.test_not_completed
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Quality signs that an open test cannot be completed and why. The test and its data are kept; the test is repeated, or an investigation decides what follows.
 ---
 
@@ -72,6 +72,9 @@ A quality person signs that an open test cannot be completed (the sample was los
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- A corrected receipt can put a lot-size inspection on hold. You can still close an unfinished failure into an investigation, or close a test already under investigation. You cannot start a repeat while the hold remains.
+- A marked test answers for its original container only. A repeat uses that sample or an eligible replacement linked to the same container, subject to the usual authorization. A composite result remains supplementary across repeats.
 
 - **What follows** is decided by the test, not by the signer:
   1. **The test belongs to an investigation** (an authorized retest or resample, or a rerun of one). Nothing is repeated and the form has no repeat fields. The summary reads: "The test belongs to INV-n, which decides what follows: its conclusion, or another authorized retest within the specification's limit." The investigation must be open ("This test's investigation is closed."); its revision advances, so a conclusion page opened before is stale.

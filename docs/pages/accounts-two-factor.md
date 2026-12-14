@@ -49,6 +49,8 @@ The **Account access** breadcrumb and a short introduction (which, when the site
 - After new recovery codes are made, this URL shows **Your recovery codes** instead: ten codes in a numbered list and the link **I have saved the codes**.
 - **On since**, **Set up** and **Added** use the laboratory’s calendar and date format. Last use keeps its time and zone.
 
+The last use times for the authenticator app and keys include the laboratory time zone abbreviation in effect at that instant.
+
 ## Actions
 
 Every action needs your current password. When two-factor sign-in is on it also needs a second factor: a code, or the key (leave the code empty and your browser asks for a key registered at this host name).

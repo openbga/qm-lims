@@ -140,7 +140,17 @@ def test_rule_list_shows_local_boundary_days_only(client, people):  # noqa: F811
         assert day(start.date() + timedelta(days=1)) in listed.text
         assert f"to {day(end.date() + timedelta(days=1))}" in listed.text
         assert f"Superseded by version 2 from {when(boundary)}" in listed.text
-        assert when(signature.signed_at) in listed.text
+        # The approval column includes the full zone. Check the original instant
+        # and the visible local minute independently of the selected day format.
+        signed_at = timezone.localtime(signature.signed_at)
+        stamp = when(signature.signed_at, "record")
+        assert stamp in listed.text
+        assert f'datetime="{signed_at.isoformat()}"' in stamp
+        assert signed_at.strftime("%Y-%m-%d %H:%M") in stamp
+        assert "UTC+05:45 · Asia/<wbr>Kathmandu" in stamp
+        assert when(signature.signed_at) == (
+            f'<time datetime="{signed_at.isoformat()}">{signed_at:%Y-%m-%d %H:%M} +0545</time>'
+        )
         drafts = client.get(url, {"status": "draft"})
         assert f"from {day(end.date() + timedelta(days=1))}" in drafts.text
         assert 'type="datetime-local"' in drafts.text

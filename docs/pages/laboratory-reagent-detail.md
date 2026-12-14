@@ -67,6 +67,7 @@ Provenance, release state, quantity in stock, the lots a solution was prepared f
 - **Impact assessments**: the assessments whose cause is this lot, newest first: Assessment (identifier with its title), Period of concern (from to until) and Status. Empty: "No impact assessment names this lot as its cause."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

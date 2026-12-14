@@ -59,6 +59,7 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 - **Empty state**: "No versions" ("Create the first version of this method.").
 - **History**: audit events for the method and all its versions (including QC check changes), oldest first.
 - **Foot line**: the method code, when the page was viewed and by whom.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

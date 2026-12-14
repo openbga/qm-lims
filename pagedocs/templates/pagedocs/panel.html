@@ -1,15 +1,16 @@
-{% load static ui %}{% comment %}
-The Help drawer: one edge only, set off by its own surface and a soft left shadow, never a border.
+{% load i18n static ui %}{% comment %}
+The Help drawer: one edge only, set off by its own surface and a soft shadow, never a border.
 pagedocs.js loads the current page's documentation (fragment.html) into the body, docks the drawer
 inside the form dialog while that is open, and keeps the open state and width per person.
-{% endcomment %}<aside class="pagedocs-panel" id="pagedocs-panel" aria-label="Page documentation" data-pagedocs-panel data-pagedocs-endpoint="{{ endpoint }}">
-  <div class="pagedocs-splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="pagedocs-panel" aria-label="Resize page documentation" aria-describedby="pagedocs-resize-help" data-pagedocs-splitter></div>
-  <p class="visually-hidden" id="pagedocs-resize-help">Use the Left and Right arrows to resize. Home sets the narrowest width, End the widest; a double-click restores the default. Escape closes the documentation.</p>
+{% endcomment %}{% get_current_language_bidi as shell_rtl %}{% get_current_language as shell_language %}
+<aside class="pagedocs-panel" id="pagedocs-panel"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %} aria-label="{% translate "Page documentation" context "Page help" %}" data-pagedocs-panel data-pagedocs-error="{% translate "Documentation could not be loaded. Use the full-page link or try again." context "Page help" %}" data-pagedocs-endpoint="{{ endpoint }}">
+  <div class="pagedocs-splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="pagedocs-panel" aria-label="{% translate "Resize page documentation" context "Page help" %}" aria-describedby="pagedocs-resize-help" data-pagedocs-splitter data-pagedocs-width-label="{% translate "{width} pixels wide" context "Page help" %}"></div>
+  <p class="visually-hidden" id="pagedocs-resize-help">{% translate "Use the Left and Right arrows to resize. Home sets the narrowest width, End the widest; a double-click restores the default. Escape closes the documentation." context "Page help" %}</p>
   <div class="pagedocs-header">
-    <p class="pagedocs-kicker">{% icon name="journal-text" %}<span>Help</span></p>
-    <a class="btn btn-sm btn-outline-secondary vr-btn-icon pagedocs-full" href="{{ full_url }}" data-pagedocs-full title="Open as a full page" data-bs-placement="bottom">{% icon name="file-earmark-text" %}<span class="visually-hidden">Open documentation as a full page</span></a>
-    <button class="btn btn-sm btn-outline-secondary vr-btn-icon" type="button" aria-label="Close page documentation" title="Close" data-bs-placement="bottom" data-pagedocs-close>{% icon name="x-lg" %}</button>
+    <p class="pagedocs-kicker">{% icon name="journal-text" %}<span>{% translate "Help" context "Page help" %}</span></p>
+    <a class="btn btn-sm btn-outline-secondary vr-btn-icon pagedocs-full" href="{{ full_url }}" data-pagedocs-full title="{% translate "Open as a full page" context "Page help" %}" data-bs-placement="bottom">{% icon name="file-earmark-text" %}<span class="visually-hidden">{% translate "Open documentation as a full page" context "Page help" %}</span></a>
+    <button class="btn btn-sm btn-outline-secondary vr-btn-icon" type="button" aria-label="{% translate "Close page documentation" context "Page help" %}" title="{% translate "Close" context "Page help" %}" data-bs-placement="bottom" data-pagedocs-close>{% icon name="x-lg" %}</button>
   </div>
-  <div class="pagedocs-body" data-pagedocs-body aria-live="polite"><p class="vr-muted">Loading documentation…</p></div>
+  <div class="pagedocs-body" data-pagedocs-body aria-live="polite"><p class="vr-muted">{% translate "Loading documentation…" context "Page help" %}</p></div>
 </aside>
 <script src="{% static 'pagedocs/pagedocs.js' %}" defer></script>

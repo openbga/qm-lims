@@ -3,15 +3,15 @@
 {% comment %}The central lot record: key facts, receipt, supplier certificates and results, samples and results, certificates of analysis and every electronic signature on the lot and its results.{% endcomment %}
 {% block page_title_class %} vr-data{% endblock %}
 {% block breadcrumbs %}{% url 'quality:lot_list' as list_url %}{% breadcrumbs section="Lots" section_url=list_url current=lot.number %}{% endblock %}
-{% block page_meta %}{% page_meta %}<li>{% include "quality/includes/lot_status.html" with lot=lot size="lg" only %}</li>{% if dates_status %}<li>{% status label=dates_status.0 tone=dates_status.1 size="lg" %}</li>{% endif %}{% for inv in open_investigations %}<li>{% status label=inv.get_phase_display tone="danger" size="lg" %}</li>{% endfor %}{% if assignment.status == "hold" %}<li>{% status label=assignment.get_status_display tone="warning" size="lg" %}</li>{% endif %}{% for hold in holds %}<li><a href="{% url 'stability:hold_detail' hold.pk %}" title="{{ hold.identifier }}">{% status label=hold.get_kind_display|add:" hold" tone="hold" size="lg" %}</a></li>{% endfor %}<li>{% if assignment %}{% material_tag material=assignment.material size="lg" %}{% else %}{% material_tag material=lot.material size="lg" %}{% endif %}</li>{% fill line %}{% if receipt %}Received <strong>{{ receipt.received_on|calendar_day }}</strong> · {% endif %}Record revision <strong class="vr-data">{{ lot.revision }}</strong>{% endfill %}{% endpage_meta %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% include "quality/includes/lot_status.html" with lot=lot size="lg" only %}</li>{% if dates_status %}<li>{% status label=dates_status.0 tone=dates_status.1 size="lg" %}</li>{% endif %}{% for inv in open_investigations %}<li>{% status label=inv.get_phase_display tone="danger" size="lg" %}</li>{% endfor %}{% if inspection_hold or assignment.status == "hold" %}<li>{% status label="Applicability hold" tone="warning" size="lg" %}</li>{% endif %}{% for hold in holds %}<li><a href="{% url 'stability:hold_detail' hold.pk %}" title="{{ hold.identifier }}">{% status label=hold.get_kind_display|add:" hold" tone="hold" size="lg" %}</a></li>{% endfor %}<li>{% if assignment %}{% material_tag material=assignment.material size="lg" %}{% else %}{% material_tag material=lot.material size="lg" %}{% endif %}</li>{% fill line %}{% if receipt %}Received <strong>{{ receipt.received_on|calendar_day }}</strong> · {% endif %}Record revision <strong class="vr-data">{{ lot.revision }}</strong>{% endfill %}{% endpage_meta %}{% endblock %}
 {% block page_actions %}
 {% if lot.state == 'quarantine' %}
 {% if can_export %}<a class="btn btn-outline-secondary" href="{% url 'quality:lot_record' lot.pk %}">{% icon name="download" %}Export record</a>{% endif %}
-{% if can_record and can_dispose and not disposition_denied %}<a class="btn btn-outline-secondary" href="{% url 'quality:sample_new' lot.pk %}">{% icon name="plus-lg" %}Add sample</a>{% endif %}
+{% if can_sample and can_dispose and not disposition_denied %}<a class="btn btn-outline-secondary" href="{% if plan_sampling %}{% url 'sampling:sampling_new' lot.pk %}{% else %}{% url 'quality:sample_new' lot.pk %}{% endif %}">{% icon name="plus-lg" %}{% if plan_sampling %}Record sampling{% else %}Add sample{% endif %}</a>{% endif %}
 {% if can_dispose and disposition_denied %}<span class="vr-action-note" data-refused="disposition">{{ disposition_denied }}</span>{% endif %}
 {% if can_reject %}<a class="btn btn-outline-danger" href="{% url 'quality:lot_reject' lot.pk %}">{% icon name="x-circle" %}Reject lot</a>{% elif reject_note and not disposition_self %}<span class="vr-action-note" data-refused="reject">{{ reject_note }}</span>{% endif %}
 {% if can_cancel %}{% more_actions %}<li><a class="dropdown-item" href="{% url 'quality:lot_cancel' lot.pk %}">{% icon name="dash-circle" %}Cancel lot received in error</a></li>{% endmore_actions %}{% endif %}
-{% if can_dispose and not disposition_denied %}<a class="btn btn-primary" href="{% url 'quality:disposition' lot.pk %}">Review disposition</a>{% elif can_record %}<a class="btn btn-primary" href="{% url 'quality:sample_new' lot.pk %}">{% icon name="plus-lg" %}Add sample</a>{% endif %}
+{% if can_dispose and not disposition_denied %}<a class="btn btn-primary" href="{% url 'quality:disposition' lot.pk %}">Review disposition</a>{% elif can_sample %}<a class="btn btn-primary" href="{% if plan_sampling %}{% url 'sampling:sampling_new' lot.pk %}{% else %}{% url 'quality:sample_new' lot.pk %}{% endif %}">{% icon name="plus-lg" %}{% if plan_sampling %}Record sampling{% else %}Add sample{% endif %}</a>{% endif %}
 {% else %}
 {% if can_export %}<a class="btn btn-outline-secondary" href="{% url 'quality:lot_record' lot.pk %}">{% icon name="download" %}Export record</a>{% endif %}
 {% if lot.state == 'released' and can_issue_coa %}<a class="btn btn-primary" href="{% url 'reporting:issue_preview' lot.pk %}">Issue certificate of analysis</a>{% endif %}
@@ -22,6 +22,8 @@
 {% if open_investigations %}{% with inv=open_investigations.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> · {{ inv.get_phase_display }}{% if inv.held_test %} · {{ inv.held_test.label }} {{ inv.held_test.test_code }}{% if inv.held_test.sample %}, sample {{ inv.held_test.sample.reference }}{% endif %}{% endif %}. An open investigation holds its lot, or its stability pull, until quality signs a conclusion.{% endnotice %}{% endwith %}
 {% elif holds %}{% with hold=holds.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'stability:hold_detail' hold.pk %}">{{ hold.identifier }}</a> ({{ hold.get_kind_display|lower }} hold) is active: {{ hold.reason }}{% endnotice %}{% endwith %}
 {% elif assignment.status == "hold" %}{% notice tone="warning" label="Applicability hold" %}{% for reason in assignment.hold_reasons %}{{ reason }} {% endfor %}<a href="{% url 'sampling:lot' lot.pk %}">Requirements and sampling</a>{% endnotice %}{% endif %}
+{% if inspection_hold %}{% notice tone="hold" label="Inspection held" blocking=True %}{{ inspection_hold }} <a href="{% url 'sampling:lot' lot.pk %}">Requirements and sampling</a>{% endnotice %}{% endif %}
+{% if supplier_comparisons.0.hold %}{% notice tone="warning" label="Supplier results on hold" %}<a href="#supplier-comparisons-heading">Review supplier comparisons</a> before relying on the covered results. The laboratory can still perform the tests.{% endnotice %}{% endif %}
 {% if decision %}
 {% if lot.state == 'rejected' %}{% firstof "Rejection" as decision_title %}{% else %}{% firstof "Cancelled as received in error" as decision_title %}{% endif %}
 {% panel title=decision_title heading_id="decision-heading" %}
@@ -45,7 +47,7 @@
     {% fact label="Received" %}{% if receipt %}{{ receipt.received_on|calendar_day }}<small>by {{ receipt.recorded_by|person }}</small>{% endif %}{% endfact %}
     {% fact label="Quantity" %}{% if receipt %}<span class="vr-data">{{ receipt.quantity_text }} {{ receipt.quantity_unit }}</span><small>{{ receipt.containers }} · {{ receipt.container_description }}</small>{% endif %}{% endfact %}
     {% fact label="Rule set" %}{% code value=lot.rules %}{% for extra in assignment.payload.additional_rules %}{% if forloop.first %}<small>Applied in addition by the lot's requirements: {% else %}, {% endif %}{{ extra.code }} v{{ extra.version }}{% if forloop.last %}</small>{% endif %}{% endfor %}{% endfact %}
-    {% fact label="Requirements" %}{% if assignment.status == "ready" %}{% status label=assignment.get_status_display tone="success" %}{% elif assignment %}{% status label=assignment.get_status_display tone="warning" %}{% else %}{% status label="Not assigned" tone="neutral" %}{% endif %}{% endfact %}
+    {% fact label="Requirements" %}{% if inspection_hold %}{% status label="Applicability hold" tone="warning" %}{% elif assignment.status == "ready" %}{% status label=assignment.get_status_display tone="success" %}{% elif assignment %}{% status label=assignment.get_status_display tone="warning" %}{% else %}{% status label="Not assigned" tone="neutral" %}{% endif %}{% endfact %}
     {% fact label="Specification" %}{% if assignment.specification_revision %}{% code value=assignment.specification_revision %}{% endif %}{% endfact %}
   </dl>
 {% endpanel %}
@@ -68,7 +70,7 @@
 {% endif %}
 {% endfill %}
 {% panel title="Receipt" heading_id="receipt-heading" %}
-  {% fill actions %}{% if can_record and lot.state == 'quarantine' %}{% if receipt %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_correct' lot.pk %}">Correct receipt details</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_new' lot.pk %}">Record receipt details</a>{% endif %}{% endif %}{% endfill %}
+  {% fill actions %}<a class="vr-panel-link" href="{% url 'manufacturing:list' %}?lot={{ lot.number|urlencode }}">Trace shipments{% icon name="arrow-right" %}</a>{% if can_record and lot.state == 'quarantine' %}{% if receipt %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_correct' lot.pk %}">Correct receipt details</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_new' lot.pk %}">Record receipt details</a>{% endif %}{% endif %}{% endfill %}
   {% if receipt %}
   <dl class="vr-facts">
     {% fact label="Source" value=receipt.get_source_display %}
@@ -88,6 +90,9 @@
 {% if receipt %}{% history_panel events=receipt_history title="Receipt history" heading_id="receipt-history-heading" collapsible=True %}
   {% for entry in receipt_history %}{% history_item title=entry.title at=entry.receipt.recorded_at actor=entry.receipt.recorded_by by="Recorded by" reason=entry.receipt.reason changes=entry.changes icon=entry.icon %}{% endfor %}
 {% endhistory_panel %}{% endif %}
+{% if production.protocol or production.history %}
+  {% include "stability/_lot_production.html" with production=production lot=lot can_record=can_record_production only %}
+{% endif %}
 {% panel title="Expiry and retest dates" heading_id="dates-heading" %}
   {% fill actions %}{% if can_record_dates %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:lot_dates' lot.pk %}">{% if dates_record %}Correct dates{% else %}Record dates{% endif %}</a>{% endif %}{% endfill %}
   {% if dates %}
@@ -152,9 +157,14 @@
   <p class="mt-3 mb-0">An impact assessment records what a failure affected and the decision on each record; it changes nothing on this lot. A hold placed through it is this lot's quality hold.</p>
 {% endpanel %}
 {% endif %}
+{% include "quality/includes/quality_events.html" with links=quality_events lot=lot can_link=can_dispose only %}
+{% if supplier_comparisons %}
+  {% include "suppliers/_lot_comparisons.html" with comparisons=supplier_comparisons lot=lot only %}
+{% endif %}
 {% panel title="Supplier certificates" heading_id="certificates-heading" %}
   {% fill actions %}{% if can_record and supplied and lot.state == 'quarantine' and not certificate_blocker %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:certificate_new' lot.pk %}">Record supplier certificate</a>{% endif %}{% endfill %}
   {% if certificates %}
+  {% if marked_codes %}<p>A supplier result cannot answer a test required for each sampled container ({{ marked_codes|join:", " }}). Test the individual samples.</p>{% endif %}
   <p>Results stated by the supplier, compared with this lot's approved requirements. They are not the laboratory's own tests. A stated result counts towards QC disposition only when it is accepted in place of a test; propose one from its certificate.</p>
   <div class="vr-table-wrap">
     <table class="table vr-table mb-0" aria-labelledby="certificates-heading">
@@ -211,8 +221,8 @@
   {% for sample in samples %}
   {% panel_section rule=forloop.counter0 %}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <h3 class="h6 mb-0"><span class="vr-id">{{ sample.reference }}</span> <span class="vr-sub">collected {{ sample.collected_at|when }}</span></h3>
-      {% if can_record and lot.state == 'quarantine' %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:result_new' sample.pk %}">Record result<span class="visually-hidden"> for {{ sample.reference }}</span></a>{% endif %}
+      <h3 class="h6 mb-0"><span class="vr-id">{{ sample.reference }}</span>{% if sample.container %} · Container {{ sample.container }}{% elif sample.composite %} · Composite{% endif %} <span class="vr-sub">collected {{ sample.collected_at|when }}</span></h3>
+      {% if can_sample and lot.state == 'quarantine' and not marked_codes %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:result_new' sample.pk %}">Record result<span class="visually-hidden"> for {{ sample.reference }}</span></a>{% endif %}
     </div>
     {% if sample.native_tests %}
     <div class="vr-table-wrap">
@@ -223,7 +233,7 @@
           {% for t in sample.native_tests %}
           <tr>
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}</th>
-            <td>{% code value=t.test_code %}</td>
+            <td>{% code value=t.test_code %}{% if sample.composite and t.test_code in marked_codes %}<span class="vr-sub d-block">Supplementary. A composite cannot answer a test required for each sampled container.</span>{% endif %}</td>
             <td>{% include "analytical/_test_status.html" with test=t plain=True only %}</td>
             <td class="text-end vr-nowrap">{% if t.reportable_display %}{{ t.reportable_display }}{% if t.spec.unit %} <span class="vr-muted small">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           </tr>

@@ -40,6 +40,7 @@ One lot of a consumable received into stock: what is left of it, its expiry, its
 - **Details**: Expiry date ("None" when it has none; labelled Expired in the danger tone or Expiring soon in the warning tone), In stock (only for a lot not used up), Consumable (the item code linking to its record, with its name), Supplier lot, Supplier, Received, Where it is kept, Note, Used up (when and by whom, once used up), Recorded by, Recorded and Revision. A fact with no value shows a dash.
 - **Stock**: Recorded, Entry (Received, Stock count, Used or Written off), Change (with + or −), Left, Why, As given and By. Newest first. Empty: "No stock entry is recorded."
 - **Signatures** and **History**: the audit events of this lot with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -54,7 +54,7 @@ from laboratory.ui import (
     when,
 )
 
-from . import excursions, gates, reserves, services, shelf_life_views, testing
+from . import excursions, gates, programme_views, reserves, services, shelf_life_views, testing
 from .evidence import (
     CONFORMS,
     FAILS,
@@ -90,6 +90,7 @@ from .models import (
     StorageLocation,
     Study,
 )
+from .programme import programme
 
 HOME = "Stability and retention"
 
@@ -186,9 +187,16 @@ def pulls_to_accept(user, queryset=None):
 def overview(request):
     access(request.user)
     today = timezone.localdate()
+    lines = programme(today).lines
     pulls = Pull.objects.all()  # the pull list's base: each count is its filter's rows
     link = reverse("stability:pull_list")
     queues = [
+        (
+            "Yearly enrolment due",
+            sum(1 for line in lines if line.outstanding),
+            "danger" if any(line.status == "Overdue" for line in lines) else "warning",
+            reverse("planning:reminders") + "?kind=enrolment",
+        ),
         (
             "Pulls overdue",
             _pull_filter(pulls, "overdue", today).count(),
@@ -258,9 +266,10 @@ def overview(request):
     ]
     return render(
         request,
-        "ops/overview.html",
+        "stability/overview.html",
         {
             "page_title": "Stability and retention",
+            "lines": lines,
             "tabs": section_tabs(request),
             "intro": "Protocol-driven pulls, reserve samples, retention obligations and holds. "
             "A pull is tested in the system against the acceptance criteria of its protocol, "
@@ -396,7 +405,7 @@ def protocol_new(request):
 def protocol_detail(request, pk):
     access(request.user)
     p = get_object_or_404(
-        Protocol.objects.select_related("author", "specification__material"), pk=pk
+        Protocol.objects.select_related("author", "specification__material", "material"), pk=pk
     )
     user = request.user
     conditions = list(p.conditions.all())
@@ -451,6 +460,7 @@ def protocol_detail(request, pk):
         state=_protocol_state(p),
         facts=[
             ("Product", p.product),
+            *programme_views.rule_facts(p),
             (
                 "Protocol document",
                 external_link(p.document_url, p.document_ref)
@@ -471,6 +481,7 @@ def protocol_detail(request, pk):
         actions=actions,
         notice=notice,
         sections=[
+            *programme_views.protocol_sections(p, user),
             section(
                 "Storage conditions",
                 [
@@ -644,12 +655,14 @@ def protocol_approve(request, pk):
         title=f"Approve {p.identifier}",
         identifier=p.identifier,
         meaning="approved",
-        meaning_text="You approve the complete protocol: its conditions, timepoints and tests, "
+        meaning_text="You approve the complete protocol, including any yearly enrolment rule, "
+        "its conditions, timepoints and tests, "
         "and the specification that states their acceptance criteria where one is named. "
         "Earlier approved versions of this code are superseded.",
         button="Sign and approve",
         facts=[
             ("Product", p.product),
+            *programme_views.rule_facts(p),
             ("Conditions", p.conditions.count()),
             ("Timepoints", p.timepoints.count()),
             (
@@ -739,6 +752,18 @@ def _study_state(study):
     return status(study.get_state_display(), tone)
 
 
+def _closure(study):
+    if not study.packaging:
+        return study.container_closure
+    note = f"Primary packaging: {study.packaging}"
+    if study.additional_reason:
+        note += f" · Additional study: {study.get_additional_reason_display()}"
+    # The usual clipped sub-line can hide the entire additional-study reason.
+    return format_html(
+        '{}<small class="d-block vr-muted">{}</small>', study.container_closure, note
+    )
+
+
 @login_required
 def study_list(request):
     access(request.user)
@@ -771,7 +796,7 @@ def study_list(request):
                 reverse("quality:lot_detail", args=[s.lot_id]),
                 sub=s.protocol.product,
             ),
-            s.container_closure,
+            _closure(s),
             calendar_day(s.start_date),
             _study_state(s),
         ]
@@ -780,7 +805,8 @@ def study_list(request):
     return list_page(
         request,
         title="Stability studies",
-        intro="One study per approved protocol, lot and container closure.",
+        intro="Yearly programmes allow repeat studies of a lot. Other protocols allow one study "
+        "per lot and container closure.",
         noun="studies",
         columns=[
             ("Study", "identifier", False),
@@ -804,8 +830,12 @@ def study_list(request):
 @login_required
 def study_new(request):
     require_role(request.user, *services.AUTHORS)
-    initial = {"protocol": request.GET.get("protocol")} if request.method == "GET" else None
-    form = StudyForm(request.POST or None, initial=initial)
+    initial = {}
+    if request.method == "GET":
+        for key in ("protocol", "lot", "packaging"):
+            if key in request.GET:
+                initial[key] = request.GET[key]
+    form = StudyForm(request.POST if request.method == "POST" else None, initial=initial)
     if request.method == "POST" and form.is_valid():
         study, _ = run_form(
             request,
@@ -973,6 +1003,12 @@ def study_detail(request, pk):
                 ),
             ),
             ("Container and closure", s.container_closure),
+            *([("Primary packaging", s.packaging)] if s.packaging else []),
+            *(
+                [("Additional study", s.get_additional_reason_display())]
+                if s.additional_reason
+                else []
+            ),
             ("Lot rule basis at start", cell(s.rule_basis, code=True) if s.rule_basis else ""),
             ("Started by", person(s.created_by)),
             *([("Closed", when(s.closed_at))] if s.closed_at else []),

@@ -63,6 +63,7 @@ Shows one monitoring point with everything that defines and follows it, and lead
 - **Latest samples**: Sample, Taken, Taken by, State; the latest 25, with a note that the Samples list shows them all. Empty: "No sample yet."
 - **Versions**: Version, Classification, Approved, Superseded, State (Draft, In force, Superseded). Empty: "No version yet."
 - **Signatures** and **History**: the audit events of the point.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

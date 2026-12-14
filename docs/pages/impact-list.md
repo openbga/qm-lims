@@ -26,6 +26,11 @@ summary: All impact assessments: what an equipment, reagent, supplier, contract-
 1. Select [[New impact assessment]]. It shows to quality users only.
 2. Fill in the form and select [[Start assessment]].
 
+### Follow up after a conclusion
+
+1. With the quality or reviewer role and a configured connection, select [[Open Lab Ops nonconformances]].
+2. Compare the last status and check time with the work in Lab Ops.
+
 ## Good to know
 
 - An assessment records what a problem affected and what is done about it. It changes none of the records it names.
@@ -44,6 +49,7 @@ The register of impact assessments. It shows, for each problem found on equipmen
 
 ## Layout
 
+- The tab **Open Lab Ops nonconformances** appears for quality and reviewers with a configured connection.
 - **Header**: title "Impact assessments", an introduction, and the new button for quality.
 - **Filter**: Search and Status (All, Open, Concluded, Withdrawn).
 - **Table** columns: Assessment (IA-n with the title beneath, a link), Cause (the cause and the record that failed, for example "Equipment · EQ-001 · balance"), Date found, Status, Records, Without a decision, Started by. Without a decision and Started by are hidden first on narrow screens.
@@ -53,6 +59,7 @@ The register of impact assessments. It shows, for each problem found on equipmen
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Open Lab Ops nonconformances** | Lab Ops configured | Quality or reviewer | Opens the concluded investigations and assessments whose last check showed an open nonconformance |
 | **New impact assessment** | Always for quality | Quality | Opens the New impact assessment form |
 | Assessment number | Each row | Any reader | Opens the assessment record |
 
@@ -82,3 +89,4 @@ The register of impact assessments. It shows, for each problem found on equipmen
 - New impact assessment
 - Impact assessment record (each row)
 - [QC flow](/flow/) (the queue Impact assessments open)
+- [Open Lab Ops nonconformances](/impact/lab-ops/)

@@ -68,5 +68,6 @@ The default is the last 30 days through today. With only From, the period runs u
 
 ## Related pages
 
+- [Investigations in the figures](/planning/figures/investigations/)
 - [Lots and investigations](/planning/figures/lots-and-investigations/)
 - Test record

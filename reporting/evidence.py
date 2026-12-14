@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.models import ElectronicSignature
 from quality.models import Lot
 
-from . import conformity
+from . import conformity, container_results
 
 SCHEMA = "oq.coa/1"
 # Hold states that do not block. Any other state, including an unknown one, blocks.
@@ -141,6 +141,28 @@ def _native(lot):
         "methods": methods,
         "analytical": analytical,
     }
+    if payload and payload.get("inspections"):
+        # The released snapshot carries the applicable inspection and the basis for
+        # each scope. Internal supporting record references stay in the lot record.
+        lines = {line["code"]: line for line in payload["tests"]}
+        native["inspections"] = [
+            {
+                **{
+                    key: item[key]
+                    for key in (
+                        "code",
+                        "scope",
+                        "population",
+                        "minimum",
+                        "maximum",
+                        "level",
+                        "severity",
+                    )
+                },
+                "applied": item["scope"] in lines[item["code"]].get("sources", [payload["scope"]]),
+            }
+            for item in payload["inspections"]
+        ]
     # A lot under several specifications: each result judged against every one of them (only
     # then, so the evidence of a lot under one specification keeps its shape).
     if native["assignment_verified"] and len(payload.get("specifications") or []) > 1:
@@ -412,6 +434,7 @@ def blockers(evidence, scope=""):
             )
         if not analytical.get("complete") or analytical.get("blockers"):
             problems.append("The analytical evidence at disposition was not complete.")
+        problems.extend(container_results.blockers(analytical))
         relied = analytical.get("supplier_results") or []
         if not analytical.get("results") and not relied:
             problems.append("No reportable native results are recorded for this lot.")

@@ -2,6 +2,7 @@
 {% load ui %}
 {% comment %}Out-of-specification investigations, newest first; open ones by default. Context: page_title, tabs, page_obj, query, filters (InvestigationFilterForm), filtered.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Out-of-specification investigations. An open investigation holds its lot, its stability pull or its reassessment until quality signs a conclusion.</p>{% endblock %}
+{% block page_actions %}{% if show_lab_ops_list %}<a class="btn btn-outline-secondary" href="{% url 'impact:lab_ops_open' %}">Open Lab Ops nonconformances</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Investigations" heading_id="inv-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter investigations" q=query search_label="Find" placeholder="Lot, study or test code" inline=filters active=filtered %}

@@ -40,6 +40,7 @@ Show one person's training in a method or activity and whether the trainee has a
 - **Qualifications relying on it**: Qualification (QUAL-n link with its activity), Qualified for, Valid until (inclusive), State. Empty: "No qualification relies on this training record yet."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

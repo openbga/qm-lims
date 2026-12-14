@@ -1,4 +1,4 @@
-<!doctype html>
+{% load i18n %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -54,6 +54,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <dl class="vr-facts">
   <div><dt>Material</dt><dd>{{ meta.lot.material }}</dd></div>
   <div><dt>Status</dt><dd>{{ meta.lot.state|capfirst }}</dd></div>
+  {% if container_requirements %}<div><dt>Tests for each sampled container</dt><dd>{{ container_requirements.tests|join:", " }}. {{ container_requirements.exclusions }}</dd></div>{% endif %}
   <div><dt>Record revision</dt><dd>{{ meta.lot.revision }}</dd></div>
   <div><dt>Exported</dt><dd>{{ exported }}</dd></div>
   <div><dt>Exported by</dt><dd>{{ meta.exported_by.name }} ({{ meta.exported_by.username }})</dd></div>
@@ -69,7 +70,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <div class="checks-match"><p><strong>All {{ checks|length }} checks match.</strong> See Checks for what was recomputed.</p></div>
 {% endif %}
 
-<h2>How to read this record</h2>
+<h2>{% translate "How to read this record" noop context "Lot record heading" %}</h2>
 <ul>
   <li>This is the printed copy. The electronic copy, record.json in the same package, holds every stored field with its label and meaning. manifest.json and SHA256SUMS give the size and SHA-256 of every file in the package.</li>
   <li>Everything was read from the database at one instant, the export time above. Configuration the lot's records name is shown as it stood then.</li>
@@ -80,7 +81,7 @@ document's own title, section and record rules. Layout only: every printed word 
   <li>Structured values longer than {{ print_json_limit }} characters, and values in the audit trail longer than {{ print_change_limit }} characters, are shortened here and kept in full in record.json.</li>
 </ul>
 
-<h2>Contents</h2>
+<h2>{% translate "Contents" noop context "Lot record heading" %}</h2>
 <table>
   <thead><tr><th scope="col">Part</th><th scope="col" class="num w18">Records</th></tr></thead>
   <tbody>
@@ -99,7 +100,7 @@ document's own title, section and record rules. Layout only: every printed word 
 {% endfor %}
 
 {% if referenced_parts %}
-<h2>Configuration the records name</h2>
+<h2>{% translate "Configuration the records name" noop context "Lot record heading" %}</h2>
 <p>As it stood at the export. Its own history is on its pages in the application and is not part of this record; its signatures are listed with it.</p>
 {% for part in referenced_parts %}
 <h2>Configuration: {{ part.title }}</h2>
@@ -107,7 +108,7 @@ document's own title, section and record rules. Layout only: every printed word 
 {% endfor %}
 {% endif %}
 
-<h2>Audit trail</h2>
+<h2>{% translate "Audit trail" noop context "Lot record heading" %}</h2>
 {% if trail %}
 <p>Every event on the lot's records, oldest first.</p>
 <table class="dense">
@@ -129,7 +130,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <p>No audit trail event.</p>
 {% endif %}
 
-<h2>Audit trail reviews</h2>
+<h2>{% translate "Audit trail reviews" noop context "Lot record heading" %}</h2>
 {% if reviews %}
 <table>
   <thead><tr><th scope="col" class="w18">Reviewed by</th><th scope="col" class="w16">Time (UTC)</th><th scope="col">Conclusion</th><th scope="col" class="w20">Events of this record</th></tr></thead>
@@ -141,7 +142,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <p>No recorded review covers these events.</p>
 {% endif %}
 
-<h2>Files</h2>
+<h2>{% translate "Files" noop context "Lot record heading" %}</h2>
 {% if files %}
 <table>
   <thead><tr><th scope="col" class="w38">Path in the package</th><th scope="col" class="w18">Record</th><th scope="col" class="num w12">Bytes</th><th scope="col">SHA-256</th></tr></thead>
@@ -153,7 +154,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <p>The record holds no file.</p>
 {% endif %}
 
-<h2>Checks</h2>
+<h2>{% translate "Checks" noop context "Lot record heading" %}</h2>
 {% if checks %}
 <p>Each checksum or hash recomputed from what is stored with it.</p>
 <table>

@@ -10,7 +10,7 @@
     {% fact label="Code" class="vr-id" value=supplier.code %}
     {% fact label="Name" value=supplier.name %}
     {% fact label="Location" value=supplier.location %}
-    {% fact label="Created" %}<time datetime="{{ supplier.created_at|date:'c' }}">{{ supplier.created_at|date:"Y-m-d H:i T" }}</time> by {{ supplier.created_by|person }}{% endfact %}
+    {% fact label="Created" %}{{ supplier.created_at|when:"record" }} by {{ supplier.created_by|person }}{% endfact %}
   </dl>
 {% endpanel %}
 {% panel title="Qualifications" table=True class="mb-3" %}
@@ -22,7 +22,7 @@
       <tbody>
         {% for row in qualifications %}
         <tr>
-          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a><span class="vr-sub">{{ row.interval }}</span></th>
           <td class="vr-wrap">{{ row.qualification.material }}</td>
           <td class="vr-wrap">{{ row.tests }}</td>
           <td class="vr-nowrap"><time datetime="{{ row.qualification.valid_from|date:'Y-m-d' }}">{{ row.qualification.valid_from|display_day }}</time></td>
@@ -38,6 +38,21 @@
   <p class="mb-0">No qualification is recorded. Results on this supplier's certificates are recorded on each lot and do not stand in for a test.</p>
   {% endif %}
 {% endpanel %}
+{% if intervals %}
+{% panel title="Certificate reconfirmation" class="mb-3" flush=True %}
+  {% for row in intervals %}
+    {% panel_section rule=forloop.counter0 %}
+      <h3 class="h6"><a href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a> · {{ row.qualification.material }}</h3>
+      <dl class="vr-facts mb-0">
+        {% fact label="Next comparison" value=row.next %}
+        {% fact label="Last comparison" %}{% if row.plan.latest %}<a href="{% url 'quality:lot_detail' row.plan.latest.lot_id %}">{{ row.plan.latest.evidence.lot_number }}</a> · {{ row.plan.latest.get_state_display }}<span class="vr-sub">{{ row.plan.latest.signed_at|when }}</span>{% else %}None signed{% endif %}{% endfact %}
+        {% fact label="Lots counted" wide=True %}{% for receipt in row.plan.counted %}<a href="{% url 'quality:lot_detail' receipt.pk %}">{{ receipt.number }}</a>{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
+        {% if row.hold %}{% fact label="Supplier results on hold" wide=True value=row.hold %}{% endif %}
+      </dl>
+    {% endpanel_section %}
+  {% endfor %}
+{% endpanel %}
+{% endif %}
 {% panel title="Lots received" heading_id="lots-heading" table=True class="mb-3" %}
   {% list_results items=page_obj noun="lots" sizes=True empty_title="No lots received from this supplier" empty_body="Lots appear here when their current receipt details name this supplier." %}
   <div class="vr-table-wrap">

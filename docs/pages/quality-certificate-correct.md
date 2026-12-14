@@ -3,8 +3,8 @@ title: Correct supplier certificate
 urls: quality:certificate_correct
 views: quality.certificate_views.certificate_correct
 templates: catalog/form.html
-models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, quality.LotReceipt
-reviewed: 2026-11-17
+models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, quality.LotReceipt, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Correct a supplier certificate record of a quarantined lot. The correction adds a linked record, keeps the one it replaces and compares every result with the lot's current requirements.
 ---
 
@@ -72,6 +72,8 @@ In the table, "Test" stands for the name of each requirement, for example "Assay
 | Basis (hidden) | — | Hash | Yes | Identifies the requirements the page showed when it opened. See Stale requirements. |
 
 ## Rules and hidden logic
+
+- Recording or changing a certificate can change an unsigned supplier comparison. The lot needs one current certificate result per covered test. A signed comparison keeps the exact evidence used at signing.
 
 - **What is prefilled**: the certificate details of the current record. A result is carried over only where the lot still has a requirement for that test and the requirement takes the same kind of result: a number for a numeric or count requirement, or an outcome the requirement still offers. Any other result starts blank. The method and limits stated are carried over for every test the lot still requires.
 - **The correction replaces the whole record**: the new record holds exactly the results on the form when you submit. A test you clear is not in the new record, and a test you fill in is added.

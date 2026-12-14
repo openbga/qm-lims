@@ -59,7 +59,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue and count | Opens | Zero sentence |
@@ -98,6 +98,8 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | My qualifications expiring within 30 days | `Qualification.state`, `valid_until` | Count; first last valid day | — | Your approved qualifications, in effect, whose last valid day falls within 30 days |
 
 ## Rules and hidden logic
+
+- A lot with a signed inspection by lot size leaves Awaiting sampling after a receipt correction. Quality must reconcile its inspection first.
 
 - Queue counts and calendar dates use the laboratory's display formats. Return and holding times still include the time zone.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the list's rows when it is opened. A test assigned or returned between the two readings can change it.

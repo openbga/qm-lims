@@ -2,7 +2,11 @@ from datetime import UTC, datetime
 
 from django import template
 
+from reporting import container_results
+
 register = template.Library()
+register.simple_tag(container_results.rows, name="certificate_rows")
+register.filter("review_meaning", container_results.review_meaning)
 
 
 @register.filter

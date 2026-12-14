@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load i18n ui %}
 {% comment %}A certificate of analysis: its record, its withdrawal and recipient notifications, versions, the current version's content, signatures and (for auditors) history. Context: page_title, report, latest, versions, snapshot, withdrawal (the withdrawal signature), notifications, awaiting_notification, checks (the newest checks of its versions), check_count, checked_withdrawn (the newest check without an account that found it withdrawn), signatures, history, can_issue, can_audit.{% endcomment %}
 {% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url current=report.number %}{% endblock %}
 {% block page_meta %}{% page_meta %}<li>{% status label=report.status_label tone=report.tone %}</li>{% if latest %}<li>{% if report.state == "withdrawn" %}Last version {{ latest.number }}{% else %}Current: version {{ latest.number }}{% endif %}</li>{% endif %}{% endpage_meta %}{% endblock %}
@@ -10,7 +10,7 @@
   {% more_actions %}<li><a class="dropdown-item vr-menu-danger" href="{% url 'reporting:withdraw' report.pk %}">Withdraw certificate</a></li>{% endmore_actions %}
   <a class="btn btn-primary" href="{% url 'reporting:amend_preview' report.pk %}">Amend certificate</a>
   {% elif report.state == "withdrawn" %}
-  {% if awaiting_notification %}<a class="btn btn-primary" href="{% url 'reporting:notify' report.pk %}">Record notification</a>{% endif %}
+  {% if awaiting_notification %}<a class="btn btn-primary" href="{% url 'reporting:notify' report.pk %}">{% translate "Record notification" context "Certificate contact" %}</a>{% endif %}
   {% else %}
   <a class="btn btn-primary" href="{% url 'reporting:issue_preview' report.lot_id %}{% if report.scope %}?scope={{ report.scope|urlencode }}{% endif %}">Review and issue</a>
   {% endif %}
@@ -20,7 +20,16 @@
 {% if report.state == "withdrawn" %}
 {% notice tone="danger" label="Withdrawn" blocking=True %}<p class="mb-1">This certificate was withdrawn on {{ report.withdrawn_at|when }}{% if withdrawal %} by {{ withdrawal.signer_name }}{% endif %}. It is no longer valid and cannot be amended; every issued version and its PDF stay on record exactly as issued.</p><p class="mb-0">Reason: {{ report.withdrawal_reason }}{% if report.withdrawal_reference %} · Reference: {{ report.withdrawal_reference }}{% endif %}</p>{% endnotice %}
 {% if checked_withdrawn %}{% notice tone="warning" label="Checked since withdrawal" %}A recipient still holds this certificate: version {{ checked_withdrawn.version.number }} was checked without an account on {{ checked_withdrawn.checked_at|when }}, and the check answered that it is withdrawn. Make sure every recipient was told.{% endnotice %}{% endif %}
-{% if awaiting_notification %}{% notice tone="warning" label="Notification not recorded" %}Recipient notification not recorded. Tell {% if report.recipient %}{{ report.recipient }}{% else %}each recipient of this certificate{% endif %} that it is withdrawn, then record the notification here.{% endnotice %}{% endif %}
+{% if awaiting_notification %}
+{% translate "Notification not recorded" context "Certificate contact" as missing_label %}
+{% notice tone="warning" label=missing_label %}
+  {% if report.recipient %}
+    {% blocktranslate with recipient=report.recipient context "Certificate contact" %}Recipient notification not recorded. Tell {{ recipient }} that it is withdrawn, then record the notification here.{% endblocktranslate %}
+  {% else %}
+    {% translate "Recipient notification not recorded. Tell each recipient of this certificate that it is withdrawn, then record the notification here." context "Certificate contact" %}
+  {% endif %}
+{% endnotice %}
+{% endif %}
 {% endif %}
 {% panel title="Record" heading_id="facts-heading" class="mb-3" %}
   <dl class="vr-facts">
@@ -38,12 +47,14 @@
   {% if not latest %}<p class="mb-0">No version has been issued. A draft record holds no evidence.</p>{% endif %}
 {% endpanel %}
 {% if report.state == "withdrawn" %}
-{% panel title="Recipient notifications" heading_id="notifications-heading" count=notifications|length|display_number table=True class="mb-3" %}
-  {% fill actions %}{% if can_issue and not awaiting_notification %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:notify' report.pk %}">Record notification</a>{% endif %}{% endfill %}
+{% translate "Recipient notifications" context "Certificate contact" as notifications_title %}
+{% panel title=notifications_title heading_id="notifications-heading" count=notifications|length|display_number table=True class="mb-3" %}
+  {% fill actions %}{% if can_issue and not awaiting_notification %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:notify' report.pk %}">{% translate "Record notification" context "Certificate contact" %}</a>{% endif %}{% endfill %}
   {% if notifications %}
-  <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Recipient notifications, scrollable">
+  {% translate "Recipient notifications, scrollable" context "Certificate contact" as scroll_label %}
+  <div class="vr-table-wrap" tabindex="0" role="region" aria-label="{{ scroll_label|force_escape }}">
     <table class="table vr-table" aria-labelledby="notifications-heading">
-      <thead><tr><th scope="col">Recipient</th><th scope="col">Notified on</th><th scope="col">Means</th><th scope="col">Evidence</th><th scope="col">Recorded</th></tr></thead>
+      <thead><tr><th scope="col">{% translate "Recipient" context "Certificate contact" %}</th><th scope="col">{% translate "Notified on" context "Certificate contact" %}</th><th scope="col">{% translate "Means" context "Certificate contact" %}</th><th scope="col">{% translate "Evidence" context "Certificate contact" %}</th><th scope="col">{% translate "Recorded" context "Certificate contact" %}</th></tr></thead>
       <tbody>
       {% for n in notifications %}
         <tr>
@@ -57,7 +68,11 @@
       </tbody>
     </table>
   </div>
-  {% else %}{% empty_state title="No notification recorded yet" body="Record who was told that the certificate is withdrawn, when, how, and where the evidence is kept." %}{% endif %}
+  {% else %}
+    {% translate "No notification recorded yet" context "Certificate contact" as empty_title %}
+    {% translate "Record who was told that the certificate is withdrawn, when, how, and where the evidence is kept." context "Certificate contact" as empty_body %}
+    {% empty_state title=empty_title body=empty_body %}
+  {% endif %}
 {% endpanel %}
 {% endif %}
 {% if latest %}
