@@ -571,7 +571,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
 
-  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** labels periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
 
   In the application: **Figures**
 

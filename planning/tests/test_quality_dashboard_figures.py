@@ -233,3 +233,25 @@ def test_dashboard_query_count_is_fixed_as_decided_lots_and_results_grow(client,
     for index in range(4):
         add(index, "rejected", "confirmed")
     assert read() == (baseline, [20, Decimal("1.0"), None, 20])
+
+
+def test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period(client, people):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    from .test_figures import done
+
+    ctx = Context(people=people, pins={})
+    marked = done(people, lot_tests(people, "SYN-REVIEW-ONLY")["identity"])
+    _review_days(ctx, marked, assigned=-121, due=-119, reviewed=-120)
+    client.force_login(people["quality"])
+    dashboard = client.get(DASHBOARD)
+    body = shown(dashboard).body
+    assert body.has_demo and b"synthetic scenario days" in dashboard.content
+    releases, qc_time, reviews, invalidations = body.measures
+    assert all(values(row) == [None, None] for row in (releases, qc_time, invalidations))
+    assert values(reviews) == [None, 100]
+    previous = client.get(reviews["cells"][1]["url"])
+    assert previous.context["on_time_share"] == "100%"
+    assert previous.context["totals"]["reviewed"] == 1
+    assert previous.context["totals"]["has_demo"]
