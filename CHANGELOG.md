@@ -587,6 +587,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Record a contract laboratory's mass variation results · Testing · 2026-12-14
+
+  On the test record, choose **Record contract laboratory result** to enter the assay result A and each mass on the report. A must match the reviewed assay for the same material exactly. If another assay replaces it before submission, check the report and enter A again in a correction.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Each reported mass keeps the entered A and the reviewed test, code, value and unit under `Observation.eligibility.contract.assay`. The audit shows this evidence before and after a correction.
+  > - A correction that changes the reviewed assay requires a new approval check, even if the value stays the same.
+  > - No migration or change to certificate wording.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

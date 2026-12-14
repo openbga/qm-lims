@@ -257,7 +257,8 @@ class ContractResultForm(forms.Form):
     every replicate, shaped by the frozen requirement.
 
     ``cleaned_data`` holds exactly the service's arguments (expected_revision, laboratory_id,
-    report_number, report_date, raw_reference, readings and, for a correction, reason).
+    report_number, report_date, raw_reference, readings, the reported assay and its expected
+    test for mass variation and, for a correction, reason).
     """
 
     laboratory_id = forms.TypedChoiceField(
@@ -352,6 +353,15 @@ class ContractResultForm(forms.Form):
         self.units = len(stages.stages) if plan else stages.total
         first = 1 if plan else stages.totals[0]
         fields = {}
+        if spec.is_mass_variation:
+            fields["expected_assay_id"] = forms.IntegerField(widget=forms.HiddenInput)
+            fields["reported_assay"] = forms.DecimalField(
+                label="Assay result A on the report",
+                help_text="Check that the report used the reviewed assay shown above. "
+                "Enter A exactly as reported, without rounding or converting units.",
+                widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                **VALUE,
+            )
         for number in range(1, self.units + 1):
             required = number <= max(first, recorded)
             if spec.is_qualitative:
@@ -383,13 +393,13 @@ class ContractResultForm(forms.Form):
                 )
             else:
                 fields[f"value_{number}"] = forms.DecimalField(
-                    label=f"Unit {number}",
+                    label=f"Mass of unit {number}" if spec.is_mass_variation else f"Unit {number}",
                     required=required,
                     help_text="As the report states it; at most 8 decimal places. Do not convert "
                     "a result stated in another unit."
                     if number == 1
                     else "",
-                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    widget=forms.NumberInput(attrs={"unit": spec.reading_unit}),
                     **VALUE,
                 )
         hidden = self.fields.pop("expected_revision")
@@ -411,15 +421,10 @@ class ContractResultForm(forms.Form):
         if not self.spec.is_staged:
             return None
         stages = self.spec.stages
-        groups = [
-            (
-                "Report",
-                [
-                    self[name]
-                    for name in ("laboratory_id", "report_number", "report_date", "raw_reference")
-                ],
-            )
-        ]
+        report = ["laboratory_id", "report_number", "report_date", "raw_reference"]
+        if self.spec.is_mass_variation:
+            report.append("reported_assay")
+        groups = [("Report", [self[name] for name in report])]
         if stages.by_count:
             for number, stage in enumerate(stages.stages, start=1):
                 legend = f"Sample {number}: {stage.sample} units"
@@ -510,7 +515,7 @@ class ContractResultForm(forms.Form):
         return "laboratory_id"
 
     @staticmethod
-    def initial_from(test, observations):
+    def initial_from(test, observations, *, assay=None):
         """Initial values for correcting a recorded contract laboratory result."""
         source = observations[0].contract
         initial = {
@@ -519,6 +524,9 @@ class ContractResultForm(forms.Form):
             "report_date": source["report"].get("date", ""),
             "raw_reference": observations[0].raw_reference,
         }
+        # A replacement assay needs a fresh check of the report, even at the same value.
+        if assay and source.get("assay", {}).get("result") == assay:
+            initial["reported_assay"] = source["assay"]["reported"]
         for observation in observations:
             number = observation.replicate
             if test.spec.is_qualitative:

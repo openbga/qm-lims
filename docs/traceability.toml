@@ -7,6 +7,7 @@
 
 [requirements]
 "OQ-001" = [
+    "analytical/tests/test_contract_mass_variation.py::test_another_counting_assay_cannot_silently_replace_the_one_checked_at_entry",
     "analytical/tests/test_replacement.py",
     "catalog/tests/test_supersession.py",
     "e2e/test_requirement_applicability_journey.py",
@@ -26,6 +27,7 @@
 "OQ-002" = [
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
+    "analytical/tests/test_contract_mass_variation.py::test_a_return_and_correction_keep_the_first_report_and_its_assay",
     "e2e/test_lot_record_journey.py",
     "tests/test_admin_read.py",
     "tests/test_audit_ui.py",
@@ -81,6 +83,7 @@
     "accounts/tests/test_two_factor.py",
     "analytical/tests/test_admin_access.py",
     "analytical/tests/test_calculations_bench.py",
+    "analytical/tests/test_contract_mass_variation.py::test_each_mass_names_the_report_and_assay_through_review_and_disposition",
     "analytical/tests/test_holding_times.py",
     "e2e/test_admin_dashboard_journey.py",
     "e2e/test_auditor_dashboard_journey.py",
@@ -139,6 +142,7 @@
     "tests/test_review_qualification.py",
 ]
 "OQ-006" = [
+    "analytical/tests/test_contract_mass_variation.py",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_contract_staged.py",
     "analytical/tests/test_holding_times.py",
@@ -146,6 +150,7 @@
     "catalog/tests/test_holding_times.py",
     "e2e/test_aliquot_journey.py",
     "e2e/test_contract_laboratory_journey.py",
+    "e2e/test_contract_mass_variation_journey.py",
     "e2e/test_contract_staged_journey.py",
     "e2e/test_holding_time_journey.py",
     "e2e/test_labels_journey.py",
@@ -199,6 +204,7 @@
     "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_calculations_bench.py",
     "analytical/tests/test_content_uniformity.py",
+    "analytical/tests/test_contract_mass_variation.py",
     "analytical/tests/test_contract_staged.py",
     "analytical/tests/test_contracts.py",
     "analytical/tests/test_decision_rules.py",
@@ -237,6 +243,7 @@
     "e2e/test_plate_count_journey.py",
     "e2e/test_reassessment_isolate_journey.py",
     "e2e/test_result_types_journey.py",
+    "e2e/test_contract_mass_variation_journey.py",
     "e2e/test_contract_staged_journey.py",
     "e2e/test_stage_test_journey.py",
     "stability/tests/test_pull_isolates.py",
@@ -265,6 +272,7 @@
     "e2e/test_figures_journey.py",
     "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_content_uniformity.py",
+    "analytical/tests/test_contract_mass_variation.py::test_a_failing_last_stage_opens_an_investigation",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_decision_rules.py",
     "analytical/tests/test_decision_statements.py",
