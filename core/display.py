@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.utils import dateformat, numberformat
+from django.utils import dateformat, numberformat, timezone
 from django.utils.html import format_html
 
 DATE_FORMATS = {
@@ -50,6 +50,13 @@ def calendar_day(value):
     if not isinstance(value, date):
         return value
     return format_html('<time datetime="{}">{}</time>', value.isoformat(), display_day(value))
+
+
+def local_calendar_day(value):
+    """For staff columns that show only the local day of an instant, never a timestamp."""
+    if isinstance(value, datetime) and timezone.is_aware(value):
+        value = timezone.localdate(value)
+    return calendar_day(value)
 
 
 def display_number(value):

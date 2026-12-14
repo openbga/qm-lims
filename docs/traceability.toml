@@ -21,6 +21,7 @@
     "tests/test_requirement_replacement.py",
     "tests/test_requirement_replacement_views.py",
     "tests/test_revised_versions_in_progress.py",
+    "tests/test_master_days.py::test_rule_list_shows_local_boundary_days_only",
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
@@ -432,6 +433,7 @@
     "tests/test_calculation_bench_journey.py",
     "tests/test_impact_assessment.py",
     "tests/test_instrument_readings.py",
+    "tests/test_master_days.py::test_methods_distinguish_review_time_from_due_day",
     "tests/test_method_resources_journey.py",
     "tests/test_plate_count_journey.py",
     "tests/test_reagent_rejected_since.py",
@@ -572,6 +574,7 @@
 "Staff date and number display, unchanged filters, evidence and exports" = [
     "e2e/test_display_formats_journey.py",
     "e2e/test_linked_staff_formats_journey.py",
+    "e2e/test_master_days_journey.py",
     "e2e/test_record_calendar_journey.py",
     "e2e/test_staff_display_journey.py",
     "monitoring/tests/test_schedule_display.py",
@@ -579,6 +582,7 @@
     "planning/tests/test_display_pages.py",
     "planning/tests/test_staff_display.py",
     "tests/test_linked_staff_formats.py",
+    "tests/test_master_days.py",
     "tests/test_record_calendar.py",
     "tests/test_review_display.py",
     "tests/test_staff_display_components.py",
