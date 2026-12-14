@@ -4,7 +4,7 @@ urls: analytical:identification_record
 views: analytical.isolate_views.identification_record
 templates: catalog/form.html
 models: analytical.IsolateIdentification, analytical.Isolate, laboratory.ContractLaboratory, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-13
 summary: Record what an isolate picked from a test of a lot, stability pull or reassessment was identified as, by which method, when and where, or replace it with a reason. Analyst only. A reviewer who recorded neither signs its review.
 ---
 
@@ -28,6 +28,7 @@ summary: Record what an isolate picked from a test of a lot, stability pull or r
 
 ## Good to know
 
+- The choice in [[Identified to]] controls which fields show a required asterisk. The field help gives the conditions.
 - The earlier identification is kept, reviewed or not, and the new one is reviewed in its turn. The lot, pull or reassessment waits for that review.
 - The day of the result cannot be before the day the material was sampled: the lot sample's collection, the pull's pulled-on day or the reassessment's sampled-on day.
 - "Nothing was changed." refuses a replacement identical to the current one in every field, the day included.
