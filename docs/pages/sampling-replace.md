@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -31,7 +31,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 ## Who can use it
 
 - Sign-in required. **quality** role only; others receive 403 Forbidden. The **admin** role alone does not grant this page.
-- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it replaces its requirements. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button and no form (status 403). No PIN is requested.
+- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its inspection selection, expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it replaces its requirements. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button and no form (status 403). No PIN is requested.
 - The page opens only when a replacement can be considered. Otherwise you are returned to Lot requirements and sampling with one of these messages:
 - "Only quarantined lots can have their requirements replaced."
 - "Testing has not started on this lot. Assign its requirements again instead; that needs no signature before testing."
@@ -52,6 +52,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 - While a test still waits for a choice, the Requirements table, the effect on the lot's tests and the signing form are not shown.
 - **Sign replacement** (when nothing refuses it and every differing test has a choice): the statement of what the signature means (meaning **requirements replaced**, the lot, the record revision shown, how many tests are superseded and how many carry over, the resulting revision N + 1), "Signer:" with your name and username, a link "Enroll or change your signature PIN", the form, **Cancel** and **Sign and replace requirements**.
 - **Foot line**: the lot number, when the page was viewed and by whom.
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 
@@ -84,6 +85,9 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 | Effect | `AnalyticalTest.state` | Carries over, Superseded | — | What signing does to each test still open, awaiting review or reviewed. |
 
 ## Rules and hidden logic
+
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
+- A person who selected an inspection cannot sign the replacement. The **receipt and its corrections** link opens the lot record. For a corrected receipt, check the original and new receipt references and the population under **Inspection evidence** or the versions in force. A replacement can link unchanged facts to the new receipt. A new inspection scheme, changed source or changed population cannot be approved after testing starts.
 
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.
 - **Nothing to replace**: the page does not open ("The versions frozen for this lot are the ones in force now. There is nothing to replace.") when the lot's rule set version, every additional rule set and specification version and every requirement line are the same as frozen.

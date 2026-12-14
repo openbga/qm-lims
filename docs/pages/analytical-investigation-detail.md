@@ -50,6 +50,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status (as on Testing and investigations, including "Reviewed · conditional pass" for a conditional pass). First row is "Original result".
 - **Investigation record**: dated entries; empty "No laboratory assessment yet".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
+- Opening, conclusion, nonconformance entries, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -80,6 +81,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 | Entry type | `InvestigationEntry.kind` | Text | — | Laboratory assessment, Hypothesis or test plan, Evidence, Escalation, Authorized retest or resample, Impact on other lots or products |
 
 ## Rules and hidden logic
+
+- After a receipt correction puts lot-size inspection on hold, existing evidence still needs investigation. Quality can conclude independently against the original requirements. A retest or resample stays blocked.
 
 - **Reassessment hold**: an investigation of a reassessment test holds the reassessment (it cannot be concluded as suitable while the investigation is open, and cannot be withdrawn) and never the lot; it has no lot. Only a retest of the sample taken for the reassessment can be authorized, never a resample, and once the reassessment is concluded or withdrawn its tests take no more work, so Authorize retest and Conclude are then refused.
 - **Pull hold**: an investigation of a stability test holds the pull (it cannot be accepted) and never the lot; it has no lot. Only a retest of the material that was pulled can be authorized, and once the study is closed its pulls take no more testing, so Authorize retest and Conclude are then refused.

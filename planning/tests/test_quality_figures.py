@@ -442,6 +442,12 @@ def test_oos_list_query_count_is_fixed_for_lots_pulls_and_reassessments(
     earliest = day - timedelta(days=365)
     assert fetch(earliest, expected) == budget
 
+    # Grow the direct lot rows too. Otherwise a missing eager load of test.lot costs one
+    # query in both measurements, so the more varied list would still meet the budget.
+    second = lot_tests(people, "SYN-OOS-SECOND", codes=("identity",))["identity"]
+    record(people, second, "1.30")
+    submit(people, second)
+    expected[second.pk] = (second.lot.number, "Lot")
     study, _ = stability.specified_study(people)
     (pull_test,) = stability.assign(people, stability.pulled(people, study))
     stability.observe(people, pull_test, "91.0")

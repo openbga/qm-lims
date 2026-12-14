@@ -4,7 +4,7 @@ urls: analytical:qc_record
 views: analytical.views.qc_record
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.QCBatch, analytical.QCResult
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: Record the result of one QC check of a batch, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -29,6 +29,7 @@ Record the result of one QC check of a batch.
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - An unknown check code gives 404.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 

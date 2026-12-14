@@ -6,6 +6,10 @@ A restore rehearsal takes a backup with its manifest (`backup_manifest`), restor
 
 Use a fixture that exercises every populated workflow you rely on: approved native specifications, analytical observations, QC and OOS records, laboratory resources and qualifications, stability records and issued PDFs. Test negative trigger mutations, point-in-time recovery, encrypted off-machine backups, runtime-role separation, identity recovery and file media restoration separately. A rehearsal that uses the trusted service channel does not exercise interactive username/PIN signing. A rehearsal alone does not establish RPO/RTO or production recovery acceptance.
 
+## Laboratory time
+
+`TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, audit events, histories and records of sampling, test work, QC checks, investigations and supplier certificates show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Account activity, dashboard times and retirement notices use the zone abbreviation at the recorded instant. Check local date boundaries and filters before changing the zone. The audit CSV and timestamps on issued certificates remain in UTC.
+
 ## Bootstrap account access
 
 In the intended instance's application shell, after migrations, create the individual bootstrap account and explicitly assign its laboratory role:
@@ -255,9 +259,10 @@ For an incident, preserve the original service/database, record the requested re
 
 ```sh
 umask 077
+mkdir -p backups/archives
 uv run python manage.py archive_records --operator a.quality \
   --purpose "Yearly archive of 2026 records" \
-  --output "archives/qm-lims-records-$(date -u +%Y%m%dT%H%M%SZ)"
+  --output "backups/archives/qm-lims-records-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 `--operator` is the username of an active account with the quality, auditor or admin role; each lot's export is recorded in its audit trail under that account with the purpose given. Without `--lot NUMBER` or `--state STATE` (both repeatable; states are `quarantine`, `released`, `rejected` and `cancelled`) every lot is archived. The output folder must not exist. The command exports one lot after another, writes the index (`archive.json`) last with `SHA256SUMS`, then runs the check and exits nonzero if it fails; a run that stops part way says how many lots were exported and leaves a folder without an index: remove it and run again. Each lot's package is built as the lot page's export builds it, rendering a PDF per lot, so archiving many lots takes a while and the folder grows with the raw-data files and certificates it copies. Run it where the folder can be kept: on Render, not on the web service's disk, which is not kept; use a machine that reaches the database with the release's code, as for the restore check.
@@ -265,7 +270,7 @@ uv run python manage.py archive_records --operator a.quality \
 Check an archive from inside it, or name it, with any Python 3.10 or later and nothing else:
 
 ```sh
-cd archives/qm-lims-records-20261210T030000Z
+cd backups/archives/qm-lims-records-20261210T030000Z
 python3 verify_archive.py . --report ../check-20261210.json
 # or, with the application: uv run python manage.py verify_archive <folder> --report <file>
 ```
@@ -281,7 +286,73 @@ python3 verify_archive.py . --report ../check-20261210.json
 
 With `--earlier <folder>` it also checks an earlier archive and compares the two, as across an upgrade: `retained` fails if a lot, a record of a lot, a field of such a record, a signature, an audit event, an audit review or a stored file (found by the record holding it and its SHA-256) of the earlier archive is missing from this one, or if a signature, an audit event, an audit review or a file differs. `changed values` lists for review every value of a lot's records that changed (a lot's state and revision as work continues, for one) and configuration that changed or is no longer referenced, since configuration is exported as it stands at each export. Archive immediately before and after an upgrade, with no work in between, and there should be none. The command exits 0 when every check passes, 2 when nothing failed but a check is marked *review*, and 1 when a check failed. The report (`--report`, a new file outside the archive, readable by its owner only) lists every check with all its problems; the printed summary shows the first 50 of each. Keep the report, with the SHA-256 printed, as the evidence of the check. A report never replaces a file.
 
-The check proves that the archive is complete and unchanged since it was written, not that every page reads as intended, and a matching checksum shows consistency with the lists, not resistance to someone rewriting both a file and the lists: also open a sample of `record.pdf` files and certificates in a PDF reader and record that in the laboratory's procedure. An archive holds the lots' records with people's names: keep it restricted, in more than one place, as the laboratory's records procedure says. Records that belong to no lot (environmental monitoring, equipment, training and validation records) are not archived here; the database backup and its restore check keep them. Before retiring the system, archive every lot, check the archive, take a last backup with its manifest and keep both.
+The check proves that the archive is complete and unchanged since it was written, not that every page reads as intended, and a matching checksum shows consistency with the lists, not resistance to someone rewriting both a file and the lists: also open a sample of `record.pdf` files and certificates in a PDF reader and record that in the laboratory's procedure. An archive holds the lots' records with people's names: keep it restricted, in more than one place, as the laboratory's records procedure says.
+
+## Archive of laboratory records
+
+Use a separate folder for records kept independently of a lot. This works even when the laboratory has no lots. Run the command as a trusted operator with the same access and file protections as for a lot archive. Use a restricted parent directory and the username of the active quality, auditor or administrator account responsible for the export.
+
+```sh
+umask 077
+mkdir -p backups/archives
+folder="backups/archives/qm-lims-laboratory-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run python manage.py archive_records --laboratory --operator a.quality \
+  --purpose "Synthetic retirement rehearsal" --output "$folder"
+python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
+```
+
+The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The default laboratory index uses `oq.laboratory-archive/1`. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
+
+| Area | Records |
+|---|---|
+| Equipment and training | Equipment, device connections, calibrations, training and qualifications for people and equipment |
+| Environmental and utility monitoring | Points, versions of limits and their parameters, schedules, missed periods, routes and stops, samples and readings including corrections, isolates and identifications, investigations and the readings and trend findings they cover |
+| Validation | Intended use, rehearsals and their original attachments, periodic reviews, findings and access decisions |
+| History | Audit events and signatures on these records and the reviews of those events. A review that also covered other areas lists only the events in this archive. |
+
+Read `records.txt` in a UTF-8 text editor. Find a record by its type and id, then look for that type and id in the audit events and signatures. Signatures preserve the signer's name at signing. The directory lists names at export. For analysis, each `records/*.jsonl` file holds one JSON object per line. The index gives field labels, choices, reference types and counts. The records keep the units as entered. Treat rehearsal files as untrusted uploads. Keep external evidence separately. A link to another area, such as an impact assessment, identifies that record and does not copy it. By default, only the lot archive includes equipment uses on that lot.
+
+To keep all equipment uses, including work outside lots, add `--equipment-uses` to `--laboratory`. The index uses `oq.laboratory-archive/2`. The option requires a laboratory archive and cannot take lot filters.
+
+```sh
+folder="backups/archives/qm-lims-laboratory-uses-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run python manage.py archive_records --laboratory --equipment-uses --operator a.quality \
+  --purpose "Synthetic equipment history check" --output "$folder"
+python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
+```
+
+The extra table keeps the equipment, time, user, activity and eligibility evidence for each use. It includes uses that also appear in lot archives so that a batch gaining its first lot later cannot remove a use from the next laboratory archive. The work type and ID identify the source. Keep the original work separately.
+
+One bench event on the first equipment use lists all uses for that operation. Reagent use IDs in a mixed event remain references. The archive omits reagent use rows and their separate events. A chamber use recorded directly on a stability pull retains the pull reference. The pull event stays with the lot.
+
+The standalone check needs Python 3.10 or later. Run only a trusted copy. In **Audit trail**, filter **Action** by `laboratory.records_archived`. Open **Inspect values** for the operator's event and match the archive id and index SHA-256 to the report's `archive_id` and `index_sha256`. The **Laboratory.resourceuse** count (`laboratory.resourceuse` in the CSV) appears only when equipment uses were selected, even if it is zero. Keep the digest independently of the archive. Self-contained checksums alone cannot establish who created a copy. Inspect the text and a sample of the originals as part of the laboratory's procedure.
+
+Before and after an upgrade, pause work and create both kinds of archive. Compare each pair separately using the later checker and a new report file outside both folders. This checker reads both laboratory versions. A checker from before the equipment option cannot read version 2. Use the same selection on each side of an upgrade. A comparison between versions 1 and 2 fails.
+
+```sh
+python3 "$later/verify_archive.py" "$later" --earlier "$earlier" --report "$later-check.json"
+```
+
+Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews, equipment uses and attachments across archives. A missing bench event fails the check. A difference in user, work reference or activity between an equipment use and its event needs review. The checker also flags a calibration or qualification belonging to a different instrument or person. It checks references as recorded and does not reassess eligibility. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types.
+
+The checker compares frozen monitoring limits, sample and investigation records, accepted configurations and lists of rehearsal files with their own signatures. Superseded limits and configurations keep the evidence accepted at the time. A missing signature fails the check. A difference between the frozen fields and the signed copy requires review, even if the stored checksum matches the fields.
+
+Each concluded periodic review must have its own signed conclusion. A difference in any signed field, including the outcome, summary, revision or evidence checksum, requires review. For the conclusion time the comparison uses the precision of the signature. The archive retains the full timestamp. The checker compares the frozen evidence with the signature even without an earlier archive. It does not recreate the evidence from current records. Closing a finding later changes the finding and leaves the signed review intact.
+
+Before retirement, verify both archives, take a final database backup with its manifest, check its restoration in isolation and retain all copies and results under the laboratory's policy.
+
+### Capacity planning
+
+Budget space for both archives, the final backup and the retained copies. Neither archive command limits the number of records. Stored attachments contribute their full size. A test or rehearsal accepts up to 20 files. The per-file limit defaults to 10 MiB and can be set up to 50 MiB. The optional shared storage ceiling also applies when files are attached. See [Raw-data files](#raw-data-files).
+
+The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets, signed-event details and the revisions and checksums of concluded reviews in memory. With equipment uses selected, it also keeps the subject IDs of calibrations and qualifications and a digest of each bench use until it reads the matching event. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
+
+On 14 December 2026, both archives below passed the export check and the standalone check on an isolated PostgreSQL 17 installation with synthetic data. The folder sizes include all files in each archive. These measurements illustrate the space used by these samples only.
+
+| Archive | Synthetic records | File contents | Folder size |
+|---|---|---|---|
+| Laboratory | 1,000 instruments, 10,000 training records, one qualification, five rehearsals, 11,107 audit events and one signature | 100 rehearsal attachments of 2 MiB each | 222.8 MiB |
+| Lot | One lot with a sample and assigned tests | 20 raw files of 10 MiB each on one test | 200.2 MiB |
 
 ## Demonstration deployment from `develop`
 
@@ -451,7 +522,7 @@ The laboratory keeps two kinds of validation record in the system, under **Valid
 |---|---|---|
 | Recovery from backup | Take a backup with `backup_manifest`, restore it into a new database and run `verify_restore` ([backup](#backup-with-a-manifest), [restore check](#restore-check-in-a-new-local-database)); bring the application up on the copy and check sign-in, reading and a certificate download; measure the recovery time and the work that would be lost against the laboratory's RTO and RPO | The restore check report and the manifest (both hold no record content), the times measured |
 | Downtime and reconciliation | Follow the laboratory's downtime procedure: work on paper or another approved means while the system is unavailable, then enter or attach those records in the system and reconcile them | The reconciliation record: each record made during the downtime and where it now is in the system |
-| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), [archive the lots' records](#archive-of-lot-records) before and after and check the later archive with `--earlier`, run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the archive check report, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
+| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), archive [lots](#archive-of-lot-records) and [laboratory records](#archive-of-laboratory-records) before and after and check each later archive with `--earlier`, run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the archive check report, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
 
 Files are stored unchanged with their SHA-256 and the same size limit as raw-data files; a download checks the checksum again, and the restore check verifies it with the other stored files. Do not attach database archives, credentials or real personal data. How often to rehearse, the RTO and RPO, and which records to reconcile are the laboratory's decisions.
 
@@ -540,6 +611,8 @@ A lot is received with its receipt details, so a lot from a supplier needs that 
 Receipt details are corrected only while the lot is in quarantine, by a new record that keeps the one it replaces. A discrepancy recorded on receipt does not hold the lot; place a hold when the lot must not be dispositioned until it is resolved. Lots received before this release have no receipt details. An analyst can record them from the delivery documents while the lot is in quarantine; a lot released earlier stays without them.
 
 For a lot received from a supplier, an analyst can record what the supplier's certificate of analysis states once the lot has approved requirements, from **Record supplier certificate** on the lot record. Each stated result is compared with the lot's specification and kept apart from the laboratory's own tests: recording it answers no requirement, and the tests the lot needs do not change unless a stated result is accepted in place of a test. A result that does not meet the specification is shown on the lot record and on the disposition page and does not hold the lot; place a hold when it must be resolved first. A record made in error is withdrawn, not deleted. The certificate itself is not uploaded: the record names where it is kept. Whoever records, corrects or withdraws a supplier certificate cannot sign that lot's disposition, so have someone other than the quality signer transcribe it.
+
+For a [local exchange of ERP files](erp-files.md), an analyst can import one goods receipt or production order into quarantine. Quality can export the signed decision with its lot and receipt references. The guide covers operator access, file formats, checksums and retries.
 
 The demonstration seed adds two synthetic suppliers.
 

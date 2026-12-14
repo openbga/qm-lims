@@ -91,8 +91,8 @@ def _uses_section(uses, total, *, with_approval):
         )
     note = (
         "Each row is one report accepted into a test record, with the test as it stands now. "
-        "A correction that names another laboratory or another report is a new acceptance "
-        "and adds a row."
+        "A correction adds a row if it adds units or changes the laboratory, report or reviewed "
+        "assay."
     )
     if total > len(uses):
         note += f" Showing the latest {len(uses)} of {total}."

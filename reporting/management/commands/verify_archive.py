@@ -1,4 +1,4 @@
-"""Check an archive of lot records (see reporting.archive_check). Reads only the folder."""
+"""Check a lot or laboratory archive (see reporting.archive_check). Reads only the folder."""
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -7,8 +7,8 @@ from reporting import archive_check
 
 class Command(BaseCommand):
     help = (
-        "Check an archive written by archive_records: completeness, checksums, packages and "
-        "the readability of their copies; with --earlier, that everything an earlier archive "
+        "Check a lot or laboratory archive written by archive_records: completeness, checksums and "
+        "the readability of records; with --earlier, that everything an earlier archive "
         "held is still there unchanged. Reads only the folders, never the database. The same "
         "check is in every archive as verify_archive.py."
     )
@@ -22,7 +22,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         path = options["report"]
         if path:
-            problem = archive_check.report_problem(path, options["archive"])
+            problem = archive_check.report_problem(path, options["archive"], options["earlier"])
             if problem:
                 raise CommandError(problem)
         report = archive_check.build_report(options["archive"], options["earlier"])

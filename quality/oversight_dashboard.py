@@ -24,14 +24,21 @@ def _account_queue(label, users, empty, **params):
 def locked_accounts(user, today, now):
     from accounts.account_lists import account_states, needing_attention
 
+    users = account_states(now)
     return Body(
         [
             _account_queue(
                 "Locked accounts",
-                needing_attention(account_states(now), "locked", now),
+                needing_attention(users, "locked", now),
                 "No active accounts have a current sign-in or signature PIN lock.",
                 attention="locked",
-            )
+            ),
+            _account_queue(
+                "Two-factor sign-in stopped",
+                needing_attention(users, "factor_stopped", now),
+                "Two-factor sign-in is not stopped for any active account.",
+                attention="factor_stopped",
+            ),
         ]
     )
 

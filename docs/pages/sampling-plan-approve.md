@@ -4,7 +4,7 @@ urls: sampling:plan_approve
 views: sampling.views.plan_approve
 templates: catalog/approve.html
 models: sampling.SamplingPlanRevision, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Review a draft sampling plan version and sign its approval. Once approved, it applies to new lots within its effective period and is never edited.
 ---
 
@@ -44,6 +44,7 @@ Independent review and electronic signature that approves a draft sampling plan 
 - **Cannot be approved** (warning alert in place of the form): the refusal when a later-numbered approved version overlaps this one, with a **Back to <version>** button. No PIN is requested and a submission is not signed.
 - **Form**: Approval comment, Signing username, Signature PIN. Buttons **Cancel** and **Sign and approve**.
 - **Blocked state**: an alert "Not permitted" with the reason, and a button "Back to <version>" instead of the form.
+- When an earlier version retires at a specified time, its time includes the laboratory zone abbreviation in effect at that instant.
 
 ## Actions
 

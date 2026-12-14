@@ -4,7 +4,7 @@ urls: trending:evaluation_detail
 views: trending.views.evaluation_detail
 templates: ops/record.html
 models: trending.Evaluation, trending.EvaluationAlert, trending.Chart, laboratory.GrowthPromotionCheck, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One out-of-trend evaluation of a release, stability or media performance chart: the alerts it covers, findings, impact assessment, conclusion and outcome, signature and history. Quality records findings, adds alerts and concludes it.
 ---
 
@@ -52,6 +52,7 @@ Shows one evaluation with everything recorded about it and leads to every action
 - **Details**: once concluded Outcome and Conclusion; then Chart, Laboratory check, Cause, Lots and results affected, Actions, Quality-system reference, Impact assessment (link with its state), Opened by, Opened, and Concluded when set.
 - **Alerts covered**: Test, Lot, Result, Review signed, Limits, Rules broken. Empty: "No alert." For stability results: Test, Study (link with the lot beneath), Time point (link to the pull), Result, Review signed, Rules (the version that judged it) and Rules broken, each rule in words with the figures it found when the alert was added. For media performance: Lot (link to the culture medium lot), Read on, Result, Found, Recorded, Limits and Rules broken, as they stood when the alert was added.
 - **Signatures** and **History**: the conclusion signature and the audit events of the evaluation.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

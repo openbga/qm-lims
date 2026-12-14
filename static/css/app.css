@@ -3554,6 +3554,24 @@ fieldset.vr-field > legend {
   white-space: nowrap;
 }
 
+/* Keep the offset with the site zone and give long zone names room on narrow records. */
+.vr-time-zone {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Let the zone wrap before a time in a scrolling table reaches the sticky row label. */
+.vr-table time:has(> .vr-time-zone) {
+  display: inline-block;
+  max-width: 22ch;
+}
+
+.vr-timeline-time .vr-time-zone,
+.vr-table time .vr-time-zone,
+.vr-facts dd time .vr-time-zone {
+  display: block;
+}
+
 .vr-timeline-body {
   margin: var(--vr-space-1) 0 0;
   font-size: var(--vr-font-size-4);
@@ -4780,6 +4798,12 @@ a.vr-queue-label:hover {
   display: block;
   width: 100%;
   min-width: calc(var(--vr-space-20) * 8); /* keeps the labels legible; narrower screens scroll */
+  height: auto;
+}
+
+.vr-trend-compact {
+  display: block;
+  width: calc(var(--vr-space-20) * 1.5);
   height: auto;
 }
 

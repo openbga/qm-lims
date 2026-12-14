@@ -3,9 +3,9 @@ title: Add sample
 urls: quality:sample_new
 views: quality.views.sample_new
 templates: quality/form.html
-models: quality.Sample, quality.Lot
-reviewed: 2026-11-17
-summary: Record a sample taken from a quarantined lot, with its reference and the time it was collected. Analysts only.
+models: quality.Sample, quality.Lot, sampling.LotAssignment
+reviewed: 2026-12-14
+summary: Analysts record the reference and collection time of a sample from a quarantined lot. A lot-size inspection uses the sampling plan instead.
 ---
 
 ## Common tasks
@@ -18,7 +18,8 @@ summary: Record a sample taken from a quarantined lot, with its reference and th
 ## Good to know
 - A sample reference must be unique across all lots, not only this one.
 - Only a lot in Quarantine accepts new samples.
-- This records the sample's identity only. QC disposition also needs a sampling record for each sample, on Requirements and sampling.
+- Use [[Record sampling]] to create a sample with the plan evidence required for release. You cannot reuse a reference from [[Add sample]] to attach that evidence later.
+- If requirements are on hold, check [[Requirements and sampling]]. A lot-size inspection needs a signed selection and a current receipt before you can record sampling.
 - Adding a sample changes the lot's record revision, so a signing page opened earlier fails and must be reloaded.
 
 ## Purpose
@@ -27,7 +28,7 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 
 ## Who can use it
 
-- Sign-in required. **Analysts** only; others receive 403. The **Add sample** link on the lot record is shown only to analysts while the lot is Quarantine.
+- Signed-in analysts only. Others receive 403. The lot record offers **Add sample** in quarantine when no requirements are assigned or when the ready assignment has no lot-size inspection.
 
 ## Layout
 
@@ -50,7 +51,9 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 
 ## Rules and hidden logic
 
-- **Identity only**: this form records the sample reference and time. It does not record sampling-plan provenance, quantity or deviations. For native disposition each sample also needs a sampling record against the assigned plan (Record sampling on Lot requirements and sampling), and any deviation needs an accepted independent assessment.
+- This form records only the sample reference and time. Native disposition requires a sampling record for each sample against the assigned plan and an accepted independent assessment of any deviation. **Record sampling** creates its own sample.
+- When requirements are on hold, including while an inspection awaits selection, an old link or submission returns to the lot’s requirements with the reason. A signed lot-size inspection opens **Record sampling** instead. If the receipt has changed, the lot’s requirements explain the hold.
+- Saving checks the current assignment again under the lot lock. A hold or inspection introduced since the page opened prevents the identity-only entry. No sample, revision or audit event is added.
 - **Lot state**: only a Quarantine lot accepts samples ("Only quarantined lots accept new samples."). The lot is locked while saving.
 - **Uniqueness**: "This sample reference already exists."
 - **Revision**: the lot revision increases by 1, so open signing pages for this lot must be reloaded.
