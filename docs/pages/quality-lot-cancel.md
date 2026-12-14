@@ -4,7 +4,7 @@ urls: quality:lot_cancel
 views: quality.rejection_views.lot_cancel
 templates: quality/closure.html
 models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Sign the cancellation of a lot recorded in error, such as a delivery recorded twice, before its material was used. Quality role only. Records are kept and the number is not reused.
 ---
 
@@ -39,6 +39,7 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 - **The lot now**: Rule set; Requirements; Receipt; Examination on receipt; Expiry and retest dates; Supplier certificates; Supplier results in place of tests; Active holds, as on the rejection page.
 - **The lot cannot be cancelled** (only when refused): the reasons, "Nothing was changed. The lot stays in quarantine." and a back link.
 - **Sign cancellation**: statement of the signature, signer and a link to enroll or change the PIN, the form, **Cancel** and **Sign and cancel the lot**.
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 

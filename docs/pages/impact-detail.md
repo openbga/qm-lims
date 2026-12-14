@@ -65,6 +65,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Records**, one table per kind that has records, in the order Tests, Lots, Stability studies, Certificates. Columns: Record (link), Now (the record's current status, "out of specification" for a failing test), Why it is in the assessment (the basis and whether Found from the cause or Added by quality), Decision (Affected with its follow-up, Not affected with its reason, or "No decision"), Follow-up reference, and Decide. The Lots table also has Hold (identifier, link and state) and Protect. A note under Lots explains the hold; a note under Certificates says a certificate is withdrawn on its own page.
 - When there are no records: "No record is in the assessment. Add the records it may have affected."
 - **Signatures** and **History**: the conclusion or withdrawal signature and the audit events of the assessment and its records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

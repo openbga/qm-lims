@@ -4,7 +4,7 @@ urls: analytical:lot_testing
 views: analytical.views.lot_testing
 templates: analytical/lot_testing.html, analytical/_test_status.html, analytical/_investigation_status.html
 models: quality.Lot, quality.Sample, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One lot's analytical evidence by sample: what still blocks QC disposition, each sample's tests, supplier results accepted in place of tests, and investigations.
 ---
 
@@ -45,6 +45,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 - **No samples**: "No samples recorded" with a **Lot record** link.
 - **Isolates** (only when a test of the lot has an isolate; before Investigations): "Microorganisms picked from the lot's tests to be identified. The lot is released only once each has a reviewed identification." and a table Isolate (LI-n link), Test (test and code link, with the sample), Colony, Organism, State, oldest first.
 - **Investigations**: list with status and trigger, or "No investigations".
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 

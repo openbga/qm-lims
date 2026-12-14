@@ -33,6 +33,7 @@
     "tests/test_core.py",
     "tests/test_impact_assessment.py",
     "tests/test_lot_record_export.py",
+    "tests/test_record_times.py::test_site_time_on_the_record_and_audit_does_not_change_evidence_or_csv",
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-003" = [
@@ -57,6 +58,7 @@
     "tests/test_core.py",
     "tests/test_form_dialog.py",
     "tests/test_journey.py",
+    "tests/test_record_times.py",
     "tests/test_rules_awaiting_my_approval.py",
     "tests/test_security_hardening.py",
     "tests/test_session_controls.py",

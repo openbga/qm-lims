@@ -608,37 +608,48 @@ def action_label(code):
 
 @register.filter
 def when(value, style=""):
-    """A moment as the app shows it everywhere, inside <time datetime="ISO">: "2026-11-17 09:54
-    UTC" (Y-m-d H:i T, laboratory time zone), |when:"date" → "2026-11-17", |when:"seconds" →
-    seconds as in signatures and the audit trail. Takes a datetime, a date or an ISO string
-    (frozen JSON); never microseconds or "+00:00". Empty → "—"."""
+    """A local date or time with its precise ISO value. For staff records, "record"
+    (minutes) and "seconds" also show the laboratory zone and offset at that instant.
+    The default is compact, and "date" shows only the local day."""
     from datetime import date, datetime
 
     from django.utils import timezone
-    from django.utils.dateformat import format as date_format
-    from django.utils.html import format_html
 
     if value in (None, ""):
         return "—"
     if isinstance(value, str):
         try:
-            value = datetime.fromisoformat(value)
+            value = date.fromisoformat(value) if len(value) == 10 else datetime.fromisoformat(value)
         except ValueError:
             return value
-    if isinstance(value, datetime):
-        if timezone.is_aware(value):
-            value = timezone.localtime(value)
-        if style == "date":
+    aware = isinstance(value, datetime) and timezone.is_aware(value)
+    if aware:
+        value = timezone.localtime(value)
+    if style == "date" and isinstance(value, datetime):
+        value = value.date()
+    if not isinstance(value, datetime):
+        if isinstance(value, date):
+            return format_html('<time datetime="{0}">{0}</time>', value.isoformat())
+        return value
+
+    precision = "seconds" if style == "seconds" else "minutes"
+    shown = value.replace(tzinfo=None).isoformat(sep=" ", timespec=precision)
+    if aware:
+        zone = timezone.get_current_timezone_name()
+        # Django's T and O both go blank in the repeated hour. The converted
+        # instant knows which offset applies, including after the clocks go back.
+        if style in ("record", "seconds") and zone != "UTC":
+            if "/" in zone:
+                zone = format_html("{}/<wbr>{}", *zone.rsplit("/", 1))
             return format_html(
-                '<time datetime="{}">{}</time>',
-                value.date().isoformat(),
-                date_format(value, "Y-m-d"),
+                '<time datetime="{}">{} <span class="vr-time-zone">UTC{} · {}</span></time>',
+                value.isoformat(),
+                shown,
+                value.strftime("%:z"),
+                zone,
             )
-        shown = date_format(value, "Y-m-d H:i:s T" if style == "seconds" else "Y-m-d H:i T")
-        return format_html('<time datetime="{}">{}</time>', value.isoformat(), shown)
-    if isinstance(value, date):
-        return format_html('<time datetime="{0}">{0}</time>', value.isoformat())
-    return value
+        shown = f"{shown} {value.tzname()}"
+    return format_html('<time datetime="{}">{}</time>', value.isoformat(), shown)
 
 
 @register.filter(name="person")

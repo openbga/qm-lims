@@ -4,7 +4,7 @@ urls: validation:rehearsal_detail
 views: validation.views.rehearsal_detail
 templates: ops/record.html
 models: validation.Rehearsal, validation.RehearsalFile, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One rehearsal: what was done, its criteria and outcome, the evidence files and its acceptance. Attach evidence, accept or withdraw it here.
 ---
 
@@ -45,6 +45,7 @@ Show one rehearsal: what was done, the criteria and outcome, the evidence files,
 - **Details**: Rehearsal of, Title, Performed, Release before (upgrade only), Release, Environment, Procedure, Acceptance criteria, Outcome, Observations, Issues and actions, Recorded by, Recorded, Accepted, Withdrawn, Revision. An empty value shows a dash.
 - **Evidence files**: File (download link), What it is, Size, SHA-256, Attached by, Attached; empty state "No evidence attached yet."
 - **Signatures** and **History** of the rehearsal.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

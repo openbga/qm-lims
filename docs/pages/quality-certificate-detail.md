@@ -4,7 +4,7 @@ urls: quality:certificate_detail
 views: quality.certificate_views.certificate_detail
 templates: quality/certificate_detail.html
 models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier certificate of a lot: what it states, each result compared with the lot's requirement, and its history. Analysts can correct it, withdraw it or propose a result in place of a test.
 ---
 
@@ -47,6 +47,7 @@ Shows one supplier certificate of a lot: the current record of what the certific
 - **Results stated by the supplier** card, with the number of results: any notes (see Rules), then a table with Test, Result stated, Method stated, Limits stated, Specification and Comparison. Results are in specification order. Under a result, a line starting "In place of a test:" shows the proposal or acceptance that stands for the lot's requirement of that test, or whether the result can be proposed (see Rules); a result with nothing to show has no such line.
 - **History** card: every record of this certificate, oldest first, then the withdrawal when there is one.
 - **Foot line**: the certificate number, then "Viewed" with the time and your name.
+- History and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

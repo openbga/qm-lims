@@ -4,7 +4,7 @@ urls: stability:reserve_detail
 views: stability.views.reserve_detail
 templates: ops/record.html
 models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, stability.StorageExcursion, core.ElectronicSignature
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: One reserve sample: where it is, what is left against the minimum, its custody and yearly examinations, retention obligations and holds, and what prevents its disposal. Quality signs the disposal.
 ---
 
@@ -50,6 +50,7 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 - **Disposal readiness**: every current blocking reason, or "Nothing currently blocks disposal. A quality person signs the disposal."; "Disposed of." once disposed.
 - **Storage excursions** (only when there is one): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. Shows each excursion, not withdrawn, at a place the reserve was kept while it was there.
 - **Signatures** and **History**: signatures and audit events of this reserve, its custody records and its examinations; "No signatures yet." / "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -4,7 +4,7 @@ urls: laboratory:contract_laboratory_detail
 views: laboratory.contract_views.contract_laboratory_detail
 templates: ops/record.html
 models: laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One contract laboratory: its identity, its approvals by method and the results that relied on it. Record approval evidence for a method here.
 ---
 
@@ -47,6 +47,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 - **Results that relied on this laboratory**: Accepted, Work (links to the test), Lot, Test, State, Reportable result, Report, Report dated, Approval (links to it), By. Above it: "Each row is one report accepted into a test record, with the test as it stands now. A correction that names another laboratory or another report is a new acceptance and adds a row." Empty: "No result has relied on it."
 - **Signatures**: "No signatures yet." The register has no signed step; signatures are on each approval.
 - **History**: audit events of this record with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

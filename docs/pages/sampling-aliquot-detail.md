@@ -4,7 +4,7 @@ urls: sampling:aliquot_detail
 views: sampling.aliquot_views.aliquot_detail
 templates: ops/record.html
 models: sampling.SampleAliquot, sampling.AliquotCustody, quality.Sample, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One aliquot of a lot sample: how much, when and for what, where it is stored, its custody from taking to its end, and storage excursions that touched it.
 ---
 
@@ -48,6 +48,7 @@ Show the handling of one aliquot from taking to its end, and give access to its 
 - **Aliquots** (always, under Custody): the aliquots taken from this one, with Aliquot (link), Quantity, What it is for, Status, Stored in and Taken. Empty state: "No aliquot was taken from this aliquot."
 - **Used by tests** (always, under Custody): Test (T-n link with its code), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note. Empty state: "No test recorded a quantity used from this aliquot."
 - **Storage excursions** (only when an excursion that is not withdrawn was at a place the aliquot was held while it was there): Excursion, Location, Began, Status. While the lot is in quarantine and one awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

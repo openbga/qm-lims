@@ -4,7 +4,7 @@ urls: suppliers:detail
 views: suppliers.views.supplier_detail
 templates: suppliers/detail.html
 models: suppliers.Supplier, suppliers.SupplierQualification, catalog.Material, quality.LotReceipt, quality.Lot, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier: who it is, its qualifications, the lots whose current receipt details name it, and its history. Quality users record qualifications here.
 ---
 
@@ -43,6 +43,7 @@ Shows one supplier's identity, its qualifications, the lots whose current receip
 - **Lots received** card: table with Lot, Status, Material, Supplier lot, Manufacturer lot, Received and Quantity. Footer "Showing X–Y of N lots", **Rows per page** (25, 50 or 100) with **Show**, and first, previous, "Page N of M", next and last page buttons when there is more than one page. Empty: "No lots received from this supplier" ("Lots appear here when their current receipt details name this supplier.").
 - **History** card: the audit events of the supplier record, oldest first, each with the event name (`supplier.created`), time, reason and user. "No recorded history." when there are none.
 - **Foot line**: the supplier code, then "Viewed" with the time and your name.
+- History and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

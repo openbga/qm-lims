@@ -4,7 +4,7 @@ urls: catalog:specification
 views: catalog.views.specification_detail
 templates: catalog/specification_detail.html
 models: catalog.Specification, catalog.SpecificationRevision, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One specification: the material, stage and scope it applies to, every version with its status, effective period and approval, and its history.
 ---
 
@@ -41,6 +41,7 @@ Shows one specification: what it applies to, all of its versions with status, ef
 - **Approval column**: each signature as one line: "Signed", the signer, the meaning, the time, "Record revision N" and the start of the content hash; "Not signed." when none.
 - **History**: audit events of the specification and of all its versions (version creation, tests added or removed, approvals, withdrawals), oldest first, or the empty state "No recorded history".
 - **Foot line**: identifier and when the page was viewed and by whom.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

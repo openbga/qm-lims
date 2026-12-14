@@ -6,4 +6,4 @@ rendered by {% record_foot %} ({% load ui %}) inside {% block record_foot %}.
 Parameters: identifier (the record's identifier, as in its title and breadcrumb).
 Usage: {% block record_foot %}{% record_foot identifier=lot.number %}{% endblock %}
 {% endcomment %}
-<footer class="vr-record-foot"><span class="vr-id">{{ identifier }}</span><span>Viewed <time datetime="{% now 'c' %}">{% now "Y-m-d H:i T" %}</time>{% if user.is_authenticated %} by {{ user|person }}{% endif %}</span></footer>
+{% now "c" as viewed_at %}<footer class="vr-record-foot"><span class="vr-id">{{ identifier }}</span><span>Viewed {{ viewed_at|when:"record" }}{% if user.is_authenticated %} by {{ user|person }}{% endif %}</span></footer>

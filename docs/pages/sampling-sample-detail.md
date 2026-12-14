@@ -4,7 +4,7 @@ urls: sampling:sample_detail
 views: sampling.sample_views.sample_detail
 templates: ops/record.html
 models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SampleAliquot, sampling.SamplingRecord, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, the aliquots taken from it, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
 ---
 
@@ -49,6 +49,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Used by tests** (only when a test used the sample or one of its aliquots): Test (T-n link with its code), Taken from (the sample reference or an aliquot identifier), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note.
 - **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the lot is in quarantine and one of them awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
 - **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

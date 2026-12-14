@@ -4,7 +4,7 @@ urls: laboratory:contract_approval_detail
 views: laboratory.contract_views.contract_approval_detail
 templates: ops/record.html
 models: laboratory.ContractApproval, laboratory.ContractLaboratory, laboratory.ContractUse, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One contract laboratory approval for one method: its evidence and dates, its signatures, and the results accepted under it.
 ---
 
@@ -41,6 +41,7 @@ The evidence that a contract laboratory may perform one test method between two 
 - **Results that relied on this approval**: Accepted, Work (links to the test), Lot, Test, State, Reportable result, Report, Report dated, By. Above it: "Each row is one report accepted into a test record, with the test as it stands now. A correction that names another laboratory or another report is a new acceptance and adds a row." Empty: "No result has relied on it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

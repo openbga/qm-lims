@@ -587,6 +587,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Fixed**: Tell signatures and audit events apart when the clocks go back · Whole application · 2026-12-14
+
+  Signatures, record histories and the **Audit trail** show the laboratory time zone. Outside UTC, the offset at each event distinguishes times that repeat when clocks go back. The **Rule sets** table also shows the full approval signature on narrow screens.
+
+  In the application: **Audit trail**
+
+  > **Technical notes**
+  >
+  > The display uses the existing `TIME_ZONE` setting, which defaults to UTC. Stored timestamps, the audit CSV and issued certificates are unchanged.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

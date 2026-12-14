@@ -4,7 +4,7 @@ urls: monitoring:investigation_detail
 views: monitoring.views.investigation_detail
 templates: ops/record.html
 models: monitoring.Investigation, monitoring.Covered, monitoring.CoveredTrend, monitoring.Reading, monitoring.Isolate, monitoring.Identification, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: One excursion investigation: the excursions and trend alerts it covers, the findings, the impact assessment, the conclusion and outcome, signature and history. Quality records findings, adds excursions or alerts and concludes it.
 ---
 
@@ -55,6 +55,7 @@ Shows one investigation with everything that defines it and leads to recording f
 - **Trend alerts covered**: Sample, Point, Parameter, Reading, Taken, Rules broken, Samples counted, with a note that it shows what each rule found when the alert was added. Empty: "No trend alert."
 - **Isolates**: Isolate (IS-n link), Sample, Point, Picked from, Organism, State, for every isolate of the samples covered, the samples each covered trend alert counted included. While the investigation is open each shows its current identification, with the note "The isolates of the samples covered, each with its current identification." Once concluded the section shows what the signed conclusion froze, with the note "The isolates as the signed conclusion froze them; an isolate recorded or identified again since is marked.": the organism frozen, State "Reviewed when concluded", "Identified again since: <organism>" beneath when a later identification replaced it, and an isolate recorded after the conclusion with its current identification and State "Recorded after the conclusion". Point and Picked from give way first on narrow screens. Empty: "No isolate recorded on the samples covered."
 - **Signatures** and **History**: the conclusion signature and the audit events.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
