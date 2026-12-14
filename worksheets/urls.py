@@ -6,6 +6,7 @@ app_name = "worksheets"
 urlpatterns = [
     path("", views.worksheet_list, name="list"),
     path("new/", views.new_worksheet, name="new"),
+    path("plans/", views.plans, name="plans"),
     path("checklists/", views.checklist_list, name="checklists"),
     path("checklists/new/", views.new_checklist, name="checklist_new"),
     path("checklists/<int:pk>/", views.checklist, name="checklist"),

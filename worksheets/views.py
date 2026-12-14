@@ -14,11 +14,12 @@ from catalog.views import form_page
 from catalog.web import can, run
 from core.models import AuditEvent
 from core.services import require_role
+from core.templatetags.ui import preserve_spaces
 from laboratory import ui
 from laboratory.forms import SigningForm
 
 from . import presentation, readings, services
-from .forms import ChecklistForm, EntryForm, WorksheetForm, bind_source
+from .forms import ChecklistForm, EntryForm, PlanFilterForm, WorksheetForm, bind_source
 from .models import Entry, Worksheet
 
 READERS = "Analysts, reviewers, quality staff, auditors and administrators can read these notes."
@@ -127,6 +128,89 @@ def worksheet_list(request):
         filter_form=form,
         new={"label": "worksheet", "href": _url("new")} if can(request.user, "analyst") else None,
         empty_body="An analyst can start free-form notes or follow an approved checklist.",
+    )
+
+
+@login_required
+@require_safe
+def plans(request):
+    """One row per current dated entry, even if a worksheet has several plans."""
+    ui.access(request.user)
+    form = PlanFilterForm(request.GET or None)
+    data = form.cleaned_data if form.is_valid() else {}
+    items = (
+        Entry.objects.filter(
+            worksheet__checklist__isnull=True,
+            planned_date__isnull=False,
+            replaced_by__isnull=True,
+        )
+        .select_related("worksheet__created_by", "worksheet__sample__lot")
+        .only(
+            "planned_date",
+            "plan_reference",
+            "number",
+            "worksheet__title",
+            "worksheet__state",
+            "worksheet__created_by__username",
+            "worksheet__created_by__first_name",
+            "worksheet__created_by__last_name",
+            "worksheet__sample__reference",
+            "worksheet__sample__lot__number",
+        )
+    )
+    if q := data.get("q"):
+        items = items.filter(
+            _identifier(q, "WS-", "worksheet_id")
+            | Q(worksheet__title__icontains=q)
+            | Q(plan_reference__icontains=q)
+            | Q(structure_record_id__icontains=q)
+            | Q(archive_record_id__icontains=q)
+            | Q(source_register__icontains=q)
+            | Q(worksheet__sample__reference__icontains=q)
+            | Q(worksheet__sample__lot__number__icontains=q)
+        )
+    if start := data.get("start"):
+        items = items.filter(planned_date__gte=start)
+    if end := data.get("end"):
+        items = items.filter(planned_date__lte=end)
+    if state := data.get("status"):
+        items = items.filter(worksheet__state=state)
+    page, sort, descending = ui.paginate(
+        request, items, {"planned": "planned_date", "reference": "plan_reference"}, "planned"
+    )
+    return ui.list_page(
+        request,
+        title="Planned entries",
+        noun="planned entries",
+        intro="Open an entry to see its notes and corrections. A plan does not schedule a test.",
+        columns=[
+            ("Entry", None, False),
+            ("Planned date", "planned", False),
+            ("Plan reference", "reference", False),
+            ("Status", None, False),
+            ("Lot sample", None, False, "medium"),
+            ("Analyst", None, False, "low"),
+        ],
+        rows=[
+            [
+                ui.cell(
+                    f"{row.worksheet.identifier} · entry {row.number}",
+                    f"{_url('detail', row.worksheet_id)}#entry-{row.pk}",
+                    sub=row.worksheet.title,
+                ),
+                ui.day(row.planned_date),
+                preserve_spaces(row.plan_reference),
+                _status(row.worksheet),
+                _sample(row.worksheet),
+                ui.person(row.worksheet.created_by),
+            ]
+            for row in page
+        ],
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        empty_body="An analyst can add a planned date and a plan reference to a free-form entry.",
     )
 
 

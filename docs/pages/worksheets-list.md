@@ -47,13 +47,14 @@ Sign in as an analyst, reviewer, quality person, auditor or administrator. Only 
 
 ## Layout
 
-The **Worksheets** and **Checklists** tabs share a sidebar item. The toolbar filters the table. The footer has column choices, rows per page and paging. A new list shows “No records yet”. A search with no matches shows “Nothing matches these filters”.
+The **Worksheets**, **Planned entries** and **Checklists** tabs share a sidebar item. The toolbar filters the table. The footer has column choices, rows per page and paging. A new list shows “No records yet”. A search with no matches shows “Nothing matches these filters”.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | New worksheet | Analyst role | Analyst | Opens the form for either format |
+| Planned entries | Always | Any reader | Opens the dated plans on free-form worksheets |
 | Checklists | Always | Any reader | Shows checklist versions |
 | Apply, Clear all | Always, or with filters | Any reader | Applies or clears the filters |
 | Test number | A worksheet names a specific test | Any reader | Opens that test |
@@ -82,5 +83,6 @@ The **Worksheets** and **Checklists** tabs share a sidebar item. The toolbar fil
 ## Related pages
 
 - [Testing](/testing/) and individual test records.
+- [Planned entries](/worksheets/plans/)
 - [Checklists](/worksheets/checklists/)
 - [Material lots](/lots/)

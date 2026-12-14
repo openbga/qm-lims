@@ -702,6 +702,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Worksheets**
 
+- **Added**: Find planned work across notebook entries · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  In **Worksheets**, open **Planned entries** to find a plan by date, reference, worksheet, lot or site register. Follow the entry number to the note and its earlier versions. A cancelled worksheet stays labelled **Cancelled**.
+
+  In the application: **Planned entries**
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.

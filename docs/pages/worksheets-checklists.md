@@ -36,12 +36,13 @@ Sign in as an analyst, reviewer, quality person, auditor or administrator. Only 
 
 ## Layout
 
-The **Worksheets** and **Checklists** tabs lead to the two lists. A search box, table and footer follow. “No records yet” indicates an empty register. “Nothing matches these filters” indicates a search with no matches.
+The tabs open **Worksheets**, **Planned entries** and **Checklists**. A search box, table and footer follow. “No records yet” indicates an empty register. “Nothing matches these filters” indicates a search with no matches.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| Planned entries | Always | Any reader | Opens the dated plans on free-form worksheets |
 | Worksheets | Always | Any reader | Opens the worksheet list |
 | New checklist | Analyst or quality role | Analyst, quality | Opens the form for a first or later checklist |
 | Apply, Clear all | Always, or while filtering | Any reader | Applies or clears the search |
@@ -68,4 +69,5 @@ The **Worksheets** and **Checklists** tabs lead to the two lists. A search box, 
 ## Related pages
 
 - [Worksheets](/worksheets/)
+- [Planned entries](/worksheets/plans/)
 - [Methods](/catalog/methods/)

@@ -301,6 +301,8 @@
     "worksheets/tests/test_link_pages.py",
     "worksheets/tests/test_links.py",
     "worksheets/tests/test_entry_references.py",
+    "worksheets/tests/test_plans.py",
+    "e2e/test_worksheet_plans_journey.py",
     "worksheets/tests/test_entry_upgrade.py",
     "worksheets/tests/test_readings.py",
     "worksheets/tests/test_reading_pages.py",

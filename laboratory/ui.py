@@ -26,7 +26,11 @@ READERS = ("analyst", "reviewer", "quality", "admin", "auditor")
 
 # Sibling lists under one sidebar item, shown as tabs on the overview and every list.
 SECTION_TABS = {
-    "worksheets": [("Worksheets", "list"), ("Checklists", "checklists")],
+    "worksheets": [
+        ("Worksheets", "list"),
+        ("Planned entries", "plans"),
+        ("Checklists", "checklists"),
+    ],
     "laboratory": [
         ("Overview", "overview"),
         ("Equipment", "equipment_list"),

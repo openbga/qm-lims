@@ -10,7 +10,28 @@ from core.services import applies_at
 from quality.models import Sample
 
 from . import readings, services
-from .models import CITATION_FIELDS, PLAN_FIELDS, REFERENCE_FIELDS, Checklist, Entry
+from .models import CITATION_FIELDS, PLAN_FIELDS, REFERENCE_FIELDS, Checklist, Entry, Worksheet
+
+
+class PlanFilterForm(forms.Form):
+    q = forms.CharField(label="Search", required=False, max_length=120)
+    start = forms.DateField(
+        label="From",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    end = forms.DateField(
+        label="To",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    status = forms.ChoiceField(required=False, choices=[("", "All"), *Worksheet.State.choices])
+
+    def clean(self):
+        data = super().clean()
+        if data.get("start") and data.get("end") and data["start"] > data["end"]:
+            self.add_error("end", "Choose an end date on or after the start date.")
+        return data
 
 
 class ChecklistForm(forms.Form):
