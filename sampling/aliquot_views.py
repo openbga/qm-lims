@@ -24,7 +24,7 @@ from laboratory.ui import (
 )
 from quality.models import Sample
 
-from . import aliquots, receipts
+from . import aliquots, preparation_views, receipts
 from .forms import AliquotForm, AliquotReasonForm, DisposeAliquotForm, MoveAliquotForm
 from .models import AliquotCustody, SampleAliquot
 from .views import crumbs_for, form_page
@@ -292,6 +292,7 @@ def aliquot_detail(request, pk):
                 primary=True,
             )
         )
+    actions.append(preparation_views.entry_action(request.user, sample, aliquot, rows=rows))
     actions.append(label_action("aliquot", aliquot.pk))
     return record_page(
         request,
@@ -317,6 +318,7 @@ def aliquot_detail(request, pk):
                 "",
             ),
             _aliquots_section(children, "No aliquot was taken from this aliquot."),
+            *preparation_views.panels(sample, aliquot),
             uses_section(sample, rows, aliquot),
             *_excursions(aliquot),
         ],

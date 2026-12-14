@@ -4,7 +4,7 @@ urls: sampling:decide
 views: sampling.views.decide
 templates: sampling/decide.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, catalog.SpecificationRevision, core.RuleSet, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Where the specifications that apply to a lot state a test differently, quality chooses which requirement applies and signs before testing starts. The lot's requirements are then frozen.
 ---
 
@@ -78,6 +78,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - **What applies is read once**: when the page opens, and once more at the moment of signing, the versions in force are read for the material, stage and scopes of the hold: the specification of every scope, their methods, the lot's own rule set, the additional rule sets that name the material, stage or scopes, and the sampling plan (as on Assign requirements). At signing, the page's fingerprint (Basis) is checked against that one read and the same read is frozen with your choices; nothing is read a second time. The conflicts listed are those of the versions in force now, which may differ from the reasons recorded with the hold.
 - **A conflict**: two specifications state the same test code and the statements differ in anything that testing freezes or in required versus information only. Statements that are the same are one option, with every scope that states it so. "The statements differ in:" uses these words: name, result type, unit, limits, expected outcome, rounding, replicates, whether each replicate must meet the limits, retests allowed, method version, required or information only.
 - **Statement wording**: a statement reads like "99 – 101 % · rounded to 2 decimals · method M-TEST-001 v2". It adds "2 replicates" when more than one, "whole-number count" for a count result, "replicates judged by their mean only" when the replicates are not each held to the limits, and "up to 1 retest" (or "up to N retests") when retests are allowed. Two statements of a test that would still read the same (they differ in something without visible effect, such as the replicate rule with a single replicate or the inclusion of a limit that is not set) each end with the differing values as approved, for example "· lower limit included: no" and "· lower limit included: yes". A statement that states its measurement uncertainty ends with "measurement uncertainty: U = … (k = …), <where evaluated>" when it would otherwise read like another.

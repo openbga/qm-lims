@@ -22,6 +22,12 @@ class AuditEvent(models.Model):
             models.Index(fields=["object_type", "object_id", "occurred_at"]),
             # Periodic audit trail reviews and the audit trail page read events by period.
             models.Index(fields=["occurred_at"], name="core_audit_occurred_idx"),
+            # Check for scenario dates without scanning ordinary audit history.
+            models.Index(
+                fields=["action", "object_type", "object_id"],
+                condition=models.Q(action__in=("demo.figures_day", "demo.review_days")),
+                name="core_audit_scenario_idx",
+            ),
         ]
 
 
@@ -86,6 +92,9 @@ class ElectronicSignature(models.Model):
     content_hash = models.CharField(max_length=64)
     content = models.JSONField()
     audit_event = models.OneToOneField(AuditEvent, on_delete=models.PROTECT)
+
+    class Meta:
+        indexes = [models.Index(fields=["signed_at"], name="core_signature_signed_idx")]
 
 
 class AuditReview(models.Model):

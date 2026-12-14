@@ -625,3 +625,55 @@ class AliquotCustody(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.aliquot}"
+
+
+class SamplePreparation(models.Model):
+    """Work on a received lot sample or one of its aliquots, independent of quantity used.
+
+    Each correction or withdrawal is a new record attributed to its recorder. The person
+    who prepared the material stays the same throughout the chain.
+    """
+
+    sample = models.ForeignKey(
+        "quality.Sample", on_delete=models.PROTECT, related_name="preparations"
+    )
+    aliquot = models.ForeignKey(
+        SampleAliquot, on_delete=models.PROTECT, null=True, blank=True, related_name="preparations"
+    )
+    procedure = models.CharField(max_length=160)
+    procedure_version = models.CharField(max_length=60)
+    work = models.TextField(max_length=2000)
+    prepared_at = models.DateTimeField()
+    prepared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField(max_length=2000)
+    corrects = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="corrected_by"
+    )
+    withdrawn = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~(Q(procedure="") | Q(procedure_version="") | Q(work="") | Q(reason="")),
+                name="sample_preparation_details",
+            ),
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=False)
+                | Q(withdrawn=False, prepared_by=models.F("recorded_by")),
+                name="sample_preparation_origin",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"PREP-{self.pk}"
+
+    def __str__(self):
+        return self.identifier

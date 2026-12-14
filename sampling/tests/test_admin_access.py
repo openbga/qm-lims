@@ -55,6 +55,7 @@ READ = {
     "sampling:sample_list": (),
     "sampling:sample_detail": ("sample_pending",),
     "sampling:aliquot_detail": ("aliquot",),
+    "sampling:preparation_detail": ("preparation",),
 }
 EXTRA_READS = [  # approved versions render differently from drafts
     ("catalog:specification_revision", ("spec_approved",)),
@@ -128,6 +129,10 @@ MUTATIONS = {
     "sampling:aliquot_used_up": (("aliquot",), "approver"),
     "sampling:aliquot_dispose": (("aliquot_decided",), "analyst"),
     "sampling:aliquot_withdraw": (("aliquot",), "approver"),
+    "sampling:sample_prepare": (("sample_received",), "analyst"),
+    "sampling:aliquot_prepare": (("aliquot",), "analyst"),
+    "sampling:preparation_correct": (("preparation",), "analyst"),
+    "sampling:preparation_withdraw": (("preparation",), "analyst"),
 }
 # A plausible submission for every form; admin must be refused before any of it is used.
 PAYLOAD = {
@@ -210,7 +215,7 @@ def handled_samples(people, ready, record):  # noqa: F811
     aliquot of the received one, and one of a sample of a rejected lot (nothing keeps it)."""
     from quality import rejection
     from quality.services import receive_lot
-    from sampling import aliquots, receipts
+    from sampling import aliquots, preparations, receipts
     from stability import services as stability
     from tests.receipts import on_site_receipt
 
@@ -284,7 +289,18 @@ def handled_samples(people, ready, record):  # noqa: F811
         reference="NCR-SYN-ALQ",
         basis=rejection.rejection_preview(decided).basis,
     )
+    preparation = preparations.record(
+        actor=people["analyst"],
+        sample=received.sample,
+        expected_revision=Lot.objects.get(pk=ready["lot"].pk).revision,
+        procedure="SYN-PREP",
+        procedure_version="2",
+        prepared_at=timezone.now(),
+        work="Marked the reference face",
+        reason="Dimensional inspection",
+    )
     return {
+        "preparation": preparation.pk,
         "aliquot": take(received).pk,
         "aliquot_decided": aliquot_decided.pk,
         "sample_new": record.sample_id,
