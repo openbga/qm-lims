@@ -4,14 +4,15 @@ urls: quality:admin_dashboard
 views: quality.dashboard.administrator
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: accounts.User, accounts.LoginThrottle, accounts.InactivityThreshold, core.PINCredential, validation.Rehearsal, validation.PeriodicReview
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Use the Admin tab to find accounts needing attention, rehearsals awaiting quality acceptance and periodic reviews that are scheduled or in progress.
 ---
 
 ## Common tasks
 ### Find accounts that need attention
 1. Open [[Admin]] from the home tabs.
-2. Select [[Locked accounts]], a queue under [[Accounts to finish]], or [[Unused accounts]] to open the matching accounts.
+2. Select [[Locked accounts]] for timed locks or [[Two-factor sign-in stopped]] for accounts with a stopped second factor.
+3. Use [[Accounts to finish]] to check setup or [[Unused accounts]] to check sign-in history.
 ### Check validation work
 1. Select [[Awaiting quality acceptance]] to open the rehearsals still waiting for quality.
 2. Under [[Periodic reviews]], select a review kind to open the record behind its due date or the review in progress.
@@ -20,8 +21,9 @@ summary: Use the Admin tab to find accounts needing attention, rehearsals awaiti
 2. Select [[Change inactivity threshold]] to sign a change.
 
 ## Good to know
-- A timed lock drops out as soon as it expires. Shared demo credential restrictions are separate.
+- A timed lock drops out as soon as it expires. The same account can also appear in [[Two-factor sign-in stopped]] until an administrator resets its second factor.
 - With the inactivity threshold unset, [[Unused accounts]] counts active accounts with a laboratory role that have never signed in.
+- In a fresh demonstration, each account starts with [[Never signed in]] and leaves [[Unused accounts]] after its first sign-in.
 - A first periodic review can be in progress with its due date [[Not set]]. Its conclusion sets the next due date.
 - Rehearsal acceptance requires the quality role and someone other than the recorder.
 
@@ -39,7 +41,7 @@ The header has the current date and week. The home tabs show held roles in the o
 
 | Section | What it shows |
 |---|---|
-| Locked accounts | Current sign-in and signature PIN locks. |
+| Locked accounts | Separate counts for timed locks and stopped two-factor sign-in. |
 | Accounts to finish | Password change required, Required two-factor sign-in is off, and No signature PIN. |
 | Unused accounts | A count and the current inactivity threshold or the explanation when it is unset. |
 | Rehearsals | Rehearsals awaiting quality acceptance and the last accepted backup-recovery rehearsal with its performed date and outcome. Each has an empty state when there is no matching record. |
@@ -61,6 +63,7 @@ The header has the current date and week. The home tabs show held roles in the o
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Locked accounts | Sign-in throttle and signature PIN lock dates | Count | — | Active accounts with either lock expiring after the current time, counted once even if both apply. |
+| Two-factor sign-in stopped | `LoginThrottle.code_failures`, registered sign-in factors | Count | — | Active accounts with a confirmed app or security key whose second factor has stopped. No role or timed lock is required. |
 | Password change required | `User.password_change_required` | Count | — | Active accounts that must replace their password. |
 | Required two-factor sign-in is off | Account roles and registered sign-in factors | Count | — | Active accounts subject to the deployment's two-factor requirement that have neither a confirmed app nor a security key. Shared demo accounts are exempt. |
 | No signature PIN | Account roles and PIN enrollment | Count | — | Active accounts holding a laboratory role that have no enrolled PIN. |

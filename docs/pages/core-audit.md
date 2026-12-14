@@ -4,7 +4,7 @@ urls: core:audit
 views: core.views.audit
 templates: core/audit.html
 models: core.AuditEvent, core.AuditReview
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Inspect, filter and export recorded changes, and record an independent review of selected events. Admin, quality and auditor can view; quality and auditor can review.
 ---
 
@@ -74,6 +74,7 @@ Inspect recorded changes, export them, and record an independent review of selec
 
 ## Rules and hidden logic
 
+- For a laboratory archive, filter **Action** by `laboratory.records_archived`. Open **Inspect values** and match the archive ID and index SHA-256 to the operator's report. The **Laboratory.resourceuse** count identifies a selection that includes equipment uses, even when the count is zero. In the CSV the key is `laboratory.resourceuse`.
 - **Order and paging**: newest first (ties by newest ID), 50 per page.
 - **Invalid filters** (e.g. "From date must be on or before through date.") show no events and return status 422.
 - **Review scope**: only events on the displayed page, between 1 and 50 ("Select between 1 and 50 events on this page.", "Select only the events displayed on this page."). Events by you are refused ("Review requires existing events from other actors.").

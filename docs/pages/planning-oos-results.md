@@ -4,7 +4,7 @@ urls: planning:oos_results
 views: planning.views.oos_results
 templates: planning/quality_figure_records.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: See the submitted failures behind a count in Lots and investigations and the current outcome of each investigation.
 ---
 
@@ -66,5 +66,6 @@ The default is the last 30 days through today. With only From, the period runs u
 
 ## Related pages
 
+- [Investigations in the figures](/planning/figures/investigations/)
 - [Lots and investigations](/planning/figures/lots-and-investigations/)
 - Test record
