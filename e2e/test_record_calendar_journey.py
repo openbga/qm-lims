@@ -7,12 +7,13 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils import dateformat, timezone
-from helpers import ACTION_TIMEOUT_MS, no_violations, sign_in, watch
+from helpers import ACTION_TIMEOUT_MS, db_call, no_violations, sign_in, watch
 from playwright.sync_api import expect, sync_playwright
 
 from core.demo_laboratory.resources import BALANCE_VALID_DAYS, TRAINING_COMPLETED_DAYS_AGO
 from core.demo_laboratory.reviews import FINDING_DUE_DAYS, PERIOD_DAYS
 from core.demo_laboratory.stability import START_DAYS_AGO
+from stability.models import Study
 from tests.test_demo_laboratory import PASSWORD, demo_env  # noqa: F401
 
 
@@ -98,7 +99,15 @@ def follow_dates(base, browser, password):
         check_layout(page, errors)
 
         page.goto(base + reverse("stability:study_list"))
-        study = page.locator("main tbody tr").first
+        # Check the newest start and the exact study with a pull due today.
+        # A reset can also include more recent enrolments on other protocols.
+        studies = page.locator("main tbody tr")
+        newest = db_call(lambda: Study.objects.latest("start_date").start_date)
+        check_day(studies.first, newest)
+        study = studies.filter(
+            has=page.get_by_role("link", name="SYNTHETIC-STAB-STUDY-1", exact=True)
+        )
+        expect(study).to_have_count(1)
         check_day(study, today - timedelta(days=START_DAYS_AGO))
         study.get_by_role("rowheader").get_by_role("link").click()
         check_day(page.locator(".vr-schedule thead"), today)
