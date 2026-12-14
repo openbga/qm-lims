@@ -577,6 +577,8 @@ def _with_bench(actor, work, refused="record_refusal"):
     try:
         with transaction.atomic():
             desk.lock_actor(actor)
+            # Account changes can commit while an analyst waits for this lock.
+            require_role(actor, ANALYST)
             return work(desk, attempt)
     except WorkRefused as exc:
         if attempt:

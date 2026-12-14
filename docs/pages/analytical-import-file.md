@@ -4,7 +4,7 @@ urls: analytical:import_file
 views: analytical.imports.import_file
 templates: analytical/import_form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.RawDataFile, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Check the values the method's approved file import reads from a stored export for this test, enter the inputs the file does not hold, and record every row as the next replicate.
 ---
 
@@ -29,6 +29,7 @@ Shows what the method's approved file import reads from one stored export for th
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403, including admin without the analyst role.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The file must be a raw-data file of this test; otherwise 404.
 - A test that does not take an import now redirects you back to the test record with a warning (the rules of Import results).
 

@@ -4,7 +4,7 @@ urls: analytical:observation_correct
 views: analytical.views.observation_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.Observation, analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Correct one replicate of an open test by adding a linked correction with your reason. The original result stays visible in the record.
 ---
 
@@ -29,6 +29,7 @@ Correct one replicate result by adding a linked correction. The original result 
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - Not restricted to the original recorder. Not enforced by this page: any rule about who may correct whose entry.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 

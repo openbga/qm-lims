@@ -38,7 +38,8 @@ Records what an outside contract laboratory's report states for a test, as the t
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403. The test record shows **Record contract laboratory result** or **Correct contract laboratory result** only to analysts.
-- You need no qualification for the method. The page checks the laboratory's approval, not you, and no equipment or lots are selected.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
+- You need no qualification for the method. The page checks the laboratory's approval. You do not select equipment or lots.
 - A test that cannot take a report redirects you to the test record with a warning (see Rules).
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 

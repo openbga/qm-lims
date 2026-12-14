@@ -20,6 +20,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
   > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
 
+- **Security**: Check analyst access again when saving test data · Testing · 2026-12-14 · [#200](https://github.com/openbga/qm-lims/pull/200)
+
+  If an administrator removes your analyst role or deactivates your account while a save is waiting, the system refuses the entry or correction. Existing results stay unchanged.
+
+  In the application: **Testing: tests**
+
 - **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
 
   In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.

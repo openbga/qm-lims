@@ -104,6 +104,7 @@
     "analytical/tests/test_admin_access.py",
     "analytical/tests/test_calculations_bench.py",
     "analytical/tests/test_contract_mass_variation.py::test_each_mass_names_the_report_and_assay_through_review_and_disposition",
+    "analytical/tests/test_contract_mass_variation.py::test_report_rechecks_analyst_access_after_waiting_for_the_account",
     "analytical/tests/test_holding_times.py",
     "e2e/test_admin_dashboard_journey.py",
     "e2e/test_auditor_dashboard_journey.py",

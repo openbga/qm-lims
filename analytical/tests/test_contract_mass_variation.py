@@ -1,15 +1,20 @@
 """A contract report of masses must agree with the reviewed assay of the same material."""
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Event
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connections, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.services import assign_roles
 from analytical import fixtures, gates, mass_variation, services
 from analytical.contracts import WorkRefused
 from analytical.models import Observation
+from config.integrations import LaboratoryBench
 from core.models import AuditEvent
 
 from . import test_replacement as replacement
@@ -31,6 +36,53 @@ def stated(people, ready, *masses, **changes):
     test, assay = ready
     arguments = {"reported_assay": Decimal("99.00"), "expected_assay_id": assay.pk, **changes}
     return report(people, test, *masses, **arguments)
+
+
+@pytest.mark.parametrize("correct", [False, True], ids=["entry", "correction"])
+def test_report_rechecks_analyst_access_after_waiting_for_the_account(
+    people, ready, django_user_model, monkeypatch, correct
+):
+    test, _ = ready
+    original = stated(people, ready, *TABLETS) if correct else []
+    changes = (
+        {"reported_assay": Decimal("99.0"), "reason": "Check printed precision"} if correct else {}
+    )
+    before = (fresh(test).revision, fresh(test.lot).revision)
+    admin = django_user_model.objects.create_user("access-admin", is_superuser=True)
+    at_lock = Event()
+
+    def lock_actor(self, actor):
+        at_lock.set()
+        LaboratoryBench().lock_actor(actor)
+
+    def save():
+        try:
+            return stated(people, ready, *TABLETS, who="multi", **changes)
+        finally:
+            connections.close_all()
+
+    fixtures.BENCH_LOG.clear()
+    monkeypatch.setattr(fixtures.SyntheticBench, "lock_actor", lock_actor)
+    with ThreadPoolExecutor(max_workers=1) as workers:
+        with transaction.atomic():
+            # The first role check still sees the old membership until this change commits.
+            assign_roles(
+                actor=admin,
+                user=people["multi"],
+                roles={"reviewer", "quality"},
+                reason="Change duties",
+            )
+            pending = workers.submit(save)
+            assert at_lock.wait(10)
+        with pytest.raises(PermissionDenied, match="role"):
+            pending.result(timeout=10)
+
+    assert not any(action == "authorize_contract" for action, _ in fixtures.BENCH_LOG)
+    assert (fresh(test).revision, fresh(test.lot).revision) == before
+    assert list(test.observations.order_by("replicate")) == original
+    assert not AuditEvent.objects.filter(
+        actor=people["multi"], action__startswith="contract_result."
+    ).exists()
 
 
 def test_each_mass_names_the_report_and_assay_through_review_and_disposition(people, ready):
