@@ -405,3 +405,24 @@ class OOSResultsForm(FigureRecordsPeriodForm):
         required=False,
         choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
     )
+
+
+class InvestigationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Investigation",
+        required=False,
+        choices=[
+            ("", "All concluded"),
+            ("confirmed", "Confirmed"),
+            ("invalidated", "Invalidated"),
+            ("beyond", "Open beyond the threshold"),
+        ],
+    )
+
+
+class CalibrationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Deadline",
+        required=False,
+        choices=[("", "All deadlines"), ("on_time", "Met"), ("missed", "Missed")],
+    )

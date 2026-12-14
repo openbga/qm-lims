@@ -76,9 +76,14 @@ def add_test(people, index, at, assigned_days, outcome=None):
             resolved_failure(people, case, outcome)
 
 
-def test_figures_equal_linked_pages_at_local_midnights_across_dst(client, people, rules):
+@pytest.mark.parametrize(
+    "now",
+    [datetime(2026, 11, 2, 5, 15, tzinfo=UTC), datetime(2026, 11, 3, 3, tzinfo=UTC)],
+    ids=["just-after-midnight", "utc-already-tomorrow"],
+)
+def test_figures_equal_linked_pages_at_local_midnights_across_dst(client, people, rules, now):
+    # These are both November 2 in New York. The second is already November 3 in UTC.
     # New York midnight advances from 04:00 UTC to 05:00 UTC during the latest period.
-    now = datetime(2026, 11, 2, 5, 15, tzinfo=UTC)
     earliest = datetime(2026, 5, 6, 4, tzinfo=UTC)
     latest = datetime(2026, 8, 4, 4, tzinfo=UTC)
     today = datetime(2026, 11, 2, 5, tzinfo=UTC)
@@ -233,3 +238,25 @@ def test_dashboard_query_count_is_fixed_as_decided_lots_and_results_grow(client,
     for index in range(4):
         add(index, "rejected", "confirmed")
     assert read() == (baseline, [20, Decimal("1.0"), None, 20])
+
+
+def test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period(client, people):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    from .test_figures import done
+
+    ctx = Context(people=people, pins={})
+    marked = done(people, lot_tests(people, "SYN-REVIEW-ONLY")["identity"])
+    _review_days(ctx, marked, assigned=-121, due=-119, reviewed=-120)
+    client.force_login(people["quality"])
+    dashboard = client.get(DASHBOARD)
+    body = shown(dashboard).body
+    assert body.has_demo and b"synthetic scenario days" in dashboard.content
+    releases, qc_time, reviews, invalidations = body.measures
+    assert all(values(row) == [None, None] for row in (releases, qc_time, invalidations))
+    assert values(reviews) == [None, 100]
+    previous = client.get(reviews["cells"][1]["url"])
+    assert previous.context["on_time_share"] == "100%"
+    assert previous.context["totals"]["reviewed"] == 1
+    assert previous.context["totals"]["has_demo"]

@@ -8,6 +8,30 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  An operator can keep a readable copy of these records with their audit trails, signatures and original rehearsal files, even if the laboratory has no lots. Operators can also include every equipment use, including work outside lots. A check runs with Python alone and can compare records from before and after an upgrade.
+
+  > **Technical notes**
+  >
+  > - Run `archive_records --laboratory` with an operator, purpose and new output folder. The index uses `oq.laboratory-archive/1`. The existing lot archive format and default selection stay the same.
+  > - Add `--equipment-uses` to `--laboratory` for `oq.laboratory-archive/2`. It keeps work references but omits reagent use rows. Compare archives made with the same selection.
+  > - The operator's audit event `laboratory.records_archived` records the purpose, counts, archive id and index SHA-256. Keep the digest separately. See [Archive of laboratory records](https://github.com/openbga/qm-lims/blob/develop/docs/operations.md#archive-of-laboratory-records).
+  > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
+  > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
+
+- **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > For two accepted passes at the same instant, the higher calibration ID comes later, as on the equipment record. The demo reset adds six months of calibration deadlines and labels synthetic investigation and threshold dates separately from actual signature times.
+  >
+  > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
+
 - **Added**: Exchange lot receipts and signed QC decisions through local files · Lots · 2026-12-14
 
   An analyst with command access can receive a lot from a goods receipt or production order file. The lot appears in **Lots** in quarantine, with the same checks and correction history as a receipt entered there. Quality staff can export its signed release or rejection with the original document reference.
@@ -599,6 +623,36 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Fixed**: Compare frozen laboratory records with their own signatures · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  The offline archive check flags differences between signed and stored monitoring records, accepted configurations and lists of rehearsal files. A missing signature fails the check. Earlier approvals remain verifiable after newer versions take effect.
+
+  > **Technical notes**
+  >
+  > - Both laboratory archive versions use the same checks. No database or archive format change is needed.
+
+- **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+
+  In the application: **Figures**
+
+  > **Technical notes**
+  >
+  > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
+
+- **Fixed**: Count only maintenance calibrations that covered equipment in service · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, a calibration performed during maintenance adds a deadline only if the accepted pass took effect while the equipment was in service. A removal before the pass took effect can no longer make the deadline appear met.
+
+  In the application: **Lots and investigations**
+
+- **Added**: Find accounts with stopped two-factor sign-in on the Admin tab · Dashboard · 2026-12-14
+
+  Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
+
+  In the application: **Administrator dashboard**
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
@@ -691,6 +745,26 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
+
+- **Fixed**: Record a sample immediately after a demonstration reset · Sampling · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The first time shown in **Record sampling** now falls within the new demonstration plan. Previously, using the suggested time in the first minute could produce a message that the plan was not yet effective.
+
+  In the application: **Sampling: Lots**
+
+  > **Technical notes**
+  >
+  > New synthetic profiles from `seed_qc_profiles` take effect at the start of the current minute. Existing profiles, signature times and checks on the sampling time stay unchanged.
+
+- **Fixed**: See which demonstration accounts have never signed in · Dashboard · 2026-12-14
+
+  New demonstration accounts show **Never signed in** under **Last sign-in** in **Users and roles**. They appear in **Unused accounts** on the **Admin** tab until their first sign-in.
+
+  In the application: **Users and roles**
+
+  > **Technical notes**
+  >
+  > Seeding no longer supplies a synthetic prior sign-in. Existing sign-in timestamps are unchanged.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

@@ -25,6 +25,7 @@
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
+    "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
     "e2e/test_lot_record_journey.py",
@@ -34,7 +35,9 @@
     "tests/test_core.py",
     "tests/test_erp_files.py::test_receipt_and_source_event_roll_back_together",
     "tests/test_erp_files.py::test_the_documented_receipt_and_decision_are_traceable_in_the_lot_record",
+    "tests/test_equipment_use_archive.py",
     "tests/test_impact_assessment.py",
+    "tests/test_laboratory_archive.py",
     "tests/test_lot_record_export.py",
     "validation/tests/test_acceptance_journeys.py",
 ]
@@ -62,6 +65,12 @@
     "tests/test_erp_files.py::test_a_failed_verification_never_publishes_a_file",
     "tests/test_form_dialog.py",
     "tests/test_journey.py",
+    "tests/test_laboratory_archive.py::test_periodic_conclusion_cannot_lose_both_signature_and_event",
+    "tests/test_laboratory_archive.py::test_periodic_evidence_must_match_its_own_signed_conclusion",
+    "tests/test_laboratory_archive.py::test_periodic_review_after_a_finding_closes_and_unsigned_reviews",
+    "tests/test_laboratory_archive.py::test_frozen_fields_must_match_signed_copy",
+    "tests/test_laboratory_archive.py::test_reviewed_sample_requires_its_signature_even_without_the_event",
+    "tests/test_laboratory_archive.py::test_superseded_configuration_still_matches_its_own_signature",
     "tests/test_rules_awaiting_my_approval.py",
     "tests/test_security_hardening.py",
     "tests/test_session_controls.py",
@@ -71,6 +80,8 @@
     "validation/tests/test_awaiting_my_acceptance.py",
 ]
 "OQ-004" = [
+    "planning/tests/test_period_measures.py::test_measure_lists_require_roles_and_reject_bad_filters",
+    "tests/test_lot_read_access.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
     "planning/tests/test_quality_figures.py::test_figures_and_drilldowns_require_a_reader_role",
     "accounts/tests/test_access.py",
@@ -121,8 +132,11 @@
     "tests/test_decision_authorization.py",
     "tests/test_decision_authorization_views.py",
     "tests/test_erp_files.py::test_the_operator_is_checked_again_and_never_taken_from_the_file",
+    "tests/test_equipment_use_archive.py::test_equipment_uses_require_laboratory_selection_and_current_access",
     "tests/test_impact_assessment.py",
     "tests/test_journey.py",
+    "tests/test_laboratory_archive.py::test_archive_access_requires_an_active_audit_reader",
+    "tests/test_laboratory_archive.py::test_recheck_revoked_role_before_releasing_files",
     "tests/test_lookups.py",
     "tests/test_lot_decision_queue.py",
     "tests/test_review_qualification.py",
@@ -267,6 +281,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "planning/tests/test_figure_candidates.py",
+    "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
@@ -321,6 +337,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_figure_candidates.py",
+    "planning/tests/test_period_measures.py::test_months_clip_partial_periods_keep_gaps_and_match_all_links",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "planning/tests/test_quality_figures.py",
     "e2e/test_erp_files_journey.py",
@@ -388,6 +406,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
+    "planning/tests/test_period_measures.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "analytical/tests/test_calculations_bench.py",
     "catalog/tests/test_method_resources.py",
@@ -437,6 +457,7 @@
     "planning/tests/",
     "planning/tests/test_analyst_dashboard.py::test_my_training_and_qualifications_and_the_mine_filters",
     "tests/test_calculation_bench_journey.py",
+    "tests/test_equipment_use_archive.py",
     "tests/test_impact_assessment.py",
     "tests/test_instrument_readings.py",
     "tests/test_method_resources_journey.py",
@@ -530,6 +551,8 @@
     "validation/tests/test_auditor_dashboard.py",
     "tests/test_backup_restore_checks.py",
     "tests/test_certificate_data.py",
+    "tests/test_equipment_use_archive.py",
+    "tests/test_laboratory_archive.py",
     "tests/test_lot_record_export.py",
     "tests/test_record_archive.py",
     "tests/test_security_hardening.py",
@@ -557,6 +580,7 @@
     "tests/test_branding.py",
 ]
 "Synthetic demonstration seed and reset" = [
+    "e2e/test_admin_dashboard_journey.py",
     "sampling/tests/test_seed.py",
     "tests/test_demo_laboratory.py",
     "tests/test_demo_laboratory_lots.py",
