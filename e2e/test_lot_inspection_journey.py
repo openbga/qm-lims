@@ -293,7 +293,17 @@ def test_lot_record_routes_the_analyst_through_the_selected_plan(live_server, dj
         expect(page).to_have_url(live_server.url + reverse("sampling:lot", args=[lot.pk]))
         expect(page.get_by_text("Sample SYN-CAP-PLAN recorded.", exact=True)).to_be_visible()
 
+        testing = live_server.url + reverse("analytical:lot_testing", args=[lot.pk])
+        page.goto(testing)
+        assign = page.get_by_role(
+            "button", name="Assign required tests to SYN-CAP-PLAN", exact=True
+        )
+        expect(assign).to_be_visible()
         db_call(lambda: cases.correct(world, chosen, container_description="Corrected case"))
+        # A page already open must also be refused under the lot lock.
+        assign.click()
+        expect(page.locator("main")).to_contain_text("The receipt changed after the inspection")
+        expect(assign).to_have_count(0)
         page.goto(detail)
         expect(add).to_have_count(0)
         expect(record).to_have_count(0)

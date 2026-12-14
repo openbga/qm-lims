@@ -1000,3 +1000,50 @@ def test_an_open_sample_form_cannot_race_the_initial_inspection_hold(world, monk
     assert isinstance(results["second"], ValidationError)
     assert not lot.samples.exists()
     assert not AuditEvent.objects.filter(action="sample.collected").exists()
+
+
+def test_assignment_action_tracks_the_receipt_hold_and_returns_after_selection(world, client):
+    from django.urls import reverse
+
+    from analytical.models import AnalyticalTest
+
+    actor = world["people"]["analyst"]
+    lot = choose(world, receive(world))
+    collected = sampling.record_sampling(
+        actor=actor,
+        lot=lot,
+        reference="SYN-RECONCILE",
+        sampled_at=timezone.now(),
+        containers_total=1,
+        containers_sampled=1,
+        container_ids="SYN-BOX-01",
+        quantity=Decimal("15"),
+        quantity_unit="units",
+        location="Synthetic inspection station",
+        reason="Sample before receipt correction",
+    )
+    path = reverse("analytical:lot_testing", args=[lot.pk])
+    client.force_login(actor)
+    assign = b"Assign required tests"
+    assert assign in client.get(path).content
+    correct(world, lot, container_description="Corrected carton")
+    held = client.get(path)
+    assert inspections.CORRECTED in held.content.decode()
+    assert assign not in held.content
+    post = {"sample": collected.sample_id, "reason": "Check with prior form open"}
+    refused = client.post(path, post, follow=True)
+    assert inspections.CORRECTED in refused.content.decode()
+    assert not AnalyticalTest.objects.filter(lot=lot).exists()
+    sampling.assign_requirements(
+        actor=world["people"]["author"],
+        lot=lot,
+        material=world["material"],
+        stage="incoming",
+        reason="Verify corrected carton",
+    )
+    lot.refresh_from_db()
+    assert assign not in client.get(path).content
+    lot = choose(world, lot, who="author")
+    assert assign in client.get(path).content
+    assert client.post(path, post).status_code == 302
+    assert AnalyticalTest.objects.get(lot=lot).sample_id == collected.sample_id

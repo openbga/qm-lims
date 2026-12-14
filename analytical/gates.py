@@ -143,7 +143,15 @@ def _counted(relied, current):
     return accepted, blockers
 
 
-def _status(lot):
+def testing_status(lot):
+    """Use one current set of requirements for both the hold notice and assignment actions."""
+    resolved = resolve(lot)
+    blockers, _, tests, investigations, *_ = _status(lot, resolved=resolved)
+    required, _ = resolved
+    return blockers, tests, investigations, bool(required)
+
+
+def _status(lot, *, resolved=None):
     """``lot_status`` plus the supplier results accepted in place of tests, by test code."""
     tests = list(
         AnalyticalTest.objects.filter(lot_id=lot.pk)
@@ -153,7 +161,7 @@ def _status(lot):
     by_pk = {t.pk: t for t in tests}
     investigations = {i.pk: i for i in Investigation.objects.filter(lot_id=lot.pk)}
     by_test = {i.test_id: i for i in investigations.values()}
-    required, holds = resolve(lot)
+    required, holds = resolve(lot) if resolved is None else resolved
     current = {code: canonical_hash(payload) for code, payload in required.items()}
     content = {code: content_hash(payload) for code, payload in required.items()}
     stale = set()

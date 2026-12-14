@@ -596,7 +596,7 @@ def lot_testing(request, pk):
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
     if request.method == "POST":
         return assign_tests(request, lot)
-    blockers, _, tests, investigations = gates.lot_status(lot)
+    blockers, tests, investigations, has_requirements = gates.testing_status(lot)
     relied = supplier_results(lot)
     by_sample = {}
     for test in tests:
@@ -605,7 +605,7 @@ def lot_testing(request, pk):
         )
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
-    can_assign = "analyst" in roles(request.user) and lot.state == "quarantine"
+    can_assign = has_requirements and "analyst" in roles(request.user) and lot.state == "quarantine"
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
         # Why the sample takes no tests now (its receipt), shown in place of the button.
