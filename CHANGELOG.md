@@ -8,6 +8,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Keep guided worksheets and free-form notes · Worksheets · 2026-12-14
+
+  Analysts can open **Worksheets** to record free-form notes or follow an independently approved checklist for a method version. They sign the entries for independent review, including deviations and corrections. Naming a sample adds the supporting notes to the lot record and its export without changing any result, certificate or decision.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > Apply the new worksheets migrations. They add versioned checklists, worksheets and append-only entries. Guided steps use the existing bench qualification and resource checks. Worksheet records and their history are additional evidence in the lot export under `worksheets` and `worksheet_entries`.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

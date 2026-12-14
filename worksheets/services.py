@@ -1,0 +1,416 @@
+"""Site-authored method checklists and supplemental worksheets.
+
+The method version serializes checklist approvals and the start of guided work. A worksheet
+serializes entries, corrections and signatures. Its sample is a reference only. Neither
+record can produce a result, consume a sample or change a disposition.
+"""
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Exists, Max, OuterRef
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from analytical.contracts import WorkRefused, bench, reviewers
+from catalog.models import MethodRevision
+from catalog.services import digest
+from core.audit import record_event, snapshot
+from core.services import applies_at, require_role, sign_transition
+from laboratory.eligibility import analyst_eligibility
+from laboratory.services import lock_account
+from quality.models import Sample
+
+from .models import Checklist, Entry, Worksheet
+
+AUTHORS = ("analyst", "quality")
+STALE = "The worksheet changed. Reload it and review the entries."
+INACTIVE = "The method version is no longer in force."
+REPLACED = "A later checklist for this method version has been approved."
+INDEPENDENT = "Another quality person must approve this checklist."
+STATE = Worksheet.State
+MEANINGS = {
+    "submit": "worksheet_submitted",
+    "review": "worksheet_reviewed",
+    "return": "worksheet_returned",
+    "cancel": "worksheet_cancelled",
+}
+
+
+def _required(reason):
+    if not (reason or "").strip():
+        raise ValidationError("Give a reason.")
+    return reason.strip()
+
+
+def _create(actor, obj, action, reason):
+    reason = _required(reason)
+    obj.full_clean()
+    obj.save()
+    record_event(actor=actor, obj=obj, action=action, after=snapshot(obj), reason=reason)
+    return obj
+
+
+def _locked_method(method_id):
+    return (
+        MethodRevision.objects.select_related("method")
+        .select_for_update(of=("self",))
+        .get(pk=method_id)
+    )
+
+
+def _effective(method):
+    return (
+        method.is_effective(timezone.now())
+        and method.approved_content
+        and method.approved_hash == digest(method.approved_content)
+    )
+
+
+def checklists():
+    later = Checklist.objects.filter(
+        method=OuterRef("method_id"), version__gt=OuterRef("version"), approved_at__isnull=False
+    )
+    return Checklist.objects.select_related("method__method", "created_by").annotate(
+        replaced=Exists(later)
+    )
+
+
+def available():
+    methods = MethodRevision.objects.filter(applies_at(timezone.now()))
+    return checklists().filter(approved_at__isnull=False, replaced=False, method__in=methods)
+
+
+def checklist_refusal(item, *, lock=False, approver=None):
+    """Take the same method lock as checklist creation and approval for every guided write."""
+    method = _locked_method(item.method_id) if lock else item.method
+    if not _effective(method) or item.method_hash != method.approved_hash:
+        return INACTIVE
+    if approver:
+        if item.approved_at:
+            return "Only a draft checklist can be approved."
+        if item.created_by_id == approver.pk:
+            return INDEPENDENT
+    elif not item.approved_at:
+        return "The checklist has not been approved."
+    if Checklist.objects.filter(
+        method=method, version__gt=item.version, approved_at__isnull=False
+    ).exists():
+        return REPLACED
+    return ""
+
+
+@transaction.atomic
+def create_checklist(*, actor, method, steps, reason):
+    lock_account(actor)
+    require_role(actor, *AUTHORS)
+    method = _locked_method(method.pk)
+    if not _effective(method):
+        raise ValidationError(INACTIVE)
+    labels = [line.strip() for line in steps.splitlines() if line.strip()]
+    if not 1 <= len(labels) <= 100 or any(len(label) > 200 for label in labels):
+        raise ValidationError({"steps": "Give 1 to 100 steps, each up to 200 characters."})
+    last = Checklist.objects.filter(method=method).aggregate(last=Max("version"))["last"]
+    item = Checklist(
+        method=method,
+        method_hash=method.approved_hash,
+        version=(last or 0) + 1,
+        steps=labels,
+        created_by=actor,
+    )
+    return _create(actor, item, "worksheet.checklist_created", reason)
+
+
+@sensitive_variables("pin")
+def approve_checklist(*, actor, checklist, expected_revision, pin, reason):
+    def apply(locked):
+        if denial := checklist_refusal(locked, lock=True, approver=actor):
+            raise ValidationError(denial)
+        locked.approved_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=checklist,
+        expected_revision=expected_revision,
+        permission="quality",
+        meaning="checklist_approved",
+        reason=reason,
+        apply=apply,
+    )
+
+
+def worksheets():
+    return Worksheet.objects.select_related(
+        "checklist__method__method", "sample__lot", "created_by"
+    )
+
+
+def _performer(actor, method, *, lock):
+    if lock:
+        from laboratory.models import Qualification
+
+        # Use the same order and work type as the bench's check for a performer.
+        list(
+            Qualification.objects.select_for_update()
+            .filter(
+                user=actor, work=Qualification.Work.PERFORM, activity__iexact=method.method.code
+            )
+            .order_by("pk")
+        )
+    finding = analyst_eligibility(actor, method.method.code)
+    return " ".join(finding.reasons)
+
+
+def start_refusal(actor, checklist, *, lock=False):
+    return checklist_refusal(checklist, lock=lock) or _performer(actor, checklist.method, lock=lock)
+
+
+@transaction.atomic
+def create_worksheet(*, actor, title, reason, checklist=None, sample=None):
+    lock_account(actor)
+    require_role(actor, "analyst")
+    if checklist:
+        checklist = checklists().get(pk=checklist.pk)
+        if denial := start_refusal(actor, checklist, lock=True):
+            raise ValidationError(denial)
+    if sample:
+        sample = Sample.objects.get(pk=sample.pk)
+    sheet = Worksheet(title=title.strip(), checklist=checklist, sample=sample, created_by=actor)
+    return _create(actor, sheet, "worksheet.created", reason)
+
+
+def current(sheet):
+    return sheet.entries.filter(replaced_by__isnull=True).order_by("number")
+
+
+def _owner(actor, sheet):
+    if actor.pk != sheet.created_by_id:
+        return "Only the analyst who opened this worksheet can change it."
+    if not sheet.editable:
+        return "This worksheet is no longer open for entries."
+    return ""
+
+
+def entry_refusal(actor, sheet, *, correcting=False, lock=False):
+    if denial := _owner(actor, sheet):
+        return denial
+    if sheet.checklist_id:
+        if denial := checklist_refusal(sheet.checklist, lock=lock):
+            return denial
+        if not correcting and current(sheet).count() >= len(sheet.checklist.steps):
+            return "All checklist steps are recorded."
+        if correcting or not lock:
+            return _performer(actor, sheet.checklist.method, lock=lock)
+    return ""
+
+
+def _resources(actor, sheet, equipment_ids, reagent_ids, attempt):
+    if not sheet.checklist_id:
+        if equipment_ids or reagent_ids:
+            raise ValidationError("Free-form notes cannot record resource use.")
+        return {}
+    method = sheet.checklist.method
+    if method.requires_equipment and not equipment_ids:
+        raise ValidationError({"equipment_ids": "Select the equipment used for this step."})
+    if method.requires_reagent and not reagent_ids:
+        raise ValidationError({"reagent_ids": "Select the reagent or standard lots used."})
+    attempt.update(
+        method_code=method.method.code,
+        context_type=sheet._meta.label_lower,
+        context_id=str(sheet.pk),
+        test_code="",
+        reason=f"Record a guided step on {sheet.identifier}.",
+    )
+    evidence = bench().authorize(
+        actor=actor,
+        method_revision=method.version,
+        equipment_ids=equipment_ids,
+        reagent_ids=reagent_ids,
+        **attempt,
+    )
+    if (
+        not isinstance(evidence, dict)
+        or not evidence.get("qualification")
+        or "contract" in evidence
+    ):
+        raise ValidationError("The bench did not confirm the analyst's qualification.")
+    return evidence
+
+
+def record_entry(
+    *,
+    actor,
+    worksheet,
+    expected_revision,
+    number,
+    note,
+    deviation="",
+    deviation_reason="",
+    replaces=None,
+    correction_reason="",
+    equipment_ids=(),
+    reagent_ids=(),
+):
+    """Append exactly the next step, or correct text while keeping the actual use of resources."""
+    attempt = {}
+    try:
+        with transaction.atomic():
+            lock_account(actor)
+            require_role(actor, "analyst")
+            sheet = worksheets().select_for_update(of=("self",)).get(pk=worksheet.pk)
+            if sheet.revision != expected_revision:
+                raise ValidationError(STALE)
+            if denial := entry_refusal(actor, sheet, correcting=replaces is not None, lock=True):
+                raise ValidationError(denial)
+            note, deviation, deviation_reason = (
+                note.strip(),
+                deviation.strip(),
+                deviation_reason.strip(),
+            )
+            if not note:
+                raise ValidationError({"note": "Enter a note."})
+            if bool(deviation) != bool(deviation_reason):
+                raise ValidationError("Give both the deviation and its reason.")
+            prior = None
+            if replaces is not None:
+                prior = current(sheet).filter(pk=replaces, number=number).first()
+                if not prior:
+                    raise ValidationError(
+                        "Only the current entry on this worksheet can be corrected."
+                    )
+                if equipment_ids or reagent_ids:
+                    raise ValidationError("A correction keeps the resources originally recorded.")
+                correction_reason = _required(correction_reason)
+                if (prior.note, prior.deviation, prior.deviation_reason) == (
+                    note,
+                    deviation,
+                    deviation_reason,
+                ):
+                    raise ValidationError("The correction changes nothing.")
+                evidence = prior.eligibility
+            else:
+                if number != current(sheet).count() + 1 or correction_reason:
+                    raise ValidationError("Record the next entry in order.")
+                evidence = _resources(actor, sheet, equipment_ids, reagent_ids, attempt)
+            sheet.revision += 1
+            entry = Entry(
+                worksheet=sheet,
+                worksheet_revision=sheet.revision,
+                number=number,
+                note=note,
+                deviation=deviation,
+                deviation_reason=deviation_reason,
+                eligibility=evidence,
+                recorded_by=actor,
+                replaces=prior,
+                correction_reason=correction_reason,
+            )
+            entry.full_clean()
+            entry.save()
+            sheet.save(update_fields=["revision"])
+            record_event(
+                actor=actor,
+                obj=entry,
+                action="worksheet.entry_corrected" if prior else "worksheet.entry_recorded",
+                before=snapshot(prior) if prior else None,
+                after=snapshot(entry),
+                reason=correction_reason or deviation_reason or "Worksheet entry recorded.",
+            )
+            return entry
+    except WorkRefused as exc:
+        # The scientific write rolls back before the bench records the refusal.
+        bench().record_refusal(actor=actor, refusals=exc.refusals, **attempt)
+        raise
+
+
+def _content(sheet):
+    rows = [
+        {**snapshot(row), "id": row.pk, "recorded_at": row.recorded_at.isoformat()}
+        for row in sheet.entries.order_by("worksheet_revision")
+    ]
+    return {
+        "entries": rows,
+        "checklist": snapshot(sheet.checklist) if sheet.checklist_id else None,
+        "sample": sheet.sample.reference if sheet.sample_id else "",
+    }
+
+
+def _reviewer(actor, sheet, *, lock):
+    if actor.pk == sheet.created_by_id:
+        return {}, "You cannot review or return your own worksheet."
+    if sheet.state != STATE.SUBMITTED:
+        return {}, "Only a submitted worksheet can be reviewed or returned."
+    if not sheet.checklist_id:
+        return {}, ""
+    method = sheet.checklist.method
+    check = reviewers()
+    if check is None:
+        return (
+            {},
+            "No reviewer qualification check is configured."
+            if method.requires_review_qualification
+            else "",
+        )
+    evidence, refusal = check.check(
+        actor=actor, method_code=method.method.code, method_revision=method.version, lock=lock
+    )
+    if method.requires_review_qualification and not (refusal or evidence):
+        return {}, "The reviewer needs an approved qualification for the method."
+    return evidence or {}, refusal or ""
+
+
+def sign_refusal(actor, sheet, action, *, lock=False):
+    """Recheck under the worksheet lock. Review concerns the work as submitted."""
+    if action in ("review", "return"):
+        evidence, denial = _reviewer(actor, sheet, lock=lock)
+        if lock and not denial:
+            sheet.review_evidence = evidence
+        return denial
+    if denial := _owner(actor, sheet):
+        return denial
+    if action == "cancel":
+        return ""
+    if action != "submit":
+        return "Unknown worksheet action."
+    entries = current(sheet)
+    if not entries.exists():
+        return "Record an entry before submitting the worksheet."
+    if sheet.checklist_id:
+        if denial := start_refusal(actor, sheet.checklist, lock=lock):
+            return denial
+        if entries.count() != len(sheet.checklist.steps):
+            return "Record every checklist step before submitting the worksheet."
+    if sheet.state == STATE.RETURNED and _content(sheet) == sheet.submission:
+        return "Change the returned worksheet before submitting it again."
+    return ""
+
+
+@sensitive_variables("pin")
+def sign_worksheet(*, actor, worksheet, expected_revision, action, pin, reason):
+    if action not in MEANINGS:
+        raise ValidationError("Unknown worksheet action.")
+    deciding = action in ("review", "return")
+
+    def apply(locked):
+        if denial := sign_refusal(actor, locked, action, lock=True):
+            raise ValidationError(denial)
+        content = _content(locked)
+        if deciding:
+            if locked.submission != content:
+                raise ValidationError("The entries differ from the signed submission.")
+            locked.state = STATE.REVIEWED if action == "review" else STATE.RETURNED
+        else:
+            locked.review_evidence = {}
+            locked.submission = content
+            locked.state = STATE.SUBMITTED if action == "submit" else STATE.CANCELLED
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=worksheet,
+        expected_revision=expected_revision,
+        permission="reviewer" if deciding else "analyst",
+        meaning=MEANINGS[action],
+        reason=reason,
+        apply=apply,
+    )

@@ -34,6 +34,9 @@
     "tests/test_impact_assessment.py",
     "tests/test_lot_record_export.py",
     "validation/tests/test_acceptance_journeys.py",
+    "worksheets/tests/test_services.py::test_database_preserves_the_originals_and_guards_against_extra_entries",
+    "worksheets/tests/test_services.py::test_failed_entry_audit_rolls_back_the_step_revision_and_resource_use",
+    "worksheets/tests/test_services.py::test_guided_work_requires_every_step_once_and_keeps_the_original",
 ]
 "OQ-003" = [
     "accounts/tests/test_administration.py",
@@ -64,6 +67,8 @@
     "trending/tests/test_charts_awaiting_my_approval.py",
     "validation/tests/test_acceptance_journeys.py",
     "validation/tests/test_awaiting_my_acceptance.py",
+    "worksheets/tests/test_records.py::test_checklist_creation_approval_and_opening_check_identity_version_and_access",
+    "worksheets/tests/test_services.py::test_failed_signature_rolls_back_atomically_and_pin_denial_survives",
 ]
 "OQ-004" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
@@ -121,6 +126,8 @@
     "tests/test_lot_decision_queue.py",
     "tests/test_review_qualification.py",
     "tests/test_security_hardening.py",
+    "worksheets/tests/test_records.py::test_an_unprivileged_account_cannot_browse_or_write",
+    "worksheets/tests/test_services.py::test_review_checks_the_approved_method_version_and_freezes_qualification",
 ]
 "OQ-005" = [
     "catalog/tests/",
@@ -137,6 +144,8 @@
     "tests/test_formulas.py",
     "tests/test_method_resources_journey.py",
     "tests/test_review_qualification.py",
+    "worksheets/tests/test_services.py::test_method_replacement_blocks_the_old_version",
+    "worksheets/tests/test_services.py::test_template_is_approved_independently_and_the_method_is_untouched",
 ]
 "OQ-006" = [
     "analytical/tests/test_contract_results.py",
@@ -194,6 +203,7 @@
     "tests/test_supplier_certificates.py",
     "tests/test_supplier_reliance.py",
     "tests/test_supplier_reliance_views.py",
+    "worksheets/tests/test_records.py::test_sample_reference_is_optional_and_links_the_correct_lot",
 ]
 "OQ-007" = [
     "analytical/tests/test_attribute_sampling.py",
@@ -257,6 +267,9 @@
     "tests/test_stage_tests.py",
     "tests/test_uploads.py",
     "validation/tests/test_acceptance_journeys.py",
+    "e2e/test_worksheets_journey.py",
+    "worksheets/tests/test_records.py",
+    "worksheets/tests/test_services.py",
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
@@ -432,6 +445,8 @@
     "tests/test_plate_count_journey.py",
     "tests/test_reagent_rejected_since.py",
     "trending/tests/test_media_charts.py",
+    "worksheets/tests/test_services.py::test_required_resources_and_held_stock_block_the_step_and_show_the_work",
+    "worksheets/tests/test_services.py::test_revoked_qualification_blocks_guided_work_without_hiding_prior_entries",
 ]
 "OQ-012" = [
     "e2e/test_reserve_custody_journey.py",
@@ -523,6 +538,7 @@
     "tests/test_session_controls.py",
     "tests/test_validation_pack.py",
     "validation/tests/",
+    "worksheets/tests/test_records.py::test_signed_or_issued_lot_is_unchanged_and_worksheet_record_exports_in_full",
 ]
 "OQ-017" = [
     "e2e/test_pagedocs.py",

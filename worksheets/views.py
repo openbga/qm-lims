@@ -1,0 +1,598 @@
+"""Worksheet records, checklists and signing pages."""
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_safe
+
+from analytical.contracts import bench_resources
+from catalog.views import form_page
+from catalog.web import can, run
+from core.models import AuditEvent
+from core.services import require_role
+from laboratory import ui
+from laboratory.forms import SigningForm
+
+from . import services
+from .forms import ChecklistForm, EntryForm, WorksheetForm
+from .models import Entry, Worksheet
+
+
+def _url(name, *keys):
+    return reverse(f"worksheets:{name}", args=keys)
+
+
+def _crumbs(*tail, checklists=False):
+    root = ("Checklists", _url("checklists")) if checklists else ("Worksheets", _url("list"))
+    return [root, *tail]
+
+
+def _status(sheet):
+    tones = {
+        "open": "progress",
+        "returned": "warning",
+        "submitted": "info",
+        "reviewed": "success",
+        "cancelled": "neutral",
+    }
+    return ui.status(sheet.get_state_display(), tones[sheet.state])
+
+
+def _checklist_status(item):
+    if item.replaced:
+        return ui.status("Superseded", "neutral")
+    if not item.method.is_effective(timezone.now()):
+        return ui.status("Method retired", "neutral")
+    if item.approved_at:
+        return ui.status("Approved", "success")
+    return ui.status("Draft", "progress")
+
+
+def _identifier(q, prefix):
+    code = q.upper()
+    if code.startswith(prefix) and ui.CANONICAL_ID.fullmatch(code[len(prefix) :]):
+        return Q(pk=int(code[len(prefix) :]))
+    return Q()
+
+
+@login_required
+@require_safe
+def worksheet_list(request):
+    ui.access(request.user)
+    form, data = ui.make_filter(
+        request,
+        Worksheet.State.choices,
+        extra={"mode": ("Format", [("guided", "Guided"), ("free", "Free-form")])},
+    )
+    items = services.worksheets().defer(
+        "submission",
+        "review_evidence",
+        "sample__lot__disposition_evidence",
+        "checklist__method__approved_content",
+    )
+    if q := data.get("q"):
+        items = items.filter(
+            _identifier(q, "WS-")
+            | Q(title__icontains=q)
+            | Q(sample__reference__icontains=q)
+            | Q(sample__lot__number__icontains=q)
+            | Q(checklist__method__method__code__icontains=q)
+        )
+    if state := data.get("status"):
+        items = items.filter(state=state)
+    if mode := data.get("mode"):
+        items = items.filter(checklist__isnull=mode == "free")
+    page, sort, descending = ui.paginate(
+        request, items, {"opened": "created_at", "title": "title"}, "-opened"
+    )
+    return ui.list_page(
+        request,
+        title="Worksheets",
+        noun="worksheets",
+        intro="Keep notes or follow a checklist for an approved method. Record test "
+        "results separately in Testing.",
+        columns=[
+            ("Worksheet", "title", False),
+            ("Format", None, False),
+            ("Lot sample", None, False, "medium"),
+            ("Analyst", None, False),
+            ("Opened", "opened", False, "low"),
+            ("Status", None, False),
+        ],
+        rows=[
+            [
+                ui.cell(sheet.identifier, _url("detail", sheet.pk), sub=sheet.title),
+                ui.cell(sheet.mode, sub=str(sheet.checklist) if sheet.checklist_id else ""),
+                _sample(sheet),
+                ui.person(sheet.created_by),
+                ui.when(sheet.created_at),
+                _status(sheet),
+            ]
+            for sheet in page
+        ],
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        new={"label": "worksheet", "href": _url("new")} if can(request.user, "analyst") else None,
+        empty_body="An analyst can start free-form notes or follow an approved checklist.",
+    )
+
+
+@login_required
+@require_safe
+def checklist_list(request):
+    ui.access(request.user)
+    form, data = ui.make_filter(request)
+    items = services.checklists()
+    if q := data.get("q"):
+        items = items.filter(
+            _identifier(q, "CL-")
+            | Q(method__method__code__icontains=q)
+            | Q(method__method__title__icontains=q)
+            | Q(method__document_ref__icontains=q)
+        )
+    page, sort, descending = ui.paginate(
+        request,
+        items,
+        {"created": "created_at", "method": ["method__method__code", "-version"]},
+        "-created",
+    )
+    return ui.list_page(
+        request,
+        title="Checklists",
+        noun="checklists",
+        intro="Set the order of guided entries for a method version. Another quality "
+        "person signs each version before use.",
+        columns=[
+            ("Checklist", None, False),
+            ("Method", "method", False),
+            ("Steps", None, True),
+            ("Created by", None, False),
+            ("Created", "created", False, "low"),
+            ("Status", None, False),
+        ],
+        rows=[
+            [
+                ui.cell(item.identifier, _url("checklist", item.pk), sub=f"Version {item.version}"),
+                ui.cell(str(item.method), sub=item.method.document_ref),
+                ui.cell(len(item.steps), numeric=True),
+                ui.person(item.created_by),
+                ui.when(item.created_at),
+                _checklist_status(item),
+            ]
+            for item in page
+        ],
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        new={"label": "checklist", "href": _url("checklist_new")}
+        if can(request.user, *services.AUTHORS)
+        else None,
+        empty_body="An analyst or quality person can add a checklist for an approved "
+        "method version.",
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def new_worksheet(request):
+    require_role(request.user, "analyst")
+    initial = {}
+    if request.method == "GET" and (selected := request.GET.get("checklist")):
+        item = (
+            services.available().filter(pk=selected).first()
+            if ui.CANONICAL_ID.fullmatch(selected)
+            else None
+        )
+        if item is None:
+            messages.error(request, "Choose a checklist currently in force.")
+            return redirect("worksheets:checklists")
+        initial["checklist"] = item
+    form = WorksheetForm(request.POST if request.method == "POST" else None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        sheet = run(
+            form, lambda: services.create_worksheet(actor=request.user, **form.cleaned_data)
+        )
+        if sheet:
+            messages.success(request, f"{sheet.identifier} opened.")
+            return redirect("worksheets:detail", sheet.pk)
+    return form_page(
+        request,
+        form,
+        title="New worksheet",
+        submit_label="Open worksheet",
+        intro="A worksheet keeps supporting notes. Naming a sample does not use any "
+        "material. Keep personal details out of the record.",
+        cancel_url=_url("list"),
+        crumbs=_crumbs(("New worksheet", None)),
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def new_checklist(request):
+    require_role(request.user, *services.AUTHORS)
+    form = ChecklistForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        item = run(form, lambda: services.create_checklist(actor=request.user, **form.cleaned_data))
+        if item:
+            messages.success(request, f"{item.identifier} recorded for approval.")
+            return redirect("worksheets:checklist", item.pk)
+    return form_page(
+        request,
+        form,
+        title="New checklist",
+        submit_label="Record checklist",
+        intro="Use the labels from your site procedure. Each guided step requires "
+        "the method's resources. "
+        "A saved version stays as written. Approval replaces any earlier checklist "
+        "for this method version.",
+        cancel_url=_url("checklists"),
+        crumbs=_crumbs(("New checklist", None), checklists=True),
+    )
+
+
+def _checklist_facts(item):
+    return [
+        (
+            "Method version",
+            ui.cell(str(item.method), reverse("catalog:method", args=[item.method.method_id])),
+        ),
+        ("Document", item.method.document_ref),
+        ("Checklist version", item.version),
+        ("Created by", ui.person(item.created_by)),
+        ("Created", ui.when(item.created_at)),
+    ]
+
+
+@login_required
+@require_safe
+def checklist(request, pk):
+    ui.access(request.user)
+    item = get_object_or_404(services.checklists(), pk=pk)
+    actions = []
+    if item.approved_at and can(request.user, "analyst"):
+        denial = services.start_refusal(request.user, item)
+        actions.append(
+            ui.refused(denial)
+            if denial
+            else ui.action("New worksheet", f"{_url('new')}?checklist={pk}", primary=True)
+        )
+    elif not item.approved_at and can(request.user, "quality"):
+        denial = services.checklist_refusal(item, approver=request.user)
+        actions.append(
+            ui.refused(denial)
+            if denial
+            else ui.action("Approve checklist", _url("approve", pk), primary=True)
+        )
+    return ui.record_page(
+        request,
+        identifier=item.identifier,
+        title=str(item),
+        crumbs=_crumbs((item.identifier, None), checklists=True),
+        state=_checklist_status(item),
+        facts=_checklist_facts(item),
+        actions=actions,
+        meta=[("Revision", item.revision)],
+        related=[item],
+        sections=[
+            ui.section(
+                "Steps in order",
+                [("Step", True), ("Label", False)],
+                [
+                    [ui.cell(n, numeric=True), ui.cell(label, wrap=True)]
+                    for n, label in enumerate(item.steps, 1)
+                ],
+                "No steps recorded.",
+            )
+        ],
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def approve(request, pk):
+    require_role(request.user, "quality")
+    item = get_object_or_404(services.checklists(), pk=pk)
+    detail_url = _url("checklist", pk)
+    form = SigningForm(
+        request.POST if request.method == "POST" else None,
+        initial={"expected_revision": item.revision},
+    )
+    return ui.sign_page(
+        request,
+        form,
+        title="Approve checklist",
+        identifier=item.identifier,
+        meaning="checklist_approved",
+        meaning_text="You approve these steps in this order. This replaces earlier "
+        "checklists for this method version. "
+        "Open worksheets using an earlier checklist will take no more entries.",
+        button="Sign and approve",
+        revision=item.revision,
+        cancel_url=detail_url,
+        facts=_checklist_facts(item)
+        + [(f"Step {n}", step) for n, step in enumerate(item.steps, 1)],
+        run=lambda d: services.approve_checklist(
+            actor=request.user,
+            checklist=item,
+            expected_revision=d["expected_revision"],
+            pin=d["pin"],
+            reason=d["reason"],
+        ),
+        denial=services.checklist_refusal(item, approver=request.user),
+        success=f"{item.identifier} approved.",
+        success_url=detail_url,
+        crumbs=_crumbs((item.identifier, detail_url), ("Approve checklist", None), checklists=True),
+    )
+
+
+def _sample(sheet):
+    if not sheet.sample_id:
+        return ""
+    sample = sheet.sample
+    return ui.cell(
+        sample.reference, reverse("quality:lot_detail", args=[sample.lot_id]), sub=sample.lot.number
+    )
+
+
+def _facts(sheet):
+    facts = [
+        ("Format", sheet.mode),
+        ("Analyst", ui.person(sheet.created_by)),
+        ("Opened", ui.when(sheet.created_at)),
+    ]
+    if sheet.checklist_id:
+        facts += [
+            ("Checklist", ui.cell(str(sheet.checklist), _url("checklist", sheet.checklist_id))),
+            ("Document", sheet.checklist.method.document_ref),
+        ]
+    if sheet.sample_id:
+        facts.append(("Lot sample", _sample(sheet)))
+    if qualification := sheet.review_evidence.get("qualification"):
+        facts.append(
+            (
+                "Reviewer qualification",
+                ui.cell(
+                    f"QUAL-{qualification}",
+                    reverse("laboratory:qualification_detail", args=[qualification]),
+                ),
+            )
+        )
+    return facts
+
+
+def _annotate_entries(sheet):
+    rows = list(sheet.entries.select_related("recorded_by").order_by("worksheet_revision"))
+    replaced = {entry.replaces_id for entry in rows}
+    for row in rows:
+        row.current = row.pk not in replaced
+        row.label = (
+            sheet.checklist.steps[row.number - 1] if sheet.checklist_id else f"Entry {row.number}"
+        )
+        equipment, reagents = bench_resources(row.eligibility)
+        row.equipment = ", ".join(equipment)
+        row.reagents = ", ".join(reagents)
+    return rows
+
+
+def _entry_title(sheet):
+    return "Record next step" if sheet.checklist_id else "Record entry"
+
+
+def _actions(actor, sheet, rows):
+    actions = []
+    next_step = ""
+    can_correct = False
+    if sheet.editable and actor.pk == sheet.created_by_id and can(actor, "analyst"):
+        denial = services.entry_refusal(actor, sheet, correcting=True)
+        can_correct = not denial
+        actions.append(
+            ui.action("Cancel worksheet", _url("cancel", sheet.pk), danger=True, more=True)
+        )
+        number = sum(row.current for row in rows) + 1
+        finished = sheet.checklist_id and number > len(sheet.checklist.steps)
+        if denial:
+            actions.append(ui.refused(denial))
+        else:
+            if not finished:
+                actions.append(
+                    ui.action(_entry_title(sheet), _url("entry", sheet.pk), primary=True)
+                )
+                if sheet.checklist_id:
+                    next_step = f"{number}. {sheet.checklist.steps[number - 1]}"
+            if not services.sign_refusal(actor, sheet, "submit"):
+                actions.append(
+                    ui.action("Submit worksheet", _url("submit", sheet.pk), primary=bool(finished))
+                )
+    elif sheet.state == Worksheet.State.SUBMITTED and can(actor, "reviewer"):
+        if denial := services.sign_refusal(actor, sheet, "review"):
+            actions.append(ui.refused(denial))
+        else:
+            actions.extend(
+                [
+                    ui.action("Return worksheet", _url("return", sheet.pk)),
+                    ui.action("Review worksheet", _url("review", sheet.pk), primary=True),
+                ]
+            )
+    return actions, next_step, can_correct
+
+
+@login_required
+@require_safe
+def detail(request, pk):
+    ui.access(request.user)
+    sheet = get_object_or_404(services.worksheets(), pk=pk)
+    rows = _annotate_entries(sheet)
+    actions, next_step, can_correct = _actions(request.user, sheet, rows)
+    facts = _facts(sheet)
+    if next_step:
+        facts.append(("Next step", next_step))
+    notice = None
+    if sheet.state in (Worksheet.State.RETURNED, Worksheet.State.CANCELLED):
+        event = (
+            AuditEvent.objects.filter(
+                object_type=sheet._meta.label_lower,
+                object_id=str(pk),
+                action=f"signed.worksheet_{sheet.state}",
+            )
+            .order_by("-occurred_at")
+            .first()
+        )
+        if event:
+            notice = {"label": sheet.get_state_display(), "tone": "warning", "text": event.reason}
+    return ui.record_page(
+        request,
+        identifier=sheet.identifier,
+        title=sheet.title,
+        crumbs=_crumbs((sheet.identifier, None)),
+        state=_status(sheet),
+        facts=facts,
+        actions=actions,
+        meta=[("Revision", sheet.revision)],
+        notice=notice,
+        template="worksheets/detail.html",
+        related=[sheet, *rows],
+        extra={
+            "sheet": sheet,
+            "rows": rows,
+            "can_correct": can_correct,
+            "exceptions": [row for row in rows if row.deviation or row.replaces_id],
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def entry(request, pk, entry_pk=None):
+    require_role(request.user, "analyst")
+    sheet = get_object_or_404(services.worksheets(), pk=pk)
+    back = _url("detail", sheet.pk)
+    prior = get_object_or_404(Entry, worksheet=sheet, pk=entry_pk) if entry_pk is not None else None
+    number = prior.number if prior else services.current(sheet).count() + 1
+    denial = services.entry_refusal(request.user, sheet, correcting=prior is not None)
+    if prior and not services.current(sheet).filter(pk=prior.pk).exists():
+        denial = "That entry has already been corrected."
+    if denial:
+        messages.error(request, denial)
+        return redirect(back)
+    initial = {"expected_revision": sheet.revision, "number": number}
+    if prior:
+        initial.update({k: getattr(prior, k) for k in ("note", "deviation", "deviation_reason")})
+    form = EntryForm(
+        request.POST if request.method == "POST" else None,
+        initial=initial,
+        sheet=sheet,
+        prior=prior,
+    )
+    if request.method == "POST" and form.is_valid():
+        result = run(
+            form,
+            lambda: services.record_entry(
+                actor=request.user,
+                worksheet=sheet,
+                replaces=entry_pk,
+                **form.cleaned_data,
+            ),
+        )
+        if result:
+            messages.success(request, f"Entry {number} {'corrected' if prior else 'recorded'}.")
+            return redirect(back)
+    title = "Correct entry" if prior else _entry_title(sheet)
+    facts = [
+        ("Worksheet", f"{sheet.identifier} · {sheet.title}"),
+        ("Revision", sheet.revision),
+        ("Entry", number),
+    ]
+    if sheet.checklist_id:
+        facts.extend(
+            [("Checklist", str(sheet.checklist)), ("Step", sheet.checklist.steps[number - 1])]
+        )
+    if sheet.sample_id:
+        facts.append(("Lot sample", sheet.sample.reference))
+    return form_page(
+        request,
+        form,
+        title=title,
+        submit_label=title,
+        crumbs=_crumbs((sheet.identifier, back), (title, None)),
+        cancel_url=back,
+        facts=facts,
+        intro="Keep the original entry and its resources. Explain each correction."
+        if prior
+        else "Record the work as it happens. Enter any test result separately in Testing.",
+        audit_note="Your name and the server time stay with this entry.",
+    )
+
+
+# The same signing form and shared transaction serve both worksheet formats.
+SIGNING = {
+    "submit": "You confirm these entries are complete and ready for independent review.",
+    "review": "You have independently reviewed the entries, deviations and corrections.",
+    "return": "Explain what the analyst must correct before submitting again.",
+    "cancel": "You close this worksheet without completing it. All entries stay on record.",
+}
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def sign(request, pk, action):
+    require_role(request.user, "reviewer" if action in ("review", "return") else "analyst")
+    sheet = get_object_or_404(services.worksheets(), pk=pk)
+    detail_url = _url("detail", sheet.pk)
+    form = SigningForm(
+        request.POST if request.method == "POST" else None,
+        initial={"expected_revision": sheet.revision},
+    )
+    verb = action.capitalize()
+    title = f"{verb} worksheet"
+    rows = _annotate_entries(sheet)
+    facts = [("Title", sheet.title), *_facts(sheet)]
+    for row in sorted(rows, key=lambda r: not (r.deviation or r.replaces_id)):
+        label = f"{row.label} · revision {row.worksheet_revision}"
+        if not row.current:
+            label += " · earlier entry"
+        facts.append(
+            (
+                label,
+                ui.cell(row.note, sub=f"{ui.when(row.recorded_at)} · {ui.person(row.recorded_by)}"),
+            )
+        )
+        if row.deviation:
+            facts.append(("Deviation", row.deviation))
+            facts.append(("Reason for deviation", row.deviation_reason))
+        if row.correction_reason:
+            facts.append(("Reason for correction", row.correction_reason))
+        if row.equipment:
+            facts.append(("Equipment", row.equipment))
+        if row.reagents:
+            facts.append(("Reagents and standards", row.reagents))
+    return ui.sign_page(
+        request,
+        form,
+        title=title,
+        identifier=sheet.identifier,
+        meaning=services.MEANINGS[action],
+        meaning_text=SIGNING[action],
+        button=f"Sign and {verb.lower()}",
+        facts=facts,
+        revision=sheet.revision,
+        cancel_url=detail_url,
+        run=lambda d: services.sign_worksheet(
+            actor=request.user,
+            worksheet=sheet,
+            action=action,
+            pin=d["pin"],
+            expected_revision=d["expected_revision"],
+            reason=d["reason"],
+        ),
+        denial=services.sign_refusal(request.user, sheet, action),
+        success=f"{sheet.identifier} signed.",
+        success_url=detail_url,
+        crumbs=_crumbs((sheet.identifier, detail_url), (title, None)),
+    )

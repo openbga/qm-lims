@@ -24,6 +24,16 @@ from django.urls import URLResolver, get_resolver
 # administrator's pages list no scientific form). tests/test_form_dialog.py proves each matches.
 EVERYONE = ("admin", "analyst", "auditor", "quality", "reviewer")
 FORM_SURFACES = {
+    # Worksheets
+    "worksheets:new": ("md", ("analyst",)),
+    "worksheets:checklist_new": ("md", ("analyst", "quality")),
+    "worksheets:approve": ("lg", ("quality",)),
+    "worksheets:entry": ("lg", ("analyst",)),
+    "worksheets:correct": ("md", ("analyst",)),
+    "worksheets:submit": ("lg", ("analyst",)),
+    "worksheets:review": ("lg", ("reviewer",)),
+    "worksheets:return": ("lg", ("reviewer",)),
+    "worksheets:cancel": ("lg", ("analyst",)),
     # Account
     "core:pin": ("sm", EVERYONE),
     "accounts:password_change": ("sm", EVERYONE),

@@ -26,6 +26,7 @@ READERS = ("analyst", "reviewer", "quality", "admin", "auditor")
 
 # Sibling lists under one sidebar item, shown as tabs on the overview and every list.
 SECTION_TABS = {
+    "worksheets": [("Worksheets", "list"), ("Checklists", "checklists")],
     "laboratory": [
         ("Overview", "overview"),
         ("Equipment", "equipment_list"),
@@ -230,6 +231,13 @@ def work_labels(pairs):
     sample_ids = canonical("quality.sample")
     test_ids = canonical("analytical.analyticaltest")
     batch_ids = canonical("analytical.qcbatch")
+    worksheet_ids = canonical("worksheets.worksheet")
+    if worksheet_ids and apps.is_installed("worksheets"):
+        worksheets = apps.get_model("worksheets", "Worksheet").objects.filter(pk__in=worksheet_ids)
+        for sheet in worksheets:
+            key = ("worksheets.worksheet", str(sheet.pk))
+            labels[key] = f"{sheet.identifier} · {sheet.title}"
+            links[key] = reverse("worksheets:detail", args=[sheet.pk])
     if test_ids and apps.is_installed("analytical"):
         tests = apps.get_model("analytical", "AnalyticalTest").objects.filter(pk__in=test_ids)
         related = (

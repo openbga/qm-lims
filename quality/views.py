@@ -12,6 +12,7 @@ from catalog.web import form_status, run
 from core.grids import Column, paginate
 from core.models import ElectronicSignature
 from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
+from worksheets.models import Worksheet
 
 from . import authority, certificates, dashboard, dates, reassessment, reliance, route, services
 from .forms import LotForm, ReceiptCorrectionForm, ReceiptForm, ResultForm, SampleForm, SigningForm
@@ -366,6 +367,9 @@ def lot_detail(request, pk):
             ),
             "assignment": assignment,
             "samples": samples,
+            "worksheets": Worksheet.objects.filter(sample__lot=lot)
+            .select_related("sample", "created_by")
+            .defer("submission", "review_evidence"),
             "signatures": lot_signatures,
             # A lot is also signed when its requirements are replaced during testing.
             "disposition_signed": any(s.meaning in DECISION_MEANINGS for s in lot_signatures),

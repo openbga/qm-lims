@@ -57,6 +57,7 @@ SECTIONS = (
             ),
             NavItem("Sampling", "sampling:lots", "eyedropper", ("sampling",)),
             NavItem("Testing", "analytical:test_list", "clipboard2-data", ("analytical",)),
+            NavItem("Worksheets", "worksheets:list", "journal-text", ("worksheets",)),
             NavItem("Planning", "planning:work_list", "calendar3", ("planning",)),
             NavItem("Stability", "stability:overview", "thermometer-half", ("stability",)),
             NavItem("Trends", "trending:chart_list", "graph-up", ("trending",)),

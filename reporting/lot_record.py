@@ -143,6 +143,10 @@ LOT_SECTIONS = (
     ),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
+    Section("worksheets", "Worksheets", "worksheets.Worksheet", _in("sample", "samples")),
+    Section(
+        "worksheet_entries", "Worksheet entries", "worksheets.Entry", _in("worksheet", "worksheets")
+    ),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
     Section(
         "deviation_reviews",
@@ -323,6 +327,7 @@ REFERENCED = {
     "catalog.specificationrevision": "Specification versions",
     "catalog.method": "Methods",
     "catalog.methodrevision": "Method versions",
+    "worksheets.checklist": "Worksheet checklists",
     "sampling.samplingplan": "Sampling plans",
     "sampling.samplingplanrevision": "Sampling plan versions",
     "suppliers.supplier": "Suppliers",

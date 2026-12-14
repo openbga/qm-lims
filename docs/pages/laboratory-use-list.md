@@ -3,8 +3,8 @@ title: Resource use
 urls: laboratory:use_list
 views: laboratory.views.use_list
 templates: ops/list.html
-models: laboratory.ResourceUse
-reviewed: 2026-12-08
+models: worksheets.Worksheet, laboratory.ResourceUse
+reviewed: 2026-12-14
 summary: Append-only record of the equipment and reagent lots used for work, by whom and when. Find the uses for a sample, lot, test or resource, or record a new use.
 ---
 
@@ -34,6 +34,8 @@ Append-only record of the eligible equipment and reagents used for work.
 - Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
 
 ## Layout
+
+- A guided step that records a resource identifies the worksheet by its number and title. Select the work reference to open the worksheet.
 
 - **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Laboratory operations can use every section link.
 - **Header**: title and a **New use** button for Analyst. The introduction is below the title and action row.
@@ -71,3 +73,4 @@ Append-only record of the eligible equipment and reagents used for work.
 
 - [Equipment](/laboratory/equipment/)
 - [Reagents and standards](/laboratory/reagents/)
+- [Worksheets](/worksheets/)

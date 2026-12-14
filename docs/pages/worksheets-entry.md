@@ -1,0 +1,74 @@
+---
+title: Record next step or Record entry
+urls: worksheets:entry
+views: worksheets.views.entry
+templates: catalog/form.html
+models: worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
+reviewed: 2026-12-14
+summary: Add the next guided step or a free-form note. Include any deviation and its reason where it occurred. Guided steps check qualifications and resources.
+---
+
+## Common tasks
+
+### Record guided work
+
+1. Check the [[Worksheet]], [[Checklist]] and [[Step]].
+2. Enter a [[Note]]. Select every item used under [[Equipment used]] and [[Reagent and standard lots used]] where shown.
+3. Enter any [[Deviation]] and [[Reason for deviation]].
+4. Select [[Record next step]].
+
+### Keep a free-form note
+
+1. Check the [[Worksheet]] and any [[Lot sample]].
+2. Enter a [[Note]]. Include any [[Deviation]] with its reason.
+3. Select [[Record entry]].
+
+## Good to know
+
+- You can record work that produces no result. Test results, system suitability and required checks stay in Testing.
+- Each guided step checks your qualification and any resources used. A required item must be selected. A refused use leaves the entry unsaved.
+- Enter the deviation and its reason together or leave both blank. This note does not open an investigation or place a hold.
+
+## Purpose
+
+Add a contemporaneous note with the analyst and server time to the worksheet.
+
+## Who can use it
+
+Sign in as the analyst who opened the worksheet. Other roles receive 403. Other analysts, or the owner of a closed record, return to the worksheet with a reason.
+
+## Layout
+
+The record identifies the worksheet revision, entry number, checklist and step for guided work, and any sample. The note and deviation fields come before any resource choices. **Cancel** and the record button end the form.
+
+## Actions
+
+| Action | Shown when | Who | Result |
+|---|---|---|---|
+| Record next step | Next step available on guided work | Original analyst | Records the step and any resource use, then returns to the worksheet |
+| Record entry | Editable free-form worksheet | Original analyst | Adds a note and returns to the worksheet |
+| Cancel | Always | Original analyst | Leaves without saving |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Worksheet, Revision, Entry | `Worksheet.pk`, `revision`, `Entry.number` | Text and integers | — | Record and next numbered entry |
+| Checklist, Step, Lot sample | `Worksheet.checklist`, `Checklist.steps`, `Worksheet.sample` | Text | — | Guided label and any sample reference |
+| Note | `Entry.note` | Text up to 4,000 characters | Yes | What happened |
+| Deviation, Reason for deviation | `deviation`, `deviation_reason` | Text up to 1,000 characters each | Together | Describe the departure and why it occurred |
+| Equipment used | `eligibility`, `ResourceUse.equipment` | Multiple selection | As required | All instruments used for the step |
+| Reagent and standard lots used | `eligibility`, `ResourceUse.reagent_lot` | Multiple selection | As required | All lots used for the step |
+| Expected revision and number (hidden) | `Worksheet.revision`, `Entry.number` | Integers | Yes | Revision shown and position in order |
+
+## Rules and hidden logic
+
+- Only open and returned worksheets take entries. The server rechecks the revision and position. A completed checklist takes no extra step.
+- The original method and checklist must remain in force. The analyst needs a current approved qualification to perform that method. Each selection must be eligible and satisfy the version's suitable-resource restrictions and required lines. A bench refusal is audited separately.
+- Free-form entries cannot record equipment or stock use. A sample reference records no consumption.
+- Each save keeps the analyst and server time, advances the worksheet revision and records `worksheet.entry_recorded`. No PIN is needed for a note.
+
+## Related pages
+
+- [Worksheets](/worksheets/)
+- [Resource use](/laboratory/uses/)

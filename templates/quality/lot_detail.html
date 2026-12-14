@@ -272,6 +272,21 @@
     </table>
   </div>
 {% endpanel %}{% endif %}
+{% if worksheets %}
+{% panel title="Worksheets" heading_id="worksheets-heading" count=worksheets|length table=True %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="worksheets-heading">
+      <thead><tr><th scope="col">Worksheet</th><th scope="col">Sample</th><th scope="col">Format</th><th scope="col">Analyst</th><th scope="col">Status</th></tr></thead>
+      <tbody>{% for sheet in worksheets %}<tr>
+        <th scope="row"><a class="vr-row-link vr-id" href="{% url 'worksheets:detail' sheet.pk %}">{{ sheet.identifier }}</a><span class="vr-sub">{{ sheet.title }}</span></th>
+        <td>{{ sheet.sample.reference }}</td><td>{{ sheet.mode }}</td>
+        <td>{{ sheet.created_by|person }}</td><td>{{ sheet.get_state_display }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% fill footer %}Supplemental notes. Worksheets do not count as results or change the lot decision.{% endfill %}
+{% endpanel %}
+{% endif %}
 {% panel title="Electronic signatures" heading_id="signatures-heading" %}
   {% if result_signatures %}<h3 class="h6">Results</h3>{% signature_list signatures=result_signatures subject="Result" numbered=True %}<h3 class="h6 mt-3">Lot</h3>{% endif %}
   {% if signatures %}{% signature_list signatures=signatures subject="Lot" %}{% endif %}
