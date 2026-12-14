@@ -71,7 +71,10 @@ python manage.py deliver_lab_ops_requests
 Each delivery attempt is recorded in the investigation or assessment history by the reserved
 inactive account `system.lab_ops_delivery`. Leave this account inactive, without usable
 credentials, roles, staff status or permissions: the command refuses to run otherwise. The
-command creates it on the first delivery run with due work. Check waiting records for
+command creates it on the first delivery run with due work. Users and roles shows this account
+read-only. The username is reserved when creating staff accounts. Resolve any pre-existing
+name collision before enabling delivery. The worker refuses to use a staff identity.
+Check waiting records for
 connection, token, scope, module, rate limit or transport failures. A waiting request is retried
 after one minute, then after two, four and so on up to one hour between attempts, so after a
 long outage or a token rotation delivery resumes within an hour without action. A timeout can

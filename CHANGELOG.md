@@ -12,6 +12,8 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
 
+  The delivery account is read-only in **Users and roles**. A lot export keeps the receipt for a shared assessment without its message, which can name other lots.
+
   In the application: **Testing: investigations**
 
   > **Technical notes**

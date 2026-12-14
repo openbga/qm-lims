@@ -20,7 +20,7 @@ from core.services import require_role, verify_pin
 from core.session_control import signing_context
 
 from .models import SingleSignOnLink
-from .services import ROLES
+from .services import ROLES, check_staff_username
 
 ACCOUNT_LOCK = 681241
 ACTIONS = {
@@ -71,6 +71,8 @@ def last_admin(user):
 def check_role_change(actor, user, roles, *, bootstrap=False):
     if not roles.issubset(ROLES):
         raise ValidationError("Choose recognized laboratory roles.")
+    if user.lab_ops_delivery:
+        raise PermissionDenied("The Lab Ops delivery account is read-only.")
     before = role_names(user)
     initial_bootstrap = (
         bootstrap
@@ -166,6 +168,7 @@ def _record(actor, user, action, before, reason, signer_state):
 def create_account(*, actor, pin, username, first_name, last_name, email, password, roles, reason):
     require_role(actor, "admin")
     reason_required(reason)
+    check_staff_username(username)
     roles = set(roles)
     if not roles.issubset(ROLES):
         raise ValidationError("Choose recognized laboratory roles.")
@@ -224,6 +227,8 @@ def change_account(
         }
         actor, user = locked[actor.pk], locked[user.pk]
         signer_state = _signer(actor, encoded)
+        if user.lab_ops_delivery:
+            raise PermissionDenied("The Lab Ops delivery account is read-only.")
         if user.management_revision != expected_revision:
             raise ValidationError("Account changed. Reload and review before signing.")
         before = safe_snapshot(user)

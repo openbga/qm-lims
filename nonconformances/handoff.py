@@ -9,13 +9,14 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
+from accounts.models import LAB_OPS_DELIVERY
 from core.audit import record_event
 from core.services import require_role
 
 from . import lab_ops, services
 from .models import LabOpsRequest
 
-ACCOUNT = "system.lab_ops_delivery"
+ACCOUNT = LAB_OPS_DELIVERY
 ROLE_BY_SUBJECT = {
     "analytical.investigation": ("reviewer", "quality"),
     "impact.assessment": ("quality",),
