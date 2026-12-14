@@ -7,8 +7,8 @@ evaluated and investigated whatever is decided about the lot. Results within the
 were never submitted (a test that cannot be finished) are frozen with the rejection as recorded.
 
 ``cancel_receipt``: quality cancels a lot that was recorded in error, while nothing has been done
-with its material: no sample, test, reserve sample or stability study, and no supplier result
-standing in place of a test.
+with its material: no sample, test, reserve sample, stability study or current manufacturing
+use, and no supplier result standing in place of a test.
 
 Both are signed on the lot by a quality person who authored none of the lot's records, like the
 release. The page shows what the signature will freeze; signing reads it again under the lot lock
@@ -284,6 +284,7 @@ def rejection_preview(lot):
 
 def _material_used(lot):
     """What shows that the lot's material was received and handled, as refusal messages."""
+    from manufacturing.services import current as current_batch_links
     from stability.models import ReserveSample, Study
 
     from .models import Sample
@@ -313,6 +314,14 @@ def _material_used(lot):
         reasons.append(
             "Its material was received and handled, so its receipt was not made in error. If "
             "the lot cannot be used, reject it."
+        )
+    # New material links lock this same lot. Read them again when signing, without
+    # taking a batch lock in reverse order or adding batch data to the signed receipt.
+    uses = current_batch_links().filter(lot=lot).select_related("batch")
+    for use in uses.order_by("batch__system", "batch__number"):
+        reasons.append(
+            f"Manufacturing batch {use.batch} lists this lot as used. "
+            "Check the source record. Withdraw the link only if it is wrong."
         )
     standing = [row for row in _acceptances(lot) if row["state"] != "withdrawn"]
     reasons += [

@@ -4,7 +4,7 @@ urls: sampling:lot
 views: sampling.views.lot_detail
 templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One lot's requirements and sampling: the approved specification, methods and sampling plan frozen for it or its applicability hold, the sampling records, and what sampling still blocks.
 ---
 
@@ -104,6 +104,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - **Frozen content**: an assignment stores the approved specifications, methods, plan and rule set versions as they were; later approvals, including one that retires a frozen version, do not change it until requirements are assigned again or replaced.
 - **Several scopes**: the specification of every scope the lot is assigned under applies in full. A test the specifications state alike is one requirement; nothing is merged. Additional rule sets apply beside the lot's own rule set; they are selected by the material, stage and scopes, never chosen at receipt.
 - **Conflicting requirements**: where the specifications state a test differently the assignment is an applicability hold with the reason "Specifications <code> v<N> (<scopes>) and <code> v<N> (<scopes>) state different requirements for <test>. Quality decides which one applies to this lot." The list of statements, what they differ in and whether anything else holds the lot are worked out from the versions in force each time the page is shown, so they can differ from the reasons recorded with the hold. "The statements differ in:" uses the words name, result type, unit, limits, measurement uncertainty and decision rule, expected outcome, rounding, replicates, whether each replicate must meet the limits, retests allowed, method version, required or information only. When the specifications no longer differ, the list and the button are not shown and the hold stays until the requirements are assigned again.

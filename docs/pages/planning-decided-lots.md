@@ -4,7 +4,7 @@ urls: planning:decided_lots
 views: planning.views.decided_lots
 templates: planning/quality_figure_records.html
 models: quality.Lot, quality.LotReceipt, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: See the releases and rejections behind a lot count, with the dates and elapsed time used for lot QC time.
 ---
 
@@ -65,5 +65,6 @@ The default is the last 30 days through today. With only From, the period runs u
 
 ## Related pages
 
+- [Investigations in the figures](/planning/figures/investigations/)
 - [Lots and investigations](/planning/figures/lots-and-investigations/)
 - Material lot record
