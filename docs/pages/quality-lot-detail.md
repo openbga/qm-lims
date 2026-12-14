@@ -166,6 +166,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 ## Rules and hidden logic
 
+- Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
 - **Quarantine only**: samples, foundation results, receipt details, receipt corrections, supplier certificate records and supplier results in place of tests are accepted only while the lot is Quarantine ("Only quarantined lots accept new samples."; "Only quarantined lots accept receipt details."; "Only quarantined lots accept receipt corrections."; "Only quarantined lots accept supplier certificate records."; "Supplier results are accepted only while the lot is in quarantine.").
 - **Current receipt details**: the card shows the receipt record that no correction has replaced. Receipt records are append-only: none can be edited or deleted, and a correction adds a linked record. A lot has one original record and a single chain of corrections.
 - **Lots without receipt details**: a lot received through New material lot always has them. Only a lot received before receipt details were kept has none; an analyst can add them while it is Quarantine, and a released lot stays without them.
