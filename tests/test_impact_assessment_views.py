@@ -425,3 +425,121 @@ def test_a_stopped_lab_ops_request_does_not_count_for_an_affected_assessment(
     assert "NC-SYN-0500" in detail and "Lab Ops request cancelled" not in detail
     done = conclude(world, assessment)
     assert done.evidence["nonconformance"]["number"] == "NC-SYN-0500"
+
+
+def test_withdrawal_requires_cancelling_the_saved_request(client, world, lab_ops_connection):
+    from core.models import AuditEvent, ElectronicSignature
+    from nonconformances import handoff
+
+    quality = world["people"]["author"]
+    client.force_login(quality)
+    assessment = begin(world)
+    detail = reverse("impact:detail", args=[assessment.pk])
+    withdraw = reverse("impact:withdraw", args=[assessment.pk])
+    cancel = reverse("impact:nonconformance", args=[assessment.pk])
+    assert client.get(withdraw).status_code == 200
+    item = handoff.request_from_record(
+        actor=quality, subject=assessment, expected_revision=assessment.revision, severity="minor"
+    )
+    current = fresh(assessment)
+    body = client.get(detail).content.decode()
+    assert f'href="{withdraw}"' not in body and "Cancel Lab Ops request" in body
+    for response in (
+        client.get(withdraw),
+        client.post(withdraw, signed(quality, expected_revision=current.revision)),
+    ):
+        assert response.status_code == 403
+        assert "Cancel the Lab Ops request" in text(response)
+        assert 'name="pin"' not in response.content.decode()
+
+    assert fresh(assessment).state == Assessment.State.OPEN
+    assert fresh(item).cancelled_at is None
+    reason = "Synthetic assessment started in error"
+    client.force_login(world["people"]["reviewer"])
+    cancellation = {"expected_revision": current.revision, "reason": reason}
+    assert client.post(cancel, cancellation).status_code == 403
+    client.force_login(quality)
+    assert client.post(cancel, cancellation).status_code == 302
+    assert fresh(item).cancelled_at and handoff.deliver_waiting() == 0
+    event = AuditEvent.objects.get(action="nonconformance.lab_ops_cancelled")
+    assert event.actor == quality and event.reason == reason
+    assert f'href="{withdraw}"' in client.get(detail).content.decode()
+
+    # A page opened before the request and its cancellation is still out of date.
+    stale = client.post(withdraw, signed(quality, expected_revision=assessment.revision))
+    assert stale.status_code == 422 and "Record changed" in text(stale)
+    signatures = ElectronicSignature.objects.filter(
+        object_type="impact.assessment", object_id=str(assessment.pk), meaning="withdrawn"
+    )
+    assert not signatures.exists()
+    revision = fresh(assessment).revision
+    assert client.post(withdraw, signed(quality, expected_revision=revision)).status_code == 302
+    assert fresh(assessment).state == Assessment.State.WITHDRAWN
+    assert signatures.get().revision == revision + 1
+    assert not lab_ops_connection.posts
+
+
+def test_withdrawal_rechecks_the_request_and_keeps_a_delivered_receipt(world, lab_ops_connection):
+    from django.core.exceptions import ValidationError
+
+    from core.models import AuditEvent
+    from impact import services
+    from nonconformances import handoff
+
+    assessment = begin(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+
+    def withdraw(revision):
+        return services.withdraw(
+            actor=world["people"]["approver"],
+            pin=PIN,
+            assessment=assessment,
+            expected_revision=revision,
+            reason="Synthetic assessment opened in error",
+        )
+
+    with pytest.raises(ValidationError, match="Cancel the Lab Ops request"):
+        withdraw(assessment.revision)
+    assert fresh(assessment).revision == assessment.revision
+    assert not AuditEvent.objects.filter(action="signed.withdrawn").exists()
+    assert handoff.deliver_waiting() == 1
+    with pytest.raises(ValidationError, match="Record changed"):
+        withdraw(assessment.revision)
+    withdrawn = withdraw(fresh(assessment).revision)
+    assert withdrawn.state == Assessment.State.WITHDRAWN
+    assert fresh(item).number == "NC-000125"
+    assert handoff.deliver_waiting() == 0 and len(lab_ops_connection.posts) == 1
+
+
+def test_worker_stops_a_request_left_on_a_withdrawn_assessment(
+    world, lab_ops_connection, monkeypatch
+):
+    from core.models import AuditEvent, ElectronicSignature
+    from impact import services
+    from nonconformances import handoff
+
+    assessment = begin(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+    # Simulate a withdrawal signed by an older web process before the worker picked it up.
+    with monkeypatch.context() as old_web:
+        old_web.setattr(services, "withdrawal_refusal", lambda assessment: "")
+        withdrawn = services.withdraw(
+            actor=world["people"]["approver"],
+            pin=PIN,
+            assessment=assessment,
+            expected_revision=assessment.revision,
+            reason="Synthetic withdrawal",
+        )
+    signature = ElectronicSignature.objects.get(
+        object_type="impact.assessment", object_id=str(assessment.pk), meaning="withdrawn"
+    )
+    assert handoff.deliver_waiting() == 1
+    assert not lab_ops_connection.posts
+    stopped = fresh(item)
+    assert stopped.next_attempt_at is None and not stopped.number and not stopped.cancelled_at
+    assert "withdrawn" in stopped.failure and stopped.attempts == 0
+    assert handoff.deliver_waiting() == 0
+    assert fresh(withdrawn).revision == withdrawn.revision
+    assert fresh(signature).content == signature.content
+    event = AuditEvent.objects.get(action="nonconformance.lab_ops_delivery")
+    assert event.after == {"request": item.pk, "outcome": "stopped"}

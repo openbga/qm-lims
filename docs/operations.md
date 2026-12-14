@@ -87,8 +87,9 @@ could not be recorded here. Delivery will be retried."
 
 A request that is waiting for delivery, or delivered, counts at conclusion. Later delivery
 displays the returned number and link without editing signed evidence. Quality can cancel an
-undelivered request while the source record is open. Conclude or withdraw only after reviewing
-whether the handoff should continue.
+undelivered request while the source record is open. Cancel any undelivered request before withdrawing
+an assessment started in error. The command stops any request still queued on a withdrawn
+assessment without sending it and records why. A delivered reference stays on the assessment.
 
 ### When delivery of a request stops
 

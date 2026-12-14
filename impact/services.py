@@ -9,7 +9,7 @@ no record of it, placed none of its holds and produced none of the data of its t
 it with a signature (meaning ``impact_assessed``) once every record has a decision and the cause
 finds nothing that is not in the assessment; the conclusion freezes the records and decisions
 (``oq.impact-assessment/1``). An assessment started in error is withdrawn with a signature,
-once no hold placed through it is active.
+once no hold placed through it is active and no Lab Ops request awaits delivery.
 
 Locks: the actor's account, then the assessment, then the record, then (placing a hold) the lot.
 Every change to a record advances the assessment's revision, so a conclusion page opened before
@@ -708,6 +708,9 @@ def withdrawal_refusal(assessment):
             f"A hold placed through this assessment is active ({names}). Release it with its "
             "signature first, or conclude the assessment."
         )
+    request = handoff.current(assessment)
+    if request and request.active and not request.number:
+        return "Cancel the Lab Ops request before withdrawing this assessment."
     return ""
 
 

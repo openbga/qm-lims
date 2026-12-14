@@ -3,7 +3,7 @@ title: Impact assessment record
 urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
-models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent
+models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, nonconformances.LabOpsRequest, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-14
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
@@ -28,8 +28,9 @@ summary: One impact assessment: the problem, the records it names (tests, lots, 
 ### Record the nonconformance
 
 1. Select [[Record nonconformance]]. Once one is recorded, the action is [[Correct nonconformance]] under More.
-2. Enter the system and number on that page. It is a reference you type; nothing is sent to another system.
-3. Concluding needs one, or the reason none is needed, when a record is decided affected.
+2. Enter the system and number. On a connected deployment, you can instead select [[Request Lab Ops nonconformance]].
+3. If a record is affected, the conclusion needs a reference, a waiting request or a reason why no nonconformance is needed.
+4. Before withdrawing an assessment started in error, use [[Cancel Lab Ops request]] under [[More]] if delivery is still outstanding.
 
 ### Add records the system did not find
 
@@ -74,7 +75,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | **Conclude** (primary) | Open, no record without a decision, nothing new found, you are not an author | Quality | Opens Conclude impact assessment |
 | **Record nonconformance** | Open and none recorded | Quality | Opens Record or correct the nonconformance of an impact assessment |
 | **Correct nonconformance** (under More) | Open and one recorded | Quality | Opens the same page to correct it with a reason |
-| **Withdraw** (under More, red) | Open and no hold placed through it is active | Quality | Opens Withdraw impact assessment |
+| **Withdraw** (under More, red) | Open with no active hold placed through it and no outstanding Lab Ops request | Quality | Opens Withdraw impact assessment |
 | **Record decision** / **Change decision** | Open; a row without or with a decision | Quality | Opens the decision form for that record |
 | **Place hold** | Open, a lot row with no hold and a lot that is not cancelled | Quality | Opens Place hold |
 | **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
@@ -104,7 +105,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Nonconformance**: at most one, recorded at the start, from the record or at the conclusion, and corrected only while open, by quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the assessment revision. The signed conclusion keeps it in its frozen evidence and the reference cannot change afterwards (service and database). The History lists these events. It sits beside the Quality-system reference, which is unchanged.
 - **Records can only be added**: a record is never removed from an assessment, and each record appears once.
 - **Conclude is hidden** while any record has no decision or the cause finds records not in the assessment; the notice says how many.
-- **Withdraw is hidden** while a hold placed through the assessment is active.
+- **Withdraw is hidden** while a hold placed through the assessment is active or an undelivered Lab Ops request remains uncancelled. If delivery has stopped, cancel the request before withdrawing. A delivered reference stays on the record.
 - **Reading**: the page reads the cause again each time it opens, so a record made since the start shows in "New records found". For a storage excursion the cause is read from the custody records again, so a move recorded since the start can add a lot or study.
 - Events written by the assessment: `impact.started`, `impact.records_found`, `impact.record_added`, `impact.record_decided`, `impact.hold_placed`, `signed.impact_assessed`, `signed.withdrawn`.
 - **Database guards**: assessments and records cannot be deleted; a concluded or withdrawn assessment cannot be changed; what an assessment or record is about, and why, cannot be edited; the revision never moves back; a record is added undecided, only while the assessment is open; a hold linked to a record stays linked.

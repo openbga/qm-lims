@@ -175,9 +175,14 @@ def _attempt(item, run_started_at, actor):
         item.refresh_from_db()
         if not item.next_attempt_at or item.next_attempt_at > run_started_at:
             return False
-        number, link, failure, retry = lab_ops.deliver(item)
+        # An older web process may have withdrawn an assessment with delivery still due.
+        # A signed conclusion can keep a request awaiting delivery.
+        if item.assessment_id and subject.state == subject.State.WITHDRAWN:
+            number, link, failure, retry = "", "", "The impact assessment was withdrawn.", False
+        else:
+            number, link, failure, retry = lab_ops.deliver(item)
+            item.attempts += 1
         now = timezone.now()
-        item.attempts += 1
         item.number = number
         item.link = link
         item.failure = failure
