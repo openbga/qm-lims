@@ -291,7 +291,15 @@ def _container_holds(candidates, lots, accepted):
     return blocked
 
 
-def _status(lot):
+def testing_status(lot):
+    """Use one current set of requirements for both the hold notice and assignment actions."""
+    resolved = resolve(lot)
+    blockers, _, tests, investigations, *_ = _status(lot, resolved=resolved)
+    required, _ = resolved
+    return blockers, tests, investigations, bool(required)
+
+
+def _status(lot, *, resolved=None):
     """Release status with accepted supplier results and individual container evidence."""
     tests = list(
         AnalyticalTest.objects.filter(lot_id=lot.pk)
@@ -300,7 +308,7 @@ def _status(lot):
     )
     investigations = {i.pk: i for i in Investigation.objects.filter(lot_id=lot.pk)}
     by_test = {i.test_id: i for i in investigations.values()}
-    required, holds = resolve(lot)
+    required, holds = resolve(lot) if resolved is None else resolved
     current = {code: canonical_hash(payload) for code, payload in required.items()}
     blockers = []
     for inv in investigations.values():

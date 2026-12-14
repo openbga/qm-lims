@@ -91,6 +91,53 @@ def _resolve_hold(page, base, first):
     expect(page.get_by_role("link", name="Add sample", exact=True)).to_have_count(0)
     page.get_by_role("link", name="Record sampling", exact=True).click()
     expect_form(page, reverse("sampling:sampling_new", args=[pk]))
+    db_call(lambda: _collect_before_hold(pk))
+    page.goto(base + reverse("analytical:lot_testing", args=[pk]))
+    assign = page.get_by_role("button", name="Assign container tests", exact=True)
+    expect(assign).to_be_visible()
+    reason = db_call(lambda: _change_scope(pk))
+    assign.click()
+    expect(page.get_by_text("Record changed. Reload and review before continuing.")).to_be_visible()
+    expect(page.locator("main")).to_contain_text(reason)
+    expect(assign).to_have_count(0)
+    expect(page.get_by_role("button", name="Assign required tests")).to_have_count(0)
+
+
+def _collect_before_hold(pk):
+    from decimal import Decimal
+
+    from sampling import containers, services
+
+    lot = Lot.objects.get(pk=pk)
+    assignment = services.current_assignment(lot)
+    containers.record(
+        actor=lot.created_by,
+        lot=lot,
+        items=[
+            containers.Item(f"{lot.number}-C1", Decimal("12"), "Synthetic shelf", identifier="C1")
+        ],
+        containers_total=1,
+        sampled_at=timezone.now(),
+        location="Synthetic sampler",
+        reason="Record before the scope is revised",
+        expected_assignment=assignment.pk,
+    )
+
+
+def _change_scope(pk):
+    from sampling import services
+
+    lot = Lot.objects.get(pk=pk)
+    held = services.assign_requirements(
+        actor=lot.created_by,
+        lot=lot,
+        material=services.current_assignment(lot).material,
+        stage="incoming",
+        scope="unavailable",
+        reason="Review the scope before testing",
+    )
+    assert held.status == "hold"
+    return held.hold_reasons[0]
 
 
 def _check_page(page, artifacts, name):

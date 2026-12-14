@@ -142,3 +142,39 @@ def test_an_additional_lot_sample_is_never_an_individual(people):
     with pytest.raises(ValidationError, match="unmarked test"):
         sample(people, {"lot": lot}, purpose="lot")
     assert not lot.samples.exists()
+
+
+def test_pending_assignment_reports_the_hold_instead_of_missing_container_samples(people, client):
+    from sampling import services
+
+    data = configure(people)
+    lot = receive(data)
+    collect(data, lot, "C1", total=1)
+    expected = lot.revision
+    held = services.assign_requirements(
+        actor=people["analyst"],
+        lot=lot,
+        material=data["material"],
+        stage="incoming",
+        scope="unavailable",
+        reason="Recheck the market before assigning tests",
+    )
+    lot.refresh_from_db()
+    assert held.status == "hold" and held.hold_reasons
+    with pytest.raises(ValidationError, match="changed"):
+        assign(data, lot, expected_revision=expected)
+    before = lot.revision
+    assert assign(data, lot) == ([], held.hold_reasons)
+    client.force_login(people["analyst"])
+    target = reverse("analytical:lot_testing", args=[lot.pk])
+    result = client.post(
+        target,
+        {"expected_revision": before, "reason": "Check once more", "assign": "containers"},
+        follow=True,
+    )
+    errors = [str(m) for m in result.context["messages"]]
+    assert errors == [f"Held: {reason}" for reason in held.hold_reasons]
+    assert b"Assign required tests" not in result.content
+    assert b"Assign container tests" not in result.content
+    lot.refresh_from_db()
+    assert lot.revision == before and not AnalyticalTest.objects.filter(lot=lot).exists()

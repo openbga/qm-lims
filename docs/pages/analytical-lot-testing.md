@@ -79,6 +79,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 
 ## Rules and hidden logic
 
+- When no approved requirements are available there is no assignment button. Check the hold in the evidence panel, even if the lot already has individual samples. A submission from an earlier lot revision is refused.
 - Each received container belongs to its own sample. A deviation, a composite and a supplier result cannot provide missing individual evidence.
 - Group assignment locks the lot and rechecks the displayed revision, current assignment and each sample’s eligibility. Assignment leaves a held sample for later and records an audit event for each new test. Each unmarked test needs one original lineage for the lot. A marked test needs one for every individual container. Supplementary tests still need review and any failed test opens an investigation.
 

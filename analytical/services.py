@@ -260,6 +260,10 @@ def _assign_tests(
     validate_rules(lot.rules)
     require_additional_rules(lot)
     accepted, holds = resolve(lot)
+    if not accepted and holds:
+        # A new hold can supersede a marked assignment without losing its samples.
+        # The lot's own reasons take precedence over a missing-sample message.
+        return [], holds
     marked = {code for code, payload in accepted.items() if payload.get("per_container")}
     read = container_records([lot_id]).get(lot_id) if marked else None
     if marked and (not read or read.codes != marked):
