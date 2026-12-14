@@ -37,7 +37,7 @@ Sign your independent review of the submitted notes, deviations and corrections.
 
 Sign in as the independent reviewer. Other roles receive 403. If your role is eligible but the record or your involvement prevents signing, you see the reason without a PIN control.
 
-For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. This covers the signed and current evidence.
+For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. The exclusion includes everyone who submitted the linked test before a return, even after someone else resubmits it.
 
 ## Layout
 
@@ -75,7 +75,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 ## Rules and hidden logic
 
 - A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Restrictions such as a superseded test or a failed batch can still allow a return. An out-of-specification result stays visible for independent review in Testing.
-- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test evidence at this action separately from the original submission.
+- The server rechecks linked evidence at signing. If you returned the test in another tab, reload and compare the open test with the worksheet's signed submission before reviewing the notes. The signature keeps the test evidence at this action separately from the original submission.
 - The server compares the full record to the signed submission. Any reviewer qualification required by the original method version must be current and is kept with the review. The submitted version can still be reviewed if a later method or checklist has replaced it.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_reviewed`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.

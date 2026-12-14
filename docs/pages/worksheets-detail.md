@@ -47,7 +47,7 @@ Follow one worksheet from opening to a signed review or cancellation.
 
 ## Who can use it
 
-Sign in as an analyst, reviewer, quality person, auditor or administrator. A signed-in account without a laboratory role receives 403. Only the analyst who opened the worksheet may record, correct, submit or cancel it. A different reviewer handles a submission. For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. This covers the signed and current evidence. Other roles do not see those controls.
+Sign in as an analyst, reviewer, quality person, auditor or administrator. A signed-in account without a laboratory role receives 403. Only the analyst who opened the worksheet may record, correct, submit or cancel it. A different reviewer handles a submission. For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. The exclusion includes everyone who submitted the linked test before a return, even after someone else resubmits it. Other roles do not see those controls.
 
 ## Layout
 

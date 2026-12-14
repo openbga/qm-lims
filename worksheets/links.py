@@ -14,6 +14,7 @@ from analytical.contracts import canonical_hash, content_hash, sample_refusal
 from analytical.models import AnalyticalTest, QCBatch
 from catalog.models import MethodRevision
 from catalog.services import digest
+from core.models import AuditEvent
 from laboratory import services as laboratory
 from laboratory.models import Equipment
 from quality.models import Lot
@@ -214,6 +215,18 @@ class Source:
         }
 
 
+def _authors(test):
+    # A return clears submitted_by. The worksheet still cites the same test
+    # and can include notes from before that return.
+    ids = gates.data_author_ids(test)
+    ids.update(
+        AuditEvent.objects.filter(
+            object_type=test._meta.label_lower, object_id=str(test.pk), action="test.submitted"
+        ).values_list("actor_id", flat=True)
+    )
+    return sorted(ids)
+
+
 def read(test_id, checklist, *, lock=False, equipment_ids=(), reagent_ids=()):
     if checklist is None:
         raise ValidationError("A linked worksheet requires an approved checklist.")
@@ -279,7 +292,7 @@ def read(test_id, checklist, *, lock=False, equipment_ids=(), reagent_ids=()):
         "conforms": test.conforms,
         "statement": test.statement_label,
         "evaluated_at": test.evaluated_at.isoformat() if test.evaluated_at else None,
-        "authors": sorted(gates.data_author_ids(test)),
+        "authors": _authors(test),
     }
     if investigation:
         record["investigation"] = {

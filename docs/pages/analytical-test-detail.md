@@ -154,6 +154,8 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 ## Rules and hidden logic
 
+- The system checks your current role again before you submit a test. If your role changed while you were waiting, the action can be refused.
+- If you also have a linked worksheet open for signing, reload it after submitting the test. Check the new result before signing the worksheet.
 - Guided worksheets can start on an open, in-house test of a lot sample in quarantine. Its current assignment must match the test and the checklist’s approved method version. Supplier substitutions, contract reports, pulls and reassessments are excluded.
 - Missing or incomplete batch QC allows preparation only. Failed QC and other testing restrictions can block linked work. Worksheets contribute no observation, test signature, sample use or result. Existing worksheets remain with the original test if it is replaced.
 - **Open for work**: the evidence of a test changes only while its lot is in quarantine ("Lot LOT-TEST-001 is no longer in quarantine.") or, for a test of a stability pull, while the pull is pulled and not yet accepted and its study is active ("Record the pull before testing it.", "This pull is accepted; its tests take no more work.", "Study … is closed; its pulls take no more testing."). or, for a test of a reassessment, while the reassessment is open ("RA-n is concluded; its tests take no more work.", "RA-n was withdrawn; its tests take no more work."). Otherwise the action buttons are hidden and the server refuses.

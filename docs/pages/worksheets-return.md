@@ -37,7 +37,7 @@ Return submitted work to its analyst with a signed explanation of what needs cor
 
 Sign in as the independent reviewer. Other roles receive 403. If your role is eligible but the record or your involvement prevents signing, you see the reason without a PIN control.
 
-For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. This covers the signed and current evidence.
+For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. The exclusion includes everyone who submitted the linked test before a return, even after someone else resubmits it.
 
 ## Layout
 
@@ -75,7 +75,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 ## Rules and hidden logic
 
 - You can return the worksheet even if a linked batch failed or its test was superseded. If the analyst can no longer change it, they can sign a cancellation.
-- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test evidence at this action separately from the original submission.
+- The server rechecks linked evidence at signing. If you also returned the test in another tab, reload the worksheet before signing. Returning the test leaves the submitted worksheet in place. The signature keeps the test evidence at this action separately from the original submission.
 - The server checks the original submission and keeps any required reviewer qualification. A retired method or checklist still allows a decision on submitted work. If the original version has since gone out of force, the analyst can cancel the returned worksheet but cannot add more work.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_returned`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.

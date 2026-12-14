@@ -73,7 +73,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 ## Rules and hidden logic
 
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. The test may still await evaluation. The analyst may submit notes while the test awaits review, up to its review.
-- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
+- The server rechecks linked evidence at signing. If you submitted the test in another tab, reload the worksheet and check the result before signing. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
 - The method and checklist must still apply to guided work and your qualification to perform the method must be current. Your signature freezes the complete entry history, the checklist and any sample reference.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_submitted`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.

@@ -71,6 +71,7 @@
     "validation/tests/test_awaiting_my_acceptance.py",
     "worksheets/tests/test_records.py::test_checklist_creation_approval_and_opening_check_identity_version_and_access",
     "worksheets/tests/test_services.py::test_failed_signature_rolls_back_atomically_and_pin_denial_survives",
+    "worksheets/tests/test_link_order.py",
     "worksheets/tests/test_links.py::test_linked_signing_rechecks_qualifications_pin_and_replaced_checklist",
     "worksheets/tests/test_links.py::test_only_one_signature_if_the_same_linked_review_is_submitted_twice",
     "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
@@ -280,6 +281,7 @@
     "e2e/test_worksheets_journey.py",
     "worksheets/tests/test_records.py",
     "worksheets/tests/test_services.py",
+    "worksheets/tests/test_link_order.py",
     "worksheets/tests/test_link_pages.py",
     "worksheets/tests/test_links.py",
 ]

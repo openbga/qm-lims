@@ -73,7 +73,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 ## Rules and hidden logic
 
 - You can cancel the worksheet even if its linked test can no longer take work. The link remains with the original test.
-- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
+- The server rechecks linked evidence at signing. If you added the test to a QC batch in another tab, reload and check the batch before signing the cancellation. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
 - Only the original analyst may cancel. A submitted worksheet needs a signed return first. A reviewed record cannot be cancelled. No entry is required, and the complete history is retained.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_cancelled`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.

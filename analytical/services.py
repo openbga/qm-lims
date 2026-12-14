@@ -104,6 +104,17 @@ def _require_reason(reason):
         raise ValidationError("A reason is required.")
 
 
+def _lock_test_writer(actor, role):
+    """Serialize unsigned work with the same person's linked worksheet signature.
+
+    A signer locks the account before the batch and test. Take it in the same
+    order here, before the deferred references at commit, and check the role
+    again in case it changed while this transaction was waiting.
+    """
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, role)
+
+
 def _raise(refusal):
     if refusal:
         raise ValidationError(refusal)
@@ -1496,6 +1507,7 @@ def submit_test(*, actor, test, expected_revision, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch_id = AnalyticalTest.objects.get(pk=test.pk).batch_id
         batch = QCBatch.objects.select_for_update().get(pk=batch_id) if batch_id else None
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
@@ -1718,6 +1730,7 @@ def return_test(*, actor, test, expected_revision, reason):
     require_role(actor, REVIEWER)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, REVIEWER)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         _check_revision(test, expected_revision)
         subjects = _lock_subjects(test)
@@ -2266,6 +2279,7 @@ def assign_to_batch(*, actor, test, batch, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch = QCBatch.objects.select_for_update().get(pk=batch.pk)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         subjects = _lock_subjects(test)
