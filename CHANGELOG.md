@@ -615,6 +615,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Lots and investigations**
 
+- **Added**: Find accounts with stopped two-factor sign-in on the Admin tab · Dashboard · 2026-12-14
+
+  Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
+
+  In the application: **Administrator dashboard**
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
@@ -717,6 +723,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > New synthetic profiles from `seed_qc_profiles` take effect at the start of the current minute. Existing profiles, signature times and checks on the sampling time stay unchanged.
+
+- **Fixed**: See which demonstration accounts have never signed in · Dashboard · 2026-12-14
+
+  New demonstration accounts show **Never signed in** under **Last sign-in** in **Users and roles**. They appear in **Unused accounts** on the **Admin** tab until their first sign-in.
+
+  In the application: **Users and roles**
+
+  > **Technical notes**
+  >
+  > Seeding no longer supplies a synthetic prior sign-in. Existing sign-in timestamps are unchanged.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

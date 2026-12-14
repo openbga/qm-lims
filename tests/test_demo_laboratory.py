@@ -22,7 +22,10 @@ from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
 from planning import figures, period_measures
 from planning import services as planning
-from planning.tests.test_admin_dashboard import check_seeded_admin_dashboard
+from planning.tests.test_admin_dashboard import (
+    check_newly_seeded_admin_dashboard,
+    check_seeded_admin_dashboard,
+)
 from planning.tests.test_analyst_dashboard import check_seeded_dashboards
 from planning.tests.test_quality_dashboard import check_seeded_quality_dashboard
 from planning.tests.test_quality_figures import check_count_links
@@ -155,6 +158,7 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     review = PeriodicReview.objects.get(state="open")
     assert ReviewFinding.objects.filter(review=review, state="open").count() == 1
 
+    check_newly_seeded_admin_dashboard(client, people)
     # Each account opens its home tab, and the published accounts are locked as before.
     for key in ACCOUNTS:
         client.force_login(people[key])
