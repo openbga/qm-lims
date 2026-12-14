@@ -614,6 +614,22 @@ def test_the_signing_page_checks_authorship_and_clears_failed_credentials(world,
     assert "Select inspection" not in record_page
 
 
+@pytest.mark.parametrize("action", ["disposition", "lot_reject"])
+def test_inspection_signer_sees_every_author_exclusion_before_signing(world, client, action):
+    from django.urls import reverse
+
+    lot = choose(world, receive(world))
+    client.force_login(world["people"]["approver"])
+    page = client.get(reverse(f"quality:{action}", args=[lot.pk]))
+    assert page.status_code == 403
+    assert b"own receipt, supplier certificate, sampling or test data" in page.content
+    assert b"an inspection selection you signed" in page.content
+    assert b"expiry and retest dates you recorded" in page.content
+    assert b"a supplier result you proposed in place of a test" in page.content
+    assert b'name="pin"' not in page.content
+    assert b'name="signature_username"' not in page.content
+
+
 def test_corrected_receipt_is_held_everywhere_and_the_replacement_clears_the_hold(world, client):
     from django.urls import reverse
 

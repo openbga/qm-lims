@@ -42,10 +42,9 @@ class RejectionGrounds(models.TextChoices):
 
 
 SELF_REJECTION = (
-    "You cannot reject a lot containing your own receipt, inspection selection, "
-    "supplier certificate, sampling or "
-    "test data, expiry and retest dates you recorded, or a supplier result you proposed in "
-    "place of a test. Another quality person must sign."
+    "You cannot reject a lot containing your own receipt, supplier certificate, sampling "
+    "or test data, an inspection selection you signed, expiry and retest dates you recorded, "
+    "or a supplier result you proposed in place of a test. Another quality person must sign."
 )
 SELF_CANCELLATION = (
     "You cannot cancel a lot you received or whose records you made. Another quality person "

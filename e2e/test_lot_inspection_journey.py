@@ -127,6 +127,13 @@ def test_author_approves_independently_and_quality_switches_prospectively(
                 db_call(lambda: current_requirements(first)["inspections"][0]["severity"])
                 == "normal"
             )
+            quality.goto(base + reverse("quality:lot_detail", args=[first.pk]))
+            refusal = quality.locator('[data-refused="disposition"]')
+            expect(refusal).to_be_visible()
+            expect(refusal).to_contain_text("own receipt, supplier certificate, sampling")
+            expect(refusal).to_contain_text("an inspection selection you signed")
+            for action in ("Review disposition", "Reject lot"):
+                expect(quality.get_by_role("link", name=action, exact=True)).to_have_count(0)
             reader = open_as("reviewer")
             reader.goto(base + reverse("sampling:lot", args=[first.pk]))
             expect(reader.get_by_text("finish · Normal", exact=True)).to_be_visible()

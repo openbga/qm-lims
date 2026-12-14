@@ -290,10 +290,9 @@ def review_result(*, actor, pin, result, expected_revision, reason):
 
 
 SELF_DISPOSITION = (
-    "You cannot disposition a lot containing your own receipt, inspection selection, "
-    "supplier certificate, sampling "
-    "or test data, expiry and retest dates you recorded, or a supplier result you proposed in "
-    "place of a test."
+    "You cannot disposition a lot containing your own receipt, supplier certificate, sampling "
+    "or test data, an inspection selection you signed, expiry and retest dates you recorded, "
+    "or a supplier result you proposed in place of a test."
 )
 
 
@@ -325,9 +324,9 @@ def disposition_authors(lot):
     Recorders of receipt details, supplier certificates and expiry and retest dates including
     corrected originals and withdrawals, proposers of a supplier's result in place of a test,
     analytical authors (observations including corrected originals, submitters, batch QC,
-    investigations), samplers and recorders of every sampling record including corrected
-    originals and intermediate corrections, and foundation result analysts. Holding several
-    roles never waives this.
+    investigations), inspection signers, samplers and recorders of every sampling record
+    including corrected originals and intermediate corrections, and foundation result
+    analysts. Holding several roles never waives this.
     """
     from analytical.gates import lot_author_ids as analytical_author_ids
     from sampling.services import lot_author_ids as sampling_author_ids
