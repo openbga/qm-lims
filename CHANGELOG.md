@@ -879,6 +879,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Close Columns on the first click · Lists · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
+
+  Select **Done** as soon as **Columns** opens to return to the table. On a manufacturing batch you can switch between the material and shipment layouts without having to select **Done** twice.
+
 - **Fixed**: Keep estimates out of supplier result differences · Suppliers · 2026-12-14 · [#206](https://github.com/openbga/qm-lims/pull/206)
 
   In **Supplier comparisons**, **Lab minus supplier** shows **Not comparable numerically** when the laboratory result is an estimate.
