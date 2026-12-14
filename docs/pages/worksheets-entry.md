@@ -3,9 +3,9 @@ title: Record next step or Record entry
 urls: worksheets:entry
 views: worksheets.views.entry
 templates: catalog/form.html
-models: analytical.AnalyticalTest, analytical.QCBatch, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
+models: analytical.AnalyticalTest, analytical.QCBatch, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
 reviewed: 2026-12-14
-summary: Add the next guided step or a free-form note. Include any deviation and its reason where it occurred. Guided steps check qualifications and resources.
+summary: Add the next guided step or a free-form note. Free-form notes can include a planned date and a reference to an existing site record.
 ---
 
 ## Common tasks
@@ -19,12 +19,20 @@ summary: Add the next guided step or a free-form note. Include any deviation and
 
 ### Keep a free-form note
 
-1. Check the [[Worksheet]] and any [[Lot sample]].
+1. Check [[Who can read this]], any [[Lot sample]] and the [[Lot export]] notice if shown.
 2. Enter a [[Note]]. Include any [[Deviation]] with its reason.
+3. For a plan, give both [[Planned date]] and [[Plan reference]].
+4. Select [[Record entry]].
+
+### Cite a site record in a free-form note
+
+1. Enter a [[Note]] and give either [[Structure record ID]] or [[Archive record ID]].
+2. Add [[Record revision]] and [[Source register]]. Use a separate entry for another record.
 3. Select [[Record entry]].
 
 ## Good to know
 
+- A plan leaves the time of entry unchanged. Citing a record saves a reference only. The site keeps the original.
 - On a linked worksheet, check [[Batch QC]]. A step under [[Preparation only]] keeps the reason even when QC later passes.
 - You can record work that produces no result. Test results, system suitability and required checks stay in Testing.
 - Each guided step checks your qualification and any resources used. A required item must be selected. A refused use leaves the entry unsaved.
@@ -40,14 +48,14 @@ Sign in as the analyst who opened the worksheet. Other roles receive 403. Other 
 
 ## Layout
 
-The record identifies the worksheet revision, entry number, checklist and step for guided work, and any sample. The note and deviation fields come before any resource choices. **Cancel** and the record button end the form.
+The record identifies the worksheet revision, entry number, checklist and step for guided work, and any sample. In free-form work, **Who can read this** names the readers and **Lot export** appears when there is a sample. The note and deviation fields come before any resource choices or the **Plan (optional)** and **Existing record (optional)** sections. **Cancel** and the record button end the form.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | Record next step | Next step available on guided work | Original analyst | Records the step and any resource use, then returns to the worksheet |
-| Record entry | Editable free-form worksheet | Original analyst | Adds a note and returns to the worksheet |
+| Record entry | Editable free-form worksheet | Original analyst | Adds a note with any plan and record reference, then returns to the worksheet |
 | Cancel | Always | Original analyst | Leaves without saving |
 
 ## Fields
@@ -58,6 +66,10 @@ The record identifies the worksheet revision, entry number, checklist and step f
 | Checklist, Step, Lot sample | `Worksheet.checklist`, `Checklist.steps`, `Worksheet.sample` | Text | — | Guided label and any sample reference |
 | Linked test, Batch QC, Preparation only | `Worksheet.test`, `AnalyticalTest.batch` | References and text | — | Test number, code and revision, batch status and any reason work is limited to preparation |
 | Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
+| Who can read this, Lot export | `Worksheet.sample` | Notices | — | Analysts, reviewers, quality staff, auditors and administrators can read free-form notes. A sample includes them in the lot export |
+| Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Calendar day, text up to 120 characters | Together | Optional plan for a free-form entry. The date does not schedule work or set the time of entry |
+| Structure record ID, Archive record ID | `structure_record_id`, `archive_record_id` | Text up to 120 characters each | At most one | Identifier of an existing record held by the site |
+| Record revision, Source register | `record_revision`, `source_register` | Text up to 80 and 120 characters respectively | Both with either ID | The version cited and the name of the register that holds it |
 | Note | `Entry.note` | Text up to 4,000 characters | Yes | What happened |
 | Deviation, Reason for deviation | `deviation`, `deviation_reason` | Text up to 1,000 characters each | Together | Describe the departure and why it occurred |
 | Equipment used | `eligibility`, `ResourceUse.equipment` | Multiple selection | As required | All instruments used for the step |
@@ -66,6 +78,8 @@ The record identifies the worksheet revision, entry number, checklist and step f
 
 ## Rules and hidden logic
 
+- Only free-form notes accept plans and site references. You can give either group, both or neither. The server checks the date and each group before saving. Use one line of plain text for each reference.
+- Enter only information suitable for all readers. A reference saves text. The system does not retrieve a document or check that the cited item exists.
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The test may progress to submission during the work. Its completed review ends further entry.
 - The server checks the linked evidence again when saving. Return to the worksheet to see a change or restriction. Missing or incomplete batch QC permits preparatory notes only.
 - Only open and returned worksheets take entries. The server rechecks the revision and position. A completed checklist takes no extra step.

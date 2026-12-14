@@ -149,3 +149,21 @@ def form_facts(source):
     if record["preparation"]:
         facts.append(("Preparation only", record["preparation"]))
     return facts
+
+
+def references(row):
+    """Read an opaque site reference as text, never as an address or document."""
+    facts = []
+    if row.planned_date:
+        facts.extend(
+            [("Planned date", ui.day(row.planned_date)), ("Plan reference", row.plan_reference)]
+        )
+    if row.structure_record_id:
+        facts.append(("Structure record ID", row.structure_record_id))
+    if row.archive_record_id:
+        facts.append(("Archive record ID", row.archive_record_id))
+    if row.source_register:
+        facts.extend(
+            [("Record revision", row.record_revision), ("Source register", row.source_register)]
+        )
+    return facts

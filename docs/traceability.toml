@@ -39,6 +39,8 @@
     "worksheets/tests/test_services.py::test_failed_entry_audit_rolls_back_the_step_revision_and_resource_use",
     "worksheets/tests/test_services.py::test_guided_work_requires_every_step_once_and_keeps_the_original",
     "worksheets/tests/test_links.py::test_matching_identity_requires_both_sample_and_approved_method_and_is_immutable",
+    "worksheets/tests/test_entry_references.py::test_database_guards_pairing_and_guided_format_and_preserves_each_entry",
+    "worksheets/tests/test_entry_references.py::test_signed_return_accepts_a_reference_only_correction_and_keeps_the_original",
 ]
 "OQ-003" = [
     "accounts/tests/test_administration.py",
@@ -75,6 +77,8 @@
     "worksheets/tests/test_links.py::test_linked_signing_rechecks_qualifications_pin_and_replaced_checklist",
     "worksheets/tests/test_links.py::test_only_one_signature_if_the_same_linked_review_is_submitted_twice",
     "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
+    "worksheets/tests/test_entry_references.py::test_plan_and_citation_sign_exact_authorship_without_changing_the_clock",
+    "worksheets/tests/test_entry_upgrade.py",
 ]
 "OQ-004" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
@@ -136,6 +140,8 @@
     "worksheets/tests/test_services.py::test_review_checks_the_approved_method_version_and_freezes_qualification",
     "worksheets/tests/test_link_pages.py::test_native_failure_first_in_review_and_no_direct_actions_for_its_author",
     "worksheets/tests/test_links.py::test_qc_authors_including_earlier_corrections_cannot_review_or_return",
+    "worksheets/tests/test_entry_references.py::test_opaque_citations_are_escaped_with_access_and_signer_checks",
+    "worksheets/tests/test_entry_references.py::test_guided_steps_and_corrections_refuse_hidden_reference_fields",
 ]
 "OQ-005" = [
     "catalog/tests/",
@@ -214,6 +220,7 @@
     "tests/test_supplier_reliance_views.py",
     "worksheets/tests/test_records.py::test_sample_reference_is_optional_and_links_the_correct_lot",
     "worksheets/tests/test_link_pages.py::test_exact_test_links_exclude_sibling_and_sample_only_notes_with_bounded_reads",
+    "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
 ]
 "OQ-007" = [
     "analytical/tests/test_attribute_sampling.py",
@@ -278,12 +285,15 @@
     "tests/test_uploads.py",
     "validation/tests/test_acceptance_journeys.py",
     "e2e/test_worksheet_test_links_journey.py",
+    "e2e/test_worksheet_references_journey.py",
     "e2e/test_worksheets_journey.py",
     "worksheets/tests/test_records.py",
     "worksheets/tests/test_services.py",
     "worksheets/tests/test_link_order.py",
     "worksheets/tests/test_link_pages.py",
     "worksheets/tests/test_links.py",
+    "worksheets/tests/test_entry_references.py",
+    "worksheets/tests/test_entry_upgrade.py",
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
@@ -558,6 +568,8 @@
     "validation/tests/",
     "worksheets/tests/test_records.py::test_signed_or_issued_lot_is_unchanged_and_worksheet_record_exports_in_full",
     "worksheets/tests/test_link_pages.py::test_export_cites_only_linked_lot_and_preserves_issued_pdf",
+    "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
+    "e2e/test_worksheet_references_journey.py",
 ]
 "OQ-017" = [
     "e2e/test_pagedocs.py",

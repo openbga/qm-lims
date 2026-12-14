@@ -12,7 +12,7 @@ summary: Sign your independent review of the submitted notes, deviations and cor
 
 ### Review a submission
 
-1. Check the worksheet number, revision, [[Title]] and all entries.
+1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs.
 2. Give your [[Reason for signing]].
 3. Enter your [[Signing username]] and [[Signature PIN]].
 4. Select [[Sign and review]].
@@ -66,6 +66,8 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 | Preparation at entry | `Entry.eligibility` | Text | — | Whether a required batch was missing or its checks were incomplete at the original step |
 | Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Entry label and revision | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Text, time and person | — | Each version with its author and time |
+| Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Day and text | — | The plan given with this version of a free-form note. Author and signature times are separate |
+| Structure record ID, Archive record ID, Record revision, Source register | `structure_record_id`, `archive_record_id`, `record_revision`, `source_register` | Text | — | One site record named by its ID, revision and register |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | Departures and changes |
 | Equipment, Reagents and standards, Reviewer qualification | `eligibility`, `Worksheet.review_evidence` | References | — | Guided work evidence when recorded |
 | Reason for signing | `AuditEvent.reason` | Text up to 2,000 characters | Yes | Why you review this worksheet |
@@ -77,6 +79,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 - A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Restrictions such as a superseded test or a failed batch can still allow a return. An out-of-specification result stays visible for independent review in Testing.
 - The server rechecks linked evidence at signing. If you returned the test in another tab, reload and compare the open test with the worksheet's signed submission before reviewing the notes. The signature keeps the test evidence at this action separately from the original submission.
 - The server compares the full record to the signed submission. Any reviewer qualification required by the original method version must be current and is kept with the review. The submitted version can still be reviewed if a later method or checklist has replaced it.
+- The signed entry history includes any plans and site references. The site keeps the original records. A planned date has no effect on the time of signing.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_reviewed`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.
 

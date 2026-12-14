@@ -3,14 +3,14 @@ from django.utils import timezone
 
 from analytical.contracts import bench
 from analytical.forms import bench_fields
-from catalog.forms import reason_field
+from catalog.forms import GroupedForm, reason_field
 from catalog.models import MethodRevision
 from core.lookups import RemoteSelect
 from core.services import applies_at
 from quality.models import Sample
 
 from . import services
-from .models import Checklist
+from .models import CITATION_FIELDS, PLAN_FIELDS, REFERENCE_FIELDS, Checklist, Entry
 
 
 class ChecklistForm(forms.Form):
@@ -91,7 +91,7 @@ class WorksheetForm(forms.Form):
         return data
 
 
-class EntryForm(forms.Form):
+class EntryForm(GroupedForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     number = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
     note = forms.CharField(label="Note", max_length=4000, widget=forms.Textarea(attrs={"rows": 4}))
@@ -112,6 +112,61 @@ class EntryForm(forms.Form):
 
     def __init__(self, *args, sheet, prior, **kwargs):
         super().__init__(*args, **kwargs)
+        self.guided = bool(sheet.checklist_id)
+        if not self.guided:
+            self.fields["planned_date"] = forms.DateField(
+                label="Planned date",
+                required=False,
+                input_formats=["%Y-%m-%d"],
+                widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                help_text="This date does not change the time of the entry or schedule a test.",
+            )
+            for name, label, help_text in (
+                (
+                    "plan_reference",
+                    "Plan reference",
+                    "Give both the date and reference, or leave both blank.",
+                ),
+                (
+                    "structure_record_id",
+                    "Structure record ID",
+                    "Use one ID per entry. The site holds the original record.",
+                ),
+                (
+                    "archive_record_id",
+                    "Archive record ID",
+                    "Use this if the record is in the archive.",
+                ),
+                ("record_revision", "Record revision", "Required with either record ID."),
+                (
+                    "source_register",
+                    "Source register",
+                    "Name the register that holds the cited revision.",
+                ),
+            ):
+                self.fields[name] = forms.CharField(
+                    label=label,
+                    help_text=help_text,
+                    max_length=Entry._meta.get_field(name).max_length,
+                    required=False,
+                    strip=False,
+                )
+            self.groups = [
+                ("Entry", ("note", "deviation", "deviation_reason")),
+                ("Plan (optional)", PLAN_FIELDS),
+                ("Existing record (optional)", CITATION_FIELDS),
+            ]
+            if prior:
+                references = {key: getattr(prior, key) for key in REFERENCE_FIELDS}
+                self.initial.update(references)
+                if self.is_bound:
+                    # Older forms did not send these fields. Keep them on a
+                    # retry too, without undoing any explicit edits or clears.
+                    self.data = self.data.copy()
+                    for key, value in references.items():
+                        if value and key not in self.data:
+                            self.data[key] = str(value)
+                self.groups.append(("Correction", ("correction_reason",)))
         if prior:
             self.fields["correction_reason"] = reason_field("Reason for correction")
         elif sheet.checklist_id:
@@ -120,3 +175,14 @@ class EntryForm(forms.Form):
                 method_code=method.method.code, method_revision=method.version
             )
             self.fields.update(bench_fields(choices, method))
+
+    def clean(self):
+        data = super().clean()
+        for key in self.data.keys() & set(REFERENCE_FIELDS):
+            if self.guided:
+                raise forms.ValidationError(
+                    "Only free-form entries can include plans or record references."
+                )
+            if hasattr(self.data, "getlist") and len(self.data.getlist(key)) != 1:
+                raise forms.ValidationError("Give one value per reference field.")
+        return data

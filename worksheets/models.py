@@ -109,6 +109,11 @@ class Worksheet(models.Model):
         return self.identifier
 
 
+PLAN_FIELDS = ("planned_date", "plan_reference")
+CITATION_FIELDS = ("structure_record_id", "archive_record_id", "record_revision", "source_register")
+REFERENCE_FIELDS = PLAN_FIELDS + CITATION_FIELDS
+
+
 class Entry(models.Model):
     """An original entry or an attributed correction. The use of resources stays as recorded."""
 
@@ -118,6 +123,14 @@ class Entry(models.Model):
     note = models.TextField(max_length=4000)
     deviation = models.CharField(max_length=1000, blank=True)
     deviation_reason = models.CharField(max_length=1000, blank=True)
+    # Free-form entries may name a plan or one existing site record. These
+    # fields are administrative and have no effect on test work or timestamps.
+    planned_date = models.DateField(null=True, blank=True)
+    plan_reference = models.CharField(max_length=120, blank=True, default="", db_default="")
+    structure_record_id = models.CharField(max_length=120, blank=True, default="", db_default="")
+    archive_record_id = models.CharField(max_length=120, blank=True, default="", db_default="")
+    record_revision = models.CharField(max_length=80, blank=True, default="", db_default="")
+    source_register = models.CharField(max_length=120, blank=True, default="", db_default="")
     eligibility = models.JSONField(default=dict, blank=True)
     replaces = models.OneToOneField(
         "self", on_delete=models.PROTECT, related_name="replaced_by", null=True, blank=True
@@ -148,6 +161,28 @@ class Entry(models.Model):
                 condition=Q(deviation="", deviation_reason="")
                 | (~Q(deviation__regex=r"^\s*$") & ~Q(deviation_reason__regex=r"^\s*$")),
                 name="worksheet_deviation_explained",
+            ),
+            models.CheckConstraint(
+                condition=Q(planned_date__isnull=True, plan_reference="")
+                | (Q(planned_date__isnull=False) & ~Q(plan_reference__regex=r"^\s*$")),
+                name="worksheet_plan_pair",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    structure_record_id="",
+                    archive_record_id="",
+                    record_revision="",
+                    source_register="",
+                )
+                | (
+                    (
+                        (Q(structure_record_id="") & ~Q(archive_record_id__regex=r"^\s*$"))
+                        | (Q(archive_record_id="") & ~Q(structure_record_id__regex=r"^\s*$"))
+                    )
+                    & ~Q(record_revision__regex=r"^\s*$")
+                    & ~Q(source_register__regex=r"^\s*$")
+                ),
+                name="worksheet_citation_complete",
             ),
             models.CheckConstraint(
                 condition=Q(replaces__isnull=True, correction_reason="")

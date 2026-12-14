@@ -34,7 +34,7 @@ summary: Find a worksheet by its title, number, method, test, sample or lot. Ana
 
 - A guided worksheet uses the approved checklist for one method version. The [[Checklists]] tab shows the steps.
 - To keep notes for a particular test, open its record in [[Testing]] and choose [[Open guided worksheet]].
-- The worksheet keeps notes. Enter results separately in [[Testing]].
+- Free-form notes can include a planned date and a reference to a site record. Enter results separately in [[Testing]].
 - Awaiting review includes your own submissions. You cannot review or return your own work or a linked test’s notes if you contributed test data or batch QC.
 
 ## Purpose

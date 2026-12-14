@@ -21,6 +21,8 @@ from . import presentation, services
 from .forms import ChecklistForm, EntryForm, WorksheetForm, bind_source
 from .models import Entry, Worksheet
 
+READERS = "Analysts, reviewers, quality staff, auditors and administrators can read these notes."
+
 
 def _url(name, *keys):
     return reverse(f"worksheets:{name}", args=keys)
@@ -239,8 +241,8 @@ def new_worksheet(request):
         form,
         title="New worksheet",
         submit_label="Open worksheet",
-        intro="A worksheet keeps supporting notes. Naming a sample does not use any "
-        "material. Keep personal details out of the record.",
+        intro=f"{READERS} Naming a sample includes the notes in the lot export. "
+        "Keep personal and restricted information out of this record.",
         cancel_url=back,
         facts=facts,
         crumbs=_crumbs(("New worksheet", None)),
@@ -406,6 +408,7 @@ def _annotate_entries(sheet):
     replaced = {entry.replaces_id for entry in rows}
     for row in rows:
         row.current = row.pk not in replaced
+        row.references = presentation.references(row)
         row.label = (
             sheet.checklist.steps[row.number - 1] if sheet.checklist_id else f"Entry {row.number}"
         )
@@ -556,6 +559,10 @@ def entry(request, pk, entry_pk=None):
         )
     if sheet.sample_id:
         facts.append(("Lot sample", sheet.sample.reference))
+    if not sheet.checklist_id:
+        facts.append(("Who can read this", READERS))
+        if sheet.sample_id:
+            facts.append(("Lot export", "This lot’s export includes all notes and references."))
     return form_page(
         request,
         form,
@@ -606,6 +613,7 @@ def sign(request, pk, action):
                 ui.cell(row.note, sub=f"{ui.when(row.recorded_at)} · {ui.person(row.recorded_by)}"),
             )
         )
+        facts.extend(row.references)
         if row.deviation:
             facts.append(("Deviation", row.deviation))
             facts.append(("Reason for deviation", row.deviation_reason))

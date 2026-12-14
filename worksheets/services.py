@@ -5,6 +5,8 @@ serializes entries, corrections and signatures. Its optional sample and test are
 only. A worksheet cannot produce a result, consume a sample or change a disposition.
 """
 
+from datetime import date
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Exists, Max, OuterRef
@@ -21,7 +23,7 @@ from laboratory.services import lock_account
 from quality.models import Sample
 
 from . import links
-from .models import Checklist, Entry, Worksheet
+from .models import REFERENCE_FIELDS, Checklist, Entry, Worksheet
 
 AUTHORS = ("analyst", "quality")
 STALE = "The worksheet changed. Reload it and review the entries."
@@ -287,6 +289,54 @@ def _resources(actor, sheet, equipment_ids, reagent_ids, attempt):
     return evidence
 
 
+def _references(sheet, prior, changes):
+    """A correction keeps omitted fields. Only an explicit edit can remove a reference."""
+    if changes.keys() - set(REFERENCE_FIELDS):
+        raise ValidationError("Unknown worksheet reference field.")
+    if sheet.checklist_id and changes:
+        raise ValidationError("Only free-form entries can include plans or record references.")
+    values = {}
+    for key in REFERENCE_FIELDS:
+        default = None if key == "planned_date" else ""
+        value = changes.get(key, getattr(prior, key, default))
+        if key == "planned_date":
+            if value is not None and type(value) is not date:
+                raise ValidationError({key: "Choose a calendar date."})
+        else:
+            if not isinstance(value, str) or not value.isprintable():
+                raise ValidationError({key: "Use one line of plain text."})
+            value = value.strip()
+        values[key] = value
+
+    if values["planned_date"] and not values["plan_reference"]:
+        raise ValidationError({"plan_reference": "Give a plan reference with the planned date."})
+    if values["plan_reference"] and not values["planned_date"]:
+        raise ValidationError({"planned_date": "Choose a planned date with the plan reference."})
+    structure, archive = values["structure_record_id"], values["archive_record_id"]
+    if structure and archive:
+        raise ValidationError("Cite one record per entry. Choose a structure or an archive ID.")
+    if structure or archive:
+        errors = {}
+        if not values["record_revision"]:
+            errors["record_revision"] = "Give the revision of the cited record."
+        if not values["source_register"]:
+            errors["source_register"] = "Name the register that holds this record."
+        if errors:
+            raise ValidationError(errors)
+    elif values["source_register"] or values["record_revision"]:
+        raise ValidationError("Give a structure record ID or an archive record ID.")
+    return values
+
+
+def _entry_snapshot(entry):
+    """Leave submissions from before optional references byte-for-byte comparable."""
+    data = snapshot(entry)
+    for key in REFERENCE_FIELDS:
+        if not data[key]:
+            del data[key]
+    return data
+
+
 def record_entry(
     *,
     actor,
@@ -301,6 +351,7 @@ def record_entry(
     equipment_ids=(),
     reagent_ids=(),
     source_token=None,
+    **references,
 ):
     """Append exactly the next step, or correct text while keeping the actual use of resources."""
     attempt = {}
@@ -338,10 +389,11 @@ def record_entry(
                 if equipment_ids or reagent_ids:
                     raise ValidationError("A correction keeps the resources originally recorded.")
                 correction_reason = _required(correction_reason)
-                if (prior.note, prior.deviation, prior.deviation_reason) == (
-                    note,
-                    deviation,
-                    deviation_reason,
+            fields = _references(sheet, prior, references)
+            if prior:
+                wording = (note, deviation, deviation_reason)
+                if wording == (prior.note, prior.deviation, prior.deviation_reason) and all(
+                    getattr(prior, key) == value for key, value in fields.items()
                 ):
                     raise ValidationError("The correction changes nothing.")
                 evidence = prior.eligibility
@@ -363,6 +415,7 @@ def record_entry(
                 recorded_by=actor,
                 replaces=prior,
                 correction_reason=correction_reason,
+                **fields,
             )
             entry.full_clean()
             entry.save()
@@ -371,8 +424,8 @@ def record_entry(
                 actor=actor,
                 obj=entry,
                 action="worksheet.entry_corrected" if prior else "worksheet.entry_recorded",
-                before=snapshot(prior) if prior else None,
-                after=snapshot(entry),
+                before=_entry_snapshot(prior) if prior else None,
+                after=_entry_snapshot(entry),
                 reason=correction_reason or deviation_reason or "Worksheet entry recorded.",
             )
             return entry
@@ -384,7 +437,7 @@ def record_entry(
 
 def _content(sheet):
     rows = [
-        {**snapshot(row), "id": row.pk, "recorded_at": row.recorded_at.isoformat()}
+        {**_entry_snapshot(row), "id": row.pk, "recorded_at": row.recorded_at.isoformat()}
         for row in sheet.entries.order_by("worksheet_revision")
     ]
     # Compare the local work against its submitted version. Current test evidence

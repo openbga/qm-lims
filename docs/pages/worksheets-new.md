@@ -10,7 +10,7 @@ summary: Open a worksheet for your own notes or follow a site checklist. You can
 
 ## Common tasks
 
-### Start development notes
+### Start development notes or record a plan
 
 1. Give the record a [[Title]]. Leave [[Worksheet format]] at [[Free-form notes]].
 2. Enter a [[Reason for opening]] and select [[Open worksheet]].
@@ -31,7 +31,8 @@ summary: Open a worksheet for your own notes or follow a site checklist. You can
 
 - Starting on a test fixes the sample, test and checklist. Missing or incomplete batch QC allows preparatory notes only.
 - The title, format, method version and sample stay fixed. If one is wrong, cancel the worksheet with a reason and open another.
-- Naming a sample adds the record to that lot and its export. It records no sample use.
+- Naming a sample includes all notes, plans and references in the lot and its export. It records no sample use.
+- Analysts, reviewers, quality staff, auditors and administrators can read the notes. Leave out personal and restricted information.
 - Guided work needs a current qualification to perform the method. Neither format provides an analytical result.
 
 ## Purpose
@@ -71,6 +72,7 @@ The four fields are followed by **Cancel** and **Open worksheet**. Opening from 
 - Pulls, reassessments, supplier substitutions and contract reports are excluded. A closed or mismatched batch, failed QC or another testing restriction can prevent opening. If a check changes, return to the test and check again.
 - The server rejects conflicting test, sample or checklist references, including a test posted on an ordinary worksheet. Linked worksheets also appear on the test record.
 - The server rechecks the method's approved content, effective period, current checklist and your qualification. Refresh the choices if a version changed. A link to an unavailable checklist returns you to Checklists.
+- A free-form note can include a planned date and a plan reference, or cite an existing structure or archive record by ID, revision and register. These are optional when recording each entry.
 - Free-form notes need no method qualification. They cannot record equipment or stock use.
 - Opening records your name, time and reason in the audit trail (`worksheet.created`). There is no signature at this point.
 
