@@ -1,6 +1,6 @@
 from django import forms
 
-from core.forms import SignatureIdentityForm
+from core.forms import SignatureIdentityForm, mark_required_when
 from core.lookups import RemoteSelect
 from quality.models import Lot
 
@@ -166,6 +166,10 @@ class NotificationForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
         help_text="Required when the means is Other.",
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        mark_required_when(self, "note", "means", RecipientNotification.Means.OTHER)
 
 
 class LotRecordForm(forms.Form):
