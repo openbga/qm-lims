@@ -799,6 +799,7 @@ def figures(request):
             summary = _summary(totals, params)
             group_rows = _group_rows(figure_rules.grouped(rows, group), group, start, end, params)
     default_start, default_end = figure_rules.default_period(today)
+    on_time_share = figure_rules.reviewed_on_time_share(totals) if totals is not None else None
     return render(
         request,
         "planning/figures.html",
@@ -814,7 +815,7 @@ def figures(request):
             "end": end,
             "totals": totals,
             "summary": summary,
-            "on_time_share": _percent(totals["on_time"], totals["with_due"]) if summary else "",
+            "on_time_share": "" if on_time_share is None else f"{on_time_share}%",
             "first_time_share": _percent(totals["first_time"], totals["reviewed"])
             if summary
             else "",

@@ -378,6 +378,11 @@ def share(part, whole):
     return (Decimal(part) * 100 / Decimal(whole)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
 
+def reviewed_on_time_share(totals):
+    """The share of reviewed tests that met their due date, among those with a due date."""
+    return share(totals["on_time"], totals["with_due"])
+
+
 WORK_LABELS = dict(Work.choices)
 
 
