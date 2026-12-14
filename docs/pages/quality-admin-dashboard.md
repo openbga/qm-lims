@@ -45,7 +45,7 @@ The header has the current date and week. The home tabs show held roles in the o
 | Rehearsals | Rehearsals awaiting quality acceptance and the last accepted backup-recovery rehearsal with its performed date and outcome. Each has an empty state when there is no matching record. |
 | Periodic reviews | Up to one row per review kind with the due date and status, or an empty state. |
 
-**Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+**Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 
 ## Actions
 

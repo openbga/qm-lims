@@ -194,3 +194,18 @@ def test_distinguish_repeated_hour_in_dashboard_and_sign_in_record(client, peopl
             dashboard = client.get(reverse("quality:admin_dashboard"))
     assert dashboard.status_code == 200
     assert "Calculated 2026-11-01 01:30 EST" in strip_tags(dashboard.content.decode())
+
+
+@pytest.mark.parametrize(("instant", "short"), [(EARLY, "EDT"), (LATE, "EST")])
+def test_oldest_time_on_a_dashboard_queue_keeps_the_abbreviation_at_that_instant(instant, short):
+    from quality.role_dashboards import Queue
+
+    row = Queue("Pending", 1, instant, oldest_format="Y-m-d H:i T")
+    with timezone.override(ZONE):
+        result = render_to_string("quality/includes/queue.html", {"queue": row})
+        local = timezone.localtime(instant)
+        assert f'datetime="{local.isoformat()}"' in result
+        assert f"Oldest 2026-11-01 01:30 {short}" in strip_tags(result)
+    with timezone.override("UTC"):
+        result = render_to_string("quality/includes/queue.html", {"queue": row})
+        assert f"Oldest {instant:%Y-%m-%d %H:%M} UTC" in strip_tags(result)

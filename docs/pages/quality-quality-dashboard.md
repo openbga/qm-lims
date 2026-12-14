@@ -63,7 +63,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows a status, "N waiting over X days" where a threshold applies, and the oldest date with a label. At zero the row is muted and gives a sentence.
 - Under the queues of Assessments waiting and Open investigations, a muted line when a threshold is not set: "No attention threshold for quality assessment is set, so only ages are shown." (for investigation, impact assessment or both, in the same words).
 - **Figures**, last, compares **Latest 90 days** and **Previous 90 days** side by side. A cell shows **No figure** when its value is unavailable. If no measure has both values, the section says “There is nothing to compare.”
-- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue | Oldest | Opens | Zero sentence |

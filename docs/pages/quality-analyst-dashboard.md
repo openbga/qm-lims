@@ -59,7 +59,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
-- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue and count | Opens | Zero sentence |

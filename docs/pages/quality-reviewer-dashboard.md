@@ -55,7 +55,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 - **Header**: title "Reviewer dashboard", today's date and week, and **New material lot** for analysts.
 - One card per section, in this order (work first, then risk). A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows the parts that need attention first (red "N out of specification", "N overdue", amber "N due today", "N waiting over X days"), then the oldest date with a label. At zero the row is muted and gives a sentence.
-- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue | Oldest | Opens | Zero sentence |
