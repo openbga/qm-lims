@@ -12,7 +12,7 @@ summary: Confirm the entries are complete and ready for independent review.
 
 ### Check the entries before submission
 
-1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs.
+1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs, including the spaces within a reference.
 2. Give your [[Reason for signing]].
 3. Enter your [[Signing username]] and [[Signature PIN]].
 4. Select [[Sign and submit]].

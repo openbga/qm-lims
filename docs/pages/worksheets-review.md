@@ -12,7 +12,7 @@ summary: Sign your independent review of the submitted notes, deviations and cor
 
 ### Review a submission
 
-1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs.
+1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs, including the spaces within a reference.
 2. Give your [[Reason for signing]].
 3. Enter your [[Signing username]] and [[Signature PIN]].
 4. Select [[Sign and review]].

@@ -12,6 +12,8 @@ from test_worksheets_journey import link, open_sheet, save, sign
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 from tests.test_lot_record_export import released as released  # noqa: F401
 from tests.test_lot_record_export import section
+from worksheets.tests.test_services import add, start
+from worksheets.tests.test_services import sign as sign_record
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -34,6 +36,56 @@ def inspect_page(page, artifacts, name):
                 animations="disabled",
                 full_page=not form.is_visible(),
             )
+
+
+def test_spacing_correction_on_the_record_signing_card_and_audit_trail(live_server, released):
+    original, corrected = "BOX  512", "BOX 512"
+    # A dated label still names a register, even when it begins with a timestamp.
+    register = "2032-02-29 09:00  <index>"
+    sheet = start(released, sample=released["test"].sample)
+    first = add(sheet, 1, archive_record_id=original, record_revision="A", source_register=register)
+    sheet.refresh_from_db()
+    add(
+        sheet,
+        1,
+        replaces=first.pk,
+        archive_record_id=corrected,
+        correction_reason="Correct the archive identifier",
+    )
+    sheet.refresh_from_db()
+    sign_record(sheet, "submit")
+    base, errors = live_server.url, []
+
+    def archive_ids(scope):
+        # Locator text matching would normalize repeated spaces and miss this regression.
+        return scope.locator("dd").filter(has_text="BOX").all_inner_texts()
+
+    with browser_page() as page:
+        watch(page, errors)
+        login(page, live_server, released["people"]["reviewer"])
+        page.goto(base + reverse("worksheets:detail", args=[sheet.pk]))
+        assert archive_ids(page) == [original, corrected]
+        change = page.locator('[data-audit-action="worksheet.entry_corrected"]')
+        assert original in change.inner_text() and corrected in change.inner_text()
+        link(page, "Review worksheet").click()
+        form = page.locator("#vr-form-dialog.show")
+        expect(form).to_be_visible()
+        # The signing card puts the correction ahead of the earlier entry.
+        assert archive_ids(form) == [corrected, original]
+        assert register in form.inner_text()
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert archive_ids(form) == [corrected, original]
+        assert form.locator(".modal-body").evaluate("el=>el.scrollWidth <= el.clientWidth")
+        no_violations(page, errors)
+
+    with browser_page() as page:
+        watch(page, errors)
+        login(page, live_server, released["people"]["auditor"])
+        page.goto(base + reverse("core:audit") + "?action=worksheet.entry_corrected")
+        page.get_by_text("Inspect values", exact=True).click()
+        assert archive_ids(page) == [original, corrected]
+        assert page.locator("dd").filter(has_text="index").all_inner_texts() == [register, register]
+        no_violations(page, errors)
 
 
 def test_plan_and_corrected_site_citation_are_scoped_to_their_own_records(

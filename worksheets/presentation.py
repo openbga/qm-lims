@@ -3,6 +3,7 @@
 from django.urls import reverse
 
 from analytical.models import AnalyticalTest, Investigation
+from core.templatetags.ui import preserve_spaces
 from laboratory import ui
 
 
@@ -166,4 +167,4 @@ def references(row):
         facts.extend(
             [("Record revision", row.record_revision), ("Source register", row.source_register)]
         )
-    return facts
+    return [(label, preserve_spaces(value)) for label, value in facts]

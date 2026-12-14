@@ -1,7 +1,10 @@
 """Administrative plans and opaque record citations on free-form worksheet entries."""
 
 import json
+import subprocess
 from datetime import date
+from itertools import pairwise
+from xml.etree import ElementTree
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -346,6 +349,45 @@ def test_lot_export_contains_the_linked_citation_history_only(client, released):
     version.refresh_from_db()
     assert bytes(version.pdf) == pdf
     assert Lot.objects.values().get(pk=data["lot"].pk) == lot
+
+
+def test_printed_record_distinguishes_a_spacing_only_correction(released):
+    """Poppler normalizes spaces in plain text. Measure the gaps on the actual pages."""
+    # Both versions fit side by side in the narrow changes column.
+    sheet = start(released, sample=released["test"].sample)
+    first = add(sheet, 1, archive_record_id="BX  51", **REGISTER)
+    sheet.refresh_from_db()
+    add(
+        sheet,
+        1,
+        replaces=first.pk,
+        archive_record_id="BX 51",
+        correction_reason="Correct spacing in the identifier",
+    )
+    sheet.refresh_from_db()
+    reviewed = sign(sign(sheet, "submit"), "review", released["people"]["reviewer"])
+    _, _, files = unpack(export(released))
+    package = json.loads(files["record.json"])
+    [saved] = section(package, "worksheets")["records"]
+    assert saved["fields"]["submission"] == reviewed.submission
+    assert [row["archive_record_id"] for row in reviewed.submission["entries"]] == [
+        "BX  51",
+        "BX 51",
+    ]
+    assert all(check["outcome"] == "intact" for check in package["checks"])
+
+    xml = subprocess.run(
+        ["pdftotext", "-bbox", "-", "-"], input=files["record.pdf"], capture_output=True, check=True
+    ).stdout
+    words = ElementTree.fromstring(xml).findall(".//{*}word")
+    gaps = []
+    for left, right in pairwise(words):
+        if (left.text, right.text) == ("BX", "51"):
+            assert float(left.attrib["yMin"]) == pytest.approx(float(right.attrib["yMin"]))
+            gaps.append(float(right.attrib["xMin"]) - float(left.attrib["xMax"]))
+    original, corrected, before, after = gaps
+    assert original > corrected * 1.5 > 0
+    assert before > after * 1.5 > 0
 
 
 def test_legacy_retry_redisplays_the_previous_reference_after_invalid_correction(

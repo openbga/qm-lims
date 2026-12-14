@@ -37,7 +37,7 @@ summary: Read the worksheet, including any deviations, earlier entries and corre
 
 - Select [[Current test]] to record or review observations in Testing. [[Not evaluated]] means there is no test decision.
 - Under [[Preparation at entry]], a step keeps the reason it was limited to preparation, even after QC passes.
-- Corrections keep the original text, any plan and site reference, author, time and resource use. Earlier entries are marked.
+- Corrections keep the original text, any plan and site reference, author, time and resource use. Earlier entries are marked. Check the spacing within IDs when comparing versions.
 - If the checklist or method goes out of force, open work takes no more entries. The analyst can sign a cancellation. A submitted worksheet can still be reviewed.
 - Notes and signatures support the record. They do not satisfy a testing requirement, use sample material or change a signed lot decision.
 

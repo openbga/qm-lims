@@ -28,6 +28,7 @@
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
     "e2e/test_lot_record_journey.py",
+    "e2e/test_worksheet_references_journey.py::test_spacing_correction_on_the_record_signing_card_and_audit_trail",
     "tests/test_admin_read.py",
     "tests/test_audit_ui.py",
     "tests/test_certificate_withdrawal.py",
@@ -569,6 +570,7 @@
     "worksheets/tests/test_records.py::test_signed_or_issued_lot_is_unchanged_and_worksheet_record_exports_in_full",
     "worksheets/tests/test_link_pages.py::test_export_cites_only_linked_lot_and_preserves_issued_pdf",
     "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
+    "worksheets/tests/test_entry_references.py::test_printed_record_distinguishes_a_spacing_only_correction",
     "e2e/test_worksheet_references_journey.py",
 ]
 "OQ-017" = [

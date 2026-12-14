@@ -607,6 +607,14 @@ def action_label(code):
 
 
 @register.filter
+def preserve_spaces(value):
+    """Keep a spacing-only correction visible in a reference or audit value."""
+    if isinstance(value, str) and "  " in value:
+        return format_html('<span class="vr-recorded-text">{}</span>', value)
+    return value
+
+
+@register.filter
 def when(value, style=""):
     """A moment as the app shows it everywhere, inside <time datetime="ISO">: "2026-11-17 09:54
     UTC" (Y-m-d H:i T, laboratory time zone), |when:"date" → "2026-11-17", |when:"seconds" →

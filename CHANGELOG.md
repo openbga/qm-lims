@@ -688,6 +688,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Distinguish identifiers that differ only in spacing · Worksheets · 2026-12-14
+
+  Repeated spaces inside a plan or site record ID now stay visible on the worksheet, when signing, in the audit trail and in the printed lot record. You can compare a correction with the original even when only the spacing changed.
+
+  In the application: **Worksheets**
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.

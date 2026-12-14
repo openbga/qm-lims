@@ -16,6 +16,7 @@ summary: Download one lot's complete record as a single ZIP file, to keep or han
 ### Check a downloaded copy
 1. Open record.pdf. Its first page says whether every stored checksum and hash matched.
 2. To check the files, compare them with SHA256SUMS in the same folder.
+3. Compare plan and site references in the printed entries and audit trail. For an exact copy of an ID, use record.json because copying from a PDF can change the spacing.
 ## Good to know
 - Only admin, quality and auditor can export, because the package includes the audit trail.
 - Each export is recorded on the lot with your name and the purpose. The lot's record revision does not change.

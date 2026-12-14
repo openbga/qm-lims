@@ -3912,6 +3912,12 @@ dialog > [data-signature-dialog].card {
   white-space: nowrap;
 }
 
+/* Site identifiers and recorded changes may differ by a single interior space. */
+.vr-recorded-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Structured values in words ({% value_list %}): label and value rows; a nested mapping is
    indented; the compact form for table cells is short "Label value" lines. Codes in a value wrap
    as chips. */
