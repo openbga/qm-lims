@@ -72,7 +72,7 @@ Adds receipt details to a quarantined lot that has none: a lot received before r
 
 ## Rules and hidden logic
 
-- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. A corrected or cancelled receipt leaves its previous count. If a comparison changes, the previous pending count stays in history. A signed comparison or acceptance is never rewritten.
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Supplier source**: "Select the supplier the lot was received from." when Source is "Received from a supplier" and no supplier is chosen.
 - **Made on site**: "Material made on site has no supplier, supplier lot or outside manufacturer." when Source is "Made on site" and Supplier, Supplier lot number, Manufacturer, Manufacturer location or Manufacturer lot number is filled in.

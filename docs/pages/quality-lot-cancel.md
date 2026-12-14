@@ -60,7 +60,7 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 
 ## Rules and hidden logic
 
-- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. A corrected or cancelled receipt leaves its previous count. If a comparison changes, the previous pending count stays in history. A signed comparison or acceptance is never rewritten.
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with an error such as "Lot LOT-TEST-001 was released; its decision cannot change."
 - **Refused once the material was used** (listed on the page, nothing signed):

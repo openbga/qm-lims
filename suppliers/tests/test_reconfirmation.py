@@ -519,3 +519,75 @@ def test_a_count_cannot_be_edited_deleted_or_closed_without_evidence(supply):
             evidence={"schema": "suppliers.comparison/1"},
         )
     assert pending(q).basis == item.basis
+
+
+@pytest.mark.parametrize("change", ["cancel", "correct", "backdate"])
+def test_changed_count_reassigns_a_freed_receipt_before_reliance(supply, change):
+    original = qualify(supply, every_lots=2)
+    first = receive(supply, "first", on=day(-1), assigned=False)
+    second = receive(supply, "second")
+    cert = certificate(supply, second)
+    old = pending(original)
+    assert old.basis["due_lot"] == second.pk
+    newer = qualify(supply, valid_from=day(), every_lots=1)
+    assert pending(original) == old
+    assert not newer.reconfirmations.exists()
+
+    if change == "cancel":
+        rejection.cancel_receipt(
+            actor=supply["people"]["approver"],
+            pin=PIN,
+            lot=first,
+            expected_revision=first.revision,
+            basis=rejection.cancellation_preview(first).basis,
+            reason="Duplicate receipt",
+        )
+    elif change == "correct":
+        quality.correct_receipt(
+            actor=supply["people"]["receiver"],
+            receipt=quality.current_receipt(first),
+            reason="Outside the first qualification's dates",
+            **supplier_receipt(supply["supplier"], received_on=day(-101)),
+        )
+    else:
+        receive(supply, "earlier", on=day(-2), assigned=False)
+        assert pending(original).basis["due_lot"] == first.pk
+
+    old.refresh_from_db()
+    assert old.state == "superseded" and old.basis["due_lot"] == second.pk
+    refused(supply, cert)
+    assert pending(newer).basis["due_lot"] == second.pk
+    assert intervals.schedules(supply["supplier"])[newer.pk].remaining == 0
+
+
+def test_receipt_reassignment_can_move_a_second_count_in_the_same_change(supply):
+    original = qualify(supply, every_lots=2)
+    first = receive(supply, 1, on=day(-9), assigned=False)
+    second = receive(supply, 2, on=day(-5))
+    middle = qualify(supply, valid_from=day(-6), every_lots=2)
+    third = receive(supply, 3, on=day(-3))
+    last = receive(supply, 4, on=day(-1))
+    cert = certificate(supply, last)
+    newest = qualify(supply, valid_from=day(-1), every_lots=1)
+    assert pending(original).basis["due_lot"] == second.pk
+    prior = pending(middle)
+    assert prior.basis["due_lot"] == last.pk
+    assert not newest.reconfirmations.exists()
+
+    rejection.cancel_receipt(
+        actor=supply["people"]["approver"],
+        pin=PIN,
+        lot=first,
+        expected_revision=first.revision,
+        basis=rejection.cancellation_preview(first).basis,
+        reason="Duplicate receipt",
+    )
+    assert not original.reconfirmations.filter(active=True).exists()
+    assert pending(middle).basis["due_lot"] == third.pk
+    assert set(pending(middle).basis["counted"]) == {str(second.pk), str(third.pk)}
+    assert pending(newest).basis["due_lot"] == last.pk
+    refused(supply, cert)
+    prior.refresh_from_db()
+    assert prior.state == "superseded"
+    # Only the final duties are recorded, with no intermediate speculative counts.
+    assert Reconfirmation.objects.count() == 4

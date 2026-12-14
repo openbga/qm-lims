@@ -71,7 +71,7 @@ Corrects the receipt details of a quarantined lot by adding a linked, newer reco
 
 ## Rules and hidden logic
 
-- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. A corrected or cancelled receipt leaves its previous count. If a comparison changes, the previous pending count stays in history. A signed comparison or acceptance is never rewritten.
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Stale page**: if another correction was saved after you opened the page, the hidden record no longer matches the current one: "The receipt details changed. Reload and review them before correcting." Nothing is saved; reload the page to see the current details. The server checks this again under the lot lock, so two corrections of the same record cannot both apply.
 - **No change**: "The correction changes nothing." when every detail equals the current record. Differences only in surrounding spaces or in trailing zeros of the quantity do not count as a change.

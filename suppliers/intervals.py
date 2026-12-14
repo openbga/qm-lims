@@ -262,17 +262,36 @@ def schedules(supplier, *, changing=None, signing=None, omit=None):
     plans = {}
     for material_id, material in materials.items():
         group = scopes[material_id]
-        # Preserve the receipts actually counted by an earlier duty. Current assignments
-        # and dates still apply. Recovery is linked to the failed decision.
-        protected = {}
-        for item in group:
-            for event in history[item.pk]:
-                if event.state != STATE.SUPERSEDED:
-                    for lot_id, codes in event.basis.get("counted", {}).items():
-                        for code in codes:
-                            protected[int(lot_id), code] = item.pk
+        receipts = list(_receipts(supplier, material, omit))
+        plans.update(_material_plans(group, receipts, history))
+    return plans
+
+
+def _counted(basis):
+    for lot_id, codes in basis.get("counted", {}).items():
+        for code in codes:
+            yield int(lot_id), code
+
+
+def _material_plans(group, receipts, history):
+    """Protect signed counts and the part of each pending count that is still due.
+
+    A cancelled, corrected or backdated receipt can free a test for a newer qualification.
+    That can move a second threshold. Resolve all such transfers before recording any new
+    duties. Each additional pass removes at least one pending claim, with no further reads.
+    """
+    signed, pending = {}, {}
+    for item in group:
+        for event in history[item.pk]:
+            if event.state in SIGNED:
+                signed.update(dict.fromkeys(_counted(event.basis), item.pk))
+            elif event.active:
+                pending.update(dict.fromkeys(_counted(event.basis), item.pk))
+
+    while True:
+        protected = pending | signed
         counts = {item.pk: [] for item in group}
-        for receipt in _receipts(supplier, material, omit):
+        for receipt in receipts:
             claimed = set()
             for item in group:
                 if not item.valid_from <= receipt.day <= item.valid_until:
@@ -289,10 +308,21 @@ def schedules(supplier, *, changing=None, signing=None, omit=None):
                 if codes:
                     counts[item.pk].append((receipt, codes))
                     claimed.update(codes)
-        for item in group:
-            if item.has_interval:
-                plans[item.pk] = _plan(item, counts[item.pk], history[item.pk])
-    return plans
+        plans = {
+            item.pk: _plan(item, counts[item.pk], history[item.pk])
+            for item in group
+            if item.has_interval
+        }
+        retained = {
+            key: pk
+            for pk, plan in plans.items()
+            if plan.threshold
+            for key in _counted(plan.threshold[2])
+            if pending.get(key) == pk
+        }
+        if retained == pending:
+            return plans
+        pending = retained
 
 
 def reconcile(actor, supplier, *, changing=None, signing=None, omit=None):
