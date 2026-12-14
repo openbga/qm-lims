@@ -542,6 +542,7 @@
     "tests/test_branding.py",
 ]
 "Synthetic demonstration seed and reset" = [
+    "e2e/test_admin_dashboard_journey.py",
     "sampling/tests/test_seed.py",
     "tests/test_demo_laboratory.py",
     "tests/test_demo_laboratory_lots.py",
