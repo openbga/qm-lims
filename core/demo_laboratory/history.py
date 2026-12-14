@@ -9,7 +9,9 @@ from django.views.decorators.debug import sensitive_variables
 
 from analytical import services as analytical
 from core.audit import record_event
+from planning import services as planning
 from planning.figures import DEMO_DAY_ACTION, DEMO_REVIEW_ACTION
+from planning.models import Waiting
 
 from .lots import CONFORMING, OUT_OF_SPECIFICATION, Lots
 
@@ -17,13 +19,16 @@ FORCE = "break-force"
 
 
 @transaction.atomic
-def _scenario_day(ctx, record, offset, *, actor):
+def _scenario_day(ctx, record, offset, *, actor, conclusion=None):
     day = ctx.day(offset).isoformat()
+    dates = {"day": day}
+    if conclusion is not None:
+        dates["concluded"] = ctx.day(conclusion).isoformat()
     record_event(
         actor=actor,
         action=DEMO_DAY_ACTION,
         obj=record,
-        after={"day": day},
+        after=dates,
         reason=ctx.reason(f"scenario day {day} for the quality figures"),
     )
 
@@ -63,6 +68,7 @@ def _failing_force(lots, test, offset, outcome=""):
     lots.review(test)
     _review_days(ctx, test, assigned=offset - 1, due=offset + 1, reviewed=offset)
     if not outcome:
+        _scenario_day(ctx, investigation, offset, actor=lots.analyst)
         return
 
     analytical.add_entry(
@@ -98,11 +104,27 @@ def _failing_force(lots, test, offset, outcome=""):
         reason=ctx.reason("independent conclusion of the tensile force investigation"),
         no_nonconformance_reason=ctx.reason("tracked as a synthetic training case"),
     )
+    _scenario_day(
+        ctx,
+        investigation,
+        offset,
+        actor=signer["actor"],
+        conclusion=offset + (1 if outcome == "invalidated" else 3),
+    )
 
 
 def seed_quality_history(ctx):
     lots = Lots(ctx)
     quality = ctx.people["quality"]
+    thresholds = planning.current_thresholds()
+    if thresholds[Waiting.INVESTIGATION] is None:
+        [threshold] = planning.set_thresholds(
+            actor=quality,
+            days={Waiting.INVESTIGATION: 7},
+            expected={queue: value.pk if value else None for queue, value in thresholds.items()},
+            reason=ctx.reason("draw attention to investigations waiting over one week"),
+        )
+        _scenario_day(ctx, threshold, -180, actor=quality)
     for month, offset in enumerate((-7, -37, -67, -97, -127, -157), start=1):
         released, tests = lots.received_with_tests(
             f"H{month}-R", received_on=ctx.day(offset - 3 - month)

@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > For two accepted passes at the same instant, the higher calibration ID comes later, as on the equipment record. The demo reset adds six months of calibration deadlines and labels synthetic investigation and threshold dates separately from actual signature times.
+  >
+  > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
@@ -596,6 +608,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
+
+- **Fixed**: Count only maintenance calibrations that covered equipment in service · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, a calibration performed during maintenance adds a deadline only if the accepted pass took effect while the equipment was in service. A removal before the pass took effect can no longer make the deadline appear met.
+
+  In the application: **Lots and investigations**
 
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 

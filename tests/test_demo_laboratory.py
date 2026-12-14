@@ -20,7 +20,7 @@ from laboratory.eligibility import equipment_filter, equipment_queryset, reagent
 from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRecord
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
-from planning import figures
+from planning import figures, period_measures
 from planning import services as planning
 from planning.tests.test_admin_dashboard import check_seeded_admin_dashboard
 from planning.tests.test_analyst_dashboard import check_seeded_dashboards
@@ -196,6 +196,17 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         for row in page.context["summary"]:
             assert client.get(row["href"]).context["page_obj"].paginator.count == row["count"]
 
+    history_start = today - timedelta(days=179)
+    deadlines = period_measures.calibrations(history_start, today).order_by("due_date")
+    assert list(deadlines.values_list("timely", flat=True)) == [False, True] * 3
+    concluded = period_measures.investigation_records(history_start, today, "")
+    assert concluded.count() == 8
+    assert all(
+        case.demo_on is not None
+        and case.closed_at >= reset_started
+        and (case.concluded_on - case.opened_on).days in (1, 3)
+        for case in concluded
+    )
     lot_markers = AuditEvent.objects.filter(
         action=figures.DEMO_DAY_ACTION, object_type="quality.lot"
     )
@@ -213,12 +224,13 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         action=figures.DEMO_DAY_ACTION, object_type="analytical.analyticaltest"
     )
     assert {marker.actor_id for marker in test_markers} == {people["analyst"].pk}
+    for marker in test_markers:
+        submission = AuditEvent.objects.get(
+            object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
+        )
+        assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
+        assert marker.occurred_at >= submission.occurred_at
     marker = test_markers.first()
-    submission = AuditEvent.objects.get(
-        object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
-    )
-    assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
-    assert marker.occurred_at >= submission.occurred_at
     client.force_login(people["quality"])
     test_page = client.get(reverse("analytical:test_detail", args=[marker.object_id]))
     assert test_page.status_code == 200
@@ -240,6 +252,15 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
             assert (result["median"], result["ninth"]) == (Decimal(median), ninth)
             assert (result["oos"], result["invalidated_share"]) == (3, 50)
             assert all(result[key] == 1 for key in ("invalidated", "confirmed", "open"))
+            assert (result["concluded"], result["case_confirmed"], result["case_invalidated"]) == (
+                2,
+                1,
+                1,
+            )
+            assert result["case_median"] == Decimal("2.0") and result["case_ninth"] == 3
+            assert result["threshold"] == 7 and result["beyond"] == 1
+            assert result["calibrations"] == 1
+        assert current["calibration_share"] == 100 and previous["calibration_share"] == 0
         check_count_links(client, page)
     client.force_login(people["analyst"])
     assert client.get(reverse("planning:quality_figures")).status_code == 403

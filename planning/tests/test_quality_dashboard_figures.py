@@ -76,9 +76,14 @@ def add_test(people, index, at, assigned_days, outcome=None):
             resolved_failure(people, case, outcome)
 
 
-def test_figures_equal_linked_pages_at_local_midnights_across_dst(client, people, rules):
+@pytest.mark.parametrize(
+    "now",
+    [datetime(2026, 11, 2, 5, 15, tzinfo=UTC), datetime(2026, 11, 3, 3, tzinfo=UTC)],
+    ids=["just-after-midnight", "utc-already-tomorrow"],
+)
+def test_figures_equal_linked_pages_at_local_midnights_across_dst(client, people, rules, now):
+    # These are both November 2 in New York. The second is already November 3 in UTC.
     # New York midnight advances from 04:00 UTC to 05:00 UTC during the latest period.
-    now = datetime(2026, 11, 2, 5, 15, tzinfo=UTC)
     earliest = datetime(2026, 5, 6, 4, tzinfo=UTC)
     latest = datetime(2026, 8, 4, 4, tzinfo=UTC)
     today = datetime(2026, 11, 2, 5, tzinfo=UTC)
