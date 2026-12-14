@@ -4,7 +4,7 @@ urls: analytical:contract_result
 views: analytical.views.contract_result
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, quality.Lot, quality.Sample, laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Record what a contract laboratory's report states for a test, every replicate (or every unit of each stage it reached) at once, or correct it as a whole. The laboratory needs an approval covering the report date.
 ---
 
@@ -81,6 +81,8 @@ Records what an outside contract laboratory's report states for a test, as the t
 | Result being corrected / Reported by / Report kept at (summary) | `Observation.value_text`, `eligibility`, `raw_reference` | Text | — | Correction only: the current replicates as recorded, "code · name · report number dated date", and where that report is kept. The form starts with these values |
 
 ## Rules and hidden logic
+
+- A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.
 
 - **Wrong state** (opening or submitting): you are redirected to the test record with the first applicable warning: "Lot LOT-TEST-001 is no longer in quarantine." (for a stability test the pull must be pulled and not yet accepted and its study active, else the pull's reason, for example "Study … is closed; its pulls take no more testing."); "This test is not accepting results." (test not Open); "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's result cannot be recorded on it."; "This test holds observations made in this laboratory. A test is tested here or reported by a contract laboratory, never both."; "Mass variation is judged here from the mass of each unit and the lot's reviewed assay result, which may not be the assay result the contract laboratory used; a contract laboratory's report of it cannot be recorded here."; "A supplier's result is proposed or accepted in place of this test (SRA-1). Withdraw it on the lot record before testing the requirement in the laboratory."; "No bench check is configured; results are held."; "No contract laboratory is approved for method METHOD. Quality records and signs the approval under Laboratory, Contract laboratories." (first entry only: a correction always offers the laboratory already recorded).
 - **Supplier result in place of the test**: while a result stated on the supplier's certificate is proposed or accepted for this requirement of the lot and not withdrawn, the test takes no contract laboratory result. The page refuses on opening and the server refuses on submission. Withdraw that record from its acceptance record (reached from the lot record) first.

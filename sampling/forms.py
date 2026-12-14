@@ -253,6 +253,46 @@ class DecisionForm(SignatureIdentityForm):
     field_order = ["reason", "signature_username", "pin", "expected_revision", "basis"]
 
 
+class InspectionForm(DecisionForm):
+    whole_lot = forms.BooleanField(
+        label="I confirm the receipt covers the whole inspection lot",
+        help_text="Stop if this is a partial shipment or the item count is uncertain.",
+    )
+    evidence = forms.CharField(
+        label="Site record supporting the selection",
+        max_length=240,
+        help_text="Identify the review of the series, prior outcomes and any change of severity.",
+    )
+    reason = forms.CharField(
+        label="Reason for the inspection selection",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Explain the selection for each test under its approved procedure.",
+    )
+
+    def __init__(self, *args, preview, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.keys = [item.key for item in preview.requests]
+        for item in preview.requests:
+            self.fields[item.key] = forms.ChoiceField(
+                label=f"Inspection for {item.line['code']} ({item.revision.specification.scope})",
+                choices=[("", "Choose severity"), *((k, k.capitalize()) for k in item.choices)],
+                help_text=f"Use {item.line['stages']['procedure']} for this lot.",
+            )
+        self.order_fields([*self.keys, "whole_lot", "evidence"])
+
+    def clean(self):
+        data = super().clean()
+        if hasattr(self.data, "getlist"):
+            for name in self.keys:
+                if len(self.data.getlist(name)) > 1:
+                    self.add_error(name, "Choose exactly one severity.")
+        return data
+
+    def choices(self):
+        return {name: self.cleaned_data[name] for name in self.keys}
+
+
 class DeviationForm(SignatureIdentityForm):
     decision = forms.ChoiceField(
         choices=[("accept", "Accept the deviation"), ("reject", "Reject the deviation")],

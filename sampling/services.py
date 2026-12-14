@@ -45,7 +45,7 @@ from django.utils import timezone
 from django.utils.module_loading import import_string
 from django.views.decorators.debug import sensitive_variables
 
-from catalog.models import RevisionStatus, Specification
+from catalog.models import InspectionDecision, RevisionStatus, Specification
 from catalog.services import (
     AUTHOR_ROLE,
     GENERAL,
@@ -75,6 +75,7 @@ from core.services import (
 from quality.models import Lot, Sample
 from quality.services import add_sample, disposition_authors
 
+from . import inspections
 from .models import (
     PARAMETER_BASES,
     AssignmentOrigin,
@@ -198,10 +199,31 @@ def current_assignment(lot):
     return LotAssignment.objects.filter(lot=lot).order_by("-assigned_at", "-id").first()
 
 
+def _receipt_replaced():
+    """A correction adds a successor to the receipt shared by every inspection."""
+    from django.db.models import BigIntegerField, Exists, OuterRef
+    from django.db.models.functions import Cast
+
+    from quality.models import LotReceipt
+
+    receipt_id = Cast(OuterRef("payload__inspections__0__receipt"), BigIntegerField())
+    return Exists(LotReceipt.objects.filter(corrects_id=receipt_id))
+
+
+def requirement_status():
+    """Effective status for lot lists, queues and routes. Leave frozen records intact."""
+    from django.db.models import Case, OuterRef, Subquery, Value, When
+
+    latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
+    status = Case(When(_receipt_replaced(), then=Value("hold")), default=F("status"))
+    return Subquery(latest.annotate(current_status=status).values("current_status")[:1])
+
+
 def current_assignments(lot_ids):
-    """The same latest assignments as ``current_assignment``, keyed by lot ID."""
+    """A queue snapshot of assignments and receipt changes, keyed by lot ID."""
     rows = (
         LotAssignment.objects.filter(lot_id__in=lot_ids)
+        .annotate(receipt_replaced=_receipt_replaced())
         .order_by("lot_id", "-assigned_at", "-id")
         .distinct("lot_id")
     )
@@ -213,6 +235,13 @@ def _ready_assignment(assignment):
         raise ApplicabilityHold(["No specification or sampling requirements are assigned."])
     if assignment.status != AssignmentStatus.READY:
         raise ApplicabilityHold(assignment.hold_reasons)
+    # The read-only queue asks which lots are eligible in one read. A single lot
+    # gets the full explanation, rechecked at transition time under the lot lock.
+    if hasattr(assignment, "receipt_replaced"):
+        if assignment.receipt_replaced:
+            raise ApplicabilityHold([inspections.CORRECTED])
+    elif problem := inspections.correction(assignment):
+        raise ApplicabilityHold([problem])
     return assignment
 
 
@@ -287,9 +316,11 @@ def requirements_in_force(lot, at=None):
         raise ApplicabilityHold(
             [f"Lot {lot.number} has no assigned requirements, so its material is not known."]
         )
+    _ready_assignment(current)
     at = at or timezone.now()
     rules = rules_in_force(lot.rules, at) or lot.rules
     read = Applicable(
+        inspections=inspections.Binding(lot, current.payload),
         material=current.material,
         stage=current.stage,
         scopes=current.scope_list,
@@ -495,6 +526,8 @@ def sampling_preflight(lot):
         return None, "Assign approved requirements before recording sampling."
     if assignment.status != AssignmentStatus.READY:
         return assignment, "Applicability hold: " + "; ".join(assignment.hold_reasons)
+    if problem := inspections.correction(assignment):
+        return assignment, problem
     if assignment.plan_revision.status != RevisionStatus.APPROVED:
         return assignment, "The assigned sampling plan is not approved."
     return assignment, None
@@ -532,8 +565,8 @@ def record_author_ids(record, records=None):
 
 
 def lot_author_ids(lot):
-    """Users who sampled or recorded any sampling record of the lot, or received one of its
-    samples, as a set of user ids.
+    """Users who signed an inspection selection, sampled, recorded sampling or received
+    one of the lot's samples, as a set of user ids.
 
     Every record counts, including corrected originals and intermediate corrections, so the set
     covers each correction chain in full. Disposition must not be signed by any of them.
@@ -547,24 +580,29 @@ def lot_author_ids(lot):
         ids.update((sampled_by, recorded_by))
     # Whoever received one of its samples in the laboratory recorded lot data too.
     ids |= receiver_ids(lot)
+    ids.update(InspectionDecision.objects.filter(lot=lot).values_list("signed_by_id", flat=True))
     ids.discard(None)
     return ids
 
 
 def lot_authored_by(user_id):
-    """A lot filter: the lots ``user_id`` sampled, recorded a sampling record of or received a
-    sample of, the SQL form of ``lot_author_ids`` (keep the two in step:
+    """A lot filter: the lots ``user_id`` signed an inspection for, sampled, recorded sampling
+    for or received a sample of, the SQL form of ``lot_author_ids`` (keep the two in step:
     tests/test_lot_decision_queue.py compares them)."""
     from django.db.models import Exists, OuterRef, Q
 
     from .models import SampleReceipt
 
     lot = OuterRef("pk")
-    return Exists(
-        SamplingRecord.objects.filter(lot_id=lot).filter(
-            Q(sampled_by_id=user_id) | Q(recorded_by_id=user_id)
+    return (
+        Exists(
+            SamplingRecord.objects.filter(lot_id=lot).filter(
+                Q(sampled_by_id=user_id) | Q(recorded_by_id=user_id)
+            )
         )
-    ) | Exists(SampleReceipt.objects.filter(sample__lot_id=lot, received_by_id=user_id))
+        | Exists(SampleReceipt.objects.filter(sample__lot_id=lot, received_by_id=user_id))
+        | Exists(InspectionDecision.objects.filter(lot_id=lot, signed_by_id=user_id))
+    )
 
 
 def assessment_blocker(review, actor=None):
@@ -605,7 +643,14 @@ def _resolve(lot, *, material, stage, scopes, at, decisions=None):
     in force is applied, as it is for the specifications and the methods; with none in force
     the lot's version is named in the hold. A sampled lot keeps its sampling plan version."""
     rules = rules_in_force(lot.rules, at) or lot.rules
-    read = Applicable(material=material, stage=stage, scopes=scopes, rules=rules, at=at)
+    read = Applicable(
+        material=material,
+        stage=stage,
+        scopes=scopes,
+        rules=rules,
+        at=at,
+        inspections=inspections.Binding(lot),
+    )
     found = Resolution(rules=rules, applicable=read)
     try:
         found.payload = read.freeze(decisions)
@@ -651,8 +696,11 @@ def reassignment_denial(actor, lot, assignment=None):
     """Why this person cannot assign the lot's requirements again, or "": a signed decision
     is not set aside by someone without the quality role."""
     assignment = assignment or current_assignment(lot)
-    if decision_records(assignment) and not actor.groups.filter(name=AUTHOR_ROLE).exists():
-        return DECIDED_BY_QUALITY
+    if not actor.groups.filter(name=AUTHOR_ROLE).exists():
+        if decision_records(assignment):
+            return DECIDED_BY_QUALITY
+        if assignment and InspectionDecision.objects.filter(lot=lot).exists():
+            return "An inspection is signed. Only quality can assign requirements again."
     return ""
 
 
@@ -685,6 +733,13 @@ def assign_requirements(*, actor, lot, material, stage, reason, scope=GENERAL, s
     if denial := reassignment_denial(actor, locked, previous):
         raise PermissionDenied(denial)
     resolution = _resolve(locked, material=material, stage=stage, scopes=scopes, at=timezone.now())
+    return _store_assignment(actor, locked, material, stage, scopes, reason, previous, resolution)
+
+
+def _store_assignment(
+    actor, locked, material, stage, scopes, reason, previous, resolution, *, signed=False
+):
+    """Write an assignment under the lot lock. A signing transition saves the lot itself."""
     reasons, rules = resolution.reasons, resolution.rules
     assignment = LotAssignment(
         lot=locked,
@@ -709,15 +764,20 @@ def assign_requirements(*, actor, lot, material, stage, reason, scope=GENERAL, s
     assignment.full_clean()
     assignment.save()
     moved = not reasons and rules.pk != locked.rules_id
-    changes = {"revision": F("revision") + 1, **({"rules": rules} if moved else {})}
-    Lot.objects.filter(pk=locked.pk).update(**changes)
+    before_rules = locked.rules_id
+    if signed:
+        if moved:
+            locked.rules = rules
+    else:
+        changes = {"revision": F("revision") + 1, **({"rules": rules} if moved else {})}
+        Lot.objects.filter(pk=locked.pk).update(**changes)
     record_event(
         actor=actor,
         action="lot.requirements_" + ("assigned" if not reasons else "held"),
         obj=assignment,
         before={
             **({"assignment": previous.pk} if previous else {}),
-            **({"rules": locked.rules_id} if moved else {}),
+            **({"rules": before_rules} if moved else {}),
         },
         after={
             "lot": locked.pk,
@@ -758,7 +818,8 @@ NO_CONFLICT = (
     "the lot's requirements again."
 )
 SELF_DECISION = (
-    "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry "
+    "You recorded receipt, supplier certificate, sampling or test data of this lot, "
+    "its inspection selection, expiry "
     "and retest dates, or proposed a supplier's result for it. Someone who authored none of it "
     "decides which requirement applies."
 )
@@ -828,7 +889,7 @@ def _conflict_basis(conflicts):
     ]
 
 
-def decision_preview(lot, at=None):
+def decision_preview(lot, at=None, *, current=None):
     """Read once the versions in force for the scopes of the lot's held assignment, and list
     the tests the specifications state differently, each with its statements, beside the
     tests stated one way and the specifications and rule sets that apply.
@@ -837,7 +898,7 @@ def decision_preview(lot, at=None):
     is refused until they are resolved in the configuration. ``resolution`` is what was
     read: the signature freezes it with the choices, without reading again.
     """
-    current = current_assignment(lot)
+    current = current or current_assignment(lot)
     preview = Decision(lot=lot, current=current)
     if blocker := decision_blocker(lot, current):
         preview.blocker = blocker
@@ -849,11 +910,13 @@ def decision_preview(lot, at=None):
         scopes=current.scope_list,
         at=at or timezone.now(),
     )
+    # The same read tells the lot page which inspection selections remain, even
+    # before there is a conflict to decide.
+    preview.resolution = resolution
     if not resolution.conflicts:
         preview.blocker = NO_CONFLICT
         return preview
     read = resolution.applicable
-    preview.resolution = resolution
     preview.rules = resolution.rules
     preview.conflicts = resolution.conflicts
     preview.agreed = read.agreed
@@ -1039,7 +1102,8 @@ NOTHING_TO_REPLACE = (
     "The versions frozen for this lot are the ones in force now. There is nothing to replace."
 )
 SELF_REPLACEMENT = (
-    "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry "
+    "You recorded receipt, supplier certificate, sampling or test data of this lot, "
+    "its inspection selection, expiry "
     "and retest dates, or proposed a supplier's result for it. Someone who authored none of it "
     "replaces its requirements."
 )
@@ -1150,6 +1214,10 @@ def _version_labels(payload):
         ("rule set", rule["code"]): f"{rule['code']} v{rule['version']}"
         for rule in payload_additional_rules(payload)
     }
+    for item in payload.get("inspections", []):
+        labels[("inspection", f"{item['code']} ({item['scope']})")] = (
+            f"{item['severity']} · {item['population']} items · receipt {item['receipt']}"
+        )
     for spec in payload_specifications(payload):
         labels[("specification", spec["code"])] = f"{spec['code']} v{spec['version']}"
     return labels
@@ -1206,7 +1274,11 @@ def replacement_preview(lot, at=None, choices=None):
     at = at or timezone.now()
     rules = rules_in_force(lot.rules, at)
     preview.rules = rules
+    if inspections.correction(current) == inspections.CANNOT_RECONCILE:
+        preview.reasons = [inspections.CANNOT_RECONCILE]
+        return preview
     read = Applicable(
+        inspections=inspections.Binding(lot, current.payload),
         material=current.material,
         stage=current.stage,
         scopes=current.scope_list,
@@ -1253,6 +1325,7 @@ def replacement_preview(lot, at=None, choices=None):
                 [spec["scope"], spec["approved_hash"]] for spec in payload_specifications(payload)
             ],
             "decisions": payload.get("decisions") or [],
+            "inspections": payload.get("inspections") or [],
             "tests": payload["tests"],
             "testing": [[row["test"], row["state"], row["effect"]] for row in preview.tests],
             "supplier_results": preview.supplier_results,
@@ -1347,13 +1420,14 @@ def _moment(iso):
 
 
 def decision_notices(lot, current=None):
-    """One line per conflict decided in the lot's current requirements: which specification's
+    """One line per signed inspection, then per conflict decided for this lot: which specification's
     statement applies, what it was chosen over, who decided, when and why, and the
     replacement that carried the choice since. Then one line for a signed decision that was
     set aside when the lot's requirements were assigned again. Never a blocker."""
     current = current or current_assignment(lot)
     notices = []
     if current is not None and current.status == AssignmentStatus.READY:
+        notices.extend(inspections.notices(lot, current.payload))
         for item in decision_records(current):
             made = item["decided"]
             carried = current.is_replacement and made["at"] != current.replacement["signed_at"]
@@ -1399,7 +1473,8 @@ def replacement_notices(lot):
     line per conflict between specifications that quality decided for the current
     requirements."""
     notices = []
-    newer = newer_versions(lot)
+    current = current_assignment(lot)
+    newer = newer_versions(lot, current)
     if newer and newer["rules"]:
         notices.append(
             (
@@ -1411,7 +1486,7 @@ def replacement_notices(lot):
             + (": " + ", ".join(newer["items"]) + " in force now" if newer["items"] else "")
             + ". The disposition is refused until quality replaces the lot's requirements."
         )
-    elif newer and newer["items"]:
+    elif newer and newer["items"] and not (current and inspections.correction(current)):
         notices.append(
             "The versions in force now are not the ones frozen for this lot: "
             + ", ".join(newer["items"])
@@ -1436,7 +1511,7 @@ def replacement_notices(lot):
                 else "Every test carried over."
             )
         )
-    return notices + applicability_notices(lot) + decision_notices(lot)
+    return notices + applicability_notices(lot, current) + decision_notices(lot, current)
 
 
 @sensitive_variables("pin")
@@ -1860,6 +1935,8 @@ def lot_blockers(lot):
         return ["Applicability hold: no specification or sampling requirements are assigned."]
     if assignment.status != AssignmentStatus.READY:
         return [f"Applicability hold: {reason}" for reason in assignment.hold_reasons]
+    if problem := inspections.correction(assignment):
+        return [problem]
     samples = list(Sample.objects.filter(lot=lot).order_by("reference"))
     if not samples:
         return ["No sampling has been recorded against the approved sampling plan."]

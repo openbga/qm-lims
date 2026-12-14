@@ -4,7 +4,7 @@ urls: catalog:specification_revision
 views: catalog.views.specification_revision
 templates: catalog/specification_revision.html
 models: catalog.SpecificationRevision, catalog.SpecificationTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One version of a specification: its facts, tests and acceptance criteria, signatures and history. Quality users build the draft here and send it for independent approval.
 ---
 
@@ -76,6 +76,8 @@ One version of a specification: its facts, the tests and acceptance criteria, si
 | Required | `SpecificationTest.required` | Yes/No | — | "Required" or "Information only". |
 
 ## Rules and hidden logic
+
+- For inspection by lot size the acceptance criterion shows the procedure, level, what is counted and every approved or draft band with normal, tightened and reduced sample sizes and thresholds. Each count applies to one sample. The second decision uses both counts.
 
 - **Draft only changes**: tests can be added or removed only while the version is Draft. Approved and withdrawn versions and their tests are immutable at the database level.
 - **Revision**: each test added or removed increases the record revision by 1.

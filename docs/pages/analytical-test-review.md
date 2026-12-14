@@ -4,7 +4,7 @@ urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
 
@@ -54,6 +54,8 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- If the page says **Inspection held**, review the submitted result against its original plan. Your signature leaves the hold in place. Quality must reconcile the lot separately before release.
 
 - **Checked before the PIN form opens** (on opening and on submitting, with the same rules the signature uses): an impossible review never shows a PIN field, so no PIN is checked and no failed attempt is counted. Redirects to the test record with the first applicable warning: "Lot LOT-TEST-001 is no longer in quarantine." (for a stability test the pull's reason: it must be pulled and not yet accepted and its study active); "This test is not awaiting review."; "You cannot review your own test." (you recorded, corrected or submitted its data, including a contract laboratory result, or recorded its batch QC, even if you also hold the reviewer role); for a test judged in stages, a refusal while another time point of the same dosage units has fewer units recorded or goes on to a later stage (for example "T-8 dissolution_8h, tested on the same dosage units, goes on to 12 units. The stages apply to every time point of the same units together: record the units of this test up to 12."; return the test so they are recorded); then, for a test that started after its sample's holding time and whose late start quality has not accepted, "Testing started N after the sample's holding time of T ended (start by …, started …). A quality person accepts the late start before the result is reviewed. To repeat the test instead, a reviewer returns it and quality records that it cannot be completed." (for a result out of specification: "…; the investigation then decides whether the result is valid."); "Batch QC no longer passes; this test cannot be reviewed."; then the lot messages below. Signing rechecks everything under lock, including the revision.
 - **Qualified reviewer**: when the test's frozen method version was approved with Reviewers qualified for the method, you need an approved qualification to review that method (activity = the method code, case ignored, Qualified for "Reviewing results"), in effect now. Otherwise the review is refused with "No approved, current qualification to review “<code>”." The check repeats when you sign, with those qualifications locked. The qualification relied on is recorded on the test with the review and shown on the test record as Reviewer's qualification. A method version that does not ask for it checks nothing beyond the reviewer role.

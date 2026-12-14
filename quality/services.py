@@ -290,7 +290,8 @@ def review_result(*, actor, pin, result, expected_revision, reason):
 
 
 SELF_DISPOSITION = (
-    "You cannot disposition a lot containing your own receipt, supplier certificate, sampling "
+    "You cannot disposition a lot containing your own receipt, inspection selection, "
+    "supplier certificate, sampling "
     "or test data, expiry and retest dates you recorded, or a supplier result you proposed in "
     "place of a test."
 )

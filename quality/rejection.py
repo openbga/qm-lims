@@ -42,7 +42,8 @@ class RejectionGrounds(models.TextChoices):
 
 
 SELF_REJECTION = (
-    "You cannot reject a lot containing your own receipt, supplier certificate, sampling or "
+    "You cannot reject a lot containing your own receipt, inspection selection, "
+    "supplier certificate, sampling or "
     "test data, expiry and retest dates you recorded, or a supplier result you proposed in "
     "place of a test. Another quality person must sign."
 )

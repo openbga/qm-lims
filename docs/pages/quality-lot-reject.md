@@ -4,7 +4,7 @@ urls: quality:lot_reject
 views: quality.rejection_views.lot_reject
 templates: quality/closure.html
 models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Sign the rejection of a quarantined lot that failed its requirements or cannot be used. Quality role only. The lot is not released and keeps every record as shown.
 ---
 
@@ -33,7 +33,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 ## Who can use it
 
 - Sign-in required. **Quality** role only; every other role, and an account holding only Admin, receives 403 when it opens or submits the page. Admin status is not scientific authority.
-- Never a user who authored the lot's receipt details, supplier certificate, expiry and retest dates, sampling or test data, or who proposed a supplier result in place of a test, even with the quality role. Such a user sees the page with "Not permitted" and no form (status 403): "You cannot reject a lot containing your own receipt, supplier certificate, sampling or test data, expiry and retest dates you recorded, or a supplier result you proposed in place of a test. Another quality person must sign."
+- Never a user who authored the lot's receipt details, supplier certificate, expiry and retest dates, sampling or test data, or who proposed a supplier result in place of a test, even with the quality role. Such a user sees the page with "Not permitted" and no form (status 403): "You cannot reject a lot containing your own receipt, inspection selection, supplier certificate, sampling or test data, expiry and retest dates you recorded, or a supplier result you proposed in place of a test. Another quality person must sign."
 - Requires an enrolled signature PIN.
 - The **Reject lot** button on the lot record shows to a quality user while the lot is in Quarantine and rejecting it would be accepted; otherwise the header gives the reason.
 
@@ -68,6 +68,8 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 | Basis (hidden) | — | Digest | Yes | Fingerprint of everything the page showed |
 
 ## Rules and hidden logic
+
+- Anyone who signed an inspection selection on this lot cannot sign its rejection, even if a later assignment superseded the selection.
 
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):

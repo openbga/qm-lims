@@ -3,14 +3,15 @@ title: Lot requirements and sampling
 urls: sampling:lot
 views: sampling.views.lot_detail
 templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html
-models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-10
+models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature, catalog.InspectionDecision
+reviewed: 2026-12-14
 summary: One lot's requirements and sampling: the approved specification, methods and sampling plan frozen for it or its applicability hold, the sampling records, and what sampling still blocks.
 ---
 
 ## Common tasks
 ### Assign or change the lot's requirements
 1. Select [[Assign requirements]], or [[Change requirements]] when requirements exist. It shows to analysts and quality while the lot is in Quarantine and before testing starts.
+2. When the hold asks for a signed inspection, choose [[Select inspection]]. Check the receipt, the site record and the previous selection for each test before signing.
 ### Record sampling
 1. Select [[Record sampling]]. Only analysts see it, once requirements are assigned and not on hold.
 2. Enter what was actually sampled on that page.
@@ -36,8 +37,8 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 - Sign-in required. Viewing requires one of **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403 Forbidden.
 - **admin** without a laboratory role can view everything here but sees no create, edit, approval or signing controls. An administrator who also holds the lab role an action needs gets that action, under the same independence rules.
-- **Assign requirements** or **Change requirements**: **analyst** or **quality**, lot in Quarantine, and no analytical test exists yet for the lot. Once the current requirements came from quality's signed decision of conflicting requirements, **Change requirements** is offered to **quality** only.
-- **Replace requirements**: **quality** only, lot in Quarantine, testing started, current requirements assigned (not on hold) and the versions in force no longer those frozen for the lot. The button is also shown to a quality user who authored data of the lot; the Replace page then explains why that person cannot sign.
+- **Assign requirements** or **Change requirements**: **analyst** or **quality**, lot in Quarantine, and no analytical test exists yet for the lot. After any signed inspection or when the current requirements came from quality's signed decision of conflicting requirements, **Change requirements** is offered to **quality** only.
+- **Replace requirements** is available to quality after testing starts on a quarantined lot with assigned requirements. It requires a change the lot can accept, such as a corrected receipt with the same population and source. A quality user who recorded data on the lot sees the reason they cannot sign.
 - **Decide conflicting requirements**: **quality** only, lot in Quarantine, testing not started, current requirements on hold, the specifications in force for the lot's scopes state at least one test differently and nothing else holds the lot under the versions in force now. The button is not shown to a quality user who authored data of the lot (receipt, supplier certificate, sampling or test data, or a proposed supplier result): that person reads the conflict and who decides it. It is not shown either while other reasons hold the lot: the page says the decision follows once they are resolved in the configuration.
 - **Record sampling**: **analyst** only, shown only when sampling can be recorded: lot in Quarantine, requirements assigned and not on hold, and the assigned plan version still Approved.
 - **Assess deviation**: **quality** only, never the person who sampled the material or recorded the record or any earlier record it corrects.
@@ -45,6 +46,8 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 - Buttons follow role and state; the server rechecks on each action.
 
 ## Layout
+
+- **Inspection by lot size** appears between requirements and sampling records for lots with selections. It shows the signed decisions, including any outside the current assignment, most recent first. Follow the preceding lot number to review its selection.
 
 - **Breadcrumbs**: Sampling, lot number. Under the heading: the lot status label (Quarantine, Released, Rejected or Cancelled), the material (the assigned catalog material with its kind's icon and code, or the material as received before requirements are assigned), "Record revision N" and a link **Open lot record**.
 - **Closed banner** (lot not in Quarantine): "Closed" and "This lot is no longer in quarantine. Its requirements and sampling records are read-only."
@@ -68,6 +71,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Select inspection** | Held before testing with eligible lot-size plans | Quality who authored none of the lot data | Confirm the whole population and choose each severity. Conflicts between specifications can leave the lot held. |
 | **Assign requirements** / **Change requirements** | Viewer is analyst or quality and no assignment blocker applies (lot in Quarantine, no analytical test yet); label is Change when an assignment exists. Hidden from an analyst without the quality role once the current requirements came from a signed decision | Analyst, quality; quality only after a signed decision | Opens the Assign requirements form |
 | **Replace requirements**, **Review the replacement** | Viewer has the quality role and made none of the lot's records (otherwise the header says why), the versions in force can be applied to the lot, lot in Quarantine, testing started, current requirements assigned, and the versions in force are not the frozen ones | Quality | Opens Replace lot requirements; refusals are explained there or on return here |
 | **Decide conflicting requirements** (button and link) | Viewer has the quality role and authored none of the lot's data, lot in Quarantine, testing not started, current requirements on hold, the specifications in force state a test differently, and nothing else holds the lot | Quality, independent of the lot's data | Opens Decide conflicting requirements |
@@ -82,6 +86,8 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Inspection and confirmed population | `InspectionDecision.test_code`, `severity`, `population`, `receipt` | Text and whole items | — | Links the specification version, selected severity and receipt to the assignment it covers. |
+| Series, Site record and Reason | `InspectionDecision.sequence`, `previous`, `evidence`, `reason`, `lot_revision` | Reference and text | — | Identifies the preceding lot and the site evidence for each choice. The matching lot signature names the signer and time. |
 | Lot status | `Lot.state` | Quarantine, Released | — | Only quarantined lots accept changes here. |
 | Record revision | `Lot.revision` | Integer | — | Increases when requirements are assigned, decided or replaced, a sample is recorded (once), a record is corrected or a deviation is assessed; signing pages bind to it. |
 | Scope, Scopes | `LotAssignment.scopes` (the first also in `scope`), `LotAssignment.payload` | Scope names | — | The scopes the lot is assigned under: "general" first, then the named market or customer overlays in alphabetical order. An assignment recorded before several could be named has one. |
@@ -104,6 +110,8 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 ## Rules and hidden logic
 
+- A plan by lot size requires a whole item receipt and approved band. Before testing, a corrected receipt requires quality to assign again and confirm the new basis. During testing, a signed replacement can link a corrected receipt only while population and source match. Other changes hold further inspection and release.
+
 - **Frozen content**: an assignment stores the approved specifications, methods, plan and rule set versions as they were; later approvals, including one that retires a frozen version, do not change it until requirements are assigned again or replaced.
 - **Several scopes**: the specification of every scope the lot is assigned under applies in full. A test the specifications state alike is one requirement; nothing is merged. Additional rule sets apply beside the lot's own rule set; they are selected by the material, stage and scopes, never chosen at receipt.
 - **Conflicting requirements**: where the specifications state a test differently the assignment is an applicability hold with the reason "Specifications <code> v<N> (<scopes>) and <code> v<N> (<scopes>) state different requirements for <test>. Quality decides which one applies to this lot." The list of statements, what they differ in and whether anything else holds the lot are worked out from the versions in force each time the page is shown, so they can differ from the reasons recorded with the hold. "The statements differ in:" uses the words name, result type, unit, limits, measurement uncertainty and decision rule, expected outcome, rounding, replicates, whether each replicate must meet the limits, retests allowed, method version, required or information only. When the specifications no longer differ, the list and the button are not shown and the hold stays until the requirements are assigned again.
@@ -116,7 +124,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 - **Hold**: a hold blocks sampling here; its reasons are listed exactly as recorded.
 - **Roles**: quality users can assign requirements but cannot record or correct sampling; that is analyst only.
 - **Ordering**: sampling records oldest first; assignments newest first, history oldest first.
-- Audit actions are shown as stored, for example `lot.requirements_assigned`, `lot.requirements_held`, `lot.requirements_decided`, `lot.requirements_replaced`, `sampling.recorded`, `sampling.corrected`.
+- Audit actions are shown as stored, for example `lot.inspection_selected`, `lot.requirements_assigned`, `lot.requirements_held`, `lot.requirements_decided`, `lot.requirements_replaced`, `sampling.recorded`, `sampling.corrected`.
 
 ## Related pages
 

@@ -25,6 +25,9 @@
 {% if can_review %}<a class="btn btn-primary" href="{% url 'analytical:test_review' test.pk %}">{% icon name="vector-pen" %}Sign review</a>{% elif review_note %}<span class="vr-action-note" data-refused="review">{{ review_note }}</span>{% elif can_batch %}<a class="btn btn-primary" href="{% url 'analytical:test_batch' test.pk %}">Add to QC batch</a>{% elif batch_note %}<span class="vr-action-note" data-batch-note>{{ batch_note }}</span>{% if new_batch_url %}<a class="btn btn-primary" href="{{ new_batch_url }}">{% icon name="plus-lg" %}New QC batch</a>{% endif %}{% elif can_plate %}<a class="btn btn-primary" href="{% url 'analytical:plates_new' test.pk %}">{% icon name="thermometer-half" %}{% if tubes %}Tubes{% else %}Plates{% endif %} into the incubator</a>{% elif can_record %}<a class="btn btn-primary" href="{% url 'analytical:observation_new' test.pk %}">{% icon name="plus-lg" %}Record observation</a>{% endif %}
 {% endblock %}
 {% block content %}
+{% if subject_closed and test.lot_id and test.lot.state == "quarantine" %}
+{% notice tone="hold" label="Inspection held" blocking=True %}{{ subject_closed }} <a href="{% url 'sampling:lot' test.lot_id %}">Requirements and sampling</a>{% endnotice %}
+{% endif %}
 {% if test.pull_id %}
 {% notice tone="info" label="Stability test" class="text-break" %}This is a test of stability pull <a href="{% url 'stability:pull_detail' test.pull_id %}">{{ test.pull.label }}</a>, judged against the acceptance criterion of the study's protocol as frozen below. It is recorded, reviewed and signed like any other test and is not part of the record of lot <span class="vr-id">{{ test.source_lot.number }}</span>.{% if subject_closed %} {{ subject_closed }}{% endif %}{% endnotice %}
 {% elif test.reassessment_id %}

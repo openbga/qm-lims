@@ -66,6 +66,7 @@ from .contracts import (
     bench,
     canonical_hash,
     contract_source,
+    inspection_refusal,
     parse_method,
     reassessments,
     reported_source,
@@ -128,6 +129,14 @@ def _lock_lots(*lot_ids, refuse=True):
 
 
 def _lock_subjects(*tests):
+    """Before further testing, require the original inspection basis under the lot lock."""
+    subjects = _lock_evidence(*tests)
+    for test in tests:
+        _raise(inspection_refusal(test))
+    return subjects
+
+
+def _lock_evidence(*tests):
     """Lock what the tests belong to and return it: their lots, then their stability pulls,
     then their reassessments. A lot that left quarantine and a pull or a reassessment that
     takes no more testing are refused."""
@@ -142,9 +151,16 @@ def _lock_subjects(*tests):
 
 
 def subject_refusal(test):
-    """Reason the evidence of this test cannot change now, or None: its lot left quarantine,
-    or its stability pull or reassessment takes no more testing. Shared by the pages; the
-    locked services recheck through ``_lock_subjects``."""
+    """Reason the test cannot take further work. The services recheck under lock."""
+    return evidence_refusal(test) or inspection_refusal(test)
+
+
+def evidence_refusal(test):
+    """Why existing data can no longer be reviewed or investigated.
+
+    A receipt correction holds further inspection. It cannot set aside a failure
+    that must be reviewed against the requirement frozen on the test.
+    """
     if test.lot_id is not None:
         return quarantine_refusal(test.lot)
     try:
@@ -1752,7 +1768,7 @@ def review_test(*, actor, pin, test, expected_revision, reason):
     result rests on is audited after the rollback (``test.review_refused``)."""
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         # The lots are locked before the reviewer's qualifications, as an entry locks them
         # before the analyst's: a rejection signed meanwhile waits for this review, and the
         # refusal below reads them under these locks.
@@ -1959,6 +1975,10 @@ def not_completed_refusal(actor, test):
         )
     if actor.pk in not_completed_authors(test):
         return SELF_NOT_COMPLETED
+    # An unfinished failure still needs an investigation. Never start a repeat
+    # under a plan whose receipt needs reconciling.
+    if (held := inspection_refusal(test)) and not_completed_follow_up(test) == REPEATED:
+        return held
     return None
 
 
@@ -2051,7 +2071,7 @@ def record_not_completed(
             )
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         _raise(not_completed_refusal(actor, locked))
         if locked.investigation_id != getattr(held.get("investigation"), "pk", None):
             raise ValidationError(STALE)
@@ -2790,7 +2810,7 @@ def conclude(
     def apply(locked):
         original = AnalyticalTest.objects.select_for_update().get(pk=locked.test_id)
         children = list(locked.tests.select_for_update().order_by("pk"))
-        subjects = _lock_subjects(original)
+        subjects = _lock_evidence(original)
         _raise(conclude_refusal(actor, locked, original, children))
         if outcome == Investigation.Outcome.INVALIDATED:
             if not assignable_cause.strip():

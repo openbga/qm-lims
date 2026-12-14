@@ -424,12 +424,12 @@ def record_start(*, actor, test, expected_revision):
 def accept_late_start(*, actor, pin, test, expected_revision, reason):
     """Quality signs the acceptance of a test started after its sample's holding time, so that
     its result can be reviewed. The signer recorded none of the test's data."""
-    from .services import _lock_subjects  # services imports this module
+    from .services import _lock_evidence  # services imports this module
 
     held = {}
 
     def apply(locked):
-        _lock_subjects(locked)
+        _lock_evidence(locked)
         found = of(locked)
         _raise(accept_refusal(actor, locked, found))
         held["acceptance"] = LateStartAcceptance.objects.create(

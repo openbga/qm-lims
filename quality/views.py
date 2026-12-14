@@ -197,9 +197,11 @@ def closure_offers(user, lot):
 def lot_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
+    from sampling.inspections import correction
     from sampling.services import current_assignment
 
     assignment = current_assignment(lot)
+    inspection_hold = correction(assignment) if assignment else ""
     receipts = list(lot.receipts.select_related("supplier", "recorded_by"))
     corrected = {receipt.corrects_id for receipt in receipts}
     receipt = next((r for r in receipts if r.pk not in corrected), None)
@@ -360,11 +362,13 @@ def lot_detail(request, pk):
             "route": route.route(
                 lot,
                 assignment=assignment,
+                inspection_hold=bool(inspection_hold),
                 tests=tests,
                 investigations=investigations.values(),
                 reports=reports,
             ),
             "assignment": assignment,
+            "inspection_hold": inspection_hold,
             "samples": samples,
             "signatures": lot_signatures,
             # A lot is also signed when its requirements are replaced during testing.
