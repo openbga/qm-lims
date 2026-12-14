@@ -234,26 +234,9 @@ def test_withdrawal_page_waits_for_the_hold(client, world):
 
 @pytest.fixture
 def lab_ops_connection(settings, monkeypatch):
-    from nonconformances import lab_ops
+    from tests.lab_ops import connect
 
-    settings.LAB_OPS_BASE_URL = "https://lab.example.invalid"
-    settings.LAB_OPS_QM_BASE_URL = "https://qm.example.invalid"
-    settings.LAB_OPS_TOKEN = "synthetic-lab-ops-token"
-    calls = []
-
-    def call(method, url, *, key=None, body=None):
-        if method == "GET":
-            assert url.endswith("/api/v1/capabilities/")
-            return 200, {"modules": {"nonconformance": True}, "scopes": ["nc.open"]}
-        calls.append((key, body))
-        return 201, {
-            "number": "NC-000125",
-            "status": "open",
-            "url": "https://lab.example.invalid/quality/nonconformances/125/",
-        }
-
-    monkeypatch.setattr(lab_ops, "_call", call)
-    return calls
+    return connect(settings, monkeypatch)
 
 
 def test_start_assessment_with_lab_ops_request(client, world, lab_ops_connection):
@@ -293,7 +276,7 @@ def test_start_assessment_with_lab_ops_request(client, world, lab_ops_connection
     assessment = Assessment.objects.get()
     item = handoff.current(assessment)
     assert item.step == "start" and item.requested_by == people["author"]
-    assert not lab_ops_connection
+    assert not lab_ops_connection.posts
     payload = json.loads(item.body)
     assert payload["title"] == assessment.title
     assert "SYN-BAL-07" in payload["description"]
@@ -316,32 +299,23 @@ def test_affected_assessment_concludes_with_a_waiting_lab_ops_request(
     assessment = fresh(assessment)
     url = reverse("impact:conclude", args=[assessment.pk])
     request_url = reverse("impact:nonconformance", args=[assessment.pk]) + "?lab_ops=request"
+    request_data = {
+        "expected_revision": assessment.revision,
+        "severity": "major",
+        "step": "conclusion",
+    }
     client.force_login(world["people"]["reviewer"])
-    assert (
-        client.post(
-            request_url,
-            {
-                "expected_revision": assessment.revision,
-                "severity": "major",
-            },
-        ).status_code
-        == 403
-    )
+    assert client.post(request_url, request_data).status_code == 403
 
     quality = world["people"]["approver"]
     client.force_login(quality)
     response = client.get(url)
     assert "Request Lab Ops nonconformance" in text(response)
-    assert (
-        client.post(
-            request_url,
-            {
-                "expected_revision": assessment.revision,
-                "severity": "major",
-            },
-        ).status_code
-        == 302
-    )
+    # The conclusion page's link says where the request is made.
+    request_url += "&step=conclusion"
+    assert request_url.replace("&", "&amp;") in response.content.decode()
+    assert 'name="step" value="conclusion"' in client.get(request_url).content.decode()
+    assert client.post(request_url, request_data).status_code == 302
     item = handoff.current(assessment)
     assert item.step == "conclusion" and item.requested_by == quality
     assert "Waiting for Lab Ops" in text(client.get(url))
@@ -360,3 +334,94 @@ def test_affected_assessment_concludes_with_a_waiting_lab_ops_request(
     detail = client.get(reverse("impact:detail", args=[assessment.pk]))
     assert "NC-000125" in text(detail)
     assert "The signed conclusion kept the waiting request" in text(detail)
+
+
+def test_a_request_from_the_assessment_record_says_so(client, world, lab_ops_connection):
+    import json
+
+    from nonconformances import handoff
+
+    assessment = begin(world)
+    client.force_login(world["people"]["author"])
+    record_page = reverse("impact:nonconformance", args=[assessment.pk])
+    request_url = record_page + "?lab_ops=request"
+    assert request_url in client.get(record_page).content.decode()
+    assert 'name="step" value="record"' in client.get(request_url).content.decode()
+    data = {"expected_revision": assessment.revision, "severity": "minor"}
+    assert client.post(request_url, {**data, "step": "start"}).status_code == 422
+    assert handoff.current(assessment) is None
+    assert client.post(request_url, {**data, "step": "record"}).status_code == 302
+    item = handoff.current(assessment)
+    assert item.step == "record"
+    assert "Trigger: From the record" in json.loads(item.body)["description"]
+
+
+def test_a_stopped_lab_ops_request_does_not_count_for_an_affected_assessment(
+    client, world, lab_ops_connection
+):
+    import json
+
+    from django.core.exceptions import ValidationError
+    from django.db import DatabaseError, connection, transaction
+
+    from nonconformances import handoff
+    from nonconformances import services as nonconformances
+    from tests.test_impact_assessment import conclude
+
+    assessment = begin(world, lab_ops_severity="major")
+    decide_all(world, assessment, decision=Item.Decision.AFFECTED)
+    item = handoff.current(assessment)
+    assert item.waiting
+    lab_ops_connection.status = 400  # for example a link-back host Lab Ops does not accept
+    assert handoff.deliver_waiting() == 1
+    item = handoff.current(assessment)
+    assert item.stopped and "(400)" in item.failure
+    assert handoff.deliver_waiting() == 0 and len(lab_ops_connection.posts) == 1
+
+    with pytest.raises(ValidationError, match="Lab Ops delivery stopped"):
+        conclude(world, assessment)
+    quality = world["people"]["approver"]
+    client.force_login(quality)
+    url = reverse("impact:conclude", args=[assessment.pk])
+    assert nonconformances.STOPPED in text(client.get(url))
+    response = client.post(url, signed(quality, expected_revision=fresh(assessment).revision))
+    assert response.status_code == 403 and fresh(assessment).state == "open"
+
+    # The database refuses the same conclusion written directly.
+    evidence = {
+        "schema": "oq.impact-assessment/1",
+        "affected": 1,
+        "nonconformance": item.frozen(),
+    }
+    assert evidence["nonconformance"]["kind"] == "lab_ops_request"
+    write = (
+        "UPDATE impact_assessment SET state = 'concluded', decided_at = now(), "
+        "decision_reason = 'Synthetic', evidence = %s::jsonb WHERE id = %s"
+    )
+    with pytest.raises(DatabaseError, match="A kept nonconformance"), transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(write, [json.dumps(evidence), assessment.pk])
+    assert fresh(assessment).state == "open"
+
+    # Quality cancels it; the record says so until a reference is entered by hand.
+    record_page = reverse("impact:nonconformance", args=[assessment.pk])
+    cancel = {"expected_revision": fresh(assessment).revision, "reason": "Synthetic: host refused"}
+    assert client.post(record_page, cancel).status_code == 302
+    cancelled = handoff.current(assessment)
+    assert cancelled.cancelled_by == quality and cancelled.state == "cancelled"
+    detail = text(client.get(reverse("impact:detail", args=[assessment.pk])))
+    assert "Lab Ops request cancelled" in detail and "Synthetic: host refused" in detail
+    assert f"Cancelled by {quality.get_full_name()}" in detail
+    assert "Record nonconformance" in detail
+    with pytest.raises(ValidationError, match="concluded with its nonconformance"):
+        conclude(world, assessment)
+    manual = {
+        "expected_revision": fresh(assessment).revision,
+        "nonconformance_system": "Synthetic QMS",
+        "nonconformance_number": "NC-SYN-0500",
+    }
+    assert client.post(record_page, manual).status_code == 302
+    detail = text(client.get(reverse("impact:detail", args=[assessment.pk])))
+    assert "NC-SYN-0500" in detail and "Lab Ops request cancelled" not in detail
+    done = conclude(world, assessment)
+    assert done.evidence["nonconformance"]["number"] == "NC-SYN-0500"

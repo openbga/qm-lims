@@ -2317,6 +2317,12 @@ def conclude(request, pk):
         )
     recorded = nonconformances.current(inv)
     item = handoff.current(inv)
+    if item and item.stopped:
+        return unavailable(
+            request,
+            nonconformances.STOPPED,
+            reverse("analytical:investigation_detail", args=[inv.pk]),
+        )
     form = ConcludeForm(
         request.POST or None,
         initial={"expected_revision": inv.revision},
@@ -2325,7 +2331,8 @@ def conclude(request, pk):
     if request.method == "GET" and not recorded and not item and lab_ops.enabled():
         nc_forms.request_link(
             form,
-            reverse("analytical:investigation_nonconformance", args=[inv.pk]) + "?lab_ops=request",
+            reverse("analytical:investigation_nonconformance", args=[inv.pk])
+            + "?lab_ops=request&step=conclusion",
         )
     if request.method == "POST" and form.is_valid():
         data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
@@ -2353,13 +2360,19 @@ def _request_lab_ops(request, inv):
         return unavailable(request, "This record cannot request a Lab Ops nonconformance.", detail)
     if request.method == "GET" and not lab_ops.enabled():
         return unavailable(request, lab_ops.UNAVAILABLE, detail)
-    form = nc_forms.RequestForm(request.POST or None, initial={"expected_revision": inv.revision})
+    form = nc_forms.RequestForm(
+        request.POST or None,
+        initial={
+            "expected_revision": inv.revision,
+            "step": nc_forms.request_step(request.GET.get("step")),
+        },
+    )
     if (
         request.method == "POST"
         and form.is_valid()
         and perform(
             form,
-            lambda: handoff.request_at_conclusion(
+            lambda: handoff.request_from_record(
                 actor=request.user, subject=inv, **form.cleaned_data
             ),
         )

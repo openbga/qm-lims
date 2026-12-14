@@ -712,7 +712,7 @@ def read(material, start, end):
                 "opened_at": moment(investigation.opened_at),
                 "opened_by": _person(investigation.opened_by),
                 "closed_at": moment(investigation.closed_at),
-                **_nonconformance(recorded.get(investigation.pk), investigation.nonconformance),
+                **_nonconformance(recorded[investigation.pk], investigation.nonconformance),
             }
         )
     tables["investigations"] = found_investigations
@@ -1183,7 +1183,7 @@ def _impact(lot_ids, test_ids):
                 else "",
                 "reference": assessment.quality_reference,
                 **_nonconformance(
-                    recorded.get(assessment.pk), assessment.evidence.get("nonconformance", {})
+                    recorded[assessment.pk], assessment.evidence.get("nonconformance", {})
                 ),
             }
         )
@@ -1198,22 +1198,31 @@ NONCONFORMANCE_COLUMNS = (
 
 
 def _nonconformances(subject, ids):
-    """{investigation or assessment id: its nonconformance}, read once."""
-    from nonconformances.models import Nonconformance
+    """{investigation or assessment id: (its nonconformance, its Lab Ops request)}, each read
+    once; either is None when the record has none."""
+    from nonconformances.models import LabOpsRequest, Nonconformance
 
-    rows = Nonconformance.objects.filter(**{f"{subject}_id__in": sorted(ids)})
-    return {getattr(row, f"{subject}_id"): row for row in rows}
+    ids = sorted(ids)
+    found = [
+        {
+            getattr(row, f"{subject}_id"): row
+            for row in model.objects.filter(**{f"{subject}_id__in": ids})
+        }
+        for model in (Nonconformance, LabOpsRequest)
+    ]
+    return {pk: (found[0].get(pk), found[1].get(pk)) for pk in ids}
 
 
-def _nonconformance(row, kept):
-    """The nonconformance recorded (as the signed conclusion kept it, once concluded), or the
-    reason the signed conclusion gives that none is needed."""
-    from nonconformances.services import NOT_NEEDED, shown
+def _nonconformance(recorded, kept):
+    """The nonconformance of a record (as the signed conclusion kept it, once concluded): the
+    reference entered by hand, or the Lab Ops request with the number returned or its delivery
+    state; or the reason the signed conclusion gives that none is needed."""
+    from nonconformances.services import NOT_NEEDED, stated
 
-    values = shown(row, kept)
+    values = stated(*recorded, kept)
     return {
-        "nonconformance": f"{values['system']} · {values['number']}" if values else "",
-        "nonconformance_link": values["link"] if values else "",
+        "nonconformance": values["text"],
+        "nonconformance_link": values["link"],
         "no_nonconformance": kept.get("reason", "") if kept.get("kind") == NOT_NEEDED else "",
     }
 

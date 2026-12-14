@@ -29,6 +29,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 """
+# nonconformances.0004_signed_lab_ops_requests rebuilds this function from FORWARD and adds a
+# clause that accepts a waiting Lab Ops request. A later migration that redefines the function
+# starts from the text built there, not from FORWARD, or it drops that clause.
 FORWARD = """
 CREATE OR REPLACE FUNCTION analytical_guard_investigation() RETURNS trigger AS $$
 DECLARE

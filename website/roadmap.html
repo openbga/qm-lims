@@ -435,7 +435,7 @@
             <ul>
               <li>Send the OpenBGA QM LIMS reference (such as INV-123 or IA-45) and link back, record kind, title, Material and Lot where applicable, and a summary of the finding. Keep raw data, files and signatures in OpenBGA QM LIMS.</li>
               <li>Staff propose a minor, major or critical severity. Lab Ops staff review it. Every saved request has one random opaque key and retries reuse the exact request. Later steps reuse the saved request or its returned number and link.</li>
-              <li>A saved request can satisfy the conclusion requirement while it is active. The record shows waiting delivery or the returned reference. Quality can cancel an undelivered request on an open record and enter a reference by hand. Manual entry is available when Lab Ops is unavailable.</li>
+              <li>A saved request satisfies the conclusion requirement while it waits for delivery and once it is delivered. One whose delivery Lab Ops refused for good does not. The record shows waiting delivery or the returned reference. Quality can cancel an undelivered request on an open record and enter a reference by hand. Manual entry is available when Lab Ops is unavailable.</li>
               <li>Next, read the current Lab Ops status and show when it was checked. List concluded investigations and assessments with open nonconformances, including on the quality dashboard. Keep the current Lab Ops status out of signed evidence.</li>
             </ul>
             <p>OpenBGA QM LIMS attributes the request to the person who asked and records delivery attempts under a system account that cannot sign in or sign. Lab Ops attributes creation to the token's account and records the requester's name.</p>

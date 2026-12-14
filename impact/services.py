@@ -190,7 +190,7 @@ def start(
     excursion is assessed unless it was withdrawn; its lock keeps its review from concluding
     while the assessment starts."""
     require_role(actor, QUALITY)
-    if lab_ops_severity and not lab_ops.enabled():
+    if lab_ops_severity and not lab_ops.enabled(fresh=True):
         raise ValidationError(lab_ops.UNAVAILABLE)
     if cause not in CAUSE.values:
         raise ValidationError({"cause": "Choose what failed."})

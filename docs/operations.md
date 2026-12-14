@@ -54,9 +54,11 @@ issue a scoped token with `nc.open`. Store the token through the deployment's se
 
 Use origins without a path prefix, query or fragment. Set the same connection values on the
 web service and the scheduled delivery process. At the request steps, QM LIMS checks the
-connection's capabilities and offers the request when the module and scope are available. Staff
-can type a reference when the connection is absent or unavailable. The synthetic demo leaves
-the connection unset.
+connection's capabilities and offers the request when the module and scope are available. Pages
+reuse the last answer for one minute in each web process, so after the module, the scope or the
+connection changes, the offer follows within a minute. Saving a request always asks Lab Ops
+again. Staff can type a reference when the connection is absent or unavailable. The synthetic
+demo leaves the connection unset.
 
 Run the following from the same release and against the same database as the web service.
 Schedule it every minute. Each run handles up to 50 due requests. Overlapping runs skip locked
@@ -68,17 +70,49 @@ python manage.py deliver_lab_ops_requests
 
 Each delivery attempt is recorded in the investigation or assessment history by the reserved
 inactive account `system.lab_ops_delivery`. Leave this account inactive, without usable
-credentials or roles. The command creates it on the first delivery run with due work. Check
-waiting records for connection, token, scope, module, rate limit or transport failures. The next
-eligible run retries a waiting request after at least one minute. A conflict or other permanent
-refusal stops delivery and shows a reason on the record. Review the request in both systems
-before choosing a manual reference. A timeout can occur after Lab Ops has created the record.
-Use the original Lab Ops deployment and connection when rotating a token so receipts remain
-available. If the recorded Lab Ops address changes, delivery waits for the original address.
+credentials, roles, staff status or permissions: the command refuses to run otherwise. The
+command creates it on the first delivery run with due work. Check waiting records for
+connection, token, scope, module, rate limit or transport failures. A waiting request is retried
+after one minute, then after two, four and so on up to one hour between attempts, so after a
+long outage or a token rotation delivery resumes within an hour without action. A timeout can
+occur after Lab Ops has created the record; the retry sends the same key and receives the same
+number. Use the original Lab Ops deployment and connection when rotating a token so receipts
+remain available. If the recorded Lab Ops address changes, delivery waits for the original
+address.
 
-An active saved request counts at conclusion. Later delivery displays the returned number and
-link without editing signed evidence. Quality can cancel an undelivered request while the source
-record is open. Conclude or withdraw only after reviewing whether the handoff should continue.
+If an attempt cannot be recorded here (a database or audit failure), the run logs the request id
+and the error type, postpones that request and continues with the others. The command then exits
+with an error after its count, so the scheduler reports it. The request shows "A delivery attempt
+could not be recorded here. Delivery will be retried."
+
+A request that is waiting for delivery, or delivered, counts at conclusion. Later delivery
+displays the returned number and link without editing signed evidence. Quality can cancel an
+undelivered request while the source record is open. Conclude or withdraw only after reviewing
+whether the handoff should continue.
+
+### When delivery of a request stops
+
+A conflict (409) or another refusal that a retry cannot change (for example 400 for invalid
+input, such as a link-back host that is not the one registered in Lab Ops, or 413 or 415) stops
+delivery. The record
+shows "Lab Ops delivery stopped." with the reason, and the command sends nothing more for it.
+The saved request cannot be edited or sent again, so correcting the registration afterwards
+does not deliver it.
+
+| Record | What to do |
+|---|---|
+| Open | The stopped request does not count at conclusion: the conclusion page and the signature are refused until it is cancelled. Check in Lab Ops whether a nonconformance exists for the record (a timeout before the refusal can hide one). Quality then selects **Cancel Lab Ops request**, gives the reason, and enters the reference by hand with **Record nonconformance**: the existing Lab Ops number, or the number of one raised in Lab Ops by hand. One request is kept per record, so a second request cannot be made. Correct the cause (usually the registered origin or the token's scope) before the next request. |
+| Closed | Only a request that was still waiting when the conclusion was signed can stop afterwards. The signed conclusion keeps that request and cannot change, and the request can no longer be cancelled. Raise the nonconformance in Lab Ops by hand, naming the QM LIMS record (for example INV-12) in it, and keep the cross-reference under your quality procedure. The record here keeps showing that delivery stopped, with the reason; the product review data and the lot record export state the same. |
+
+To find stopped requests, filter the audit trail by the action `nonconformance.lab_ops_delivery`:
+the event of a stopped request records the outcome `stopped` and the reason.
+
+### Rolling back
+
+Do not migrate `nonconformances` back past `0003_labopsrequest` once requests exist. Reversing it
+drops the table with every saved request, including requests that signed conclusions kept.
+
+Source for the connection, retries and refusals:
 [OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md),
 accessed 2026-12-14.
 

@@ -35,7 +35,7 @@ summary: Sign the conclusion of an impact assessment on the records and decision
 
 - Every record needs a decision, and the cause must find nothing that is not in the assessment. Otherwise the page says "N record(s) have no decision." or asks you to find affected records again.
 - You cannot conclude an assessment you started, added or decided a record of, placed a hold through, or produced test data for.
-- A saved Lab Ops request can count at conclusion while it is waiting for delivery. The signature keeps the evidence shown when you sign.
+- A Lab Ops request counts while it is waiting for delivery or delivered. One whose delivery stopped does not: cancel it and enter a reference by hand first.
 - Concluding freezes the records and decisions. Holds placed through the assessment stay until released.
 - Five wrong PINs in a row lock your PIN for 15 minutes. Failed attempts are recorded.
 
@@ -86,8 +86,9 @@ Signs the conclusion with meaning **impact_assessed**. The records and decisions
 - **Effect**: one transaction sets the state to Concluded with the time and the reason, freezes the evidence `oq.impact-assessment/1` (every record with its label, current status, origin, basis, decision, reason, follow-up, who decided and when, its hold and the hold's state; the counts affected and not affected; the author identifiers; and the nonconformance, or the reason none is needed, when there is one), raises the revision, and writes the audit event `signed.impact_assessed` and an immutable signature bound to the new revision.
 - **Database guards**: a concluded assessment must carry that evidence and a reason, and can no longer be changed or deleted, nor can its records.
 - The assessment changes none of the records it names. Withdrawing or amending a certificate, retesting and decisions on material already released are done on their own pages.
-- **Lab Ops request**: the link appears when the connection and module are available and the record has neither a reference nor a saved request. Quality can request one while the assessment is open, including from **Record nonconformance**. This form checks the revision and saves an unsigned request, returns to the record and writes `nonconformance.lab_ops_requested` under the requester.
-- **Signing with a request**: the active request takes the place of the manual fields and the reason field. The signature keeps the delivered reference or the waiting request as shown. Later delivery leaves the signed evidence intact.
+- **Lab Ops request**: the link appears when the connection and module are available and the record has neither a reference nor a saved request. Quality can request one while the assessment is open, including from **Record nonconformance**. This form checks the revision and saves an unsigned request, returns to the record and writes `nonconformance.lab_ops_requested` under the requester. A request opened from this page's link is kept as made "At the conclusion"; one opened from **Record nonconformance** as "From the record". The link is offered on Lab Ops's answer of the last minute; saving the request asks Lab Ops again.
+- **Signing with a request**: a request that is waiting for delivery or delivered takes the place of the manual fields and the reason field. The signature keeps the delivered reference or the waiting request as shown. Later delivery leaves the signed evidence intact.
+- **A request whose delivery stopped** (Lab Ops refused it for good) does not count, whether or not a record is affected: the page shows **Not permitted** with "Lab Ops delivery stopped for this request, so the conclusion cannot keep it. Quality cancels the request and enters a reference by hand first." The signing service and the database refuse it too. Quality cancels the request from the record, then a reference is entered by hand.
 
 ## Related pages
 

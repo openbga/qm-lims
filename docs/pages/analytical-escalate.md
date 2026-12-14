@@ -70,7 +70,7 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 - The lot stays held in both phases. The **Escalate investigation** link is shown only in Phase I.
 - **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// (messages as on Record or correct the nonconformance of an investigation). It is stored with the escalation, in the same transaction, with the audit event `nonconformance.recorded` (reason "Nonconformance recorded at the escalation."). A recorded reference or an active request takes the place of the manual fields.
 - Not enforced by this page: a laboratory assessment is not required before escalating.
-- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record.
+- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record. The field is offered on Lab Ops's answer of the last minute; saving asks Lab Ops again and is refused when it cannot open nonconformances.
 
 ## Related pages
 

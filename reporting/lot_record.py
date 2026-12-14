@@ -290,6 +290,15 @@ LOT_SECTIONS = (
         "nonconformances.Nonconformance",
         _nonconformances,
     ),
+    # The Lab Ops request of each of them: who asked, what was sent, and its delivery (the number
+    # and link returned, and when) or its cancellation. A signed conclusion that kept a waiting
+    # request names it by id, so the request is part of the record with or without a number.
+    Section(
+        "lab_ops_requests",
+        "Lab Ops nonconformance requests",
+        "nonconformances.LabOpsRequest",
+        _nonconformances,
+    ),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",

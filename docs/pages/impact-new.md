@@ -111,7 +111,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 - **Independence**: whoever starts an assessment cannot conclude it.
 - The assessment changes none of the records it names.
 - Not enforced by this page: that the period is right for the failure; the form only states the guidance.
-- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record.
+- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record. The field is offered on Lab Ops's answer of the last minute; saving asks Lab Ops again and is refused when it cannot open nonconformances.
 
 ## Related pages
 

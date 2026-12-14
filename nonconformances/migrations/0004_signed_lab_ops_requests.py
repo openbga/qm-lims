@@ -1,4 +1,15 @@
-"""Allow conclusions to freeze an active, waiting request of the same record."""
+"""Allow conclusions to freeze a waiting Lab Ops request of the same record.
+
+Waiting means not cancelled, not delivered and with another delivery attempt due. A request
+whose delivery stopped is not accepted: once the record closed, nothing could deliver, cancel or
+replace it. A delivered request is kept as an ordinary reference, which the guards already
+accept.
+
+This migration rebuilds ``analytical_guard_investigation`` and ``impact_guard_assessment`` from
+the text those apps' migrations define. A later migration that redefines either function must
+start from the text built here, or it drops this clause
+(``analytical/tests/test_lab_ops_handoff.py`` checks the live functions).
+"""
 
 from importlib import import_module
 
@@ -19,7 +30,8 @@ def allow_waiting_request(sql, *, evidence, owner):
          AND EXISTS (
            SELECT 1 FROM nonconformances_labopsrequest AS request
             WHERE request.{owner}_id = NEW.id AND request.cancelled_at IS NULL
-              AND request.number = '' AND to_jsonb(request.id) = ({evidence}) -> 'request'
+              AND request.number = '' AND request.next_attempt_at IS NOT NULL
+              AND to_jsonb(request.id) = ({evidence}) -> 'request'
          )
        )) THEN
 """

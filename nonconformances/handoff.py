@@ -1,11 +1,12 @@
 """Queue Lab Ops requests and deliver their immutable bodies, one transaction per attempt."""
 
+import logging
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from core.audit import record_event
@@ -22,11 +23,19 @@ ROLE_BY_SUBJECT = {
 REQUEST = "Request Lab Ops nonconformance"
 CANCEL = "Cancel Lab Ops request"
 EXCLUSIVE = "Choose a Lab Ops request or enter a reference by hand."
+INTERRUPTED = "A delivery attempt could not be recorded here. Delivery will be retried."
+RETRY_CAP = timedelta(hours=1)
+logger = logging.getLogger(__name__)
+
+
+def retry_delay(attempts):
+    """The wait after the given number of attempts: one minute, doubling up to an hour."""
+    return min(timedelta(minutes=2 ** min(max(attempts, 1) - 1, 6)), RETRY_CAP)
 
 
 def current(subject):
     return (
-        LabOpsRequest.objects.select_related("requested_by")
+        LabOpsRequest.objects.select_related("requested_by", "cancelled_by")
         .filter(**{services.SUBJECTS[subject._meta.label_lower]: subject.pk})
         .first()
     )
@@ -84,15 +93,17 @@ def _locked(subject, revision):
     return locked
 
 
-def request_at_conclusion(*, actor, subject, expected_revision, severity):
+def request_from_record(*, actor, subject, expected_revision, severity, step=services.STEP.RECORD):
+    """Save an unsigned request from the record's nonconformance page. ``step`` says where the
+    person came from: the record, or its conclusion page."""
     require_role(actor, *ROLE_BY_SUBJECT[subject._meta.label_lower])
-    if not lab_ops.enabled():
+    if step not in services.FROM_RECORD:
+        raise ValidationError("Request the nonconformance from the record or its conclusion.")
+    if not lab_ops.enabled(fresh=True):
         raise ValidationError(lab_ops.UNAVAILABLE)
     with transaction.atomic():
         locked = _locked(subject, expected_revision)
-        item = save_request(
-            actor=actor, subject=locked, step=services.STEP.CONCLUSION, severity=severity
-        )
+        item = save_request(actor=actor, subject=locked, step=step, severity=severity)
         _advance(locked)
     return item
 
@@ -110,8 +121,12 @@ def cancel(*, actor, subject, expected_revision, reason):
     if not reason or len(reason) > 2000:
         raise ValidationError({"reason": "Give a reason of up to 2,000 characters."})
     item.cancelled_at = timezone.now()
+    item.cancelled_by = actor
+    item.cancellation_reason = reason
     item.next_attempt_at = None
-    item.save(update_fields=["cancelled_at", "next_attempt_at"])
+    item.save(
+        update_fields=["cancelled_at", "cancelled_by", "cancellation_reason", "next_attempt_at"]
+    )
     _advance(locked)
     record_event(
         actor=actor,
@@ -135,8 +150,10 @@ def _system_actor():
     if (
         actor.is_active
         or actor.has_usable_password()
-        or actor.groups.exists()
         or actor.is_superuser
+        or actor.is_staff
+        or actor.groups.exists()
+        or actor.user_permissions.exists()
     ):
         raise ValidationError("The reserved Lab Ops delivery account is not a system account.")
     return actor
@@ -159,11 +176,25 @@ def _attempt(item, run_started_at, actor):
         if not item.next_attempt_at or item.next_attempt_at > run_started_at:
             return False
         number, link, failure, retry = lab_ops.deliver(item)
+        now = timezone.now()
+        item.attempts += 1
         item.number = number
         item.link = link
         item.failure = failure
-        item.next_attempt_at = timezone.now() + timedelta(minutes=1) if retry else None
-        item.save(update_fields=["number", "link", "failure", "next_attempt_at"])
+        item.delivered_at = now if number else None
+        # A failure that may pass is retried later and later, so a connection that stays
+        # broken does not spend the token's request budget every minute.
+        item.next_attempt_at = now + retry_delay(item.attempts) if retry else None
+        item.save(
+            update_fields=[
+                "attempts",
+                "number",
+                "link",
+                "failure",
+                "delivered_at",
+                "next_attempt_at",
+            ]
+        )
         if number and _is_open(subject):
             _advance(subject)
         record_event(
@@ -180,7 +211,31 @@ def _attempt(item, run_started_at, actor):
         return True
 
 
-def deliver_waiting(limit=50):
+def _postpone(item, run_started_at):
+    """After an attempt failed here and its transaction rolled back: count it and move the
+    request behind the others, so one failing request cannot hold every run. Lab Ops may have
+    created the nonconformance already; the retry sends the same key and gets the same number.
+    """
+    try:
+        due = LabOpsRequest.objects.filter(
+            pk=item.pk, number="", cancelled_at__isnull=True, next_attempt_at__lte=run_started_at
+        )
+        attempts = due.values_list("attempts", flat=True).first()
+        if attempts is not None:
+            due.update(
+                attempts=attempts + 1,
+                failure=INTERRUPTED,
+                next_attempt_at=timezone.now() + retry_delay(attempts + 1),
+            )
+    except DatabaseError as exc:
+        logger.error("Lab Ops request %s could not be postponed (%s).", item.pk, type(exc).__name__)
+
+
+def deliver_run(limit=50):
+    """Attempt up to ``limit`` due requests, each in its own transaction. Returns how many
+    attempts were recorded and how many failed here without being recorded. One failing here
+    (a database or audit error) is logged by request id and exception type only, postponed, and
+    does not stop the others."""
     started = timezone.now()
     due = list(
         LabOpsRequest.objects.filter(next_attempt_at__lte=started).order_by(
@@ -188,6 +243,23 @@ def deliver_waiting(limit=50):
         )[:limit]
     )
     if not due:
-        return 0
+        return 0, 0
     actor = _system_actor()
-    return sum(_attempt(item, started, actor) for item in due)
+    recorded = failed = 0
+    for item in due:
+        try:
+            recorded += _attempt(item, started, actor)
+        except Exception as exc:  # the others must still be attempted
+            failed += 1
+            logger.error(
+                "Lab Ops delivery attempt for request %s could not be recorded (%s).",
+                item.pk,
+                type(exc).__name__,
+            )
+            _postpone(item, started)
+    return recorded, failed
+
+
+def deliver_waiting(limit=50):
+    """The number of delivery attempts recorded by one run."""
+    return deliver_run(limit)[0]

@@ -2580,7 +2580,7 @@ def escalate(
     ``nonconformances.services.Reference``) records the nonconformance raised with it."""
     require_role(actor, REVIEWER, QUALITY)
     _require_reason(reason)
-    if lab_ops_severity and not lab_ops.enabled():
+    if lab_ops_severity and not lab_ops.enabled(fresh=True):
         raise ValidationError(lab_ops.UNAVAILABLE)
     with transaction.atomic():
         investigation = Investigation.objects.select_for_update().get(pk=investigation.pk)

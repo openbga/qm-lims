@@ -1,11 +1,13 @@
 """The Lab Ops inbound API projection and transport."""
 
+import hashlib
 import json
 import re
 from urllib.parse import urlsplit
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.urls import reverse
@@ -16,6 +18,8 @@ CAPABILITIES = "/api/v1/capabilities/"
 SEVERITIES = (("minor", "Minor"), ("major", "Major"), ("critical", "Critical"))
 UNAVAILABLE = "Lab Ops is unavailable for new requests. Enter a reference by hand when available."
 HTTPS = URLValidator(schemes=["https"])
+# How long pages reuse the last capability answer for an address.
+CAPABILITY_SECONDS = 60
 FAILURES = {
     401: "Lab Ops did not accept the connection token (401).",
     403: "The Lab Ops token cannot open nonconformances (403).",
@@ -82,10 +86,29 @@ def _call(method, url, *, key=None, body=None):
             return response.status_code, data
 
 
-def enabled():
+def _capability_key(host):
+    return "nonconformances.lab_ops.enabled:" + hashlib.sha256(host.encode()).hexdigest()
+
+
+def enabled(*, fresh=False):
+    """Whether the connection can open nonconformances.
+
+    Pages that only offer the request reuse the last answer for the address for a minute, so
+    opening them neither waits for Lab Ops every time nor spends the token's request budget,
+    which delivery shares. A service about to save a request asks again (``fresh``).
+    """
     host = endpoint()
     if not (host and settings.LAB_OPS_TOKEN and qm_origin()):
         return False
+    key = _capability_key(host)
+    if not fresh and (known := cache.get(key)) is not None:
+        return known
+    answer = _capable(host)
+    cache.set(key, answer, CAPABILITY_SECONDS)
+    return answer
+
+
+def _capable(host):
     try:
         status, data = _call("GET", host + CAPABILITIES)
     except OSError, ValueError, requests.RequestException:
@@ -127,7 +150,7 @@ def _investigation(subject, step):
             f"Limits: {spec.acceptance}",
             f"Phase: {subject.get_phase_display()}",
             f"Trigger: {trigger}",
-            f"Requested at: {step.label}",
+            f"Requested: {step.label}",
         ],
         "analytical:investigation_detail",
     )

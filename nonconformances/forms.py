@@ -158,8 +158,19 @@ def request_link(form, url):
         )
 
 
+def request_step(value):
+    """Where the request page was opened from: the conclusion page says so in its link, and
+    anything else is the record."""
+    return value if value in services.FROM_RECORD else services.STEP.RECORD.value
+
+
 class RequestForm(forms.Form):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    # Posted back hidden: the record states where the request was made.
+    step = forms.ChoiceField(
+        widget=forms.HiddenInput,
+        choices=[(step.value, step.label) for step in services.FROM_RECORD],
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

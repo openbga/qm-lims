@@ -189,3 +189,40 @@ def test_the_lot_record_export_lists_the_nonconformances(world):
         e for e in record["audit_trail"] if e["fields"]["action"] == "nonconformance.recorded"
     ]
     assert len(events) == 1
+
+
+def test_the_lot_record_export_lists_the_lab_ops_request_of_an_assessment(
+    world, settings, monkeypatch
+):
+    """The request of an assessment that names one of the lot's records, here cancelled: who
+    cancelled it and why are on the request, as the assessment itself is not in the package."""
+    from nonconformances import handoff
+    from tests.lab_ops import connect
+    from tests.test_lot_record_export import section, unpack
+
+    connect(settings, monkeypatch)
+    assessment = assessed(world, lab_ops_severity="minor")
+    item = handoff.current(assessment)
+    handoff.cancel(
+        actor=world["people"]["approver"],
+        subject=assessment,
+        expected_revision=assessment.revision,
+        reason="Synthetic: raised by hand instead",
+    )
+    package = lot_record.export_lot_record(
+        actor=world["people"]["approver"], lot_pk=world["lot"].pk, purpose="Synthetic review"
+    )
+    _, _, members = unpack(package)
+    record = json.loads(members["record.json"])
+    (row,) = section(record, "lab_ops_requests")["records"]
+    fields = row["fields"]
+    assert (row["id"], fields["assessment"], fields["investigation"]) == (
+        item.pk,
+        assessment.pk,
+        None,
+    )
+    assert (fields["step"], fields["requested_by"]) == ("start", world["people"]["author"].pk)
+    assert fields["cancelled_by"] == world["people"]["approver"].pk and fields["cancelled_at"]
+    assert fields["cancellation_reason"] == "Synthetic: raised by hand instead"
+    assert (fields["number"], fields["next_attempt_at"]) == ("", None)
+    assert section(record, "nonconformances") is None

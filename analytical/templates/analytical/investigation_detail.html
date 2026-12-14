@@ -50,6 +50,12 @@
     {% fact label="Nonconformance" value="None needed, as signed with the conclusion" %}
     {% fact label="Reason" wide=True %}{{ inv.nonconformance.reason|linebreaksbr }}{% endfact %}
   </dl>
+  {% elif lab_ops_request %}<dl class="vr-facts">
+    {% fact label="Lab Ops request" value="Cancelled" %}
+    {% fact label="Cancelled" %}{{ lab_ops_request.cancelled_by|person }} · <time datetime="{{ lab_ops_request.cancelled_at|date:'c' }}">{{ lab_ops_request.cancelled_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+    {% fact label="Reason" wide=True %}{{ lab_ops_request.cancellation_reason|linebreaksbr }}{% endfact %}
+  </dl>
+  {% if inv.is_open %}<p class="vr-muted mb-0">No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed.</p>{% endif %}
   {% elif inv.is_open %}<p class="vr-muted mb-0">No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed.</p>
   {% else %}<p class="vr-muted mb-0">No nonconformance was recorded.</p>{% endif %}
 {% endpanel %}

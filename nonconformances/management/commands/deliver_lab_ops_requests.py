@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from nonconformances.handoff import deliver_waiting
+from nonconformances.handoff import deliver_run
 
 
 class Command(BaseCommand):
@@ -9,7 +9,13 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            count = deliver_waiting()
+            recorded, failed = deliver_run()
         except ValidationError as exc:
             raise CommandError(exc.messages[0]) from None
-        self.stdout.write(f"Processed {count} Lab Ops delivery attempt(s).")
+        self.stdout.write(f"Processed {recorded} Lab Ops delivery attempt(s).")
+        if failed:
+            # A non-zero exit, so the scheduler reports it; the other requests were attempted.
+            raise CommandError(
+                f"{failed} Lab Ops delivery attempt(s) could not be recorded and will be "
+                "retried. See the application log for the request ids."
+            )

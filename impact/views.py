@@ -513,6 +513,17 @@ def _nonconformance_facts(assessment, recorded, item):
             ("Nonconformance", "None needed, as signed with the conclusion"),
             ("Why none is needed", cell(kept["reason"], wrap=True)),
         ]
+    if item:  # cancelled, and no reference entered by hand since
+        return [
+            (
+                "Nonconformance",
+                cell(
+                    item.summary,
+                    sub=f"Cancelled by {person(item.cancelled_by)} · {stamp(item.cancelled_at)}",
+                ),
+            ),
+            ("Why the request was cancelled", cell(item.cancellation_reason, wrap=True)),
+        ]
     return [("Nonconformance", "None recorded")]
 
 
@@ -742,9 +753,13 @@ def assessment_conclude(request, pk):
         offer_nonconformance=recorded is None and not (item and item.active),
         required=services.affected(found[0]),
     )
+    if not denial and item and item.stopped:
+        denial = nonconformances.STOPPED
     if request.method == "GET" and not denial and not item and not recorded and lab_ops.enabled():
         nc_forms.request_link(
-            form, reverse("impact:nonconformance", args=[assessment.pk]) + "?lab_ops=request"
+            form,
+            reverse("impact:nonconformance", args=[assessment.pk])
+            + "?lab_ops=request&step=conclusion",
         )
     facts = _summary(assessment, found[0])
     if recorded is not None:
@@ -830,14 +845,18 @@ def _request_lab_ops(request, assessment):
         messages.warning(request, lab_ops.UNAVAILABLE)
         return redirect(detail_url(assessment))
     form = nc_forms.RequestForm(
-        request.POST or None, initial={"expected_revision": assessment.revision}
+        request.POST or None,
+        initial={
+            "expected_revision": assessment.revision,
+            "step": nc_forms.request_step(request.GET.get("step")),
+        },
     )
     if (
         request.method == "POST"
         and form.is_valid()
         and run(
             form,
-            lambda: handoff.request_at_conclusion(
+            lambda: handoff.request_from_record(
                 actor=request.user, subject=assessment, **form.cleaned_data
             ),
         )
@@ -851,7 +870,7 @@ def _request_lab_ops(request, assessment):
         crumbs=_crumbs((assessment.label, detail_url(assessment)), (handoff.REQUEST, None)),
         cancel_url=detail_url(assessment),
         submit=handoff.REQUEST,
-        intro="Save the request before signing the conclusion. Lab Ops staff review the severity.",
+        intro="The request is saved unsigned, then delivered. Lab Ops staff review the severity.",
         facts=_summary(assessment, services.review(assessment)[0]),
     )
 

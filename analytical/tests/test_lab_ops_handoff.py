@@ -9,13 +9,17 @@ from uuid import UUID
 
 import pytest
 import requests
+from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.management import call_command
-from django.db import close_old_connections, connections
+from django.core.management import CommandError, call_command
+from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.utils import timezone
 
+from analytical import services
 from core.models import AuditEvent, ElectronicSignature
-from nonconformances import handoff
+from nonconformances import handoff, lab_ops
+from nonconformances import services as nonconformances
 from nonconformances.models import LabOpsRequest
 
 from .conftest import fresh, login
@@ -36,6 +40,7 @@ class Double:
     timeout = False
 
     def __init__(self):
+        self.capability_calls = 0
         self.requests = []
         self.receipts = {}
         self.entered = Event()
@@ -69,6 +74,7 @@ def lab(settings, monkeypatch):
     settings.LAB_OPS_BASE_URL = LAB
     settings.LAB_OPS_QM_BASE_URL = QM
     settings.LAB_OPS_TOKEN = TOKEN
+    cache.clear()  # the capability answer of an earlier test
     double = Double()
 
     class Handler(BaseHTTPRequestHandler):
@@ -86,6 +92,7 @@ def lab(settings, monkeypatch):
         def do_GET(self):
             assert self.path == "/api/v1/capabilities/"
             assert self.headers["Authorization"] == f"Bearer {TOKEN}"
+            double.capability_calls += 1
             self.reply(200, {"modules": {"nonconformance": double.enabled}, "scopes": ["nc.open"]})
 
         def do_POST(self):
@@ -176,12 +183,17 @@ def test_201_and_replay_after_local_rollback(queued, lab, client, people, monkey
             original(**kwargs)
 
         patch.setattr(handoff, "record_event", reject)
-        with pytest.raises(RuntimeError, match="Synthetic commit failure"):
-            handoff.deliver_waiting()
-    assert not fresh(item).number
+        # Lab Ops created the nonconformance, but recording it here failed and rolled back.
+        assert handoff.deliver_run() == (0, 1)
+    postponed = fresh(item)
+    assert not postponed.number and postponed.failure == handoff.INTERRUPTED
+    assert postponed.attempts == 1 and postponed.next_attempt_at > timezone.now()
+    assert handoff.deliver_waiting() == 0 and len(lab.requests) == 1
+    LabOpsRequest.objects.filter(pk=item.pk).update(next_attempt_at=timezone.now())
     assert call_command("deliver_lab_ops_requests", stdout=StringIO()) is None
     receipt = fresh(item)
     assert receipt.number == RECEIPT["number"] and receipt.link == RECEIPT["url"]
+    assert receipt.delivered_at and receipt.attempts == 2
     assert lab.requests == [(str(item.key), item.body.encode())] * 2
     assert len(lab.receipts) == 1 and handoff.deliver_waiting() == 0
     event = AuditEvent.objects.get(action="nonconformance.lab_ops_delivery")
@@ -266,13 +278,22 @@ def test_conclusion_request_is_unsigned_attributed_atomic_and_revision_checked(
     client, people, assigned, lab, monkeypatch
 ):
     investigation = investigate(people, assigned)
-    endpoint = urls(investigation)["investigation_nonconformance"] + "?lab_ops=request"
-    request_data = {"expected_revision": investigation.revision, "severity": "critical"}
+    pages = urls(investigation)
+    endpoint = pages["investigation_nonconformance"] + "?lab_ops=request&amp;step=conclusion"
+    login(client, people["quality2"])
+    assert endpoint in client.get(pages["conclude"]).content.decode()
+    endpoint = endpoint.replace("&amp;", "&")
+    request_data = {
+        "expected_revision": investigation.revision,
+        "severity": "critical",
+        "step": "conclusion",
+    }
     login(client, people["analyst"])
     assert client.post(endpoint, request_data).status_code == 403
     login(client, people["reviewer"])
     form = client.get(endpoint).content.decode()
     assert 'name="pin"' not in form and 'name="severity"' in form
+    assert 'name="step" value="conclusion"' in form
     assert client.post(endpoint, {**request_data, "expected_revision": 1}).status_code == 422
     assert not LabOpsRequest.objects.exists()
 
@@ -294,6 +315,33 @@ def test_conclusion_request_is_unsigned_attributed_atomic_and_revision_checked(
     assert event.after["request"] == item.pk and event.after["proposed_severity"] == "critical"
     assert fresh(investigation).revision == investigation.revision + 1
     assert item.step == "conclusion" and not lab.requests
+    assert "Requested: At the conclusion" in json.loads(item.body)["description"]
+
+
+def test_a_request_from_the_record_page_says_so(client, people, assigned, lab):
+    """The seeded case of the issue: a reviewer asks from a Phase I record, not at its
+    conclusion."""
+    investigation = investigate(people, assigned)
+    pages = urls(investigation)
+    endpoint = pages["investigation_nonconformance"] + "?lab_ops=request"
+    login(client, people["reviewer"])
+    assert endpoint in client.get(pages["investigation_nonconformance"]).content.decode()
+    assert 'name="step" value="record"' in client.get(endpoint).content.decode()
+    # A step this page does not save, and a missing one, are refused.
+    data = {"expected_revision": investigation.revision, "severity": "minor"}
+    assert client.post(endpoint, {**data, "step": "escalation"}).status_code == 422
+    assert client.post(endpoint, data).status_code == 422
+    with pytest.raises(ValidationError, match="from the record or its conclusion"):
+        handoff.request_from_record(
+            actor=people["reviewer"], subject=investigation, **data, step="start"
+        )
+    assert not LabOpsRequest.objects.exists()
+    assert client.post(endpoint, {**data, "step": "record"}).status_code == 302
+    item = LabOpsRequest.objects.get()
+    assert item.step == "record" and item.get_step_display() == "From the record"
+    description = json.loads(item.body)["description"]
+    assert "Requested: From the record" in description and "Phase: Phase I" in description
+    assert "conclusion" not in description.lower()
 
 
 def test_later_delivery_leaves_the_signed_waiting_request_frozen(queued, lab, people):
@@ -326,8 +374,17 @@ def test_quality_cancels_waiting_request_then_manual_reference_is_required(
         == 422
     )
     assert client.post(pages["investigation_nonconformance"], cancel).status_code == 302
-    assert fresh(item).cancelled_at and handoff.deliver_waiting() == 0
+    cancelled = fresh(item)
+    assert cancelled.cancelled_at and handoff.deliver_waiting() == 0
+    assert cancelled.cancelled_by == people["quality2"]
+    assert cancelled.cancellation_reason == "Use existing record"
     assert not lab.requests
+    # The record says what happened to the request until a reference is entered by hand.
+    body = client.get(pages["investigation_detail"]).content.decode()
+    panel = body[body.index('id="nonconformance-heading"') : body.index('id="lineage-heading"')]
+    assert "Lab Ops request" in panel and "Cancelled" in panel
+    assert "Use existing record" in panel and people["quality2"].get_full_name() in panel
+    assert "No nonconformance is recorded" in panel and "Record nonconformance" in panel
     with pytest.raises(ValidationError, match="concluded with its nonconformance"):
         conclude(people, investigation)
     assert (
@@ -340,6 +397,9 @@ def test_quality_cancels_waiting_request_then_manual_reference_is_required(
         ).status_code
         == 302
     )
+    body = client.get(pages["investigation_detail"]).content.decode()
+    panel = body[body.index('id="nonconformance-heading"') : body.index('id="lineage-heading"')]
+    assert FIELDS["nonconformance_number"] in panel and "Use existing record" not in panel
     assert (
         conclude(people, investigation).nonconformance["number"] == FIELDS["nonconformance_number"]
     )
@@ -370,9 +430,6 @@ def test_module_off_and_unconfigured_offer_only_manual(client, assigned, people,
 
 
 def test_only_summary_data_leaves_qm_and_the_saved_request_cannot_be_rewritten(queued):
-    from django.db import DatabaseError, transaction
-
-    from nonconformances import lab_ops
     from nonconformances.models import Nonconformance
 
     investigation, item = queued
@@ -391,8 +448,6 @@ def test_only_summary_data_leaves_qm_and_the_saved_request_cannot_be_rewritten(q
 
 
 def test_database_rejects_a_forged_waiting_request_in_a_conclusion(queued):
-    from django.db import DatabaseError, transaction
-
     investigation, item = queued
     fake = item.frozen() | {"request": item.pk + 1}
     with pytest.raises(DatabaseError, match="A kept nonconformance"), transaction.atomic():
@@ -400,3 +455,215 @@ def test_database_rejects_a_forged_waiting_request_in_a_conclusion(queued):
             phase="closed", outcome="confirmed", closed_at=timezone.now(), nonconformance=fake
         )
     assert fresh(investigation).is_open
+
+
+# A stopped request -------------------------------------------------------------------------
+
+
+def close(investigation, kept):
+    """What the conclusion writes, straight to the database."""
+    with transaction.atomic():
+        type(investigation).objects.filter(pk=investigation.pk).update(
+            phase="closed", outcome="confirmed", closed_at=timezone.now(), nonconformance=kept
+        )
+
+
+def test_a_stopped_request_does_not_count_at_conclusion(queued, lab, client, people):
+    investigation, item = queued
+    lab.status = 409
+    assert handoff.deliver_waiting() == 1
+    stopped = fresh(item)
+    assert stopped.stopped and not stopped.waiting and stopped.active
+    for values in ({}, {"no_nonconformance_reason": "Synthetic: none is needed"}):
+        with pytest.raises(ValidationError, match="Lab Ops delivery stopped"):
+            conclude(people, investigation, **values)
+    # Nor where no nonconformance is required (an invalidated result): the closed record
+    # could never lose the request.
+    with pytest.raises(ValidationError, match="Lab Ops delivery stopped"), transaction.atomic():
+        nonconformances.settle(actor=people["quality2"], subject=investigation, required="")
+    assert fresh(investigation).is_open
+    assert not ElectronicSignature.objects.filter(
+        object_type="analytical.investigation", object_id=str(investigation.pk)
+    ).exists()
+    pages = urls(investigation)
+    login(client, people["quality2"])
+    response = client.get(pages["conclude"], follow=True)
+    assert response.redirect_chain[-1][0] == pages["investigation_detail"]
+    assert nonconformances.STOPPED in response.content.decode()
+    # The way out: quality cancels the request and enters a reference by hand.
+    cancel = {"expected_revision": fresh(investigation).revision, "reason": "Delivery stopped"}
+    assert client.post(pages["investigation_nonconformance"], cancel).status_code == 302
+    manual = {**FIELDS, "expected_revision": fresh(investigation).revision}
+    assert client.post(pages["investigation_nonconformance"], manual).status_code == 302
+    closed = conclude(people, investigation)
+    assert closed.nonconformance["number"] == FIELDS["nonconformance_number"]
+
+
+def test_database_rejects_a_stopped_request_in_a_conclusion(queued, lab):
+    investigation, item = queued
+    lab.status = 409
+    assert handoff.deliver_waiting() == 1
+    stopped = fresh(item)
+    assert stopped.stopped
+    with pytest.raises(DatabaseError, match="A kept nonconformance"):
+        close(investigation, stopped.frozen())
+    assert fresh(investigation).is_open
+
+
+def test_database_accepts_a_waiting_request_in_a_conclusion(queued):
+    """The control of the two refusals above: the same write with a waiting request."""
+    investigation, item = queued
+    assert item.waiting
+    close(investigation, item.frozen())
+    assert not fresh(investigation).is_open
+
+
+def test_the_conclusion_guards_still_name_lab_ops_requests():
+    """Migration nonconformances.0004 rebuilds the guards of two other apps. A later migration
+    there that redefines either function from its own text would drop the clause."""
+    with connection.cursor() as cursor:
+        for name in ("analytical_guard_investigation", "impact_guard_assessment"):
+            cursor.execute("SELECT pg_get_functiondef(%s::regproc)", [name])
+            (text,) = cursor.fetchone()
+            assert "nonconformances_labopsrequest" in text, name
+            assert "request.next_attempt_at IS NOT NULL" in text, name
+            assert "request.cancelled_at IS NULL" in text, name
+
+
+# Capability checks --------------------------------------------------------------------------
+
+
+def test_pages_reuse_the_capability_answer_and_saving_asks_again(client, people, assigned, lab):
+    investigation = investigate(people, assigned)
+    pages = urls(investigation)
+    login(client, people["quality2"])
+    for name in ("escalate", "conclude", "investigation_nonconformance", "escalate"):
+        assert client.get(pages[name]).status_code == 200
+    assert "lab_ops_severity" in client.get(pages["escalate"]).content.decode()
+    assert lab.capability_calls == 1
+    # The module is switched off in Lab Ops. Pages offer the request for up to a minute more,
+    # but saving one asks Lab Ops again and is refused.
+    lab.enabled = False
+    assert "lab_ops_severity" in client.get(pages["escalate"]).content.decode()
+    assert lab.capability_calls == 1
+    data = {"expected_revision": investigation.revision, "severity": "minor", "step": "record"}
+    endpoint = pages["investigation_nonconformance"] + "?lab_ops=request"
+    assert client.post(endpoint, data).status_code == 422
+    assert lab.capability_calls == 2 and not LabOpsRequest.objects.exists()
+    # The refusal is the answer pages now use, and the next minute's answer is asked for again.
+    assert "lab_ops_severity" not in client.get(pages["escalate"]).content.decode()
+    assert lab.capability_calls == 2
+    lab.enabled = True
+    cache.delete(lab_ops._capability_key(LAB))  # as after CAPABILITY_SECONDS
+    assert "lab_ops_severity" in client.get(pages["escalate"]).content.decode()
+    assert lab.capability_calls == 3 and lab_ops.CAPABILITY_SECONDS == 60
+    assert TOKEN not in lab_ops._capability_key(LAB)
+
+
+# Retries -----------------------------------------------------------------------------------
+
+
+def test_retries_wait_longer_after_each_failure(queued, lab):
+    investigation, item = queued
+    assert [handoff.retry_delay(n).total_seconds() / 60 for n in (1, 2, 3, 6, 7, 8, 500)] == [
+        1,
+        2,
+        4,
+        32,
+        60,
+        60,
+        60,
+    ]
+    lab.status = 401
+    waits = []
+    for attempt in (1, 2, 3):
+        before = timezone.now()
+        assert handoff.deliver_waiting() == 1
+        waiting = fresh(item)
+        assert waiting.attempts == attempt and waiting.waiting
+        waits.append(round((waiting.next_attempt_at - before).total_seconds() / 60))
+        assert handoff.deliver_waiting() == 0  # not due
+        LabOpsRequest.objects.filter(pk=item.pk).update(next_attempt_at=timezone.now())
+    assert waits == [1, 2, 4] and len(lab.requests) == 3
+    LabOpsRequest.objects.filter(pk=item.pk).update(attempts=40)
+    assert handoff.deliver_waiting() == 1
+    capped = fresh(item)
+    assert capped.next_attempt_at - timezone.now() <= handoff.RETRY_CAP
+    assert capped.next_attempt_at - timezone.now() > handoff.RETRY_CAP / 2
+    with pytest.raises(DatabaseError, match="never uncounted"), transaction.atomic():
+        LabOpsRequest.objects.filter(pk=item.pk).update(attempts=1)
+    lab.status = 201
+    LabOpsRequest.objects.filter(pk=item.pk).update(next_attempt_at=timezone.now())
+    assert handoff.deliver_waiting() == 1
+    assert fresh(item).number == RECEIPT["number"] and len(lab.receipts) == 1
+
+
+def test_one_failing_attempt_does_not_hold_the_run(queued, lab, people, make_lot, caplog):
+    investigation, first = queued
+    lot, sample = make_lot("SYN-LOT-2")
+    created, _ = services.assign_tests(actor=people["analyst"], sample=sample, reason="Tests")
+    other = investigate(people, (lot, sample, {t.test_code: t for t in created}))
+    second = handoff.request_from_record(
+        actor=people["reviewer"],
+        subject=other,
+        expected_revision=other.revision,
+        severity="minor",
+    )
+    assert first.next_attempt_at < second.next_attempt_at  # the failing one sorts first
+    original = handoff.record_event
+
+    def reject(**kwargs):
+        if kwargs["obj"].pk == investigation.pk:
+            raise RuntimeError(f"Synthetic audit failure {TOKEN}")
+        original(**kwargs)
+
+    for run in (1, 2):  # every run, not only the first
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(handoff, "record_event", reject)
+            if run == 1:
+                assert handoff.deliver_run() == (1, 1)
+            else:
+                LabOpsRequest.objects.filter(pk=first.pk).update(next_attempt_at=timezone.now())
+                with pytest.raises(CommandError, match="1 Lab Ops delivery attempt"):
+                    call_command("deliver_lab_ops_requests", stdout=StringIO())
+        held = fresh(first)
+        assert not held.number and held.attempts == run and held.failure == handoff.INTERRUPTED
+        assert held.next_attempt_at > timezone.now()
+        assert fresh(second).number == RECEIPT["number"]
+    assert f"request {first.pk} could not be recorded (RuntimeError)" in caplog.text
+    assert TOKEN not in caplog.text
+    assert not AuditEvent.objects.filter(
+        action="nonconformance.lab_ops_delivery", object_id=str(investigation.pk)
+    ).exists()
+    LabOpsRequest.objects.filter(pk=first.pk).update(next_attempt_at=timezone.now())
+    assert handoff.deliver_run() == (1, 0)
+    assert fresh(first).number == RECEIPT["number"]
+    # Lab Ops saw the first request three times under one key and the second once.
+    keys = [key for key, _ in lab.requests]
+    assert keys.count(str(first.key)) == 3 and keys.count(str(second.key)) == 1
+
+
+# The reserved account ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("change", ["is_staff", "permission", "is_active", "group"])
+def test_delivery_refuses_a_reserved_account_that_gained_access(queued, lab, people, change):
+    _, item = queued
+    lab.status = 500
+    assert handoff.deliver_waiting() == 1  # creates the account
+    account = type(people["quality"]).objects.get(username=handoff.ACCOUNT)
+    assert not (account.is_staff or account.is_active or account.is_superuser)
+    if change == "permission":
+        account.user_permissions.add(Permission.objects.first())
+    elif change == "group":
+        account.groups.add(people["quality"].groups.first())
+    else:
+        setattr(account, change, True)
+        account.save(update_fields=[change])
+    LabOpsRequest.objects.filter(pk=item.pk).update(next_attempt_at=timezone.now())
+    lab.status = 201
+    with pytest.raises(ValidationError, match="not a system account"):
+        handoff.deliver_waiting()
+    with pytest.raises(CommandError, match="not a system account"):
+        call_command("deliver_lab_ops_requests", stdout=StringIO())
+    assert len(lab.requests) == 1 and not fresh(item).number
