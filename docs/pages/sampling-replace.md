@@ -85,6 +85,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - A person who selected an inspection cannot sign the replacement. The **receipt and its corrections** link opens the lot record. For a corrected receipt, check the original and new receipt references and the population under **Inspection evidence** or the versions in force. A replacement can link unchanged facts to the new receipt. A new inspection scheme, changed source or changed population cannot be approved after testing starts.
 
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.

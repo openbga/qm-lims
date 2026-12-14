@@ -248,6 +248,9 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         # A sample's receipt and its disposal: written under the lock on its lot and sample.
         "sampling_samplereceipt_sample_id_key",
         "sample_disposed_once",
+        # Preparation corrections and withdrawals lock the lot and sample, then recheck
+        # the lot revision and that no successor exists before appending one.
+        "sampling_samplepreparation_corrects_id_key",
         # An aliquot's number (among the sample's or the aliquot's it was taken from) and
         # identifier, and how it ended: written under the lock on its lot and sample (and the
         # aliquot) after the number is read or the end is checked.

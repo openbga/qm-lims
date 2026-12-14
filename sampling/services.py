@@ -6,8 +6,8 @@ Published contract for other apps:
   as blocking.
 - ``current_assignment(lot)`` -> latest LotAssignment or None.
 - ``lot_blockers(lot)`` -> sampling reasons blocking QC disposition (call under the lot lock).
-- ``lot_author_ids(lot)`` -> ids of everyone who sampled or recorded (including corrections)
-  any sampling record of the lot; they must not sign its QC disposition.
+- ``lot_author_ids(lot)`` -> IDs of inspection signers, samplers and recorders of sampling,
+  receipt or preparation evidence, including corrections. None may sign QC disposition.
 - ``test_requirements(lot)`` -> {code: oq.test-requirement/1 or /2 payload} for analytical, or hold.
 - ``catalog.services.batch_method_requirements()`` -> analytical method payloads for batches.
 
@@ -83,6 +83,7 @@ from .models import (
     DeviationReview,
     DeviationStatus,
     LotAssignment,
+    SamplePreparation,
     SamplingBasis,
     SamplingPlan,
     SamplingPlanRevision,
@@ -580,8 +581,8 @@ def record_author_ids(record, records=None):
 
 
 def lot_author_ids(lot):
-    """Users who signed an inspection selection, sampled, recorded sampling or received
-    one of the lot's samples, as a set of user ids.
+    """IDs of users who signed an inspection, sampled or recorded sampling, a receipt or
+    a preparation for this lot.
 
     Every record counts, including corrected originals and intermediate corrections, so the set
     covers each correction chain in full. Disposition must not be signed by any of them.
@@ -595,14 +596,20 @@ def lot_author_ids(lot):
         ids.update((sampled_by, recorded_by))
     # Whoever received one of its samples in the laboratory recorded lot data too.
     ids |= receiver_ids(lot)
+    # The first recorder prepared the material. Corrections and withdrawals count too.
+    ids.update(
+        SamplePreparation.objects.filter(sample__lot_id=lot.pk).values_list(
+            "recorded_by_id", flat=True
+        )
+    )
     ids.update(InspectionDecision.objects.filter(lot=lot).values_list("signed_by_id", flat=True))
     ids.discard(None)
     return ids
 
 
 def lot_authored_by(user_id):
-    """A lot filter: the lots ``user_id`` signed an inspection for, sampled, recorded sampling
-    for or received a sample of, the SQL form of ``lot_author_ids`` (keep the two in step:
+    """A lot filter for inspection, sampling, receipt and preparation authors, the SQL form
+    of ``lot_author_ids`` (keep the two in step:
     tests/test_lot_decision_queue.py compares them)."""
     from django.db.models import Exists, OuterRef, Q
 
@@ -616,6 +623,7 @@ def lot_authored_by(user_id):
             )
         )
         | Exists(SampleReceipt.objects.filter(sample__lot_id=lot, received_by_id=user_id))
+        | Exists(SamplePreparation.objects.filter(sample__lot_id=lot, recorded_by_id=user_id))
         | Exists(InspectionDecision.objects.filter(lot_id=lot, signed_by_id=user_id))
     )
 

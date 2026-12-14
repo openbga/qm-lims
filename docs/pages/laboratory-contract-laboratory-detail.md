@@ -4,7 +4,7 @@ urls: laboratory:contract_laboratory_detail
 views: laboratory.contract_views.contract_laboratory_detail
 templates: ops/record.html
 models: laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One contract laboratory: its identity, its approvals by method and the results that relied on it. Record approval evidence for a method here.
 ---
 
@@ -44,7 +44,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 - **Header**: breadcrumbs, title (the laboratory's name), its code and the label "Identity only", action button.
 - **Details**: the facts below.
 - **Approvals by method**: Approval (CLA-n, links to the approval), Method, Valid from, Valid until (inclusive), Evidence, State. Above it: "The register says who a laboratory is. A result it reports is accepted only under an approval for the method, signed by a second quality person." Empty: "No approval is recorded. Results from this laboratory are refused until an approval for the method is signed."
-- **Results that relied on this laboratory**: Accepted, Work (links to the test), Lot, Test, State, Reportable result, Report, Report dated, Approval (links to it), By. Above it: "Each row is one report accepted into a test record, with the test as it stands now. A correction that names another laboratory or another report is a new acceptance and adds a row." Empty: "No result has relied on it."
+- **Results that relied on this laboratory**: Accepted, Work (links to the test), Lot, Test, State, Reportable result, Report, Report dated, Approval (links to it), By. Above it: "Each row is one report accepted into a test record, with the test as it stands now. A correction adds a row if it adds units or changes the laboratory, report or reviewed assay." Empty: "No result has relied on it."
 - **Signatures**: "No signatures yet." The register has no signed step; signatures are on each approval.
 - **History**: audit events of this record with reasons and actors.
 
@@ -74,7 +74,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 
 - **Identity only**: this record approves nothing. A report from the laboratory is accepted only under an approval for the test's method that is signed, not revoked, and whose dates include the date of the report.
 - **Expired is not revoked**: an Expired approval still covers a report dated within its dates. A Revoked approval covers nothing.
-- **Results list**: newest first, the latest 50 ("Showing the latest 50 of N." when there are more). It is append-only: rows are never changed or removed. A correction that keeps the laboratory and the report adds no row; one that names another laboratory or report adds one.
+- **Results list**: newest first, the latest 50 ("Showing the latest 50 of N." when there are more). It is append-only: rows are never changed or removed. A correction that adds units or changes the laboratory, report or reviewed assay needs a new acceptance. Other corrections keep the approval and add no row.
 - **Immutable**: the code, name and location cannot be edited or deleted (database trigger). There is no edit, retire or delete action.
 - History shows `contract_laboratory.registered`; approvals keep their own signatures and history. An unknown ID returns 404.
 

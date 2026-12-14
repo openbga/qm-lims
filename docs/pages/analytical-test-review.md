@@ -10,7 +10,7 @@ summary: Independently review one submitted test and sign it with your PIN as re
 
 ## Common tasks
 ### Sign the review
-1. Check the replicates and the reportable result in the summary against the raw data.
+1. Check results against the raw data. Check [[Assay result A]] against a contract mass report, or the Test B revision in [[Acceptance]] for large units.
 2. Enter your [[Signing username]], [[Signature PIN]] and a [[Reason]].
 3. Select [[Sign and review]].
 ### Set or change your signature PIN
@@ -35,7 +35,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 ## Layout
 
-- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification as code and version with its hash, Sample used (the uses that stand, such as "250 mg of S-1-A1; 1.2 g of S-1" or, for a stability or reassessment test, "250 mg of STB-001 · Long-term 100 days", or "Not recorded"), Acceptance, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Assay result A for mass variation (the assay test, code, value and unit frozen with the result), Reported by contract laboratory ("code · name · report NUMBER dated DATE") when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"; Imported, when replicates were imported from an instrument export: "replicate N from FILE row R" for each, then " · read again from the stored file: agrees" or " · DOES NOT AGREE WITH THE STORED FILE:" with the reasons; Instrument readings, when a reading was taken for the test: "replicate N NAME VALUE UNIT from ASSET" for each reading the current replicates record (or "none recorded in the current replicates"), then "N readings not recorded:" with each, then " · read again: agrees" or " · DOES NOT AGREE WITH WHAT THE DEVICE SENT:" with the reasons), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and **Sign and review**.
+- Breadcrumbs and a card "Sign review · T-n": the sentence "Your signature records reviewed for T-n at record revision N", a summary (test, lot and sample, Specification as code and version with its hash, Sample used (the uses that stand, such as "250 mg of S-1-A1; 1.2 g of S-1" or, for a stability or reassessment test, "250 mg of STB-001 · Long-term 100 days", or "Not recorded"), Acceptance, Replicates as recorded separated by "; " with the unit, or for qualitative tests each outcome followed by what was observed in brackets, Assay result A for mass variation (the assay test, code, value and unit frozen with the result), Reported by contract laboratory ("code · name · report NUMBER dated DATE", plus the reported A, unit and test number for mass variation) when a contract laboratory reported the result, followed by Approval revoked when the approval it relied on was revoked since, Mean when there is one, Reportable with unit and " · conforms" or " · OUT OF SPECIFICATION"; Imported, when replicates were imported from an instrument export: "replicate N from FILE row R" for each, then " · read again from the stored file: agrees" or " · DOES NOT AGREE WITH THE STORED FILE:" with the reasons; Instrument readings, when a reading was taken for the test: "replicate N NAME VALUE UNIT from ASSET" for each reading the current replicates record (or "none recorded in the current replicates"), then "N readings not recorded:" with each, then " · read again: agrees" or " · DOES NOT AGREE WITH WHAT THE DEVICE SENT:" with the reasons), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and **Sign and review**.
 
 ## Actions
 
@@ -48,6 +48,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Acceptance (summary) | `AnalyticalTest.requirement` | Text | — | The frozen criterion and, when applicable, the table name and stages. For large-unit Test B the two groups of three form a single six-unit first stage. |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Review comment |
@@ -67,6 +68,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
   When the PIN was correct and the review is refused for a lot, the refusal is audited as `test.review_refused` on the test (the lots found, and the refusal message as the reason) although nothing is signed.
   A failing (out-of-specification) result found affected can still be reviewed, so its investigation decides it. Nothing is said when the configuration does not recheck lots.
 - **Instrument readings**: the summary lists the values read from connected balances and meters and the readings no replicate records (taken again, for example). They are kept as evidence; review them against the replicates. They do not block the review.
+- **Mass variation** uses the assay frozen at submission. Check each reported mass and confirm that the report identifies the same assay as the summary. Matching numbers alone do not identify a test. A conforming result cannot be reviewed if the assay no longer counts. Return the result for correction. A failing result still goes through review and investigation.
 - **Result reported by a contract laboratory**: the summary names the laboratory and its report; check the replicates against that report, which also holds the laboratory's batch QC, instruments and calculation inputs. The test has no QC batch of this laboratory, so the batch check does not apply. The reported values have no stored inputs and are not recalculated from inputs; the reportable result and conformance are still worked out again from the replicates and must match.
 - **Approval revoked**: when the approval the result relied on was revoked since, the summary shows "The approval this result relied on (CLA-n) was revoked on DATE TIME. The result stands as recorded. The approval's record lists every result that relied on it, for quality to assess under the laboratory's procedure." It is information only.
 - **Not enforced by this page**: a revoked contract laboratory approval does not block the review.

@@ -57,6 +57,12 @@ FORM_SURFACES = {
     "quality:disposition": ("md", ("quality",)),
     "quality:lot_reject": ("md", ("quality",)),
     "quality:lot_cancel": ("md", ("quality",)),
+    # Manufacturing batch references
+    "manufacturing:new": ("md", ("quality",)),
+    "manufacturing:material": ("md", ("quality",)),
+    "manufacturing:shipment": ("md", ("quality",)),
+    "manufacturing:correct": ("md", ("quality",)),
+    "manufacturing:withdraw": ("sm", ("quality",)),
     # Testing
     "analytical:observation_new": ("md", ("analyst",)),
     "analytical:observation_correct": ("md", ("analyst",)),
@@ -142,6 +148,10 @@ FORM_SURFACES = {
     "sampling:aliquot_used_up": ("sm", ("analyst", "quality")),
     "sampling:aliquot_dispose": ("sm", ("analyst", "quality")),
     "sampling:aliquot_withdraw": ("sm", ("analyst", "quality")),
+    "sampling:sample_prepare": ("md", ("analyst",)),
+    "sampling:aliquot_prepare": ("md", ("analyst",)),
+    "sampling:preparation_correct": ("md", ("analyst",)),
+    "sampling:preparation_withdraw": ("sm", ("analyst",)),
     "sampling:plan_new": ("lg", ("quality",)),
     "sampling:plan_version_new": ("lg", ("quality",)),
     "sampling:plan_approve": ("lg", ("quality",)),

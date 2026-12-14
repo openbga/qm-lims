@@ -501,3 +501,34 @@ class DisposeAliquotForm(forms.Form):
         help_text="For example: discarded as chemical waste, or autoclaved and discarded.",
     )
     reason = reason_field("Reason")
+
+
+class SamplePreparationForm(forms.Form):
+    expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    prepared_at = forms.DateTimeField(
+        label=f"Prepared at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    procedure = forms.CharField(
+        label="Procedure reference",
+        max_length=160,
+        help_text="Document identifier of the procedure used.",
+    )
+    procedure_version = forms.CharField(label="Procedure version", max_length=60)
+    work = forms.CharField(
+        label="Work performed", max_length=2000, widget=forms.Textarea(attrs={"rows": 3})
+    )
+    reason = reason_field("Reason")
+
+    def clean_prepared_at(self):
+        # The shared control displays minutes. Keep any finer precision on file when
+        # correcting another detail, so an unchanged form cannot create a new version.
+        value = self.cleaned_data["prepared_at"]
+        previous = self.initial.get("prepared_at")
+        if previous and value == previous.replace(second=0, microsecond=0):
+            return previous
+        return value
+
+
+class WithdrawPreparationForm(forms.Form):
+    expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    reason = reason_field("Reason")

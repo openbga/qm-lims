@@ -31,7 +31,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, models, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -71,6 +71,22 @@ def _lot(c):
 
 def _in(name, key):
     return lambda c: Q(**{f"{name}__in": c.ids(key)})
+
+
+def _manufacturing_batches(c):
+    return Q(pk__in={link.batch_id for link in c.records("material_links")})
+
+
+def _batch_shipments(c):
+    # The batch may use other lots. Keep only its shipment references. Preserve the history
+    # through withdrawal of this lot's link, without collecting any later unrelated shipments.
+    material = apps.get_model("manufacturing.Link").objects.filter(
+        batch_id=OuterRef("batch_id"), lot=c.lot
+    )
+    return Q(batch__in=c.ids("manufacturing_batches"), lot__isnull=True) & (
+        Exists(material.filter(replaced_by__isnull=True, withdrawn=False))
+        | Exists(material.filter(revision__gt=OuterRef("revision")))
+    )
 
 
 def _tests(c):
@@ -121,6 +137,19 @@ def _contexts(c):
 LOT_SECTIONS = (
     Section("lot", "Lot", "quality.Lot", lambda c: Q(pk=c.lot.pk)),
     Section("receipts", "Receipt details", "quality.LotReceipt", _lot),
+    Section("material_links", "Material use in manufacturing", "manufacturing.Link", _lot),
+    Section(
+        "manufacturing_batches",
+        "Manufacturing batches",
+        "manufacturing.Batch",
+        _manufacturing_batches,
+    ),
+    Section(
+        "batch_shipments",
+        "Shipments of manufacturing batches",
+        "manufacturing.Link",
+        _batch_shipments,
+    ),
     Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
     Section(
@@ -174,6 +203,12 @@ LOT_SECTIONS = (
         "Custody of aliquots",
         "sampling.AliquotCustody",
         _in("aliquot", "sample_aliquots"),
+    ),
+    Section(
+        "sample_preparations",
+        "Preparations of samples and aliquots",
+        "sampling.SamplePreparation",
+        _in("sample", "samples"),
     ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),

@@ -4,7 +4,7 @@ urls: analytical:plates_read
 views: analytical.plates.plates_read
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, analytical.Observation, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Enter each plate's colonies, or the positive tubes of each dilution for a most probable number, and the incubator temperature within the reading window. The system calculates the count, or keeps them as not countable.
 ---
 
@@ -35,6 +35,7 @@ Reads the plates or tubes of one replicate: each plate's colonies, or for a most
 ## Who can use it
 
 - Sign-in required. **Analyst** role only; others receive 403 Forbidden. Any analyst may read plates or tubes another analyst recorded.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The **Read** link shows in the Plates (or Tubes) panel of the test record to analysts while they are incubating and the window is open. The server repeats the checks.
 - A page that cannot be used redirects to the test record with a warning (see Rules).
 

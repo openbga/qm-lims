@@ -69,7 +69,7 @@
 {% endif %}
 {% endfill %}
 {% panel title="Receipt" heading_id="receipt-heading" %}
-  {% fill actions %}{% if can_record and lot.state == 'quarantine' %}{% if receipt %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_correct' lot.pk %}">Correct receipt details</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_new' lot.pk %}">Record receipt details</a>{% endif %}{% endif %}{% endfill %}
+  {% fill actions %}<a class="vr-panel-link" href="{% url 'manufacturing:list' %}?lot={{ lot.number|urlencode }}">Trace shipments{% icon name="arrow-right" %}</a>{% if can_record and lot.state == 'quarantine' %}{% if receipt %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_correct' lot.pk %}">Correct receipt details</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:receipt_new' lot.pk %}">Record receipt details</a>{% endif %}{% endif %}{% endfill %}
   {% if receipt %}
   <dl class="vr-facts">
     {% fact label="Source" value=receipt.get_source_display %}

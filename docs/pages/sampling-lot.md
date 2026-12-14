@@ -110,6 +110,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - A plan by lot size requires a whole item receipt and approved band. Before testing, a corrected receipt requires quality to assign again and confirm the new basis. During testing, a signed replacement can link a corrected receipt only while population and source match. Other changes hold further inspection and release.
 
 - **Frozen content**: an assignment stores the approved specifications, methods, plan and rule set versions as they were; later approvals, including one that retires a frozen version, do not change it until requirements are assigned again or replaced.

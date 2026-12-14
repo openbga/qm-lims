@@ -78,6 +78,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - Inspection by lot size is resolved for each scope first. The signer of an inspection selection cannot decide a conflict for the same lot. Unchosen alternatives keep their signed selection and count plan.
 
 - **What applies is read once**: when the page opens, and once more at the moment of signing, the versions in force are read for the material, stage and scopes of the hold: the specification of every scope, their methods, the lot's own rule set, the additional rule sets that name the material, stage or scopes, and the sampling plan (as on Assign requirements). At signing, the page's fingerprint (Basis) is checked against that one read and the same read is frozen with your choices; nothing is read a second time. The conflicts listed are those of the versions in force now, which may differ from the reasons recorded with the hold.

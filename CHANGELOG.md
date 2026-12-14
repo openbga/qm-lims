@@ -8,6 +8,66 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  An operator can keep a readable copy of these records with their audit trails, signatures and original rehearsal files, even if the laboratory has no lots. Operators can also include every equipment use, including work outside lots. A check runs with Python alone and can compare records from before and after an upgrade.
+
+  > **Technical notes**
+  >
+  > - Run `archive_records --laboratory` with an operator, purpose and new output folder. The index uses `oq.laboratory-archive/1`. The existing lot archive format and default selection stay the same.
+  > - Add `--equipment-uses` to `--laboratory` for `oq.laboratory-archive/2`. It keeps work references but omits reagent use rows. Compare archives made with the same selection.
+  > - The operator's audit event `laboratory.records_archived` records the purpose, counts, archive id and index SHA-256. Keep the digest separately. See [Archive of laboratory records](https://github.com/openbga/qm-lims/blob/develop/docs/operations.md#archive-of-laboratory-records).
+  > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
+  > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
+
+- **Security**: Check analyst access again when saving test data · Testing · 2026-12-14 · [#200](https://github.com/openbga/qm-lims/pull/200)
+
+  If an administrator removes your analyst role or deactivates your account while a save is waiting, the system refuses the entry or correction. Existing results stay unchanged.
+
+  In the application: **Testing: tests**
+
+- **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > For two accepted passes at the same instant, the higher calibration ID comes later, as on the equipment record. The demo reset adds six months of calibration deadlines and labels synthetic investigation and threshold dates separately from actual signature times.
+  >
+  > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
+
+- **Added**: Exchange lot receipts and signed QC decisions through local files · Lots · 2026-12-14
+
+  An analyst with command access can receive a lot from a goods receipt or production order file. The lot appears in **Lots** in quarantine, with the same checks and correction history as a receipt entered there. Quality staff can export its signed release or rejection with the original document reference.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - `import_erp_lot` reads one `oq.erp-lot/1` JSON file. It refuses duplicate or conflicting document lines and records `erp.lot_imported` with the receipt.
+  > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
+  > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
+
+- **Fixed**: Prevent cancellation of a lot recorded as used in manufacturing · Lots · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
+
+  Quality can no longer select **Cancel lot received in error** while a manufacturing batch lists the lot as used. This check also applies if the signing page was already open. Use **Trace shipments** on the lot to check the source document and withdraw a material link only if it was recorded in error.
+
+  In the application: **Material lots**
+
+- **Added**: Record preparations on received samples and aliquots · Sampling · 2026-12-14
+
+  While a lot is in quarantine, analysts can open a received sample or aliquot and choose **More** then **Record preparation** to describe their work and the procedure version they used. **Preparations** keeps the original entry, corrections and withdrawals, including who recorded each one. A preparation leaves the quantity unchanged, and a current preparation prevents withdrawing its aliquot.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Apply the `sampling.0009_sample_preparation` migration. Preparation entries are append-only. Each entry increments the lot revision and excludes the recorder from the lot decision.
+  > - The new audit actions are `sample.preparation_recorded`, `sample.preparation_corrected` and `sample.preparation_withdrawn`.
+  > - Lot record exports include the `sample_preparations` section and its audit history.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
@@ -34,6 +94,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Each `lot.inspection_selected` event links an immutable decision to a signature with meaning `inspection_selected`. The lot assignment carries `oq.lot-inspection/1` evidence for each source. The complete lot record includes the decisions.
   > - The optional `inspections` array in `oq.certificate-data/1` mirrors the printed bands and selections. A scoped certificate omits other scopes and the `applied` flag.
   > - A series follows signed decisions by source, specification version and test. The site supplies the plan values and switching rules. No automatic switching is applied. A population or source change after testing begins holds further inspection and release.
+
+- **Added**: Trace shipments back to material lots through manufacturing batches · Lots · 2026-12-14
+
+  Open **Manufacturing batches** from **Lots** to find a shipment's material lots, or use **Trace shipments** on a lot to follow it through batches to shipments. Quality staff record the manufacturer's document and version for each link. Corrections and withdrawals keep the previous evidence and the reason for each change.
+
+  On a batch, use **Columns** below **Material lots** and **Shipments** to save a separate layout for each table. Your account remembers both layouts across batches.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > Apply the new `manufacturing` migrations before use. The audit actions are `manufacturing.batch_recorded`, `manufacturing.link_recorded`, `manufacturing.link_corrected` and `manufacturing.link_withdrawn`.
+  >
+  > Lot record exports include `material_links`, `manufacturing_batches` and `batch_shipments` for the selected lot. Manufacturing links leave signed QC evidence unchanged. These references are entered locally and do not initiate an exchange with an external system.
 
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
@@ -602,6 +676,64 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Choose large-unit disintegration for an approved Test B method · Specifications · 2026-12-14
+
+  In **Add test**, quality can choose **Large-unit disintegration (Test B, PDG Q-02 Rev 2)**
+  under **Acceptance table in stages** when the approved method calls for it.
+  The first six observations appear in two groups of three and share one decision.
+  Existing specifications and tests keep their original table.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > The distinct table name stays in the frozen `oq.stage-table/3` data. Test B observation
+  > entry checks the displayed test revision before assigning a unit number. Group labels
+  > follow unit position and do not record apparatus or run identity. The site determines
+  > the applicable method and edition.
+
+- **Fixed**: Compare frozen laboratory records with their own signatures · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  The offline archive check flags differences between signed and stored monitoring records, accepted configurations and lists of rehearsal files. A missing signature fails the check. Earlier approvals remain verifiable after newer versions take effect.
+
+  > **Technical notes**
+  >
+  > - Both laboratory archive versions use the same checks. No database or archive format change is needed.
+
+- **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+
+  In the application: **Figures**
+
+  > **Technical notes**
+  >
+  > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
+
+- **Fixed**: Count only maintenance calibrations that covered equipment in service · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, a calibration performed during maintenance adds a deadline only if the accepted pass took effect while the equipment was in service. A removal before the pass took effect can no longer make the deadline appear met.
+
+  In the application: **Lots and investigations**
+
+- **Added**: Find accounts with stopped two-factor sign-in on the Admin tab · Dashboard · 2026-12-14
+
+  Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
+
+  In the application: **Administrator dashboard**
+
+- **Added**: Record a contract laboratory's mass variation results · Testing · 2026-12-14
+
+  On the test record, choose **Record contract laboratory result** to enter the assay result A and each mass on the report. A must match the reviewed assay for the same material exactly. If another assay replaces it before submission, check the report and enter A again in a correction.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Each reported mass keeps the entered A and the reviewed test, code, value and unit under `Observation.eligibility.contract.assay`. The audit shows this evidence before and after a correction.
+  > - A correction that changes the reviewed assay requires a new approval check, even if the value stays the same.
+  > - No migration or change to certificate wording.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
@@ -694,6 +826,26 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
+
+- **Fixed**: Record a sample immediately after a demonstration reset · Sampling · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The first time shown in **Record sampling** now falls within the new demonstration plan. Previously, using the suggested time in the first minute could produce a message that the plan was not yet effective.
+
+  In the application: **Sampling: Lots**
+
+  > **Technical notes**
+  >
+  > New synthetic profiles from `seed_qc_profiles` take effect at the start of the current minute. Existing profiles, signature times and checks on the sampling time stay unchanged.
+
+- **Fixed**: See which demonstration accounts have never signed in · Dashboard · 2026-12-14
+
+  New demonstration accounts show **Never signed in** under **Last sign-in** in **Users and roles**. They appear in **Unused accounts** on the **Admin** tab until their first sign-in.
+
+  In the application: **Users and roles**
+
+  > **Technical notes**
+  >
+  > Seeding no longer supplies a synthetic prior sign-in. Existing sign-in timestamps are unchanged.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

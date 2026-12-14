@@ -71,6 +71,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 
 - Anyone who signed an inspection selection on this lot cannot sign its rejection, even if a later assignment superseded the selection.
 
+- Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):
   - An investigation that is not closed: "<investigation> is open. Conclude it before the lot is rejected: the investigation is completed whatever is decided about the lot."

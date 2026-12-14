@@ -1,19 +1,22 @@
 """The demonstration laboratory's lots: one at every step of the QC flow."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.urls import reverse
 from django.utils import timezone
 
 from analytical import holding
 from analytical import services as analytical
 from analytical.models import AnalyticalTest, Investigation
-from core.demo_laboratory.lots import seed_lots
+from core.demo_laboratory.lots import Lots, seed_lots
 from core.models import ElectronicSignature
 from planning import services as planning
 from quality.dashboard import lot_queues
 from reporting.models import Report
+from sampling.models import SamplingRecord
 from tests.demo_laboratory_support import seeded_context
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -73,3 +76,48 @@ def test_the_seeded_analyst_cannot_review_their_own_work(settings, monkeypatch):
             expected_revision=test.revision,
             reason=ctx.reason("self-review attempt"),
         )
+
+
+def test_new_demo_plan_accepts_the_sampling_form_during_its_first_minute(
+    client, settings, monkeypatch
+):
+    # The browser submits whole minutes. A reset at 46 seconds past the minute
+    # must not leave a just-approved demonstration plan unusable until the next one.
+    now = timezone.now().replace(second=46, microsecond=123456)
+    with patch.object(timezone, "now", return_value=now):
+        ctx = seeded_context(settings, monkeypatch)
+        lots = Lots(ctx)
+        lot = lots.receive("0002")
+        lots.assign(lot)
+        client.force_login(ctx.people["analyst"])
+        url = reverse("sampling:sampling_new", args=[lot.pk])
+        current = timezone.localtime(now).replace(second=0, microsecond=0)
+        minute = current.strftime("%Y-%m-%dT%H:%M")
+        page = client.get(url)
+        assert f'name="sampled_at" value="{minute}"' in page.content.decode()
+        data = {
+            "reference": "SYN-FIRST-MINUTE",
+            "location": "Synthetic device line",
+            "containers_total": "10",
+            "containers_sampled": "8",
+            "container_ids": ", ".join(f"C{n}" for n in range(1, 9)),
+            "quantity": "8",
+            "quantity_unit": "units",
+            "reason": "Synthetic sampling after a reset",
+        }
+        previous = (current - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M")
+        early = client.post(url, {**data, "sampled_at": previous})
+        assert "is not effective at this sampling time" in early.content.decode()
+        assert not SamplingRecord.objects.filter(lot=lot).exists()
+        saved = client.post(url, {**data, "sampled_at": minute})
+        assert saved.status_code == 302
+        record = SamplingRecord.objects.get(lot=lot)
+        assert record.sampled_at == current
+        assert record.plan_revision.effective_from == current
+        approval = ElectronicSignature.objects.get(
+            object_type="sampling.samplingplanrevision",
+            object_id=str(record.plan_revision_id),
+            meaning="approved",
+        )
+        assert approval.signer == ctx.people["quality"]
+        assert approval.signed_at == now

@@ -23,7 +23,7 @@ summary: Record what was actually sampled from a lot against its approved sampli
 ## Good to know
 - A deviation is required when fewer containers or less than the plan's minimum amount are recorded.
 - A deviation blocks QC disposition until quality accepts it.
-- The sampling time must fall within the plan version's effective period and cannot be in the future.
+- Enter a whole minute within the plan’s effective period. Future times cannot be used. A fresh demo plan includes the minute it was created.
 - The amount unit must be the one the approved plan states.
 - Recording sampling makes you an author of the lot's data, so you cannot sign its QC disposition.
 

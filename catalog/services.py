@@ -970,6 +970,11 @@ def _validate_stages(line, errors):
     except stage_tests.StageTableError as exc:
         errors["stages"] = str(exc)
         return
+    # A service-supplied draft must not give other criteria the frozen Test B identity.
+    # Keep this check at authoring and approval so historical tables still parse as recorded.
+    if table.name == stage_tests.TEST_B_NAME and table != stage_tests.TEST_B_TABLE:
+        errors["stages"] = "The Test B name requires the large-unit disintegration table."
+        return
     if table.by_outcome:
         if line.result_type != "qualitative" or line.expected_result != "conforms":
             errors["result_type"] = (

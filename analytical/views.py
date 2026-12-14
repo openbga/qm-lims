@@ -144,9 +144,14 @@ def contract_notice(source):
 def contract_text(source):
     """One line naming the contract laboratory and its report, from frozen evidence."""
     laboratory, report = source["laboratory"], source["report"]
+    assay = source.get("assay")
+    detail = ""
+    if assay:
+        result = assay["result"]
+        detail = f" · assay result A {assay['reported']} {result['unit']} ({result['label']})"
     return (
         f"{laboratory.get('code', '')} · {laboratory.get('name', '')} · report "
-        f"{report.get('number', '')} dated {report.get('date', '')}"
+        f"{report.get('number', '')} dated {report.get('date', '')}{detail}"
     )
 
 
@@ -863,10 +868,6 @@ def test_detail(request, pk):
     if request.method == "POST":
         return test_submit(request, test)
     spec = test.spec
-    mass = mass_view(test, spec)
-    if mass is not None:
-        # Mass variation: the units are judged with the assay result A, frozen or counting now.
-        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     observations = list(
         test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
             "source_file__content"
@@ -908,6 +909,10 @@ def test_detail(request, pk):
         )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    mass = mass_view(test, spec, current)
+    if mass is not None:
+        # Mass variation: the units are judged with the assay result A, frozen or counting now.
+        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     stages = stage_view(spec, current, observations)
     # Another time point of the same dosage units that asks for more units first.
     stage_note = (
@@ -1165,6 +1170,7 @@ def stage_view(spec, current, observations):
     contents = dict(zip((o.pk for o in current), progress.contents, strict=False))
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
+        obs.recording_group = spec.stages.recording_group(obs.replicate)
         obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
         obs.content = contents.get(obs.pk)
     first = progress.recorded + 1
@@ -1188,7 +1194,7 @@ def stage_view(spec, current, observations):
     }
 
 
-def mass_view(test, spec):
+def mass_view(test, spec, current):
     """For a test of mass variation, the assay result A its units are judged with: ``record``
     (``mass_variation.frozen``, or None), ``frozen`` when the submission froze it, otherwise
     the one that counts now, and ``refusal`` why none does. None for any other test."""
@@ -1196,8 +1202,7 @@ def mass_view(test, spec):
         return None
     record, refusal = test.assay_result, None
     if not record and test.state == AnalyticalTest.State.OPEN:
-        source, refusal = mass_variation.assay_source(test)
-        record = mass_variation.frozen(source) if source is not None else None
+        record, refusal = mass_variation.assay_for_units(test, current)
     return {
         "record": record,
         "frozen": bool(test.assay_result),
@@ -1419,6 +1424,12 @@ def test_late_start(request, pk):
     )
 
 
+def recording_group_summary(spec, replicate):
+    """A guide to the first six Test B positions, including when correcting a unit."""
+    group = spec.stages.recording_group(replicate) if spec.is_staged else None
+    return [("Recording group", f"{group} of 2")] if group else []
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def observation_new(request, pk):
@@ -1435,7 +1446,9 @@ def observation_new(request, pk):
         return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    if test.current_observations().count() >= test.spec.most_units:
+    spec = test.spec
+    replicate = test.current_observations().count() + 1
+    if replicate > spec.most_units:
         return unavailable(
             request,
             services.all_recorded(test.spec),
@@ -1448,8 +1461,15 @@ def observation_new(request, pk):
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
-    form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
+    form = ReadingForm(
+        request.POST or None,
+        spec=spec,
+        choices=choices,
+        expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+    )
     if request.method == "POST" and form.is_valid():
+        if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
+            return unavailable(request, services.STALE, back)
         if perform(
             form,
             lambda: services.record_observation(actor=request.user, test=test, **form.cleaned_data),
@@ -1457,8 +1477,6 @@ def observation_new(request, pk):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
         readings.drop_refused(form, test.spec)
-    replicate = test.current_observations().count() + 1
-    spec = test.spec
     stage = (
         next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
         if spec.is_staged
@@ -1491,6 +1509,7 @@ def observation_new(request, pk):
                 else []
             ),
             *([("Counted", spec.stages.counted.capitalize())] if plan else []),
+            *recording_group_summary(spec, replicate),
             *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
@@ -1553,6 +1572,7 @@ def observation_correct(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *recording_group_summary(test.spec, observation.replicate),
             (
                 "Result being corrected",
                 f"{observation.value_text} {observation.unit}".strip(),
@@ -1578,11 +1598,8 @@ def contract_result(request, pk):
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
     current = list(test.current_observations().order_by("replicate", "pk"))
-    refusal = (
-        services.subject_refusal(test)
-        or services.contract_refusal(test, current)
-        or services.supplier_refusal(test)
-    )
+    assay, refusal = services.contract_entry(test, current)
+    refusal = services.subject_refusal(test) or refusal or services.supplier_refusal(test)
     if refusal:
         return unavailable(request, refusal, back)
     spec = test.spec
@@ -1591,8 +1608,10 @@ def contract_result(request, pk):
         return unavailable(request, hold, back)
     correcting = bool(current)
     initial = {"expected_revision": test.revision}
+    if assay:
+        initial["expected_assay_id"] = assay["test"]
     if correcting:
-        initial.update(ContractResultForm.initial_from(test, current))
+        initial.update(ContractResultForm.initial_from(test, current, assay=assay))
         # The laboratory already relied on stays selectable, so a transcription error can be
         # corrected whatever has happened to its approval since.
         recorded = current[0].contract["laboratory"]
@@ -1653,6 +1672,7 @@ def contract_result(request, pk):
             *test_summary(test),
             ("Method", f"{spec.method.code} revision {spec.method.revision}"),
             *units,
+            *([("Reviewed assay result A", mass_variation.described(assay))] if assay else []),
             *(
                 [
                     ("Result being corrected", readings_text(test)),
@@ -1668,8 +1688,11 @@ def contract_result(request, pk):
                 "its report. Its batch QC, instruments, reagents and any calculation inputs "
                 "stay in its own report, which the reviewer checks."
                 + (
-                    " A correction that keeps the laboratory and the report keeps the approval "
-                    "already relied on."
+                    " A correction keeps the approval if the laboratory, report and assay stay "
+                    "the same and no units are added."
+                    if correcting and assay
+                    else " A correction that keeps the laboratory and the report keeps the "
+                    "approval already relied on."
                     if correcting
                     else ""
                 ),
