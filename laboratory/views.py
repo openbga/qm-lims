@@ -1840,7 +1840,7 @@ def reagent_prepare(request):
         if lot:
             messages.success(
                 request,
-                f"Solution recorded, last day of use {lot.last_use_on.isoformat()}; independent "
+                f"Solution recorded, last day of use {display_day(lot.last_use_on)}; independent "
                 "release needed before use.",
             )
             return redirect("laboratory:reagent_detail", pk=lot.pk)
@@ -2613,14 +2613,15 @@ def _requalification_notice(notice, lot, pending, refusal=""):
     no longer be approved."""
     if pending is None:
         return notice
-    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
-        pending.recorded_by
+    recorded = (
+        f"A requalification to {display_day(pending.new_last_use_on)}, recorded by "
+        + person(pending.recorded_by)
     )
     text = (
         f"{recorded}, cannot be approved: {refusal} Withdraw it."
         if refusal
         else f"{recorded}, awaits approval by a quality person who did not record it. Until "
-        f"then the lot's last day of use stays {day(lot.last_use_on)}."
+        f"then the lot's last day of use stays {display_day(lot.last_use_on)}."
     )
     if notice is None:
         return {"tone": "info", "label": "Requalification awaiting approval", "text": text}
@@ -2756,7 +2757,7 @@ def reagent_open(request, pk):
         )
         if done:
             messages.success(
-                request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
+                request, f"Opening recorded; last day of use {display_day(done.last_use_on)}."
             )
             return redirect(detail)
     # A requalification approved before the opening takes the place of the expiry date.

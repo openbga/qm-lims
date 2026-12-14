@@ -37,11 +37,12 @@ from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 
-from core.display import display_day, display_number
+from core.display import calendar_day, display_day, display_number
 from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
 
 register = template.Library()
+register.filter(calendar_day)
 register.filter(display_day)
 register.filter(display_number)
 

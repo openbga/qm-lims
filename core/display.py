@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.utils import dateformat, numberformat
+from django.utils.html import format_html
 
 DATE_FORMATS = {
     "iso": "Y-m-d",
@@ -31,6 +32,17 @@ def display_day(value):
     if not isinstance(value, date) or isinstance(value, datetime):
         return value
     return dateformat.format(value, choice("DISPLAY_DATE_FORMAT", DATE_FORMATS))
+
+
+def calendar_day(value):
+    """An optional date in a read-only staff cell. Never parse recorded text or drop a time."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if not isinstance(value, date):
+        return value
+    return format_html('<time datetime="{}">{}</time>', value.isoformat(), display_day(value))
 
 
 def display_number(value):

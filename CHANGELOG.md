@@ -610,7 +610,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Changed**: Read dates and counts consistently across dashboards and reminders · Dashboards and Planning · 2026-12-14
 
-  The laboratory’s chosen formats now apply to dashboard dates, counts and figures, **Material lots** dates and **Reminders**. The date above a page title and the counts below a list use those formats too. The Quality comparison uses less space between columns on a phone. Reminder details use the full width of their column.
+  The laboratory’s chosen formats now apply to dashboard dates, counts and figures, **Material lots** dates and **Reminders**. Counts on the **Audit trail**, **Laboratory operations** and **Stability and retention** pages now match the totals below their lists. Dates on lot and method summaries and in stock confirmations match the linked records. Page headings and list footers also use the chosen formats. The Quality comparison uses less space between columns on a phone. Reminder details use the full width of their column.
 
   In the application: **QC flow**
 

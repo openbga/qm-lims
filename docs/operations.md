@@ -643,7 +643,10 @@ These choices apply to read-only period and table dates, counts and elapsed days
 | Where | What follows the laboratory's settings |
 |---|---|
 | Role dashboards and **QC flow** | Calendar dates, queue counts, waiting days and the Quality tab's figure comparison |
-| **Material lots** | Receipt, retest and expiry dates |
+| **Audit trail** | Matching event count |
+| **Laboratory operations** and **Stability and retention** | Queue counts |
+| **Material lots** and individual lots | Receipt, retest and expiry dates, reassessment sampling and new retest dates, retention anchors and dates |
+| Individual methods | Completion dates of evidence records, due dates and total number of participations |
 | **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
 | Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
 
@@ -652,7 +655,7 @@ The date setting also applies to these calendar dates on staff lists and records
 | Where | Dates shown in the chosen format |
 |---|---|
 | **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
-| **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use |
+| **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use, including confirmations and pending requalification notices |
 | Method evidence and proficiency testing | Completion, due, receipt and report dates |
 | Supplier records | Qualification periods and lot receipt dates |
 | **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |

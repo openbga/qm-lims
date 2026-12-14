@@ -4,7 +4,7 @@ urls: stability:overview
 views: stability.views.overview
 templates: ops/overview.html
 models: stability.ShelfLifeEvaluation, stability.Pull, stability.Protocol, stability.Study, stability.Hold, stability.RetentionObligation, stability.ReserveSample
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Stability work queues at a glance: overdue and due pulls, pulls awaiting acceptance, draft protocols, shelf-life evaluations in draft, active holds, reserve gaps and visual examinations due. Each count opens the list that resolves it.
 ---
 
@@ -61,6 +61,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 
 ## Rules and hidden logic
 
+- Queue counts use the laboratory’s number format, just like the total below each list they open.
 - Only Scheduled pulls of active studies count as overdue or due; each count equals the rows of the pull list it opens. The window is the due date ± the timepoint's window days: **due** from the first to the last day of the window (inclusive), **overdue** after it closes, **upcoming** before it opens. Awaiting acceptance counts pulls in state Pulled. All three consider active studies only.
 - Pulls outside acceptance criteria counts accepted pulls tested in the system whose confirmed results fall outside the criteria, in active and closed studies.
 - The other queues count every record, whatever its age.
