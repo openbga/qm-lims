@@ -4,13 +4,13 @@ urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
 
 ## Common tasks
 ### Sign the review
-1. Check the replicates and the reportable result in the summary against the raw data.
+1. Check the replicates and the reportable result against the raw data. For large-unit disintegration, check the Test B revision in [[Acceptance]].
 2. Enter your [[Signing username]], [[Signature PIN]] and a [[Reason]].
 3. Select [[Sign and review]].
 ### Set or change your signature PIN
@@ -48,6 +48,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Acceptance (summary) | `AnalyticalTest.requirement` | Text | — | The frozen criterion and, when applicable, the table name and stages. For large-unit Test B the two groups of three form a single six-unit first stage. |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Review comment |

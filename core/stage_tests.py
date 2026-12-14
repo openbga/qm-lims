@@ -49,7 +49,9 @@ unit conforms), nothing is rounded, and the result is the line's outcome: it con
 stage decided is met. Such a table is also decided at the end of a stage whose units leave no later
 stage open (three of the first six units that do not conform fail without twelve more, as the
 harmonised text asks for twelve more only when one or two fail). It is judged on its own: the
-harmonised text has no lines of the same units held to one stage.
+harmonised text has no lines of the same units held to one stage. The separately selected
+large-unit preset (PDG Q-02 Revision 2, Test B) groups the first six observations for entry.
+Both groups count towards the same first-stage decision.
 
 A fourth shape (``oq.stage-table/4``) is a plan of acceptance sampling by attributes, as ISO 2859-1
 and ANSI/ASQ Z1.4 describe it: one sample (single sampling) or two (double sampling), each of a
@@ -135,6 +137,9 @@ IMMEDIATE, EXTENDED, ACID = "immediate", "extended", "acid"
 UNIFORMITY = "uniformity"
 MASS_VARIATION = "mass_variation"
 DISINTEGRATION = "disintegration"
+DISINTEGRATION_B = "disintegration_b"
+# The v3 name is part of the frozen requirement. Keep it stable even if menu wording changes.
+TEST_B_NAME = "Large-unit disintegration (Test B, PDG Q-02 Rev 2)"
 SINGLE, DOUBLE = "attribute_single", "attribute_double"
 PRESETS = {
     IMMEDIATE: "Quantity Q: immediate release, or the buffer stage of delayed release",
@@ -143,12 +148,13 @@ PRESETS = {
     UNIFORMITY: "Uniformity of dosage units by content uniformity: acceptance value",
     MASS_VARIATION: "Uniformity of dosage units by mass variation: masses and the assay result",
     DISINTEGRATION: "Disintegration: 6 units, then 12 more, at least 16 of 18 conforming",
+    DISINTEGRATION_B: TEST_B_NAME,
     SINGLE: "Sampling by attributes, single: one sample, accept and reject numbers",
     DOUBLE: "Sampling by attributes, double: a second sample when the first does not decide",
 }
 # The presets judged on a qualitative result (whether each unit conforms), and those judged on a
 # count in the unit "count" (plans of sampling by attributes); the others on a number.
-QUALITATIVE_PRESETS = (DISINTEGRATION,)
+QUALITATIVE_PRESETS = (DISINTEGRATION, DISINTEGRATION_B)
 COUNT_PRESETS = (SINGLE, DOUBLE)
 COUNT_UNIT = "count"
 # The tables of the acceptance value, which take a target content T and an L2.
@@ -663,6 +669,12 @@ class Table:
             data["mass"] = self.mass.data()
         return data
 
+    def recording_group(self, number):
+        """A display guide for the first six large units, never a separate decision."""
+        if self == TEST_B_TABLE and 1 <= number <= 6:
+            return 1 if number <= 3 else 2
+        return None
+
     def lines(self, unit):
         """Each stage in words: [(label, text)]."""
         if self.by_count:
@@ -680,6 +692,8 @@ class Table:
             zip(self.stages, self.totals, strict=True), start=1
         ):
             added = f"{stage.units} units" if number == 1 else f"{stage.units} more units"
+            if number == 1 and self == TEST_B_TABLE:
+                added += " in two groups of 3"
             rows.append(
                 (
                     f"Stage {number}",
@@ -1239,6 +1253,15 @@ def _units(lower=None, upper=None, outside=0):
     }
 
 
+# Both presets have identical criteria. Only large-unit disintegration shows recording groups.
+# Match the complete frozen table so neither a name nor a set of counts alone can select it.
+_DISINTEGRATION_STAGES = (
+    Stage(6, (Criterion(OUTCOME, None, None, 0),)),
+    Stage(12, (Criterion(OUTCOME, None, None, 2),)),
+)
+TEST_B_TABLE = Table(TEST_B_NAME, _DISINTEGRATION_STAGES)
+
+
 def preset(kind, lower, upper, unit, target=None, deviation=None, mass_unit=None, assay=None):
     """The harmonised table of this kind for a line with these limits, as data to store.
 
@@ -1279,16 +1302,16 @@ def preset(kind, lower, upper, unit, target=None, deviation=None, mass_unit=None
         raise StageTableError(
             "A mass unit and an assay line belong to the table of mass variation."
         )
-    if kind == DISINTEGRATION:
+    if kind in QUALITATIVE_PRESETS:
         if lower is not None or upper is not None or unit:
             raise StageTableError(
                 "The disintegration table judges a qualitative test whose units each conform or "
                 "not: it has no unit and no limits."
             )
-        outcome = Criterion(OUTCOME, None, None, 0)
-        table = Table(
-            "Disintegration: 6 units, then 12 more",
-            (Stage(6, (outcome,)), Stage(12, (Criterion(OUTCOME, None, None, 2),))),
+        table = (
+            TEST_B_TABLE
+            if kind == DISINTEGRATION_B
+            else Table("Disintegration: 6 units, then 12 more", _DISINTEGRATION_STAGES)
         )
         data = table.data()
         parse(data)

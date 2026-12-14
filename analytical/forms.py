@@ -145,16 +145,20 @@ class ReadingForm(BenchForm):
     Numeric and count: a value with an optional "reported as less than" choice. Qualitative: one
     outcome from the requirement's controlled pair plus what was observed. Calculated (the
     method has a calculation): one value per approved input; the server calculates the result.
-    ``cleaned_data`` holds exactly the service's arguments (value, qualifier, outcome,
-    observed_text, inputs, equipment_ids, reagent_ids).
+    ``cleaned_data`` holds exactly the service's arguments. For large-unit Test B the entry
+    form also carries the revision at which the next unit and its recording group were shown.
     """
 
     raw_reference = _raw_reference()
 
-    def __init__(self, *args, spec, choices, **kwargs):
+    def __init__(self, *args, spec, choices, expected_revision=None, **kwargs):
         super().__init__(*args, choices=choices, method=spec.method, **kwargs)
         self.spec = spec
         fields = {}
+        if expected_revision is not None:
+            fields["expected_revision"] = forms.IntegerField(
+                widget=forms.HiddenInput, initial=expected_revision
+            )
         calculation = spec.calculation
         if calculation is not None:
             for item in calculation.inputs:

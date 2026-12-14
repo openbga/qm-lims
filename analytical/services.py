@@ -659,6 +659,7 @@ def record_observation(
     reagent_ids=(),
     reason="",
     readings=None,
+    expected_revision=None,
 ):
     """Record the next replicate: a number (optionally reported as less than it), an outcome,
     or, when the method has a calculation, the inputs the value is calculated from.
@@ -678,6 +679,12 @@ def record_observation(
             raise ValidationError("This test is not accepting observations.")
         _raise(supplier_refusal(locked))
         spec = locked.spec
+        # A concurrent entry could put this Test B observation in a different group.
+        # Check the form revision (or the caller's test revision) under the unit assignment lock.
+        if spec.stages == stage_tests.TEST_B_TABLE:
+            _check_revision(
+                locked, test.revision if expected_revision is None else expected_revision
+            )
         if locked.contract_source() is not None:
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:

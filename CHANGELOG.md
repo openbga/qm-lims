@@ -587,6 +587,22 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Choose large-unit disintegration for an approved Test B method · Specifications · 2026-12-14
+
+  In **Add test**, quality can choose **Large-unit disintegration (Test B, PDG Q-02 Rev 2)**
+  under **Acceptance table in stages** when the approved method calls for it.
+  The first six observations appear in two groups of three and share one decision.
+  Existing specifications and tests keep their original table.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > The distinct table name stays in the frozen `oq.stage-table/3` data. Test B observation
+  > entry checks the displayed test revision before assigning a unit number. Group labels
+  > follow unit position and do not record apparatus or run identity. The site determines
+  > the applicable method and edition.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
