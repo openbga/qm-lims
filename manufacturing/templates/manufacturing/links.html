@@ -1,14 +1,8 @@
 {% load ui %}
 {% panel title=title heading_id=heading table=True %}
-  {% list_results items=items noun=noun sizes=True empty_title=empty %}
-  <div class="vr-table-wrap">
-    <table class="table vr-table" aria-labelledby="{{ heading }}">
-      <thead><tr>
-        {% if materials %}<th scope="col">Material lot</th><th scope="col">QC status</th>{% else %}<th scope="col">Shipment</th>{% endif %}
-        <th scope="col">Source document</th><th scope="col">Recorded</th>
-        {% if can_record %}<th scope="col">Actions</th>{% endif %}
-      </tr></thead>
-      <tbody>
+  {% list_results items=items grid=grid noun=noun sizes=True empty_title=empty %}
+  {% grid_table grid=grid columns=columns label=heading %}
+    <tbody>
       {% for link in items %}
       <tr>
         {% if materials %}
@@ -22,8 +16,7 @@
         {% if can_record %}<td><a href="{% url 'manufacturing:correct' link.pk %}">Correct reference<span class="visually-hidden"> for {{ link.subject }}</span></a><br><a href="{% url 'manufacturing:withdraw' link.pk %}">Withdraw link<span class="visually-hidden"> for {{ link.subject }}</span></a></td>{% endif %}
       </tr>
       {% endfor %}
-      </tbody>
-    </table>
-  </div>
+    </tbody>
+  {% endgrid_table %}
   {% endlist_results %}
 {% endpanel %}

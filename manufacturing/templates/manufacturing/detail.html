@@ -27,8 +27,8 @@
     <p class="vr-muted">These links describe the manufacturer’s records. They do not authorize material use, release or shipment.</p>
   {% endpanel %}
 {% endfill %}
-{% include "manufacturing/links.html" with items=materials materials=True title="Material lots" heading="materials-heading" noun="material lots" empty="No material lots linked" can_record=can_record batch=batch request=request only %}
-{% include "manufacturing/links.html" with items=shipments title="Shipments" heading="shipments-heading" noun="shipments" empty="No shipments linked" can_record=can_record batch=batch request=request only %}
+{% include "manufacturing/links.html" with items=materials materials=True grid="manufacturing.materials" columns=material_columns title="Material lots" heading="materials-heading" noun="material lots" empty="No material lots linked" can_record=can_record batch=batch request=request only %}
+{% include "manufacturing/links.html" with items=shipments grid="manufacturing.shipments" columns=shipment_columns title="Shipments" heading="shipments-heading" noun="shipments" empty="No shipments linked" can_record=can_record batch=batch request=request only %}
 {% history_panel events=history title="Link history" heading_id="history-heading" %}
   {% for entry in history %}{% history_item title=entry.history_title at=entry.recorded_at actor=entry.recorded_by reason=entry.reason detail=entry.reference %}{% endfor %}
   {% fill footer %}{% if history.has_other_pages %}{% pagination page_obj=history noun="link changes" sizes=True %}{% endif %}{% endfill %}

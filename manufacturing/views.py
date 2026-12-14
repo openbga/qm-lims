@@ -102,6 +102,13 @@ def detail(request, pk):
     )
     materials = active.filter(lot__isnull=False).order_by("lot__number")
     shipments = active.filter(lot__isnull=True).order_by("shipment")
+    can_record = can(request.user, "quality")
+    references = (
+        Column("document", "Source document", priority="medium"),
+        Column("recorded", "Recorded", priority="low"),
+    )
+    if can_record:
+        references += (Column("actions", "Actions", locked=True),)
     return render(
         request,
         "manufacturing/detail.html",
@@ -109,9 +116,15 @@ def detail(request, pk):
             "page_title": batch.number,
             "batch": batch,
             "materials": paginate(request, materials, prefix="lots"),
+            "material_columns": (
+                Column("lot", "Material lot", locked=True),
+                Column("status", "QC status"),
+                *references,
+            ),
             "shipments": paginate(request, shipments, prefix="shipments"),
+            "shipment_columns": (Column("shipment", "Shipment", locked=True), *references),
             "history": paginate(request, history, prefix="changes"),
-            "can_record": can(request.user, "quality"),
+            "can_record": can_record,
         },
     )
 
