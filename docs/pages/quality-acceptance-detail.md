@@ -4,7 +4,7 @@ urls: quality:acceptance_detail
 views: quality.acceptance_views.acceptance_detail
 templates: ops/record.html
 models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.SupplierQualification, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier result proposed or accepted in place of a laboratory test: what it relies on, its state, signatures and history. A reviewer accepts it; it can be withdrawn while the lot is in quarantine.
 ---
 
@@ -71,6 +71,8 @@ One result of a supplier's certificate proposed or accepted in place of the labo
 | Revision | `SupplierResultAcceptance.revision` | Integer | — | Rises by 1 when the record is accepted and when it is withdrawn |
 
 ## Rules and hidden logic
+
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - **States**: Awaiting acceptance, then Accepted once a reviewer signs; either can become Withdrawn, a proposal with a reason and an accepted record with a signature. A withdrawn record is final: propose the supplier's result again.
 - **What an accepted result does**: it answers its requirement for the whole lot, not for one sample. No test of that requirement is needed, a test already assigned for it stays Open and takes no result, and the certificate of analysis lists it apart from the laboratory's results, as the supplier's.

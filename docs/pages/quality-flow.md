@@ -4,7 +4,7 @@ urls: quality:flow
 views: quality.dashboard.flow
 templates: quality/dashboard.html, quality/includes/queue.html
 models: planning.Plan, planning.Target, reporting.RecipientNotification, stability.Hold, quality.Lot, quality.LotDates, quality.Reassessment, quality.Sample, quality.LotReceipt, quality.SupplierCertificate, quality.SupplierResultAcceptance, sampling.LotAssignment, sampling.SamplingRecord, sampling.DeviationReview, analytical.AnalyticalTest, analytical.Investigation, reporting.Report, stability.Pull, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The QC flow board. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
 ---
 
@@ -97,6 +97,8 @@ The QC flow board shows where lots, samples, results, reviews, decisions and cer
 | Pull and laboratory queues | `Pull`, `Equipment`, `ReagentLot` | Counts | — | Each the filter of the list it opens (Stability pulls, Equipment, Reagent lots), over every pull, item or reagent lot that list shows. Pulls of a closed (terminated) study are never due or awaiting acceptance |
 
 ## Rules and hidden logic
+
+- A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
 
 - **Count and oldest date** come from the same filters the linked list uses. **All results reviewed** also checks supplier evidence for the lots that pass its other filters.
 - **Every queue opens its list**: each queue name is a link, and its count is the number of rows that list shows. Queues that open a list of lots count lots (a lot with two untested samples counts once).

@@ -4,7 +4,7 @@ urls: quality:lot_reject
 views: quality.rejection_views.lot_reject
 templates: quality/closure.html
 models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Sign the rejection of a quarantined lot that failed its requirements or cannot be used. Quality role only. The lot is not released and keeps every record as shown.
 ---
 
@@ -68,6 +68,8 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 | Basis (hidden) | — | Digest | Yes | Fingerprint of everything the page showed |
 
 ## Rules and hidden logic
+
+- For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.
 
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):

@@ -4,7 +4,7 @@ urls: quality:reassessment_detail
 views: quality.reassessment_views.reassessment_detail
 templates: ops/record.html
 models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, analytical.SampleUse, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One reassessment of a released lot: the sample and what its tests used of it, its tests and results, and the quality conclusion that gives a later retest date or ends its use. Analysts test; quality concludes.
 ---
 
@@ -79,6 +79,8 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 | Revision | `Reassessment.revision` | Integer | — | Raised by each test assigned or changed, and by the conclusion or withdrawal; signing pages bind to it |
 
 ## Rules and hidden logic
+
+- A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
 - **States**: Open, then Concluded (outcome Suitable or Use ended) or Withdrawn. One reassessment of a lot is open at a time. A concluded or withdrawn reassessment takes no more testing.
 - **The lot is not changed**: the tests name no lot, so nothing that reads the lot's tests counts them. The lot's record, revision, dates as frozen at release and disposition stay as signed.

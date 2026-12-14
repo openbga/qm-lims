@@ -4,7 +4,7 @@ urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html
 models: analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
 
@@ -147,6 +147,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 ## Rules and hidden logic
 
+- For a test required on every sampled container, follow the sample reference to its container. A supplementary composite result cannot satisfy an individual check. Investigations identify the affected container.
 - **Open for work**: the evidence of a test changes only while its lot is in quarantine ("Lot LOT-TEST-001 is no longer in quarantine.") or, for a test of a stability pull, while the pull is pulled and not yet accepted and its study is active ("Record the pull before testing it.", "This pull is accepted; its tests take no more work.", "Study … is closed; its pulls take no more testing."). or, for a test of a reassessment, while the reassessment is open ("RA-n is concluded; its tests take no more work.", "RA-n was withdrawn; its tests take no more work."). Otherwise the action buttons are hidden and the server refuses.
 - **Stability test**: names the pull, no lot and no sample; the tested material is what was pulled. A supplier's certificate result never stands in for it. Its acceptance criterion is the one frozen from the protocol's specification when the pull's tests were assigned. An out-of-specification submission holds the pull, not any lot. Review is signed under no lot rule set: the pull is under none.
 - **Specification**: frozen from the configured approved-requirements provider when the test was assigned. Not enforced by this page: whether the provider's specification is the correct one.

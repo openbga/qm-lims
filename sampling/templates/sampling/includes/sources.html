@@ -1,0 +1,19 @@
+{% load ui %}
+{% panel title="Individual samples" heading_id="source-heading" table=True class="mb-3" %}
+<div class="vr-table-wrap" tabindex="0" role="group" aria-label="Individual sample rows">
+  <table class="table vr-table" aria-labelledby="source-heading">
+    <thead><tr><th scope="col">Sample</th><th scope="col">Source</th><th scope="col" class="text-end">Amount</th><th scope="col">Stored at collection</th><th scope="col">Record</th></tr></thead>
+    <tbody>
+    {% for row in source_rows %}
+      <tr>
+        <th scope="row"><a class="vr-id vr-row-link" href="{% url 'sampling:sample_detail' row.sample_id %}">{{ row.sample.reference }}</a>{% if row.handling %}<span class="vr-sub">{{ row.handling }}</span>{% endif %}</th>
+        <td class="vr-wrap">{% if row.identifier %}Container {{ row.identifier }}{% else %}{{ row.get_kind_display }}{% if row.references %}<span class="d-block small text-break">{{ row.references|join:", " }}</span><span class="d-block small vr-muted">Cannot answer a marked line</span>{% endif %}{% endif %}</td>
+        <td class="text-end">{{ row.quantity.normalize }} {{ row.record.quantity_unit }}</td>
+        <td class="vr-wrap">{{ row.storage }}</td>
+        <td>{{ row.record_id }}{% if row.superseded %} {% status label="Corrected" tone="neutral" plain=True %}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endpanel %}

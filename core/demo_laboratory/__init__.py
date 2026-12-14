@@ -15,6 +15,7 @@ from django.views.decorators.debug import sensitive_variables
 from quality.models import Lot
 from validation.models import ReviewFinding
 
+from . import containers
 from .configuration import approve_configuration, draft_changes
 from .context import FIRST_LOT, LAST_FINDING, Context
 from .history import seed_quality_history
@@ -49,7 +50,9 @@ def seed_laboratory(ctx):
     """Approve the seeded configuration and create the demonstration's work."""
     approve_configuration(ctx)
     draft_changes(ctx)
+    containers.configure(ctx)
     lots = seed_lots(ctx)
+    lots.update(containers.seed_lots(ctx))
     seed_stability(ctx, lots["0009"])
     seed_quality_history(ctx)
     seed_monitoring(ctx)

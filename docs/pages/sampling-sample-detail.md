@@ -4,7 +4,7 @@ urls: sampling:sample_detail
 views: sampling.sample_views.sample_detail
 templates: ops/record.html
 models: quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SampleAliquot, sampling.SamplingRecord, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, the aliquots taken from it, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
 ---
 
@@ -23,7 +23,7 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 ### Dispose of the sample
 1. Open [[More]] and select [[Dispose of]]. When something still blocks it, the header names the reason instead.
 ## Good to know
-- A deviation on receipt holds the sample's tests and the lot's QC disposition until quality accepts it. A rejected sample takes no tests, and the lot is sampled again.
+- A deviation on receipt holds the sample's tests and the lot's QC disposition until quality accepts it. A rejected individual container sample blocks release.
 - Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
 - [[Left after aliquots and tests]] is the quantity received less the aliquots taken from the sample itself and the tests' uses of it. Receipt, moves and disposal are never edited.
 - A storage excursion that held the sample appears under [[Storage excursions]]. While it awaits review, the lot's QC disposition is refused.
@@ -42,7 +42,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 ## Layout
 
 - **Header**: breadcrumbs (Samples, the sample), title "Sample of <lot number>", the sample reference, status (Not received, Awaiting quality assessment, Received, Rejected on receipt or Disposed of), the muted line "Receipt revision <n>" once received, and the actions.
-- **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests and answers for nothing in its lot's testing; sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
+- **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests. A rejected individual container prevents release. For other lots, sample again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
 - **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Left after aliquots and tests (shown while the sample is Received, that is accepted and not disposed of), Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
 - **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
 - **Aliquots** (once the sample has a receipt; the aliquots taken from its aliquots too, in lineage order: each aliquot, then those taken from it): Aliquot (link to its record), Quantity, What it is for, Status (Stored, Used up, Disposed of or Withdrawn), Stored in (link), Taken (time and person). Empty state: "No aliquot was taken from this sample."
@@ -83,6 +83,9 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 | Receipt revision | `SampleReceipt.revision` | Integer | — | Rises by 1 when quality assesses the receipt |
 
 ## Rules and hidden logic
+
+- For an individual container, use the sample’s own label and quantity. Receipt, storage and aliquots apply to this sample. Rejection of an individual blocks QC even when enough other containers have been sampled.
+- Individual samples show their container or composite members, the amount assigned to that sample, and storage at collection. The laboratory’s receipt starts its custody record. A later correction stays linked to the original sampling record.
 
 - **Receipt can be recorded** only for a sample of a lot in Quarantine, with a sampling record, no receipt yet and no tests yet.
 - **What is left** counts the uses recorded on the lot's tests only. Material a stability pull takes from the sample is not deducted, and the tests of a stability pull or a reassessment record no quantity used.

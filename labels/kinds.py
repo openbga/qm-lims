@@ -114,7 +114,16 @@ def sample_label(sample):
         ("Status", status),
     ]
     counted = f"{record.containers_sampled} of {record.containers_total}, listed in the record"
-    title = "Resample" if record.purpose == SamplingPurpose.RESAMPLE else "Sample"
+    title = {
+        SamplingPurpose.RESAMPLE: "Resample",
+        SamplingPurpose.LOT: "Lot sample",
+    }.get(record.purpose, "Sample")
+    if record.linked_samples:
+        source = record.sources.get(sample=sample)
+        if source.identifier:
+            lines.append(("Container", source.identifier))
+        title = source.get_kind_display()
+        return _label(title, sample.reference, [*lines, *after])
     return _label(
         title,
         sample.reference,

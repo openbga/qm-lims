@@ -4,7 +4,7 @@ urls: quality:acceptance_accept
 views: quality.acceptance_views.acceptance_accept
 templates: ops/sign.html
 models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Sign that a proposed supplier result stands in for the laboratory's test of a requirement. Reviewers only, never its proposer or an author of its certificate or the lot's receipt details.
 ---
 
@@ -59,6 +59,8 @@ Sign a proposed supplier result with meaning **accepted**. From then on the supp
 | Expected revision (hidden) | `SupplierResultAcceptance.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - Meaning text: "You accept the supplier's stated result in place of the laboratory's own test of this requirement, having checked the record against the supplier's certificate. It stays the supplier's result."
 - **Independence**: the signer did not propose the result, recorded no record of the certificate it comes from (the record a correction replaced included) and recorded or corrected none of the lot's receipt details, which name the supplier and the date received that the acceptance relies on. Recording or signing the supplier qualification is not a bar. Checked when the page opens and again under the lock when signing.

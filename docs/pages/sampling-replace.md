@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -84,6 +84,8 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 | Effect | `AnalyticalTest.state` | Carries over, Superseded | — | What signing does to each test still open, awaiting review or reviewed. |
 
 ## Rules and hidden logic
+
+- Every applicable mark for each sampled container must be preserved when resolving conflicting specifications. Once samples exist, the marked test codes cannot change. A replacement keeps the sampling plan frozen for those samples.
 
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.
 - **Nothing to replace**: the page does not open ("The versions frozen for this lot are the ones in force now. There is nothing to replace.") when the lot's rule set version, every additional rule set and specification version and every requirement line are the same as frozen.

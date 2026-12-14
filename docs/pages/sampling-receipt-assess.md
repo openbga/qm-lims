@@ -4,7 +4,7 @@ urls: sampling:receipt_assess
 views: sampling.sample_views.receipt_assess
 templates: sampling/receipt_assess.html
 models: sampling.SampleReceipt, quality.Sample, core.ElectronicSignature, core.PINCredential, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Quality's signed assessment of a sample receipt that found a deviation: accept the sample for testing with the deviation, or reject it. Until it is accepted the sample takes no tests.
 ---
 
@@ -14,11 +14,12 @@ summary: Quality's signed assessment of a sample receipt that found a deviation:
 2. In [[Decision]] choose [[Accept the sample for testing with the deviation]] or [[Reject the sample]], and say why in [[Assessment]].
 3. Enter [[Signing username]] and [[Signature PIN]], then select [[Sign assessment]].
 ### Resolve a rejected sample
-1. Sample the lot again. A rejected sample takes no tests and answers for nothing in the lot's testing.
+1. Refer a rejected individual container sample to quality. Another sample cannot clear the hold. For other lots, sample the lot again.
 ## Good to know
+- Use each container sample’s label and quantity. Rejection of an individual blocks QC even when enough other containers have been sampled.
 - You cannot assess a receipt of a sample you received or sampled, whatever roles you hold. Another quality person signs.
 - Accepting lets the sample take its tests. The deviation stays in its record.
-- If every sample of the lot is rejected on receipt, the lot cannot be dispositioned until it is sampled again.
+- If every sample of the lot is rejected on receipt, the lot cannot be released.
 - A decided assessment cannot be changed. Enter your PIN again for every signature.
 
 ## Purpose
@@ -66,7 +67,7 @@ Independent, signed quality assessment of a sample receipt whose checks found a 
 - **Independence**: checked again at signing; the receiver and everyone who sampled, recorded or corrected the sample's sampling are refused with the message above.
 - **Stale record**: "Record changed. Reload and review the receipt before signing." if the receipt revision changed.
 - **Signature**: meaning is "accepted" or "rejected", bound to the receipt revision after the change. Event `signed.accepted` or `signed.rejected` with your assessment is written in the same transaction as the decision, who decided and when, and the lot's revision rising by 1 so a disposition page prepared earlier goes stale.
-- **Effect**: accepted, the sample may take tests and no longer holds the lot. Rejected, it takes no tests, is left out of the lot's testing requirements and holds the lot only when every sample of the lot was rejected.
+- **Effect**: accepted, the sample may take tests and no longer holds the lot. A rejected sample takes no tests. The receipt page identifies each individual container because rejecting it prevents release. Other rejected samples leave the lot on hold when every sample was rejected.
 - **PIN and session**: refusals, lockout after repeated failures and audit of failed attempts follow the shared signing rules; failed attempts are recorded even though the assessment is refused.
 - A failed submission returns status 422 with the form and error summary.
 

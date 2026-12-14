@@ -4,7 +4,7 @@ urls: stability:pull_tests
 views: stability.views.pull_tests
 templates: stability/pull_tests.html
 models: stability.Pull, stability.Protocol, analytical.AnalyticalTest, catalog.Specification, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Assign the tests of a pulled stability pull, one for each test of its time point. Each test freezes the acceptance criterion and method version shown. Analysts only.
 ---
 
@@ -53,6 +53,8 @@ Create the tests of a pulled stability pull in the system, one for each test of 
 | (hidden) Criteria | — | Token | Yes | Identifies the criteria the page showed (specification and method versions); a difference is refused |
 
 ## Rules and hidden logic
+
+- A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
 - The page opens only for a pull that is Pulled in an Active study, has no linked sample or external evidence, and whose protocol names a specification. Otherwise you return to the pull record with a warning, for example "Record the pull before testing it.", "Study <id> is closed; its pulls take no more testing.", or "The protocol names no specification, so its acceptance criteria are not in the system. Link a sample or external evidence instead; a new protocol version can name one."
 - A pull linked to a sample or external evidence is refused: "A pull is tested in the system or linked to other evidence, never both."

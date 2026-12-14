@@ -4,7 +4,7 @@ urls: quality:acceptance_new
 views: quality.acceptance_views.acceptance_new
 templates: catalog/form.html
 models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Propose that one result on a supplier's certificate stands in for the laboratory's test of that requirement. A proposal answers nothing until a reviewer signs the acceptance.
 ---
 
@@ -64,6 +64,8 @@ Proposes that one result stated on a supplier's certificate stands in for the la
 | Additional rule set | `LotAssignment.payload` (additional rules) → `RuleSet.code`, `version`, `policy` | Text | — | One line for each additional rule set version frozen with the lot's current requirements, in the same form as Rule set. Each of them allowed the reliance too. Not shown when the lot has none |
 
 ## Rules and hidden logic
+
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - **Three conditions**: every rule set the lot is under allows reliance for the test, a signed supplier qualification covers the supplier, the material, the test and the date the lot was received, and the acceptance is signed by a reviewer. This page checks the first two and the lot's records, in the order given below; the first refusal is the one shown.
 - **First**: "A supplier's result is already proposed or accepted for this requirement of the lot. Withdraw it before proposing another."; "Supplier results are accepted only while the lot is in quarantine."

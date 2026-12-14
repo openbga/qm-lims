@@ -3,8 +3,8 @@ title: Correct sampling record
 urls: sampling:sampling_correct
 views: sampling.views.sampling_correct
 templates: catalog/form.html
-models: sampling.SamplingRecord, quality.Sample
-reviewed: 2026-11-17
+models: sampling.SamplingRecord, sampling.SampleSource, quality.Sample
+reviewed: 2026-12-14
 summary: Correct a sampling record by adding a linked record with the right values. The original stays visible, marked Corrected, and the sample reference does not change.
 ---
 
@@ -42,14 +42,15 @@ Corrects a sampling record by adding a linked, newer record. The original stays 
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record correction** | Always | Analyst | Adds the correction; shows "Correction recorded; the original record is preserved." and returns to the lot |
+| **Record correction** | Always | Analyst | Adds a linked correction, keeps the original samples and returns to the lot |
 | **Cancel** | Always | Analyst | Returns to the lot |
 
 ## Fields
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Sampled at (time zone) | `SamplingRecord.sampled_at` | Date and time | Yes | Corrected time; cannot be in the future. |
+| Individual container samples, Separate lot sample, Composite samples | `SampleSource` | Existing rows | As recorded | Keep sample references and composite membership. Each positive quantity uses the plan’s unit with up to four decimal places. |
+| Sampled at (time zone) | `SamplingRecord.sampled_at` | Date and time | Yes | Fixed for a grouped record. Other times cannot be in the future. |
 | Location | `SamplingRecord.location` | Text, max 160 | Yes | Help: "Where the sample was taken." |
 | Containers in lot | `SamplingRecord.containers_total` | Integer, at least 1 | Yes | Number of containers in the lot. |
 | Containers sampled | `SamplingRecord.containers_sampled` | Integer, at least 1 | Yes | Number sampled. |
@@ -60,6 +61,9 @@ Corrects a sampling record by adding a linked, newer record. The original stays 
 | Reason for correction | `SamplingRecord.reason` | Text, max 2000 | Yes | Why the record is corrected; blank at start. |
 
 ## Rules and hidden logic
+
+- Keep the individual sample references, order, original collection time and composite membership. To add a missing container use **Record sampling** on the lot.
+- For individual records the lot total cannot decrease. A receipt, a resample or the start of testing freezes the sources, amounts and initial storage. Ask quality to reconcile discrepancies. A resample keeps the original container ID.
 
 - **Only the latest record of an open lot**: the two redirect messages above, also raised by the server.
 - **Plan effective at sampling time**: "Sampling plan <plan> vN is not effective at this sampling time. Assign current requirements to the lot first." (on Sampled at) when the sampled time is outside the plan version's effective period.

@@ -1,0 +1,15 @@
+---
+date: 2026-12-14
+type: added
+impact: high
+title: Check the identity of each sampled container before QC release
+area: Sampling
+link: sampling:lots
+---
+Mark a specification test **For each sampled container** and use **Record sampling** to give each individual its own label, quantity and storage. **Assign container tests** adds missing tests, and QC release waits for the required containers and all their reviewed conforming results. The certificate shows one result with the count and any validated procedure reference.
+
+## Technical notes
+
+- Apply `catalog.0019_container_identity` and `sampling.0009_container_identity`. Existing approvals and assignments keep their original hashes. Plan versions allowing composites need a maximum size before they can record a blend.
+- Marked test requirements use `oq.test-requirement/8` with the underlying `result_schema`. The signed disposition records the counted containers and any supplementary composite results separately. The lot export includes the sample sources.
+- In `oq.certificate-data/1`, marked lines carry a `container_summary` and the individual `reviews`. A supplier statement or composite cannot replace an individual result. A single stability pull or reassessment cannot provide the required individual evidence.

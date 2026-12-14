@@ -4,7 +4,7 @@ urls: catalog:specification_approve
 views: catalog.views.specification_approve
 templates: catalog/approve.html
 models: catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Review a draft specification version and sign its approval with your PIN. Only a quality user who did not create or change the draft can sign.
 ---
 
@@ -66,6 +66,7 @@ Independent review and electronic signature that approves a draft specification 
 
 ## Rules and hidden logic
 
+- A line marked **Required for each sampled container** needs its own reviewed result on each individual container sample. Approval signs that choice. A mass variation line and its assay must use the same kind of sample.
 - **Draft only**: "Only draft revisions can be approved." (shown on the page as "Not permitted", and by the server).
 - **Independence**: "You authored this revision; another quality approver must sign." or "You edited this draft; another quality approver must sign." The server rechecks at signing.
 - **Stale record**: "Record changed. Reload and review before signing." if the record revision differs from the one shown.

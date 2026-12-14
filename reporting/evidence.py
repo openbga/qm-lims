@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.models import ElectronicSignature
 from quality.models import Lot
 
-from . import conformity
+from . import conformity, container_results
 
 SCHEMA = "oq.coa/1"
 # Hold states that do not block. Any other state, including an unknown one, blocks.
@@ -412,6 +412,7 @@ def blockers(evidence, scope=""):
             )
         if not analytical.get("complete") or analytical.get("blockers"):
             problems.append("The analytical evidence at disposition was not complete.")
+        problems.extend(container_results.blockers(analytical))
         relied = analytical.get("supplier_results") or []
         if not analytical.get("results") and not relied:
             problems.append("No reportable native results are recorded for this lot.")

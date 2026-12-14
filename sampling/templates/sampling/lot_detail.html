@@ -61,7 +61,7 @@
             <td>{% if test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% if test.decision_rule %}<span class="d-block vr-muted small">{{ test|decision_text|capfirst }}</span>{% endif %}{% endif %}</td>
             <td>{{ test.method.code }} v{{ test.method.version }}<br><span class="vr-muted">{{ test.method.document_ref }}</span></td>
             <td>{{ test.method.suitability_ref }}</td>
-            <td>{% if test.required %}Required{% else %}Information only{% endif %}</td>
+            <td>{% if test.per_container %}Required for each sampled container{% elif test.required %}Required{% else %}Information only{% endif %}</td>
             {% if payload.specifications %}<td>{{ test.sources|join:", " }}</td>{% endif %}
           </tr>
           {% endfor %}
@@ -71,6 +71,22 @@
     {% endwith %}
     {% endif %}
 {% endpanel %}
+{% if coverage %}
+{% panel title="Container coverage" heading_id="coverage-heading" class="mb-3" %}
+  {% if coverage.total %}
+  <dl class="vr-facts mb-0">
+    {% fact label="Distinct containers sampled" value=coverage.individuals|length %}
+    {% fact label="Required for marked lines" %}{{ coverage.required }} of {{ coverage.total }} containers{% endfact %}
+    {% fact label="Still to sample" value=coverage.shortfall %}
+    {% if coverage.plan.validated_procedure %}{% fact label="Validated procedure" value=coverage.plan.validated_procedure %}{% endif %}
+  </dl>
+  {% else %}<p>Record the total and individual containers at sampling to see the required count.</p>{% endif %}
+  <p class="small mb-0">Each sampled container needs its own reviewed result for every marked test. Accepting a deviation leaves the required count unchanged.</p>
+  {% if can_sample and coverage.ordinary %}<a class="btn btn-outline-secondary mt-2" href="{% url 'sampling:sampling_new' lot.pk %}?lot_sample=1">Record a separate lot sample</a>{% endif %}
+  {% if can_sample and coverage.individuals %}<a class="btn btn-outline-secondary mt-2" href="{% url 'sampling:sampling_new' lot.pk %}?resample=1">Record a resample</a>{% endif %}
+{% endpanel %}
+{% endif %}
+{% if source_rows %}{% include "sampling/includes/sources.html" with source_rows=source_rows only %}{% endif %}
 {% panel title="Sampling records" heading_id="sampling-heading" table=True class="mb-3" %}
   {% if can_sample %}{% url 'sampling:sampling_new' lot.pk as sample_url %}{% endif %}
   {% list_results items=records empty_title="No sampling recorded" empty_body="Record sampling against the assigned plan once requirements are assigned." action_url=sample_url action_label="Record sampling" %}
@@ -80,7 +96,7 @@
       <tbody>
         {% for record in records %}
         <tr>
-          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'sampling:sample_detail' record.sample_id %}">{{ record.sample.reference }}</a><span class="vr-sub">sampled {{ record.sampled_at|when }} · {{ record.handling|lower }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'sampling:sample_detail' record.sample_id %}">{{ record.sample.reference }}</a>{% if record.linked_samples %}<span class="vr-sub">Record {{ record.pk }} · {{ record.linked_samples }} sample{{ record.linked_samples|pluralize }}</span>{% endif %}<span class="vr-sub">sampled {{ record.sampled_at|when }} · {{ record.handling|lower }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% elif record.purpose == "lot" %}<span class="vr-sub">Separate lot sample for unmarked tests</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
           <td>{{ record.sampled_by|person }}<span class="vr-sub">{{ record.location }}{% if record.recorded_by_id != record.sampled_by_id %} · recorded by {{ record.recorded_by|person }}{% endif %}</span></td>
           <td class="text-end">{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }}<br><span class="small">{{ record.container_ids }}</span></td>
           <td>{{ record.quantity.normalize }} {{ record.quantity_unit }}</td>

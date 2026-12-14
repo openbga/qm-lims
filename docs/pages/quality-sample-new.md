@@ -4,7 +4,7 @@ urls: quality:sample_new
 views: quality.views.sample_new
 templates: quality/form.html
 models: quality.Sample, quality.Lot
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Record a sample taken from a quarantined lot, with its reference and the time it was collected. Analysts only.
 ---
 
@@ -27,7 +27,7 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 
 ## Who can use it
 
-- Sign-in required. **Analysts** only; others receive 403. The **Add sample** link on the lot record is shown only to analysts while the lot is Quarantine.
+- Sign-in required. **Analysts** only; others receive 403. The **Add sample** link on the lot record is shown only to analysts while the lot is in Quarantine without individual container requirements.
 
 ## Layout
 
@@ -49,6 +49,8 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 | Collected at | `Sample.collected_at` | Date and time, deployment time zone | Yes | When the sample was taken; defaults to now |
 
 ## Rules and hidden logic
+
+- For a lot with an individual container requirement this address opens **Record sampling**. A hold after sampling takes you to the lot’s requirements until the hold is resolved. The server refuses to save an unlinked sample even if the requirements changed after the page opened.
 
 - **Identity only**: this form records the sample reference and time. It does not record sampling-plan provenance, quantity or deviations. For native disposition each sample also needs a sampling record against the assigned plan (Record sampling on Lot requirements and sampling), and any deviation needs an accepted independent assessment.
 - **Lot state**: only a Quarantine lot accepts samples ("Only quarantined lots accept new samples."). The lot is locked while saving.

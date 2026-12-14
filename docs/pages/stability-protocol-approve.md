@@ -4,7 +4,7 @@ urls: stability:protocol_approve
 views: stability.views.protocol_approve
 templates: ops/sign.html
 models: stability.Protocol, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Sign the approval of a complete draft protocol: its conditions, timepoints, tests and named specification. Quality users only, and never the protocol's author.
 ---
 
@@ -56,6 +56,8 @@ Approve the complete protocol (conditions, timepoints, tests) with meaning **app
 | Expected revision (hidden) | `Protocol.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
 - **Preconditions**: draft ("Only a draft protocol can be approved."); you are not the author ("The protocol author cannot approve it."); at least one condition ("The protocol has no storage conditions.") each with a timepoint ("Every storage condition needs at least one timepoint."); content unchanged since the digest ("Protocol content changed. Reload and review before signing.").
 - **Specification check**: a protocol that names a specification is approved only while the specification's approved version in force states every test of every timepoint with a method in force. Otherwise the page is denied (403, no PIN control), and a sign attempt is refused, with one reason for each test, such as "Specification <code> v<n> does not state <test>. The protocol tests it at <timepoint>.", "Method <method> of <test> has no approved version effective now. …" "Specification <code> has no approved version effective now." or, for a test judged by mass variation, "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <timepoint>." A protocol with no specification is not checked.

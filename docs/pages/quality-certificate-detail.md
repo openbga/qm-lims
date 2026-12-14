@@ -4,7 +4,7 @@ urls: quality:certificate_detail
 views: quality.certificate_views.certificate_detail
 templates: quality/certificate_detail.html
 models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier certificate of a lot: what it states, each result compared with the lot's requirement, and its history. Analysts can correct it, withdraw it or propose a result in place of a test.
 ---
 
@@ -83,6 +83,8 @@ Shows one supplier certificate of a lot: the current record of what the certific
 | History entry | `SupplierCertificate.recorded_at`, `recorded_by`, `reason`, `corrects`; `SupplierCertificateWithdrawal.withdrawn_at`, `withdrawn_by`, `reason` | Date and time, user, text | — | One entry per record and one for the withdrawal. |
 
 ## Rules and hidden logic
+
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - **Current record**: the page shows the record that no correction has replaced. Opening the address of a replaced record redirects to the current record of the same certificate. The buttons therefore always act on the current record.
 - **Comparison stands as recorded**: each result was compared with the lot's requirement when it was recorded, and that requirement is stored with it. The comparison is never recalculated.

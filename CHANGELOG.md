@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Check the identity of each sampled container before QC release · Sampling · 2026-12-14
+
+  Mark a specification test **For each sampled container** and use **Record sampling** to give each individual its own label, quantity and storage. **Assign container tests** adds missing tests, and QC release waits for the required containers and all their reviewed conforming results. The certificate shows one result with the count and any validated procedure reference.
+
+  In the application: **Sampling: Lots**
+
+  > **Technical notes**
+  >
+  > - Apply `catalog.0019_container_identity` and `sampling.0009_container_identity`. Existing approvals and assignments keep their original hashes. Plan versions allowing composites need a maximum size before they can record a blend.
+  > - Marked test requirements use `oq.test-requirement/8` with the underlying `result_schema`. The signed disposition records the counted containers and any supplementary composite results separately. The lot export includes the sample sources.
+  > - In `oq.certificate-data/1`, marked lines carry a `container_summary` and the individual `reviews`. A supplier statement or composite cannot replace an individual result. A single stability pull or reassessment cannot provide the required individual evidence.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

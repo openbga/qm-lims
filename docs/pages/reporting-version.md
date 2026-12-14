@@ -4,7 +4,7 @@ urls: reporting:version, reporting:pdf, reporting:data
 views: reporting.views.version_detail, reporting.views.version_pdf, reporting.views.version_data
 templates: reporting/version.html, reporting/_certificate.html, reporting/pdf/certificate.html
 models: reporting.ReportVersion, reporting.Report, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: One issued version of a certificate, shown exactly as stored, with its signature, checksums, the stored PDF and its certificate data to download, also after the certificate is withdrawn.
 ---
 
@@ -68,6 +68,9 @@ One issued version of a certificate, shown exactly as stored, with its signature
 | Superseded by | `ReportVersion.superseded_by` | Version | — | Later amendment |
 
 ## Rules and hidden logic
+
+- For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.
+- Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping.
 
 - **Scope**: the content of a certificate for one scope follows the scope stored with the certificate (`Report.scope`); it never names the lot's other scopes, additional rule sets or decided requirements. Signature rows are limited to the results shown.
 - **Stored, not regenerated**: both the page and the PDF come from stored data and bytes; later changes to other records cannot alter them.

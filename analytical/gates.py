@@ -16,7 +16,9 @@ from . import mass_variation
 from .contracts import (
     bench,
     canonical_hash,
+    container_records,
     content_hash,
+    marked_assignment,
     reported_source,
     resolve,
     resolve_by_lot,
@@ -109,12 +111,11 @@ def tested_here_by_lot(lot_ids):
 def lot_status(lot):
     """Return (blockers, reportable tests by (sample, code), tests, investigations) for a lot.
 
-    Every sample that carries original tests, or no tests at all, must have each required code
-    assigned and answered by a reportable result in that sample's own lineage; a sample rejected
-    on receipt answers for nothing and needs nothing. One sample never
-    covers another; samples holding only authorized resample/rerun tests answer for the original
-    sample they replace. A requirement for which a supplier's certificate result was accepted is
-    answered for the whole lot by that acceptance and needs no test.
+    On an ordinary lot each eligible sample needs every required test or a standing supplier
+    result. On a marked lot each sampled container needs every marked result, and a rejected
+    individual still blocks release. The other lines are answered once for the lot by a lot
+    sample, a permitted composite or an accepted supplier result. An authorized replacement
+    always answers through the original sample's test lineage.
 
     A test answers a requirement by content (``content_hash``), so a test carries over when
     the lot's requirements are replaced by identical ones. A superseded test is closed: it
@@ -143,20 +144,164 @@ def _counted(relied, current):
     return accepted, blockers
 
 
+def _current_results(tests, investigations, required):
+    """Reviewed results in their original lineage, excluding obsolete result requirements."""
+    by_pk = {test.pk: test for test in tests}
+    content = {code: content_hash(payload) for code, payload in required.items()}
+    reportable, roots, replaced, stale = {}, {}, set(), set()
+    for test in tests:
+        root = _root(test, by_pk)
+        key = (root.sample_id, root.test_code)
+        if test.state == STATE.SUPERSEDED:
+            replaced.add(key)
+            continue
+        roots[key] = root
+        if not _reportable(test, investigations):
+            continue
+        if test.test_code in content and content_hash(test.requirement) != content[test.test_code]:
+            stale.add(key)
+        else:
+            reportable.setdefault(key, []).append(test)
+    return reportable, roots, replaced, stale
+
+
+def _individual_results(read, required, reportable, accepted):
+    """The same test and sample checks for the locked lot and the batch of queue candidates.
+
+    A supplementary composite is never a marked result. A repeat follows its original
+    sample, with replacement material only from that container. Count roots once, including
+    when several conforming results of one investigation stand.
+    """
+    marked = {code for code, payload in required.items() if payload.get("per_container")}
+    if not read or read.codes != marked or read.ordinary != (set(required) - marked):
+        return ["Individual container sampling evidence is unavailable."], {}, {}
+    blockers = [*read.blockers, *dict.fromkeys(read.holds)]
+    eligible = {}
+    excluded = []
+    for (sample_id, code), results in reportable.items():
+        if code in marked:
+            if sample_id in read.composites:
+                excluded.extend(
+                    {
+                        "test": test.pk,
+                        "test_code": code,
+                        "sample": sample_id,
+                        "reason": (
+                            "A composite cannot answer a test required for each sampled container."
+                        ),
+                    }
+                    for test in results
+                )
+                continue
+            if sample_id not in read.individuals or sample_id in read.rejected:
+                continue
+            if any(
+                test.sample_id in read.rejected
+                or (test.sample_id != sample_id and read.resamples.get(test.sample_id) != sample_id)
+                for test in results
+            ):
+                blockers.append(
+                    f"Container {read.individuals[sample_id]} has an unlinked replacement."
+                )
+                continue
+        elif code in read.ordinary:
+            if sample_id not in read.lot_samples and sample_id not in read.composites:
+                continue
+            if sample_id in read.rejected or any(
+                test.sample_id in read.rejected
+                or test.sample_id not in read.lot_samples
+                and test.sample_id not in read.composites
+                for test in results
+            ):
+                continue
+        else:
+            continue
+        eligible[sample_id, code] = results
+    checks = []
+    for code in sorted(marked):
+        if code in accepted:
+            blockers.append(f"A supplier result cannot answer {code} for each sampled container.")
+        counted = []
+        for pk, name in read.individuals.items():
+            if pk in read.rejected:
+                continue
+            if found := eligible.get((pk, code)):
+                counted.append(
+                    {
+                        "container": name,
+                        "sample": pk,
+                        "record": read.records[pk],
+                        "tests": [t.pk for t in found],
+                    }
+                )
+            else:
+                blockers.append(f"Container {name} needs a reviewed conforming {code} result.")
+        checks.append(
+            {
+                "test_code": code,
+                "count": len(counted),
+                "required": read.required,
+                "total": read.total,
+                "containers": counted,
+                **(
+                    {"validated_procedure": procedure}
+                    if (procedure := read.plan.get("validated_procedure"))
+                    else {}
+                ),
+            }
+        )
+    for code in sorted(read.ordinary):
+        if code not in accepted and not any(key[1] == code for key in eligible):
+            blockers.append(
+                f"The lot needs a reviewed conforming {code} result on a separate lot sample "
+                "or composite."
+            )
+    return (
+        blockers,
+        eligible,
+        {"container_checks": checks, **({"supplementary_results": excluded} if excluded else {})},
+    )
+
+
+def _container_holds(candidates, lots, accepted):
+    """Read all marked lots as a batch. Ordinary lots use their existing SQL filters."""
+    reads = container_records(candidates)
+    if not reads:
+        return set()
+    required = resolve_by_lot(list(lots.filter(pk__in=reads)))
+    tests = {pk: [] for pk in reads}
+    investigations = {pk: {} for pk in reads}
+    for test in AnalyticalTest.objects.filter(lot_id__in=reads).order_by("pk"):
+        tests[test.lot_id].append(test)
+    for inv in Investigation.objects.filter(lot_id__in=reads):
+        investigations[inv.lot_id][inv.pk] = inv
+    blocked = set()
+    for pk, read in reads.items():
+        issues = investigations[pk]
+        if any(
+            inv.is_open or inv.outcome == Investigation.Outcome.CONFIRMED for inv in issues.values()
+        ):
+            blocked.add(pk)
+            continue
+        lines = required.get(pk, {})
+        reportable, _, _, _ = _current_results(tests[pk], issues, lines)
+        reasons, _, _ = _individual_results(read, lines, reportable, accepted.get(pk) or set())
+        if reasons:
+            blocked.add(pk)
+    return blocked
+
+
 def _status(lot):
-    """``lot_status`` plus the supplier results accepted in place of tests, by test code."""
+    """Release status with accepted supplier results and individual container evidence."""
     tests = list(
         AnalyticalTest.objects.filter(lot_id=lot.pk)
         .select_related("sample", "batch")
         .order_by("test_code", "pk")
     )
-    by_pk = {t.pk: t for t in tests}
     investigations = {i.pk: i for i in Investigation.objects.filter(lot_id=lot.pk)}
     by_test = {i.test_id: i for i in investigations.values()}
     required, holds = resolve(lot)
     current = {code: canonical_hash(payload) for code, payload in required.items()}
-    content = {code: content_hash(payload) for code, payload in required.items()}
-    stale = set()
     blockers = []
     for inv in investigations.values():
         if inv.is_open:
@@ -172,12 +317,8 @@ def _status(lot):
         | set(RawDataFile.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
         | set(PlateSet.objects.filter(test__lot_id=lot.pk).values_list("test_id", flat=True))
     )
-    reportable, roots, replaced = {}, {}, set()
+    reportable, roots, replaced, stale = _current_results(tests, investigations, required)
     for test in tests:
-        if test.state == STATE.SUPERSEDED:
-            root = _root(test, by_pk)
-            replaced.add((root.sample_id, root.test_code))
-            continue
         if test.state == STATE.OPEN:
             # An untouched test of a requirement the supplier's result answers is not work
             # left undone; it stays open and takes no result while the acceptance stands.
@@ -191,48 +332,43 @@ def _status(lot):
             inv = by_test.get(test.pk) or investigations.get(test.investigation_id)
             if inv is None or inv.outcome == Investigation.Outcome.INVALIDATED:
                 blockers.append(f"{test.label} {test.test_code} does not conform.")
-        root = _root(test, by_pk)
-        key = (root.sample_id, root.test_code)
-        roots[key] = root
-        if _reportable(test, investigations):
-            if (
-                test.test_code in content
-                and content_hash(test.requirement) != content[test.test_code]
-            ):
-                stale.add(key)  # tested against a superseded requirement: never counts
-            else:
-                reportable.setdefault(key, []).append(test)
     blockers.extend(holds)
     # An isolate picked from a test of the lot waits for its reviewed identification.
     blockers.extend(lot_isolates.blockers(lot_isolates.isolates_of_lot(lot)))
-    sampled = {t.sample_id for t in tests}
-    originals = {t.sample_id for t in tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
-    # A sample rejected on receipt takes no tests and answers for nothing; the sampling gate
-    # holds a lot whose every sample was rejected.
-    rejected = samples_out_of_testing(lot)
-    for sample in Sample.objects.filter(lot_id=lot.pk).exclude(pk__in=rejected).order_by("pk"):
-        if sample.pk in sampled and sample.pk not in originals:
-            continue  # holds only tests answering for another sample
-        for code in required:
-            if code in accepted:
-                continue  # answered for the whole lot by the accepted supplier result
-            if (sample.pk, code) not in roots and (sample.pk, code) in replaced:
-                blockers.append(
-                    f"Sample {sample.reference} has no {code} test under the lot's current "
-                    "requirements: the earlier test was superseded when they were replaced. "
-                    "Assign the required tests."
-                )
-            elif (sample.pk, code) not in roots:
-                blockers.append(f"Sample {sample.reference} has no {code} test assigned.")
-            elif (sample.pk, code) not in reportable and (sample.pk, code) in stale:
-                blockers.append(
-                    f"Sample {sample.reference} {code} was tested against a superseded "
-                    "requirement; the current approved requirement has no reviewed result."
-                )
-            elif (sample.pk, code) not in reportable:
-                blockers.append(
-                    f"Sample {sample.reference} has no reviewed conforming {code} result."
-                )
+    extra = {}
+    if any(line.get("per_container") for line in required.values()):
+        read = container_records([lot.pk]).get(lot.pk)
+        reasons, reportable, extra = _individual_results(read, required, reportable, accepted)
+        blockers.extend(reasons)
+    else:
+        sampled = {t.sample_id for t in tests}
+        originals = {t.sample_id for t in tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
+        # A sample rejected on receipt takes no tests and answers for nothing; the sampling gate
+        # holds a lot whose every sample was rejected.
+        rejected = samples_out_of_testing(lot)
+        for sample in Sample.objects.filter(lot_id=lot.pk).exclude(pk__in=rejected).order_by("pk"):
+            if sample.pk in sampled and sample.pk not in originals:
+                continue  # holds only tests answering for another sample
+            for code in required:
+                if code in accepted:
+                    continue  # answered for the whole lot by the accepted supplier result
+                if (sample.pk, code) not in roots and (sample.pk, code) in replaced:
+                    blockers.append(
+                        f"Sample {sample.reference} has no {code} test under the lot's current "
+                        "requirements: the earlier test was superseded when they were replaced. "
+                        "Assign the required tests."
+                    )
+                elif (sample.pk, code) not in roots:
+                    blockers.append(f"Sample {sample.reference} has no {code} test assigned.")
+                elif (sample.pk, code) not in reportable and (sample.pk, code) in stale:
+                    blockers.append(
+                        f"Sample {sample.reference} {code} was tested against a superseded "
+                        "requirement; the current approved requirement has no reviewed result."
+                    )
+                elif (sample.pk, code) not in reportable:
+                    blockers.append(
+                        f"Sample {sample.reference} has no reviewed conforming {code} result."
+                    )
     # A reportable result counts only while every lot it rests on stands checked again.
     blockers.extend(
         reagent_lots.gate_blockers(test for found in reportable.values() for test in found)
@@ -251,7 +387,7 @@ def _status(lot):
                 f"{code} has both a laboratory result and an accepted supplier result "
                 f"({accepted[code]['label']}); withdraw the acceptance."
             )
-    return blockers, reportable, tests, investigations, accepted, relied["author_ids"]
+    return blockers, reportable, tests, investigations, accepted, relied["author_ids"], extra
 
 
 def _authors(tests):
@@ -340,8 +476,9 @@ def nothing_left_to_answer(lots):
     batch, without observations, raw-data files or plates) of a requirement such a supplier's
     result answers; no investigation is open; and the gate counts every supplier's result
     proposed or accepted for it (signed, still standing on what it relied on, for the current
-    requirement). The rest of the gate (each sample answered for each requirement, conformity,
-    isolates, reagent lots) applies to every signer and is read when the decision is signed.
+    requirement). Marked lots also need full individual container coverage and the other
+    lines answered once. For ordinary lots the gate checks coverage and conformity when the
+    decision is signed, along with isolates and reagent lots for all lots.
 
     When called, SQL applies the candidate filters before any supplier evidence is read.
     The default source batches that evidence, and sources with the three-method contract
@@ -360,11 +497,12 @@ def nothing_left_to_answer(lots):
         ~Exists(tests.filter(state=STATE.OPEN).filter(worked)),
         ~Exists(Investigation.objects.filter(lot_id=lot).exclude(phase="closed")),
     )
-    candidates = list(found.values_list("pk", flat=True))
+    candidates = dict(found.values_list("pk", marked_assignment()))
     if not candidates:
         return found.none()
-    relying = {lot_id for lot_id, _ in supplier_standing_by_lot(candidates)}
+    relying = {lot_id for lot_id, _ in supplier_standing_by_lot(list(candidates))}
     ready = set()
+    answers = {}
     if relying:
         reviewed = set(
             AnalyticalTest.objects.filter(lot_id__in=relying, state=STATE.REVIEWED).values_list(
@@ -376,7 +514,8 @@ def nothing_left_to_answer(lots):
             lot_id__in=relying, state=STATE.OPEN
         ).values_list("lot_id", "test_code"):
             still_open.setdefault(lot_id, set()).add(code)
-        for lot_id, codes in _supplier_answers_by_lot(list(found.filter(pk__in=relying))).items():
+        answers = _supplier_answers_by_lot(list(found.filter(pk__in=relying)))
+        for lot_id, codes in answers.items():
             if (
                 codes is not None
                 and (codes or lot_id in reviewed)
@@ -384,7 +523,9 @@ def nothing_left_to_answer(lots):
             ):
                 ready.add(lot_id)
     answered = Exists(tests.filter(state=STATE.REVIEWED)) & ~Exists(tests.filter(state=STATE.OPEN))
-    return found.filter((answered & ~Q(pk__in=relying)) | Q(pk__in=ready))
+    marked = [pk for pk, needed in candidates.items() if needed]
+    held = _container_holds(marked, found, answers) if marked else set()
+    return found.filter((answered & ~Q(pk__in=relying)) | Q(pk__in=ready)).exclude(pk__in=held)
 
 
 def lot_authored_by(user_id):
@@ -555,7 +696,12 @@ def lot_evidence(lot):
     certificate results accepted in place of a test are listed apart, under
     ``supplier_results``: they are the supplier's results, not tests of this laboratory.
     """
-    blockers, reportable, tests, investigations, accepted, supplier_authors = _status(lot)
+    blockers, reportable, tests, investigations, accepted, supplier_authors, extra = _status(lot)
+    identifiers = {
+        sample["sample"]: sample["container"]
+        for row in extra.get("container_checks", [])
+        for sample in row["containers"]
+    }
     found = lot_isolates.isolates_of_lot(lot)
     results = []
     references = {t.sample_id: t.sample.reference for t in tests}
@@ -568,6 +714,7 @@ def lot_evidence(lot):
                     "test": test.pk,
                     "test_code": code,
                     "for_sample": references[sample_id],
+                    **({"container": identifiers[sample_id]} if sample_id in identifiers else {}),
                     "name": spec.name,
                     "kind": test.kind,
                     "sample": test.sample.reference,
@@ -626,6 +773,7 @@ def lot_evidence(lot):
         "blockers": blockers,
         "author_ids": sorted(lot_author_ids(lot) | set(supplier_authors)),
         "results": results,
+        **extra,
         # Present only when a supplier's result was accepted in place of a test, so evidence
         # of lots tested in full keeps the shape it always had.
         **({"supplier_results": [accepted[code] for code in sorted(accepted)]} if accepted else {}),
