@@ -164,7 +164,7 @@
         <tr>
           <th scope="row"><a href="{% url 'quality:certificate_detail' item.certificate.pk %}">{{ item.certificate.number }}</a></th>
           <td>{{ item.certificate.issued_by }}</td>
-          <td><time datetime="{{ item.certificate.issued_on|date:'Y-m-d' }}">{{ item.certificate.issued_on|date:"Y-m-d" }}</time></td>
+          <td>{{ item.certificate.issued_on|calendar_day }}</td>
           <td>{{ item.certificate.stated_lot }}{% if item.lot_check == "differs" %} {% status label="Differs from the receipt" tone="warning" plain=True %}{% endif %}</td>
           <td>{{ item.rows|length }} stated{% if not item.withdrawn %}<div>{% if item.failing %}{% status label="Does not meet the specification" tone="danger" plain=True %} {% for row in item.failing %}{{ row.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{% status label="All meet the specification" tone="success" plain=True %}{% endif %}</div>{% if item.replaced %}<div>{% status label="Requirement no longer current" tone="warning" plain=True %}</div>{% endif %}{% endif %}</td>
           <td>{% if item.withdrawn %}{% status label="Withdrawn" tone="neutral" plain=True %}{% else %}{% status label="Current" tone="info" plain=True %}{% endif %}</td>

@@ -149,7 +149,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Receipt history entry | `LotReceipt.recorded_at`, `recorded_by`, `reason`, `corrects` | Date and time, user, text | — | One entry per receipt record; a correction is linked to the record it replaces |
 | Certificate | `SupplierCertificate.number` | Link | — | Certificate number as printed; shows the current record of each certificate and opens its record |
 | Issued by | `SupplierCertificate.issued_by` | Text | — | The company the certificate names as its issuer |
-| Date | `SupplierCertificate.issued_on` | Date | — | Date of the certificate |
+| Date | `SupplierCertificate.issued_on` | Date | — | Issue date in the laboratory’s date format, as on the supplier certificate record |
 | Lot number on the certificate | `SupplierCertificate.stated_lot` | Text and label | — | "Differs from the receipt" when it equals neither the supplier lot number nor the manufacturer lot number of the current receipt details, ignoring case and surrounding spaces. No label when it matches or the receipt details state neither number |
 | Results stated | `SupplierCertificate.results` → `SupplierCertificateResult.conforms`, `requirement_hash` | Count and labels | — | Number of results on the current record (for example "2 stated"), then "All meet the specification", or "Does not meet the specification" with the names of those tests. "Requirement no longer current" is added when a result was compared with a requirement that is not the lot's current one. A withdrawn certificate shows the number only |
 | Status (supplier certificate) | `SupplierCertificateWithdrawal` | Current, Withdrawn | — | Withdrawn when the certificate record was withdrawn; it stays listed |

@@ -7,13 +7,13 @@
 {% panel title="What the export holds" heading_id="contents-heading" class="mb-3" %}
   <dl class="vr-facts">
     {% fact label="Material" %}{{ material.code }} · {{ material.name }}{% endfact %}
-    {% fact label="Period" %}<span class="vr-data">{{ start|date:"Y-m-d" }}</span> to <span class="vr-data">{{ end|date:"Y-m-d" }}</span>{% endfact %}
-    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count }}</span>{% endfact %}
+    {% fact label="Period" %}<span class="vr-data">{{ start|calendar_day }}</span> to <span class="vr-data">{{ end|calendar_day }}</span>{% endfact %}
+    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count|display_number }}</span>{% endfact %}
   </dl>
   <div class="vr-table-wrap mt-3">
     <table class="table vr-table mb-0" aria-labelledby="contents-heading">
       <thead><tr><th scope="col">File</th><th scope="col" class="text-end">Rows</th></tr></thead>
-      <tbody>{% for table in review.tables.values %}<tr><th scope="row" class="fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.title }}</span></th><td class="text-end">{{ table.count }}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for table in review.tables.values %}<tr><th scope="row" class="fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.title }}</span></th><td class="text-end">{{ table.count|display_number }}</td></tr>{% endfor %}</tbody>
     </table>
   </div>
 {% endpanel %}

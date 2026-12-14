@@ -646,6 +646,7 @@ These choices apply to read-only period and table dates, counts and elapsed days
 | **Audit trail** | Matching event count |
 | **Laboratory operations** and **Stability and retention** | Queue counts |
 | **Material lots** and individual lots | Receipt, retest and expiry dates, reassessment sampling and new retest dates, retention anchors and dates |
+| **Product review** and **Export review data** | Period dates and counts of lots, results and file rows. Reported values, statistics, filters and downloaded files keep their existing formats. |
 | **What’s new** | Entry dates, monthly date ranges and monthly and unread counts |
 | **Periodic reviews** | Number of open actions |
 | Contract laboratories and supplier qualifications | Method and approval counts, linked result totals and counts in revocation notices |
@@ -661,7 +662,7 @@ The date setting also applies to these calendar dates on staff lists and records
 | **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
 | **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use, including confirmations and pending requalification notices |
 | Method evidence and proficiency testing | Completion, due, receipt and report dates |
-| Supplier records | Qualification periods and lot receipt dates |
+| Supplier records | Qualification periods, lot receipt dates and certificate issue dates on the lot and supplier certificate record |
 | **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
 | **Monitoring** | Schedule periods, including start and due dates on schedule, point and route records |
 | **Stability** | Approval days on the protocol list, study start and pull calendars, retention and examination dates |

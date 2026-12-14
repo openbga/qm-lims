@@ -4,7 +4,7 @@ urls: quality:certificate_detail
 views: quality.certificate_views.certificate_detail
 templates: quality/certificate_detail.html
 models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier certificate of a lot: what it states, each result compared with the lot's requirement, and its history. Analysts can correct it, withdraw it or propose a result in place of a test.
 ---
 
@@ -67,7 +67,7 @@ Shows one supplier certificate of a lot: the current record of what the certific
 |---|---|---|---|---|
 | Certificate number | `SupplierCertificate.number` | Text | — | As printed on the certificate; also in the page title. |
 | Issued by | `SupplierCertificate.issued_by` | Text | — | The company the certificate names as its issuer. |
-| Date of the certificate | `SupplierCertificate.issued_on` | Date | — | Date printed on the certificate. |
+| Date of the certificate | `SupplierCertificate.issued_on` | Date | — | Date printed on the certificate, shown in the laboratory’s date format here and on the lot. Correction history and signed acceptances keep YYYY-MM-DD. |
 | Lot number on the certificate | `SupplierCertificate.stated_lot` | Text and label | — | "As on the receipt" when it equals the supplier lot number or the manufacturer lot number of the lot's current receipt details, ignoring case and surrounding spaces. "Differs from the receipt" when it equals neither. No label when the receipt details state neither number. |
 | Receipt | `LotReceipt.supplier`, `supplier_lot`, `manufacturer_lot` | Link and text | — | Shown when the current receipt details name a supplier: its code (link) and name, "supplier lot" with the number or "not known", and "manufacturer lot" with the number when recorded. |
 | Where the certificate is kept | `SupplierCertificate.document_ref` | Text | — | Document number or location in your controlled records. |

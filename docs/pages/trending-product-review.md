@@ -4,7 +4,7 @@ urls: trending:product_review
 views: trending.views.product_review
 templates: trending/product_review.html
 models: catalog.Material, quality.Lot, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation, trending.Chart, trending.Evaluation, stability.ShelfLifeEvaluation, impact.Assessment, quality.Reassessment, reporting.ReportVersion
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: The data the laboratory holds for the periodic review of one material over a period: lots, results and statistics by test, investigations, stability results, alerts, changes and certificates. For quality, auditor and admin.
 ---
 
@@ -75,6 +75,7 @@ Collects, for one material and one period, what the laboratory's records hold th
 | Material | `Material.pk` | Remote select; shows code · name; empty choice "Choose a material" | No | The material or product reviewed, at every stage. Nothing is shown until one is chosen |
 | From | — | Date | No | First local day of the period |
 | To | — | Date | No | Last local day of the period, included |
+| Period | — | Date range | — | First and last days in the laboratory’s date format. Enter **From** and **To** as YYYY-MM-DD. |
 | Lots in the review | `Lot.pk` | Count | — | Lots of the material received or decided in the period |
 | Lot status counts | `Lot.state` | Count for each status | — | Lots in the review by their current status |
 | Test | `AnalyticalTest.test_code` | Code, then name and unit | — | The test, from the requirement it was judged against |
@@ -92,6 +93,7 @@ Collects, for one material and one period, what the laboratory's records hold th
 - **Period limits**: "The period ends before it starts." when To is before From; "Choose a period of at most 1,096 days." when the period is longer (1,096 days counted from the first to the last day). An invalid entry shows no data.
 - **Which lots**: lots whose current requirement assignment names the material; a lot never assigned is matched by the material it was received as, when that equals the material's code or name (any case). The lot is in the review when it was recorded in the system (received) in the period or its release, rejection or cancellation was signed in the period. The lots file shows both the moment it was recorded and the date received on its receipt record, the retest date in force (a reassessment's, after one) and the reason and grounds of a rejection.
 - **What counts by its own date**: stability results of the material's protocols count when their review was signed in the period; investigations of those results when opened or closed in the period; out-of-trend alerts when the result's review was signed in the period; shelf-life evaluations when concluded in the period; versions of specifications, methods and sampling plans when approved, taking effect or ceasing to apply in the period; reassessments of the material's lots, with their tests and investigations, when started or decided in the period. Certificates of the lots in the review, supplier results proposed in place of their tests and impact assessments naming a lot or a result listed are included whatever their date.
+- The laboratory’s number format applies to lot, result and file row counts, including counts by status. Reported values, statistics and acceptance criteria keep their original formats.
 - **Statistics**: only reviewed results of the lot testing of the lots in the review (not reassessments), grouped by stage, test code, unit and result type. Minimum and maximum are shown as reported. Mean and standard deviation are computed exactly and rounded half up to two decimals beyond the test's reporting precision (six decimals when the test reports exact values). Results with a value reported as less than (one replicate or more) and qualitative results are counted, not averaged.
 - **Results file**: the export's results file lists the tests of the lots in the review and of the reassessments listed, in every state (open, awaiting review, reviewed, invalidated, superseded, not completed), with a Work column (Lot testing, or the reassessment).
 - **Read once**: the data is read in one repeatable-read, read-only transaction, so it is consistent at one instant.

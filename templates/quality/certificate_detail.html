@@ -20,7 +20,7 @@
     <dl class="vr-facts mb-0">
       {% fact label="Certificate number" %}{{ certificate.number }}{% endfact %}
       {% fact label="Issued by" %}{{ certificate.issued_by }}{% endfact %}
-      {% fact label="Date of the certificate" %}<time datetime="{{ certificate.issued_on|date:'Y-m-d' }}">{{ certificate.issued_on|date:"Y-m-d" }}</time>{% endfact %}
+      {% fact label="Date of the certificate" %}{{ certificate.issued_on|calendar_day }}{% endfact %}
       {% fact label="Lot number on the certificate" %}{{ certificate.stated_lot }}{% if lot_check == "differs" %} {% status label="Differs from the receipt" tone="warning" plain=True %}{% elif lot_check == "match" %} {% status label="As on the receipt" tone="success" plain=True %}{% endif %}{% endfact %}
       {% if receipt and receipt.supplier %}{% fact label="Receipt" %}<a href="{% url 'suppliers:detail' receipt.supplier_id %}">{{ receipt.supplier.code }}</a> · {{ receipt.supplier.name }}; supplier lot {{ receipt.supplier_lot|default:"not known" }}{% if receipt.manufacturer_lot %}; manufacturer lot {{ receipt.manufacturer_lot }}{% endif %}{% endfact %}{% endif %}
       {% fact label="Where the certificate is kept" %}{{ certificate.document_ref }}{% endfact %}
