@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  An operator can keep a readable copy of these records with their audit trails, signatures and original rehearsal files, even if the laboratory has no lots. Operators can also include every equipment use, including work outside lots. A check runs with Python alone and can compare records from before and after an upgrade.
+
+  > **Technical notes**
+  >
+  > - Run `archive_records --laboratory` with an operator, purpose and new output folder. The index uses `oq.laboratory-archive/1`. The existing lot archive format and default selection stay the same.
+  > - Add `--equipment-uses` to `--laboratory` for `oq.laboratory-archive/2`. It keeps work references but omits reagent use rows. Compare archives made with the same selection.
+  > - The operator's audit event `laboratory.records_archived` records the purpose, counts, archive id and index SHA-256. Keep the digest separately. See [Archive of laboratory records](https://github.com/openbga/qm-lims/blob/develop/docs/operations.md#archive-of-laboratory-records).
+  > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
+  > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
+
 - **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
 
   In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
@@ -598,6 +610,14 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Fixed**: Compare frozen laboratory records with their own signatures · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  The offline archive check flags differences between signed and stored monitoring records, accepted configurations and lists of rehearsal files. A missing signature fails the check. Earlier approvals remain verifiable after newer versions take effect.
+
+  > **Technical notes**
+  >
+  > - Both laboratory archive versions use the same checks. No database or archive format change is needed.
 
 - **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
 
