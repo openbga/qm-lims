@@ -598,6 +598,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Set `DISPLAY_DATE_FORMAT` to `iso` (default), `day-month-year` or `month-day-year`. Set `DISPLAY_NUMBER_FORMAT` to `plain` (default), `grouped-point` or `grouped-comma`. See `docs/operations.md` for examples.
   > - `manage.py check` reports invalid choices. The display settings leave the time zone, signed records, calculations and input parsing unchanged. No migration.
 
+- **Changed**: Read dates and counts consistently across dashboards and reminders · Dashboards and Planning · 2026-12-14
+
+  The laboratory’s chosen formats now apply to dashboard dates, counts and figures, **Material lots** dates and **Reminders**. The date above a page title and the counts below a list use those formats too. The Quality comparison uses less space between columns on a phone. Reminder details use the full width of their column.
+
+  In the application: **QC flow**
+
+  > **Technical notes**
+  >
+  > - The existing `DISPLAY_DATE_FORMAT` and `DISPLAY_NUMBER_FORMAT` settings apply. Defaults remain ISO dates and ungrouped numbers with a decimal point. See `docs/operations.md`.
+  > - Entry formats, identifiers, timestamps, signed evidence and exports stay unchanged. There is no migration.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

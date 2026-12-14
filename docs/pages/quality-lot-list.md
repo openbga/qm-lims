@@ -4,7 +4,7 @@ urls: quality:lot_list
 views: quality.views.lot_list
 templates: quality/lot_list.html
 models: quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Every material lot in one list. Find a lot, see its status and open its record, or start a new lot in quarantine.
 ---
 
@@ -94,6 +94,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 ## Rules and hidden logic
 
+- Receipt, retest and expiry dates use the laboratory's display format. The Dates filter still uses the laboratory's current day. Lot numbers keep every digit and separator.
 - **Scope**: all lots in every state are listed unless the Status or Queue selector narrows them; there is no per-user restriction.
 - **Search**: matches anywhere in the lot number (`LOT-TEST` finds `LOT-TEST-001`), or anywhere in the supplier lot number or manufacturer lot number of the lot's current receipt details. Receipt records replaced by a correction are not searched. Supplier name, material and rule set are not searched. Leading and trailing spaces are ignored.
 - **Receipt columns**: Supplier, Supplier lot and Received come from the lot's current receipt details, the record that no correction has replaced. The manufacturer lot number is searched but not shown; open the lot record to see it.

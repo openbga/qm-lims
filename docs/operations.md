@@ -626,7 +626,7 @@ Reminders are worked out when the page is opened from the equipment, qualificati
 
 The figures (Planning, Figures and Reviewed tests) are worked out from the review signatures, the audit trail and the test records each time the page is opened; nothing is stored or scheduled. Each page reads the review signatures once to find the period's tests, then the records of those tests only, so its cost follows the number of signatures kept and of tests reviewed in the period (at most 366 days); the CSV export is sent row by row. Reviewers, quality, auditors and admins read them; analysts do not, because the figures name each analyst; whether that suits the laboratory's own rules on staff data, and what the figures are used for, is the laboratory's decision. No target level is set by the software.
 
-### Display formats in Planning
+### Staff display formats
 
 Choose either or both settings for the whole installation. Run `python manage.py check` after
 changing them. The default is an ISO date and a decimal point with no digit grouping.
@@ -638,13 +638,21 @@ changing them. The default is an ISO date and a decimal point with no digit grou
 
 These choices apply to read-only period and table dates, counts and elapsed days in **Figures**,
 **Reviewed tests**, **Lots and investigations**, **Decided lots**, **Out-of-specification results**,
-**Work list**, **Plan selected tests** and **Workload**. Browser printing uses the same values.
-Month names are in English. A change of number format retains every decimal place.
+**Work list**, **Plan selected tests** and **Workload**. They also apply in these places.
 
-Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, CSV files and evidence
-keep their existing formats. The shared page dateline, pagination, timestamps and reminders are
-unchanged. The calendar day continues to come from `TIME_ZONE`. Leave that setting in place
-when only the way dates appear should change.
+| Where | What follows the laboratory's settings |
+|---|---|
+| Role dashboards and **QC flow** | Calendar dates, queue counts, waiting days and the Quality tab's figure comparison |
+| **Material lots** | Receipt, retest and expiry dates |
+| **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
+| Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
+
+Browser printing uses the same values. Month names are in English. A change of number format
+retains every decimal place. The calendar day still comes from `TIME_ZONE`.
+
+Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, timestamps, CSV files
+and signed evidence keep their existing formats. A result or stock quantity already shown with
+its units in a reminder keeps the format used by the source record.
 
 ## Accounts, sessions and signing
 

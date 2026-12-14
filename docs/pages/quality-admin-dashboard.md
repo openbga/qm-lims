@@ -4,7 +4,7 @@ urls: quality:admin_dashboard
 views: quality.dashboard.administrator
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: accounts.User, accounts.LoginThrottle, accounts.InactivityThreshold, core.PINCredential, validation.Rehearsal, validation.PeriodicReview
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Use the Admin tab to find accounts needing attention, rehearsals awaiting quality acceptance and periodic reviews that are scheduled or in progress.
 ---
 
@@ -20,6 +20,7 @@ summary: Use the Admin tab to find accounts needing attention, rehearsals awaiti
 2. Select [[Change inactivity threshold]] to sign a change.
 
 ## Good to know
+- Rehearsal and review dates, account counts and the inactivity threshold use the laboratory's display formats. A change in format leaves the signed threshold in force.
 - A timed lock drops out as soon as it expires. Shared demo credential restrictions are separate.
 - With the inactivity threshold unset, [[Unused accounts]] counts active accounts with a laboratory role that have never signed in.
 - A first periodic review can be in progress with its due date [[Not set]]. Its conclusion sets the next due date.

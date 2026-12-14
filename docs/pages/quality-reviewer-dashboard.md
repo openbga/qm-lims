@@ -4,7 +4,7 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
@@ -99,6 +99,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 
 ## Rules and hidden logic
 
+- Queue counts, waiting days and calendar dates use the laboratory's display formats. An entry with a recorded time still includes its time zone.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
 - **What is left out**: a record the signing itself would refuse you in particular, such as one whose data you recorded. A test stays in your queue only when none of its observations, submission, batch QC, raw data files, plates started or ended, start of testing, sample used or its withdrawal is yours and, where its method version asks for qualified reviewers, you hold a current qualification to review that method. Pulls, supplier results, calibrations, reagent lots and isolates apply their own authorship rule, listed on their lists.
 - **Refusals that apply to everyone** (an expired reagent, a missing growth-promotion check, an excursion awaiting review, closed isolates) are not applied here: the record still awaits review and still counts.

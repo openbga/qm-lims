@@ -19,7 +19,7 @@
       <thead><tr><th scope="col">{{ shown.body.items_title }}</th><th scope="col">{{ shown.body.items_when }}</th></tr></thead>
       <tbody>{% for item in shown.body.items %}<tr>
         <th scope="row" class="vr-wrap"><a class="vr-row-link vr-id" href="{{ item.url }}">{{ item.label }}</a></th>
-        <td class="vr-wrap">{% if item.when %}<time datetime="{% if item.dated %}{{ item.when|date:'Y-m-d' }}{% else %}{{ item.when|date:'c' }}{% endif %}">{% if item.dated %}{{ item.when|date:"Y-m-d" }}{% else %}{{ item.when|date:"Y-m-d H:i T" }}{% endif %}</time>{% else %}Not set{% endif %}<br>{% status label=item.status tone=item.tone plain=True %}</td>
+        <td class="vr-wrap">{% if item.when %}<time datetime="{% if item.dated %}{{ item.when|date:'Y-m-d' }}{% else %}{{ item.when|date:'c' }}{% endif %}">{% if item.dated %}{{ item.when|display_day }}{% else %}{{ item.when|date:"Y-m-d H:i T" }}{% endif %}</time>{% else %}Not set{% endif %}<br>{% status label=item.status tone=item.tone plain=True %}</td>
       </tr>{% endfor %}</tbody>
     </table>
   </div>

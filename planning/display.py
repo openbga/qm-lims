@@ -1,48 +1,5 @@
-"""Opt-in formats for typed values on Planning pages. Keep input and evidence formats separate."""
+"""Planning's public display helpers share the staff formatting contract."""
 
-from datetime import date, datetime
-from decimal import Decimal
+from core.display import DATE_FORMATS, NUMBER_FORMATS, choice, display_day, display_number
 
-from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
-from django.utils import dateformat, numberformat
-
-DATE_FORMATS = {
-    "iso": "Y-m-d",
-    "day-month-year": "j M Y",
-    "month-day-year": "M j, Y",
-}
-NUMBER_FORMATS = {
-    "plain": (".", ""),
-    "grouped-point": (".", ","),
-    "grouped-comma": (",", "."),
-}
-
-
-def choice(setting, formats):
-    try:
-        return formats[getattr(settings, setting)]
-    except (KeyError, TypeError) as exc:
-        raise ImproperlyConfigured(f"{setting} must be one of {', '.join(formats)}.") from exc
-
-
-def display_day(value):
-    """A calendar date already calculated in the laboratory's time zone, never an instant."""
-    if not isinstance(value, date) or isinstance(value, datetime):
-        return value
-    return dateformat.format(value, choice("DISPLAY_DATE_FORMAT", DATE_FORMATS))
-
-
-def display_number(value):
-    """Counts and exact measurements only. Keep the decimal's sign and every place."""
-    if type(value) is not int and not (isinstance(value, Decimal) and value.is_finite()):
-        return value
-    point, separator = choice("DISPLAY_NUMBER_FORMAT", NUMBER_FORMATS)
-    return numberformat.format(
-        value,
-        decimal_sep=point,
-        grouping=3,
-        thousand_sep=separator,
-        force_grouping=bool(separator),
-        use_l10n=False,
-    )
+__all__ = ["DATE_FORMATS", "NUMBER_FORMATS", "choice", "display_day", "display_number"]

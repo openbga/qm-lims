@@ -20,8 +20,8 @@ Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
 {% load ui %}{% with paginator=page_obj.paginator %}
 <div class="vr-table-footer vr-pagination">
   <p class="vr-count">
-    Showing <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong>
-    of <strong>{{ paginator.count }}</strong> {{ noun|default:"records" }}{% if filtered %} matching filters{% endif %}
+    Showing <strong>{{ page_obj.start_index|display_number }}–{{ page_obj.end_index|display_number }}</strong>
+    of <strong>{{ paginator.count|display_number }}</strong> {{ noun|default:"records" }}{% if filtered %} matching filters{% endif %}
   </p>
   <div class="d-flex flex-wrap align-items-center gap-3">
     {% if grid %}{% grid_columns_button grid=grid %}{% endif %}
@@ -43,7 +43,7 @@ Usage: {% pagination page_obj=page_obj noun="audit events" filtered=filtered %}
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-double-left" %}</span></li>
         <li class="page-item disabled"><span class="page-link" aria-hidden="true">{% icon name="chevron-left" %}</span></li>
         {% endif %}
-        <li class="page-item active" aria-current="page"><span class="page-link">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span></li>
+        <li class="page-item active" aria-current="page"><span class="page-link">Page {{ page_obj.number|display_number }} of {{ paginator.num_pages|display_number }}</span></li>
         {% if page_obj.has_next %}
         <li class="page-item"><a class="page-link" href="{{ next_url }}" rel="next" aria-label="Next page">{% icon name="chevron-right" %}</a></li>
         <li class="page-item"><a class="page-link" href="{{ last_url }}" aria-label="Last page">{% icon name="chevron-double-right" %}</a></li>

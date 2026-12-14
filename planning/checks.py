@@ -1,4 +1,4 @@
-"""Validate the two independent Planning display settings at deployment checks."""
+"""Keep the original check IDs for the shared staff display settings."""
 
 from django.core.checks import Error, register
 from django.core.exceptions import ImproperlyConfigured

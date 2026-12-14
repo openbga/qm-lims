@@ -4,9 +4,9 @@
 {% block page_dateline %}{% dateline %}{% endblock %}
 {% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'quality:lot_new' %}">{% icon name="plus-lg" %}New material lot</a>{% endif %}{% endblock %}
 {% block content %}
-{% panel title="Work in progress" heading_id="flow-heading" count=total %}
+{% panel title="Work in progress" heading_id="flow-heading" count=total|display_number %}
   <nav class="vr-flow-band" aria-label="Work in progress by stage">
-    {% for lane in lanes %}<a class="vr-flow-segment" href="#lane-{{ lane.key }}"{% if not lane.total %} data-zero{% endif %}><span class="vr-flow-count">{{ lane.total }}</span><span class="vr-flow-label">{{ lane.label }}</span></a>{% endfor %}
+    {% for lane in lanes %}<a class="vr-flow-segment" href="#lane-{{ lane.key }}"{% if not lane.total %} data-zero{% endif %}><span class="vr-flow-count">{{ lane.total|display_number }}</span><span class="vr-flow-label">{{ lane.label }}</span></a>{% endfor %}
   </nav>
   <div class="vr-lanes">
     {% for lane in lanes %}

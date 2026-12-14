@@ -21,6 +21,8 @@ from django.db.models import Count, Min, Q
 from django.urls import reverse
 from django.utils import timezone
 
+from core.display import display_number
+
 from .role_dashboards import Body, Item, Queue, Section
 
 REVIEWER = ("reviewer",)
@@ -32,7 +34,7 @@ def link(url_name, **params):
 
 
 def _days(n):
-    return f"{n} day{'' if n == 1 else 's'}"
+    return f"{display_number(n)} day{'' if n == 1 else 's'}"
 
 
 @dataclass(frozen=True)
@@ -267,9 +269,9 @@ def queue(source, user, today, days, *, parts=None, rows=None):
     shown = []
     for name, (_, text, tone) in (parts or {}).items():
         if found[name]:
-            shown.append((text.format(n=found[name]), tone))
+            shown.append((text.format(n=display_number(found[name])), tone))
     if days and found["too_long"]:
-        shown.append((f"{found['too_long']} waiting over {_days(days)}", "warning"))
+        shown.append((f"{display_number(found['too_long'])} waiting over {_days(days)}", "warning"))
     return Queue(
         source.label,
         found["n"],

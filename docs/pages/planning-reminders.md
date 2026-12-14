@@ -4,7 +4,7 @@ urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
 models: laboratory.StockEntry, laboratory.StockItem, laboratory.ConsumableLot, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, laboratory.GrowthPromotionCheck, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What falls due soon: calibrations, pulls, reagent lots, stock to reorder, consumable expiry, qualifications, proficiency testing, monitoring samples and alerts, and periodic reviews for some roles. Each row opens the record.
 ---
 
@@ -67,6 +67,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 
 ## Rules and hidden logic
 
+- The laboratory chooses how dates and day counts appear. The window still ends on the day shown. Times, results and stock quantities keep the format of the source record.
 - Calibrations: equipment in service whose latest counting calibration passed and was accepted, valid until today plus the window or earlier (overdue included).
 - Stability pulls: scheduled pulls of active studies whose window (due date ± the time point's window days) opens by the last day shown, including pulls due now and overdue ones, as on the Stability pulls list.
 - Reagents and standards: released lots, not used up, whose last day of use (the expiry date, or the end of the in-use period when that is earlier) is from today to the last day shown. Lots already past it are counted in the notice only; used-up lots are in neither.

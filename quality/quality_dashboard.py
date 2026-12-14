@@ -23,6 +23,7 @@ from datetime import timedelta
 from django.apps import apps
 from django.db.models import Count, F, Min, Q
 
+from core.display import display_number
 from planning.services import FIGURE_READERS
 
 from .reviewer_dashboard import _days, link
@@ -66,7 +67,7 @@ def counted(
     found = rows.aggregate(n=Count("pk"), oldest=Min("waiting_since"), **extra)
     parts = ()
     if days and found["too_long"]:
-        parts = ((f"{found['too_long']} waiting over {_days(days)}", "warning"),)
+        parts = ((f"{display_number(found['too_long'])} waiting over {_days(days)}", "warning"),)
     return Queue(
         label,
         found["n"],
