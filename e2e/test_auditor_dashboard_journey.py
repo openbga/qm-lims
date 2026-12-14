@@ -14,6 +14,27 @@ from tests.demo_laboratory_support import about_noon
 pytestmark = pytest.mark.django_db(transaction=True)
 AUDITOR = reverse("quality:auditor_dashboard")
 PASSWORD = "Synthetic-browser-auditor-2026!"
+VALIDATION_TABS = {
+    "Intended use": reverse("validation:use_list"),
+    "Rehearsals": reverse("validation:rehearsal_list"),
+    "Periodic reviews": reverse("validation:review_list"),
+    "Findings": reverse("validation:finding_list"),
+}
+# Elements past a phone's right edge, outside tables and the section tabs, which scroll in their
+# own frame by design (docs/ui-standards.md).
+WIDER_THAN_THE_PAGE = """() => [...document.querySelectorAll('body *')]
+  .filter(e => !e.closest('.vr-table-wrap, .vr-section-tabs')
+    && e.getBoundingClientRect().right > innerWidth + 0.5)
+  .slice(0, 12)
+  .map(e => `${e.tagName}.${String(e.className).slice(0, 40)} ${(e.textContent || '').trim()}`)"""
+# The tab row itself stays inside the page, with the current page's tab scrolled into full view.
+TABS_FIT = """() => {
+  const row = document.querySelector('.vr-section-tabs .nav-tabs');
+  const frame = row.getBoundingClientRect();
+  const current = row.querySelector('[aria-current="page"]').getBoundingClientRect();
+  return frame.left >= -0.5 && frame.right <= innerWidth + 0.5
+    && current.left >= frame.left - 0.5 && current.right <= frame.right + 0.5;
+}"""
 
 
 @pytest.fixture
@@ -70,7 +91,30 @@ def test_auditor_follows_seeded_oversight_queues(demo, live_server, artifacts):
                     path=str(artifacts / f"auditor-dashboard-{width}-{theme}.png"), full_page=True
                 )
 
+        # Every Validation list fits a phone: its four tabs scroll in their row, the current one
+        # in view, and nothing else reaches past the page.
+        for label, url in VALIDATION_TABS.items():
+            page.goto(base + url)
+            tabs = page.get_by_role("navigation", name="Section navigation")
+            expect(tabs.get_by_role("link")).to_have_text(list(VALIDATION_TABS))
+            expect(tabs.locator('[aria-current="page"]')).to_have_text(label)
+            page.wait_for_function(TABS_FIT)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
+            assert page.evaluate(WIDER_THAN_THE_PAGE) == [], label
+        page.screenshot(path=str(artifacts / "auditor-findings-390.png"), full_page=True)
+
+        # On a laptop beside the open sidebar, the Findings list shows what was found: the long
+        # text wraps rather than pushing its column out.
         page.set_viewport_size({"width": 1280, "height": 900})
+        page.goto(base + VALIDATION_TABS["Findings"])
+        for heading in ("Finding", "Status", "What was found", "Due", "Recorded"):
+            expect(page.get_by_role("columnheader", name=heading, exact=True)).to_be_visible()
+        expect(
+            page.locator(".vr-main tbody td").filter(has_text="share one published sign-in secret")
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "auditor-findings-1280.png"), full_page=True)
+
+        page.goto(base + AUDITOR)
         review.click()
         expect(page).to_have_url(base + review_url)
         expect(page.locator("#findings-heading")).to_be_visible()

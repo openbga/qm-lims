@@ -192,7 +192,8 @@ def intended_use(user, today, now):
     label, tone = {
         "changed": ("Release changed", "warning"),
         "unknown": ("Release cannot be compared", "info"),
-        "": ("Release matches", "success"),
+        # Only the release is compared, so a match is not shown as "nothing changed".
+        "": ("Release matches", "neutral"),
     }[change]
     return Body(
         [],

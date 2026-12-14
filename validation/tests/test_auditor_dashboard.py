@@ -13,13 +13,19 @@ from catalog.tests.factories import PIN
 from validation import services
 from validation.models import ReviewFinding, UseAcceptance
 
-from .test_periodic_reviews import open_review
+from .test_periodic_reviews import conclude, open_review
+from .test_rehearsals import rehearse
 from .test_use_acceptance import accept, record
 
 AUDITOR = reverse("quality:auditor_dashboard")
 ADMIN = reverse("quality:admin_dashboard")
 FINDINGS = reverse("validation:finding_list")
 HOME = reverse("quality:dashboard")
+RELEASE_TONES = {
+    "Release matches": "neutral",
+    "Release changed": "warning",
+    "Release cannot be compared": "info",
+}
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -111,28 +117,82 @@ def test_finding_counts_and_oldest_use_the_list_filters(client, people, review):
         assert queue.count == page.paginator.count == len(expected)
         assert list(page) == expected
         assert_finding_links(response, expected, review)
+        for item in expected:  # The list template wraps them, within two lines.
+            clamped = f'<td class="vr-wrap"><span class="vr-clamp" title="{item.description}">'
+            assert clamped in response.content.decode()
     assert list(client.get(FINDINGS + "?status=closed").context["page_obj"]) == [closed]
     assert list(client.get(FINDINGS + "?status=withdrawn").context["page_obj"]) == [withdrawn]
+
+
+@pytest.mark.parametrize(
+    ("zone", "utc_hour", "days_ahead"),
+    [
+        # 12:30 UTC is already the next day in Auckland (12 or 13 hours on) ...
+        ("Pacific/Auckland", 12, 1),
+        # ... and 03:30 UTC is still the previous day in Los Angeles (7 or 8 hours behind).
+        ("America/Los_Angeles", 3, -1),
+    ],
+)
+def test_overdue_follows_the_laboratory_date_not_utc(
+    client, people, settings, monkeypatch, zone, utc_hour, days_ahead
+):
+    """Where the laboratory's date is not UTC's, a finding due on the laboratory's today is open
+    and one due on its yesterday is overdue, on the dashboard and on the list alike."""
+    settings.TIME_ZONE = zone
+    moment = timezone.now().replace(hour=utc_hour, minute=30, second=0, microsecond=0)
+    monkeypatch.setattr(timezone, "now", lambda: moment)
+    today = timezone.localdate()
+    assert today == moment.date() + timedelta(days=days_ahead)
+    review = open_review(people["auditor"], kind="system", period_end=today - timedelta(days=2))
+    due_today, overdue = ReviewFinding.objects.bulk_create(
+        [finding(review, 1, today), finding(review, 2, today - timedelta(days=1))]
+    )
+    client.force_login(people["auditor"])
+    opened, late = section(client.get(AUDITOR), "findings").queues
+    assert (opened.count, late.count) == (2, 1)
+    assert list(client.get(late.url).context["page_obj"]) == [overdue]
+    rows = client.get(opened.url).context["rows"]
+    assert [row[1]["text"] for row in rows] == ["Open", "Open: overdue"]
+    assert [row[0]["text"] for row in rows] == [due_today.label, overdue.label]
 
 
 def assert_finding_links(response, findings, review):
     target = reverse("validation:review_detail", args=[review.pk]) + "#findings-heading"
     for row, item in zip(response.context["rows"], findings, strict=True):
         assert (row[0]["text"], row[0]["href"]) == (item.label, target)
+        # What was found and Action are free text: they wrap, as on the review page, so the
+        # column fit does not hide the list's main content behind one long line.
+        assert (row[2]["text"], row[2]["wrap"]) == (item.description, True)
+        assert (row[3]["text"], row[3]["wrap"]) == (item.action, True)
 
 
-def test_dashboard_query_count_is_fixed_as_findings_grow(client, people, review):
+def test_dashboard_query_count_is_fixed_as_records_grow(client, people, configured):
+    """Every section reads a fixed number of queries, however many reviews of each kind,
+    findings, rehearsals and acceptances there are."""
     client.force_login(people["auditor"])
     client.get(AUDITOR)  # Warm the shared What's new preference.
     today = timezone.localdate()
     with CaptureQueriesContext(connection) as empty:
-        assert section(client.get(AUDITOR), "findings").queues[0].count == 0
-    ReviewFinding.objects.bulk_create(
-        [finding(review, n, today - timedelta(days=1)) for n in range(1, 79)]
-    )
+        response = client.get(AUDITOR)
+        assert section(response, "findings").queues[0].count == 0
+        assert section(response, "intended-use").note == "No accepted intended use."
+    # A concluded review with a scheduled successor, and reviews of the other kinds in progress.
+    yesterday = today - timedelta(days=1)
+    conclude(open_review(people["auditor"], kind="system", period_end=yesterday), people["auditor"])
+    held = open_review(people["auditor"], kind="audit_trail", period_end=yesterday)
+    open_review(people["auditor"], kind="access", period_end=yesterday)
+    ReviewFinding.objects.bulk_create([finding(held, n, yesterday) for n in range(1, 79)])
+    for n in range(3):
+        rehearse(people["admin"], title=f"Synthetic rehearsal {n}")
+    for _ in range(2):
+        accept(record(people), people["approver"])
     with CaptureQueriesContext(connection) as full:
-        opened, late = section(client.get(AUDITOR), "findings").queues
+        response = client.get(AUDITOR)
+        opened, late = section(response, "findings").queues
         assert opened.count == late.count == 78
+        assert len(section(response, "periodic-reviews").items) == 3
+        assert section(response, "rehearsals").queues[0].count == 3
+        assert len(section(response, "intended-use").items) == 1
     assert len(empty) == len(full)
     for queue in (opened, late):
         page = client.get(queue.url + "&per_page=25&page=4").context["page_obj"]
@@ -152,6 +212,8 @@ def test_only_the_current_acceptance_is_compared(client, people, configured, mon
         assert item.label == acceptance.label
         assert item.url == reverse("validation:use_detail", args=[acceptance.pk])
         assert item.status == expected
+        # Only the release is compared, never the configuration: a match is not a success.
+        assert item.tone == RELEASE_TONES[expected]
 
     assert intended_use().note == "No accepted intended use."
     draft = record(people)

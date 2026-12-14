@@ -4,7 +4,7 @@ urls: quality:auditor_dashboard
 views: quality.dashboard.auditor
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: validation.PeriodicReview, validation.ReviewFinding, validation.UseAcceptance, validation.Rehearsal
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Use the Auditor tab to check periodic reviews, open findings, release changes since intended-use acceptance and rehearsals awaiting quality acceptance.
 ---
 
@@ -26,7 +26,7 @@ summary: Use the Auditor tab to check periodic reviews, open findings, release c
 
 - A finding due today is open and becomes overdue tomorrow if it is still open.
 - A first review can be in progress with its due date shown as [[Not set]].
-- [[Release matches]] means the release IDs agree. The intended-use record also shows changes to approved configuration.
+- [[Release matches]] means only that the release IDs agree, so it is not shown as a success. Configuration changes are on the intended-use record.
 
 ## Purpose
 
@@ -67,7 +67,7 @@ The home page offers Quality, Reviewer, Analyst, Auditor and Admin in that order
 | Overdue findings | `ReviewFinding.state`, `ReviewFinding.due_on` | Count | — | Open findings with a due date before today in the laboratory's time zone. |
 | Oldest recorded | `ReviewFinding.recorded_at` | Local date and time | — | Earliest recording time among open findings. |
 | Accepted on | `UseAcceptance.accepted_at` | Date | — | Acceptance date in the laboratory's time zone. |
-| Release state | `UseAcceptance.accepted_release` and the running release | Status | — | Compares the two IDs. If either ID is unstated, the comparison is unavailable. |
+| Release state | `UseAcceptance.accepted_release` and the running release | Status | — | Compares the two IDs only: **Release matches** (neutral), **Release changed** (warning) or **Release cannot be compared** when either ID is unstated. Approved configuration is not compared here. |
 | Awaiting quality acceptance | `Rehearsal.state` | Count | — | Rehearsals recorded and still awaiting acceptance. |
 
 ## Rules and hidden logic

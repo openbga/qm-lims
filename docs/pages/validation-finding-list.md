@@ -4,7 +4,7 @@ urls: validation:finding_list
 views: validation.review_views.finding_list
 templates: ops/list.html
 models: validation.ReviewFinding, validation.PeriodicReview
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Find periodic-review findings across the laboratory, filter by status and open their reviews for follow-up.
 ---
 
@@ -26,6 +26,7 @@ summary: Find periodic-review findings across the laboratory, filter by status a
 - An open finding is overdue from the day after its due date.
 - Open findings can belong to reviews that are already concluded.
 - Findings with no due date appear under [[Open]] regardless of their age.
+- Long text in What was found and Action shows two lines. Point at it for the full text, or open the review.
 
 ## Purpose
 
@@ -37,7 +38,7 @@ Sign-in and the quality, auditor or admin role are required. Other signed-in acc
 
 ## Layout
 
-The Validation tabs are **Intended use**, **Rehearsals**, **Periodic reviews** and **Findings**. The list has a search box, a **Status** filter, sortable **Recorded** and **Due** columns, column choices and paging at 25, 50 or 100 rows. The default order is earliest recorded first. If no records match the filters, the list offers to clear them.
+The Validation tabs are **Intended use**, **Rehearsals**, **Periodic reviews** and **Findings**. The list has a search box, a **Status** filter, sortable **Recorded** and **Due** columns, column choices and paging at 25, 50 or 100 rows. The default order is earliest recorded first. **What was found** and **Action** wrap and end in an ellipsis after two lines. When the table is too wide for its panel, **Action** and **Quality system reference** are hidden first, then **What was found**; **Columns** shows them again. On a phone the Validation tabs scroll sideways in their row, with the current tab in view. If no records match the filters, the list offers to clear them.
 
 ## Actions
 
