@@ -708,6 +708,9 @@ def assign_requirements(*, actor, lot, material, stage, reason, scope=GENERAL, s
         assignment.plan_revision = resolution.plan_revision
     assignment.full_clean()
     assignment.save()
+    from suppliers.intervals import lot_changed
+
+    lot_changed(actor, locked)
     moved = not reasons and rules.pk != locked.rules_id
     changes = {"revision": F("revision") + 1, **({"rules": rules} if moved else {})}
     Lot.objects.filter(pk=locked.pk).update(**changes)
@@ -977,6 +980,9 @@ def decide_conflicts(*, actor, pin, lot, expected_revision, reason, choices, bas
         )
         assignment.full_clean()
         assignment.save()
+        from suppliers.intervals import lot_changed
+
+        lot_changed(actor, locked)
         moved = rules.pk != locked.rules_id
         before_rules = locked.rules_id
         locked.rules = rules
@@ -1544,6 +1550,9 @@ def replace_requirements(*, actor, pin, lot, expected_revision, reason, basis, c
         )
         assignment.full_clean()
         assignment.save()
+        from suppliers.intervals import lot_changed
+
+        lot_changed(actor, locked)
         locked.rules = rules
         record_event(
             actor=actor,

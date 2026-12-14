@@ -198,6 +198,7 @@ def lot_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
     from sampling.services import current_assignment
+    from suppliers.comparison_views import lot_comparisons
 
     assignment = current_assignment(lot)
     receipts = list(lot.receipts.select_related("supplier", "recorded_by"))
@@ -321,6 +322,7 @@ def lot_detail(request, pk):
             "can_record_dates": quarantine
             and request.user.groups.filter(name__in=dates.RECORD_ROLES).exists(),
             "supplier_accepted": any(item.state == "accepted" for item in acceptances),
+            "supplier_comparisons": lot_comparisons(request.user, lot, receipt, assignment),
             "can_record": can_record,
             "can_review": request.user.groups.filter(name="reviewer").exists(),
             "can_dispose": request.user.groups.filter(name="quality").exists(),

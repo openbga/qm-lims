@@ -22,6 +22,7 @@
 {% if open_investigations %}{% with inv=open_investigations.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> · {{ inv.get_phase_display }}{% if inv.held_test %} · {{ inv.held_test.label }} {{ inv.held_test.test_code }}{% if inv.held_test.sample %}, sample {{ inv.held_test.sample.reference }}{% endif %}{% endif %}. An open investigation holds its lot, or its stability pull, until quality signs a conclusion.{% endnotice %}{% endwith %}
 {% elif holds %}{% with hold=holds.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'stability:hold_detail' hold.pk %}">{{ hold.identifier }}</a> ({{ hold.get_kind_display|lower }} hold) is active: {{ hold.reason }}{% endnotice %}{% endwith %}
 {% elif assignment.status == "hold" %}{% notice tone="warning" label="Applicability hold" %}{% for reason in assignment.hold_reasons %}{{ reason }} {% endfor %}<a href="{% url 'sampling:lot' lot.pk %}">Requirements and sampling</a>{% endnotice %}{% endif %}
+{% if supplier_comparisons.0.hold %}{% notice tone="warning" label="Supplier results on hold" %}<a href="#supplier-comparisons-heading">Review supplier comparisons</a> before relying on the covered results. The laboratory can still perform the tests.{% endnotice %}{% endif %}
 {% if decision %}
 {% if lot.state == 'rejected' %}{% firstof "Rejection" as decision_title %}{% else %}{% firstof "Cancelled as received in error" as decision_title %}{% endif %}
 {% panel title=decision_title heading_id="decision-heading" %}
@@ -151,6 +152,9 @@
   </div>
   <p class="mt-3 mb-0">An impact assessment records what a failure affected and the decision on each record; it changes nothing on this lot. A hold placed through it is this lot's quality hold.</p>
 {% endpanel %}
+{% endif %}
+{% if supplier_comparisons %}
+  {% include "suppliers/_lot_comparisons.html" with comparisons=supplier_comparisons lot=lot only %}
 {% endif %}
 {% panel title="Supplier certificates" heading_id="certificates-heading" %}
   {% fill actions %}{% if can_record and supplied and lot.state == 'quarantine' and not certificate_blocker %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:certificate_new' lot.pk %}">Record supplier certificate</a>{% endif %}{% endfill %}

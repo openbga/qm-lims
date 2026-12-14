@@ -8,6 +8,21 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Reconfirm a supplier’s certificate against reviewed laboratory results · Suppliers · 2026-12-14
+
+  Quality can set initial comparisons and lot or month intervals when recording a supplier qualification.
+  **Supplier comparisons** on the lot shows the stated and reviewed results side by side.
+  A due comparison blocks new reliance on the covered tests for that lot and later receipts until independent quality confirmation.
+
+  In the application: **Suppliers**
+
+  > **Technical notes**
+  >
+  > - Apply supplier migrations 0005 and 0006. Existing qualifications have no interval. Both acceptance and proposal check all active comparisons for the supplier, material and test.
+  > - A failed comparison revokes the qualification in the same signature. Previous acceptances remain on file. A later fully tested lot must be confirmed before the hold lifts.
+  > - Signed comparisons use `suppliers.comparison/1` evidence in the lot record. Product review adds `supplier-comparisons.csv` by signing date. **Reminders** lists elapsed month intervals.
+  > - The demonstration adds lots RC-1 through RC-4 and a separate elapsed month interval for the second synthetic supplier.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

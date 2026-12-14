@@ -372,6 +372,10 @@ def _sign(*, actor, pin, lot, expected_revision, reason, basis, preview, denial,
             raise ValidationError(CLOSURE_STALE)
         locked.disposition_evidence = {**closure.evidence, **extra}
         locked.state = closure.decision
+        if locked.state == "cancelled":
+            from suppliers.intervals import lot_changed
+
+            lot_changed(actor, locked, cancelling=True)
 
     return sign_transition(
         actor=actor,

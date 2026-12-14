@@ -348,6 +348,7 @@ def read(material, start, end):
     from quality.models import SupplierResultAcceptance
     from quality.rejection import RejectionGrounds
     from reporting.models import ReportVersion
+    from suppliers.models import Reconfirmation
 
     from .series import _review_moment
 
@@ -603,6 +604,74 @@ def read(material, start, end):
             }
         )
     tables["supplier_results"] = supplier
+
+    comparisons = Table(
+        "supplier_comparisons",
+        "supplier-comparisons.csv",
+        "Supplier comparisons",
+        "One row for each test compared with a supplier certificate, by date signed.",
+        [
+            ("comparison", "Comparison"),
+            ("lot", "Lot"),
+            ("qualification", "Qualification"),
+            ("supplier", "Supplier"),
+            ("test", "Test code"),
+            ("sample", "Sample"),
+            ("certificate", "Certificate"),
+            ("stated", "Supplier result"),
+            ("supplier_meets", "Supplier meets"),
+            ("lab", "Lab result"),
+            ("lab_meets", "Lab meets"),
+            ("difference", "Lab minus supplier"),
+            ("unit", "Unit"),
+            ("specification", "Specification"),
+            ("outcome", "Outcome"),
+            ("signed", "Signed"),
+            ("signer", "Signed by"),
+            ("reason", "Reason"),
+        ],
+    )
+    decisions = (
+        Reconfirmation.objects.filter(
+            qualification__material=material,
+            signed_at__gte=since,
+            signed_at__lt=until,
+        )
+        .select_related("qualification__supplier")
+        .annotate(
+            signer=Subquery(
+                _signature(
+                    "suppliers.reconfirmation", ("supplier_confirmed", "supplier_not_confirmed")
+                ).values("signer_name")[:1]
+            )
+        )
+        .order_by("signed_at", "pk")
+    )
+    for item in decisions:
+        for row in item.evidence["rows"]:
+            comparisons.rows.append(
+                {
+                    "comparison": item.label,
+                    "lot": item.evidence["lot_number"],
+                    "qualification": item.qualification.label,
+                    "supplier": item.qualification.supplier.code,
+                    "test": row["code"],
+                    "sample": row["sample"],
+                    "certificate": row["number"],
+                    "stated": row["supplier"]["result"],
+                    "supplier_meets": yes_no(row["supplier"]["conforms"]),
+                    "lab": row["lab"],
+                    "lab_meets": yes_no(row["lab_conforms"]),
+                    "difference": row["difference"] or "",
+                    "unit": row["unit"],
+                    "specification": row["specification"],
+                    "outcome": item.get_state_display(),
+                    "signed": moment(item.signed_at),
+                    "signer": item.signer,
+                    "reason": item.reason,
+                }
+            )
+    tables["supplier_comparisons"] = comparisons
 
     # Stability results ---------------------------------------------------------------------
     stability_tests = list(
@@ -915,6 +984,7 @@ TABLE_ORDER = (
     "results",
     "by_test",
     "supplier_results",
+    "supplier_comparisons",
     "investigations",
     "stability",
     "alerts",
