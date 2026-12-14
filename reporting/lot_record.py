@@ -290,6 +290,15 @@ LOT_SECTIONS = (
         "nonconformances.Nonconformance",
         _nonconformances,
     ),
+    # The Lab Ops request of each of them: who asked, what was sent, and its delivery (the number
+    # and link returned, and when) or its cancellation. A signed conclusion that kept a waiting
+    # request names it by id, so the request is part of the record with or without a number.
+    Section(
+        "lab_ops_requests",
+        "Lab Ops nonconformance requests",
+        "nonconformances.LabOpsRequest",
+        _nonconformances,
+    ),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",
@@ -579,10 +588,22 @@ def _people(c, events, signatures, reviews, actor):
     }
 
 
+def _record_fields(obj):
+    """The assessment itself and its outgoing message can cover several lots.
+
+    Keep the receipt and its source id on each lot. The message and transport details
+    belong with the assessment. An investigation request concerns this lot alone.
+    """
+    fields = obj._meta.concrete_fields
+    if obj._meta.label_lower == "nonconformances.labopsrequest" and obj.assessment_id:
+        return (f for f in fields if f.name not in {"body", "endpoint", "key"})
+    return fields
+
+
 def _serialize(obj, c):
-    """Every stored field of a record. A stored file is named by its path in the package."""
+    """Fields in the lot's scope. A stored file is named by its path in the package."""
     fields = {}
-    for f in type(obj)._meta.concrete_fields:
+    for f in _record_fields(obj):
         if isinstance(f, models.BinaryField):
             fields[f.name] = c.binary.get((ref(obj), f.name))
         else:
@@ -829,7 +850,7 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
             "title": str(obj),
             "rows": [
                 {"label": str(f.verbose_name), **_printed_value(obj, f, c, people, names)}
-                for f in type(obj)._meta.concrete_fields
+                for f in _record_fields(obj)
             ],
             "events": total,
             "entered": entered,
@@ -1032,6 +1053,8 @@ def _build(actor, lot_pk, purpose, archive):
             "references": "A field that references another record holds that record's id; "
             "`types` names the type it references.",
             "people": "A field naming a person holds the id of an entry in `people`.",
+            "lab_ops_requests": "Impact assessment requests can name other lots. Their body, "
+            "endpoint and key stay with the assessment.",
             "files": "A field holding a file names its path in the package, its size and its "
             "SHA-256.",
             "referenced": "Sections of part `referenced` are configuration the lot's records "

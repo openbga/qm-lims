@@ -20,6 +20,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
 
+- **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
+
+  On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
+
+  The delivery account is read-only in **Users and roles**. A lot export keeps the receipt for a shared assessment without its message, which can name other lots.
+
+  In the application: **Testing: investigations**
+
+  > **Technical notes**
+  >
+  > Run migrations before enabling the connection. Set `LAB_OPS_BASE_URL`, `LAB_OPS_TOKEN` and `LAB_OPS_QM_BASE_URL` and schedule `python manage.py deliver_lab_ops_requests` every minute. A failed delivery is retried after one minute, then at doubling intervals up to one hour. The command exits with an error when an attempt could not be recorded, after attempting the other requests. A conclusion signed while delivery is waiting keeps the saved request in its signed evidence. The lot record export has a new section, `lab_ops_requests`. The operations guide says what to do when delivery of a request stops, and not to migrate `nonconformances` back past `0003` once requests exist.
+
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
   In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.
@@ -29,6 +41,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > The demo reset seeds six months of synthetic lot history. It records scenario days as separate `demo.figures_day` audit events on the lot or test and preserves actual signing times.
+
+- **Added**: Follow validation oversight from the Auditor tab · Dashboard · 2026-12-13 · [#178](https://github.com/openbga/qm-lims/pull/178)
+
+  The home page opens the **Auditor** tab for auditors unless they last chose another tab or hold a higher-priority dashboard role. The tab shows upcoming and ongoing periodic reviews, whether the running release differs from the accepted intended use, and rehearsals awaiting quality acceptance. Open and overdue finding counts link to the matching rows in **Findings**.
+
+  In the application: **Auditor dashboard**
 
 - **Added**: Open account and validation oversight from the Admin tab · Dashboard · 2026-12-13 · [#169](https://github.com/openbga/qm-lims/pull/169)
 
@@ -669,6 +687,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
+
+  Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

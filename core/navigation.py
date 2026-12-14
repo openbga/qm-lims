@@ -38,6 +38,7 @@ HOME_VIEWS = (
     "quality:quality_dashboard",
     "quality:reviewer_dashboard",
     "quality:analyst_dashboard",
+    "quality:auditor_dashboard",
     "quality:admin_dashboard",
 )
 

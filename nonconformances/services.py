@@ -26,6 +26,10 @@ from core.audit import record_event
 from .models import Nonconformance, http_url
 
 STEP = Nonconformance.Step
+# The steps a Lab Ops request saved from the record's nonconformance page can name: the record
+# itself, or its conclusion page, which links there. Escalation and start save theirs in their
+# own transitions.
+FROM_RECORD = (STEP.RECORD, STEP.CONCLUSION)
 REFERENCE = "reference"
 NOT_NEEDED = "not_needed"
 # The fields of a form that offers a nonconformance, and the keys of the errors raised here.
@@ -38,6 +42,10 @@ SYSTEM, NUMBER, LINK, NONE_NEEDED = (
 SUBJECTS = {"analytical.investigation": "investigation", "impact.assessment": "assessment"}
 ALREADY = "A nonconformance is already recorded. Correct it from the record if it is the wrong one."
 BOTH = "Give either the nonconformance or the reason none is needed, not both."
+STOPPED = (
+    "Lab Ops delivery stopped for this request, so the conclusion cannot keep it. Quality "
+    "cancels the request and enters a reference by hand first."
+)
 REQUIRED_INVESTIGATION = (
     "A confirmed out-of-specification result is concluded with its nonconformance, or with the "
     "reason none is needed."
@@ -155,6 +163,10 @@ def checked(entered):
 def write(*, actor, subject, step, entered, reason=""):
     """Record the nonconformance of ``subject`` (an investigation or an assessment, locked and
     open in the caller's transaction), or correct it from the record with a reason."""
+    from .handoff import current as handoff_for
+
+    if (item := handoff_for(subject)) and item.active:
+        raise ValidationError("This record has an active Lab Ops request.")
     entered = checked(entered)
     row = _locked(subject)
     if row is None:
@@ -203,7 +215,19 @@ def settle(*, actor, subject, required, entered=None, not_needed=""):
     needed; {} when there is none and none is required. ``required`` is the refusal to raise
     when nothing is given, or "" when nothing is required."""
     row = _locked(subject)
+    from .handoff import current as handoff_for
+
+    item = handoff_for(subject)
     not_needed = _text(not_needed)
+    if item and item.active:
+        # Only a request that is waiting for delivery, or delivered, is kept. One whose
+        # delivery stopped would leave the closed record with a nonconformance that can never
+        # exist: nothing can deliver, cancel or replace it after the signature.
+        if item.stopped:
+            raise ValidationError(STOPPED)
+        if entered is not None or not_needed:
+            raise ValidationError("This record has an active Lab Ops request.")
+        return item.frozen()
     if entered is not None and row is not None:
         raise ValidationError(ALREADY)
     if (entered is not None or row is not None) and not_needed:
@@ -242,3 +266,34 @@ def shown(row, kept):
             system=kept["system"], number=kept["number"], link=kept.get("link", ""), kept=True
         )
     return values
+
+
+def stated(row, item, kept):
+    """The nonconformance of a record as a list or an export states it: its ``text`` and
+    ``link``, both "" when there is none.
+
+    What the signed conclusion kept comes first. A reference it kept (entered by hand, or
+    returned by Lab Ops before the signature) reads as its system and number. A conclusion that
+    kept a waiting Lab Ops request (``item``) states what became of the request since, marked as
+    such, because the number was not on the record when it was signed. While the record is open
+    it is the reference recorded, or the state of its Lab Ops request."""
+    kind = kept.get("kind")
+    if values := shown(row, kept):
+        return {"text": f"{values['system']} · {values['number']}", "link": values["link"]}
+    if kind == REFERENCE:
+        return {"text": f"{kept['system']} · {kept['number']}", "link": kept.get("link", "")}
+    if item is None or kind == NOT_NEEDED:
+        return {"text": "", "link": ""}
+    state = {
+        "delivered": item.number,
+        "waiting": "waiting for delivery",
+        "stopped": "delivery stopped",
+        "cancelled": "request cancelled",
+    }[item.state]
+    if kind == "lab_ops_request":
+        state += (
+            " · delivered after the signed conclusion"
+            if item.number
+            else " · kept by the signed conclusion"
+        )
+    return {"text": f"{item.SYSTEM} · {state}", "link": item.link}

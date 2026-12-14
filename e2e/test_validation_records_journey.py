@@ -20,13 +20,24 @@ from catalog.tests.factories import (
 from core.models import ElectronicSignature
 from validation.models import Rehearsal, RehearsalFile
 
-# Elements reaching past the right edge of a phone, outside tables that scroll in their frame.
+# Elements reaching past the right edge of a phone, outside tables and the section tabs, which
+# scroll in their own frame by design (docs/ui-standards.md); TABS_FIT checks that frame.
 WIDER_THAN_THE_PAGE = """() => [...document.querySelectorAll('body *')]
-  .filter(e => !e.closest('.vr-table-wrap') && e.getBoundingClientRect().right > innerWidth + 0.5)
+  .filter(e => !e.closest('.vr-table-wrap, .vr-section-tabs')
+    && e.getBoundingClientRect().right > innerWidth + 0.5)
   .slice(0, 12)
   .map(e => `${e.tagName}.${String(e.className).slice(0, 40)} right=`
     + `${Math.round(e.getBoundingClientRect().right)} `
     + `${e.children.length ? '' : (e.textContent || '').trim().slice(0, 60)}`)"""
+# The section tabs stay on one row inside the page, with the current page's tab in full view.
+TABS_FIT = """() => {
+  const row = document.querySelector('.vr-section-tabs .nav-tabs');
+  if (!row) return true;
+  const frame = row.getBoundingClientRect();
+  const current = row.querySelector('[aria-current="page"]').getBoundingClientRect();
+  return frame.left >= -0.5 && frame.right <= innerWidth + 0.5
+    && current.left >= frame.left - 0.5 && current.right <= frame.right + 0.5;
+}"""
 EVIDENCE = b"Synthetic restore check report\nAll synthetic checks passed.\n"
 
 
@@ -64,6 +75,7 @@ def test_intended_use_and_rehearsal_are_recorded_and_accepted(
         def shots(name, known=""):
             page.screenshot(path=str(artifacts / f"{name}-desktop.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_function(TABS_FIT)
             page.screenshot(path=str(artifacts / f"{name}-mobile.png"), full_page=True)
             # `known` names a defect reported separately: its elements are not counted.
             wide = [w for w in page.evaluate(WIDER_THAN_THE_PAGE) if not known or known not in w]

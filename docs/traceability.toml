@@ -84,6 +84,7 @@
     "analytical/tests/test_calculations_bench.py",
     "analytical/tests/test_holding_times.py",
     "e2e/test_admin_dashboard_journey.py",
+    "e2e/test_auditor_dashboard_journey.py",
     "e2e/test_account_access.py",
     "e2e/test_analyst_dashboard_journey.py",
     "e2e/test_reviewer_dashboard_journey.py",
@@ -101,6 +102,7 @@
     "laboratory/tests/test_contract.py",
     "laboratory/tests/test_training.py",
     "planning/tests/test_admin_dashboard.py",
+    "validation/tests/test_auditor_dashboard.py",
     "planning/tests/test_analyst_dashboard.py",
     "planning/tests/test_reviewer_dashboard.py",
     "planning/tests/test_quality_dashboard.py",
@@ -260,6 +262,7 @@
 "OQ-008" = [
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
+    "analytical/tests/test_lab_ops_handoff.py",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
@@ -478,6 +481,7 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "analytical/tests/test_lab_ops_handoff.py",
     "analytical/tests/test_nonconformance.py",
     "analytical/tests/test_nonconformance_views.py",
     "e2e/test_nonconformance_journey.py",
@@ -505,6 +509,7 @@
     "accounts/tests/test_single_sign_on.py",
     "accounts/tests/test_two_factor.py",
     "e2e/test_admin_dashboard_journey.py",
+    "e2e/test_auditor_dashboard_journey.py",
     "e2e/test_hash_work_factor.py",
     "e2e/test_lot_record_journey.py",
     "e2e/test_passkey_sign_in_journey.py",
@@ -515,6 +520,7 @@
     "e2e/test_validation_records_journey.py",
     "e2e/test_workflow_guards.py",
     "planning/tests/test_admin_dashboard.py",
+    "validation/tests/test_auditor_dashboard.py",
     "tests/test_backup_restore_checks.py",
     "tests/test_certificate_data.py",
     "tests/test_lot_record_export.py",

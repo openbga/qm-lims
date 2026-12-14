@@ -4,7 +4,7 @@ urls: accounts:user_detail
 views: accounts.views.user_detail
 templates: accounts/user.html, includes/history_item.html
 models: accounts.User, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One account's identity, roles, sign-in and PIN state, and its full history. Start any signed account change from here. Admin role only.
 ---
 
@@ -23,7 +23,7 @@ summary: One account's identity, roles, sign-in and PIN state, and its full hist
 - Clear PIN lockout keeps the PIN. Require PIN re-enrollment removes it, but earlier signatures stay.
 - A stopped two-factor sign-in is shown in bold, followed by ": reset it once the person's identity is verified". Reset it only once the person's identity is verified.
 - The owner's own password and two-factor changes appear in the history unsigned. Administrator changes carry a signature.
-- Staff and superuser flags are shown read-only. No action here changes them.
+- Staff and superuser flags are shown read-only. The Lab Ops delivery account shows its purpose in place of credentials and has no actions.
 
 ## Purpose
 
@@ -78,6 +78,8 @@ Visible actions still enforce their rules on submission, including no self-addit
 | History page (`page`) | — | Integer | No | Defaults to page 1; 30 events per page |
 
 ## Rules and hidden logic
+
+The inactive Lab Ops delivery account is read-only, including its identity and roles.
 
 History contains events for this account, ordered by time descending then event ID descending. Non-numeric pages select page 1; out-of-range pages select the last page. Not every event is signed: self-service password changes are audited without an electronic signature.
 
