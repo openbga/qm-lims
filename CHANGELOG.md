@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Record preparations on received samples and aliquots · Sampling · 2026-12-14
+
+  While a lot is in quarantine, analysts can open a received sample or aliquot and choose **More** then **Record preparation** to describe their work and the procedure version they used. **Preparations** keeps the original entry, corrections and withdrawals, including who recorded each one. A preparation leaves the quantity unchanged, and a current preparation prevents withdrawing its aliquot.
+
+  In the application: **Sampling: Samples**
+
+  > **Technical notes**
+  >
+  > - Apply the `sampling.0009_sample_preparation` migration. Preparation entries are append-only. Each entry increments the lot revision and excludes the recorder from the lot decision.
+  > - The new audit actions are `sample.preparation_recorded`, `sample.preparation_corrected` and `sample.preparation_withdrawn`.
+  > - Lot record exports include the `sample_preparations` section and its audit history.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

@@ -4,7 +4,7 @@ urls: quality:disposition
 views: quality.views.sign
 templates: signatures/sign.html, signatures/dialog.html
 models: laboratory.ContractApproval, quality.Lot, quality.LotReceipt, quality.LotDates, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, suppliers.SupplierQualification, quality.Sample, quality.Result, sampling.LotAssignment, sampling.SamplingRecord, analytical.AnalyticalTest, trending.Chart, trending.Evaluation, trending.EvaluationAlert, analytical.Observation, analytical.Investigation, stability.Hold, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: Sign the QC disposition that releases a quarantined lot. Quality role only, not someone who authored the lot's data, and with a Release decisions qualification where a rule set reserves it. QC disposition does not mean manufacturer release.
 ---
 
@@ -82,6 +82,7 @@ Record the signed QC disposition of a quarantined lot with meaning **approved**,
 
 ## Rules and hidden logic
 
+- Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
 - **Always checked first**: the lot is still Quarantine ("This lot has already been dispositioned."), has no active hold ("<hold> (<kind> hold) is active: <reason>") and no storage excursion awaiting review that held one of its samples ("EXC-n at <code> awaits review: it held sample <ref>."), and its rule set is still approved and effective ("An approved, effective rule revision is required."). These apply to both paths below.
 - **Opening vs. signing**: the page opens for any quality user whatever the lot's state; the state, hold and evidence checks run only when you sign. The authorship check runs on opening too, so an author is told before entering a PIN.
 - **Native path** (the lot has a requirement assignment or native tests; always outside DEBUG). Each failing condition is listed as its own message:
