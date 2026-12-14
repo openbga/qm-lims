@@ -10,11 +10,13 @@ accounts.context_processors.account_navigation; views still enforce every permis
 from dataclasses import dataclass
 
 from django.urls import reverse
+from django.utils.functional import Promise
+from django.utils.translation import pgettext_lazy
 
 
 @dataclass(frozen=True)
 class NavItem:
-    label: str
+    label: str | Promise
     url_name: str
     icon: str
     namespaces: tuple[str, ...] = ()  # every page of these URL namespaces marks the item
@@ -26,7 +28,7 @@ class NavItem:
 @dataclass(frozen=True)
 class NavSection:
     key: str
-    label: str
+    label: str | Promise
     items: tuple[NavItem, ...]
     requires: str = ""  # context flag that must be true to show the section
 
@@ -45,48 +47,118 @@ HOME_VIEWS = (
 SECTIONS = (
     NavSection(
         "work",
-        "Work",
+        pgettext_lazy("Sidebar section", "Work"),
         (
-            NavItem("Dashboard", "quality:dashboard", "house", views=HOME_VIEWS),
             NavItem(
-                "Lots",
+                pgettext_lazy("Sidebar item", "Dashboard"),
+                "quality:dashboard",
+                "house",
+                views=HOME_VIEWS,
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Lots"),
                 "quality:lot_list",
                 "box-seam",
                 ("quality",),
                 except_views=HOME_VIEWS,
             ),
-            NavItem("Sampling", "sampling:lots", "eyedropper", ("sampling",)),
-            NavItem("Testing", "analytical:test_list", "clipboard2-data", ("analytical",)),
-            NavItem("Planning", "planning:work_list", "calendar3", ("planning",)),
-            NavItem("Stability", "stability:overview", "thermometer-half", ("stability",)),
-            NavItem("Trends", "trending:chart_list", "graph-up", ("trending",)),
-            NavItem("Monitoring", "monitoring:point_list", "droplet", ("monitoring",)),
-            NavItem("Laboratory", "laboratory:overview", "tools", ("laboratory",)),
-            NavItem("Scan", "labels:scan", "qr-code-scan", ("labels",)),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Sampling"),
+                "sampling:lots",
+                "eyedropper",
+                ("sampling",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Testing"),
+                "analytical:test_list",
+                "clipboard2-data",
+                ("analytical",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Planning"),
+                "planning:work_list",
+                "calendar3",
+                ("planning",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Stability"),
+                "stability:overview",
+                "thermometer-half",
+                ("stability",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Trends"),
+                "trending:chart_list",
+                "graph-up",
+                ("trending",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Monitoring"),
+                "monitoring:point_list",
+                "droplet",
+                ("monitoring",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Laboratory"),
+                "laboratory:overview",
+                "tools",
+                ("laboratory",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Scan"), "labels:scan", "qr-code-scan", ("labels",)
+            ),
         ),
         requires="can_view_workspace",
     ),
     NavSection(
         "configuration",
-        "Configuration",
+        pgettext_lazy("Sidebar section", "Configuration"),
         (
-            NavItem("Specifications", "catalog:specifications", "file-earmark-ruled", ("catalog",)),
-            NavItem("Suppliers", "suppliers:list", "truck", ("suppliers",)),
             NavItem(
-                "Rule sets", "core:rules", "list-check", views=("core:rules", "core:rule_approve")
+                pgettext_lazy("Sidebar item", "Specifications"),
+                "catalog:specifications",
+                "file-earmark-ruled",
+                ("catalog",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Suppliers"),
+                "suppliers:list",
+                "truck",
+                ("suppliers",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Rule sets"),
+                "core:rules",
+                "list-check",
+                views=("core:rules", "core:rule_approve"),
             ),
         ),
         requires="can_view_workspace",
     ),
     NavSection(
         "records",
-        "Records",
+        pgettext_lazy("Sidebar section", "Records"),
         (
-            NavItem("Certificates", "reporting:list", "file-earmark-check", ("reporting",)),
-            NavItem("Impact assessments", "impact:list", "exclamation-octagon", ("impact",)),
-            NavItem("Validation", "validation:use_list", "ui-checks", ("validation",)),
             NavItem(
-                "Audit trail",
+                pgettext_lazy("Sidebar item", "Certificates"),
+                "reporting:list",
+                "file-earmark-check",
+                ("reporting",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Impact assessments"),
+                "impact:list",
+                "exclamation-octagon",
+                ("impact",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Validation"),
+                "validation:use_list",
+                "ui-checks",
+                ("validation",),
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Audit trail"),
                 "core:audit",
                 "clock-history",
                 views=("core:audit",),
@@ -97,13 +169,16 @@ SECTIONS = (
     ),
     NavSection(
         "account",
-        "Account",
+        pgettext_lazy("Sidebar section", "Account"),
         (
             NavItem(
-                "Signature PIN", "core:pin_status", "key", views=("core:pin_status", "core:pin")
+                pgettext_lazy("Sidebar item", "Signature PIN"),
+                "core:pin_status",
+                "key",
+                views=("core:pin_status", "core:pin"),
             ),
             NavItem(
-                "Account access",
+                pgettext_lazy("Sidebar item", "Account access"),
                 "accounts:access",
                 "person-circle",
                 views=(
@@ -117,7 +192,7 @@ SECTIONS = (
                 ),
             ),
             NavItem(
-                "Users and roles",
+                pgettext_lazy("Sidebar item", "Users and roles"),
                 "accounts:user_list",
                 "people",
                 views=(
@@ -131,7 +206,7 @@ SECTIONS = (
                 requires="can_manage_accounts",
             ),
             NavItem(
-                "Sign-in announcement",
+                pgettext_lazy("Sidebar item", "Sign-in announcement"),
                 "accounts:announcement",
                 "megaphone",
                 views=("accounts:announcement", "accounts:announcement_change"),

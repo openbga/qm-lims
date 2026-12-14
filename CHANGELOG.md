@@ -676,9 +676,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Clear the focused link’s tooltip when you expand the sidebar · Whole application · 2026-12-14
+
+  If you focus a link in the collapsed sidebar and select **Expand menu**, its tooltip closes and the link no longer refers screen readers to a missing description. The link keeps its name.
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
+
+- **Fixed**: Read long labels in narrow help panels · Page help · 2026-12-14
+
+  Long field and action names in **Page documentation** now wrap onto the next line so you can read them without scrolling sideways.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

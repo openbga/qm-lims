@@ -32,6 +32,23 @@ Run the commands in [Checks](README.md#checks) in the README against the Compose
 
 Copy `.env.example` to `.env` and export `UV_ENV_FILE=.env` as shown in the README, so that `uv run` supplies `DEBUG`, `DATABASE_URL` and, on macOS, the PDF library path. pytest creates its own test database; set a distinct `TEST_DATABASE_NAME=test_...` if several test runs share one server. The browser tests in `e2e/` need the `e2e` dependency group and are optional locally; CI runs them. Every browser action there waits until the page's deferred scripts have run (`e2e/conftest.py`); a test that must act earlier says so with `@pytest.mark.before_page_scripts`. `E2E_CPU_THROTTLE=4` runs the pages on a slowed CPU, as on a busy CI runner.
 
+## Preparing staff interface messages
+
+English is the only supported interface language. The shared toolbar, navigation, role names and help controls have message identifiers for review. To extract them, put the GNU gettext tools on your path and run these commands from the repository root.
+
+```sh
+review_dir="$(mktemp -d)"
+uv run --locked python scripts/shell_messages.py > "$review_dir/staff-shell.pot"
+```
+
+The helper copies the files listed in [scripts/shell_messages.py](scripts/shell_messages.py) into a temporary directory before running Django's `makemessages`. This keeps the extractor away from uploads, local settings, installed packages and generated files. It uses no deployment configuration or database. The gettext tools are only needed for catalog work.
+
+When adding a shell message, use a literal with a context in `pgettext_lazy` or the Django `translate` and `blocktranslate` tags. Add the source file to the helper if needed. Pass translated labels to JavaScript through the template. Keep role codes, routes, identifiers, names entered by users and stored evidence out of message identifiers.
+
+Keep drafts outside the repository. Review messages as plain text, including the names of controls read by screen readers. Preserve named placeholders such as `%(total)s` in every plural form and `{width}` in the help panel’s size label. For a draft at `$review_dir/django.po`, check it with `msgfmt --check --check-format -o "$review_dir/django.mo" "$review_dir/django.po"`. A catalog for the shared controls alone is incomplete. Enabling a language also needs reviewed page content, reports and notifications, and layout and accessibility checks in that language.
+
+The browser tests use synthetic messages and Django’s active language direction to preview the staff shell. After the [test setup](#checks-before-a-pull-request), run `uv run --locked --group e2e pytest -c e2e/pytest.ini e2e/test_shell_direction.py`. In the preview, navigation starts on the right and Help opens on the left. Keep English pages, form dialogs and help articles left to right until their own translations are ready for review. The preview leaves language settings unchanged.
+
 ## Changelog entries
 
 Every change that users, deployers or integrators can observe adds one file to [changelog.d/](changelog.d/) in the same pull request. The application shows these entries under **What's new**, and `CHANGELOG.md` is generated from them, so never edit `CHANGELOG.md` by hand.

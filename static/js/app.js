@@ -28,6 +28,22 @@
     },
   };
 
+  // Bootstrap mounts tooltips outside the control's language region. Preserve the shell label's
+  // reading direction and language without changing tooltips in English forms or articles.
+  if (document.querySelector(".vr-shell[dir='rtl']")) {
+    document.addEventListener("inserted.bs.tooltip", function (event) {
+      var region = event.target.closest("[dir]");
+      if (!region || !region.matches(".vr-topbar, .vr-shell, .pagedocs-panel, .pagedocs-toggle")) {
+        return;
+      }
+      var tip = document.getElementById(event.target.getAttribute("aria-describedby"));
+      if (tip && tip.classList.contains("tooltip")) {
+        tip.dir = region.dir;
+        tip.lang = region.lang;
+      }
+    });
+  }
+
   // Colour theme: "light" | "dark" | "system" in localStorage "vr-theme" (see theme-init.js).
   var THEME_KEY = "vr-theme";
   var systemDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
@@ -44,12 +60,18 @@
     var dark = choice === "dark" || (choice === "system" && systemDark && systemDark.matches);
     document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
     document.documentElement.setAttribute("data-vr-theme-choice", choice);
-    var label = choice.charAt(0).toUpperCase() + choice.slice(1);
+    var title;
     document.querySelectorAll("[data-vr-theme-value]").forEach(function (option) {
-      option.setAttribute("aria-pressed", option.getAttribute("data-vr-theme-value") === choice ? "true" : "false");
+      var selected = option.getAttribute("data-vr-theme-value") === choice;
+      option.setAttribute("aria-pressed", selected ? "true" : "false");
+      if (selected) {
+        title = option.getAttribute("data-vr-theme-title");
+      }
     });
     document.querySelectorAll("[data-vr-theme-button]").forEach(function (button) {
-      button.setAttribute("title", "Theme: " + label);
+      if (title) {
+        button.setAttribute("title", title);
+      }
     });
   }
 
