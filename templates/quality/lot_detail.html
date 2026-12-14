@@ -88,6 +88,9 @@
 {% if receipt %}{% history_panel events=receipt_history title="Receipt history" heading_id="receipt-history-heading" collapsible=True %}
   {% for entry in receipt_history %}{% history_item title=entry.title at=entry.receipt.recorded_at actor=entry.receipt.recorded_by by="Recorded by" reason=entry.receipt.reason changes=entry.changes icon=entry.icon %}{% endfor %}
 {% endhistory_panel %}{% endif %}
+{% if production.protocol or production.history %}
+  {% include "stability/_lot_production.html" with production=production lot=lot can_record=can_record_production only %}
+{% endif %}
 {% panel title="Expiry and retest dates" heading_id="dates-heading" %}
   {% fill actions %}{% if can_record_dates %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:lot_dates' lot.pk %}">{% if dates_record %}Correct dates{% else %}Record dates{% endif %}</a>{% endif %}{% endfill %}
   {% if dates %}

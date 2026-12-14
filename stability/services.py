@@ -32,7 +32,7 @@ from laboratory.models import Qualification, ResourceUse
 from laboratory.services import lock_account
 from quality.models import Lot, LotState, Sample
 
-from . import excursions, gates, reserves, testing
+from . import enrolment, excursions, gates, reserves, testing
 from .evidence import (
     frozen_results,
     has_tests,
@@ -121,6 +121,9 @@ def protocol_digest(protocol):
             for c in protocol.conditions.order_by("pk")
         ]
     }
+    if protocol.material_id:
+        payload["material"] = protocol.material_id
+        payload["annual_batches"] = protocol.annual_batches
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -205,6 +208,7 @@ def add_timepoint(*, actor, protocol, condition, reason, **values):
     return timepoint
 
 
+@sensitive_variables("pin")
 def approve_protocol(*, actor, pin, protocol, expected_revision, reason):
     def apply(locked):
         if locked.state != Protocol.State.DRAFT:
@@ -238,7 +242,7 @@ def approve_protocol(*, actor, pin, protocol, expected_revision, reason):
                 reason=f"Superseded by {locked.identifier}.",
             )
         locked.state = Protocol.State.APPROVED
-        locked.approved_at = timezone.now()
+        locked.approved_at = locked._signing_timestamp
 
     return sign_transition(
         actor=actor,
@@ -287,7 +291,18 @@ def withdraw_protocol(*, actor, protocol, expected_revision, reason):
 
 
 @transaction.atomic
-def start_study(*, actor, identifier, protocol, lot, container_closure, start_date, reason):
+def start_study(
+    *,
+    actor,
+    identifier,
+    protocol,
+    lot,
+    container_closure,
+    start_date,
+    reason,
+    packaging="",
+    additional_reason="",
+):
     require_role(actor, *AUTHORS)
     _need_reason(reason)
     if start_date > timezone.localdate():
@@ -307,12 +322,15 @@ def start_study(*, actor, identifier, protocol, lot, container_closure, start_da
         )
     if problem := testing.material_problem(protocol, lot):
         raise ValidationError(problem)
+    enrolment.check_study(protocol, lot, packaging, additional_reason)
     rules = lot.rules
     study = Study(
         identifier=identifier,
         protocol=protocol,
         lot=lot,
         container_closure=container_closure,
+        packaging=packaging,
+        additional_reason=additional_reason,
         start_date=start_date,
         rule_basis=f"{rules.code} v{rules.version} r{rules.revision}",
         created_by=actor,

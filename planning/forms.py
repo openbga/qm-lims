@@ -221,6 +221,7 @@ class ReminderFilterForm(forms.Form):
             ("", "All reminders"),
             ("calibration", "Calibrations"),
             ("pull", "Stability pulls"),
+            ("enrolment", "Yearly stability enrolment"),
             ("reagent", "Reagents and standards"),
             ("qualification", "Qualifications"),
             ("proficiency", "Proficiency testing"),

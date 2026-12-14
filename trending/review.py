@@ -15,6 +15,8 @@ stability investigations by their opening or closing, shelf-life evaluations by 
 versions of specifications, methods and sampling plans by their approval, start or end, and
 reassessments (with their tests and investigations) by their start or decision. Certificates and
 impact assessments are listed when they name a lot in the review or a result listed.
+Yearly stability enrolment gives the current position for each manufacture year the period
+touches, including late starts. Those rows do not change the lots or test statistics above.
 
 The review reads the record; it does not judge it. Complaints, returns, recalls, deviations and
 corrective actions, changes to the manufacturing process, marketing authorisation variations and
@@ -653,6 +655,7 @@ def read(material, start, end):
             }
         )
     tables["stability"] = stability
+    tables["enrolment"] = _enrolment(material, start, end)
 
     # Investigations ------------------------------------------------------------------------
     stability_investigations = list(
@@ -917,6 +920,7 @@ TABLE_ORDER = (
     "supplier_results",
     "investigations",
     "stability",
+    "enrolment",
     "alerts",
     "shelf_life",
     "changes",
@@ -924,6 +928,91 @@ TABLE_ORDER = (
     "impact",
     "reassessments",
 )
+
+
+def _enrolment(material, start, end):
+    """The same yearly summary as on the protocol, including starts after the year end."""
+    from stability.programme import programme
+
+    table = Table(
+        "enrolment",
+        "stability-enrolment.csv",
+        "Ongoing stability",
+        "The current position for each whole manufacture year touched by the period. "
+        "Each study has a row. A line without studies has one row. Distinct lot counts "
+        "apply to the whole line and exclude additional studies.",
+        [
+            ("year", "Manufacture year"),
+            ("scenario", "Synthetic scenario year"),
+            ("protocol", "Protocol code"),
+            ("rule", "Yearly rule"),
+            ("packaging", "Primary packaging"),
+            ("counted", "Distinct lots counted"),
+            ("required", "Lots required"),
+            ("status", "Line status"),
+            ("confirmation", "Reason for no production"),
+            ("unplaced", "Lots to place for the material"),
+            ("study", "Study"),
+            ("version", "Study protocol"),
+            ("lot", "Lot"),
+            ("lot_state", "Lot state"),
+            ("state", "Study state"),
+            ("start", "Time zero"),
+            ("late", "Late start"),
+            ("additional", "Additional study reason"),
+            ("explanation", "Enrolment"),
+        ],
+    )
+
+    def study_fields(row):
+        study = row.study
+        return {
+            "study": study.identifier,
+            "version": study.protocol.identifier,
+            "lot": study.lot.number,
+            "lot_state": study.lot.get_state_display(),
+            "state": study.get_state_display(),
+            "start": day(study.start_date),
+            "late": yes_no(row.late),
+            "additional": study.get_additional_reason_display(),
+            "explanation": row.explanation,
+        }
+
+    result = programme(material_id=material.pk)
+    for line in result.lines:
+        if start.year <= line.year <= end.year:
+            header = {
+                "year": line.year,
+                "scenario": yes_no(line.scenario),
+                "protocol": line.protocol.code,
+                "rule": line.protocol.identifier,
+                "packaging": line.packaging,
+                "counted": line.total,
+                "required": line.required,
+                "status": line.status,
+                "confirmation": line.confirmation.reason if line.confirmation else "",
+                "unplaced": len(line.unplaced),
+            }
+            if not line.studies:
+                table.rows.append(header)
+            for row in line.studies:
+                table.rows.append({**header, **study_fields(row)})
+    for row in result.outside:
+        if (
+            row.facts
+            and row.facts.material_id == material.pk
+            and start.year <= row.facts.year <= end.year
+        ):
+            table.rows.append(
+                {
+                    "year": row.facts.year,
+                    "protocol": row.study.protocol.code,
+                    "packaging": row.study.packaging,
+                    "status": "Outside a yearly rule",
+                    **study_fields(row),
+                }
+            )
+    return table
 
 
 # --- Statistics by test ------------------------------------------------------------------------
@@ -1308,6 +1397,9 @@ def _readme(review, meta):
         "evaluations by their conclusion, versions by their approval, start or end, and "
         "reassessments by their start or decision. Certificates and impact assessments are "
         "listed when they name a lot or a result of the review.",
+        "- Yearly stability enrolment is grouped by manufacture year, independent of lot "
+        "receipt and decision dates. It includes later starts. Read the count once per "
+        "protocol code, year and packaging type.",
         "",
         "Not in this export",
         "",

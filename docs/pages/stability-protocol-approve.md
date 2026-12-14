@@ -3,14 +3,14 @@ title: Approve protocol
 urls: stability:protocol_approve
 views: stability.views.protocol_approve
 templates: ops/sign.html
-models: stability.Protocol, core.ElectronicSignature
-reviewed: 2026-12-04
+models: stability.Protocol, core.ElectronicSignature, catalog.Material
+reviewed: 2026-12-14
 summary: Sign the approval of a complete draft protocol: its conditions, timepoints, tests and named specification. Quality users only, and never the protocol's author.
 ---
 
 ## Common tasks
 ### Approve the protocol
-1. Check [[Conditions]], [[Timepoints]] and [[Acceptance criteria]] in the summary.
+1. Check [[Conditions]], [[Timepoints]] and [[Acceptance criteria]]. If shown, also check [[Ongoing stability material]] and [[Yearly batches by primary packaging]].
 2. Enter your [[Signing username]], a [[Reason for signing]] and your [[Signature PIN]].
 3. Select [[Sign and approve]]. Earlier approved versions of this code become Superseded.
 ### Set up your signature PIN
@@ -49,6 +49,7 @@ Approve the complete protocol (conditions, timepoints, tests) with meaning **app
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Ongoing stability material / Yearly batches by primary packaging | `Protocol.material`, `Protocol.annual_batches` | Catalog material and counts | When configured | Each primary packaging type and the number of distinct lots required each year |
 | Product / Conditions / Timepoints / Acceptance criteria / Author / Content digest | — | Display (counts; Acceptance criteria shows "<specification code>, v<n> in force now", "<code>, no version in force" or "Not in the system"; first 12 characters of the digest) | — | What you are approving |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Reason for signing | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the signature |
@@ -57,9 +58,10 @@ Approve the complete protocol (conditions, timepoints, tests) with meaning **app
 
 ## Rules and hidden logic
 
+- The signature covers the material, packaging and every yearly count when present. Approval applies the new rule to the current manufacture year. Earlier years retain the version in force on their last local day. Earlier studies of the same material and protocol code can still count.
 - **Preconditions**: draft ("Only a draft protocol can be approved."); you are not the author ("The protocol author cannot approve it."); at least one condition ("The protocol has no storage conditions.") each with a timepoint ("Every storage condition needs at least one timepoint."); content unchanged since the digest ("Protocol content changed. Reload and review before signing.").
 - **Specification check**: a protocol that names a specification is approved only while the specification's approved version in force states every test of every timepoint with a method in force. Otherwise the page is denied (403, no PIN control), and a sign attempt is refused, with one reason for each test, such as "Specification <code> v<n> does not state <test>. The protocol tests it at <timepoint>.", "Method <method> of <test> has no approved version effective now. …" "Specification <code> has no approved version effective now." or, for a test judged by mass variation, "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <timepoint>." A protocol with no specification is not checked.
-- Meaning text: "You approve the complete protocol: its conditions, timepoints and tests, and the specification that states their acceptance criteria where one is named. Earlier approved versions of this code are superseded." Success message "Protocol approved."; returns to the protocol record, which records the approval time.
+- Meaning text: "You approve the complete protocol, including any yearly enrolment rule, its conditions, timepoints and tests, and the specification that states their acceptance criteria where one is named. Earlier approved versions of this code are superseded." Success message "Protocol approved."; returns to the protocol record, which records the approval time.
 - Approving sets state Approved, then every earlier Approved version of the same code becomes Superseded (done under a lock so two approvals cannot both stay current). Superseded versions get event `protocol.superseded`; their studies continue, but new studies need the current approved version.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: if the record changed after the page opened: "Record changed. Reload and review before signing."

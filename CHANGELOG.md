@@ -20,6 +20,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Run migrations before enabling the connection. Set `LAB_OPS_BASE_URL`, `LAB_OPS_TOKEN` and `LAB_OPS_QM_BASE_URL` and schedule `python manage.py deliver_lab_ops_requests` every minute. A failed delivery is retried after one minute, then at doubling intervals up to one hour. The command exits with an error when an attempt could not be recorded, after attempting the other requests. A conclusion signed while delivery is waiting keeps the saved request in its signed evidence. The lot record export has a new section, `lab_ops_requests`. The operations guide says what to do when delivery of a request stops, and not to migrate `nonconformances` back past `0003` once requests exist.
 
+- **Added**: Track yearly stability enrolment by packaging type · Stability · 2026-12-14
+
+  A protocol can set yearly lot counts for each primary packaging type, approved by a different quality person. Quality records **Production facts** on each lot, including after release. Open **Yearly enrolment due** in **Stability** to find candidate lots and start a study, or check the yearly summary in **Product review**.
+
+  In the application: **Stability and retention**
+
+  > **Technical notes**
+  >
+  > - Apply `stability.0010_ongoing_stability`. Existing protocols retain their original content digests and have no yearly rule. A new protocol version can add a rule. Ordinary studies retain the existing uniqueness check. Yearly programmes allow repeated studies of a lot in the same closure, so restoring the old constraint after those starts can fail.
+  > - Production records and confirmations are append-only. Unsigned audit actions are `stability.production_recorded`, `stability.production_corrected` and `stability.no_production_confirmed`. The synthetic demonstration uses `demo.stability_year` to label a prior year while keeping real approval and signing times.
+  > - Lot record exports include the production history. Product review packages add `stability-enrolment.csv`. It shows whole manufacture years touched by the period and repeats each line's distinct lot count on its study rows.
+
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
   In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.
