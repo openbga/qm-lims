@@ -136,7 +136,9 @@ def lot_list(request):
                 )
             )
         )
-    # Apply the list filters before either decision queue reads standing evidence.
+    # Apply the list filters before the decision queues: lots_to_decide reads supplier evidence
+    # only for the lots left; lots_with_results_to_accept checks every proposal on a lot in
+    # quarantine, then keeps the lots left.
     queue = chosen["queue"]
     if queue == MY_SUPPLIER_RESULTS:
         lots = reliance.lots_with_results_to_accept(request.user, lots)
