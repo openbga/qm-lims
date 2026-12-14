@@ -51,7 +51,7 @@
       <button class="btn btn-sm btn-outline-secondary" type="submit">{% icon name="list-check" %}Assign required tests<span class="visually-hidden"> to {{ sample.reference }}</span></button>
     </form>
   {% endif %}{% endfill %}
-    <p class="vr-muted small">Collected <time datetime="{{ sample.collected_at|date:'c' }}">{{ sample.collected_at|date:"Y-m-d H:i T" }}</time> · <a href="{% url 'sampling:sample_detail' sample.pk %}">Receipt and storage</a></p>
+    <p class="vr-muted small">Collected {{ sample.collected_at|when:"record" }} · <a href="{% url 'sampling:sample_detail' sample.pk %}">Receipt and storage</a></p>
     {% list_results items=sample.tests empty_title="No tests assigned" empty_body="Assign the lot's required tests to record observations for this sample." %}
     <div class="vr-table-wrap">
       <table class="table vr-table" aria-labelledby="{{ heading_id }}">

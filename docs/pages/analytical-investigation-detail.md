@@ -49,7 +49,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status (as on Testing and investigations, including "Reviewed · conditional pass" for a conditional pass). First row is "Original result".
 - **Investigation record**: dated entries; empty "No laboratory assessment yet".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
-- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
+- Opening, conclusion, nonconformance entries, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

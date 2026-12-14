@@ -6,7 +6,7 @@ title: Tell signatures and audit events apart when the clocks go back
 area: Whole application
 link: core:audit
 ---
-Signatures, record histories and the **Audit trail** show the laboratory time zone and, outside UTC, the offset that distinguishes repeated hours. On specifications, methods and sampling plans, **Effective from** and **Effective until** show the same time zone as the picker. The **Rule sets** table also shows the full approval signature on narrow screens.
+Signatures, record histories and the **Audit trail** show the laboratory time zone and, outside UTC, the offset that distinguishes repeated hours. Sampling, testing, batch checks, investigations and supplier certificates show the offset beside the recorded times. Account activity, dashboards and notices that retire earlier versions use the abbreviation for each instant. On specifications, methods and sampling plans, **Effective from** and **Effective until** show the same time zone as the picker. The **Rule sets** table also shows the full approval signature on narrow screens.
 
 ## Technical notes
 

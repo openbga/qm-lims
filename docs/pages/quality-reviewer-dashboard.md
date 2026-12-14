@@ -4,7 +4,7 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
@@ -55,7 +55,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 - **Header**: title "Reviewer dashboard", today's date and week, and **New material lot** for analysts.
 - One card per section, in this order (work first, then risk). A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows the parts that need attention first (red "N out of specification", "N overdue", amber "N due today", "N waiting over X days"), then the oldest date with a label. At zero the row is muted and gives a sentence.
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue | Oldest | Opens | Zero sentence |

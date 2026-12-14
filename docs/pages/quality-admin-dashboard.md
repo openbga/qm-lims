@@ -4,7 +4,7 @@ urls: quality:admin_dashboard
 views: quality.dashboard.administrator
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: accounts.User, accounts.LoginThrottle, accounts.InactivityThreshold, core.PINCredential, validation.Rehearsal, validation.PeriodicReview
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Use the Admin tab to find accounts needing attention, rehearsals awaiting quality acceptance and periodic reviews that are scheduled or in progress.
 ---
 
@@ -44,6 +44,8 @@ The header has the current date and week. The home tabs show held roles in the o
 | Unused accounts | A count and the current inactivity threshold or the explanation when it is unset. |
 | Rehearsals | Rehearsals awaiting quality acceptance and the last accepted backup-recovery rehearsal with its performed date and outcome. Each has an empty state when there is no matching record. |
 | Periodic reviews | Up to one row per review kind with the due date and status, or an empty state. |
+
+**Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 
 ## Actions
 

@@ -47,7 +47,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 - **Requirements stated one way** (count of tests; only when there are any): "These are frozen with your decision as the specifications in force state them. Nothing is chosen for them." Table: Test (code and name), Requirement (the statement, with "Information only" under one that is not required), Stated by (the scopes whose specification states it).
 - **Sign decision** (when nothing refuses it): the statement of what the signature means (meaning **requirements decided**, the lot, the record revision shown, that "the requirements chosen above are frozen for the lot together with the requirements stated one way, as shown", the resulting revision N + 1, and "If a specification, a method or a rule set in force changes before you sign, signing fails and you must review again."), "Signer:" with your name and username, a link "Enroll or change your signature PIN", the form, **Cancel** and **Sign decision and freeze requirements**.
 - **Foot line**: the lot number, when the page was viewed and by whom.
-- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
+- The request time and **Viewed** use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart.
 
 ## Actions
 

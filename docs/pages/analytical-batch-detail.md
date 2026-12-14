@@ -43,7 +43,7 @@ One QC batch: its method's QC checks and results, the tests run in it, and rejec
 - Note "QC entries are frozen once a test in this batch is submitted."
 - **Tests in this batch**: Test (with its kind as a tag when it is not an original), Lot, Sample, Code, Status (as on Testing and investigations; a conditional pass under a non-binary decision rule reads "Awaiting review · conditional pass" or "Reviewed · conditional pass"; for a stability test: the study's lot, and the pull with the note "stability pull" in place of the sample; for a reassessment test: the reassessed lot, and the sample taken for it with the note "reassessment"); empty "No tests in this batch".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
-- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
+- QC entries, their corrections, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

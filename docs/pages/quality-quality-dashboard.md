@@ -4,7 +4,7 @@ urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
 models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work. Compare the last two complete 90-day periods.
 ---
 
@@ -63,7 +63,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows a status, "N waiting over X days" where a threshold applies, and the oldest date with a label. At zero the row is muted and gives a sentence.
 - Under the queues of Assessments waiting and Open investigations, a muted line when a threshold is not set: "No attention threshold for quality assessment is set, so only ages are shown." (for investigation, impact assessment or both, in the same words).
 - **Figures**, last, compares **Latest 90 days** and **Previous 90 days** side by side. A cell shows **No figure** when its value is unavailable. If no measure has both values, the section says “There is nothing to compare.”
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue | Oldest | Opens | Zero sentence |

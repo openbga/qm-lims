@@ -47,7 +47,7 @@ Shows one supplier certificate of a lot: the current record of what the certific
 - **Results stated by the supplier** card, with the number of results: any notes (see Rules), then a table with Test, Result stated, Method stated, Limits stated, Specification and Comparison. Results are in specification order. Under a result, a line starting "In place of a test:" shows the proposal or acceptance that stands for the lot's requirement of that test, or whether the result can be proposed (see Rules); a result with nothing to show has no such line.
 - **History** card: every record of this certificate, oldest first, then the withdrawal when there is one.
 - **Foot line**: the certificate number, then "Viewed" with the time and your name.
-- History and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
+- Recording, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

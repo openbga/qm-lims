@@ -47,6 +47,8 @@ The home page offers Quality, Reviewer, Analyst, Auditor and Admin in that order
 | Intended use | The accepted record and date, with **Release matches**, **Release changed** or **Release cannot be compared**. If there is no current acceptance, **No accepted intended use** appears. |
 | Rehearsals | The number awaiting quality acceptance or a message when none are waiting. |
 
+**Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+
 ## Actions
 
 | Action | Result |

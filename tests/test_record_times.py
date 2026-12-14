@@ -177,3 +177,20 @@ def test_site_time_on_the_record_and_audit_does_not_change_evidence_or_csv(clien
         assert client.get(audit, {**filters, "export": "csv"}).content == export.content
     assert list(events.values()) == original_events
     assert list(signatures.values()) == original_signatures
+
+
+@pytest.mark.django_db
+def test_distinguish_repeated_hour_in_dashboard_and_sign_in_record(client, people):  # noqa: F811
+    with patch.object(timezone, "now", return_value=EARLY):
+        client.force_login(people["analyst"])
+    client.force_login(people["admin"])
+    with timezone.override(ZONE):
+        response = client.get(reverse("accounts:user_detail", args=[people["analyst"].pk]))
+        assert response.status_code == 200
+        assert "2026-11-01 01:30 EDT" in strip_tags(response.content.decode())
+        with patch("quality.role_dashboards.timezone") as source:
+            source.now.return_value = LATE
+            source.localdate.return_value = LATE.date()
+            dashboard = client.get(reverse("quality:admin_dashboard"))
+    assert dashboard.status_code == 200
+    assert "Calculated 2026-11-01 01:30 EST" in strip_tags(dashboard.content.decode())

@@ -8,7 +8,7 @@ Use a fixture that exercises every populated workflow you rely on: approved nati
 
 ## Laboratory time
 
-`TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, record histories and audit events show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Check local date boundaries and filters before changing it. The audit CSV and timestamps on issued certificates remain in UTC.
+`TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, audit events, histories and records of sampling, test work, QC checks, investigations and supplier certificates show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Account activity, dashboard times and retirement notices use the zone abbreviation at the recorded instant. Check local date boundaries and filters before changing the zone. The audit CSV and timestamps on issued certificates remain in UTC.
 
 ## Bootstrap account access
 

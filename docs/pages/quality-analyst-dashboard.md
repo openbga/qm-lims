@@ -4,7 +4,7 @@ urls: quality:analyst_dashboard
 views: quality.dashboard.analyst
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Plan, analytical.AnalyticalTest, analytical.StartOfTesting, quality.Lot, quality.Sample, quality.Reassessment, sampling.LotAssignment, stability.Pull, monitoring.Schedule, monitoring.Missed, laboratory.TrainingRecord, laboratory.Qualification, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What an analyst picks up next: your open tests, tests nobody has, tests returned to you, lots to sample, holding times, scheduled samples, and your training and qualifications. Each queue opens its list.
 ---
 
@@ -59,7 +59,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. Times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue and count | Opens | Zero sentence |

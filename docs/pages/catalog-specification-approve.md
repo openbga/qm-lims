@@ -4,7 +4,7 @@ urls: catalog:specification_approve
 views: catalog.views.specification_approve
 templates: catalog/approve.html
 models: catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Review a draft specification version and sign its approval with your PIN. Only a quality user who did not create or change the draft can sign.
 ---
 
@@ -46,6 +46,7 @@ Independent review and electronic signature that approves a draft specification 
 - **Cannot be approved** (warning alert in place of the form): the refusal when a later-numbered approved version overlaps this one, with a **Back to <version>** button. No PIN is requested and a submission is not signed.
 - **Form**: Approval comment, Signing username, Signature PIN. Buttons **Cancel** and **Sign and approve**.
 - **Blocked state**: an alert "Not permitted" with the reason, and a button "Back to <version>" instead of the form.
+- When an earlier version retires at a specified time, its time includes the laboratory zone abbreviation in effect at that instant.
 
 ## Actions
 

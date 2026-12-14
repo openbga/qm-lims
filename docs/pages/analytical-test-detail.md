@@ -83,7 +83,7 @@ One analytical test: its frozen specification, replicate observations (made here
 - **Raw data files** (count): File, Size, SHA-256 (shortened), Description, Attached (who and when) and **Download**, with **Import results** under it while the test takes an import and no replicate was read from that file, or "Results imported" once one was; **Attach raw data** at the right of the card header. Empty state "No raw data attached".
 - **Instrument readings** (count), when a reading was taken for the test: Read (who, and the server's time to the second), Value (what was read, value and unit), Instrument (with the serial number it reported), As the device sent it (line endings shown as ␍␊) and Recorded in ("Replicate N", "(correction)", or "Not recorded"), with the note "Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived."
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash (a not-completed record reads "not completed"); "No signatures yet. …" when there are none. **History** (a long structured value in a change is shortened to "structured record with N entries, kept in full in the audit trail").
-- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
+- Observation, file, instrument, consumption and holding times, timing windows, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
