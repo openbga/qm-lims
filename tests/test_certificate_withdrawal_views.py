@@ -160,6 +160,10 @@ def test_recording_a_notification_from_its_page(client, world):
 
     page = client.get(notify_url)
     assert page.status_code == 200
+    assert '<span class="vr-req" aria-hidden="true" hidden>*</span>' in str(
+        page.context["form"]["note"].as_field_group()
+    )
+    assert "aria-required" not in str(page.context["form"]["note"])
     assert f'value="{RECIPIENT}"' in page.content.decode()  # defaults to the named recipient
     body = text(page)
     assert "Record notification" in body and "Evidence reference" in body
@@ -175,6 +179,10 @@ def test_recording_a_notification_from_its_page(client, world):
     body = text(invalid)
     assert "The date notified cannot be in the future." in body
     assert "Describe how the recipient was notified." in body
+    assert '<span class="vr-req" aria-hidden="true">*</span>' in str(
+        invalid.context["form"]["note"].as_field_group()
+    )
+    assert 'aria-required="true"' in str(invalid.context["form"]["note"])
     assert 'aria-invalid="true"' in invalid.content.decode()
     assert "SYN-LETTER-0001 in the complaint file" in invalid.content.decode()  # input kept
     assert not RecipientNotification.objects.exists()

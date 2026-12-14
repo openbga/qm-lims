@@ -6,11 +6,21 @@ import re
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import expect_form, field, fill_signature, home_url, pick, submit_signed
+from helpers import (
+    assert_conditional_required,
+    expect_form,
+    field,
+    fill_signature,
+    home_url,
+    no_violations,
+    pick,
+    submit_signed,
+    watch,
+)
 from playwright.sync_api import expect, sync_playwright
 
 from reporting.models import RecipientNotification, Report
-from tests.test_certificate_withdrawal import REASON, RECIPIENT
+from tests.test_certificate_withdrawal import REASON, RECIPIENT, withdraw
 from tests.test_certificate_withdrawal import world as world  # noqa: F401
 from tests.test_integrated_journey import PASSWORD
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
@@ -22,9 +32,11 @@ WIDER_THAN_THE_PAGE = """() => [...document.querySelectorAll('body *')]
     + `${Math.round(e.getBoundingClientRect().right)}`)"""
 
 
-def open_session(playwright, base, width=1440, height=1000):
+def open_session(playwright, base, width=1440, height=1000, *, java_script_enabled=True):
     browser = playwright.chromium.launch(headless=True)
-    page = browser.new_page(viewport={"width": width, "height": height})
+    page = browser.new_page(
+        viewport={"width": width, "height": height}, java_script_enabled=java_script_enabled
+    )
 
     def login(username):
         page.goto(base + reverse("login"))
@@ -49,7 +61,7 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
     # The ORM is not called while Playwright's event loop runs: each session closes first.
     with sync_playwright() as playwright:
         browser, page, login = open_session(playwright, base)
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        watch(page, errors)
         login("synthetic_approver")
         page.goto(detail_url)
         page.get_by_role("button", name="More", exact=True).click()
@@ -70,8 +82,21 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
         page.get_by_role("link", name="Record notification", exact=True).click()
         expect_form(page, base + reverse("reporting:notify", args=[report.pk]))
         expect(field(page, "Recipient notified")).to_have_value(RECIPIENT)
+        dialog = page.get_by_role("dialog")
+        assert_conditional_required(dialog, "Note", "id_note", False)
         field(page, "Date notified").fill(timezone.localdate().isoformat())
-        pick(field(page, "Means"), label="Letter")
+        for means in (
+            "Other",
+            "Email",
+            "Other",
+            "Telephone",
+            "Other",
+            "In person",
+            "Other",
+            "Letter",
+        ):
+            pick(field(dialog, "Means"), label=means)
+            assert_conditional_required(dialog, "Note", "id_note", means == "Other")
         field(page, "Evidence reference").fill("SYN-LETTER-0001 in complaint file SYN-CF-7")
         assert submit_signed(page, "Record notification") in (200, 302)
         expect(page).to_have_url(detail_url)
@@ -86,6 +111,7 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
         page.goto(version_url)
         expect(page.get_by_text("this version is no longer valid").first).to_be_visible()
         expect(page.get_by_role("link", name="Download PDF", exact=True)).to_be_visible()
+        no_violations(page, errors)
         browser.close()
 
     with sync_playwright() as playwright:
@@ -102,3 +128,24 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
     report = Report.objects.get(pk=report.pk)
     assert (report.state, report.withdrawal_reference) == ("withdrawn", "IA-3")
     assert RecipientNotification.objects.get(report=report).means == "letter"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_notification_required_note_with_scripts_disabled(live_server, world):
+    report = withdraw(world)
+    with sync_playwright() as playwright:
+        browser, page, login = open_session(playwright, live_server.url, java_script_enabled=False)
+        login("synthetic_approver")
+        page.goto(live_server.url + reverse("reporting:notify", args=[report.pk]))
+        assert_conditional_required(page, "Note", "id_note", False)
+        field(page, "Date notified").fill(timezone.localdate().isoformat())
+        field(page, "Means").select_option("other")
+        field(page, "Evidence reference").fill("SYN-NOTICE-0001")
+        assert submit_signed(page, "Record notification") == 422
+        expect(page.locator("#id_note_error")).to_contain_text(
+            "Describe how the recipient was notified"
+        )
+        assert_conditional_required(page, "Note", "id_note", True)
+        field(page, "Note").fill("Synthetic: notice delivered by courier.")
+        assert submit_signed(page, "Record notification") == 302
+        browser.close()

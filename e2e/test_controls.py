@@ -10,7 +10,17 @@ import pytest
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
-from helpers import browser_page, expect_form, field, pick, sign_in, wait_for_enhanced
+from helpers import (
+    assert_conditional_required,
+    browser_page,
+    expect_form,
+    field,
+    no_violations,
+    pick,
+    sign_in,
+    wait_for_enhanced,
+    watch,
+)
 from playwright.sync_api import expect
 
 from core.models import UserPreference
@@ -19,10 +29,6 @@ from quality.services import current_receipt
 from tests.test_lot_receipt import PASSWORD, approved_rules, staff, synthetic_supplier
 
 pytestmark = pytest.mark.django_db(transaction=True)
-
-WATCH = """window.vrViolations = [];
-document.addEventListener('securitypolicyviolation', e =>
-  window.vrViolations.push(e.violatedDirective + ' ' + e.blockedURI));"""
 
 # A modal <dialog> holding an HTMX target, built with DOM methods.
 MODAL = """url => {
@@ -35,17 +41,6 @@ MODAL = """url => {
   dialog.showModal();
   return htmx.ajax('GET', url, {target: '#e2e-target', select: '#main form'});
 }"""
-
-
-def watch(page, errors):
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.add_init_script(WATCH)
-
-
-def no_violations(page, errors):
-    assert page.evaluate("window.vrViolations") == []
-    assert errors == []
 
 
 def native_controls(page):
@@ -61,19 +56,6 @@ def native_controls(page):
 
 def labelled(scope, name):
     return scope.get_by_label(re.compile(rf"^{re.escape(name)}\s*\*?$")).first
-
-
-def assert_conditional_required(scope, name, field_id, required):
-    # An enhanced select moves the label's "for" from the native select to the combobox.
-    marker = scope.locator(f".vr-field:has(#{field_id}) > label .vr-req")
-    control = field(scope, name)
-    expect(control).to_be_visible()
-    if required:
-        expect(marker).to_be_visible()
-        expect(control).to_have_attribute("aria-required", "true")
-    else:
-        expect(marker).to_be_hidden()
-        expect(control).not_to_have_attribute("aria-required", "true")
 
 
 def test_parameter_required_marker_follows_sampling_basis(live_server, django_user_model):
