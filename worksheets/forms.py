@@ -2,14 +2,14 @@ from django import forms
 from django.utils import timezone
 
 from analytical.contracts import bench
-from analytical.forms import bench_fields
+from analytical.forms import ReadingForm, bench_fields
 from catalog.forms import GroupedForm, reason_field
 from catalog.models import MethodRevision
 from core.lookups import RemoteSelect
 from core.services import applies_at
 from quality.models import Sample
 
-from . import services
+from . import readings, services
 from .models import CITATION_FIELDS, PLAN_FIELDS, REFERENCE_FIELDS, Checklist, Entry
 
 
@@ -26,6 +26,14 @@ class ChecklistForm(forms.Form):
         help_text="One label per line, up to 100 steps of 200 characters each. Blank "
         "lines are ignored.",
     )
+    allow_reading = forms.BooleanField(
+        label="Allow one manual reading in Testing after worksheet review",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        help_text="Only for a direct numeric manufacturing test on non-biological material. "
+        "The analyst must open the worksheet from that test and use no equipment or stock "
+        "on the preparatory steps. Testing still requires its own result review.",
+    )
     reason = reason_field("Reason for this version")
 
     def __init__(self, *args, **kwargs):
@@ -35,6 +43,49 @@ class ChecklistForm(forms.Form):
             .select_related("method")
             .order_by("method__code")
         )
+
+    def clean_allow_reading(self):
+        # A malformed or repeated checkbox must never opt a checklist in.
+        if "allow_reading" in self.data and (
+            self.data["allow_reading"] not in ("on", "True", "False", True, False, "")
+            or (hasattr(self.data, "getlist") and len(self.data.getlist("allow_reading")) != 1)
+        ):
+            raise forms.ValidationError("Choose whether to allow a reading.")
+        return self.cleaned_data["allow_reading"]
+
+
+class WorksheetReadingForm(ReadingForm):
+    """The ordinary Testing form restricted to a number typed for one reviewed sheet."""
+
+    worksheet_token = forms.CharField(max_length=64, widget=forms.HiddenInput)
+
+    def __init__(self, *args, sheet, source, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sheet = sheet
+        self.initial["worksheet_token"] = readings.token(sheet, source)
+        self.fields.pop("reading_value", None)
+        self.fields.pop("less_than")
+        self.fields["value"].help_text = (
+            "Enter the exact number by hand, up to 8 decimal places. "
+            "For a result below a reporting limit, use the ordinary test form. Never enter zero "
+            "in place of a nondetect."
+        )
+
+    def clean(self):
+        data = super().clean()
+        if any(
+            key.startswith(("reading_", "input_"))
+            or key in {"readings", "inputs", "outcome", "observed_text", "qualifier", "less_than"}
+            for key in self.data
+        ):
+            raise forms.ValidationError(readings.MANUAL)
+        if hasattr(self.data, "getlist") and any(
+            len(self.data.getlist(name)) > 1
+            for name in ("value", "raw_reference", "worksheet_token")
+        ):
+            raise forms.ValidationError(readings.MANUAL)
+        data["worksheet"] = readings.Reference(self.sheet.pk, data.pop("worksheet_token", ""))
+        return data
 
 
 def bind_source(form, source):

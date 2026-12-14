@@ -670,12 +670,14 @@ def record_observation(
     reagent_ids=(),
     reason="",
     readings=None,
+    worksheet=None,
 ):
     """Record the next replicate: a number (optionally reported as less than it), an outcome,
     or, when the method has a calculation, the inputs the value is calculated from.
 
     ``readings`` maps a value (``value`` or an input code) to the instrument reading it was read
-    from (``analytical.readings``); every other value was typed."""
+    from (``analytical.readings``); every other value was typed. A reviewed worksheet
+    can identify the preparation for one manual observation, never its value."""
     require_role(actor, ANALYST)
     if not raw_reference.strip():
         raise ValidationError("Record where the original observation is kept.")
@@ -683,7 +685,20 @@ def record_observation(
     reagent_ids = _resource_ids(reagent_ids, "reagent or standard lot")
 
     def work(desk, attempt):
-        locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        if worksheet is None:
+            locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        else:
+            from worksheets import readings as worksheet_readings
+
+            if readings or qualifier or inputs or outcome or observed_text:
+                raise ValidationError(worksheet_readings.MANUAL)
+            sheet, locked = worksheet_readings.locked(
+                actor=actor,
+                test_id=test.pk,
+                reference=worksheet,
+                equipment_ids=equipment_ids,
+                reagent_ids=reagent_ids,
+            )
         subjects = _lock_subjects(locked)
         if locked.state != AnalyticalTest.State.OPEN:
             raise ValidationError("This test is not accepting observations.")
@@ -742,6 +757,8 @@ def record_observation(
         read = _link_readings(claimed, observation)
         _touch(locked)
         _bump(*subjects)
+        if worksheet is not None:
+            read["worksheet"] = {"id": sheet.pk, "revision": sheet.revision}
         record_event(
             actor=actor,
             action="observation.recorded",
@@ -757,6 +774,8 @@ def record_observation(
             },
             reason=reason or "Observation recorded.",
         )
+        if worksheet is not None:
+            worksheet_readings.record_origin(sheet, observation)
         return observation
 
     return _with_bench(actor, work)

@@ -4,7 +4,7 @@ urls: analytical:observation_correct
 views: analytical.views.observation_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.Observation, analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Correct one replicate of an open test by adding a linked correction with your reason. The original result stays visible in the record.
 ---
 
@@ -91,6 +91,7 @@ Correct one replicate result by adding a linked correction. The original result 
 - **Readings from instruments**: as on Record observation, a value of the correction can be read from an instrument with a current data connection (**Read from ASSET**, **Type instead**); the same checks apply when you record, and `observation.corrected` lists the readings the correction records. The readings of the corrected row stay with it.
 - **Effect**: a new row with the same replicate number supersedes the old one; the test revision and the revision of the lot (or, for a stability test, the pull) rise by 1; `observation.corrected` is audited with the before and after readings as recorded (value text, qualifier, outcome, what was observed, inputs and calculation), the bench evidence and your reason.
 - **Display**: the old value is struck through and marked "superseded"; the new row is marked "correction".
+- If the first observation came from a reviewed worksheet, the original row keeps the worksheet number and revision. The correction has its own author, evidence and reason in Testing.
 - **Independence**: a corrected original still counts as that user's data, so a superseded author cannot review the test.
 - Out-of-specification submitted tests cannot be returned, so they cannot be corrected.
 - **Count with an isolate**: a correction that leaves a count in CFU with no replicate showing colonies is refused when an isolate was picked from it ("LI-n was picked from this count: it keeps a replicate that shows colonies. A count corrected to no growth would leave the isolate without the colonies it came from."); nothing is saved.

@@ -10,6 +10,7 @@ class Checklist(models.Model):
     method_hash = models.CharField(max_length=64)
     version = models.PositiveIntegerField()
     steps = models.JSONField()
+    allow_reading = models.BooleanField(default=False, db_default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -107,6 +108,18 @@ class Worksheet(models.Model):
 
     def __str__(self):
         return self.identifier
+
+
+class ReadingOrigin(models.Model):
+    """Link one reviewed revision to its first observation, even after a correction."""
+
+    worksheet = models.OneToOneField(
+        Worksheet, on_delete=models.PROTECT, related_name="reading_origin"
+    )
+    worksheet_revision = models.PositiveIntegerField()
+    observation = models.OneToOneField(
+        "analytical.Observation", on_delete=models.PROTECT, related_name="worksheet_origin"
+    )
 
 
 PLAN_FIELDS = ("planned_date", "plan_reference")

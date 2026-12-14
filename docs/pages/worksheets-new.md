@@ -24,7 +24,7 @@ summary: Open a worksheet for your own notes or follow a site checklist. You can
 ### Start from an assigned test
 
 1. On the test in [[Testing]], choose [[Open guided worksheet]].
-2. Check [[Linked test]], [[Lot and sample]], [[Checklist]] and [[Batch QC]]. If you see [[Preparation only]], read the reason.
+2. Check [[Linked test]], [[Lot and sample]], [[Checklist]], [[Reading in Testing]] and [[Batch QC]]. If you see [[Preparation only]], read the reason.
 3. Enter a [[Title]] and [[Reason for opening]]. Select [[Open worksheet]].
 
 ## Good to know
@@ -63,6 +63,7 @@ The four fields are followed by **Cancel** and **Open worksheet**. Opening from 
 | Lot sample | `sample` | Search and select | No | Existing sample reference. Search also matches its lot number |
 | Linked test, Batch QC, Preparation only | `Worksheet.test`, `AnalyticalTest.batch` | References and text | — | Test number, code and revision, batch status and any reason work is limited to preparation |
 | Lot and sample, Checklist | `Worksheet.sample`, `checklist` | Fixed references, hidden IDs | When linked | The linked test supplies its sample. The current approved checklist supplies the steps |
+| Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
 | Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Reason for opening | `AuditEvent.reason` | Text up to 2,000 characters | Yes | Why you are keeping the record |
 
@@ -74,6 +75,7 @@ The four fields are followed by **Cancel** and **Open worksheet**. Opening from 
 - The server rechecks the method's approved content, effective period, current checklist and your qualification. Refresh the choices if a version changed. A link to an unavailable checklist returns you to Checklists.
 - A free-form note can include a planned date and a plan reference, or cite an existing structure or archive record by ID, revision and register. These are optional when recording each entry.
 - Free-form notes need no method qualification. They cannot record equipment or stock use.
+- Only worksheets opened from Testing can link to a later observation. If the checklist allows it, the same analyst may record one direct number after independent worksheet review. Report all resource use on the steps. Any such use rules out the linked reading.
 - Opening records your name, time and reason in the audit trail (`worksheet.created`). There is no signature at this point.
 
 ## Related pages
