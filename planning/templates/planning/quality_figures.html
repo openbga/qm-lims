@@ -2,7 +2,7 @@
 {% load ui %}
 {% block page_dateline %}{% dateline %}{% endblock %}
 {% block page_intro %}
-<p class="vr-page-intro">Compare signed lot decisions, lot QC time and submitted out-of-specification results with the preceding period. Each count opens the records behind it.</p>
+<p class="vr-page-intro">Compare lot decisions, QC time, out-of-specification results, investigations and calibration deadlines. Each count opens the records behind it.</p>
 {% endblock %}
 {% block content %}
 {% panel title="Period comparison" heading_id="comparison-heading" table=True %}
@@ -12,29 +12,18 @@
   {% else %}
     {% panel_section %}
       <p class="vr-muted">Out-of-specification results are grouped by the investigation outcome today. The invalidated share uses only results with a concluded investigation. The figures can change as cases conclude.</p>
+      <p class="vr-muted">Investigations count on the day of the signed conclusion. Open cases use the threshold in force at the end of each period. A calibration deadline is met when the equipment passes again or leaves service by its last valid day.</p>
       {% if has_demo %}<p class="vr-muted">This comparison includes synthetic scenario days. Signatures keep their actual signing times.</p>{% endif %}
     {% endpanel_section %}
-    <div class="vr-table-wrap">
-      <table class="table vr-table" aria-labelledby="comparison-heading">
-        <caption class="visually-hidden">Lot and investigation figures for the two periods</caption>
-        <thead><tr>
-          <th scope="col">Figure</th>
-          {% for period in periods %}
-            <th scope="col" class="text-end">{{ period.label }}<span class="vr-sub">{{ period.start|date:"Y-m-d" }} to {{ period.end|date:"Y-m-d" }}</span></th>
-          {% endfor %}
-        </tr></thead>
-        <tbody>
-          {% for row in summary %}
-          <tr>
-            <th scope="row" class="vr-wrap">{{ row.label }}{% if row.days %} <span class="vr-unit">(days)</span>{% endif %}</th>
-            {% for cell in row.cells %}
-            <td class="text-end">{% if cell.url %}<a href="{{ cell.url }}" aria-label="{{ row.label }}, {{ cell.period }} {{ cell.value }}">{{ cell.value }}</a>{% elif cell.value is None %}<span class="vr-muted" aria-label="No value">—</span>{% else %}{{ cell.value }}{% endif %}</td>
-            {% endfor %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {% include "planning/includes/period_table.html" with label="comparison-heading" caption="Lot and investigation figures for the two periods" rows=summary periods=periods monthly=False only %}
   {% endif %}
 {% endpanel %}
+{% if months %}
+  {% panel title="Monthly trends" heading_id="monthly-heading" table=True %}
+    {% panel_section %}
+      <p class="vr-muted">Each month includes only the selected days. Lines start at a scale of zero and use the highest value in the row, or 100% for shares. A gap means there is no value.</p>
+    {% endpanel_section %}
+    {% include "planning/includes/period_table.html" with label="monthly-heading" caption="Monthly values and trend lines" rows=monthly_rows periods=months monthly=True only %}
+  {% endpanel %}
+{% endif %}
 {% endblock %}

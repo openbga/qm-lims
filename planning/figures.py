@@ -13,10 +13,10 @@ not completed) nor followed by one. A repeat under replaced requirements is new 
 requirements, not a repeat of failed work, so it counts neither way.
 """
 
-from collections import Counter
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import (
     BooleanField,
     Case,
@@ -444,48 +444,64 @@ def oos_results(start, end):
 
 
 def _quality_measures(lots, failures):
-    """Count failing submissions by result, including any failing retests in the cohort."""
-    decisions = Counter(decision for _, decision, _, _ in lots)
-    released, rejected = (decisions[status] for status, _ in DECISIONS)
-    invalidated, confirmed, open_results = (
-        sum(outcome == status for _, outcome, _ in failures)
-        for status in (Investigation.Outcome.INVALIDATED, Investigation.Outcome.CONFIRMED, "")
-    )
-    days = sorted(row[2] for row in lots)
+    """Combine daily counts. Rank the individual durations, never the daily medians."""
+    released = sum(row["released"] for row in lots)
+    rejected = sum(row["rejected"] for row in lots)
+    invalidated = sum(row["invalidated"] for row in failures)
+    confirmed = sum(row["confirmed"] for row in failures)
+    open_results = sum(row["pending"] for row in failures)
+    days = sorted(day for row in lots for day in row["days"])
     return {
-        "decided": len(lots),
+        "decided": released + rejected,
         "released": released,
         "rejected": rejected,
-        "released_share": share(released, len(lots)),
+        "released_share": share(released, released + rejected),
         "median": median(days),
         "ninth": ninth_decile(days),
-        "oos": len(failures),
+        "oos": invalidated + confirmed + open_results,
         "invalidated": invalidated,
         "confirmed": confirmed,
         "open": open_results,
         "invalidated_share": share(invalidated, invalidated + confirmed),
-        "has_demo": any(row[-1] is not None for row in lots + failures),
+        "has_demo": any(row["scenarios"] for row in lots + failures),
     }
 
 
-def quality_comparison(start, end):
-    """Both sets of measures, in two queries, for the chosen period and the one before it."""
-    previous_start, _ = previous_period(start, end)
-    lots = ([], [])
-    failures = ([], [])
-    for row in (
-        decided_lots(previous_start, end)
+def quality_periods(periods):
+    """Two reads for any number of overlapping periods (comparison and monthly rows)."""
+    first = min(start for start, _ in periods)
+    last = max(end for _, end in periods)
+    lots = (
+        decided_lots(first, last)
         .order_by()
-        .values_list("figure_on", "state", "qc_days", "demo_on")
-    ):
-        lots[0 if row[0] >= start else 1].append(row)
-    for row in (
-        oos_results(previous_start, end)
-        .order_by()
-        .values_list("figure_on", "oos_outcome", "demo_on")
-    ):
-        failures[0 if row[0] >= start else 1].append(row)
-    return tuple(
-        _quality_measures(lot_rows, test_rows)
-        for lot_rows, test_rows in zip(lots, failures, strict=True)
+        .values("figure_on")
+        .annotate(
+            released=Count("pk", filter=Q(state=LotState.RELEASED)),
+            rejected=Count("pk", filter=Q(state=LotState.REJECTED)),
+            days=ArrayAgg("qc_days"),
+            scenarios=Count("demo_on"),
+        )
     )
+    failures = (
+        oos_results(first, last)
+        .order_by()
+        .values("figure_on")
+        .annotate(
+            invalidated=Count("pk", filter=Q(oos_outcome=Investigation.Outcome.INVALIDATED)),
+            confirmed=Count("pk", filter=Q(oos_outcome=Investigation.Outcome.CONFIRMED)),
+            pending=Count("pk", filter=Q(oos_outcome="")),
+            scenarios=Count("demo_on"),
+        )
+    )
+    return [
+        _quality_measures(
+            [row for row in lots if start <= row["figure_on"] <= end],
+            [row for row in failures if start <= row["figure_on"] <= end],
+        )
+        for start, end in periods
+    ]
+
+
+def quality_comparison(start, end):
+    """The dashboard needs only the lot and failing-result figures."""
+    return tuple(quality_periods([(start, end), previous_period(start, end)]))
