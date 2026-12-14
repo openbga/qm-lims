@@ -100,6 +100,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 
 ## Rules and hidden logic
 
+- A reason that names a worksheet gives its number. Search that number in **Resource use** to check the original step. The assessment includes each record once even if several uses led to it.
 - **States**: Open, then Concluded or Withdrawn. Both are final; a closed assessment takes no more records, decisions or holds.
 - **Not changed by the assessment**: the tests, lots, studies and certificates named keep their own state, revision and signatures. Anything done about them, such as a retest, a reassessment, a hold release or a certificate withdrawal or amendment, is done on their own pages.
 - **Nonconformance**: at most one, recorded at the start, from the record or at the conclusion, and corrected only while open, by quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the assessment revision. The signed conclusion keeps it in its frozen evidence and the reference cannot change afterwards (service and database). The History lists these events. It sits beside the Quality-system reference, which is unchanged.
@@ -117,5 +118,6 @@ The record of an impact assessment: what failed, the period of concern, every re
 
 - [Impact assessments](/impact/)
 - Record or correct the nonconformance of an impact assessment; Find affected records; Add record; Record decision; Place hold; Conclude impact assessment; Withdraw impact assessment
+- [Resource use](/laboratory/uses/)
 - Test, lot, stability study and certificate records (each row links to its own page)
 - Hold record (releasing a hold)

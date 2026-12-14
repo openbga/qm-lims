@@ -601,6 +601,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Changed**: Trace equipment and reagent use on guided worksheets · Impact assessments · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  Search **Resource use** by worksheet number or title, sample reference or lot number. For a use in the period of concern, an impact assessment now includes the linked test or, when the worksheet names only a sample, its lot. On an open assessment, use **Find affected records** to add newly found records for a decision.
+
+  In the application: **Resource use**
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

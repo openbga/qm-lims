@@ -43,6 +43,7 @@
     "worksheets/tests/test_links.py::test_matching_identity_requires_both_sample_and_approved_method_and_is_immutable",
     "worksheets/tests/test_entry_references.py::test_database_guards_pairing_and_guided_format_and_preserves_each_entry",
     "worksheets/tests/test_entry_references.py::test_signed_return_accepts_a_reference_only_correction_and_keeps_the_original",
+    "worksheets/tests/test_impact.py::test_equipment_finds_the_worksheet_test_and_its_lot",
     "worksheets/tests/test_readings.py::test_origin_audit_failure_rolls_back_native_use_observation_and_both_revisions",
     "worksheets/tests/test_readings.py::test_no_retrospective_link_to_an_ordinary_or_corrected_observation",
 ]
@@ -482,6 +483,8 @@
     "tests/test_plate_count_journey.py",
     "tests/test_reagent_rejected_since.py",
     "trending/tests/test_media_charts.py",
+    "e2e/test_worksheet_impact_journey.py",
+    "worksheets/tests/test_impact.py",
     "worksheets/tests/test_services.py::test_required_resources_and_held_stock_block_the_step_and_show_the_work",
     "worksheets/tests/test_services.py::test_revoked_qualification_blocks_guided_work_without_hiding_prior_entries",
     "worksheets/tests/test_links.py::test_changed_batch_reference_stops_an_entry_before_resources_are_used",

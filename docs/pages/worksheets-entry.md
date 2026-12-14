@@ -85,9 +85,11 @@ The record identifies the worksheet revision, entry number, checklist and step f
 - Only open and returned worksheets take entries. The server rechecks the revision and position. A completed checklist takes no extra step.
 - The original method and checklist must remain in force. The analyst needs a current approved qualification to perform that method. Each selection must be eligible and satisfy the version's suitable-resource restrictions and required lines. A bench refusal is audited separately.
 - Free-form entries cannot record equipment or stock use. A sample reference records no consumption.
+- **Resource use** lists the equipment and reagent lots recorded on guided steps. An impact assessment of a resource used in the period can find the linked test or, for a worksheet naming only a sample, its lot.
 - Each save keeps the analyst and server time, advances the worksheet revision and records `worksheet.entry_recorded`. No PIN is needed for a note.
 
 ## Related pages
 
 - [Worksheets](/worksheets/)
+- [Resource use](/laboratory/uses/)
 - [Resource use](/laboratory/uses/)
