@@ -24,6 +24,7 @@
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
+    "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
     "e2e/test_lot_record_journey.py",
@@ -377,6 +378,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "analytical/tests/test_calculations_bench.py",
     "catalog/tests/test_method_resources.py",

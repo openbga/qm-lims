@@ -828,8 +828,8 @@ def figures(request):
 
 
 REVIEWED_SORTS = {
-    "-reviewed": ["-reviewed_at"],
-    "reviewed": ["reviewed_at"],
+    "-reviewed": ["-reviewed_on", "-reviewed_at"],
+    "reviewed": ["reviewed_on", "reviewed_at"],
     "-turnaround": [F("turnaround").desc(nulls_last=True), "-reviewed_at"],
     "turnaround": [F("turnaround").asc(nulls_last=True), "reviewed_at"],
     "test": ["pk"],
@@ -944,6 +944,8 @@ def _csv_lines(tests):
         for test in chunk:
             plan = plan_of(test)
             due_from = "planner" if plan and plan.due_on else ("target" if test.due else "")
+            if test.demo_review_on is not None:
+                due_from = "synthetic scenario"
             yield [
                 test.label,
                 test.test_code,
@@ -1027,7 +1029,9 @@ def reviewed(request):
                 "test": test,
                 "timeliness": label,
                 "tone": tone,
-                "from_target": test.due is not None and (plan is None or plan.due_on is None),
+                "from_target": test.demo_review_on is None
+                and test.due is not None
+                and (plan is None or plan.due_on is None),
                 "reasons": _first_time(test, repeated_by),
                 "turnaround": _days(test.turnaround),
             }
