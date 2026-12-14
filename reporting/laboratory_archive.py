@@ -17,24 +17,36 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import connection, models, transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from core.audit import record_event
 from core.models import AuditEvent, AuditReview, ElectronicSignature
+from laboratory.models import ResourceUse
 
 from . import archive, archive_check, lot_record
 
 EXPORT_ACTION = "laboratory.records_archived"
 
 
-def _tables():
+def _tables(*, equipment_uses=False):
     # Only records in the named areas. A related object in another area remains an id.
     for label in archive_check.LAB_RECORDS:
         yield apps.get_model(label).objects.all()
-    events = AuditEvent.objects.filter(object_type__in=archive_check.LAB_RECORDS)
+    subjects = Q(object_type__in=archive_check.LAB_RECORDS)
+    if equipment_uses:
+        # A QC batch can acquire its first lot after an export. Keep uses regardless
+        # of that association. No lookup of the work named by the context strings.
+        uses = ResourceUse.objects.filter(equipment__isnull=False)
+        yield uses
+        subjects |= Q(
+            object_type=archive_check.EQUIPMENT_USE,
+            object_id__in=uses.order_by().values(text_id=Cast("pk", models.CharField())),
+        )
+    events = AuditEvent.objects.filter(subjects)
     yield events
-    yield ElectronicSignature.objects.filter(object_type__in=archive_check.LAB_RECORDS)
+    yield ElectronicSignature.objects.filter(subjects)
     yield (
         AuditReview.objects.filter(events__in=events)
         .distinct()
@@ -118,16 +130,18 @@ def _identities(ids):
     ]
 
 
-def _build(root, operator, purpose):
+def _build(root, operator, purpose, *, equipment_uses):
+    schema = archive_check.EQUIPMENT_SCHEMA if equipment_uses else archive_check.LAB_SCHEMA
     (root / "records").mkdir(mode=0o700)
     (root / "files").mkdir(mode=0o700)
     with lot_record.snapshot_read(), archive._new_file(root / "records.txt") as text:
         lot_record.require_exporter(operator)
         snapshot_at = lot_record.iso(timezone.now())
         people = set()
-        tables = [_write_table(rows, root, text, people) for rows in _tables()]
+        selection = _tables(equipment_uses=equipment_uses)
+        tables = [_write_table(rows, root, text, people) for rows in selection]
         counts = {table["type"]: table["count"] for table in tables}
-        total = sum(counts[label] for label in archive_check.LAB_RECORDS)
+        total = sum(counts[label] for label in archive_check.laboratory_records(schema))
         if not total:
             raise archive.ArchiveError("No laboratory records to archive.")
         directory = _identities(people | {operator.pk})
@@ -141,7 +155,7 @@ def _build(root, operator, purpose):
         archive._sync_folder(root / folder)
     digest, size = archive_check.sha256_of(root / "records.txt")
     index = {
-        "schema": archive_check.LAB_SCHEMA,
+        "schema": schema,
         "archive": {
             "id": str(uuid.uuid4()),
             "snapshot_at": snapshot_at,
@@ -165,6 +179,15 @@ def _build(root, operator, purpose):
 
 def _readme(index):
     meta = index["archive"]
+    uses = ""
+    if index["schema"] == archive_check.EQUIPMENT_SCHEMA:
+        uses = """
+This selection includes all equipment uses, including those also in lot records.
+The work is identified by context type and id. Keep the source records separately.
+An event on the first equipment use can name several uses. Reagent use ids in
+that event are references only. Compare with another --laboratory --equipment-uses
+archive using a checker that supports oq.laboratory-archive/2.
+"""
     return f"""ARCHIVE OF LABORATORY RECORDS
 {meta["application"]["name"]} {meta["application"]["version"]}
 Archive {meta["id"]}, snapshot {meta["snapshot_at"]}, by {meta["operator"]["username"]}.
@@ -180,7 +203,7 @@ gives the name at signing, date, meaning and revision. The directory at the
 end gives names at export. Only events in this archive are listed for a review.
 A reference outside these areas remains an identifier or a link. Keep those
 records separately, including the lot archive and any external documents.
-
+{uses}
 Each records/*.jsonl file holds one type, one JSON object per line in id order.
 archive.json lists field types, references and choices, counts and checksums.
 Moments are in UTC, calendar dates in ISO format, decimal values exact text.
@@ -217,7 +240,7 @@ def _record_export(operator, index, digest):
         )
 
 
-def write_archive(*, output, operator, purpose):
+def write_archive(*, output, operator, purpose, equipment_uses=False):
     """Write only to a new folder. A refused export releases no files."""
     if connection.in_atomic_block:
         raise archive.ArchiveError("Run the archive outside any enclosing transaction.")
@@ -229,7 +252,7 @@ def write_archive(*, output, operator, purpose):
             raise archive.ArchiveError(f"{root} already exists. Choose a new folder.")
         with tempfile.TemporaryDirectory(dir=root.parent, prefix=".qm-lims-archive-") as folder:
             stage = Path(folder)
-            index = _build(stage, operator, purpose)
+            index = _build(stage, operator, purpose, equipment_uses=equipment_uses)
             digest = hashlib.sha256((stage / archive_check.INDEX).read_bytes()).hexdigest()
             _record_export(operator, index, digest)
             root.mkdir(mode=0o700)

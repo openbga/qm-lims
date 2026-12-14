@@ -9,7 +9,8 @@ after the system is retired.
 
 A laboratory archive (written with ``--laboratory``) contains a readable text copy,
 a JSON Lines table per record type, original rehearsal files and the same outer checks.
-It is checked and compared one table at a time, in record id order.
+With ``--equipment-uses`` it includes a further table of equipment uses. Compare the
+same selections only. Tables are read one at a time, in record id order.
 
     python3 verify_archive.py ARCHIVE [--earlier EARLIER_ARCHIVE] [--report REPORT.json]
 
@@ -41,6 +42,9 @@ INDEX = "archive.json"
 SUMS = "SHA256SUMS"
 INDEX_SCHEMA = "oq.record-archive/1"
 LAB_SCHEMA = "oq.laboratory-archive/1"
+EQUIPMENT_SCHEMA = "oq.laboratory-archive/2"
+LAB_SCHEMAS = (LAB_SCHEMA, EQUIPMENT_SCHEMA)
+EQUIPMENT_USE = "laboratory.resourceuse"
 # This explicit list is shared by the exporter and its standalone check. Account and
 # credential models are never export tables. Other areas remain external references.
 LAB_RECORDS = (
@@ -350,6 +354,15 @@ def check_package(path, listed, checks):
 # The archive -------------------------------------------------------------------------------
 
 
+def laboratory_records(schema):
+    """Each schema has an exact selection, independent of the tables the index claims."""
+    if schema == LAB_SCHEMA:
+        return LAB_RECORDS
+    if schema == EQUIPMENT_SCHEMA:
+        return LAB_RECORDS + (EQUIPMENT_USE,)
+    raise ValueError("unknown laboratory archive schema")
+
+
 def _read_index(root, index_check):
     index_path = os.path.join(root, INDEX)
     if not os.path.isdir(root):
@@ -364,7 +377,7 @@ def _read_index(root, index_check):
         index = load_json(handle.read(), INDEX, index_check)
     if index is None:
         return None
-    if mapping(index).get("schema") == LAB_SCHEMA:
+    if mapping(index).get("schema") in LAB_SCHEMAS:
         return index
     if not isinstance(index, dict) or index.get("schema") != INDEX_SCHEMA:
         index_check.problem(f"{INDEX} is not {INDEX_SCHEMA}")
@@ -437,8 +450,8 @@ def check_archive(root):
             results.append(checks[name].skip("not checked: the archive has no readable index"))
         return results, None, records
 
-    if index["schema"] == LAB_SCHEMA:
-        lab_checks, paths = LaboratoryCheck(root, present).results(index)
+    if index["schema"] in LAB_SCHEMAS:
+        lab_checks, paths = LaboratoryCheck(root, present, index["schema"]).results(index)
         return results + lab_checks, index, paths
 
     packages = index["packages"]
@@ -560,19 +573,23 @@ class LaboratoryCheck:
     """The tables are streamed. Keep ids for cross-references and digests for signed events,
     not the full history or file contents."""
 
-    def __init__(self, root, present):
+    def __init__(self, root, present, schema):
         self.root = root
         self.present = present
+        self.records = laboratory_records(schema)
+        self.tables = self.records + LAB_HISTORY
         self.expected = {INDEX, SUMS, "README.txt", "verify_archive.py", "records.txt"}
         self.complete = Check("completeness")
         self.readable = Check("readable")
         self.evidence = Check("evidence")
         self.paths = {}
-        self.held = {label: set() for label in (*LAB_TABLES, "accounts.user")}
+        self.held = {label: set() for label in (*self.tables, "accounts.user")}
         self.needed = {label: set() for label in self.held}
         self.signed_events = {}
         self.conclusions = {}
         self.attachments = {}
+        self.work = {}
+        self.proof_owners = {}
 
     def file(self, name, entry):
         """Derive the path from the schema and record id, never an uploaded filename."""
@@ -602,14 +619,78 @@ class LaboratoryCheck:
             ):
                 self.evidence.problem(f"{name} differs from the accepted evidence")
 
+    def use_proof(self, row, label, pk, owner):
+        """Follow evidence ids only within the selection. Keep historical decisions as made."""
+        if type(pk) is not int or pk < 1:
+            raise ValueError(f"{EQUIPMENT_USE} #{row['id']} has an invalid {label} id")
+        self.needed[label].add(pk)
+        if pk in self.held[label] and self.proof_owners[label, pk] != owner:
+            self.evidence.problem(
+                f"{EQUIPMENT_USE} #{row['id']}: {label} #{pk} belongs to another subject"
+            )
+        self.evidence.counted += 1
+
+    def equipment_use(self, row):
+        """A work reference is a pair of strings. Never resolve it to another table."""
+        if (
+            row["reagent_lot"] is not None
+            or any(type(row[k]) is not int or row[k] < 1 for k in ("equipment", "used_by"))
+            or any(not isinstance(row[k], str) for k in ("context_type", "context_id"))
+        ):
+            raise ValueError(f"{EQUIPMENT_USE} #{row['id']} is not an equipment use")
+        evidence = row["eligibility"]
+        owner = (row["equipment"], None)
+        self.use_proof(row, "laboratory.calibration", evidence["calibration"], owner)
+        for key in ("qualification", "method_qualification"):
+            if key in evidence:
+                self.use_proof(row, "laboratory.qualification", evidence[key], owner)
+        # The bench records one event for the whole operation. Chamber use recorded
+        # directly on a stability pull has no bench event or analyst qualification.
+        if (
+            "analyst" not in evidence
+            and row["context_type"] == "stability.pull"
+            and row["activity"] == "stability-storage"
+        ):
+            return
+        analyst = evidence["analyst"]
+        self.use_proof(
+            row, "laboratory.qualification", analyst["qualification"], (None, row["used_by"])
+        )
+        if (analyst["user"], analyst["activity"]) != (row["used_by"], row["activity"]):
+            self.evidence.problem(f"{EQUIPMENT_USE} #{row['id']} differs from its analyst evidence")
+        context = f"{row['context_type']}:{row['context_id']}"
+        self.work[row["id"]] = _digest([row["used_by"], context, row["activity"]])
+
+    def use_event(self, row, subject):
+        after = row["after"]
+        uses = after["uses"]
+        if (
+            not isinstance(uses, list)
+            or not uses
+            or uses[0] != subject
+            or any(type(pk) is not int or pk < 1 for pk in uses)
+            or len(uses) != len(set(uses))
+        ):
+            raise ValueError(f"invalid equipment use list for event {row['id']}")
+        digest = _digest([row["actor"], after["context"], after["activity"]])
+        for pk in uses:
+            # A mixed event retains its original list, including external reagent use ids.
+            if pk not in self.held[EQUIPMENT_USE]:
+                continue
+            if self.work.pop(pk, None) != digest:
+                self.evidence.problem(f"{EQUIPMENT_USE} #{pk} differs from event {row['id']}")
+            self.evidence.counted += 1
+
     def history(self, label, row):
         """Every signature is bound to one signed event with the same actor and content."""
         kind, subject, pk = row["object_type"], row["object_id"], row["id"]
-        if kind not in LAB_RECORDS:
+        if kind not in self.records:
             raise ValueError(f"{label} #{pk} names a record outside the archive")
         record_id = int(subject)
         self.needed[kind].add(record_id)
         if label == "core.auditevent":
+            if kind == EQUIPMENT_USE and row["action"] == "resource.used":
+                self.use_event(row, record_id)
             if row["action"].startswith("signed."):
                 self.signed_events[pk] = (
                     kind,
@@ -639,8 +720,15 @@ class LaboratoryCheck:
                 self.needed[target].update(row[field])
             elif row[field] is not None:
                 self.needed[target].add(row[field])
+        if EQUIPMENT_USE in self.held and label in (
+            "laboratory.calibration",
+            "laboratory.qualification",
+        ):
+            self.proof_owners[label, row["id"]] = (row["equipment"], row.get("user"))
         if label == "laboratory.qualification":
             self.needed["laboratory.trainingrecord"].update(row["training"])
+        elif label == EQUIPMENT_USE:
+            self.equipment_use(row)
         elif label == "validation.periodicreview" and row["state"] == "concluded":
             # A conclusion freezes the review. Later actions revise separate findings.
             # Its signature carries only the checksum of the evidence, verified below.
@@ -713,11 +801,11 @@ class LaboratoryCheck:
         people.update(person["id"] for person in index["people"])
         if len(people) != len(index["people"]):
             self.complete.problem("the directory of people contains duplicate ids")
-        if [table["type"] for table in index["tables"]] != list(LAB_TABLES):
+        if [table["type"] for table in index["tables"]] != list(self.tables):
             raise ValueError("the list of laboratory tables is incomplete or out of order")
         for table in index["tables"]:
             self.table(table)
-        total = sum(len(self.held[label]) for label in LAB_RECORDS)
+        total = sum(len(self.held[label]) for label in self.records)
         if not total or key(total) != key(index["records"]):
             self.complete.problem("the total of the laboratory records differs from the index")
         for label in self.needed:
@@ -728,6 +816,8 @@ class LaboratoryCheck:
             self.complete.problem(f"{len(self.attachments)} accepted rehearsal files are missing")
         if self.signed_events:
             self.complete.problem(f"{len(self.signed_events)} signed events lack their signatures")
+        if self.work:
+            self.complete.problem(f"{len(self.work)} equipment uses lack their work event")
         for pk in self.conclusions:
             self.complete.problem(f"validation.periodicreview #{pk} lacks its signed conclusion")
         for extra in sorted(self.present - self.expected):
@@ -743,6 +833,9 @@ class LaboratoryCheck:
                 self.readable.result(""),
                 self.evidence.skip("not checked in full: the archive cannot be read"),
             ], self.paths
+        checked = "frozen content, signatures and files"
+        if EQUIPMENT_USE in self.held:
+            checked += ", including equipment use evidence"
         return [
             self.complete.result(
                 "all laboratory tables, attached files and references are present"
@@ -751,7 +844,7 @@ class LaboratoryCheck:
                 f"{self.readable.counted} laboratory records and history entries read"
             ),
             self.evidence.result(
-                f"{self.evidence.counted} checks of frozen content, signatures and files",
+                f"{self.evidence.counted} checks of {checked}",
                 status=REVIEW,
             ),
         ], self.paths
@@ -767,8 +860,8 @@ def _compare_laboratory(before, earlier, after, later):
                 retained.problem(f"person #{person['id']} is missing")
             elif now[person["id"]] != person:
                 changed.problem(f"person #{person['id']} has changed names")
-        for label in LAB_TABLES:
-            fixed = label in LAB_HISTORY or label == "validation.rehearsalfile"
+        for label in laboratory_records(after["schema"]) + LAB_HISTORY:
+            fixed = label in LAB_HISTORY or label in ("validation.rehearsalfile", EQUIPMENT_USE)
             rows = _rows(later[label])
             current = next(rows, None)
             for old in _rows(earlier[label]):
@@ -945,9 +1038,15 @@ def build_report(root, earlier=None):
                 report["checks"].append(failed.result(""))
             if index["schema"] != before_index["schema"]:
                 mismatch = Check("retained")
-                mismatch.problem("Compare two lot archives or two laboratory archives.")
+                if index["schema"] in LAB_SCHEMAS and before_index["schema"] in LAB_SCHEMAS:
+                    mismatch.problem(
+                        "Compare the same laboratory selection. Use --equipment-uses on both "
+                        "exports or on neither."
+                    )
+                else:
+                    mismatch.problem("Compare two lot archives or two laboratory archives.")
                 report["checks"].append(mismatch.result(""))
-            elif index["schema"] == LAB_SCHEMA:
+            elif index["schema"] in LAB_SCHEMAS:
                 if FAILED in (overall(checks), overall(before_checks)):
                     report["checks"].append(
                         Check("retained").skip("not compared: an archive failed its checks")

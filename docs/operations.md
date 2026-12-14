@@ -266,7 +266,7 @@ uv run python manage.py archive_records --laboratory --operator a.quality \
 python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
 ```
 
-The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The index uses `oq.laboratory-archive/1`. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
+The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The default laboratory index uses `oq.laboratory-archive/1`. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
 
 | Area | Records |
 |---|---|
@@ -275,17 +275,30 @@ The command reads one PostgreSQL snapshot and writes a private staging folder (`
 | Validation | Intended use, rehearsals and their original attachments, periodic reviews, findings and access decisions |
 | History | Audit events and signatures on these records and the reviews of those events. A review that also covered other areas lists only the events in this archive. |
 
-Read `records.txt` in a UTF-8 text editor. Find a record by its type and id, then look for that type and id in the audit events and signatures. Signatures preserve the signer's name at signing. The directory lists names at export. For analysis, each `records/*.jsonl` file holds one JSON object per line. The index gives field labels, choices, reference types and counts. The records keep the units as entered. Treat rehearsal files as untrusted uploads. Keep external evidence separately. A link to another area, such as an impact assessment, identifies that record and does not copy it. A lot's use of equipment stays in the lot archive.
+Read `records.txt` in a UTF-8 text editor. Find a record by its type and id, then look for that type and id in the audit events and signatures. Signatures preserve the signer's name at signing. The directory lists names at export. For analysis, each `records/*.jsonl` file holds one JSON object per line. The index gives field labels, choices, reference types and counts. The records keep the units as entered. Treat rehearsal files as untrusted uploads. Keep external evidence separately. A link to another area, such as an impact assessment, identifies that record and does not copy it. By default, only the lot archive includes equipment uses on that lot.
 
-The standalone check needs Python 3.10 or later. Run only a trusted copy. In **Audit trail**, filter **Action** by `laboratory.records_archived`. Open **Inspect values** for the operator's event and match the archive id and index SHA-256 to the report's `archive_id` and `index_sha256`. Keep the digest independently of the archive. Self-contained checksums alone cannot establish who created a copy. Inspect the text and a sample of the originals as part of the laboratory's procedure.
+To keep all equipment uses, including work outside lots, add `--equipment-uses` to `--laboratory`. The index uses `oq.laboratory-archive/2`. The option requires a laboratory archive and cannot take lot filters.
 
-Before and after an upgrade, pause work and create both kinds of archive. Compare each pair separately using the later checker and a new report file outside both folders.
+```sh
+folder="backups/archives/qm-lims-laboratory-uses-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run python manage.py archive_records --laboratory --equipment-uses --operator a.quality \
+  --purpose "Synthetic equipment history check" --output "$folder"
+python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
+```
+
+The extra table keeps the equipment, time, user, activity and eligibility evidence for each use. It includes uses that also appear in lot archives so that a batch gaining its first lot later cannot remove a use from the next laboratory archive. The work type and ID identify the source. Keep the original work separately.
+
+One bench event on the first equipment use lists all uses for that operation. Reagent use IDs in a mixed event remain references. The archive omits reagent use rows and their separate events. A chamber use recorded directly on a stability pull retains the pull reference. The pull event stays with the lot.
+
+The standalone check needs Python 3.10 or later. Run only a trusted copy. In **Audit trail**, filter **Action** by `laboratory.records_archived`. Open **Inspect values** for the operator's event and match the archive id and index SHA-256 to the report's `archive_id` and `index_sha256`. The **Laboratory.resourceuse** count (`laboratory.resourceuse` in the CSV) appears only when equipment uses were selected, even if it is zero. Keep the digest independently of the archive. Self-contained checksums alone cannot establish who created a copy. Inspect the text and a sample of the originals as part of the laboratory's procedure.
+
+Before and after an upgrade, pause work and create both kinds of archive. Compare each pair separately using the later checker and a new report file outside both folders. This checker reads both laboratory versions. A checker from before the equipment option cannot read version 2. Use the same selection on each side of an upgrade. A comparison between versions 1 and 2 fails.
 
 ```sh
 python3 "$later/verify_archive.py" "$later" --earlier "$earlier" --report "$later-check.json"
 ```
 
-Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews and attachments across archives. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types.
+Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews, equipment uses and attachments across archives. A missing bench event fails the check. A difference in user, work reference or activity between an equipment use and its event needs review. The checker also flags a calibration or qualification belonging to a different instrument or person. It checks references as recorded and does not reassess eligibility. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types.
 
 Each concluded periodic review must have its own signed conclusion. A missing signature fails the check. A difference in any signed field, including the outcome, summary, revision or evidence checksum, requires review. For the conclusion time the comparison uses the precision of the signature. The archive retains the full timestamp. The checker compares the frozen evidence with the signature even without an earlier archive. It does not recreate the evidence from current records. Closing a finding later changes the finding and leaves the signed review intact.
 
@@ -295,7 +308,7 @@ Before retirement, verify both archives, take a final database backup with its m
 
 Budget space for both archives, the final backup and the retained copies. Neither archive command limits the number of records. Stored attachments contribute their full size. A test or rehearsal accepts up to 20 files. The per-file limit defaults to 10 MiB and can be set up to 50 MiB. The optional shared storage ceiling also applies when files are attached. See [Raw-data files](#raw-data-files).
 
-The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets, signed-event details and the revisions and checksums of concluded reviews in memory. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
+The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets, signed-event details and the revisions and checksums of concluded reviews in memory. With equipment uses selected, it also keeps the subject IDs of calibrations and qualifications and a digest of each bench use until it reads the matching event. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
 
 On 14 December 2026, both archives below passed the export check and the standalone check on an isolated PostgreSQL 17 installation with synthetic data. The folder sizes include all files in each archive. These measurements illustrate the space used by these samples only.
 

@@ -26,6 +26,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Archive laboratory records independently of lots. Excludes --lot and --state.",
         )
+        parser.add_argument(
+            "--equipment-uses",
+            action="store_true",
+            help="With --laboratory, include every equipment use, even for work outside lots.",
+        )
         parser.add_argument("--purpose", required=True, help="Why the records are archived.")
         parser.add_argument(
             "--lot", action="append", dest="lots", metavar="NUMBER", help="A lot to archive."
@@ -40,6 +45,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         laboratory = options["laboratory"]
+        if options["equipment_uses"] and not laboratory:
+            raise CommandError("Use --equipment-uses only with --laboratory.")
         if laboratory and (options["lots"] or options["states"]):
             raise CommandError("Use --laboratory without --lot or --state.")
         try:
@@ -52,8 +59,12 @@ class Command(BaseCommand):
                 "purpose": options["purpose"],
             }
             if laboratory:
-                index = laboratory_archive.write_archive(**common)
+                index = laboratory_archive.write_archive(
+                    **common, equipment_uses=options["equipment_uses"]
+                )
                 selected = f"{index['records']} laboratory records"
+                if options["equipment_uses"]:
+                    selected += " including equipment uses"
             else:
                 index = archive.write_archive(
                     **common,

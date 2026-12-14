@@ -478,8 +478,8 @@ def test_periodic_conclusion_cannot_lose_both_signature_and_event(people, tmp_pa
     conclude(review, actor)
     original = laboratory_archive._tables
 
-    def without_conclusion():
-        for table in original():
+    def without_conclusion(**selection):
+        for table in original(**selection):
             if table.model is AuditEvent:
                 table = table.exclude(action="signed.concluded")
             elif table.model is ElectronicSignature:
