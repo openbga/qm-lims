@@ -4,7 +4,7 @@ urls: validation:review_list
 views: validation.review_views.review_list
 templates: ops/list.html
 models: validation.PeriodicReview, validation.ReviewFinding
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The laboratory's periodic reviews of access, the audit trail and the system, with their status and open actions. Quality and auditor open reviews; quality, auditor and admin read them.
 ---
 
@@ -72,6 +72,7 @@ Lists the periodic reviews of the people's access, of the audit trail and of the
 
 ## Rules and hidden logic
 
+- The review period and next due date use the laboratory’s date format. Sorting by either column orders the actual dates.
 - **Order**: newest opened first by default.
 - **Permissions**: the view requires quality, auditor or admin.
 - **Status wording**: a re-validation outcome shows "Concluded: re-validation needed" whatever the open actions.

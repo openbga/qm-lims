@@ -24,6 +24,7 @@ summary: Use the Auditor tab to check periodic reviews, open findings, release c
 
 ## Good to know
 
+- The laboratory’s date format applies to [[Due date]] and [[Accepted on]]. [[Oldest recorded]] keeps the time and time zone so you can match it to the first open finding.
 - A finding due today is open and becomes overdue tomorrow if it is still open.
 - A first review can be in progress with its due date shown as [[Not set]].
 - [[Release matches]] means only that the release IDs agree, so it is not shown as a success. Configuration changes are on the intended-use record.

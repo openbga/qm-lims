@@ -13,7 +13,7 @@
 {% if schedule %}
 {% panel title="Pull schedule" heading_id="schedule-heading" table=True class="mb-3" %}
   <div class="vr-table-wrap"><table class="table vr-table vr-schedule" aria-labelledby="schedule-heading">
-    <thead><tr><th scope="col">Storage condition</th>{% for column in schedule.columns %}<th scope="col">{{ column.label }}<div class="vr-muted small"><time datetime="{{ column.date }}">{{ column.date }}</time></div></th>{% endfor %}</tr></thead>
+    <thead><tr><th scope="col">Storage condition</th>{% for column in schedule.columns %}<th scope="col">{{ column.label }}<div class="vr-muted small"><time datetime="{{ column.date|date:'Y-m-d' }}">{{ column.date|display_day }}</time></div></th>{% endfor %}</tr></thead>
     <tbody>{% for row in schedule.rows %}<tr><th scope="row">{{ row.condition.label }}<div class="vr-muted small">{{ row.condition.setpoint }}</div></th>{% for cell in row.cells %}<td>{% if cell %}<a href="{{ cell.href }}">{% status label=cell.label tone=cell.tone %}</a>{% else %}<span class="vr-muted" aria-label="none">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>
 {% endpanel %}

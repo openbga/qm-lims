@@ -4,7 +4,7 @@ urls: quality:reassessment_detail
 views: quality.reassessment_views.reassessment_detail
 templates: ops/record.html
 models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, analytical.SampleUse, analytical.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One reassessment of a released lot: the sample and what its tests used of it, its tests and results, and the quality conclusion that gives a later retest date or ends its use. Analysts test; quality concludes.
 ---
 
@@ -80,6 +80,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 
 ## Rules and hidden logic
 
+- The sampling date and new retest date follow the laboratory’s date format. The dates in force at the start stay as recorded, in YYYY-MM-DD.
 - **States**: Open, then Concluded (outcome Suitable or Use ended) or Withdrawn. One reassessment of a lot is open at a time. A concluded or withdrawn reassessment takes no more testing.
 - **The lot is not changed**: the tests name no lot, so nothing that reads the lot's tests counts them. The lot's record, revision, dates as frozen at release and disposition stay as signed.
 - **Concluded under**: shown only when the conclusion was signed under a reservation. It is the evidence frozen with the signature and also appears on the qualification record under Decisions relying on it.

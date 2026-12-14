@@ -19,9 +19,9 @@ from .stock import quantity_text
 from .ui import (
     access,
     action,
+    calendar_day,
     cell,
     critical,
-    day,
     form_page,
     list_page,
     make_filter,
@@ -107,8 +107,8 @@ def consumable_list(request):
             [
                 cell(lot.identifier, _lot_url(lot), sub=lot.item.name),
                 lot.lot_number,
-                day(lot.received_on),
-                day(lot.expiry_date) if lot.expiry_date else "",
+                calendar_day(lot.received_on),
+                calendar_day(lot.expiry_date) if lot.expiry_date else "",
                 _left_cell(lot, lot.left, lot.left_unit, today),
                 status(state.label, state.tone),
             ]
@@ -227,7 +227,7 @@ def consumable_detail(request, pk):
         if live and _can(user, ANY_SCIENTIFIC)
         else None,
     ]
-    expiry = day(lot.expiry_date) if lot.expiry_date else "None"
+    expiry = calendar_day(lot.expiry_date) if lot.expiry_date else "None"
     if state.label in ("Expired", "Expiring soon"):
         expiry = critical(state.label, state.tone, expiry)
     return record_page(
@@ -254,7 +254,7 @@ def consumable_detail(request, pk):
                 ),
                 ("Supplier lot", lot.lot_number),
                 ("Supplier", lot.supplier),
-                ("Received", day(lot.received_on)),
+                ("Received", calendar_day(lot.received_on)),
                 ("Where it is kept", lot.location),
                 ("Note", lot.note),
                 (

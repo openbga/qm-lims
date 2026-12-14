@@ -4,7 +4,7 @@ urls: stability:study_list
 views: stability.views.study_list
 templates: ops/list.html
 models: stability.Study
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Every stability study, one per approved protocol, lot and container closure. Find a study, open its pull schedule, or start a new study.
 ---
 
@@ -63,6 +63,7 @@ One study per approved protocol, lot and container closure; the entry point to e
 
 ## Rules and hidden logic
 
+- Time zero follows the laboratory’s date format and refers to the study’s start day.
 - Starting a study creates every pull implied by the protocol.
 - Status filters on the stored state. Every study is listed regardless of lot or protocol state. Page sizes 25, 50, 100.
 

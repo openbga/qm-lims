@@ -4,7 +4,7 @@ urls: laboratory:stock_item_detail
 views: laboratory.stock_item_views.stock_item_detail
 templates: ops/record.html
 models: laboratory.StockItem, laboratory.ReagentLot, laboratory.StockEntry, laboratory.ConsumableLot, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One stock item: what is in stock across its lots, its reorder level, and its lots with why each is or is not added up. Edit it or start a new lot of it, or of a consumable a new consumable lot.
 ---
 
@@ -60,10 +60,12 @@ One stock item: what is in stock of it across its lots, set against its reorder 
 | Catalogue number, Note | `StockItem.catalogue_number`, `.note` | Text | — | As entered |
 | Added by / Added | `StockItem.recorded_by`, `.recorded_at` | User, time with zone | — | Who added the item and when |
 | Revision | `StockItem.revision` | Integer | — | Rises by 1 with each change |
+| Expiry date / Last day of use | `ConsumableLot.expiry_date`, `ReagentLot.last_use_on` | Date | — | The Lots table shows expiry for consumables and the last day of use for other lots |
 | Added up | — | Label | — | "Released" or "Awaiting release" (added; "In stock" for a consumable lot), "Not added: its stock is not counted", "Not added: past its last day of use" ("Not added: past its expiry date" for a consumable), "Not added: it failed a check of it in use" (a culture medium with a failed check of it in use in force), "Not added: counted in a unit of another kind"; blank for a rejected or used-up lot |
 
 ## Rules and hidden logic
 
+- Lot expiry dates and last days of use follow the laboratory’s date format. The display choice leaves stock totals and units unchanged.
 - **Consumable**: its lots not used up and not past their expiry date are added up, whatever their release, since they need none; each is already counted in a unit of the item's kind. A lot written off or used up is not added.
 - **Added up**: only lots neither rejected nor used up, released or awaiting release, counted, within their last day of use today, not a culture medium with a failed check of it in use in force, and counted in a unit of the item's kind. The reasons are checked in that order. Quantities are converted exactly to the item's unit. A lot rejected later writes its stock off.
 - **Reorder**: a reorder level is set and In stock is at or below it. This is a product choice, not a rule taken from a source.

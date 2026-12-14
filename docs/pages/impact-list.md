@@ -4,7 +4,7 @@ urls: impact:list
 views: impact.views.assessment_list
 templates: ops/list.html
 models: impact.Assessment, impact.Item
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: All impact assessments: what an equipment, reagent, supplier, contract-laboratory, storage excursion or other problem affected, with its status and how many records still need a decision. Quality starts new ones.
 ---
 
@@ -72,6 +72,7 @@ The register of impact assessments. It shows, for each problem found on equipmen
 
 ## Rules and hidden logic
 
+- The date the problem was found uses the laboratory’s date format. Sorting follows the actual dates.
 - **Order and paging**: newest number first by default. You can sort by Assessment, Date found, Status (Concluded, Open, Withdrawn, then newest start) and Without a decision. The list is paged on the server.
 - **Filters**: the filter is in the address, so a filtered list can be bookmarked or linked.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action here.

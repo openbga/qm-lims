@@ -4,7 +4,7 @@ urls: laboratory:qualification_detail
 views: laboratory.views.qualification_detail
 templates: ops/record.html
 models: laboratory.Qualification, core.ElectronicSignature
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One qualification record: who or what it qualifies, for which activity, for what work and dates, the training it relies on, the decisions that relied on it, with its approval or revocation signatures and its history.
 ---
 
@@ -66,6 +66,7 @@ Evidence that a person or instrument is qualified for an activity within stated 
 
 ## Rules and hidden logic
 
+- The validity period and completion dates of linked training use the laboratory’s date format. The signing screen shows the validity period as YYYY-MM-DD.
 - The identifier is QUAL- plus the record number. State Expired is shown for an approved record after its last valid day.
 - Signatures and history are those of this record only. An unknown ID returns 404.
 - The record is immutable apart from its state changes (database guard); there is no edit.

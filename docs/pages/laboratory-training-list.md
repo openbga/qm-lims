@@ -4,7 +4,7 @@ urls: laboratory:training_list
 views: laboratory.views.training_list
 templates: ops/list.html
 models: laboratory.TrainingRecord
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Every person's training in a method or activity, with the trainee's acknowledgement. Find a record, or record new training. Training qualifies nobody; a qualification relies on it.
 ---
 
@@ -67,6 +67,7 @@ Training records of people by method or activity: the evidence that qualificatio
 
 ## Rules and hidden logic
 
+- The completion date uses the laboratory’s date format, as on the training record.
 - **Order**: by Completed on, newest first, unless you sort; ties break on record number. Unknown sort keys fall back to the default.
 - Search, Status, Kind, Outcome and Person combine: a record must match all of them.
 - A record is immutable once recorded. The only change is the trainee's acknowledgement (database guard); there is no edit or delete.

@@ -4,7 +4,7 @@ urls: laboratory:contract_laboratory_detail
 views: laboratory.contract_views.contract_laboratory_detail
 templates: ops/record.html
 models: laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One contract laboratory: its identity, its approvals by method and the results that relied on it. Record approval evidence for a method here.
 ---
 
@@ -72,6 +72,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 
 ## Rules and hidden logic
 
+- Approval periods and report dates use the laboratory’s date format. Each acceptance time includes the time zone.
 - **Identity only**: this record approves nothing. A report from the laboratory is accepted only under an approval for the test's method that is signed, not revoked, and whose dates include the date of the report.
 - **Expired is not revoked**: an Expired approval still covers a report dated within its dates. A Revoked approval covers nothing.
 - **Results list**: newest first, the latest 50 ("Showing the latest 50 of N." when there are more). It is append-only: rows are never changed or removed. A correction that keeps the laboratory and the report adds no row; one that names another laboratory or report adds one.

@@ -19,6 +19,7 @@ from .models import ContractApproval, ContractLaboratory, ContractUse
 from .ui import (
     access,
     action,
+    calendar_day,
     cell,
     day,
     external_link,
@@ -84,7 +85,7 @@ def _uses_section(uses, total, *, with_approval):
                 detail.get("state", ""),
                 detail.get("result", ""),
                 use.report_number,
-                day(use.report_date),
+                calendar_day(use.report_date),
                 *([cell(use.approval.label, _approval_url(use.approval))] if with_approval else []),
                 person(use.used_by),
             ]
@@ -294,8 +295,8 @@ def contract_laboratory_detail(request, pk):
             [
                 cell(approval.label, _approval_url(approval)),
                 approval.method_code,
-                day(approval.valid_from),
-                day(approval.valid_until),
+                calendar_day(approval.valid_from),
+                calendar_day(approval.valid_until),
                 approval.evidence_ref,
                 status(label, tone),
             ]
@@ -437,8 +438,8 @@ def contract_approval_detail(request, pk):
         facts=[
             ("Laboratory", cell(str(approval.laboratory), _laboratory_url(approval.laboratory))),
             ("Method", approval.method_code),
-            ("Valid from", day(approval.valid_from)),
-            ("Valid until (inclusive)", day(approval.valid_until)),
+            ("Valid from", calendar_day(approval.valid_from)),
+            ("Valid until (inclusive)", calendar_day(approval.valid_until)),
             ("Evidence reference", approval.evidence_ref),
             ("Evidence link", external_link(approval.evidence_url)),
             ("Scope", approval.scope_note),

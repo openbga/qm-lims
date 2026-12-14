@@ -4,7 +4,7 @@ urls: laboratory:equipment_list
 views: laboratory.views.equipment_list
 templates: ops/list.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.Qualification
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Every registered instrument with its fitness for use today. Find equipment, see when its calibration is due and open its record, or register new equipment.
 ---
 
@@ -64,6 +64,7 @@ Find equipment and see at a glance whether it is fit for use today.
 
 ## Rules and hidden logic
 
+- The calibration due date uses the laboratory’s date format, as on the equipment record and in Reminders.
 - **Order**: asset ID by default; ties break on record number. Unknown sort keys fall back to the default.
 - **Fitness** is derived from the latest calibration that counts (any failure, or a passing one that was independently accepted), the due date, qualification evidence when the equipment requires it, and the service state. A passing calibration awaiting acceptance does not count.
 - Filters run over the whole list, not the current page. Search is a case-insensitive "contains" match.

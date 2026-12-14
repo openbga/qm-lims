@@ -4,7 +4,7 @@ urls: validation:rehearsal_detail
 views: validation.views.rehearsal_detail
 templates: ops/record.html
 models: validation.Rehearsal, validation.RehearsalFile, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One rehearsal: what was done, its criteria and outcome, the evidence files and its acceptance. Attach evidence, accept or withdraw it here.
 ---
 
@@ -60,6 +60,7 @@ Show one rehearsal: what was done, the criteria and outcome, the evidence files,
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Status | `Rehearsal.state`, `.outcome` | Label | — | Awaiting acceptance, Withdrawn, Accepted: criteria met, Accepted: criteria not met |
+| Performed | `Rehearsal.performed_on` | Date | — | Day the rehearsal took place |
 | Outcome | `Rehearsal.outcome` | Label | — | What the recorder stated |
 | Revision | `Rehearsal.revision` | Integer | — | Raised by each attached file and each change of state |
 | Size | `RehearsalFile.size` | Bytes, shown in KiB/MiB | — | Size of the stored file |
@@ -67,6 +68,7 @@ Show one rehearsal: what was done, the criteria and outcome, the evidence files,
 
 ## Rules and hidden logic
 
+- The performed date follows the laboratory’s date format. The acceptance screen shows it as YYYY-MM-DD. Recording and acceptance times keep their time zones.
 - **Notice**: "What a rehearsal record does" (info) says it is the evidence that a recovery, downtime or upgrade was tried and how it went; the acceptance confirms the record and does not make the criteria met. "Evidence needed" (warning) shows while awaiting acceptance with no file: it cannot be accepted. "Criteria not met" (danger) shows on an accepted rehearsal whose outcome is not met: follow the issues and actions under your procedure and record a new rehearsal when done.
 - An accepted rehearsal with the outcome not met stays accepted: the acceptance confirms that the record is true, not that the criteria were met.
 - Files are never edited or deleted. The checksum is checked at every download.

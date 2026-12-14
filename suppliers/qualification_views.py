@@ -9,7 +9,17 @@ from django.views.decorators.http import require_http_methods
 from catalog.web import form_status, run
 from core.services import require_role
 from laboratory.forms import SigningForm
-from laboratory.ui import action, cell, day, external_link, record_page, section, sign_page, status
+from laboratory.ui import (
+    action,
+    calendar_day,
+    cell,
+    day,
+    external_link,
+    record_page,
+    section,
+    sign_page,
+    status,
+)
 from laboratory.ui import when as stamp
 
 from . import qualification as rules
@@ -246,8 +256,8 @@ def qualification_detail(request, pk):
             ("Supplier", cell(str(supplier), _supplier_url(supplier))),
             ("Material", str(qualification.material)),
             ("Tests covered", tests_text(qualification)),
-            ("Valid from", day(qualification.valid_from)),
-            ("Valid until (inclusive)", day(qualification.valid_until)),
+            ("Valid from", calendar_day(qualification.valid_from)),
+            ("Valid until (inclusive)", calendar_day(qualification.valid_until)),
             ("How the supplier was qualified", qualification.basis),
             ("Evidence reference", qualification.evidence_ref),
             ("Evidence link", external_link(qualification.evidence_url)),

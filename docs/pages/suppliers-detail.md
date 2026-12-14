@@ -4,7 +4,7 @@ urls: suppliers:detail
 views: suppliers.views.supplier_detail
 templates: suppliers/detail.html
 models: suppliers.Supplier, suppliers.SupplierQualification, catalog.Material, quality.LotReceipt, quality.Lot, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier: who it is, its qualifications, the lots whose current receipt details name it, and its history. Quality users record qualifications here.
 ---
 
@@ -80,6 +80,7 @@ Shows one supplier's identity, its qualifications, the lots whose current receip
 
 ## Rules and hidden logic
 
+- Qualification periods and lot receipt dates use the laboratory’s date format. Each period includes its last day.
 - **Qualifications listed**: every qualification of this supplier, whatever its state, latest Valid from first; qualifications with the same Valid from are ordered latest recorded first. The list is not paged. A supplier may hold several qualifications, also for one material.
 - **What a qualification does**: only a qualification that is signed and not revoked is relied on, only for the material and tests it names and for a lot received within its dates. Awaiting approval and Revoked records cover nothing. An Expired one still covers a lot received within its dates.
 - **Lots listed**: one row per lot whose current receipt details name this supplier. A receipt record that a correction replaced is not used, so a lot corrected to another supplier, or to "Made on site", leaves this list. The replaced record stays in the Receipt history on the lot record.

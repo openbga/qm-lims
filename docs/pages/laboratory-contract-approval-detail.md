@@ -4,7 +4,7 @@ urls: laboratory:contract_approval_detail
 views: laboratory.contract_views.contract_approval_detail
 templates: ops/record.html
 models: laboratory.ContractApproval, laboratory.ContractLaboratory, laboratory.ContractUse, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One contract laboratory approval for one method: its evidence and dates, its signatures, and the results accepted under it.
 ---
 
@@ -69,6 +69,7 @@ The evidence that a contract laboratory may perform one test method between two 
 
 ## Rules and hidden logic
 
+- Validity and report dates use the laboratory’s date format. The signing screen shows the validity period as YYYY-MM-DD.
 - **States**: Awaiting approval, then Approved once a second Quality user signs, then Revoked. No other change is possible and a revoked approval is final: record a new approval instead.
 - **State label**: for an approved record the label follows today's date: "Approved, starts later" before Valid from, Expiring soon within 30 days of Valid until, Expired after it.
 - **What it covers**: a report is accepted under this approval only while it is signed and not revoked, and only when the date of the report lies within its dates. An Expired approval still covers a report dated within them. A Revoked approval covers no new report, also for report dates before the revocation; a result already recorded under it can still be corrected when its laboratory and report stay the same.

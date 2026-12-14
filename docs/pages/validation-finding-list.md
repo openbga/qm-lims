@@ -23,6 +23,7 @@ summary: Find periodic-review findings across the laboratory, filter by status a
 
 ## Good to know
 
+- [[Due]] uses the laboratory’s date format here and in the review. [[Recorded]] includes the time and time zone, as on the Auditor dashboard.
 - An open finding is overdue from the day after its due date.
 - Open findings can belong to reviews that are already concluded.
 - Findings with no due date appear under [[Open]] regardless of their age.

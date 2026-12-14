@@ -4,7 +4,7 @@ urls: stability:pull_list
 views: stability.views.pull_list
 templates: ops/list.html
 models: stability.Pull
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Every stability pull across active and closed studies, oldest due first. Find pulls that are due, overdue or awaiting acceptance and open their records.
 ---
 
@@ -64,6 +64,7 @@ Pulls across active and closed studies, oldest due first; the work queue for ove
 
 ## Rules and hidden logic
 
+- Due dates and both ends of each window follow the laboratory’s date format, as on the study schedule.
 - Overdue, Due now, Upcoming and Awaiting acceptance apply to pulls of active studies only (a closed study's pulls take no more work; a terminated study's untaken or unaccepted pulls read "Terminated"). Overdue, Due now and Upcoming apply to scheduled pulls, using the local date: Overdue is after the window closes, Due now is inside the window, Upcoming is before it opens. Awaiting acceptance is state Pulled. Accepted, acceptance criteria not met is state Accepted with the outcome "Does not meet the acceptance criteria"; the filter Accepted also lists those pulls.
 - Status is computed live over all pulls; sorting and paging run over the whole list. Page sizes 25, 50, 100.
 - Study state is not filtered: pulls of closed studies stay listed.

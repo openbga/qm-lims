@@ -4,7 +4,7 @@ urls: laboratory:reagent_detail
 views: laboratory.views.reagent_detail
 templates: ops/record.html
 models: laboratory.ReagentLot, laboratory.StockItem, laboratory.StockEntry, laboratory.GrowthPromotionCheck, laboratory.ReagentCertificate, laboratory.ResourceUse, trending.Chart, trending.Evaluation, core.ElectronicSignature
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One reagent, standard or prepared solution lot: provenance, last day of use, release state, quantity in stock, certificates, growth-promotion checks, lots used, standardizations, preparations from it and uses.
 ---
 
@@ -122,6 +122,7 @@ Provenance, release state, quantity in stock, the lots a solution was prepared f
 
 ## Rules and hidden logic
 
+- Receipt, preparation, opening and expiry dates and the last day of use follow the laboratory’s date format. Signing screens keep YYYY-MM-DD.
 - **Buttons**: Release for use shows to Reviewers other than the recorder, the person who recorded the opening and anyone who attached a certificate file, on lots awaiting release (for a culture medium, not while it lacks a passing growth-promotion check of a test organism, or has sterility checks only, or a failed one is in force); Record standardization (volumetric solutions that are not rejected or used up), Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected that was never used, and to Quality alone once it was used (a recorded use, a solution prepared from it, or a use of such a solution), including released and used-up ones. The server re-checks on open and save.
 - **Stock buttons**: Record use to Analyst, Reviewer and Quality on a released lot that is not used up, is fit for use now and whose stock is counted; Record stock count to the same roles on any lot neither rejected nor used up; Change stock reminder to Analyst and Quality on a counted lot in use; Set stock item or Change stock item to Analyst and Quality on any lot neither rejected nor used up, counted or not. The server re-checks on save.
 - **Growth-promotion buttons**: Record growth-promotion check to Analyst and Quality on a culture medium awaiting release; Record check of medium in use to Analyst and Quality on a released culture medium not used up, whatever its last day of use; Set aside check to Quality, for a check someone else recorded, while the lot is in the state the check was recorded in. The server re-checks on open and save.

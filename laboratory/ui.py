@@ -5,6 +5,7 @@ Pages are described as plain data (facts, sections, rows of cells) and rendered 
 """
 
 import re
+from datetime import date, datetime
 
 from django import forms
 from django.contrib import messages
@@ -14,9 +15,11 @@ from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.text import slugify
 
 from core import grids
+from core.display import display_day
 from core.models import AuditEvent, ElectronicSignature
 from core.people import person  # noqa: F401 (re-exported: one person display app-wide)
 from core.services import require_role
@@ -281,7 +284,24 @@ def when(moment):
 
 
 def day(value):
+    """Keep ISO for signing, entry and other places that need the original representation."""
     return value.isoformat() if value else ""
+
+
+def calendar_day(value):
+    """An optional date in a read-only staff cell. Never parse recorded text or drop a time."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return day(value)
+    if not isinstance(value, date):
+        return value
+    return format_html('<time datetime="{}">{}</time>', value.isoformat(), display_day(value))
+
+
+def calendar_period(start, end):
+    """The two distinct machine-readable dates of a displayed period."""
+    return format_html("{} to {}", calendar_day(start), calendar_day(end))
 
 
 def status(label, tone="neutral"):

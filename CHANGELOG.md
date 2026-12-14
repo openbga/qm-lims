@@ -598,6 +598,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - Set `DISPLAY_DATE_FORMAT` to `iso` (default), `day-month-year` or `month-day-year`. Set `DISPLAY_NUMBER_FORMAT` to `plain` (default), `grouped-point` or `grouped-comma`. See `docs/operations.md` for examples.
   > - `manage.py check` reports invalid choices. The display settings leave the time zone, signed records, calculations and input parsing unchanged. No migration.
 
+- **Changed**: Follow due dates from dashboards and reminders to the same dates on records · Whole application · 2026-12-14
+
+  The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Times, signing summaries and date entry keep their existing formats.
+
+  In the application: **Findings**
+
+  > **Technical notes**
+  >
+  > The existing `DISPLAY_DATE_FORMAT` setting controls read-only calendar dates. The default stays ISO. Sort order, links, recorded values, signatures and exports are unchanged. No migration is needed.
+
 - **Changed**: Read dates and counts consistently across dashboards and reminders · Dashboards and Planning · 2026-12-14
 
   The laboratory’s chosen formats now apply to dashboard dates, counts and figures, **Material lots** dates and **Reminders**. The date above a page title and the counts below a list use those formats too. The Quality comparison uses less space between columns on a phone. Reminder details use the full width of their column.

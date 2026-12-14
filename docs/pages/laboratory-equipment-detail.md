@@ -4,7 +4,7 @@ urls: laboratory:equipment_detail
 views: laboratory.views.equipment_detail
 templates: ops/record.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: One instrument's fitness for use: its calibrations, qualification evidence, service state, data connection and recorded uses, with the actions that keep it fit or take it out of service.
 ---
 
@@ -85,6 +85,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 
 ## Rules and hidden logic
 
+- Calibration due dates and qualification periods follow the laboratory’s date format. Calibration performance and acceptance times include the time zone.
 - **Uses to assess**: uses of this equipment from the start of the last independently accepted passing calibration that precedes the earliest failure not yet covered by a signed return to service (all uses if there is none). A later passing calibration does not shrink the list; only the signed return does.
 - **Results named**: the lot, state, result and batch size are read when the page opens, so they show the current state of the test, not its state at the time of use. A test or batch that can no longer be found keeps its raw label.
 - **Buttons**: Record calibration (Analyst, Quality) and Record qualification (Analyst, Reviewer, Quality) always show for those roles; Take out of service only while in service; Return to service only while out of service. The server re-checks role, independence and state when you open or save.

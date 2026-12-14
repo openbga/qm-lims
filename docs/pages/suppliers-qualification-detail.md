@@ -4,7 +4,7 @@ urls: suppliers:qualification_detail
 views: suppliers.qualification_views.qualification_detail
 templates: ops/record.html
 models: suppliers.SupplierQualification, suppliers.Supplier, catalog.Material, quality.SupplierResultAcceptance, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One supplier qualification: the evidence, the tests and dates it covers, its signatures, and every supplier result proposed or accepted under it. Quality users approve or revoke it here.
 ---
 
@@ -70,6 +70,7 @@ The evidence that a supplier's certificate results can be relied on for one mate
 
 ## Rules and hidden logic
 
+- The validity period follows the laboratory’s date format. Approval and revocation show the dates as YYYY-MM-DD.
 - **States**: Awaiting approval, then Approved once a second Quality user signs, then Revoked. No other change is possible and a revoked qualification is final: record a new qualification instead.
 - **State label**: for an approved record the label follows today's date: "Approved, starts later" before Valid from, Expiring soon within 30 days of Valid until, Expired after it.
 - **What it covers**: a supplier result is relied on under this qualification only while it is signed and not revoked, only for a test it names, and only for a lot whose date received lies within its dates. An Expired qualification still covers a lot received within them. A Revoked qualification covers no new proposal and no proposal still awaiting acceptance.

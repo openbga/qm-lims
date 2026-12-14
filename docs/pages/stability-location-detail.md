@@ -4,7 +4,7 @@ urls: stability:location_detail
 views: stability.storage_views.location_detail
 templates: ops/record.html
 models: stability.StorageLocation, sampling.SampleAliquot, stability.ReserveSample, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: One storage location: the condition it keeps, its equipment, the retained reserve samples, lot samples and aliquots held there now, and its history. Quality can retire it once it holds none.
 ---
 
@@ -69,10 +69,12 @@ Show one storage location, what it holds and its storage excursions, and give qu
 | Aliquots held | — | Count | — | Aliquots not ended (not used up, disposed of or withdrawn) currently here |
 | Recorded by / Recorded | `StorageLocation.created_by`, `.created_at` | User, time | — | Who and when |
 | Retired | `StorageLocation.retired_at` | Time | — | Shown once retired |
+| Retained | `ReserveSample.retained_on` | Date | — | The day the reserve was retained, even if it moved here later |
 | Left | — | Decimal with unit | — | Retained quantity less every withdrawal |
 
 ## Rules and hidden logic
 
+- Retention dates for reserves held here use the laboratory’s date format, as on each reserve record.
 - **Held reserves**: retained reserves whose latest move, or placement when none, is this location; ordered by identifier.
 - **Held lot samples**: samples whose latest move, or place of receipt when none, is this location and that were not disposed of; ordered by reference.
 - **Held aliquots**: aliquots whose latest move, or place put when taken, is this location and that are not ended; ordered by identifier.

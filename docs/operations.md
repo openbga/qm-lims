@@ -647,11 +647,23 @@ These choices apply to read-only period and table dates, counts and elapsed days
 | **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
 | Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
 
+The date setting also applies to these calendar dates on staff lists and records.
+
+| Where | Dates shown in the chosen format |
+|---|---|
+| **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
+| **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use |
+| Method evidence and proficiency testing | Completion, due, receipt and report dates |
+| Supplier records | Qualification periods and lot receipt dates |
+| **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
+| **Stability** | Approval days on the protocol list, study start and pull calendars, retention and examination dates |
+
 Browser printing uses the same values. Month names are in English. A change of number format
 retains every decimal place. The calendar day still comes from `TIME_ZONE`.
 
 Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, timestamps, CSV files
-and signed evidence keep their existing formats. A result or stock quantity already shown with
+and signed evidence keep their existing formats. Signing summaries and dates inside frozen
+evidence keep YYYY-MM-DD. A result or stock quantity already shown with
 its units in a reminder keeps the format used by the source record.
 
 ## Accounts, sessions and signing

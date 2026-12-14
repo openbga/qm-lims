@@ -4,7 +4,7 @@ urls: catalog:evidence_detail
 views: catalog.evidence_views.evidence_detail
 templates: ops/record.html
 models: catalog.MethodEvidence, catalog.MethodEvidenceCharacteristic, catalog.MethodRevision, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One evidence record: what was studied, its characteristics with criteria and results, the conclusion, the method versions relying on it, signatures and history. Add characteristics, change, approve or withdraw it here.
 ---
 
@@ -82,6 +82,7 @@ Shows one method evidence record with its characteristics and the method version
 
 ## Rules and hidden logic
 
+- The report completion date uses the laboratory’s date format. Entry and approval screens show YYYY-MM-DD.
 - **Before approval** lists, joined in one text: "Add the characteristics that were evaluated, each with its criterion and result." (not needed for a transfer waiver); "A criterion was not met but the record concludes that the method is suitable: state under Deviations how this was assessed."; "The report is dated in the future."
 - **Independence**: the people who recorded the draft or changed it (read from the audit trail; signatures excluded) cannot approve it.
 - **Immutability**: an approved or withdrawn record, and its characteristics, cannot be changed or deleted (database guard). Approval stores the frozen content and its hash.
