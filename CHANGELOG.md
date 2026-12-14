@@ -601,6 +601,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Check earlier readings and corrections before reviewing worksheet notes · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  On a worksheet linked to a test, you can see individual readings outside the limits even before Testing has a decision. A correction shows the earlier reading, replacement and reason. If a failed batch check was corrected, you can see the earlier failure beside the current QC status.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > New signatures include any reading exceptions and correction history shown for the linked test and batch revision. Existing signatures and reading permissions stay unchanged. Testing still owns evaluation, investigation and result review.
+
 - **Added**: Keep notation and checksums with cited worksheet records · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
 
   On a free-form entry, cite a structure record and copy its notation with the name of the format. You can add your site’s SHA-256 checksum to a structure or archive reference. Check the details against the original at your site. Each correction stays visible for review.

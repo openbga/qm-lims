@@ -174,11 +174,63 @@ def _native_refusal(test, current, *, lock, equipment_ids, reagent_ids):
     )
 
 
+def _exceptions(test, current, batch):
+    """Additional review facts, separate from the assignment and the native verdict."""
+    evidence = {}
+    if current:
+        # A submitted result judged only on its mean can pass despite readings
+        # outside the limits. Never present a passing result as a failure.
+        evaluated = test.state in (AnalyticalTest.State.SUBMITTED, AnalyticalTest.State.REVIEWED)
+        if not (evaluated and test.conforms):
+            spec = test.judged_spec
+            outside = [
+                {"replicate": row.replicate, "value": row.value_text, "observation": row.pk}
+                for row in current
+                if spec.fails_alone(row.reading, row.replicate)
+            ]
+            if outside:
+                evidence["outside"] = outside
+        if corrections := testing.corrections(test):
+            evidence["corrections"] = corrections
+    if batch.get("checks"):
+        checks = {check.code: check for check in test.batch.method_spec.qc_checks}
+        earlier = test.batch.qc_results.filter(correction__isnull=False).select_related(
+            "correction"
+        )
+        changes = []
+        for row in earlier.order_by("check_code", "pk"):
+            check = checks[row.check_code]
+            changes.append(
+                {
+                    "name": check.name,
+                    "original": row.pk,
+                    "replacement": row.correction.pk,
+                    "recorded": row.value_text,
+                    "corrected_to": row.correction.value_text,
+                    "unit": row.unit,
+                    "outside_limits": not check.conforms(row.value),
+                    "reason": row.correction.reason,
+                }
+            )
+        if changes:
+            evidence["qc_corrections"] = changes
+    return evidence
+
+
 @dataclass(frozen=True)
 class Source:
     test: AnalyticalTest
     record: dict
     assignment: LotAssignment | None
+    exceptions: dict
+
+    def signing_evidence(self):
+        # Keep the original reference shape. Existing approved reading links
+        # still compare that full reference, including the exact QC revision.
+        evidence = {"linked_test": self.record}
+        if self.exceptions:
+            evidence["linked_exceptions"] = self.exceptions
+        return evidence
 
     def exact_requirement(self):
         """After the standard checks, distinguish a match from a source-only carry-over."""
@@ -187,7 +239,7 @@ class Source:
 
     @property
     def token(self):
-        return canonical_hash(self.record)
+        return canonical_hash(self.signing_evidence() if self.exceptions else self.record)
 
     def refusal(self, action):
         if action in ("return", "cancel"):
@@ -308,4 +360,4 @@ def read(test_id, checklist, *, lock=False, equipment_ids=(), reagent_ids=()):
             "phase": investigation.phase,
             "outcome": investigation.outcome,
         }
-    return Source(test, record, assignment)
+    return Source(test, record, assignment, _exceptions(test, current, batch))

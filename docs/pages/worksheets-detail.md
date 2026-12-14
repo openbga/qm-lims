@@ -24,7 +24,7 @@ summary: Read the worksheet, including any deviations, earlier entries and corre
 
 ### Review another person's work
 
-1. If linked, compare [[Current result]] and [[Current QC batch]] to any earlier signed evidence. Then check [[Deviations and corrections]].
+1. Compare [[Current result]], readings and QC with any earlier signed evidence. Check corrected values and reasons before [[Deviations and corrections]].
 2. Read all [[Entries]], including earlier versions. Check plans and site references in free-form notes, or equipment, stock and qualifications for guided work.
 3. Select [[Review worksheet]] to sign the review or [[Return worksheet]] to request a correction.
 
@@ -86,6 +86,8 @@ The title, WS-number, status, revision and actions come first. A returned or can
 | Checklist, Document, Next step | `Checklist.method`, `MethodRevision.document_ref`, `Checklist.steps` | Link and text | — | Fixed method and checklist versions, step due |
 | Lot sample | `Worksheet.sample` | Link | — | Sample reference and lot number |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
+| Current reading | `Observation.replicate`, `value_text`, `unit` | Replicate and value | — | A reading outside the limits of the linked test. **Not evaluated** means Testing has no decision yet |
+| Current correction, Current QC correction | `Observation.supersedes`, `QCResult.supersedes`, `reason` | Earlier value, replacement and reason | — | The earlier value keeps its own label. Check the current result and QC separately |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
 | Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |
 | Changed evidence, Signed test reference | `Worksheet.submission`, `review_evidence` | References and values | — | Compare current and signed evidence. Changes can include a new lot assignment, test or lot revision, QC, investigation or testing restriction |
@@ -104,6 +106,7 @@ The title, WS-number, status, revision and actions come first. A returned or can
 
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The original link stays visible. After test review, the analyst cannot enter, correct or submit further notes.
 - A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Missing or incomplete QC allows preparatory notes. Test restrictions can still allow return or cancellation.
+- Read the exceptions before the notes. Testing supplies the reading limits, decision and correction history. A passing test judged on the mean alone has no individual failure label. An earlier failed check can appear beside passing QC after a correction. The signature includes the exceptions shown for that revision. Earlier signed references stay unchanged.
 - The server checks current evidence at each save. A later test change cannot rewrite a signed submission. Test signatures, results and open investigations remain in Testing.
 - The reading option requires a current approved checklist, one direct numeric replicate on the original lot test and no equipment or stock use on the steps. Any earlier observation or change to the reviewed test, assignment, lot revision or QC evidence stops this route. Use Testing for other observations.
 - The bench checks the analyst and resources again when recording the observation. A linked reading adds an audit event (`worksheet.reading_recorded`) and a permanent link in the lot export. It leaves the signed worksheet unchanged. Review the test separately.

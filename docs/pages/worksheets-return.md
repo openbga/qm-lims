@@ -3,7 +3,7 @@ title: Return worksheet
 urls: worksheets:return
 views: worksheets.views.sign
 templates: ops/sign.html
-models: analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+models: analytical.Observation, analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
 reviewed: 2026-12-14
 summary: Return submitted work to its analyst with a signed explanation of what needs correction.
 ---
@@ -42,7 +42,7 @@ For a linked worksheet, anyone who recorded or submitted the test data, includin
 
 ## Layout
 
-The signing card identifies the worksheet, revision, meaning and analyst. When linked, the test result, investigation, QC and any restrictions come before the notes. Differing signed evidence appears separately. Deviations and corrections lead the entries, which include earlier wording. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
+The signing card identifies the worksheet, revision, meaning and analyst. When linked, test results, exceptional readings, corrections, investigation, QC and restrictions come before the notes. Differing signed evidence appears separately. Deviations and corrections lead the entries, which include earlier wording. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
 
 ## Actions
 
@@ -62,6 +62,8 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 | Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
+| Current reading | `Observation.replicate`, `value_text`, `unit` | Replicate and value | — | A reading outside the limits of the linked test. **Not evaluated** means Testing has no decision yet |
+| Current correction, Current QC correction | `Observation.supersedes`, `QCResult.supersedes`, `reason` | Earlier value, replacement and reason | — | The earlier value keeps its own label. Check the current result and QC separately |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
 | Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |
 | Changed evidence, Signed test reference | `Worksheet.submission`, `review_evidence` | References and values | — | Compare current and signed evidence. Changes can include a new lot assignment, test or lot revision, QC, investigation or testing restriction |
@@ -84,6 +86,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 - The server rechecks linked evidence at signing. If you also returned the test in another tab, reload the worksheet before signing. Returning the test leaves the submitted worksheet in place. The signature keeps the test evidence at this action separately from the original submission.
 - The server checks the original submission and keeps any required reviewer qualification. A retired method or checklist still allows a decision on submitted work. If the original version has since gone out of force, the analyst can cancel the returned worksheet but cannot add more work.
 - The signed entry history includes any plans, site references, notation and checksums. The site keeps and verifies the original records. A planned date has no effect on the time of signing.
+- Read the exceptions before the notes. Testing supplies the reading limits, decision and correction history. A passing test judged on the mean alone has no individual failure label. An earlier failed check can appear beside passing QC after a correction. The signature includes the exceptions shown for that revision. Earlier signed references stay unchanged.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_returned`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.
 

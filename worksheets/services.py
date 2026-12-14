@@ -505,11 +505,11 @@ def _content(sheet):
         "entries": rows,
         "checklist": checklist,
         "sample": sheet.sample.reference if sheet.sample_id else "",
-        **(
-            {"linked_test": sheet.submission["linked_test"]}
-            if sheet.test_id and "linked_test" in sheet.submission
-            else {}
-        ),
+        **{
+            key: sheet.submission[key]
+            for key in ("linked_test", "linked_exceptions")
+            if sheet.test_id and key in sheet.submission
+        },
     }
 
 
@@ -553,7 +553,7 @@ def sign_refusal(actor, sheet, action, *, lock=False, source=None):
         if lock and not denial:
             sheet.review_evidence = evidence
             if source:
-                sheet.review_evidence["linked_test"] = source.record
+                sheet.review_evidence.update(source.signing_evidence())
         return denial
     if denial := _owner(actor, sheet):
         return denial
@@ -595,7 +595,8 @@ def sign_worksheet(*, actor, worksheet, expected_revision, action, pin, reason, 
         else:
             locked.review_evidence = {}
             if source:
-                content["linked_test"] = source.record
+                content.pop("linked_exceptions", None)
+                content.update(source.signing_evidence())
             locked.submission = content
             locked.state = STATE.SUBMITTED if action == "submit" else STATE.CANCELLED
 

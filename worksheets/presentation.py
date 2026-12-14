@@ -1,6 +1,7 @@
 """Present linked test evidence consistently on the worksheet and every signing page."""
 
 from django.urls import reverse
+from django.utils.html import format_html
 
 from analytical.models import AnalyticalTest, Investigation
 from core.templatetags.ui import preserve_spaces
@@ -23,7 +24,36 @@ def _result(record):
     return ui.cell(verdict, tone="neutral" if record["conforms"] else "danger", sub=text)
 
 
-def _facts(record, when=""):
+def _correction(row, earlier, unit):
+    """Move a short pair of values to the next line together on narrow screens."""
+    before = f"{row['recorded']} {unit}".strip()
+    after = f"{row['corrected_to']} {unit}".strip()
+    text = format_html(
+        '{} · <span class="d-inline-block mw-100">{} → {}</span>', earlier, before, after
+    )
+    return ui.cell(text, sub=preserve_spaces(row["reason"]), wrap=True)
+
+
+def _exception_facts(record, evidence, label):
+    unit = record["unit"]
+    for row in evidence.get("outside", []):
+        reading = f"Replicate {row['replicate']} · {row['value']} {unit}".strip()
+        yield label("reading"), ui.cell("Outside limits", tone="danger", sub=reading)
+    for row in evidence.get("corrections", []):
+        earlier = "Earlier reading outside limits" if row["outside_limits"] else "Earlier reading"
+        yield (
+            f"{label('correction')} · Replicate {row['replicate']}",
+            _correction(row, earlier, unit),
+        )
+    for row in evidence.get("qc_corrections", []):
+        earlier = "Earlier QC check failed" if row["outside_limits"] else "Earlier QC check passed"
+        yield (
+            f"{label('QC correction')} · {row['name']}",
+            _correction(row, earlier, row["unit"]),
+        )
+
+
+def _facts(record, exceptions, when=""):
     def label(name):
         return f"{name[0].upper()}{name[1:]} at {when}" if when else f"Current {name}"
 
@@ -40,6 +70,7 @@ def _facts(record, when=""):
             ),
         ),
         (label("result"), _result(record)),
+        *_exception_facts(record, exceptions, label),
     ]
     if inv := record.get("investigation"):
         status = (
@@ -90,9 +121,9 @@ def _facts(record, when=""):
     return facts
 
 
-def _changes(frozen, current):
+def _changes(frozen, current, exceptions_changed):
     """Explain a changed citation even if the test's own result stayed the same."""
-    changed = []
+    changed = ["Reading or QC history"] if exceptions_changed else []
     if current["assignment"] != frozen["assignment"]:
         changed.append("Lot requirements reassigned")
     for key, name in (("revision", "Test"), ("lot_revision", "Lot")):
@@ -111,20 +142,24 @@ def _changes(frozen, current):
 def facts(sheet, source):
     if not source:
         return []
-    current = source.record
-    rows = _facts(current)
-    frozen = sheet.submission.get("linked_test")
-    if frozen:
+    current = source.record, source.exceptions
+    rows = _facts(*current)
+    frozen = sheet.submission.get("linked_test"), sheet.submission.get("linked_exceptions", {})
+    if frozen[0]:
         if current != frozen:
-            rows.append(("Changed evidence", _changes(frozen, current)))
+            changes = _changes(frozen[0], source.record, frozen[1] != source.exceptions)
+            rows.append(("Changed evidence", changes))
             rows.extend(
-                _facts(frozen, "cancellation" if sheet.state == "cancelled" else "submission")
+                _facts(*frozen, "cancellation" if sheet.state == "cancelled" else "submission")
             )
         else:
             rows.append(("Signed test reference", "Matches the current test evidence."))
-    decision = sheet.review_evidence.get("linked_test")
-    if decision and decision != current and decision != frozen:
-        rows.extend(_facts(decision, "return" if sheet.state == "returned" else "review"))
+    decision = (
+        sheet.review_evidence.get("linked_test"),
+        sheet.review_evidence.get("linked_exceptions", {}),
+    )
+    if decision[0] and decision != current and decision != frozen:
+        rows.extend(_facts(*decision, "return" if sheet.state == "returned" else "review"))
     rows.append(
         (
             "Supporting notes",
