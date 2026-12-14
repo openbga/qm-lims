@@ -680,6 +680,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   If you focus a link in the collapsed sidebar and select **Expand menu**, its tooltip closes and the link no longer refers screen readers to a missing description. The link keeps its name.
 
+- **Fixed**: Keep keyboard focus while help loads · Page help · 2026-12-14 · [#208](https://github.com/openbga/qm-lims/pull/208)
+
+  If you move to the resize control while **Page documentation** loads, the control keeps keyboard focus when the article appears. You can keep using the arrow keys, Home and End to resize the panel.
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.

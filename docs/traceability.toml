@@ -528,6 +528,7 @@
 ]
 "OQ-017" = [
     "e2e/test_pagedocs.py",
+    "e2e/test_shell_direction.py",
     "pagedocs/tests/",
 ]
 "OQ-018" = [

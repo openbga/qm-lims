@@ -118,6 +118,7 @@
       request.abort();
     }
     request = new AbortController();
+    var focusAtStart = document.activeElement;
     body.setAttribute("aria-busy", "true");
     fetch(panel.getAttribute("data-pagedocs-endpoint") + "?path=" + encodeURIComponent(path), {
       headers: { "X-Pagedocs": "fragment" },
@@ -134,7 +135,8 @@
         body.innerHTML = html; // server-rendered, sanitized fragment from the same origin
         enhance(body);
         body.scrollTop = 0;
-        if (focusAfter) {
+        // The resize control and other links are usable while the article loads.
+        if (focusAfter && isOpen() && document.activeElement === focusAtStart) {
           focusTitle();
         }
       })

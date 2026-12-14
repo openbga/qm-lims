@@ -59,6 +59,7 @@ def right(bounds):
 
 def check_help_labels(panel):
     """The English article is readable even at the narrowest supported width."""
+    expect(panel).to_have_css("width", "280px")
     expect(panel.get_by_role("heading", name="Material lots", exact=True)).to_be_visible()
     expect(panel.locator(".pagedocs-steps .pagedocs-label").first).to_be_visible()
     assert panel.locator(".pagedocs-body").evaluate("body => body.scrollWidth <= body.clientWidth")
@@ -76,9 +77,32 @@ def test_english_help_labels_fit_the_narrowest_panel(english_page):
     page = english_page
     page.get_by_role("button", name="Page documentation", exact=True).click()
     panel = page.get_by_role("complementary", name="Page documentation", exact=True)
+    expect(panel.get_by_role("heading", name="Material lots", exact=True)).to_be_focused()
     splitter = panel.get_by_role("separator", name="Resize page documentation", exact=True)
     splitter.press("Home")
     expect(splitter).to_have_attribute("aria-valuenow", "280")
+    check_help_labels(panel)
+
+
+def test_loading_help_keeps_focus_on_the_resize_control(english_page):
+    page = english_page
+    pending = []
+    fragment = f"**{reverse('pagedocs:doc')}**"
+    page.route(fragment, lambda route: pending.append(route), times=1)
+    with page.expect_request(fragment):
+        page.get_by_role("button", name="Page documentation", exact=True).click()
+    panel = page.get_by_role("complementary", name="Page documentation", exact=True)
+    splitter = panel.get_by_role("separator", name="Resize page documentation", exact=True)
+    expect(panel.locator(".pagedocs-body")).to_have_attribute("aria-busy", "true")
+    splitter.focus()
+    expect(splitter).to_be_focused()
+
+    # Let the real article arrive between focus and the keystroke, without refocusing.
+    pending.pop().continue_()
+    expect(panel.get_by_role("heading", name="Material lots", exact=True)).to_be_visible()
+    page.keyboard.press("Home")
+    expect(splitter).to_have_attribute("aria-valuenow", "280")
+    expect(splitter).to_be_focused()
     check_help_labels(panel)
 
 
