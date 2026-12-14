@@ -4,7 +4,7 @@ urls: quality:lot_detail
 views: quality.views.lot_detail
 templates: quality/lot_detail.html
 models: impact.Assessment, impact.Item, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Sample, quality.Result, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, sampling.LotAssignment, reporting.Report, stability.RetentionObligation
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Everything about one material lot: its receipt, supplier certificates, samples and signatures, and the actions that take it out of quarantine.
 ---
 
@@ -69,6 +69,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - **QC disposition** card beside the Lot card (Quarantine lots): the number of blockers when there are any; first "Evidence" with "Blocked" or "Complete"; then, when a rule set the lot is under reserves its release, the fact "Who may release"; then "QC disposition cannot be approved until these are resolved:" and each check that signing the disposition enforces, with its own message and in the same order: active stability holds and each storage excursion awaiting review that held one of the lot's samples ("EXC-n at <code> awaits review: it held sample <ref>."), then the lot's sampling evidence (requirements assigned, a current sampling record for every sample not rejected on receipt, deviations assessed, no sample receipt awaiting assessment and not all of its samples rejected on receipt), its analytical evidence (an isolate of the lot's tests awaiting identification or the independent review of its identification blocks; a conforming result does not count while a reagent or standard lot it rests on was not fit for use the day it was used, was rejected since and awaits a concluded impact assessment, or was found to affect it) and its expiry and retest dates, or, with none, "Every required test has a reviewed, conforming result and no investigation is open. This is laboratory evidence only; QC disposition is a separate signed decision and does not mean manufacturer release." (with an accepted supplier result: "Every requirement has a reviewed, conforming result or an accepted supplier result, and no investigation is open. …").
 - **Certificates of analysis** card beside the Lot card (Released lots): "Issued" when at least one certificate is issued and not withdrawn, else "Not issued"; then links to the lot's certificates, each with its status (Not issued, Issued, Amended or Withdrawn), or "No certificate issued yet"; then, when relevant, the facts "Who may issue" and "Released under" (see Rules).
 - **Lot** card: **Requirements and sampling** and **Testing and investigations** at the top right; facts Supplier (a link to the supplier, with the supplier lot number below; "Made on site" for a lot made on site), Received (the date, with "by" and the person who recorded the receipt), Quantity (with the containers below), Rule set (with "Applied in addition by the lot's requirements: …" below when other rule sets apply), Requirements ("Requirements assigned", "Applicability hold" or "Not assigned") and Specification (the assigned specification and version, or "—").
+- **Trace shipments** in the **Receipt** header opens the batches that currently name this lot.
 - **Receipt** card, header: for analysts on a Quarantine lot, **Correct receipt details** when the lot has receipt details, otherwise **Record receipt details**.
 - **Receipt** card, details (the date received and the quantity are in the Lot card): Source; for a lot received from a supplier also Supplier (code, name and location), Supplier lot number ("Not known" when blank), Manufacturer (name and location, or "Not stated") and Manufacturer lot number (only when recorded); then Delivery or batch document, Containers (number, then description) and Examination on receipt (the label "No discrepancy found" or "Discrepancy found", with the examination notes below it).
 - **Receipt** card, discrepancy note: when a discrepancy was found, "A discrepancy does not hold the lot by itself. Place a hold from Holds if the lot must not be dispositioned until it is resolved.", with a link to Holds.
@@ -98,6 +99,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | **Cancel lot received in error** (More menu) | Quality role, lot is Quarantine, and cancelling would be accepted: nothing was sampled, tested or reserved from it, no supplier result stands, and you did not receive it or make its records | Quality, not the lot's receiver or author | Opens Cancel lot received in error |
 | **Record receipt details** | Analyst role, lot is Quarantine and has no receipt details | Analyst | Opens Record receipt details for this lot |
 | **Correct receipt details** | Analyst role, lot is Quarantine and has receipt details | Analyst | Opens Correct receipt details, prefilled with the current details |
+| **Trace shipments** | Always | Any viewer | Opens Manufacturing batches with the exact lot number selected. Open each batch to see its current shipments and link history |
 | Supplier code link | Receipt details name a supplier | Any viewer | Opens the supplier record |
 | **Record supplier certificate** | Analyst role, lot is Quarantine, current receipt details say "Received from a supplier" and the lot has approved requirements | Analyst | Opens Record supplier certificate for this lot |
 | Certificate number link | One per supplier certificate | Any viewer | Opens the supplier certificate record |
@@ -196,6 +198,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 ## Related pages
 
+- [Manufacturing batches](/manufacturing/)
 - [Material lots](/lots/)
 - Lot requirements and sampling; Lot testing (Testing and investigations).
 - Record receipt details, Correct receipt details; Supplier record.

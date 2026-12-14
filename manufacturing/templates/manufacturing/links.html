@@ -1,0 +1,29 @@
+{% load ui %}
+{% panel title=title heading_id=heading table=True %}
+  {% list_results items=items noun=noun sizes=True empty_title=empty %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="{{ heading }}">
+      <thead><tr>
+        {% if materials %}<th scope="col">Material lot</th><th scope="col">QC status</th>{% else %}<th scope="col">Shipment</th>{% endif %}
+        <th scope="col">Source document</th><th scope="col">Recorded</th>
+        {% if can_record %}<th scope="col">Actions</th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for link in items %}
+      <tr>
+        {% if materials %}
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:lot_detail' link.lot_id %}">{{ link.lot.number }}</a><span class="vr-sub">{{ link.lot.material }}</span></th>
+          <td>{% include "quality/includes/lot_status.html" with lot=link.lot plain=True only %}</td>
+        {% else %}
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'manufacturing:list' %}?system={{ batch.system|urlencode }}&amp;shipment={{ link.shipment|urlencode }}" title="Find all batches in this shipment">{{ link.shipment }}</a></th>
+        {% endif %}
+        <td class="vr-wrap">{{ link.document }}<span class="vr-sub">{{ link.version }}</span></td>
+        <td>{{ link.recorded_at|when }}<span class="vr-sub">{{ link.recorded_by|person }}</span></td>
+        {% if can_record %}<td><a href="{% url 'manufacturing:correct' link.pk %}">Correct reference<span class="visually-hidden"> for {{ link.subject }}</span></a><br><a href="{% url 'manufacturing:withdraw' link.pk %}">Withdraw link<span class="visually-hidden"> for {{ link.subject }}</span></a></td>{% endif %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}

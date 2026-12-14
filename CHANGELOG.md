@@ -20,6 +20,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Run migrations before enabling the connection. Set `LAB_OPS_BASE_URL`, `LAB_OPS_TOKEN` and `LAB_OPS_QM_BASE_URL` and schedule `python manage.py deliver_lab_ops_requests` every minute. A failed delivery is retried after one minute, then at doubling intervals up to one hour. The command exits with an error when an attempt could not be recorded, after attempting the other requests. A conclusion signed while delivery is waiting keeps the saved request in its signed evidence. The lot record export has a new section, `lab_ops_requests`. The operations guide says what to do when delivery of a request stops, and not to migrate `nonconformances` back past `0003` once requests exist.
 
+- **Added**: Trace shipments back to material lots through manufacturing batches · Lots · 2026-12-14
+
+  Open **Manufacturing batches** from **Lots** to find a shipment's material lots, or use **Trace shipments** on a lot to follow it through batches to shipments. Quality staff record the manufacturer's document and version for each link. Corrections and withdrawals keep the previous evidence and the reason for each change.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > Apply the new `manufacturing` migrations before use. The audit actions are `manufacturing.batch_recorded`, `manufacturing.link_recorded`, `manufacturing.link_corrected` and `manufacturing.link_withdrawn`.
+  >
+  > Lot record exports include `material_links`, `manufacturing_batches` and `batch_shipments` for the selected lot. Manufacturing links leave signed QC evidence unchanged. These references are entered locally and do not initiate an exchange with an external system.
+
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
   In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.

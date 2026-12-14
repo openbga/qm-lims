@@ -57,6 +57,12 @@ FORM_SURFACES = {
     "quality:disposition": ("md", ("quality",)),
     "quality:lot_reject": ("md", ("quality",)),
     "quality:lot_cancel": ("md", ("quality",)),
+    # Manufacturing batch references
+    "manufacturing:new": ("md", ("quality",)),
+    "manufacturing:material": ("md", ("quality",)),
+    "manufacturing:shipment": ("md", ("quality",)),
+    "manufacturing:correct": ("md", ("quality",)),
+    "manufacturing:withdraw": ("sm", ("quality",)),
     # Testing
     "analytical:observation_new": ("md", ("analyst",)),
     "analytical:observation_correct": ("md", ("analyst",)),
