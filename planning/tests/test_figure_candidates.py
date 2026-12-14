@@ -1,6 +1,7 @@
 """The evidence to inspect for a short period does not grow with the entire history."""
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
@@ -221,3 +222,21 @@ def test_later_matching_evidence_does_not_move_the_first_decision_or_failure(peo
         assert not source(last, last).exists()
         assert source(first, first).get().pk == obj.pk
         assert source(first, last).get().figure_on == first
+
+
+def test_overlapping_periods_keep_half_day_medians_and_round_half_percentages_up(people, rules):
+    day = timezone.localdate(NOW)
+    last = day + timedelta(days=1)
+    for index in range(8):
+        start = NOW - timedelta(days=index)
+        lot = received(people, rules, f"SYN-DECISION-{index}", start)
+        sign_lot(people, lot, NOW, "released" if index == 0 else "rejected")
+
+    first, empty, both = figures.quality_periods([(day, day), (last, last), (day, last)])
+    assert first == both
+    assert first["released_share"] == Decimal("13")  # 1/8 = 12.5%
+    assert first["median"] == Decimal("3.5")
+    assert first["ninth"] == 7
+    assert first["invalidated_share"] is None
+    assert empty["decided"] == 0 and empty["released_share"] is None
+    assert empty["median"] is None and empty["ninth"] is None

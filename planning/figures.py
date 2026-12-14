@@ -16,15 +16,16 @@ requirements, not a repeat of failed work, so it counts neither way.
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import (
+    Aggregate,
     BigIntegerField,
     BooleanField,
     Case,
     CharField,
     Count,
     DateField,
+    DecimalField,
     Exists,
     F,
     Func,
@@ -36,7 +37,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.fields.json import KT
-from django.db.models.functions import Cast, Coalesce, TruncDate, TruncMonth
+from django.db.models.functions import Cast, Coalesce, NullIf, Round, TruncDate, TruncMonth
 from django.utils import timezone
 
 from analytical.models import AnalyticalTest, Investigation, Observation
@@ -460,63 +461,97 @@ def oos_results(start, end):
     )
 
 
-def _quality_measures(lots, failures):
-    """Combine daily counts. Rank the individual durations, never the daily medians."""
-    released = sum(row["released"] for row in lots)
-    rejected = sum(row["rejected"] for row in lots)
-    invalidated = sum(row["invalidated"] for row in failures)
-    confirmed = sum(row["confirmed"] for row in failures)
-    open_results = sum(row["pending"] for row in failures)
-    days = sorted(day for row in lots for day in row["days"])
+class _Rank(Aggregate):
+    """Discrete rank of whole days. No interpolation or conversion of durations to floats."""
+
+    template = "PERCENTILE_DISC(%(rank)s) WITHIN GROUP (ORDER BY %(expressions)s %(order)s)"
+    output_field = IntegerField()
+
+    def __init__(self, period, *, ninth=False, reverse=False):
+        super().__init__(
+            "qc_days",
+            filter=period,
+            rank="0.9" if ninth else "0.5",
+            order="DESC" if reverse else "ASC",
+        )
+
+
+def _share(part, whole):
+    # Both counts are nonnegative. PostgreSQL rounds numeric halves up and
+    # NULLIF leaves an empty denominator without a value, just as share() does.
+    percent = Cast(Value(100), DecimalField(max_digits=3, decimal_places=0))
+    return Round(part * percent / NullIf(whole, 0))
+
+
+def _lot_counts(period):
+    released = Count("pk", filter=period & Q(state=LotState.RELEASED))
+    rejected = Count("pk", filter=period & Q(state=LotState.REJECTED))
+    # The middle ranks from opposite ends coincide for odd counts. For even
+    # counts they select the two central days. Take their exact mean.
+    middle = _Rank(period) + _Rank(period, reverse=True)
     return {
-        "decided": released + rejected,
+        "decided": Count("pk", filter=period),
         "released": released,
         "rejected": rejected,
-        "released_share": share(released, released + rejected),
-        "median": median(days),
-        "ninth": ninth_decile(days),
-        "oos": invalidated + confirmed + open_results,
-        "invalidated": invalidated,
-        "confirmed": confirmed,
-        "open": open_results,
-        "invalidated_share": share(invalidated, invalidated + confirmed),
-        "has_demo": any(row["scenarios"] for row in lots + failures),
+        "released_share": _share(released, released + rejected),
+        "median": middle * Value(Decimal("0.5")),
+        "ninth": _Rank(period, ninth=True),
+        "demo_lots": Count("demo_on", filter=period),
     }
 
 
+def _failure_counts(period):
+    invalidated = Count("pk", filter=period & Q(oos_outcome=Investigation.Outcome.INVALIDATED))
+    confirmed = Count("pk", filter=period & Q(oos_outcome=Investigation.Outcome.CONFIRMED))
+    return {
+        "oos": Count("pk", filter=period),
+        "invalidated": invalidated,
+        "confirmed": confirmed,
+        "open": Count("pk", filter=period & Q(oos_outcome="")),
+        "invalidated_share": _share(invalidated, invalidated + confirmed),
+        "demo_tests": Count("demo_on", filter=period),
+    }
+
+
+def _by_period(records, periods, measures):
+    # A date may be in both the selected period and one of its month rows.
+    # Filter the aggregates independently while scanning the same evidence.
+    columns = {}
+    groups = []
+    for index, interval in enumerate(periods):
+        group = {}
+        for key, expression in measures(Q(figure_on__range=interval)).items():
+            group[key] = f"{key}_{index}"
+            columns[group[key]] = expression
+        groups.append(group)
+    values = records.aggregate(**columns)
+    return [{key: values[name] for key, name in group.items()} for group in groups]
+
+
 def quality_periods(periods):
-    """Two reads for any number of overlapping periods (comparison and monthly rows)."""
+    """One aggregate query per cohort for the comparison and up to 13 month rows."""
     first = min(start for start, _ in periods)
     last = max(end for _, end in periods)
+    # Project a distinct row per ID first. The outer aggregates can then reuse its
+    # local day and outcome across filters without repeating the evidence lookups.
     lots = (
         decided_lots(first, last)
         .order_by()
-        .values("figure_on")
-        .annotate(
-            released=Count("pk", filter=Q(state=LotState.RELEASED)),
-            rejected=Count("pk", filter=Q(state=LotState.REJECTED)),
-            days=ArrayAgg("qc_days"),
-            scenarios=Count("demo_on"),
-        )
+        .values("pk", "state", "figure_on", "demo_on", "qc_days")
+        .distinct()
     )
     failures = (
         oos_results(first, last)
         .order_by()
-        .values("figure_on")
-        .annotate(
-            invalidated=Count("pk", filter=Q(oos_outcome=Investigation.Outcome.INVALIDATED)),
-            confirmed=Count("pk", filter=Q(oos_outcome=Investigation.Outcome.CONFIRMED)),
-            pending=Count("pk", filter=Q(oos_outcome="")),
-            scenarios=Count("demo_on"),
-        )
+        .values("pk", "oos_outcome", "figure_on", "demo_on")
+        .distinct()
     )
-    return [
-        _quality_measures(
-            [row for row in lots if start <= row["figure_on"] <= end],
-            [row for row in failures if start <= row["figure_on"] <= end],
-        )
-        for start, end in periods
-    ]
+    totals = _by_period(lots, periods, _lot_counts)
+    outcomes = _by_period(failures, periods, _failure_counts)
+    for summary, counts in zip(totals, outcomes, strict=True):
+        summary["has_demo"] = bool(summary.pop("demo_lots") + counts.pop("demo_tests"))
+        summary.update(counts)
+    return totals
 
 
 def quality_comparison(start, end):
