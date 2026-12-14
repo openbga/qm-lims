@@ -474,15 +474,17 @@ def lots_with_results_to_accept(user, queryset=None):
     to everyone (the basis changed, the qualification no longer covers it) are not applied: the
     proposal still awaits acceptance. Without the role the result is empty."""
     queryset = Lot.objects.all() if queryset is None else queryset
+    # Empty but annotated like the full answer: an empty subquery would become an untyped NULL
+    # in the dashboard's age aggregate, and an aggregate or ordering needs ``waiting_since``.
+    empty = queryset.none().annotate(waiting_since=Value(None, output_field=DateTimeField()))
     if not (user.pk and user.is_active and user.groups.filter(name=ACCEPTOR_ROLE).exists()):
-        return queryset.none()
+        return empty
     proposed = SupplierResultAcceptance.objects.filter(
         state=STATE.PROPOSED, lot__state="quarantine"
     ).select_related("lot", "result__certificate")
     allowed = [acceptance.pk for acceptance in proposed if not acceptance_denial(user, acceptance)]
     if not allowed:
-        # Avoid an empty subquery becoming an untyped NULL in the dashboard's age aggregate.
-        return queryset.none().annotate(waiting_since=Value(None, output_field=DateTimeField()))
+        return empty
     mine = SupplierResultAcceptance.objects.filter(pk__in=allowed, lot=OuterRef("pk"))
     return queryset.filter(Exists(mine), state="quarantine").annotate(
         waiting_since=Subquery(mine.order_by("proposed_at").values("proposed_at")[:1])
