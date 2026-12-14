@@ -20,7 +20,8 @@ summary: Correct an entry, including a planned date or reference in free-form no
 
 1. Check [[Who can read this]] and any [[Lot export]] notice.
 2. Correct the [[Planned date]] or [[Plan reference]], or check the record ID, [[Record revision]] and [[Source register]].
-3. Give a [[Reason for correction]] and select [[Correct entry]]. You can leave the [[Note]] unchanged.
+3. Update or clear any notation and checksum. To keep the same details, check them against the new source and select [[Keep the same notation or checksum for the new reference]].
+4. Give a [[Reason for correction]] and select [[Correct entry]]. You can leave the [[Note]] unchanged.
 
 ### Clarify a departure
 
@@ -46,7 +47,7 @@ Sign in as the analyst who opened the worksheet. Other roles receive 403. Inelig
 
 ## Layout
 
-Check the worksheet revision and entry number above the current wording. Free-form work shows the current plan and site reference if given. The reason for correction starts blank. There are no resource selectors.
+Check the worksheet revision and entry number above the current wording. Free-form work shows the current plan, site reference, notation and checksum if given. The reason for correction starts blank. There are no resource selectors.
 
 ## Actions
 
@@ -67,6 +68,9 @@ Check the worksheet revision and entry number above the current wording. Free-fo
 | Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Calendar day, text up to 120 characters | Together | Optional plan for a free-form entry. The date does not schedule work or set the time of entry |
 | Structure record ID, Archive record ID | `structure_record_id`, `archive_record_id` | Text up to 120 characters each | At most one | Identifier of an existing record held by the site |
 | Record revision, Source register | `record_revision`, `source_register` | Text up to 80 and 120 characters respectively | Both with either ID | The version cited and the name of the register that holds it |
+| Structure format, Structure notation | `structure_format`, `structure_text` | Text up to 80 and 2,000 characters respectively | Together, with a structure ID | The name of the format and one line copied exactly from the cited revision |
+| Site SHA-256 | `record_sha256` | 64 hexadecimal characters | No | Checksum supplied by your site for the structure or archive record you cite |
+| Keep the same notation or checksum for the new reference | — | Checkbox | Only to reuse details after a change of reference | Keeps the same text or checksum after you check the new record or format |
 | Note | `Entry.note` | Text up to 4,000 characters | Yes | Correct wording |
 | Deviation, Reason for deviation | `deviation`, `deviation_reason` | Text up to 1,000 characters each | Together | Keep both or leave both empty |
 | Reason for correction | `correction_reason` | Text up to 2,000 characters | Yes | Explain the change |
@@ -76,10 +80,11 @@ Check the worksheet revision and entry number above the current wording. Free-fo
 
 - Only free-form notes accept plans and site references. You can give either group, both or neither. The server checks the date and each group before saving. Use one line of plain text for each reference.
 - Enter only information suitable for all readers. A reference saves text. The system does not retrieve a document or check that the cited item exists.
+- Copy one printable line without spaces at either end. Interior spaces, punctuation and case count. The software checks the fields and the length and characters of the checksum. Your site checks the notation and compares the checksum with its own file.
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The test may progress to submission during the work. Its completed review ends further entry.
 - The server checks the linked evidence again when saving. Return to the worksheet to see a change or restriction. Missing or incomplete batch QC permits preparatory notes only.
 - The server rechecks ownership, revision, entry identity and that no newer entry has replaced this one. Guided work also requires the checklist and method in force and a current performer qualification.
-- A correction form opened before these fields were added keeps the existing references. Clear a complete group to remove it from the new version.
+- Omitted fields keep their previous values. Clear all related fields to remove them. A change to the ID, register or revision requires you to replace, remove or explicitly keep any previous notation and checksum. The same applies to keeping notation in a different format.
 - The original remains unchanged. The new entry links to it, advances the worksheet revision and records the previous and new wording and references, reason, actor and time (`worksheet.entry_corrected`). There is no PIN on a correction.
 - A submitted worksheet needs a signed return before correction. Reviewed and cancelled records are final.
 

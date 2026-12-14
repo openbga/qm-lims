@@ -5,6 +5,7 @@ serializes entries, corrections and signatures. Its optional sample and test are
 only. A worksheet cannot produce a result, consume a sample or change a disposition.
 """
 
+import re
 from datetime import date
 
 from django.core.exceptions import ValidationError
@@ -23,7 +24,15 @@ from laboratory.services import lock_account
 from quality.models import Sample
 
 from . import links
-from .models import REFERENCE_FIELDS, Checklist, Entry, Worksheet
+from .models import (
+    CITATION_FIELDS,
+    COPY_FIELDS,
+    REFERENCE_FIELDS,
+    SHA256_PATTERN,
+    Checklist,
+    Entry,
+    Worksheet,
+)
 
 AUTHORS = ("analyst", "quality")
 STALE = "The worksheet changed. Reload it and review the entries."
@@ -303,11 +312,39 @@ def _resources(actor, sheet, equipment_ids, reagent_ids, attempt):
     return evidence
 
 
-def _references(sheet, prior, changes):
+def _copy_details(values, prior, retain_copy):
+    """Keep the site's text exactly as supplied. Never interpret it or open a file."""
+    notation = values["structure_text"]
+    label = values["structure_format"]
+    digest = values["record_sha256"]
+    if notation and not label:
+        raise ValidationError({"structure_format": "Name the format used for the notation."})
+    if label and not notation:
+        raise ValidationError({"structure_text": "Enter the notation or clear its format."})
+    if notation and not values["structure_record_id"]:
+        raise ValidationError({"structure_text": "Notation needs a structure record ID."})
+    if digest and not values["source_register"]:
+        raise ValidationError({"record_sha256": "Cite the record this checksum belongs to."})
+    if digest and not re.fullmatch(SHA256_PATTERN, digest):
+        raise ValidationError({"record_sha256": "Enter exactly 64 hexadecimal characters."})
+    if not prior:
+        return
+    changed = any(values[key] != getattr(prior, key) for key in CITATION_FIELDS)
+    same_text = notation and notation == prior.structure_text
+    same_copy = digest and digest.lower() == prior.record_sha256.lower()
+    if (
+        (same_text and (changed or label != prior.structure_format)) or (same_copy and changed)
+    ) and retain_copy is not True:
+        raise ValidationError(
+            {"retain_copy": "Update or clear the details, or choose to keep them."}
+        )
+
+
+def _references(sheet, prior, changes, retain_copy):
     """A correction keeps omitted fields. Only an explicit edit can remove a reference."""
     if changes.keys() - set(REFERENCE_FIELDS):
         raise ValidationError("Unknown worksheet reference field.")
-    if sheet.checklist_id and changes:
+    if sheet.checklist_id and (changes or retain_copy):
         raise ValidationError("Only free-form entries can include plans or record references.")
     values = {}
     for key in REFERENCE_FIELDS:
@@ -319,6 +356,8 @@ def _references(sheet, prior, changes):
         else:
             if not isinstance(value, str) or not value.isprintable():
                 raise ValidationError({key: "Use one line of plain text."})
+            if key in COPY_FIELDS and value != value.strip():
+                raise ValidationError({key: "Remove any spaces at the start or end."})
             value = value.strip()
         values[key] = value
 
@@ -339,6 +378,7 @@ def _references(sheet, prior, changes):
             raise ValidationError(errors)
     elif values["source_register"] or values["record_revision"]:
         raise ValidationError("Give a structure record ID or an archive record ID.")
+    _copy_details(values, prior, retain_copy)
     return values
 
 
@@ -346,7 +386,7 @@ def _entry_snapshot(entry):
     """Leave submissions from before optional references byte-for-byte comparable."""
     data = snapshot(entry)
     for key in REFERENCE_FIELDS:
-        if not data[key]:
+        if key in data and not data[key]:
             del data[key]
     return data
 
@@ -365,6 +405,7 @@ def record_entry(
     equipment_ids=(),
     reagent_ids=(),
     source_token=None,
+    retain_copy=False,
     **references,
 ):
     """Append exactly the next step, or correct text while keeping the actual use of resources."""
@@ -403,7 +444,7 @@ def record_entry(
                 if equipment_ids or reagent_ids:
                     raise ValidationError("A correction keeps the resources originally recorded.")
                 correction_reason = _required(correction_reason)
-            fields = _references(sheet, prior, references)
+            fields = _references(sheet, prior, references, retain_copy)
             if prior:
                 wording = (note, deviation, deviation_reason)
                 if wording == (prior.note, prior.deviation, prior.deviation_reason) and all(

@@ -601,6 +601,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Keep notation and checksums with cited worksheet records · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  On a free-form entry, cite a structure record and copy its notation with the name of the format. You can add your site’s SHA-256 checksum to a structure or archive reference. Check the details against the original at your site. Each correction stays visible for review.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > Apply `worksheets.0006_cited_copies` and update all workers before entering these details. Empty fields stay outside the signed submission so earlier entries remain reviewable. The system saves the supplied text without parsing the notation, retrieving a file or comparing its contents.
+
 - **Changed**: Trace equipment and reagent use on guided worksheets · Impact assessments · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
 
   Search **Resource use** by worksheet number or title, sample reference or lot number. For a use in the period of concern, an impact assessment now includes the linked test or, when the worksheet names only a sample, its lot. On an open assessment, use **Find affected records** to add newly found records for a decision.

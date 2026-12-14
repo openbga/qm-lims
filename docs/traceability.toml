@@ -42,6 +42,7 @@
     "worksheets/tests/test_services.py::test_guided_work_requires_every_step_once_and_keeps_the_original",
     "worksheets/tests/test_links.py::test_matching_identity_requires_both_sample_and_approved_method_and_is_immutable",
     "worksheets/tests/test_entry_references.py::test_database_guards_pairing_and_guided_format_and_preserves_each_entry",
+    "worksheets/tests/test_cited_copies.py::test_database_rejects_mismatched_copies_and_preserves_saved_evidence",
     "worksheets/tests/test_entry_references.py::test_signed_return_accepts_a_reference_only_correction_and_keeps_the_original",
     "worksheets/tests/test_impact.py::test_equipment_finds_the_worksheet_test_and_its_lot",
     "worksheets/tests/test_readings.py::test_origin_audit_failure_rolls_back_native_use_observation_and_both_revisions",
@@ -83,6 +84,7 @@
     "worksheets/tests/test_links.py::test_only_one_signature_if_the_same_linked_review_is_submitted_twice",
     "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
     "worksheets/tests/test_entry_references.py::test_plan_and_citation_sign_exact_authorship_without_changing_the_clock",
+    "worksheets/tests/test_cited_copies.py::test_a_change_of_citation_never_silently_carries_the_last_copy",
     "worksheets/tests/test_entry_upgrade.py",
     "worksheets/tests/test_reading_upgrade.py",
     "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
@@ -303,6 +305,8 @@
     "worksheets/tests/test_entry_references.py",
     "worksheets/tests/test_plans.py",
     "e2e/test_worksheet_plans_journey.py",
+    "worksheets/tests/test_cited_copies.py",
+    "e2e/test_worksheet_copy_journey.py",
     "worksheets/tests/test_entry_upgrade.py",
     "worksheets/tests/test_readings.py",
     "worksheets/tests/test_reading_pages.py",
@@ -589,6 +593,7 @@
     "worksheets/tests/test_readings.py::test_failed_reading_is_submitted_as_out_of_specification_and_exported",
     "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
     "worksheets/tests/test_entry_references.py::test_printed_record_distinguishes_a_spacing_only_correction",
+    "worksheets/tests/test_cited_copies.py::test_linked_notation_and_checksum_in_print_and_exact_history_only",
     "e2e/test_worksheet_references_journey.py",
 ]
 "OQ-017" = [

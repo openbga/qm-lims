@@ -93,6 +93,8 @@ The title, WS-number, status, revision and actions come first. A returned or can
 | Entries | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Number, text, time and person | — | Each entry as recorded and any later version |
 | Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Day and text | — | The plan given with this version of a free-form note. Author and signature times are separate |
 | Structure record ID, Archive record ID, Record revision, Source register | `structure_record_id`, `archive_record_id`, `record_revision`, `source_register` | Text | — | One site record named by its ID, revision and register |
+| Structure format, Structure notation | `structure_format`, `structure_text` | Text | — | The named format and the exact line the analyst supplied for a structure record |
+| Site SHA-256 | `record_sha256` | 64 hexadecimal characters | — | Checksum the site supplied for the cited structure or archive record |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | What departed from the expected work and why, or why the entry changed |
 | Analyst qualification, Equipment, Reagents and standards | `eligibility` | References | — | Evidence of the original guided step |
 | Reviewer qualification | `Worksheet.review_evidence` | Link | — | Qualification used when the method requires one |
@@ -105,7 +107,7 @@ The title, WS-number, status, revision and actions come first. A returned or can
 - The server checks current evidence at each save. A later test change cannot rewrite a signed submission. Test signatures, results and open investigations remain in Testing.
 - The reading option requires a current approved checklist, one direct numeric replicate on the original lot test and no equipment or stock use on the steps. Any earlier observation or change to the reviewed test, assignment, lot revision or QC evidence stops this route. Use Testing for other observations.
 - The bench checks the analyst and resources again when recording the observation. A linked reading adds an audit event (`worksheet.reading_recorded`) and a permanent link in the lot export. It leaves the signed worksheet unchanged. Review the test separately.
-- A free-form entry can give a planned date and reference and cite one site record. These details do not schedule work. The system saves the reference as supplied and leaves the cited record at the site.
+- A free-form entry can give a planned date and reference and cite one site record. These details do not schedule work. The site keeps the original. Check any copied notation and checksum against the cited revision. The worksheet keeps those details with each entry and correction.
 - Guided work requires all steps in order and an active checklist and method. Free-form work needs at least one entry for submission.
 - Submitted work takes no edits until returned. Review and return need an independent reviewer and the qualification the original method version requires. A returned worksheet needs a new entry or correction before resubmission.
 - Reviewed and cancelled records are final. Opening a worksheet signs nothing. A worksheet with a lot sample travels with that lot's complete record.

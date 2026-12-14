@@ -28,11 +28,12 @@ summary: Add the next guided step or a free-form note. Free-form notes can inclu
 
 1. Enter a [[Note]] and give either [[Structure record ID]] or [[Archive record ID]].
 2. Add [[Record revision]] and [[Source register]]. Use a separate entry for another record.
-3. Select [[Record entry]].
+3. If needed, copy the [[Structure format]] and [[Structure notation]] together. For either record type you can add its [[Site SHA-256]].
+4. Select [[Record entry]].
 
 ## Good to know
 
-- A plan leaves the time of entry unchanged. Citing a record saves a reference only. The site keeps the original.
+- A plan leaves the time of entry unchanged. The site keeps the original record and checks any notation or checksum.
 - On a linked worksheet, check [[Batch QC]]. A step under [[Preparation only]] keeps the reason even when QC later passes.
 - You can record work that produces no result. Test results, system suitability and required checks stay in Testing.
 - Each guided step checks your qualification and any resources used. A required item must be selected. A refused use leaves the entry unsaved.
@@ -48,7 +49,7 @@ Sign in as the analyst who opened the worksheet. Other roles receive 403. Other 
 
 ## Layout
 
-The record identifies the worksheet revision, entry number, checklist and step for guided work, and any sample. In free-form work, **Who can read this** names the readers and **Lot export** appears when there is a sample. The note and deviation fields come before any resource choices or the **Plan (optional)** and **Existing record (optional)** sections. **Cancel** and the record button end the form.
+The record identifies the worksheet revision, entry number, checklist and step for guided work, and any sample. In free-form work, **Who can read this** names the readers and **Lot export** appears when there is a sample. The note and deviation fields come before any resource choices or the sections for a plan, an existing record and details from the cited copy. **Cancel** and the record button end the form.
 
 ## Actions
 
@@ -70,6 +71,8 @@ The record identifies the worksheet revision, entry number, checklist and step f
 | Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Calendar day, text up to 120 characters | Together | Optional plan for a free-form entry. The date does not schedule work or set the time of entry |
 | Structure record ID, Archive record ID | `structure_record_id`, `archive_record_id` | Text up to 120 characters each | At most one | Identifier of an existing record held by the site |
 | Record revision, Source register | `record_revision`, `source_register` | Text up to 80 and 120 characters respectively | Both with either ID | The version cited and the name of the register that holds it |
+| Structure format, Structure notation | `structure_format`, `structure_text` | Text up to 80 and 2,000 characters respectively | Together, with a structure ID | The name of the format and one line copied exactly from the cited revision |
+| Site SHA-256 | `record_sha256` | 64 hexadecimal characters | No | Checksum supplied by your site for the structure or archive record you cite |
 | Note | `Entry.note` | Text up to 4,000 characters | Yes | What happened |
 | Deviation, Reason for deviation | `deviation`, `deviation_reason` | Text up to 1,000 characters each | Together | Describe the departure and why it occurred |
 | Equipment used | `eligibility`, `ResourceUse.equipment` | Multiple selection | As required | All instruments used for the step |
@@ -80,6 +83,7 @@ The record identifies the worksheet revision, entry number, checklist and step f
 
 - Only free-form notes accept plans and site references. You can give either group, both or neither. The server checks the date and each group before saving. Use one line of plain text for each reference.
 - Enter only information suitable for all readers. A reference saves text. The system does not retrieve a document or check that the cited item exists.
+- Copy one printable line without spaces at either end. Interior spaces, punctuation and case count. The software checks the fields and the length and characters of the checksum. Your site checks the notation and compares the checksum with its own file.
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The test may progress to submission during the work. Its completed review ends further entry.
 - The server checks the linked evidence again when saving. Return to the worksheet to see a change or restriction. Missing or incomplete batch QC permits preparatory notes only.
 - Only open and returned worksheets take entries. The server rechecks the revision and position. A completed checklist takes no extra step.

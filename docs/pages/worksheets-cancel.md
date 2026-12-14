@@ -12,7 +12,7 @@ summary: Close unfinished work with a signed reason. Earlier entries and signatu
 
 ### Stop work on a worksheet
 
-1. Check the worksheet number, revision, [[Title]] and all entries. Check any [[Planned date]], [[Plan reference]] and site record IDs, including the spaces within a reference.
+1. Check the worksheet number, revision, [[Title]] and all entries. Compare any dates, references, notation and [[Site SHA-256]] with the source. Spaces matter.
 2. Give your [[Reason for signing]].
 3. Enter your [[Signing username]] and [[Signature PIN]].
 4. Select [[Sign and cancel]].
@@ -68,6 +68,8 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 | Entry label and revision | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Text, time and person | — | Each version with its author and time |
 | Planned date, Plan reference | `Entry.planned_date`, `plan_reference` | Day and text | — | The plan given with this version of a free-form note. Author and signature times are separate |
 | Structure record ID, Archive record ID, Record revision, Source register | `structure_record_id`, `archive_record_id`, `record_revision`, `source_register` | Text | — | One site record named by its ID, revision and register |
+| Structure format, Structure notation | `structure_format`, `structure_text` | Text | — | The named format and the exact line the analyst supplied for a structure record |
+| Site SHA-256 | `record_sha256` | 64 hexadecimal characters | — | Checksum the site supplied for the cited structure or archive record |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | Departures and changes |
 | Equipment, Reagents and standards, Reviewer qualification | `eligibility`, `Worksheet.review_evidence` | References | — | Guided work evidence when recorded |
 | Reason for signing | `AuditEvent.reason` | Text up to 2,000 characters | Yes | Why you cancel this worksheet |
@@ -79,7 +81,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 - You can cancel the worksheet even if its linked test can no longer take work. The link remains with the original test.
 - The server rechecks linked evidence at signing. If you added the test to a QC batch in another tab, reload and check the batch before signing the cancellation. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
 - Only the original analyst may cancel. A submitted worksheet needs a signed return first. A reviewed record cannot be cancelled. No entry is required, and the complete history is retained.
-- The signed entry history includes any plans and site references. The site keeps the original records. A planned date has no effect on the time of signing.
+- The signed entry history includes any plans, site references, notation and checksums. The site keeps and verifies the original records. A planned date has no effect on the time of signing.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_cancelled`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.
 

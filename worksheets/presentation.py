@@ -167,4 +167,10 @@ def references(row):
         facts.extend(
             [("Record revision", row.record_revision), ("Source register", row.source_register)]
         )
+    if row.structure_text:
+        facts.extend(
+            [("Structure format", row.structure_format), ("Structure notation", row.structure_text)]
+        )
+    if row.record_sha256:
+        facts.append(("Site SHA-256", row.record_sha256))
     return [(label, preserve_spaces(value)) for label, value in facts]

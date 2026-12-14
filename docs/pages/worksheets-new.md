@@ -73,7 +73,7 @@ The four fields are followed by **Cancel** and **Open worksheet**. Opening from 
 - Pulls, reassessments, supplier substitutions and contract reports are excluded. A closed or mismatched batch, failed QC or another testing restriction can prevent opening. If a check changes, return to the test and check again.
 - The server rejects conflicting test, sample or checklist references, including a test posted on an ordinary worksheet. Linked worksheets also appear on the test record.
 - The server rechecks the method's approved content, effective period, current checklist and your qualification. Refresh the choices if a version changed. A link to an unavailable checklist returns you to Checklists.
-- A free-form note can include a planned date and a plan reference, or cite an existing structure or archive record by ID, revision and register. These are optional when recording each entry.
+- A free-form note can include a planned date and a plan reference, or cite an existing structure or archive record by ID, revision and register. A cited entry can include a checksum and, for a structure, one line of notation with its format. The site keeps the original.
 - Free-form notes need no method qualification. They cannot record equipment or stock use.
 - Only worksheets opened from Testing can link to a later observation. If the checklist allows it, the same analyst may record one direct number after independent worksheet review. Report all resource use on the steps. Any such use rules out the linked reading.
 - Opening records your name, time and reason in the audit trail (`worksheet.created`). There is no signature at this point.

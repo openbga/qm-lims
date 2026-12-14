@@ -10,7 +10,15 @@ from core.services import applies_at
 from quality.models import Sample
 
 from . import readings, services
-from .models import CITATION_FIELDS, PLAN_FIELDS, REFERENCE_FIELDS, Checklist, Entry, Worksheet
+from .models import (
+    CITATION_FIELDS,
+    COPY_FIELDS,
+    PLAN_FIELDS,
+    REFERENCE_FIELDS,
+    Checklist,
+    Entry,
+    Worksheet,
+)
 
 
 class PlanFilterForm(forms.Form):
@@ -215,6 +223,17 @@ class EntryForm(GroupedForm):
                     "Source register",
                     "Name the register that holds the cited revision.",
                 ),
+                ("structure_format", "Structure format", "Name the format if you copy notation."),
+                (
+                    "structure_text",
+                    "Structure notation",
+                    "Copy one line from the cited structure record. We save it as text.",
+                ),
+                (
+                    "record_sha256",
+                    "Site SHA-256",
+                    "Enter 64 hexadecimal characters. Your site keeps and checks the file.",
+                ),
             ):
                 self.fields[name] = forms.CharField(
                     label=label,
@@ -223,10 +242,24 @@ class EntryForm(GroupedForm):
                     required=False,
                     strip=False,
                 )
+            self.fields["structure_text"].widget = forms.Textarea(
+                attrs={"rows": 3, "maxlength": Entry._meta.get_field("structure_text").max_length}
+            )
+            for key in COPY_FIELDS:
+                self.fields[key].widget.attrs.update(spellcheck="false", autocapitalize="none")
+            copy_fields = COPY_FIELDS
+            if prior and (prior.structure_text or prior.record_sha256):
+                self.fields["retain_copy"] = forms.BooleanField(
+                    label="Keep the same notation or checksum for the new reference",
+                    required=False,
+                    help_text="Check the details against the new record or format first.",
+                )
+                copy_fields += ("retain_copy",)
             self.groups = [
                 ("Entry", ("note", "deviation", "deviation_reason")),
                 ("Plan (optional)", PLAN_FIELDS),
                 ("Existing record (optional)", CITATION_FIELDS),
+                ("Details from the cited copy (optional)", copy_fields),
             ]
             if prior:
                 references = {key: getattr(prior, key) for key in REFERENCE_FIELDS}
@@ -250,11 +283,13 @@ class EntryForm(GroupedForm):
 
     def clean(self):
         data = super().clean()
-        for key in self.data.keys() & set(REFERENCE_FIELDS):
+        for key in self.data.keys() & {*REFERENCE_FIELDS, "retain_copy"}:
             if self.guided:
                 raise forms.ValidationError(
                     "Only free-form entries can include plans or record references."
                 )
             if hasattr(self.data, "getlist") and len(self.data.getlist(key)) != 1:
                 raise forms.ValidationError("Give one value per reference field.")
+            if key == "retain_copy" and (key not in self.fields or self.data[key] != "on"):
+                raise forms.ValidationError("Choose whether to keep the previous details.")
         return data

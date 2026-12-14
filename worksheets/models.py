@@ -124,7 +124,9 @@ class ReadingOrigin(models.Model):
 
 PLAN_FIELDS = ("planned_date", "plan_reference")
 CITATION_FIELDS = ("structure_record_id", "archive_record_id", "record_revision", "source_register")
-REFERENCE_FIELDS = PLAN_FIELDS + CITATION_FIELDS
+COPY_FIELDS = ("structure_format", "structure_text", "record_sha256")
+REFERENCE_FIELDS = PLAN_FIELDS + CITATION_FIELDS + COPY_FIELDS
+SHA256_PATTERN = r"^[0-9a-fA-F]{64}$"
 
 
 class Entry(models.Model):
@@ -144,6 +146,9 @@ class Entry(models.Model):
     archive_record_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     record_revision = models.CharField(max_length=80, blank=True, default="", db_default="")
     source_register = models.CharField(max_length=120, blank=True, default="", db_default="")
+    structure_format = models.CharField(max_length=80, blank=True, default="", db_default="")
+    structure_text = models.CharField(max_length=2000, blank=True, default="", db_default="")
+    record_sha256 = models.CharField(max_length=64, blank=True, default="", db_default="")
     eligibility = models.JSONField(default=dict, blank=True)
     replaces = models.OneToOneField(
         "self", on_delete=models.PROTECT, related_name="replaced_by", null=True, blank=True
@@ -196,6 +201,23 @@ class Entry(models.Model):
                     & ~Q(source_register__regex=r"^\s*$")
                 ),
                 name="worksheet_citation_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(structure_format="", structure_text="")
+                | (
+                    ~Q(structure_record_id="")
+                    & Q(
+                        structure_format__regex=r"^\S(.*\S)?$", structure_text__regex=r"^\S(.*\S)?$"
+                    )
+                    & ~Q(structure_format__regex=r"[\r\n\t]")
+                    & ~Q(structure_text__regex=r"[\r\n\t]")
+                ),
+                name="worksheet_structure_cited",
+            ),
+            models.CheckConstraint(
+                condition=Q(record_sha256="")
+                | (~Q(source_register="") & Q(record_sha256__regex=SHA256_PATTERN)),
+                name="worksheet_checksum_cited",
             ),
             models.CheckConstraint(
                 condition=Q(replaces__isnull=True, correction_reason="")
