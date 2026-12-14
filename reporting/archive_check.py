@@ -1,11 +1,15 @@
-"""Check an archive of lot records without OpenBGA QM LIMS.
+"""Check a lot or laboratory archive without OpenBGA QM LIMS.
 
-An archive (written by ``manage.py archive_records``) is a folder holding one record package
+A lot archive (written by ``manage.py archive_records``) is a folder holding one record package
 per lot (``lots/*.zip``, each the lot's printed copy, electronic copy and stored files with
 their own SHA256SUMS), an index (``archive.json``), a ``SHA256SUMS`` list of every other file
 and a copy of this file as ``verify_archive.py``. The check reads only the folder: it needs no
 database, no application and no network, so it can be run throughout the retention period and
 after the system is retired.
+
+A laboratory archive (written with ``--laboratory``) contains a readable text copy,
+a JSON Lines table per record type, original rehearsal files and the same outer checks.
+It is checked and compared one table at a time, in record id order.
 
     python3 verify_archive.py ARCHIVE [--earlier EARLIER_ARCHIVE] [--report REPORT.json]
 
@@ -29,12 +33,45 @@ import os
 import re
 import stat
 import sys
+import uuid
 import zipfile
 from datetime import datetime, timezone
 
 INDEX = "archive.json"
 SUMS = "SHA256SUMS"
 INDEX_SCHEMA = "oq.record-archive/1"
+LAB_SCHEMA = "oq.laboratory-archive/1"
+# This explicit list is shared by the exporter and its standalone check. Account and
+# credential models are never export tables. Other areas remain external references.
+LAB_RECORDS = (
+    "laboratory.equipment",
+    "laboratory.deviceconnection",
+    "laboratory.calibration",
+    "laboratory.trainingrecord",
+    "laboratory.qualification",
+    "monitoring.point",
+    "monitoring.limits",
+    "monitoring.limitline",
+    "monitoring.sample",
+    "monitoring.reading",
+    "monitoring.investigation",
+    "monitoring.covered",
+    "monitoring.coveredtrend",
+    "monitoring.schedule",
+    "monitoring.missed",
+    "monitoring.route",
+    "monitoring.stop",
+    "monitoring.isolate",
+    "monitoring.identification",
+    "validation.useacceptance",
+    "validation.rehearsal",
+    "validation.rehearsalfile",
+    "validation.periodicreview",
+    "validation.reviewfinding",
+    "validation.accessdecision",
+)
+LAB_HISTORY = ("core.auditevent", "core.electronicsignature", "core.auditreview")
+LAB_TABLES = LAB_RECORDS + LAB_HISTORY
 RECORD_SCHEMA = "oq.lot-record/1"
 MANIFEST_SCHEMA = "oq.lot-record-manifest/1"
 REPORT_FORMAT = "oq.archive-check/1"
@@ -327,6 +364,8 @@ def _read_index(root, index_check):
         index = load_json(handle.read(), INDEX, index_check)
     if index is None:
         return None
+    if mapping(index).get("schema") == LAB_SCHEMA:
+        return index
     if not isinstance(index, dict) or index.get("schema") != INDEX_SCHEMA:
         index_check.problem(f"{INDEX} is not {INDEX_SCHEMA}")
         return None
@@ -340,6 +379,7 @@ def _read_index(root, index_check):
 
 def _check_sums(root, index, sums_check):
     present, odd = files_under(root)
+    present = set(present)
     for line in odd:
         sums_check.problem(line)
     sums_path = os.path.join(root, SUMS)
@@ -370,7 +410,7 @@ def _check_sums(root, index, sums_check):
 
 
 def check_archive(root):
-    """Check the archive in folder ``root``. Return (checks, index, records by lot)."""
+    """Check ``root``. Return (checks, index, records by lot or laboratory table paths)."""
     names = ("index", "checksums", "completeness", "packages", "readable", "evidence")
     checks = {name: Check(name) for name in names}
     complete = checks["completeness"]
@@ -378,7 +418,8 @@ def check_archive(root):
     index = _read_index(root, checks["index"])
     results = [
         checks["index"].result(
-            f"{INDEX} is an archive index ({INDEX_SCHEMA})", "the archive has no readable index"
+            f"{INDEX} is an archive index ({mapping(index).get('schema')})",
+            "the archive has no readable index",
         )
     ]
     if not os.path.isdir(root):
@@ -395,6 +436,10 @@ def check_archive(root):
         for name in names[2:]:
             results.append(checks[name].skip("not checked: the archive has no readable index"))
         return results, None, records
+
+    if index["schema"] == LAB_SCHEMA:
+        lab_checks, paths = LaboratoryCheck(root, present).results(index)
+        return results + lab_checks, index, paths
 
     packages = index["packages"]
     expected = mapping(index.get("selection")).get("lots_selected")
@@ -434,7 +479,7 @@ def check_archive(root):
                 "and packages)"
             )
     listed_paths = {p.get("path") for p in packages}
-    for name in present:
+    for name in sorted(present):
         if name.startswith("lots/") and name not in listed_paths:
             complete.problem(f"{name} is in the folder but not in the index")
     evidence = checks["evidence"]
@@ -460,6 +505,263 @@ def check_archive(root):
         ),
     ]
     return results, index, records
+
+
+# Records without a lot ----------------------------------------------------------------------
+
+
+def _rows(path):
+    with open(path, "rb") as lines:
+        for line in lines:
+            row = json.loads(line.decode("utf-8"))
+            if not isinstance(row, dict):
+                raise ValueError("expected a JSON object per line")
+            yield row
+
+
+def _digest(data, *, ascii_only=True):
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=ascii_only)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _content(label, row, evidence):
+    """Frozen content uses the canonicalization in force when the record was signed.
+    A periodic review hashes UTF-8 rather than the ASCII escapes of the other records."""
+    if label == "validation.periodicreview":
+        field, digest = "evidence", "evidence_sha256"
+    elif label == "validation.useacceptance":
+        field, digest = "configuration", "configuration_hash"
+    elif label == "core.electronicsignature" or "content_hash" in row:
+        field, digest = "content", "content_hash"
+    else:
+        return
+    if row[field] is None and not row[digest] and label != "core.electronicsignature":
+        return  # an unsigned draft
+    if _digest(row[field], ascii_only=field != "evidence") != row[digest]:
+        evidence.problem(f"{label} #{row['id']}: {field} differs from its stored hash")
+    evidence.counted += 1
+
+
+class LaboratoryCheck:
+    """The tables are streamed. Keep ids for cross-references and digests for signed events,
+    not the full history or file contents."""
+
+    def __init__(self, root, present):
+        self.root = root
+        self.present = present
+        self.expected = {INDEX, SUMS, "README.txt", "verify_archive.py", "records.txt"}
+        self.complete = Check("completeness")
+        self.readable = Check("readable")
+        self.evidence = Check("evidence")
+        self.paths = {}
+        self.held = {label: set() for label in (*LAB_TABLES, "accounts.user")}
+        self.needed = {label: set() for label in self.held}
+        self.signed_events = {}
+        self.attachments = {}
+
+    def file(self, name, entry):
+        """Derive the path from the schema and record id, never an uploaded filename."""
+        if name not in self.present:
+            self.complete.problem(f"{name} is missing")
+            return None
+        path = os.path.join(self.root, *name.split("/"))
+        digest, size = sha256_of(path)
+        if (name, digest, size) != (entry.get("path"), entry.get("sha256"), entry.get("size")):
+            self.complete.problem(f"{name} does not match the size and SHA-256 in the archive")
+            return None
+        return path
+
+    def rehearsal_file(self, row):
+        pk = row["id"]
+        name = f"files/rehearsal-{pk}.bin"
+        self.expected.add(name)
+        data = row["content"]
+        if self.file(name, data):
+            if (data["sha256"], data["size"]) != (row["sha256"], row["size"]):
+                self.evidence.problem(f"{name} differs from its stored checksum or size")
+            self.evidence.counted += 1
+        if pk in self.attachments:
+            parent, file = self.attachments.pop(pk)
+            if parent != row["rehearsal"] or any(
+                row[k] != file[k] for k in ("filename", "size", "sha256")
+            ):
+                self.evidence.problem(f"{name} differs from the accepted evidence")
+
+    def history(self, label, row):
+        """Every signature is bound to one signed event with the same actor and content."""
+        kind, subject, pk = row["object_type"], row["object_id"], row["id"]
+        if kind not in LAB_RECORDS:
+            raise ValueError(f"{label} #{pk} names a record outside the archive")
+        self.needed[kind].add(int(subject))
+        if label == "core.auditevent":
+            if row["action"].startswith("signed."):
+                self.signed_events[pk] = (
+                    kind,
+                    subject,
+                    row["actor"],
+                    row["action"],
+                    _digest(row["after"]),
+                )
+            return
+        signed = (kind, subject, row["signer"], "signed." + row["meaning"], _digest(row["content"]))
+        if self.signed_events.pop(row["audit_event"], None) != signed or (
+            mapping(row["content"]).get("revision") != row["revision"]
+        ):
+            self.evidence.problem(f"signature #{pk} does not match its signed event")
+
+    def row(self, label, row, links):
+        for field, target in links.items():
+            if field == "events":
+                self.needed[target].update(row[field])
+            elif row[field] is not None:
+                self.needed[target].add(row[field])
+        if label == "laboratory.qualification":
+            self.needed["laboratory.trainingrecord"].update(row["training"])
+        elif label == "validation.rehearsal" and row["evidence"] is not None:
+            for file in row["evidence"]:
+                self.attachments[file["id"]] = (row["id"], file)
+        elif label == "validation.rehearsalfile":
+            self.rehearsal_file(row)
+        elif label in ("core.auditevent", "core.electronicsignature"):
+            self.history(label, row)
+        _content(label, row, self.evidence)
+
+    def table(self, table):
+        label = table["type"]
+        name = f"records/{label}.jsonl"
+        self.expected.add(name)
+        path = self.file(name, table)
+        if not path:
+            return
+        self.paths[label] = path
+        fields = {field["name"] for field in table["fields"]}
+        if "id" not in fields or len(fields) != len(table["fields"]):
+            raise ValueError(f"{name} has an invalid field list")
+        links = {
+            field["name"]: field["references"]
+            for field in table["fields"]
+            if field.get("references") in self.held
+        }
+        previous = None
+        for row in _rows(path):
+            pk = row["id"]
+            if label == "core.auditevent":
+                if not isinstance(pk, str) or str(uuid.UUID(pk)) != pk:
+                    raise ValueError(f"{name} has an invalid event id")
+            elif type(pk) is not int or pk <= 0:
+                raise ValueError(f"{name} has an invalid record id")
+            if previous is not None and pk <= previous:
+                raise ValueError(f"{name} has a duplicate or out-of-order id")
+            previous = pk
+            if set(row) != fields:
+                raise ValueError(f"{label} #{pk} has missing or unexpected fields")
+            self.held[label].add(pk)
+            self.row(label, row, links)
+            self.readable.counted += 1
+        count = len(self.held[label])
+        if key(count) != key(table["count"]):
+            self.complete.problem(f"{label} holds {count} records, expected {table['count']}")
+
+    def check(self, index):
+        auxiliary = self.expected - {INDEX, SUMS}
+        if (
+            len(index["files"]) != len(auxiliary)
+            or {e["path"] for e in index["files"]} != auxiliary
+        ):
+            raise ValueError("the archive needs its instructions, checker and text copy")
+        for entry in index["files"]:
+            path = self.file(entry["path"], entry)
+            if path and entry["path"] == "records.txt":
+                with open(path, encoding="utf-8") as copy:
+                    for _ in copy:
+                        pass  # Decode the text without keeping the entire copy in memory.
+        meta = index["archive"]
+        if not meta["purpose"].strip() or str(uuid.UUID(meta["id"])) != meta["id"]:
+            raise ValueError("missing purpose or invalid archive id")
+        people = self.held["accounts.user"]
+        for person in [meta["operator"], *index["people"]]:
+            if set(person) != {"id", "name", "username"} or type(person["id"]) is not int:
+                raise ValueError("the directory of people has unexpected fields or ids")
+        people.update(person["id"] for person in index["people"])
+        if len(people) != len(index["people"]):
+            self.complete.problem("the directory of people contains duplicate ids")
+        if [table["type"] for table in index["tables"]] != list(LAB_TABLES):
+            raise ValueError("the list of laboratory tables is incomplete or out of order")
+        for table in index["tables"]:
+            self.table(table)
+        total = sum(len(self.held[label]) for label in LAB_RECORDS)
+        if not total or key(total) != key(index["records"]):
+            self.complete.problem("the total of the laboratory records differs from the index")
+        for label in self.needed:
+            missing = self.needed[label] - self.held[label]
+            if missing:
+                self.complete.problem(f"{label} lacks {len(missing)} referenced records")
+        if self.attachments:
+            self.complete.problem(f"{len(self.attachments)} accepted rehearsal files are missing")
+        if self.signed_events:
+            self.complete.problem(f"{len(self.signed_events)} signed events lack their signatures")
+        for extra in sorted(self.present - self.expected):
+            self.complete.problem(f"{extra} is in the folder but not in the index")
+
+    def results(self, index):
+        try:
+            self.check(index)
+        except (KeyError, TypeError, ValueError, OSError, AttributeError, RecursionError) as error:
+            self.readable.problem(f"laboratory archive cannot be read: {error}")
+            return [
+                self.complete.skip("not checked in full: the archive cannot be read"),
+                self.readable.result(""),
+                self.evidence.skip("not checked in full: the archive cannot be read"),
+            ], self.paths
+        return [
+            self.complete.result(
+                "all laboratory tables, attached files and references are present"
+            ),
+            self.readable.result(
+                f"{self.readable.counted} laboratory records and history entries read"
+            ),
+            self.evidence.result(
+                f"{self.evidence.counted} checks of frozen content, signatures and files",
+                status=REVIEW,
+            ),
+        ], self.paths
+
+
+def _compare_laboratory(before, earlier, after, later):
+    """Walk the two ordered sequences together. New rows are allowed; loss is a failure."""
+    retained, changed = Check("retained"), Check("changed values")
+    try:
+        now = {person["id"]: person for person in after["people"]}
+        for person in before["people"]:
+            if person["id"] not in now:
+                retained.problem(f"person #{person['id']} is missing")
+            elif now[person["id"]] != person:
+                changed.problem(f"person #{person['id']} has changed names")
+        for label in LAB_TABLES:
+            fixed = label in LAB_HISTORY or label == "validation.rehearsalfile"
+            rows = _rows(later[label])
+            current = next(rows, None)
+            for old in _rows(earlier[label]):
+                pk = old["id"]
+                while current and current["id"] < pk:
+                    current = next(rows, None)
+                if not current or pk != current["id"]:
+                    retained.problem(f"{label} #{pk} is missing")
+                    continue
+                for field, value in old.items():
+                    if field not in current:
+                        retained.problem(f"{label} #{pk} no longer holds {field}")
+                    elif key(value) != key(current[field]):
+                        target = retained if fixed else changed
+                        target.problem(f"{label} #{pk} {field} changed")
+                retained.counted += 1
+            rows.close()
+    except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+        retained.problem(f"cannot compare the laboratory archives: {error}")
+    return [
+        retained.result(f"{retained.counted} earlier records and their history retained"),
+        changed.result("no earlier record values changed", status=REVIEW),
+    ]
 
 
 # Comparison with an earlier archive --------------------------------------------------------
@@ -611,8 +913,22 @@ def build_report(root, earlier=None):
                 failed = Check("earlier archive")
                 failed.problem("the earlier archive fails its own checks (listed in 'earlier')")
                 report["checks"].append(failed.result(""))
-            later_listed = [mapping(p.get("lot")).get("id") for p in index["packages"]]
-            report["checks"] += compare(before_records, records, later_listed)
+            if index["schema"] != before_index["schema"]:
+                mismatch = Check("retained")
+                mismatch.problem("Compare two lot archives or two laboratory archives.")
+                report["checks"].append(mismatch.result(""))
+            elif index["schema"] == LAB_SCHEMA:
+                if FAILED in (overall(checks), overall(before_checks)):
+                    report["checks"].append(
+                        Check("retained").skip("not compared: an archive failed its checks")
+                    )
+                else:
+                    report["checks"] += _compare_laboratory(
+                        before_index, before_records, index, records
+                    )
+            else:
+                later_listed = [mapping(p.get("lot")).get("id") for p in index["packages"]]
+                report["checks"] += compare(before_records, records, later_listed)
     report["result"] = overall(report["checks"])
     return report
 
@@ -643,15 +959,20 @@ def report_bytes(report):
     return (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def report_problem(path, archive):
+def report_problem(path, archive, earlier=None):
     """Why a report cannot be written at ``path``, or None: it must be a new file outside the
     archive, which holds only the files its checksums list."""
     if os.path.lexists(path):
         return f"{path} already exists; nothing is overwritten."
     folder = os.path.realpath(os.path.dirname(os.path.abspath(path)))
-    root = os.path.realpath(archive)
-    if folder == root or folder.startswith(root + os.sep):
-        return f"Write the report outside the archive ({archive}): it holds only its own files."
+    for location in (archive, earlier):
+        if location is None:
+            continue
+        root = os.path.realpath(location)
+        if folder == root or folder.startswith(root + os.sep):
+            return (
+                f"Write the report outside the archive ({location}): it holds only its own files."
+            )
     return None
 
 
@@ -666,14 +987,14 @@ def write_report(path, report):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog="verify_archive.py", description="Check an archive of lot records."
+        prog="verify_archive.py", description="Check a lot or laboratory archive."
     )
     parser.add_argument("archive", help="The archive folder (holding archive.json).")
     parser.add_argument("--earlier", help="An earlier archive whose records must all be kept.")
     parser.add_argument("--report", help="New file for the report (JSON), outside the archive.")
     options = parser.parse_args(argv)
     if options.report:
-        problem = report_problem(options.report, options.archive)
+        problem = report_problem(options.report, options.archive, options.earlier)
         if problem:
             print(problem, file=sys.stderr)
             return 1
