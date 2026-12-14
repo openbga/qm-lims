@@ -5002,6 +5002,24 @@ a.vr-queue-label:hover {
   .vr-table > tbody > tr > * {
     box-shadow: inset 0 calc(-1 * var(--vr-border-width)) 0 var(--vr-print-rule);
   }
+
+  /* The ten columns in Planning's breakdown need room on paper, where horizontal
+     scrolling and the edge fade of the on-screen table are unavailable. */
+  .vr-main .vr-table-wrap.vr-figures-breakdown {
+    --vr-cell-px: var(--vr-space-1);
+    --vr-label-case: none;
+    --vr-label-tracking: normal;
+    mask-image: none;
+  }
+
+  .vr-figures-breakdown .vr-table > tbody > tr > td,
+  .vr-figures-breakdown .vr-table > tbody > tr > .vr-wrap {
+    min-width: 0;
+  }
+
+  .vr-figures-breakdown .vr-wrap {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ================================================================ Role dashboards */

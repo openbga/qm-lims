@@ -626,6 +626,26 @@ Reminders are worked out when the page is opened from the equipment, qualificati
 
 The figures (Planning, Figures and Reviewed tests) are worked out from the review signatures, the audit trail and the test records each time the page is opened; nothing is stored or scheduled. Each page reads the review signatures once to find the period's tests, then the records of those tests only, so its cost follows the number of signatures kept and of tests reviewed in the period (at most 366 days); the CSV export is sent row by row. Reviewers, quality, auditors and admins read them; analysts do not, because the figures name each analyst; whether that suits the laboratory's own rules on staff data, and what the figures are used for, is the laboratory's decision. No target level is set by the software.
 
+### Display formats in Planning
+
+Choose either or both settings for the whole installation. Run `python manage.py check` after
+changing them. The default is an ISO date and a decimal point with no digit grouping.
+
+| Setting | Default | Other choices |
+|---|---|---|
+| `DISPLAY_DATE_FORMAT` | `iso` gives 2026-03-04 | `day-month-year` gives 4 Mar 2026. `month-day-year` gives Mar 4, 2026. |
+| `DISPLAY_NUMBER_FORMAT` | `plain` gives 1234.50 | `grouped-point` gives 1,234.50. `grouped-comma` gives 1.234,50. |
+
+These choices apply to read-only period and table dates, counts and elapsed days in **Figures**,
+**Reviewed tests**, **Lots and investigations**, **Decided lots**, **Out-of-specification results**,
+**Work list**, **Plan selected tests** and **Workload**. Browser printing uses the same values.
+Month names are in English. A change of number format retains every decimal place.
+
+Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, CSV files and evidence
+keep their existing formats. The shared page dateline, pagination, timestamps and reminders are
+unchanged. The calendar day continues to come from `TIME_ZONE`. Leave that setting in place
+when only the way dates appear should change.
+
 ## Accounts, sessions and signing
 
 | Operation | Procedure and boundary |

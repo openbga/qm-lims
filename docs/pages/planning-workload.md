@@ -4,7 +4,7 @@ urls: planning:workload
 views: planning.views.workload
 templates: planning/workload.html, ops/_cell.html
 models: analytical.AnalyticalTest, planning.Plan, laboratory.Equipment, laboratory.Calibration
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Open work at a glance: tests overdue and due soon, each analyst's open tests and the tests planned on each instrument beside its calibration. Every count opens the work list.
 ---
 
@@ -69,6 +69,7 @@ An overview of the laboratory's open work: how much is overdue or due soon, how 
 
 ## Rules and hidden logic
 
+- Counts, calibration dates and latest due dates use the laboratory's display formats. Each link still opens the full set of tests counted.
 - Each Open work count uses the same filter as the work list it opens. Due dates follow the work list's rule: the planner's date, else the turnaround target in force when the test was assigned.
 - By analyst and By instrument count tests in state Open only.
 - "No conflict found" means only that the planned dates fall within the calibration and the instrument is fit today. Not enforced by this page: whether an instrument suits a method, and its fitness on the day of use (the result pages check that).

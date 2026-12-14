@@ -4,7 +4,7 @@ urls: planning:reviewed
 views: planning.views.reviewed
 templates: planning/reviewed.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The tests reviewed in a period, each with its turnaround, its due date kept or missed, and what kept it from being right first time. Filter, sort and export the list as CSV.
 ---
 
@@ -47,7 +47,7 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 
 - **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Lots and investigations, Targets and thresholds), title and the introduction naming the period, with the link Figures for this period.
 - **Toolbar**: Find, From, To, First time; More filters: Due date, Work, Material, Method, Analyst, Result; Apply; Export filtered CSV; Clear all when a filter is active; Columns; the note on dates.
-- **Table** (newest review first): Test (with its kind when it is not an original, and the test name), Reviewed, Turnaround (days, and the day it was assigned), Due date (the date and On time, Late by N days or No due date; "From the target" when no planner set it), First time (Right first time, or Not right first time with each reason), Lot (with the sample, stability pull or reassessment), Material, Method, Analyst, Result (Conforms or Out of specification; "Invalidated after investigation" when an investigation concluded that).
+- **Table** (newest review first): Test (with its kind when it is not an original, and the test name), Reviewed, Turnaround (days, and the day it was assigned), Due date (the date and On time, Late by N days or No due date; "From the target" when no planner set it), First time (Right first time, or Not right first time with each reason), Lot (with the sample, stability pull or reassessment), Material, Method, Analyst, Result (Conforms or Out of specification; "Invalidated after investigation" when an investigation concluded that). On phones the status sits below the due date.
 - Empty: "No test was reviewed in this period"; with filters, no results and Clear filters.
 
 ## Actions
@@ -82,6 +82,7 @@ The CSV holds every matching test, not only the page shown, and is sent row by r
 
 ## Rules and hidden logic
 
+- Review, assignment and due dates and the number of days use the laboratory's display formats. Date filters keep YYYY-MM-DD. The CSV keeps ISO dates and ungrouped counts.
 - The list holds tests with a review signature in the period, whatever their state since. A test returned and reviewed later counts once, on the day of its review.
 - Right first time: never returned, no reading corrected (also before the first submission), not a retest, resample, rerun or repeat of a test not completed, and not followed by one. A repeat under replaced requirements is not a repeat.
 - A material, method or analyst named in the address that the period does not hold lists no test rather than an error.

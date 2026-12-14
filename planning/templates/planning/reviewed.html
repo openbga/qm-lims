@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load ui planning_display %}
 {% comment %}The tests reviewed in a period, with their turnaround, due date and what kept them from being right first time. Context from planning.views.reviewed: page_title, tabs, columns, sort, page_obj, rows ({test, timeliness, tone, from_target, reasons, turnaround}), filters, query, inline_fields, more_fields, more_open, filtered, invalid, start, end, figures_url.{% endcomment %}
-{% block page_intro %}<p class="vr-page-intro">The tests reviewed from {{ start|date:"Y-m-d" }} to {{ end|date:"Y-m-d" }}, newest review first. A test is right first time when it was never returned, none of its readings was corrected, and it is neither a repeat of an earlier test nor followed by one. <a href="{{ figures_url }}">Figures for this period</a>.</p>{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">The tests reviewed from {{ start|display_day }} to {{ end|display_day }}, newest review first. A test is right first time when it was never returned, none of its readings was corrected, and it is neither a repeat of an earlier test nor followed by one. <a href="{{ figures_url }}">Figures for this period</a>.</p>{% endblock %}
 {% block content %}
 {% panel title="Reviewed tests" heading_id="reviewed-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter the reviewed tests" q=query search_label="Find" placeholder="Lot, sample, study, material or test code" inline=inline_fields more=more_fields more_open=more_open active=filtered invalid=invalid sort=sort grid="planning.reviewed" note="Dates are the days the reviews were signed, in the deployment time zone; a period is at most 366 days." extra_name="export" extra_value="csv" extra_label="Export filtered CSV" %}
@@ -11,9 +11,9 @@
         {% for row in rows %}{% with t=row.test %}
         <tr>
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}<span class="vr-sub">{{ t.spec.name }}</span></th>
-          <td class="vr-nowrap">{{ t.reviewed_on|date:"Y-m-d" }}</td>
-          <td class="vr-nowrap"><span class="vr-data">{{ row.turnaround }}</span><span class="vr-sub">assigned {{ t.assigned_on|date:"Y-m-d" }}</span></td>
-          <td class="vr-nowrap">{% if t.due %}{{ t.due|date:"Y-m-d" }} {% endif %}{% status label=row.timeliness tone=row.tone plain=True %}{% if row.from_target %}<span class="vr-sub">From the target</span>{% endif %}</td>
+          <td class="vr-nowrap">{{ t.reviewed_on|display_day }}</td>
+          <td class="vr-nowrap"><span class="vr-data">{{ row.turnaround }}</span><span class="vr-sub">assigned {{ t.assigned_on|display_day }}</span></td>
+          <td class="vr-nowrap">{% if t.due %}<span class="d-block d-md-inline">{{ t.due|display_day }}</span> {% endif %}{% status label=row.timeliness tone=row.tone plain=True %}{% if row.from_target %}<span class="vr-sub">From the target</span>{% endif %}</td>
           <td>{% if row.reasons %}{% status label="Not right first time" tone="warning" plain=True %}{% for reason in row.reasons %}<span class="vr-sub">{{ reason }}</span>{% endfor %}{% else %}{% status label="Right first time" tone="success" plain=True %}{% endif %}</td>
           {% if t.pull_id %}
           <td><a href="{% url 'stability:pull_detail' t.pull_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">stability pull {{ t.pull.label }}</span></td>

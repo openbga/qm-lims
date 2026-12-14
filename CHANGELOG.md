@@ -587,6 +587,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Choose how dates and numbers appear in Planning · Planning · 2026-12-14
+
+  The laboratory can choose dates with a named month and numbers with a decimal point or comma in the **Planning** figures, their records and the work tables. Printed figures keep all ten breakdown columns and phones show each due date above its status. Date entry and CSV files keep their existing formats.
+
+  In the application: **Work list**
+
+  > **Technical notes**
+  >
+  > - Set `DISPLAY_DATE_FORMAT` to `iso` (default), `day-month-year` or `month-day-year`. Set `DISPLAY_NUMBER_FORMAT` to `plain` (default), `grouped-point` or `grouped-comma`. See `docs/operations.md` for examples.
+  > - `manage.py check` reports invalid choices. The display settings leave the time zone, signed records, calculations and input parsing unchanged. No migration.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

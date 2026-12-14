@@ -4,7 +4,7 @@ urls: planning:quality_figures
 views: planning.views.quality_figures
 templates: planning/quality_figures.html
 models: quality.Lot, quality.LotReceipt, core.ElectronicSignature, analytical.AnalyticalTest, analytical.Investigation, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Compare signed lot decisions, lot QC time and submitted out-of-specification results for two equal periods. Select a count to see the records behind it.
 ---
 
@@ -39,7 +39,7 @@ Signed-in reviewers, quality staff, auditors and administrators. Other roles rec
 
 ## Layout
 
-The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days.
+The Planning tabs and today's date sit above the period comparison. The heading of each comparison column shows the first and last day of the period. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days.
 
 ## Actions
 
@@ -64,6 +64,7 @@ The Planning tabs and today's date sit above the period comparison. The toolbar 
 
 ## Rules and hidden logic
 
+- The period headings, counts and QC times use the laboratory's display formats. A median of 2.5 days may read 2,5. Enter dates as YYYY-MM-DD.
 - The default is 30 days through today. From alone starts up to 30 days ending no later than today, or a single future day. To alone ends a 30-day period. The limit is 366 days. A period with its end before its start or above the limit shows a field error.
 - The original lot decision counts once. Cancellations and reassessment decisions are excluded. QC time uses the current receipt date, or the local creation day for a lot without a receipt.
 - A submitted failure counts once per test, including failures of stability pulls, reassessments and linked retests. A test that never had a failing submission is excluded. The investigation opened by the failure or associated with a retest supplies its current outcome.

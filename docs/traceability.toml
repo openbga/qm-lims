@@ -260,6 +260,7 @@
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
+    "planning/tests/test_display_pages.py::test_quality_periods_and_both_drilldowns_keep_source_identifiers_and_zero",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
@@ -313,6 +314,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_display_pages.py::test_quality_periods_and_both_drilldowns_keep_source_identifiers_and_zero",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
@@ -564,6 +566,11 @@
     "e2e/test_section_navigation.py",
     "e2e/test_shell_layout.py",
     "tests/test_dashboard.py",
+]
+"Planning date and number display, unchanged filters and exports" = [
+    "e2e/test_display_formats_journey.py",
+    "planning/tests/test_display_formats.py",
+    "planning/tests/test_display_pages.py",
 ]
 "Shared interface components, form controls and per-user preferences" = [
     "e2e/test_alignment.py",

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load ui planning_display %}
 {% comment %}Plan the tests selected on the work list. Context from planning.views.plan: page_title, crumbs, form (PlanForm, grouped), rows (the selected tests as they are planned now), count, refusal (why nothing can be planned), cancel_url.{% endcomment %}
 {% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
 {% block page_intro %}<p class="vr-page-intro">What you enter applies to every selected test; a field left blank keeps each test's own value. Planning never authorizes work.</p>{% endblock %}
@@ -13,7 +13,7 @@
     <thead><tr><th scope="col">Test</th><th scope="col">Due</th><th scope="col">Lot</th><th scope="col">Analyst</th><th scope="col">Instrument</th></tr></thead>
     <tbody>{% for row in rows %}{% with t=row.test %}<tr>
       <th scope="row"><a href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a> {% code value=t.test_code %}</th>
-      <td class="vr-nowrap">{% if row.due %}{{ row.due|date:"Y-m-d" }} {% endif %}{% status label=row.due_label tone=row.due_tone plain=True %}</td>
+      <td class="vr-nowrap">{% if row.due %}<span class="d-block d-md-inline">{{ row.due|display_day }}</span> {% endif %}{% status label=row.due_label tone=row.due_tone plain=True %}</td>
       <td>{{ t.source_lot.number }}<span class="vr-sub">{{ t.material_text }}</span></td>
       <td>{% if row.analyst %}{{ row.analyst|person }}{% else %}<span class="vr-muted">Not assigned</span>{% endif %}</td>
       <td>{% if row.equipment %}{{ row.equipment.asset_id }}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
