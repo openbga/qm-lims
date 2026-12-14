@@ -1,4 +1,4 @@
-"""Write a gettext template for the staff shell or document headings to stdout."""
+"""Write a gettext template for staff controls, notices or document headings to stdout."""
 
 import argparse
 import os
@@ -28,7 +28,16 @@ DOCUMENT_SOURCES = (
     "reporting/templates/reporting/_certificate.html",
     "reporting/templates/reporting/pdf/lot_record.html",
 )
-GROUPS = {"shell": SOURCES, "documents": DOCUMENT_SOURCES}
+NOTICE_SOURCES = (
+    "core/templatetags/ui.py",
+    "reporting/forms.py",
+    "reporting/templates/reporting/notify.html",
+    "reporting/templates/reporting/report_detail.html",
+    "reporting/views.py",
+    "templates/includes/notice.html",
+    "templates/includes/request_error.html",
+)
+GROUPS = {"shell": SOURCES, "documents": DOCUMENT_SOURCES, "notices": NOTICE_SOURCES}
 
 
 def main(argv=None):
@@ -37,7 +46,7 @@ def main(argv=None):
         "--group",
         choices=GROUPS,
         default="shell",
-        help="Staff shell (default) or review-only document headings.",
+        help="Staff shell (default), on-screen notices or review-only document headings.",
     )
     group = parser.parse_args(argv).group
     with tempfile.TemporaryDirectory() as directory:

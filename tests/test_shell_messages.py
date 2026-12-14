@@ -89,10 +89,17 @@ def test_extract_only_static_shell_messages():
     assert "%(user)" not in messages
 
 
-@pytest.mark.parametrize("options", [[], ["--group", "shell"], ["--group", "documents"]])
-def test_extractor_stages_only_the_requested_sources(options, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ([], SOURCES),
+        (["--group", "shell"], SOURCES),
+        (["--group", "documents"], shell_messages.DOCUMENT_SOURCES),
+        (["--group", "notices"], shell_messages.NOTICE_SOURCES),
+    ],
+)
+def test_extractor_stages_only_the_requested_sources(options, expected, monkeypatch, capsys):
     """Check the extraction boundary without requiring GNU gettext to run the test suite."""
-    expected = shell_messages.DOCUMENT_SOURCES if "documents" in options else SOURCES
 
     def extract(command, *, cwd, env, **kwargs):
         assert "makemessages" in command

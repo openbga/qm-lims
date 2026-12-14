@@ -645,8 +645,8 @@
 
   // HTMX transport and server errors: keep the page as it is and say what happened, in a notice
   // where Django messages appear (no toasts). The notice markup is server-rendered once in
-  // <template id="vr-request-error"> (layouts/document.html).
-  function showRequestError(message) {
+  // <template id="vr-request-error"> (includes/request_error.html).
+  function showRequestError(key, status) {
     var template = document.getElementById("vr-request-error");
     var main = document.querySelector(".vr-main");
     if (!template || !main) {
@@ -654,6 +654,10 @@
     }
     main.querySelectorAll("[data-vr-request-error]").forEach(function (old) { old.remove(); });
     var notice = template.content.firstElementChild.cloneNode(true);
+    var message = template.getAttribute("data-vr-" + key);
+    if (key === "failed") {
+      message = message.replace(/\{status\}/g, String(status));
+    }
     notice.querySelector("[data-vr-notice-text]").textContent = message;
     notice.setAttribute("tabindex", "-1");
     var region = main.querySelector(":scope > .vr-messages");
@@ -677,16 +681,13 @@
       return;
     }
     var status = event.detail.xhr ? event.detail.xhr.status : "";
-    var message = status === 403
-      ? "You do not have permission for that action. Nothing was changed."
-      : "The server could not complete the request (" + status + "). Your input was kept; try again.";
-    showRequestError(message);
+    showRequestError(status === 403 ? "denied" : "failed", status);
   });
 
   document.addEventListener("htmx:sendError", function (event) {
     if (inFormDialog(event)) {
       return;
     }
-    showRequestError("The server could not be reached. Check the connection and try again.");
+    showRequestError("offline");
   });
 })();

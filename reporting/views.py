@@ -11,6 +11,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.translation import pgettext
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -456,8 +457,12 @@ def withdraw(request, pk):
             else:
                 messages.success(
                     request,
-                    f"{report.number} withdrawn; every issued version is kept. Record the "
-                    "notification of its recipient.",
+                    pgettext(
+                        "Certificate contact",
+                        "%(certificate)s withdrawn; every issued version is kept. Record the "
+                        "notification of its recipient.",
+                    )
+                    % {"certificate": report.number},
                 )
                 return redirect(detail)
     return render(request, "reporting/withdraw.html", context, status=status)
@@ -480,13 +485,17 @@ def notify(request, pk):
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
-            messages.success(request, f"Notification of {form.cleaned_data['recipient']} recorded.")
+            messages.success(
+                request,
+                pgettext("Certificate contact", "Notification of %(recipient)s recorded.")
+                % {"recipient": form.cleaned_data["recipient"]},
+            )
             return redirect(detail)
     return render(
         request,
         "reporting/notify.html",
         {
-            "page_title": "Record notification",
+            "page_title": pgettext("Certificate contact", "Record notification"),
             "report": report,
             "withdrawal": services.withdrawal_signature(report),
             "form": form,

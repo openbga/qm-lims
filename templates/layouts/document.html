@@ -117,8 +117,7 @@ Every page ends with {% app_footer %} outside <main>.
   </div>
   {% endblock body %}
   {% if user.is_authenticated %}{% pagedocs_panel %}{% endif %}
-  {# A failed HTMX request: static/js/app.js clones this notice and writes the message into data-vr-notice-text. #}
-  <template id="vr-request-error">{% notice tone="danger" blocking=True dismissible=True hook="vr-request-error" %}<span data-vr-notice-text></span>{% endnotice %}</template>
+  {% include "includes/request_error.html" only %}
   {% include "includes/grid_columns_dialog.html" only %}
   {% client_preferences %}
   {% if user.is_authenticated %}{% if form_route_patterns %}{{ form_route_patterns|json_script:"vr-form-routes" }}{% endif %}{% form_dialog %}{% endif %}

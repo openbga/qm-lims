@@ -4,7 +4,7 @@ urls: reporting:detail
 views: reporting.views.report_detail
 templates: reporting/report_detail.html, reporting/_certificate.html
 models: reporting.Report, reporting.ReportVersion, reporting.RecipientNotification, reporting.CertificateCheck, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-18
+reviewed: 2026-12-14
 summary: One certificate of analysis: its status, every issued version with its signer, the checks made of it, the current version as issued, the PDFs and their data, and for a withdrawn certificate its withdrawal and notifications.
 ---
 

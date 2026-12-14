@@ -4,7 +4,7 @@ urls: reporting:withdraw
 views: reporting.views.withdraw
 templates: reporting/withdraw.html
 models: reporting.Report, reporting.ReportVersion, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Sign the withdrawal of an issued certificate of analysis. Quality only. The certificate stops being valid; every issued version and its PDF stay exactly as issued.
 ---
 

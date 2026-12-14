@@ -8,16 +8,26 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.messages import get_messages
+from django.test.html import parse_html
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.html import strip_tags
 
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from reporting.models import RecipientNotification, Report
-from tests.test_certificate_withdrawal import REASON, RECIPIENT, fresh, notify, withdraw
+from tests.test_certificate_withdrawal import (
+    REASON,
+    RECIPIENT,
+    fresh,
+    issue,
+    notify,
+    versions_of,
+    withdraw,
+)
 from tests.test_certificate_withdrawal import world as world  # noqa: F401
 from tests.test_integrated_journey import PIN
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
+from tests.test_notice_messages import notice_catalog as notice_catalog  # noqa: F401
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -145,6 +155,61 @@ def test_a_withdrawn_record_says_so_and_asks_for_the_notification(client, world)
     response = client.get(url("detail", report))
     assert "This certificate was withdrawn on" in text(response)
     assert url("notify", report) not in response.content.decode()
+
+
+def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_original_form(
+    client, world, notice_catalog, mailoutbox
+):
+    quality, report = world["people"]["approver"], world["report"]
+    original_versions = versions_of(report)
+    recipient = "Synthetic & <Review> 75%"
+    data = told(recipient=recipient)
+    client.force_login(quality)
+    with translation.override("fr"):
+        response = client.post(url("withdraw", report), signed(quality, report), follow=True)
+        assert f"TEST WITHDRAWN {report.number}" in text(response)
+        assert f"{RECIPIENT} TEST TELL" in text(response)
+        assert "TEST CONTACT" in text(response)
+        head = fresh(report)
+        signatures = ElectronicSignature.objects.count()
+        contact = url("notify", report)
+        form = client.get(contact)
+        assert "TEST RECIPIENT" in text(form)
+        assert parse_html('<option value="letter">TEST LETTER</option>') in parse_html(
+            form.content.decode()
+        )
+        invalid = client.post(contact, told(means="other"))
+        assert invalid.status_code == 422 and "note" in invalid.context["form"].errors
+        assert not report.notifications.exists()
+        response = client.post(contact, data, follow=True)
+        assert "TEST DONE" in text(response)
+        assert f"TEST RECORDED {recipient}" in text(response)
+        assert "Synthetic &amp; &lt;Review&gt; 75%" in response.content.decode()
+        assert "<Review>" not in response.content.decode()
+        assert "TEST TELL" not in text(response)
+        client.force_login(world["people"]["admin"])
+        assert client.post(contact, data).status_code == 403
+    notification = report.notifications.get()
+    assert notification.recorded_by == quality
+    assert notification.means == "letter" and notification.recipient == recipient
+    event = AuditEvent.objects.get(action="report.recipient_notified")
+    assert event.reason == f"{recipient} notified of the withdrawal (Letter)."
+    assert event.after["notification"] == notification.pk
+    assert all(event.after[key] == value for key, value in data.items())
+    assert fresh(report).revision == head.revision
+    assert ElectronicSignature.objects.count() == signatures
+    assert versions_of(report) == original_versions
+    assert not mailoutbox
+
+
+def test_general_certificate_uses_the_whole_no_recipient_message(client, world, notice_catalog):
+    report = issue(world, recipient="")
+    withdraw(world, report)
+    client.force_login(world["people"]["approver"])
+    with translation.override("fr"):
+        assert "TEST TELL ALL" in text(client.get(url("detail", report)))
+    english = text(client.get(url("detail", report)))
+    assert "Tell each recipient of this certificate that it is withdrawn" in english
 
 
 def test_recording_a_notification_from_its_page(client, world):

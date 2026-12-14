@@ -49,6 +49,18 @@ Keep drafts outside the repository. Review messages as plain text, including the
 
 The browser tests use synthetic messages and Django’s active language direction to preview the staff shell. After the [test setup](#checks-before-a-pull-request), run `uv run --locked --group e2e pytest -c e2e/pytest.ini e2e/test_shell_direction.py`. In the preview, navigation starts on the right and Help opens on the left. Keep English pages, form dialogs and help articles left to right until their own translations are ready for review. The preview leaves language settings unchanged.
 
+### Reviewing staff notices
+
+Extract the shared notice labels, the messages for failed background requests and the prompts for recording contact about a withdrawn certificate separately.
+
+```sh
+uv run --locked python scripts/shell_messages.py --group notices > "$review_dir/notices.pot"
+```
+
+Keep each sentence whole so translators can move the named values. Preserve `%(certificate)s`, `%(recipient)s` and the browser’s `{status}` placeholder. Mark text at its source with a literal context. The shared notice component displays the message it receives, which may include staff input. Never use record data as a message key.
+
+Recording contact saves evidence of contact already made. It sends nothing. Keep the original method codes and English model labels used in the audit reason. The form’s display labels have their own translation context.
+
 ### Reviewing document headings
 
 Fixed headings on certificates of analysis and printed lot records have a separate catalog. Use the review directory above and run the extractor with the document group.
