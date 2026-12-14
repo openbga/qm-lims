@@ -3,7 +3,7 @@ title: Correct quality event link
 urls: quality:event_correct
 views: quality.event_views.event_link
 templates: catalog/form.html
-models: quality.QualityEventLink, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
+models: quality.QualityEventLink, quality.QualityEventDeadline, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
 reviewed: 2026-12-14
 summary: Correct the reference to an external event. The earlier reference stays in the history. Only quality can correct a link.
 ---
@@ -63,6 +63,7 @@ The record above the form identifies the source lot, the original lot or test re
 
 ## Rules and hidden logic
 
+- A correction to the same system, number and type keeps its current reminder. A different event or type takes only its own current date. If this ends the last link to the original event, its date stays in the history.
 - Use one line each for the system, event number and revision. Another current link to the same system and number, ignoring case, is refused on this lot or this submission.
 - “The correction changes nothing.” means that all five reference fields match the current link. Changing only the reason is insufficient.
 - Only a current link can be corrected. If it was corrected or withdrawn, or the lot or test changed, review the record again. Opening a replaced or withdrawn link returns you to the record.

@@ -30,6 +30,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Run migrations before enabling the connection. Set `LAB_OPS_BASE_URL`, `LAB_OPS_TOKEN` and `LAB_OPS_QM_BASE_URL` and schedule `python manage.py deliver_lab_ops_requests` every minute. A failed delivery is retried after one minute, then at doubling intervals up to one hour. The command exits with an error when an attempt could not be recorded, after attempting the other requests. A conclusion signed while delivery is waiting keeps the saved request in its signed evidence. The lot record export has a new section, `lab_ops_requests`. The operations guide says what to do when delivery of a request stops, and not to migrate `nonconformances` back past `0003` once requests exist.
 
+- **Added**: Track due dates for linked deviations and corrective actions · Dashboard · 2026-12-14
+
+  On a lot or test, quality staff can use **Record due date** to enter the date supplied by the quality system. **Deviations and corrective actions due** on the quality dashboard lists each event due through today once, even across several lots. Use **Clear due date** when the reminder no longer applies.
+
+  In the application: **Quality dashboard**
+
+  > **Technical notes**
+  >
+  > Migration `quality.0016_quality_event_deadlines` adds append-only dates and associations with the links they cover. The audit trail records `quality_event.deadline_recorded`, `quality_event.deadline_updated` and `quality_event.deadline_cleared`. Each lot export includes the dates that applied to its links in `quality_event_deadlines`. Existing references start without dates. No external system is contacted.
+
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
   In **Planning**, open **Lots and investigations** to compare a period with the one before it. Reviewers, quality staff, auditors and administrators can open a count to see the records behind it.

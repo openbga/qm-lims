@@ -3,7 +3,7 @@ title: Test record
 urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: quality/includes/quality_events.html, analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html
-models: quality.QualityEventLink, analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
+models: quality.QualityEventLink, quality.QualityEventDeadline, analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-14
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
@@ -42,7 +42,7 @@ One analytical test: its frozen specification, replicate observations (made here
 
 ## Who can use it
 
-- **Quality events** are visible to everyone who can open this record. Only quality can link, correct or withdraw a reference. Other roles receive 403 on those forms.
+- **Quality events** are visible to everyone who can open this record. Only quality can link, correct or withdraw a reference, or record or clear a due date. Other roles receive 403 on those forms.
 - Sign-in required. Viewing requires **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
 - **Add to QC batch**, **Record observation**, **Record sample used**, **Withdraw** (a sample use), **Plates into the incubator**, **Tubes into the incubator**, **Read**, **Set aside**, **Correct colonies**, **Correct positive tubes**, **Import results**, **Record contract laboratory result**, **Correct contract laboratory result**, **Correct**, **Attach raw data**, **Submit for review**: analysts.
 - **Record testing started**: analysts, on an open test whose method version states a sample holding time and that has not started.
@@ -84,6 +84,7 @@ One analytical test: its frozen specification, replicate observations (made here
 - **Raw data files** (count): File, Size, SHA-256 (shortened), Description, Attached (who and when) and **Download**, with **Import results** under it while the test takes an import and no replicate was read from that file, or "Results imported" once one was; **Attach raw data** at the right of the card header. Empty state "No raw data attached".
 - **Instrument readings** (count), when a reading was taken for the test: Read (who, and the server's time to the second), Value (what was read, value and unit), Instrument (with the serial number it reported), As the device sent it (line endings shown as ␍␊) and Recorded in ("Replicate N", "(correction)", or "Not recorded"), with the note "Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived."
 - **Quality events** lists the current external references on this test. Each identifies a specific submission, even after a return or resubmission. The card appears for quality or when links have been recorded. It shows the current count, the event type, system, number, external revision when given, the original revision, the submitted result and time for a test, who recorded the link, when and why. **Quality event link history** opens the full sequence, oldest first. Each correction or withdrawal identifies the link it replaces.
+- **Due date** shows the current reminder for a linked deviation or corrective action, its source revision if supplied, who recorded it and when. An unknown or cleared date is marked. **Quality event due date history** shows all dates that applied here, with reasons and changes.
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash (a not-completed record reads "not completed"); "No signatures yet. …" when there are none. **History** (a long structured value in a change is shortened to "structured record with N entries, kept in full in the audit trail").
 
 ## Actions
@@ -91,6 +92,7 @@ One analytical test: its frozen specification, replicate observations (made here
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Link quality event** | A submitted result is present | Quality | Opens the form to link the event to this submission |
+| **Record due date**, **Clear due date** | Current deviation or corrective action on this record with consistent event types. Clear requires an existing date | Quality | Opens the form to set, update or clear the shared reminder |
 | **Correct quality event link**, **Withdraw quality event link** | Current link on this test | Quality | Opens a form to record the change with its reason |
 | Event number | A web address was supplied | Any viewer | Opens the external record in the quality system |
 | **Record observation** | Test Open, test open for work (see Rules), fewer current values than replicates (for a test judged in stages, than the units of the stage reached), and a batch assigned if the method needs one | Analyst | Opens the Record observation form |
@@ -126,6 +128,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Due date | `QualityEventDeadline.due_on`, `external_revision`, `recorded_by`, `recorded_at` | Date, text, person, time | — | Shared date and source revision for the event when known |
 | Quality event | `QualityEventLink.kind`, `system`, `number`, `external_revision`, `link` | Text and optional web address | — | Current reference in the external quality system |
 | Revision, Result at linking, Recorded, Reason | `QualityEventLink.subject_revision`, `result`, `evaluated_at`, `recorded_by`, `recorded_at`, `reason` | Integer, text, times, user | — | Original revision, submitted result and time where applicable, and the latest entry with its reason |
 | Status | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result" (Open, a supplier result proposed or accepted in place of the test and not withdrawn; also after the lot is released), Awaiting review, Reviewed · conforms, "Awaiting review · conditional pass" or "Reviewed · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), Out of specification · awaiting review or reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
@@ -155,6 +158,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 ## Rules and hidden logic
 
 - **Quality event links** add an attributed reference and an audit event without changing a signed record, placing a hold or taking the place of a nonconformance. The lot export keeps every version. Find affected lots by event number in **Material lots**.
+- **Due dates** apply across lots and results with the same system and number, ignoring case. If links disagree on the type, quality must correct them before using a reminder. A correction to another event or type cannot carry the old date forward.
 - **Open for work**: the evidence of a test changes only while its lot is in quarantine ("Lot LOT-TEST-001 is no longer in quarantine.") or, for a test of a stability pull, while the pull is pulled and not yet accepted and its study is active ("Record the pull before testing it.", "This pull is accepted; its tests take no more work.", "Study … is closed; its pulls take no more testing."). or, for a test of a reassessment, while the reassessment is open ("RA-n is concluded; its tests take no more work.", "RA-n was withdrawn; its tests take no more work."). Otherwise the action buttons are hidden and the server refuses.
 - **Stability test**: names the pull, no lot and no sample; the tested material is what was pulled. A supplier's certificate result never stands in for it. Its acceptance criterion is the one frozen from the protocol's specification when the pull's tests were assigned. An out-of-specification submission holds the pull, not any lot. Review is signed under no lot rule set: the pull is under none.
 - **Specification**: frozen from the configured approved-requirements provider when the test was assigned. Not enforced by this page: whether the provider's specification is the correct one.
@@ -188,6 +192,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 ## Related pages
 
 - Link quality event, Correct quality event link and Withdraw quality event link
+- Record due date, Clear due date and [Deviations and corrective actions due](/quality-events/due/)
 - [Testing: tests](/testing/)
 - Lot testing page (or the pull record for a stability test, or the reassessment record for a reassessment test), QC batch record, Investigation record.
 - Lot requirements and sampling (the signed replacement that superseded a test).

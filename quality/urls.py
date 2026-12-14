@@ -49,6 +49,14 @@ urlpatterns = [
         {"change": "withdraw"},
         name="event_withdraw",
     ),
+    path("quality-events/due/", event_views.events_due, name="events_due"),
+    path("quality-events/<int:pk>/deadline/", event_views.event_deadline, name="event_deadline"),
+    path(
+        "quality-events/<int:pk>/deadline/clear/",
+        event_views.event_deadline,
+        {"clear": True},
+        name="event_deadline_clear",
+    ),
     path("lots/<int:pk>/dates/", dates_views.lot_dates, name="lot_dates"),
     path(
         "lots/<int:pk>/reassessments/new/",

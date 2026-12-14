@@ -44,6 +44,8 @@ FORM_SURFACES = {
     "quality:test_event_new": ("md", ("quality",)),
     "quality:event_correct": ("md", ("quality",)),
     "quality:event_withdraw": ("sm", ("quality",)),
+    "quality:event_deadline": ("md", ("quality",)),
+    "quality:event_deadline_clear": ("sm", ("quality",)),
     "quality:lot_dates": ("md", ("analyst", "quality")),
     "quality:reassessment_new": ("md", ("analyst", "quality")),
     "quality:reassessment_tests": ("lg", ("analyst",)),

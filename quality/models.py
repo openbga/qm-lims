@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Upper
 
 from catalog.units import QUANTITY_UNITS, plain
 
@@ -609,6 +610,9 @@ class QualityEventLink(models.Model):
 
     class Meta:
         ordering = ["pk"]
+        indexes = [
+            models.Index(Upper("system"), Upper("number"), name="quality_event_identity_idx")
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(
@@ -664,3 +668,63 @@ class QualityEventLink(models.Model):
             f"Link {self.pk}{prior} · {subject} · revision {self.subject_revision} · "
             f"{self.reference}{address}"
         )
+
+
+DEADLINE_KINDS = (QualityEventKind.DEVIATION, QualityEventKind.CORRECTIVE)
+
+
+class QualityEventDeadline(models.Model):
+    """A dated reminder or explicit clearance shared by the links it applied to."""
+
+    kind = models.CharField(max_length=12, choices=QualityEventKind)
+    system = models.CharField(max_length=80)
+    number = models.CharField(max_length=60)
+    due_on = models.DateField(blank=True, null=True)
+    external_revision = models.CharField(max_length=60, blank=True)
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+    reason = models.CharField(max_length=2000)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    # Each association is permanent. Later links can share an existing deadline while the
+    # event is still linked. Once the last link ends, a new reference starts undated.
+    links = models.ManyToManyField(QualityEventLink, related_name="deadlines", editable=False)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=DEADLINE_KINDS)
+                & ~Q(system__regex=r"^\s*$")
+                & ~Q(number__regex=r"^\s*$")
+                & ~Q(reason__regex=r"^\s*$"),
+                name="quality_deadline_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(due_on__isnull=False) | Q(replaces__isnull=False),
+                name="quality_deadline_clearance",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.system} · {self.number}"
+
+    @property
+    def history_title(self):
+        if not self.due_on:
+            return "Quality event due date cleared"
+        return (
+            "Quality event due date updated"
+            if self.replaces_id
+            else "Quality event due date recorded"
+        )
+
+    @property
+    def history_detail(self):
+        revision = f" · revision {self.external_revision}" if self.external_revision else ""
+        date = f" · due {self.due_on}" if self.due_on else ""
+        prior = f" · replaces entry {self.replaces_id}" if self.replaces_id else ""
+        return f"Entry {self.pk}{prior} · {self.get_kind_display()} · {self}{revision}{date}"

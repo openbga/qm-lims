@@ -3,7 +3,7 @@ title: Withdraw quality event link
 urls: quality:event_withdraw
 views: quality.event_views.event_link
 templates: catalog/form.html
-models: quality.QualityEventLink, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
+models: quality.QualityEventLink, quality.QualityEventDeadline, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
 reviewed: 2026-12-14
 summary: Withdraw an event link made in error. The history stays on the lot or test, and the external event stays as it was. Only quality can withdraw a link.
 ---
@@ -58,6 +58,7 @@ The source lot, material, status, original lot or test revision and linked event
 
 ## Rules and hidden logic
 
+- A shared due date stays current on the remaining links. Withdrawing the last link removes the reminder from the dashboard. Linking the same event again starts without a date.
 - Only a current link can be withdrawn. Opening a replaced or withdrawn link returns to the record. If the lot, test or link changed, review the record before trying again.
 - The withdrawal adds a record with the same reference and original subject. It keeps your name, the time and reason in the history and audit trail (`quality_event.link_withdrawn`). No signature is required.
 - The external record stays unchanged. The lot export includes the original link and the withdrawal.

@@ -3,7 +3,7 @@ title: Link quality event
 urls: quality:lot_event_new, quality:test_event_new
 views: quality.event_views.event_link
 templates: catalog/form.html
-models: quality.QualityEventLink, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
+models: quality.QualityEventLink, quality.QualityEventDeadline, quality.Lot, analytical.AnalyticalTest, core.AuditEvent
 reviewed: 2026-12-14
 summary: Connect a lot or a submitted test result to a deviation, corrective action, preventive action, change or complaint in the quality system. Only quality can add links.
 ---
@@ -66,6 +66,7 @@ The record above the form identifies the lot, material and status. It shows the 
 
 ## Rules and hidden logic
 
+- A deviation or corrective action shares the current reminder on other links to the same event. If there is no reminder, use **Record due date** on the linked record when the quality system supplies a date.
 - Lot links are available in any state. Result links require a submitted result. Without one, opening the form returns to the test with “There is no submitted result to link. You can link the event to the lot.”
 - A result link keeps the submitted result, submission time and test revision. A return or a new submission leaves that reference intact.
 - Enter the system, number and event revision on one line each. The system and number together identify one current link per lot or per submitted result, ignoring case. For a duplicate, correct the existing link instead.

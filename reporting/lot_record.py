@@ -215,6 +215,17 @@ LOT_SECTIONS = (
         "quality.QualityEventLink",
         lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
     ),
+    # A shared date may have applied to several of this lot's links. Include it once.
+    Section(
+        "quality_event_deadlines",
+        "Quality event due dates",
+        "quality.QualityEventDeadline",
+        lambda c: Q(
+            pk__in=apps.get_model("quality.QualityEventDeadline")
+            .objects.filter(links__in=c.ids("quality_events"))
+            .values("pk")
+        ),
+    ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
     Section(

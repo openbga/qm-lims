@@ -5,11 +5,13 @@ a lot or test, alters eligibility to sign, or substitutes for a hold, an impact 
 or an investigation's nonconformance.
 """
 
+from datetime import date, datetime
 from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import Exists, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Coalesce
 
 from analytical.models import AnalyticalTest
@@ -18,12 +20,14 @@ from core.services import require_role
 from nonconformances.models import http_url
 from nonconformances.services import ONE_LINE
 
-from .models import Lot, QualityEventLink
+from .models import DEADLINE_KINDS, Lot, QualityEventDeadline, QualityEventLink
 
 STALE = "This link has already been corrected or withdrawn. Review the current links."
 NO_RESULT = "There is no submitted result to link. You can link the event to the lot."
 CHANGED = "The record changed after this page opened. Review it before linking a quality event."
 DUPLICATE = "This event is already linked here. Correct the existing link if needed."
+TYPE_CONFLICT = "These links disagree on the event type. Correct the links before using a due date."
+STALE_DATE = "The due date changed. Review the latest entry before trying again."
 
 
 def _with_source_lot():
@@ -46,6 +50,101 @@ def active(links):
     return links.filter(replaced_by__isnull=True, withdrawn=False)
 
 
+def _lock_events():
+    # A correction can move between two external records, each shared across lots and tests.
+    # The subject lock alone cannot serialize those changes with a deadline revision.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(681270)")
+
+
+def _same_event(event):
+    return active(
+        QualityEventLink.objects.filter(system__iexact=event.system, number__iexact=event.number)
+    )
+
+
+def _with_conflicts(rows):
+    others = active(
+        QualityEventLink.objects.filter(
+            system__iexact=OuterRef("system"), number__iexact=OuterRef("number")
+        )
+    ).exclude(kind=OuterRef("kind"))
+    return rows.annotate(type_conflict=Exists(others))
+
+
+def due_events(today):
+    """One current date per external record, with a stable current link to open."""
+    links = active(QualityEventLink.objects.filter(deadlines=OuterRef("pk")))
+    return (
+        _with_conflicts(
+            QualityEventDeadline.objects.filter(replaced_by__isnull=True, due_on__lte=today)
+        )
+        .annotate(current_link=Subquery(links.order_by("pk").values("pk")[:1]))
+        .filter(current_link__isnull=False, type_conflict=False)
+        .order_by("due_on", "pk")
+    )
+
+
+def deadline_target(link_id):
+    link = _with_conflicts(active(QualityEventLink.objects.filter(pk=link_id))).first()
+    if not link:
+        raise ValidationError(STALE)
+    if link.kind not in DEADLINE_KINDS:
+        raise ValidationError("Only deviations and corrective actions can have due dates.")
+    if link.type_conflict:
+        raise ValidationError(TYPE_CONFLICT)
+    return link, link.deadlines.filter(replaced_by__isnull=True).first()
+
+
+@transaction.atomic
+def record_deadline(
+    *, actor, link_id, expected_deadline, reason, due_on=None, external_revision="", clear=False
+):
+    """Record what the quality system supplied. A clear is a version too, for stale forms."""
+    require_role(actor, "quality")
+    actor = get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, "quality")
+    _lock_events()
+    link, prior = deadline_target(link_id)
+    if expected_deadline != (prior.pk if prior else 0):
+        raise ValidationError(STALE_DATE)
+    if clear:
+        if not prior or not prior.due_on or due_on is not None:
+            raise ValidationError("Clear an existing due date without entering another date.")
+    elif not isinstance(due_on, date) or isinstance(due_on, datetime):
+        raise ValidationError({"due_on": "Enter the due date from the quality system."})
+    revision = (external_revision or "").strip(" ")
+    if not ONE_LINE.fullmatch(revision):
+        raise ValidationError({"external_revision": "Use one line without control characters."})
+    if prior and (prior.due_on, prior.external_revision) == (due_on, revision):
+        raise ValidationError("The due date and revision are unchanged.")
+    row = QualityEventDeadline(
+        kind=link.kind,
+        system=link.system,
+        number=link.number,
+        due_on=due_on,
+        external_revision=revision,
+        reason=(reason or "").strip(),
+        replaces=prior,
+        recorded_by=actor,
+    )
+    row.full_clean()
+    row.save()
+    row.links.add(*_same_event(link).values_list("pk", flat=True))
+    action = "cleared" if clear else "updated" if prior else "recorded"
+    record_event(
+        actor=actor,
+        action=f"quality_event.deadline_{action}",
+        obj=row,
+        # This entry can later be shared with a lot the previous version never covered.
+        # Keep the full prior evidence on its own immutable entry and audit event.
+        before={"id": prior.pk} if prior else None,
+        after=snapshot(row),
+        reason=row.reason,
+    )
+    return row
+
+
 def panel(subject):
     """Current links and complete history for an authorized lot or test page."""
     if isinstance(subject, Lot):
@@ -54,7 +153,18 @@ def panel(subject):
         links = QualityEventLink.objects.filter(test=subject)
     # A history item needs only the lot number, test code and the person's display name.
     history = list(
-        links.select_related("recorded_by", "test", "lot").defer(
+        _with_conflicts(links)
+        .prefetch_related(
+            Prefetch(
+                "deadlines",
+                queryset=QualityEventDeadline.objects.select_related("recorded_by").defer(
+                    "recorded_by__password"
+                ),
+                to_attr="date_entries",
+            )
+        )
+        .select_related("recorded_by", "test", "lot")
+        .defer(
             "lot__disposition_evidence",
             "test__requirement",
             "test__review_evidence",
@@ -64,10 +174,15 @@ def panel(subject):
         )
     )
     replaced = {row.replaces_id for row in history}
-    return {
-        "current": [row for row in history if not row.withdrawn and row.pk not in replaced],
-        "history": history,
-    }
+    current = [row for row in history if not row.withdrawn and row.pk not in replaced]
+    for row in current:
+        row.allows_deadline = row.kind in DEADLINE_KINDS
+        row.deadline = row.date_entries[-1] if row.date_entries else None
+    data = {"current": current, "history": history}
+    entries = {entry.pk: entry for row in history for entry in row.date_entries}
+    if entries:
+        data["deadlines"] = [entries[key] for key in sorted(entries)]
+    return data
 
 
 def _check_reference(row):
@@ -117,6 +232,7 @@ def record_link(
     subject = type(subject).objects.select_for_update().get(pk=subject.pk)
     if subject.revision != expected_revision:
         raise ValidationError(CHANGED)
+    _lock_events()
     is_test = isinstance(subject, AnalyticalTest)
     target = {"test": subject} if is_test else {"lot": subject}
     current = active(QualityEventLink.objects.filter(**target))
@@ -166,14 +282,24 @@ def record_link(
             .exists()
         ):
             raise ValidationError(DUPLICATE)
+    # Look before superseding the prior link so a same-event correction retains its date.
+    inherited = None
+    if not withdraw and row.kind in DEADLINE_KINDS:
+        inherited = QualityEventDeadline.objects.filter(
+            replaced_by__isnull=True, links__in=_same_event(row).filter(kind=row.kind)
+        ).first()
     row.save()
+    after = snapshot(row)
+    if inherited:
+        inherited.links.add(row)
+        after["inherited_deadline"] = inherited.pk
     action = "withdrawn" if withdraw else "corrected" if prior else "recorded"
     record_event(
         actor=actor,
         action=f"quality_event.link_{action}",
         obj=row,
         before=snapshot(prior) if prior else None,
-        after=snapshot(row),
+        after=after,
         reason=row.reason,
     )
     return row
