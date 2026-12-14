@@ -44,6 +44,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
   > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
 
+- **Fixed**: Prevent cancellation of a lot recorded as used in manufacturing · Lots · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
+
+  Quality can no longer select **Cancel lot received in error** while a manufacturing batch lists the lot as used. This check also applies if the signing page was already open. Use **Trace shipments** on the lot to check the source document and withdraw a material link only if it was recorded in error.
+
+  In the application: **Material lots**
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
@@ -55,6 +61,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > Run migrations before enabling the connection. Set `LAB_OPS_BASE_URL`, `LAB_OPS_TOKEN` and `LAB_OPS_QM_BASE_URL` and schedule `python manage.py deliver_lab_ops_requests` every minute. A failed delivery is retried after one minute, then at doubling intervals up to one hour. The command exits with an error when an attempt could not be recorded, after attempting the other requests. A conclusion signed while delivery is waiting keeps the saved request in its signed evidence. The lot record export has a new section, `lab_ops_requests`. The operations guide says what to do when delivery of a request stops, and not to migrate `nonconformances` back past `0003` once requests exist.
+
+- **Added**: Trace shipments back to material lots through manufacturing batches · Lots · 2026-12-14
+
+  Open **Manufacturing batches** from **Lots** to find a shipment's material lots, or use **Trace shipments** on a lot to follow it through batches to shipments. Quality staff record the manufacturer's document and version for each link. Corrections and withdrawals keep the previous evidence and the reason for each change.
+
+  On a batch, use **Columns** below **Material lots** and **Shipments** to save a separate layout for each table. Your account remembers both layouts across batches.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > Apply the new `manufacturing` migrations before use. The audit actions are `manufacturing.batch_recorded`, `manufacturing.link_recorded`, `manufacturing.link_corrected` and `manufacturing.link_withdrawn`.
+  >
+  > Lot record exports include `material_links`, `manufacturing_batches` and `batch_shipments` for the selected lot. Manufacturing links leave signed QC evidence unchanged. These references are entered locally and do not initiate an exchange with an external system.
 
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 
@@ -741,6 +761,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Close Columns on the first click · Lists · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
+
+  Select **Done** as soon as **Columns** opens to return to the table. On a manufacturing batch you can switch between the material and shipment layouts without having to select **Done** twice.
 
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
