@@ -32,6 +32,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
 
+- **Added**: Exchange lot receipts and signed QC decisions through local files · Lots · 2026-12-14
+
+  An analyst with command access can receive a lot from a goods receipt or production order file. The lot appears in **Lots** in quarantine, with the same checks and correction history as a receipt entered there. Quality staff can export its signed release or rejection with the original document reference.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - `import_erp_lot` reads one `oq.erp-lot/1` JSON file. It refuses duplicate or conflicting document lines and records `erp.lot_imported` with the receipt.
+  > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
+  > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

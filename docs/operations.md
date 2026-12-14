@@ -577,6 +577,8 @@ Receipt details are corrected only while the lot is in quarantine, by a new reco
 
 For a lot received from a supplier, an analyst can record what the supplier's certificate of analysis states once the lot has approved requirements, from **Record supplier certificate** on the lot record. Each stated result is compared with the lot's specification and kept apart from the laboratory's own tests: recording it answers no requirement, and the tests the lot needs do not change unless a stated result is accepted in place of a test. A result that does not meet the specification is shown on the lot record and on the disposition page and does not hold the lot; place a hold when it must be resolved first. A record made in error is withdrawn, not deleted. The certificate itself is not uploaded: the record names where it is kept. Whoever records, corrects or withdraws a supplier certificate cannot sign that lot's disposition, so have someone other than the quality signer transcribe it.
 
+For a [local exchange of ERP files](erp-files.md), an analyst can import one goods receipt or production order into quarantine. Quality can export the signed decision with its lot and receipt references. The guide covers operator access, file formats, checksums and retries.
+
 The demonstration seed adds two synthetic suppliers.
 
 ## Relying on a supplier's results
