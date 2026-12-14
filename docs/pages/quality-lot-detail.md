@@ -182,7 +182,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Report link | `Report.number` | Text | — | Issued certificates for this lot |
 | Signature lines | `ElectronicSignature.object_id`, `revision`, `signer_name`, `meaning`, `signed_at` | Text, integer, date-time | — | Who signed which meaning, when, bound to which revision |
 | Supplier comparisons / Due for testing in full / Supplier results on hold | `Reconfirmation.trigger`, `.basis` | Label and text | — | Reason for comparison, tests affected and first lot held |
-| Test / Specification / Supplier / Laboratory / Lab minus supplier | `Reconfirmation.evidence` | Result, unit and difference | — | One row per compared laboratory result, both specification outcomes, sample, certificate and reviewer. Difference only for exact numeric results in the same unit |
+| Test / Specification / Supplier / Laboratory / Lab minus supplier | `Reconfirmation.evidence` | Result, unit and difference | — | One row per compared laboratory result, both specification outcomes, sample, certificate and reviewer. The difference needs two exact numbers in the same unit. An estimate shows "Not comparable numerically". |
 | Confirmed / Not confirmed | `Reconfirmation.state`, `.reason`, `.signed_at` | Decision and signature | — | Quality's judgement and reason at signing |
 
 ## Rules and hidden logic

@@ -21,7 +21,7 @@ summary: Sign that the certificate cannot be confirmed and keep supplier relianc
 
 ## Good to know
 - You cannot sign if you recorded or corrected the receipt or certificate, worked on a compared result or reviewed it. Extra roles do not change this.
-- [[Lab minus supplier]] is shown only for directly comparable numeric results in the same unit. The software sets no tolerance.
+- [[Lab minus supplier]] needs two exact numbers in the same unit. An estimated result keeps its “est.” label. The software sets no tolerance.
 - Earlier acceptances stay on file. Open the qualification to see which results need assessment.
 - The hold continues until quality confirms a later fully tested lot. A new qualification alone cannot clear it.
 
@@ -57,7 +57,7 @@ The lot record opens a signing dialog, or a signing page without JavaScript. The
 | Test and sample / Specification | `AnalyticalTest.test_code`, `.sample`, `.requirement` | Text | — | Sample and approved criterion for this test |
 | Certificate / Supplier result | `SupplierCertificate`, `SupplierCertificateResult` | Text with unit where applicable | — | Certificate number, document reference, stated result and whether it meets the specification |
 | Laboratory result | `AnalyticalTest.reportable_display`, `.conforms` | Text with unit where applicable | — | Reviewed result, whether it meets the specification, test ID, revision and reviewer |
-| Lab minus supplier | — | Decimal in the result unit | — | Exact difference or "Not comparable numerically" |
+| Lab minus supplier | — | Decimal in the result unit | — | Exact difference. Estimates, results given as limits, qualitative results and different units show "Not comparable numerically". |
 | Signing username | — | Text | Yes | Your own username |
 | Reason for signing | `Reconfirmation.reason` | Text up to 2,000 characters | Yes | Why the evidence supports your decision |
 | Signature PIN | — | Masked | Yes | Re-enter it for this signature |

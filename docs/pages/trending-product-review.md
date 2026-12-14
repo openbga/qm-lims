@@ -88,7 +88,7 @@ Collects, for one material and one period, what the laboratory's records hold th
 
 ## Rules and hidden logic
 
-- **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, difference where comparable, signer, time and reason.
+- **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, signer, time and reason. **Lab minus supplier** holds the signed difference when available. New comparisons keep an estimated result as shown and leave the difference blank.
 
 - **Period**: with neither date, the twelve months ending today (the day after the same date a year earlier, to today; 29 February counts as 28 February). The fields show those dates. From alone gives a year from it, at most to today (never before From). To alone gives the year ending then. Dates are local days in the deployment time zone.
 - **Period limits**: "The period ends before it starts." when To is before From; "Choose a period of at most 1,096 days." when the period is longer (1,096 days counted from the first to the last day). An invalid entry shows no data.

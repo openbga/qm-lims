@@ -879,6 +879,13 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Keep estimates out of supplier result differences · Suppliers · 2026-12-14 · [#206](https://github.com/openbga/qm-lims/pull/206)
+
+  In **Supplier comparisons**, **Lab minus supplier** shows **Not comparable numerically** when the laboratory result is an estimate.
+  The estimate remains visible and earlier signed comparisons stay unchanged.
+
+  In the application: **Material lots**
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.

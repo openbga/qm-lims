@@ -285,6 +285,25 @@ def test_no_arithmetic_on_censored_qualitative_or_different_units():
     assert comparison.difference(lab, line) is None
 
 
+def test_an_estimated_display_prevents_subtraction_even_with_a_stored_number():
+    from analytical.fixtures import requirement_payload
+    from analytical.models import AnalyticalTest
+    from quality.models import SupplierCertificateResult
+
+    requirement = requirement_payload("identity")
+    lab = AnalyticalTest(
+        requirement=requirement, reportable_value=Decimal("1.02"), reportable_text="est. 1.02"
+    )
+    stated = SupplierCertificateResult(requirement=requirement, value=Decimal("1.01"))
+    assert comparison.difference(lab, stated) is None
+    assert lab.reportable_display == "est. 1.02"
+    assert lab.reportable_value == Decimal("1.02")
+
+    # Older exact results without frozen display text still use their stored value.
+    lab.reportable_text = ""
+    assert comparison.difference(lab, stated) == "0.01"
+
+
 def test_signing_requires_an_answer_for_each_sample_and_rechecks_the_lot(supply):
     q = qualify(supply, every_lots=1)
     lot = receive(supply, 1)

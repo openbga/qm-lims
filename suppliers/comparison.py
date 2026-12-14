@@ -21,6 +21,7 @@ from analytical.contracts import (
 from analytical.gates import EXCLUDED, tests_author_ids
 from analytical.models import AnalyticalTest, Observation
 from catalog.units import plain
+from core import plate_counts
 from core.audit import record_event, snapshot
 from core.models import ElectronicSignature
 from core.services import sign_transition
@@ -64,7 +65,7 @@ def difference(test, line):
         test.reportable_value is None
         or line.value is None
         or line.qualifier
-        or test.reportable_display.lstrip().startswith(("<", ">"))
+        or test.reportable_display.lstrip().startswith(("<", ">", plate_counts.ESTIMATED))
         or test.spec.unit != line.requirement["unit"]
     ):
         return None
