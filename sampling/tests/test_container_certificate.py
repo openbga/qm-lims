@@ -183,3 +183,57 @@ def test_a_scope_checks_each_numeric_result_before_grouping_the_count(people):
     assert row["conformity"]["statement"] == "conditional_pass"
     assert row["conformity"]["result"] == "Conforms, 2 of 2 containers"
     assert "market" not in json.dumps(row)
+
+
+def test_information_only_scope_counts_containers_without_claiming_conformity(people):
+    from catalog import services as catalog
+    from catalog.tests.factories import approve, specification
+    from reporting.models import ReportVersion
+    from reporting.tests.test_certificate_pdf import pdf_text
+    from sampling import services as sampling
+
+    data = configure(people, basis="fixed", parameter=Decimal("2"), procedure="SYN-TEST")
+    qualify(data)
+    author = people["author"]
+    _, info = specification(author, data["material"], code="syn-info", scope="info")
+    catalog.add_test_line(
+        actor=author,
+        revision=info,
+        reason="Informational line",
+        code="identity",
+        name="Identity",
+        method=data["method"],
+        result_type="qualitative",
+        expected_text="Matches drawing",
+        expected_result="conforms",
+        required=False,
+        max_retests=2,
+    )
+    approve(info, people["approver"])
+    lot = receive(data, scopes=["general", "info"])
+    preview = sampling.decision_preview(lot)
+    sampling.decide_conflicts(
+        actor=people["approver"],
+        pin=PIN,
+        lot=lot,
+        expected_revision=lot.revision,
+        reason="Apply the general requirement",
+        choices={"identity": "general"},
+        basis=preview.basis,
+    )
+    collect(data, lot, "C1", "C2", total=6)
+    tests, holds = assign(data, lot)
+    assert len(tests) == 2 and not holds
+    for test in tests:
+        complete(data, test)
+    data["lot"] = release(data, lot)
+    snapshot = issued(data, "info")
+    (result,) = certificate_data.build(snapshot)["results"]
+    assert result["conformity"]["outcome"] == "information"
+    assert result["conformity"]["result"] == "2 of 6 containers"
+    assert result["reportable"] is None
+    pdf = bytes(ReportVersion.objects.get().pdf)
+    for text in [flat(snapshot), " ".join(pdf_text(pdf).split())]:
+        assert "For information" in text
+        assert "2 of 6 containers" in text
+        assert "Conforms, 2 of 6" not in text

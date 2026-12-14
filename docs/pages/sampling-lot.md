@@ -110,9 +110,9 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 ## Rules and hidden logic
 
 - For a test marked **Required for each sampled container**, check the number of containers required by the plan. Each sampled container needs its own reviewed result.
-- A decision cannot drop another specification’s mark. After sampling begins, a reassignment or replacement that changes the set of marked codes is refused.
+- A decision cannot drop another specification’s mark. After sampling begins, a reassignment or replacement that changes the set of marked codes is refused. Individual samples also keep their original plan.
 
-- A marked test needs every container unless the frozen plan names a validated procedure. Accepted deviations leave this count unchanged. A rejected individual still blocks QC. Extra samples, resamples, composites and supplier answers cannot provide a missing container.
+- A marked test needs every container unless the frozen plan names a validated procedure. Accepted deviations leave this count unchanged. A rejected individual still blocks QC. A rejected separate lot sample contributes no results. Its reported lot size still counts. Extra samples, resamples, composites and supplier answers cannot provide a missing container.
 
 - **Frozen content**: an assignment stores the approved specifications, methods, plan and rule set versions as they were; later approvals, including one that retires a frozen version, do not change it until requirements are assigned again or replaced.
 - **Several scopes**: the specification of every scope the lot is assigned under applies in full. A test the specifications state alike is one requirement; nothing is merged. Additional rule sets apply beside the lot's own rule set; they are selected by the material, stage and scopes, never chosen at receipt.

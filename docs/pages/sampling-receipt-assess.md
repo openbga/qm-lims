@@ -14,7 +14,7 @@ summary: Quality's signed assessment of a sample receipt that found a deviation:
 2. In [[Decision]] choose [[Accept the sample for testing with the deviation]] or [[Reject the sample]], and say why in [[Assessment]].
 3. Enter [[Signing username]] and [[Signature PIN]], then select [[Sign assessment]].
 ### Resolve a rejected sample
-1. Refer a rejected individual container sample to quality. Another sample cannot clear the hold. For other lots, sample the lot again.
+1. Refer a rejected individual container sample to quality. Another sample cannot clear the hold. For a rejected separate sample, use another eligible sample.
 ## Good to know
 - Use each container sample’s label and quantity. Rejection of an individual blocks QC even when enough other containers have been sampled.
 - You cannot assess a receipt of a sample you received or sampled, whatever roles you hold. Another quality person signs.

@@ -51,11 +51,16 @@ def _non_binary(rows):
     return next((s for s in reversed(ORDER) if s in found), None)
 
 
-def _statement(rows, label):
+def _statement(rows, coverage=""):
     # One failure blocks conformity. A test we cannot judge must never be shown as passing.
     order = (conformity.FAILS, conformity.NOT_JUDGED, conformity.INFORMATION, conformity.CONFORMS)
     worst = min(rows, key=lambda row: order.index(row["outcome"]))
-    result = {**worst, "result": label if worst["outcome"] == conformity.CONFORMS else ""}
+    label = ""
+    if coverage and worst["outcome"] == conformity.CONFORMS:
+        label = f"Conforms, {coverage}"
+    elif worst["outcome"] == conformity.INFORMATION:
+        label = coverage
+    result = {**worst, "result": label}
     if statement := _non_binary(rows):
         result["statement"] = statement
     return result
@@ -82,8 +87,8 @@ def _aggregate(rows, line):
         if key in first
     }
     count, total = line["count"], line["total"]
-    label = f"Conforms, {count} of {total} container{'s' if total != 1 else ''}"
-    grouped["reportable"] = label
+    coverage = f"{count} of {total} container{'s' if total != 1 else ''}"
+    grouped["reportable"] = f"Conforms, {coverage}"
     grouped["container_summary"] = {
         k: line[k] for k in ("count", "total", "required", "validated_procedure") if k in line
     }
@@ -99,7 +104,7 @@ def _aggregate(rows, line):
             grouped["decision_rule"]["statement"] = statement
     row = {"result": grouped}
     if "statement" in rows[0]:
-        row["statement"] = _statement([r["statement"] for r in rows], label)
+        row["statement"] = _statement([r["statement"] for r in rows], coverage)
     return row
 
 
@@ -137,9 +142,7 @@ def rows(snapshot, view):
             by_scope[code][st["revision_id"]].append(st)
     for row in statements:
         if row["test_code"] in by_scope and row["origin"] == "laboratory":
-            row["statements"] = [
-                _statement(group, "") for group in by_scope[row["test_code"]].values()
-            ]
+            row["statements"] = [_statement(group) for group in by_scope[row["test_code"]].values()]
     return {"results": results, "conformity": statements}
 
 

@@ -85,7 +85,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 
 ## Rules and hidden logic
 
-- Every applicable mark for each sampled container must be preserved when resolving conflicting specifications. Once samples exist, the marked test codes cannot change. A replacement keeps the sampling plan frozen for those samples.
+- Every applicable mark for each sampled container must be preserved when resolving conflicting specifications. Once samples exist, the marked test codes cannot change. Once the lot has individual samples, a new assignment or signed decision must keep their original sampling plan. Check the material and stage if the plan differs.
 
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.
 - **Nothing to replace**: the page does not open ("The versions frozen for this lot are the ones in force now. There is nothing to replace.") when the lot's rule set version, every additional rule set and specification version and every requirement line are the same as frozen.

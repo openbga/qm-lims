@@ -35,6 +35,10 @@ FIXED = (
     "Record additional samples separately."
 )
 STALE = "The assigned requirements changed. Review the current plan before sampling."
+PLAN_CHANGED = (
+    "Keep the sampling plan used for the individual samples. "
+    "Check the assigned material and stage before continuing."
+)
 CHANGED = (
     "The individual container requirements changed after sampling. The recorded samples "
     "cannot be reassigned to a different set of marked tests."
@@ -141,12 +145,6 @@ def by_assignment(assignments):
         elif head.purpose == SamplingPurpose.LOT:
             read.records[head.sample_id] = head.pk
             read.lot_samples.add(head.sample_id)
-        if head.plan_revision_id != read.plan["revision_id"]:
-            read.holds.append("A sampling record uses a different approved plan.")
-        if head.deviation:
-            review = getattr(head, "deviation_review", None)
-            if not review or review.status != DeviationStatus.ACCEPTED:
-                read.holds.append("A sampling deviation is not accepted.")
     for source in SampleSource.objects.filter(record_id__in=records):
         read = records[source.record_id]
         read.records[source.sample_id] = source.record_id
@@ -156,11 +154,6 @@ def by_assignment(assignments):
             read.composites[source.sample_id] = source.members
         else:
             read.lot_samples.add(source.sample_id)
-    for head in heads:
-        if head.purpose == SamplingPurpose.RESAMPLE:
-            read = found[head.lot_id]
-            if read.individuals.get(head.resample_of_id) != head.container_ids:
-                read.holds.append("A resample no longer matches the original container.")
     for sample, lot, status in Sample.objects.filter(lot_id__in=found).values_list(
         "pk", "lot_id", "receipt__status"
     ):
@@ -171,6 +164,23 @@ def by_assignment(assignments):
             read.rejected.add(sample)
         elif status == ReceiptStatus.PENDING:
             read.holds.append("A sample receipt awaits quality assessment.")
+    for head in heads:
+        read = found[head.lot_id]
+        # A rejected standalone sample supplies no evidence. Keep its reported lot total
+        # above, and always check a linked event shared by several individual samples.
+        if head.sample_id in read.rejected and not head.linked_samples:
+            continue
+        if head.plan_revision_id != read.plan["revision_id"]:
+            read.holds.append("A sampling record uses a different approved plan.")
+        if head.deviation:
+            review = getattr(head, "deviation_review", None)
+            if not review or review.status != DeviationStatus.ACCEPTED:
+                read.holds.append("A sampling deviation is not accepted.")
+        if (
+            head.purpose == SamplingPurpose.RESAMPLE
+            and read.individuals.get(head.resample_of_id) != head.container_ids
+        ):
+            read.holds.append("A resample no longer matches the original container.")
     return found
 
 
@@ -345,6 +355,8 @@ def record(
         )
         if previous is None:
             raise ValidationError("Correct only a sampling record of this lot.")
+        if previous.plan_revision_id != assignment.plan_revision_id:
+            raise ValidationError(PLAN_CHANGED)
         samples = _correction(previous, items, containers_total, sampled_at)
         current = current.exclude(pk=previous.pk)
     elif Sample.objects.filter(reference__in=[i.reference for i in items]).exists():

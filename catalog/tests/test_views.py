@@ -238,6 +238,10 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         "sampling_deviationreview_record_id_key",
         "sampling_lotassignment_supersedes_id_key",
         "sampling_samplingrecord_corrects_id_key",
+        # Each new record's samples and identifiers are checked for duplicates together
+        # under the lot lock, including when writing a linked correction.
+        "sampling_one_source",
+        "sampling_one_container",
         # A sample's receipt and its disposal: written under the lock on its lot and sample.
         "sampling_samplereceipt_sample_id_key",
         "sample_disposed_once",

@@ -266,3 +266,48 @@ def test_a_rejected_individual_cannot_be_replaced_by_sampling_another_container(
         assert "prevents QC release" in shown and "Sample the lot again" not in shown
     reason = receipts.testing_refusal(sample, tested=False)
     assert "prevents QC release" in reason
+
+
+@pytest.mark.parametrize("assessment", ["pending", "rejected"])
+def test_rejected_separate_sample_does_not_hold_replacement_lot_evidence(people, assessment):
+    from sampling.tests.test_sample_receipt import assess as assess_receipt
+
+    data = configure(people, mixed=True)
+    qualify(data)
+    lot = receive(data)
+    old = services.record_sampling(
+        actor=people["analyst"],
+        lot=lot,
+        reference=f"{lot.number}-EXTRA",
+        sampled_at=timezone.now(),
+        purpose="lot",
+        containers_total=1,
+        containers_sampled=1,
+        container_ids="C1",
+        quantity=Decimal("1.5"),
+        quantity_unit="g",
+        location="Synthetic shelf",
+        reason="Record extra sample",
+        deviation="Synthetic entry needs assessment",
+    )
+    if assessment == "rejected":
+        assess(data, old, accept=False)
+    arrival = deviating(people, old.sample, place(people))
+    assess_receipt(people, arrival, accept=False)
+    fresh = collect(data, lot, "C1", total=1, extra=[item(lot, "NEW")])
+    (identity,), holds = assign(data, lot)
+    assert not holds
+    complete(data, identity)
+    assert not ready(lot) and quality.disposition_blockers(lot)
+    (ordinary,), holds = testing.assign_tests(
+        actor=people["analyst"],
+        sample=fresh.sources.get(kind="lot").sample,
+        reason="Review the replacement lot sample",
+    )
+    assert not holds
+    complete(data, ordinary)
+    lot.refresh_from_db()
+    assert not services.lot_blockers(lot)
+    assert not quality.disposition_blockers(lot)
+    assert ready(lot)
+    release(data, lot)

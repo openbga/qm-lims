@@ -659,8 +659,12 @@ def _frozen(lot, resolution, payload=None):
     initial = (
         SamplingRecord.objects.filter(lot=lot).values_list("assignment__payload", flat=True).first()
     )
-    if initial and containers.marked(initial) != containers.marked(payload):
-        raise ValidationError(containers.CHANGED)
+    if initial:
+        marked = containers.marked(initial)
+        if marked != containers.marked(payload):
+            raise ValidationError(containers.CHANGED)
+        if marked and initial["sampling_plan"]["revision_id"] != resolution.plan_revision.pk:
+            raise ValidationError(containers.PLAN_CHANGED)
     return payload
 
 

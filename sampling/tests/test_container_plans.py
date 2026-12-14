@@ -282,3 +282,99 @@ def test_individual_count_uses_positive_integers_within_the_record_range(total):
     ]:
         with pytest.raises(ValidationError):
             services.marked_count(plan, total)
+
+
+@pytest.mark.parametrize("signed", [False, True])
+def test_plan_change_cannot_strand_individual_samples_before_testing(people, client, signed):
+    from django.urls import reverse
+
+    from catalog.tests.factories import PIN
+    from sampling.tests.container_cases import assign, collect, configure, receive
+
+    data = configure(people)
+    author, approver = people["author"], people["approver"]
+    material = data["material"]
+    for scope in ["general", "alternative"]:
+        _, revision = specification(
+            author, material, code=f"syn-stage-{scope}", stage="in_process", scope=scope
+        )
+        catalog.add_test_line(
+            actor=author,
+            revision=revision,
+            reason="Review synthetic stage",
+            code="identity",
+            name="Identity",
+            method=data["method"],
+            result_type="qualitative",
+            expected_text="Matches drawing",
+            expected_result="conforms",
+            per_container=scope == "general",
+            max_retests=2,
+        )
+        approve(revision, approver)
+    approve(
+        plan_revision(
+            author, material, stage="in_process", basis="all", minimum_quantity=Decimal("1")
+        ),
+        approver,
+    )
+    lot = receive(data)
+    original = collect(data, lot, "C1", total=1)
+    actor = people["analyst"]
+    if signed:
+        held = services.assign_requirements(
+            actor=actor,
+            lot=lot,
+            material=material,
+            stage="in_process",
+            scopes=["general", "alternative"],
+            reason="Two conflicting scopes",
+        )
+        lot.refresh_from_db()
+        preview = services.decision_preview(lot)
+        assert [item["code"] for item in preview.conflicts] == ["identity"]
+        signatures = ElectronicSignature.objects.count()
+        with pytest.raises(ValidationError, match="sampling plan"):
+            services.decide_conflicts(
+                actor=approver,
+                pin=PIN,
+                lot=lot,
+                expected_revision=lot.revision,
+                reason="Use the individual requirement",
+                choices={"identity": "general"},
+                basis=preview.basis,
+            )
+        assert ElectronicSignature.objects.count() == signatures
+        assert services.current_assignment(lot) == held
+    else:
+        client.force_login(actor)
+        response = client.post(
+            reverse("sampling:assign", args=[lot.pk]),
+            {
+                "stage": "in_process",
+                "material": material.pk,
+                "scopes": "general",
+                "reason": "Check stage",
+            },
+        )
+        assert response.status_code == 422
+        assert "sampling plan" in response.content.decode()
+        assert services.current_assignment(lot) == original.assignment
+
+    # The original plan still supports an assignment, a correction and testing.
+    services.assign_requirements(
+        actor=actor, lot=lot, material=material, stage="incoming", reason="Confirm original plan"
+    )
+    corrected = collect(
+        data,
+        lot,
+        "C1",
+        total=1,
+        corrects=original,
+        sampled_at=original.sampled_at,
+        location="Synthetic corrected location",
+    )
+    assert corrected.plan_revision == original.plan_revision
+    assert corrected.assignment == original.assignment
+    (test,), holds = assign(data, lot)
+    assert test.sample_id == original.sample_id and not holds

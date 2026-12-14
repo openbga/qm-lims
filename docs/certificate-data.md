@@ -53,7 +53,7 @@ On a certificate for one scope, each laboratory result and each supplier result 
 
 For a line marked **For each sampled container**, one result carries a `container_summary`. Its integer fields `count`, `total` and `required` give the distinct containers with qualifying reviewed results, the largest current lot total and the plan minimum at QC disposition. A plan naming a validated procedure adds `validated_procedure`. Each contributing review in `reviews` identifies its `container`, signer, signing time and revision. A test with contract laboratory reports adds `contract_reports`.
 
-No one sample or reading represents the group. `sample` and `review` are null, `replicates` is empty, and the lot record retains the individual results. For example, `reportable` can read “Conforms, 3 of 6 containers”. On a certificate of one scope this appears in `conformity.result` after every individual result has been checked against that scope. A non-binary statement retains the least favourable individual decision.
+No one sample or reading represents the group. `sample` and `review` are null, `replicates` is empty, and the lot record retains the individual results. For example, `reportable` can read “Conforms, 3 of 6 containers”. On a certificate of one scope this appears in `conformity.result` after every individual result has been checked against that scope. For a scope that states the test for information only, `conformity.outcome` is `information` and `conformity.result` gives the count alone, for example “3 of 6 containers”. A non-binary statement retains the least favourable individual decision.
 
 ## Changes to the format
 

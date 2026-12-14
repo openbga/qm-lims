@@ -69,7 +69,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 
 ## Rules and hidden logic
 
-- For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.
+- For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. A rejected separate lot sample supplies no evidence. Its own deviation does not hold up an eligible replacement. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.
 
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):
