@@ -749,6 +749,18 @@ def _study_state(study):
     return status(study.get_state_display(), tone)
 
 
+def _closure(study):
+    if not study.packaging:
+        return study.container_closure
+    note = f"Primary packaging: {study.packaging}"
+    if study.additional_reason:
+        note += f" · Additional study: {study.get_additional_reason_display()}"
+    # The usual clipped sub-line can hide the entire additional-study reason.
+    return format_html(
+        '{}<small class="d-block vr-muted">{}</small>', study.container_closure, note
+    )
+
+
 @login_required
 def study_list(request):
     access(request.user)
@@ -781,7 +793,7 @@ def study_list(request):
                 reverse("quality:lot_detail", args=[s.lot_id]),
                 sub=s.protocol.product,
             ),
-            s.container_closure,
+            _closure(s),
             day(s.start_date),
             _study_state(s),
         ]
@@ -790,7 +802,8 @@ def study_list(request):
     return list_page(
         request,
         title="Stability studies",
-        intro="One study per approved protocol, lot and container closure.",
+        intro="Yearly programmes allow repeat studies of a lot. Other protocols allow one study "
+        "per lot and container closure.",
         noun="studies",
         columns=[
             ("Study", "identifier", False),

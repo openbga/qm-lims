@@ -361,3 +361,23 @@ def test_a_submitted_protocol_limits_the_choices_before_the_start(client, people
     assert set(dict(form.fields["packaging"].choices)) == {"", "Blister"}
     ok = client.post(url, {**values, "packaging": "Blister"})
     assert ok.status_code == 302 and Study.objects.get().packaging == "Blister"
+
+
+def test_study_list_distinguishes_repeated_and_additional_starts(client, people, material):
+    protocol = approve(people, material)
+    lot = make_lot(people)
+    ordinary = start(people, protocol, lot)
+    extra = start(people, protocol, lot, "SYN-REPROCESS", additional_reason="reprocessing")
+    client.force_login(people["auditor"])
+    url = reverse("stability:study_list")
+    studies = page(client, url)
+    assert "One study per approved protocol" not in studies
+    assert "Yearly programmes allow repeat studies" in studies
+    for study in (ordinary, extra):
+        assert reverse("stability:study_detail", args=[study.pk]) in studies
+    assert studies.count("Primary packaging: Bottle") == 2
+    assert "Additional study: Reprocessing" in studies
+    filtered = page(client, url, {"q": ordinary.identifier})
+    assert "Primary packaging: Bottle" in filtered
+    assert "Additional study: Reprocessing" not in filtered
+    assert reverse("stability:study_detail", args=[extra.pk]) not in filtered
