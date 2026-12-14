@@ -3,7 +3,7 @@
 import csv
 import io
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from html import unescape
 from urllib.parse import urlencode
 
@@ -23,7 +23,7 @@ from tests.overview_counts import assert_counts_open_their_rows
 from trending import review
 
 from .helpers import lot_of, make_lot
-from .test_programme import approve, place, start
+from .test_programme import BLISTER, BOTTLE, approve, place, start
 from .test_programme import material as material
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -293,3 +293,71 @@ def test_the_yearly_export_retains_records_outside_a_replacement_packaging_rule(
     assert table.rows[0]["packaging"] == "Blister" and table.rows[0]["counted"] == 0
     assert table.rows[1]["packaging"] == "Bottle" and table.rows[1]["study"] == study.identifier
     assert table.rows[1]["status"] == "Outside a yearly rule"
+
+
+@pytest.mark.parametrize("exact", [False, True], ids=["year", "date"])
+def test_a_start_before_corrected_manufacture_no_longer_meets_the_rule(
+    people, material, client, exact
+):
+    today = timezone.localdate()
+    version = approve(people, material, year=today.year - 2, lines=[BOTTLE])
+    lot = make_lot(people)
+    first = place(people, version, lot, year=today.year - 2)
+    beginning = date(today.year - 1, 1, 15)
+    study = start(people, version, lot, start_date=beginning)
+    before = programme().lines[-1]
+    assert before.total == 1 and before.studies[0].late
+    manufactured = beginning + timedelta(days=1) if exact else None
+    year = manufactured.year if manufactured else today.year
+    place(
+        people,
+        version,
+        lot,
+        year=year,
+        manufactured_on=manufactured,
+        expected_id=first.pk,
+        basis="SYN-CORRECTION",
+        reason="Transposed year in the register",
+    )
+    line = next(row for row in programme().lines if row.year == year)
+    [placement] = line.studies
+    assert placement.study == study and line.total == 0 and line.outstanding == 1
+    assert placement.issue == "Time zero precedes the recorded manufacture date or year"
+    assert line.status == ("Overdue" if exact else "Due")
+    client.force_login(people["quality"])
+    assert placement.issue in page(client, line_url(line))
+    begin = date(year, 1, 1)
+    [row] = review.read(material, begin, begin).table("enrolment").rows
+    assert row["counted"] == 0 and row["explanation"] == placement.issue
+    assert len(reminders.reminders(today, 0, kind="enrolment", user=people["quality"])) == 1
+    # A real later start can satisfy the same line without erasing the discrepancy.
+    start(people, version, lot, "SYN-LATER", start_date=manufactured or today)
+    updated = next(row for row in programme().lines if row.year == year)
+    assert updated.total == 1 and updated.studies[0].issue == placement.issue
+    assert updated.studies[1].explanation == "Counts"
+
+
+def test_a_submitted_protocol_limits_the_choices_before_the_start(client, people, material):
+    from stability.models import Study
+
+    approve(people, material, lines=[BOTTLE], code="SYN-BOTTLE")
+    selected = approve(people, material, lines=[BLISTER], code="SYN-BLISTER")
+    lot = lot_of(people, material)
+    client.force_login(people["analyst"])
+    url = reverse("stability:study_new")
+    values = {
+        "identifier": "SYN-CHECK",
+        "protocol": selected.pk,
+        "lot": lot.pk,
+        "packaging": "Bottle",
+        "container_closure": "Synthetic closure",
+        "start_date": timezone.localdate().isoformat(),
+        "reason": "Synthetic study",
+    }
+    invalid = client.post(url, values)
+    assert invalid.status_code == 422 and not Study.objects.exists()
+    form = invalid.context["form"]
+    assert "packaging" in form.errors
+    assert set(dict(form.fields["packaging"].choices)) == {"", "Blister"}
+    ok = client.post(url, {**values, "packaging": "Blister"})
+    assert ok.status_code == 302 and Study.objects.get().packaging == "Blister"

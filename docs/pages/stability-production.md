@@ -28,7 +28,7 @@ summary: Record when a lot was made and the primary packaging types it was fille
 
 - The receipt date cannot establish the manufacture year.
 - The packaging list includes types on earlier approved versions for this material.
-- A production record can change which studies count. The lot decision, certificate and pull schedule stay as they were.
+- After a correction, studies that began before the recorded date or year of manufacture no longer count. The lot decision, certificate and pull schedule stay as they were.
 - If somebody else saves first, reload the lot and check their entry before trying again.
 
 ## Purpose

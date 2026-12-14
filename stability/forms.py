@@ -1,3 +1,5 @@
+import json
+
 from django import forms
 from django.conf import settings
 from django.utils import timezone
@@ -176,8 +178,21 @@ class StudyForm(forms.Form):
         available = [rules.get(str(selected), [])] if selected else rules.values()
         names = {item["type"] for rule in available for item in rule}
         self.fields["packaging"].choices = [("", "—"), *((name, name) for name in sorted(names))]
-        if names:
+        if rules:
             mark_required_when(self, "packaging", "protocol", *rules)
+            # The browser can switch protocols before submitting. Keep the choice field
+            # above limited to the submitted version even when scripts are unavailable.
+            groups = {
+                pk: [(name, name) for name in sorted(item["type"] for item in rule)]
+                for pk, rule in rules.items()
+            }
+            for field, choices in (
+                ("packaging", groups),
+                ("additional_reason", dict.fromkeys(rules, Study.Additional.choices)),
+            ):
+                self.fields[field].widget.attrs["data-vr-options-when"] = json.dumps(
+                    [self["protocol"].html_name, choices]
+                )
         elif not any(self.data.get(key) for key in ("packaging", "additional_reason")):
             del self.fields["packaging"]
             del self.fields["additional_reason"]

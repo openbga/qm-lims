@@ -22,7 +22,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: Track yearly stability enrolment by packaging type · Stability · 2026-12-14
 
-  A protocol can set yearly lot counts for each primary packaging type, approved by a different quality person. Quality records **Production facts** on each lot, including after release. Open **Yearly enrolment due** in **Stability** to find candidate lots and start a study, or check the yearly summary in **Product review**.
+  A protocol can set yearly lot counts for each primary packaging type, approved by a different quality person. **New study** offers the selected protocol’s packaging types. Quality records **Production facts** on each lot, including after release. A study that started before the recorded manufacture date or year stays visible with a reason and does not count. Open **Yearly enrolment due** in **Stability** to find candidate lots and start a study, or check the yearly summary in **Product review**.
 
   In the application: **Stability and retention**
 

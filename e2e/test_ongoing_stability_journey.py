@@ -10,8 +10,10 @@ from django.utils import timezone
 from helpers import (
     ACTION_TIMEOUT_MS,
     assert_conditional_required,
+    browser_page,
     field,
     fill_signature,
+    login,
     no_violations,
     pick,
     sign_in,
@@ -19,6 +21,12 @@ from helpers import (
 )
 from playwright.sync_api import expect, sync_playwright
 
+from laboratory.tests.conftest import people as people
+from laboratory.tests.helpers import PASSWORD as STAFF_PASSWORD
+from stability.tests.helpers import approved_protocol
+from stability.tests.test_programme import BLISTER as BLISTER_RULE
+from stability.tests.test_programme import BOTTLE, approve
+from stability.tests.test_programme import material as material
 from tests.demo_laboratory_support import about_noon
 from tests.test_demo_reset import PASSWORD, PIN, reset
 from tests.test_demo_reset import demo_env as demo_env
@@ -245,3 +253,53 @@ def exercise(base, browser, password, pin, *, artifacts=None):
         assert b"SYNTHETIC-ANNUAL-MISMATCH" in archive.read(member)
     no_violations(page, errors)
     page.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("prefill", ["blank", "yearly", "legacy"])
+def test_switching_protocol_refreshes_packaging(live_server, people, material, prefill):
+    legacy = approved_protocol(people, code="SYN-LEGACY")
+    bottle = approve(people, material, lines=[BOTTLE], code="SYN-FIRST")
+    blister = approve(people, material, lines=[BLISTER_RULE], code="SYN-SECOND")
+    with browser_page() as page:
+        errors = []
+        watch(page, errors)
+        login(page, live_server, people["analyst"], password=STAFF_PASSWORD)
+        query = {
+            "blank": "",
+            "yearly": f"?protocol={bottle.pk}&packaging=Bottle",
+            "legacy": f"?protocol={legacy.pk}",
+        }[prefill]
+        page.goto(live_server.url + reverse("stability:study_new") + query)
+        dialog = page.locator("#vr-form-dialog.show")
+        expect(dialog).to_be_visible()
+        native = dialog.locator("select[name=packaging]")
+        choices = native.locator("option:not([value=''])")
+        if prefill == "yearly":
+            expect(native).to_have_value("Bottle")
+        field(dialog, "Identifier").fill("SYN-KEEP")
+        pick(field(dialog, "Approved protocol"), label=blister.identifier)
+        expect(choices).to_have_text(["Blister"], timeout=2000)
+        expect(native).to_have_value("")
+        assert_conditional_required(page, "Primary packaging", "id_packaging", True)
+        pick(field(dialog, "Primary packaging"), label="Blister")
+        expect(native).to_have_value("Blister")
+        pick(field(dialog, "Approved protocol"), label=bottle.identifier)
+        expect(choices).to_have_text(["Bottle"])
+        expect(native).to_have_value("")
+        pick(field(dialog, "Primary packaging"), label="Bottle")
+        expect(field(dialog, "Identifier")).to_have_value("SYN-KEEP")
+        expect(native).to_have_value("Bottle")
+        pick(field(dialog, "Additional study"), label="Reprocessing")
+        pick(field(dialog, "Approved protocol"), label=legacy.identifier)
+        expect(native).to_be_disabled()
+        expect(native).to_have_value("")
+        reason = dialog.locator("select[name=additional_reason]")
+        expect(reason).to_be_disabled()
+        expect(reason).to_have_value("")
+        pick(field(dialog, "Approved protocol"), label=blister.identifier)
+        expect(native).to_be_enabled()
+        expect(reason).to_be_enabled()
+        expect(choices).to_have_text(["Blister"])
+        expect(reason).to_have_value("")
+        no_violations(page, errors)

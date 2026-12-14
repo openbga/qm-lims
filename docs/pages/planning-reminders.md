@@ -72,7 +72,7 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 
 ## Rules and hidden logic
 
-- Yearly stability enrolment includes each short line with eligible lots. This year's short lines are dated today. Prior years use their final local day. A line without eligible lots stays on Stability. Additional studies do not clear a reminder. Late starts can clear a reminder for an earlier year.
+- Yearly stability enrolment includes each short line with eligible lots. This year's short lines are dated today. Prior years use their final local day. A line without eligible lots stays on Stability. Additional studies do not clear a reminder. Late starts can clear a reminder for an earlier year. A corrected manufacture date or year after a study began can bring the reminder back.
 - Calibrations: equipment in service whose latest counting calibration passed and was accepted, valid until today plus the window or earlier (overdue included).
 - Stability pulls: scheduled pulls of active studies whose window (due date ± the time point's window days) opens by the last day shown, including pulls due now and overdue ones, as on the Stability pulls list.
 - Reagents and standards: released lots, not used up, whose last day of use (the expiry date, or the end of the in-use period when that is earlier) is from today to the last day shown. Lots already past it are counted in the notice only; used-up lots are in neither.

@@ -75,7 +75,7 @@ Analysts, reviewers, quality users, administrators and auditors can read this pa
 ## Rules and hidden logic
 
 - The current year uses the current version. A prior year uses the version in force on its last local day. No rule is applied before approval. The demonstration labels its synthetic prior year and keeps the real signing date. A link to a replaced current rule can return 404. Reopen the line from Stability.
-- Studies from approved or superseded versions of the same code and material count together. Only the first qualifying study per lot counts. A study after a significant change, significant deviation, reworking, reprocessing or recovery never counts. A packaging mismatch is explained on the line.
+- Studies from approved or superseded versions of the same code and material count together. Only the first qualifying study per lot counts. A study with Time zero before the current manufacture date or year stays visible and leaves the place open for a later start. A study after a significant change, significant deviation, reworking, reprocessing or recovery never counts. A packaging mismatch is explained on the line.
 - Candidates are lots in quarantine or released, with matching current production facts and material. Dated records are newest first. For equal or year-only dates the newest lot record comes first. A replaced packaging type may have no current version for a new start.
 - A short line with candidates is Due this year and Overdue in an earlier year. Reaching the count makes it Complete. Without eligible lots it shows No eligible lots recorded or No production confirmed. A record on an ineligible lot can prevent a confirmation of none.
 - Opening this page records no signature, decision or audit event.

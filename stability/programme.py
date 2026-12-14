@@ -259,6 +259,12 @@ def programme(today=None, *, code="", material_id=None):
             placement.issue = "Production facts now name a different material"
         elif study.lot_id not in placed_ids:
             placement.issue = "Lot no longer eligible or material differs from the recorded facts"
+        elif study.start_date.year < item.year or (
+            item.manufactured_on and study.start_date < item.manufactured_on
+        ):
+            # A correction can move production after an existing study's time zero.
+            # Keep that study visible without taking credit from a later valid start.
+            placement.issue = "Time zero precedes the recorded manufacture date or year"
         elif key not in map(packaging_key, item.packaging):
             placement.issue = "Production facts do not list this packaging type"
         elif line is None:
