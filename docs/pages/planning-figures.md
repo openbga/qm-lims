@@ -84,7 +84,7 @@ Shows how long reviewed tests took and how many were right first time, so that a
 
 ## Rules and hidden logic
 
-- Only signed reviews count. The demonstration labels periods that include synthetic scenario days. For those tests the assignment, deadline and review use the recorded scenario dates throughout the figures, including the month breakdown. The signature keeps its actual time.
+- Only signed reviews count. The demonstration labels periods that include synthetic scenario days. For those tests the assignment, deadline and review use the recorded scenario dates throughout the figures, including the month breakdown. The signature keeps its actual time. Only scenario dates recorded by the reviewer at or after signing apply.
 
 - The period is at most 366 days, with dates from 1900-01-01 to 9998-12-31. "The period ends before it starts." and "Choose a period of at most 366 days." show beside To, "Enter a date from 1900-01-01 to 9998-12-31." beside the date, and no figures are shown.
 - A test's due date is the work list's: the planner's date, else the assigned day plus the turnaround target in force for its kind of work when it was assigned. Days are local days of the deployment time zone.

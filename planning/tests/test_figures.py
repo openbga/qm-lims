@@ -548,3 +548,46 @@ def test_demo_review_calendar_requires_a_signature_and_preserves_it(client, peop
     assert exported["Reviewed on"] == start.isoformat()
     assert exported["Reviewed at"] == timezone.localtime(signed.signed_at).isoformat()
     assert exported["Due from"] == "synthetic scenario"
+
+
+@pytest.mark.parametrize("with_marker", [False, True], ids=["signed", "scenario"])
+def test_review_accepts_the_full_test_id_range(people, with_marker):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    create_test = AnalyticalTest.objects.create
+
+    def large_id(**fields):
+        return create_test(pk=2**31, **fields)
+
+    with mock.patch.object(AnalyticalTest.objects, "create", side_effect=large_id):
+        test = lot_tests(people, "SYN-LARGE-ID", codes=("identity",))["identity"]
+    assert test.pk == 2**31
+    reviewed = done(people, test)
+    ctx = Context(people=people, pins={})
+    if with_marker:
+        _review_days(ctx, reviewed, assigned=-10, due=-7, reviewed=-8)
+    day = ctx.day(-8) if with_marker else ctx.today
+    assert list(figures.reviewed_tests(day, day)) == [test]
+
+
+@pytest.mark.parametrize("before_review", [True, False], ids=["early", "other-signer"])
+def test_only_the_reviewers_subsequent_marker_can_move_a_review(people, before_review):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+
+    ctx = Context(people=people, pins={})
+    test = lot_tests(people, "SYN-MARK", codes=("identity",))["identity"]
+    if before_review:
+        _review_days(ctx, test, assigned=-10, due=-7, reviewed=-8)
+        assert not figures.reviewed_tests(ctx.day(-8), ctx.day(-8)).exists()
+        done(people, test)
+    else:
+        record(people, test, "1.00")
+        submit(people, test)
+        review(people, test, who="reviewer2")
+        _review_days(ctx, test, assigned=-10, due=-7, reviewed=-8)
+    assert not figures.reviewed_tests(ctx.day(-8), ctx.day(-8)).exists()
+    actual = figures.reviewed_tests(ctx.today, ctx.today).get()
+    assert actual.pk == test.pk and actual.reviewed_on == ctx.today
+    assert actual.demo_review_on is None and actual.assigned_on == ctx.today

@@ -82,7 +82,7 @@ The CSV holds every matching test, not only the page shown, and is sent row by r
 
 ## Rules and hidden logic
 
-- A row marked **Scenario day** uses the demonstration’s assignment, due and review dates for filtering, sorting and turnaround. In the CSV, **Due from** says **synthetic scenario** and **Reviewed on** is the scenario day. **Reviewed at** always gives the real signature time.
+- A row marked **Scenario day** uses the demonstration’s assignment, due and review dates for filtering, sorting and turnaround. Only scenario dates recorded by the reviewer at or after signing apply. In the CSV, **Due from** says **synthetic scenario** and **Reviewed on** is the scenario day. **Reviewed at** always gives the real signature time.
 
 - The list holds signed reviews for the period, whatever the state of the test since. A test returned and reviewed later counts once, on the day of its review.
 - Right first time: never returned, no reading corrected (also before the first submission), not a retest, resample, rerun or repeat of a test not completed, and not followed by one. A repeat under replaced requirements is not a repeat.

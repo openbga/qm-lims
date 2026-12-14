@@ -18,6 +18,7 @@ from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import (
+    BigIntegerField,
     BooleanField,
     Case,
     CharField,
@@ -126,8 +127,17 @@ def _review_calendar(start, end):
     """
     since, until = period_bounds(start, end)
     reviews = _reviews().filter(signed_at__gte=since, signed_at__lt=until)
-    ids = reviews.order_by().values(test_id=Cast("audit_event__object_id", IntegerField()))
-    markers = AuditEvent.objects.filter(object_type=TEST_TYPE, action=DEMO_REVIEW_ACTION)
+    ids = reviews.order_by().values(test_id=Cast("audit_event__object_id", BigIntegerField()))
+    # Only the actual reviewer can mark an already signed test. A marker
+    # recorded before review cannot move a later signature into a past period.
+    reviewed = _reviews().filter(
+        audit_event__object_id=OuterRef("object_id"),
+        signer_id=OuterRef("actor_id"),
+        signed_at__lte=OuterRef("occurred_at"),
+    )
+    markers = AuditEvent.objects.filter(
+        Exists(reviewed), object_type=TEST_TYPE, action=DEMO_REVIEW_ACTION
+    )
     zone = timezone.get_current_timezone()
     signature = Subquery(
         _reviews()
@@ -146,7 +156,7 @@ def _review_calendar(start, end):
     scenario_ids = (
         dated.filter(day__range=(start, end))
         .order_by()
-        .values(test_id=Cast("object_id", IntegerField()))
+        .values(test_id=Cast("object_id", BigIntegerField()))
     )
     candidates = AnalyticalTest.objects.filter(pk__in=Subquery(ids.union(scenario_ids, all=True)))
     marker = markers.filter(object_id=_pk_text())
