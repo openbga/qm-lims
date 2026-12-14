@@ -8,6 +8,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Link lots and test results to events in the quality system · Lots · 2026-12-14
+
+  Quality staff can use **Link quality event** on a lot or a submitted test result to reference an external deviation, corrective or preventive action, change or complaint. Enter the event number in **Find lot** to see the affected lots. The lot export keeps corrections and withdrawals, and a link changes no signed decision or hold.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > Migration `quality.0015_quality_event_links` adds an append-only table for external references. Entries, corrections and withdrawals record the actor and reason under `quality_event.link_recorded`, `quality_event.link_corrected` and `quality_event.link_withdrawn`. The lot export includes them in the `quality_events` section. The application makes no requests to the external system.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

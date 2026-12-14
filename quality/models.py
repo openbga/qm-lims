@@ -564,3 +564,103 @@ class Result(models.Model):
     @property
     def conforms(self):
         return self.lower_limit <= self.value <= self.upper_limit
+
+
+class QualityEventKind(models.TextChoices):
+    DEVIATION = "deviation", "Deviation"
+    CORRECTIVE = "corrective", "Corrective action"
+    PREVENTIVE = "preventive", "Preventive action"
+    CHANGE = "change", "Change"
+    COMPLAINT = "complaint", "Complaint"
+
+
+class QualityEventLink(models.Model):
+    """An external reference beside a lot or a result. Never part of a signed decision.
+
+    The original fixes the subject and, for a result, the submission it refers to. Corrections
+    and withdrawals keep that identity even if the test has since been returned and repeated.
+    """
+
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    test = models.ForeignKey(
+        "analytical.AnalyticalTest",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    subject_revision = models.PositiveIntegerField()
+    evaluated_at = models.DateTimeField(null=True, blank=True)
+    result = models.TextField(blank=True)
+    kind = models.CharField(max_length=12, choices=QualityEventKind)
+    system = models.CharField(max_length=80)
+    number = models.CharField(max_length=60)
+    external_revision = models.CharField(max_length=60, blank=True)
+    link = models.URLField(max_length=500, blank=True)
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+    withdrawn = models.BooleanField(default=False)
+    reason = models.CharField(max_length=2000)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    lot__isnull=False, test__isnull=True, evaluated_at__isnull=True, result=""
+                )
+                | (
+                    Q(lot__isnull=True, test__isnull=False, evaluated_at__isnull=False)
+                    & ~Q(result="")
+                ),
+                name="quality_event_subject",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=QualityEventKind.values, subject_revision__gt=0)
+                & ~Q(system__regex=r"^\s*$")
+                & ~Q(number__regex=r"^\s*$")
+                & ~Q(reason__regex=r"^\s*$"),
+                name="quality_event_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(link="") | Q(link__iregex=r"^https?://"),
+                name="quality_event_web_link",
+            ),
+            models.CheckConstraint(
+                condition=Q(withdrawn=False) | Q(replaces__isnull=False),
+                name="quality_event_withdrawal",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.system} · {self.number}"
+
+    @property
+    def subject(self):
+        return self.test or self.lot
+
+    @property
+    def reference(self):
+        revision = f" · revision {self.external_revision}" if self.external_revision else ""
+        return f"{self.get_kind_display()} · {self}{revision}"
+
+    @property
+    def history_title(self):
+        if self.withdrawn:
+            return "Quality event link withdrawn"
+        return "Quality event link corrected" if self.replaces_id else "Quality event linked"
+
+    @property
+    def history_detail(self):
+        subject = f"{self.test} · {self.result}" if self.test_id else f"Lot {self.lot}"
+        address = f" · {self.link}" if self.link else ""
+        prior = f" · replaces link {self.replaces_id}" if self.replaces_id else ""
+        return (
+            f"Link {self.pk}{prior} · {subject} · revision {self.subject_revision} · "
+            f"{self.reference}{address}"
+        )

@@ -33,6 +33,8 @@
     "tests/test_core.py",
     "tests/test_impact_assessment.py",
     "tests/test_lot_record_export.py",
+    "tests/test_quality_event_links.py::test_link_and_audit_rollback_together",
+    "tests/test_quality_event_links.py::test_quality_links_all_event_types_corrects_and_withdraws_with_history",
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-003" = [
@@ -119,6 +121,8 @@
     "tests/test_journey.py",
     "tests/test_lookups.py",
     "tests/test_lot_decision_queue.py",
+    "tests/test_quality_event_links.py::test_quality_role_is_rechecked_after_a_concurrent_revocation",
+    "tests/test_quality_event_links.py::test_roles_and_methods_are_checked_on_every_link_action",
     "tests/test_review_qualification.py",
     "tests/test_security_hardening.py",
 ]
@@ -479,12 +483,14 @@
     "analytical/tests/test_nonconformance.py",
     "analytical/tests/test_nonconformance_views.py",
     "e2e/test_nonconformance_journey.py",
+    "e2e/test_quality_event_links_journey.py",
     "stability/tests/test_services.py::test_evidence_link_rules",
     "stability/tests/test_services.py::test_external_evidence_path_and_stale_signature",
     "tests/test_assessment_nonconformance.py",
     "tests/test_assessment_nonconformance_views.py",
     "tests/test_impact_assessment.py",
     "tests/test_impact_assessment_views.py",
+    "tests/test_quality_event_links.py",
 ]
 "OQ-015" = [
     "e2e/test_customer_certificate_journey.py",
@@ -518,6 +524,7 @@
     "tests/test_backup_restore_checks.py",
     "tests/test_certificate_data.py",
     "tests/test_lot_record_export.py",
+    "tests/test_quality_event_links.py::test_signed_result_and_lot_keep_original_evidence_and_export_new_history",
     "tests/test_record_archive.py",
     "tests/test_security_hardening.py",
     "tests/test_session_controls.py",

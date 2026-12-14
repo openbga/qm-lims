@@ -152,6 +152,7 @@
   <p class="mt-3 mb-0">An impact assessment records what a failure affected and the decision on each record; it changes nothing on this lot. A hold placed through it is this lot's quality hold.</p>
 {% endpanel %}
 {% endif %}
+{% include "quality/includes/quality_events.html" with links=quality_events lot=lot can_link=can_dispose only %}
 {% panel title="Supplier certificates" heading_id="certificates-heading" %}
   {% fill actions %}{% if can_record and supplied and lot.state == 'quarantine' and not certificate_blocker %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:certificate_new' lot.pk %}">Record supplier certificate</a>{% endif %}{% endfill %}
   {% if certificates %}

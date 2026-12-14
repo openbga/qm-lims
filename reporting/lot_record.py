@@ -209,6 +209,12 @@ LOT_SECTIONS = (
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
     ),
+    Section(
+        "quality_events",
+        "Quality event links",
+        "quality.QualityEventLink",
+        lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
+    ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
     Section(

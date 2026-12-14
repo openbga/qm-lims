@@ -1,0 +1,32 @@
+{% load ui %}
+{% comment %}A lot also shows its tests' links. Correct or withdraw a link on its original record.{% endcomment %}
+{% if links.history or can_link %}
+{% panel title="Quality events" heading_id="quality-events-heading" count=links.current|length flush=True %}
+  {% fill actions %}{% if can_link %}{% if lot %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:lot_event_new' lot.pk %}">Link quality event</a>{% elif test.evaluated_at %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:test_event_new' test.pk %}">Link quality event</a>{% endif %}{% endif %}{% endfill %}
+  {% for row in links.current %}
+    {% panel_section rule=forloop.counter0 %}
+    <dl class="vr-facts">
+      {% fact label=row.get_kind_display %}{{ row.system }} · {% if row.link %}<a href="{{ row.link }}" rel="noopener noreferrer">{{ row.number }}</a>{% else %}{{ row.number }}{% endif %}{% if row.external_revision %} · revision {{ row.external_revision }}{% endif %}{% endfact %}
+      {% if row.test_id %}{% fact label="Result at linking" %}{% if lot %}<a href="{% url 'analytical:test_detail' row.test_id %}">{{ row.test }}</a> · {% endif %}{{ row.result }} · test revision {{ row.subject_revision }}<small>Submitted {{ row.evaluated_at|when }}</small>{% endfact %}
+      {% else %}{% fact label="Lot revision at linking" value=row.subject_revision %}{% endif %}
+      {% fact label="Recorded" %}{{ row.recorded_at|when }}<small>by {{ row.recorded_by|person }}</small>{% endfact %}
+      {% fact label="Reason" value=row.reason wide=True %}
+    </dl>
+    {% if can_link %}{% if test or not row.test_id %}
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:event_correct' row.pk %}">Correct quality event link<span class="visually-hidden"> for {{ row.number }}</span></a>
+        <a class="btn btn-sm btn-outline-danger" href="{% url 'quality:event_withdraw' row.pk %}">Withdraw quality event link<span class="visually-hidden"> for {{ row.number }}</span></a>
+      </div>
+    {% endif %}{% endif %}
+    {% endpanel_section %}
+  {% empty %}
+    {% panel_section %}<p class="vr-muted">{% if test and not test.evaluated_at %}Link a quality event here once a result is submitted, or link it to the lot.{% else %}No quality events linked.{% endif %}</p>{% endpanel_section %}
+  {% endfor %}
+  {% fill footer %}{% if links.current %}These links do not place a hold or change a decision. Manage the events in the quality system.{% endif %}{% endfill %}
+{% endpanel %}
+{% if links.history %}
+{% history_panel events=links.history title="Quality event link history" heading_id="quality-event-history-heading" collapsible=True %}
+  {% for row in links.history %}{% history_item title=row.history_title at=row.recorded_at actor=row.recorded_by reason=row.reason detail=row.history_detail %}{% endfor %}
+{% endhistory_panel %}
+{% endif %}
+{% endif %}
