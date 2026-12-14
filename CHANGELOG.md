@@ -28,7 +28,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   > **Technical notes**
   >
-  > - Apply `stability.0010_ongoing_stability`. Existing protocols retain their original content digests and have no yearly rule. A new protocol version can add a rule. Ordinary studies retain the existing uniqueness check. Yearly programmes allow repeated studies of a lot in the same closure, so restoring the old constraint after those starts can fail.
+  > - Apply `stability.0010_ongoing_stability` and `stability.0011_year_bounds`. The second keeps both year constraints identical after a PostgreSQL backup and restore. Existing protocols retain their original content digests and have no yearly rule. A new protocol version can add a rule. Ordinary studies retain the existing uniqueness check. Yearly programmes allow repeated studies of a lot in the same closure, so restoring the old constraint after those starts can fail.
   > - Production records and confirmations are append-only. Unsigned audit actions are `stability.production_recorded`, `stability.production_corrected` and `stability.no_production_confirmed`. The synthetic demonstration uses `demo.stability_year` to label a prior year while keeping real approval and signing times.
   > - Lot record exports include the production history. Product review packages add `stability-enrolment.csv`. It shows whole manufacture years touched by the period and repeats each line's distinct lot count on its study rows.
 

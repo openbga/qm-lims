@@ -489,3 +489,59 @@ def test_production_blocks_a_concurrent_confirmation_under_a_different_code(
     assert "Production is recorded" in str(results["second"])
     assert not NoProduction.objects.exists()
     assert sum(row.status == "Due" for row in programme().lines) == 2
+
+
+@pytest.mark.parametrize(
+    ("model", "name"),
+    [
+        (ProductionFacts, "stability_production_stated"),
+        (NoProduction, "stability_no_production_stated"),
+    ],
+)
+def test_year_constraints_survive_restore_and_preserve_both_endpoints(model, name):
+    """Reapply the exported check as pg_restore does, then test it independently of triggers."""
+    from django.db import IntegrityError, connection
+
+    with connection.cursor() as cursor:
+        table = model._meta.db_table
+        cursor.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid = %s::regclass AND conname = %s",
+            [table, name],
+        )
+        (definition,) = cursor.fetchone()
+        with transaction.atomic():
+            # Use the actual column types, including varchar casts in the expression.
+            cursor.execute(
+                "CREATE TEMP TABLE year_copy ON COMMIT DROP AS "
+                f"SELECT * FROM {connection.ops.quote_name(table)} WITH NO DATA"
+            )
+            cursor.execute("ALTER TABLE year_copy ADD CONSTRAINT stated " + definition)
+            cursor.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'year_copy'::regclass AND conname = 'stated'"
+            )
+            assert cursor.fetchone() == (definition,)
+
+            def insert(year, manufactured=None):
+                if model is ProductionFacts:
+                    cursor.execute(
+                        "INSERT INTO year_copy (year, manufactured_on, packaging, basis, reason) "
+                        "VALUES (%s, %s, %s, 'Synthetic facts', 'Checked')",
+                        [year, manufactured, '["Synthetic"]'],
+                    )
+                else:
+                    cursor.execute(
+                        "INSERT INTO year_copy (year, packaging, reason) "
+                        "VALUES (%s, 'Synthetic', 'Checked')",
+                        [year],
+                    )
+
+            for year in (1, 9999):
+                insert(year, date(year, 1, 1))
+            for year in (0, 10000):
+                with pytest.raises(IntegrityError), transaction.atomic():
+                    insert(year)
+            if model is ProductionFacts:
+                with pytest.raises(IntegrityError), transaction.atomic():
+                    insert(2026, date(2025, 12, 31))

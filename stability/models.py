@@ -258,7 +258,8 @@ class ProductionFacts(models.Model):
                 name="stability_production_original",
             ),
             models.CheckConstraint(
-                condition=models.Q(year__range=(1, 9999))
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
                 & (
                     models.Q(manufactured_on__isnull=True)
                     | models.Q(manufactured_on__year=models.F("year"))
@@ -294,7 +295,8 @@ class NoProduction(models.Model):
         ordering = ["-pk"]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(year__range=(1, 9999))
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
                 & ~models.Q(reason__regex=r"^\s*$")
                 & ~models.Q(packaging__regex=r"^\s*$"),
                 name="stability_no_production_stated",
