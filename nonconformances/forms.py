@@ -74,6 +74,10 @@ def clean_offered(form, data):
             form.add_error(field, messages)
         data["nonconformance"] = None
         return data
+    if data.get(SEVERITY) and data["nonconformance"]:
+        from .handoff import EXCLUSIVE
+
+        form.add_error(SEVERITY, EXCLUSIVE)
     if NONE_NEEDED in form.fields:
         data[NONE_NEEDED] = (data.get(NONE_NEEDED) or "").strip()
         if data["nonconformance"] is not None and data[NONE_NEEDED]:
@@ -120,3 +124,61 @@ class ReferenceForm(forms.Form):
 
     def clean(self):
         return clean_offered(self, super().clean())
+
+
+SEVERITY = "lab_ops_severity"
+
+
+def severity_field(*, required=False):
+    from .lab_ops import SEVERITIES
+
+    return forms.ChoiceField(
+        label="Proposed severity for Lab Ops",
+        required=required,
+        choices=[("", "Choose severity" if required else "Do not request"), *SEVERITIES],
+        help_text="Lab Ops staff review the proposed severity.",
+    )
+
+
+def offer_handoff(form):
+    form.fields[SEVERITY] = severity_field()
+    form.fields[SEVERITY].help_text = (
+        "Choose a severity to request a nonconformance in OpenBGA Lab Ops. "
+        "Leave the manual number and link empty. Lab Ops staff review the proposed severity."
+    )
+
+
+def request_link(form, url):
+    from django.utils.html import format_html
+
+    if NUMBER in form.fields:
+        field = form.fields[NUMBER]
+        field.help_text = format_html(
+            '{} <a href="{}">{}</a>', field.help_text, url, "Request Lab Ops nonconformance"
+        )
+
+
+def request_step(value):
+    """Where the request page was opened from: the conclusion page says so in its link, and
+    anything else is the record."""
+    return value if value in services.FROM_RECORD else services.STEP.RECORD.value
+
+
+class RequestForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    # Posted back hidden: the record states where the request was made.
+    step = forms.ChoiceField(
+        widget=forms.HiddenInput,
+        choices=[(step.value, step.label) for step in services.FROM_RECORD],
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["severity"] = severity_field(required=True)
+
+
+class CancelRequestForm(forms.Form):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    reason = forms.CharField(
+        label="Reason for cancellation", max_length=2000, widget=forms.Textarea(attrs={"rows": 2})
+    )

@@ -4,7 +4,7 @@ urls: accounts:user_create
 views: accounts.views.user_create
 templates: accounts/form.html
 models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Create a named account with its initial password and laboratory roles. Your signature PIN authorizes it, and the new user must change the password at first sign-in.
 ---
 
@@ -63,6 +63,8 @@ A signing card (the signature band with "New account") states the meaning **acco
 | Starting revision | `User.management_revision` | Display integer | — | New account starts at revision 1 |
 
 ## Rules and hidden logic
+
+The username `system.lab_ops_delivery` is reserved for Lab Ops delivery. Choose a different username for a person.
 
 The username must be valid and unused. Password confirmation mismatch shows **Passwords do not match.** Configured validators reject passwords too similar to identity, too short, common or entirely numeric. Passwords and PINs are never copied into history or signature content; they are cleared when the form rerenders after an error.
 

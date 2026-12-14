@@ -492,3 +492,64 @@ def test_signed_self_security_change_commits_then_logs_out(users, action):
     elif action == "reenroll_pin":
         assert not PINCredential.objects.filter(user=target).exists()
     assert_secret_free(users)
+
+
+def test_delivery_identity_stays_read_only_in_users_and_roles(users, client):
+    from nonconformances import handoff
+
+    actor = handoff._system_actor()
+    client.force_login(users["manager"])
+    page = client.get(reverse("accounts:user_detail", args=[actor.pk]))
+    assert page.status_code == 200
+    assert "Reserved for Lab Ops delivery" in page.content.decode()
+    assert "Enrollment required" not in page.content.decode()
+    for action in admin.ACTIONS:
+        url = reverse("accounts:user_action", args=[actor.pk, action])
+        assert url not in page.content.decode()
+        assert client.get(url).status_code == client.post(url, {}).status_code == 403
+
+    with pytest.raises(PermissionDenied):
+        change(users, "reactivate", user=actor)
+    with pytest.raises(PermissionDenied):
+        change(users, "reset_password", user=actor, temporary_password=REPLACEMENT)
+    with pytest.raises(PermissionDenied):
+        assign_roles(actor=users["manager"], user=actor, roles=["analyst"], reason="Synthetic")
+    actor.refresh_from_db()
+    assert not actor.is_active and not actor.has_usable_password() and not actor.groups.exists()
+    assert actor.management_revision == 1
+    assert not ElectronicSignature.objects.filter(
+        object_type="accounts.user", object_id=str(actor.pk)
+    ).exists()
+
+
+def test_delivery_name_cannot_be_used_when_provisioning_staff(users):
+    from accounts.services import provision_account
+    from nonconformances import handoff
+
+    for name in [handoff.ACCOUNT, handoff.ACCOUNT.replace(".", "．")]:
+        with pytest.raises(ValidationError, match="reserved for Lab Ops delivery"):
+            create(users, username=name)
+        with pytest.raises(ValidationError, match="reserved for Lab Ops delivery"):
+            provision_account(
+                actor=users["manager"],
+                username=name,
+                password=PASSWORD,
+                first_name="Synthetic",
+                last_name="Example",
+                roles=["analyst"],
+                reason="Synthetic assignment",
+            )
+    assert not get_user_model().objects.filter(username=handoff.ACCOUNT).exists()
+
+
+def test_preexisting_staff_name_is_never_taken_over_by_delivery(users):
+    from nonconformances import handoff
+
+    person = get_user_model().objects.create_user(username=handoff.ACCOUNT, password=PASSWORD)
+    with pytest.raises(ValidationError, match="not a system account"):
+        handoff._system_actor()
+    change(users, "deactivate", user=person)
+    with pytest.raises(ValidationError, match="not a system account"):
+        handoff._system_actor()
+    change(users, "reactivate", user=person)
+    assert fresh(person).is_active

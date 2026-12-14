@@ -7,7 +7,14 @@ from django.views.decorators.debug import sensitive_variables
 
 from core.audit import record_event
 
+from .models import LAB_OPS_DELIVERY
+
 ROLES = frozenset({"analyst", "reviewer", "quality", "admin", "auditor"})
+
+
+def check_staff_username(username):
+    if get_user_model().normalize_username(username) == LAB_OPS_DELIVERY:
+        raise ValidationError("This username is reserved for Lab Ops delivery.")
 
 
 @transaction.atomic
@@ -51,6 +58,7 @@ def provision_account(*, actor, username, password, first_name, last_name, roles
     from .administration import account_lock
 
     account_lock()
+    check_staff_username(username)
     user = get_user_model()(username=username, first_name=first_name, last_name=last_name)
     validate_password(password, user)
     user.full_clean(exclude=["password"])

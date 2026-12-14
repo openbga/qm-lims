@@ -40,6 +40,86 @@ Enroll the administrator's own PIN at `/signature-pin/` by confirming the login 
 
 Every administrative web change signs the account revision with meaning `account_authorized` and records safe before/after values. A sign-in announcement change signs the announcement revision with meaning `announcement_authorized` and records the previous and new text. The account detail history shows this evidence; no password, PIN or credential hash is exposed. All account-management changes revoke existing target sessions on their next request; signatures additionally check revocation inside their transaction. Self-administration signs out the actor immediately. A stale page must be reloaded and reviewed before signing. Trusted `create_staff`/`assign_roles` operator commands remain audited but unsigned; restrict application-shell access and document its use under the recovery procedure.
 
+## Deliver nonconformances to OpenBGA Lab Ops
+
+Apply the application migrations before enabling the connection. In Lab Ops, register this
+deployment as an external system and set its HTTPS origin. Enable the nonconformance module and
+issue a scoped token with `nc.open`. Store the token through the deployment's secret settings.
+
+| Setting | Value |
+|---|---|
+| `LAB_OPS_BASE_URL` | HTTPS origin of the Lab Ops deployment that issued the token |
+| `LAB_OPS_TOKEN` | Full bearer token with `nc.open` |
+| `LAB_OPS_QM_BASE_URL` | This deployment's HTTPS origin as registered in Lab Ops, including any non-default port |
+
+Use origins without a path prefix, query or fragment. Set the same connection values on the
+web service and the scheduled delivery process. At the request steps, QM LIMS checks the
+connection's capabilities and offers the request when the module and scope are available. Pages
+reuse the last answer for one minute in each web process, so after the module, the scope or the
+connection changes, the offer follows within a minute. Saving a request always asks Lab Ops
+again. Staff can type a reference when the connection is absent or unavailable. The synthetic
+demo leaves the connection unset.
+
+Run the following from the same release and against the same database as the web service.
+Schedule it every minute. Each run handles up to 50 due requests. Overlapping runs skip locked
+records, and Lab Ops recognizes retries by the request's original key and body.
+
+```sh
+python manage.py deliver_lab_ops_requests
+```
+
+Each delivery attempt is recorded in the investigation or assessment history by the reserved
+inactive account `system.lab_ops_delivery`. Leave this account inactive, without usable
+credentials, roles, staff status or permissions: the command refuses to run otherwise. The
+command creates it on the first delivery run with due work. Users and roles shows this account
+read-only. The username is reserved when creating staff accounts. Resolve any pre-existing
+name collision before enabling delivery. The worker refuses to use a staff identity.
+Check waiting records for
+connection, token, scope, module, rate limit or transport failures. A waiting request is retried
+after one minute, then after two, four and so on up to one hour between attempts, so after a
+long outage or a token rotation delivery resumes within an hour without action. A timeout can
+occur after Lab Ops has created the record; the retry sends the same key and receives the same
+number. Use the original Lab Ops deployment and connection when rotating a token so receipts
+remain available. If the recorded Lab Ops address changes, delivery waits for the original
+address.
+
+If an attempt cannot be recorded here (a database or audit failure), the run logs the request id
+and the error type, postpones that request and continues with the others. The command then exits
+with an error after its count, so the scheduler reports it. The request shows "A delivery attempt
+could not be recorded here. Delivery will be retried."
+
+A request that is waiting for delivery, or delivered, counts at conclusion. Later delivery
+displays the returned number and link without editing signed evidence. Quality can cancel an
+undelivered request while the source record is open. Cancel any undelivered request before withdrawing
+an assessment started in error. The command stops any request still queued on a withdrawn
+assessment without sending it and records why. A delivered reference stays on the assessment.
+
+### When delivery of a request stops
+
+A conflict (409) or another refusal that a retry cannot change (for example 400 for invalid
+input, such as a link-back host that is not the one registered in Lab Ops, or 413 or 415) stops
+delivery. The record
+shows "Lab Ops delivery stopped." with the reason, and the command sends nothing more for it.
+The saved request cannot be edited or sent again, so correcting the registration afterwards
+does not deliver it.
+
+| Record | What to do |
+|---|---|
+| Open | The stopped request does not count at conclusion: the conclusion page and the signature are refused until it is cancelled. Check in Lab Ops whether a nonconformance exists for the record (a timeout before the refusal can hide one). Quality then selects **Cancel Lab Ops request**, gives the reason, and enters the reference by hand with **Record nonconformance**: the existing Lab Ops number, or the number of one raised in Lab Ops by hand. One request is kept per record, so a second request cannot be made. Correct the cause (usually the registered origin or the token's scope) before the next request. |
+| Closed | Only a request that was still waiting when the conclusion was signed can stop afterwards. The signed conclusion keeps that request and cannot change, and the request can no longer be cancelled. Raise the nonconformance in Lab Ops by hand, naming the QM LIMS record (for example INV-12) in it, and keep the cross-reference under your quality procedure. The record here keeps showing that delivery stopped, with the reason; the product review data and the lot record export state the same. |
+
+To find stopped requests, filter the audit trail by the action `nonconformance.lab_ops_delivery`:
+the event of a stopped request records the outcome `stopped` and the reason.
+
+### Rolling back
+
+Do not migrate `nonconformances` back past `0003_labopsrequest` once requests exist. Reversing it
+drops the table with every saved request, including requests that signed conclusions kept.
+
+Source for the connection, retries and refusals:
+[OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md),
+accessed 2026-12-14.
+
 ## Responsibilities and recovery decisions
 
 | Owner | Required decision or evidence |
