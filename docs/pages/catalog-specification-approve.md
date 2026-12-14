@@ -68,7 +68,7 @@ Independent review and electronic signature that approves a draft specification 
 ## Rules and hidden logic
 
 - For inspection by lot size, verify every band and severity against the named site procedure and inspection level. Approval rechecks the entire scheme, including consecutive bounds, sample sizes and a final reject number exactly one above the accept number.
-
+- Approval refuses a lot-size inspection marked **Required for each sampled container**. Remove that test from the draft and add it again with the container option clear. A separate test can cover individual containers.
 - A line marked **Required for each sampled container** needs its own reviewed result on each individual container sample. Approval signs that choice. A mass variation line and its assay must use the same kind of sample.
 - **Draft only**: "Only draft revisions can be approved." (shown on the page as "Not permitted", and by the server).
 - **Independence**: "You authored this revision; another quality approver must sign." or "You edited this draft; another quality approver must sign." The server rechecks at signing.

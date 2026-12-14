@@ -72,6 +72,14 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Run migrations and schedule `python manage.py refresh_lab_ops_statuses` alongside delivery. The connection token needs `nc.read` as well as `nc.open`. Status changes and outages are audited separately. The signed record, lot export and product review stay unchanged.
 
+- **Fixed**: Keep whole-lot inspections separate from container tests · Specifications · 2026-12-14 · [#210](https://github.com/openbga/qm-lims/pull/210)
+
+  **Add test** and specification approval now refuse a lot-size inspection marked **For each sampled container**.
+  Use separate lines to avoid repeating the whole lot’s sample count for every container.
+  Fixed single and double sampling plans can still apply to each container.
+
+  In the application: **Specifications and methods: Specifications**
+
 - **Added**: Link lots and test results to events in the quality system · Lots · 2026-12-14
 
   Quality staff can use **Link quality event** on a lot or a submitted test result to reference an external deviation, corrective or preventive action, change or complaint. Enter the event number in **Find lot** to see the affected lots. The lot export keeps corrections and withdrawals, and a link changes no signed decision or hold.

@@ -953,6 +953,11 @@ def _validate_stages(line, errors):
             return
         if not line.required:
             errors["required"] = "An inspection by lot size is a required test."
+        if line.per_container:
+            errors["per_container"] = (
+                "Inspection by lot size applies to the whole lot. "
+                'Clear "For each sampled container".'
+            )
         if line.result_type != "count" or line.unit != stage_tests.COUNT_UNIT:
             errors["result_type"] = "An inspection by lot size judges a count in the unit count."
         if line.lower_limit is not None or line.upper_limit is not None or not line.upper_inclusive:
