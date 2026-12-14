@@ -611,6 +611,14 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Fixed**: Compare frozen laboratory records with their own signatures · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
+
+  The offline archive check flags differences between signed and stored monitoring records, accepted configurations and lists of rehearsal files. A missing signature fails the check. Earlier approvals remain verifiable after newer versions take effect.
+
+  > **Technical notes**
+  >
+  > - Both laboratory archive versions use the same checks. No database or archive format change is needed.
+
 - **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
 
   The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.

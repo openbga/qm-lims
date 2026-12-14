@@ -76,6 +76,15 @@ LAB_RECORDS = (
 )
 LAB_HISTORY = ("core.auditevent", "core.electronicsignature", "core.auditreview")
 LAB_TABLES = LAB_RECORDS + LAB_HISTORY
+# These fields stay frozen even when a later approval supersedes a record.
+# Compare them with their own signature, without comparing the later revision.
+FROZEN_FIELDS = {
+    "monitoring.limits": ("approved", ("content", "content_hash")),
+    "monitoring.sample": ("reviewed", ("content", "content_hash")),
+    "monitoring.investigation": ("concluded", ("content", "content_hash")),
+    "validation.useacceptance": ("accepted", ("configuration", "configuration_hash")),
+    "validation.rehearsal": ("accepted", ("evidence",)),
+}
 RECORD_SCHEMA = "oq.lot-record/1"
 MANIFEST_SCHEMA = "oq.lot-record-manifest/1"
 REPORT_FORMAT = "oq.archive-check/1"
@@ -586,6 +595,7 @@ class LaboratoryCheck:
         self.held = {label: set() for label in (*self.tables, "accounts.user")}
         self.needed = {label: set() for label in self.held}
         self.signed_events = {}
+        self.frozen = {}
         self.conclusions = {}
         self.attachments = {}
         self.work = {}
@@ -707,6 +717,17 @@ class LaboratoryCheck:
             content.get("revision") != row["revision"]
         ):
             self.evidence.problem(f"signature #{pk} does not match its signed event")
+        if kind in FROZEN_FIELDS:
+            meaning, fields = FROZEN_FIELDS[kind]
+            if row["meaning"] == meaning:
+                expected = self.frozen.pop((kind, record_id), None)
+                if content.get("id") != record_id or expected != _digest(
+                    {field: content.get(field) for field in fields}
+                ):
+                    self.evidence.problem(
+                        f"{kind} #{subject}: evidence differs from the signed copy"
+                    )
+                self.evidence.counted += 1
         if kind == "validation.periodicreview" and row["meaning"] == "concluded":
             expected = self.conclusions.pop(record_id, None)
             if expected != digest:
@@ -715,6 +736,12 @@ class LaboratoryCheck:
                 )
 
     def row(self, label, row, links):
+        if label in FROZEN_FIELDS:
+            meaning, fields = FROZEN_FIELDS[label]
+            if row["state"] == meaning or (
+                label == "validation.useacceptance" and row["state"] == "superseded"
+            ):
+                self.frozen[label, row["id"]] = _digest({field: row[field] for field in fields})
         for field, target in links.items():
             if field == "events":
                 self.needed[target].update(row[field])
@@ -818,6 +845,10 @@ class LaboratoryCheck:
             self.complete.problem(f"{len(self.signed_events)} signed events lack their signatures")
         if self.work:
             self.complete.problem(f"{len(self.work)} equipment uses lack their work event")
+        for label, pk in self.frozen:
+            self.complete.problem(
+                f"{label} #{pk} lacks a signature for '{FROZEN_FIELDS[label][0]}'"
+            )
         for pk in self.conclusions:
             self.complete.problem(f"validation.periodicreview #{pk} lacks its signed conclusion")
         for extra in sorted(self.present - self.expected):

@@ -387,6 +387,108 @@ def test_accepted_use_preserves_and_checks_frozen_configuration(people, configur
     assert any("configuration differs" in p for p in problems(check, "evidence"))
 
 
+def test_superseded_configuration_still_matches_its_own_signature(people, configured, tmp_path):  # noqa: F811
+    original = intended_use.accept(intended_use.record(people), people["approver"])
+    current = intended_use.accept(intended_use.record(people), people["approver"])
+    intended_use.record(people)
+    folder = tmp_path / "laboratory"
+    write(folder, people["auditor"])
+    label = "validation.useacceptance"
+    previous, active, draft = rows(folder, label)
+    assert previous["state"] == "superseded" and previous["id"] == original.pk
+    assert active["id"] == current.pk and draft["state"] == "recorded"
+    assert standalone(folder).returncode == 0
+    previous["configuration"]["methods"] = []
+    previous["configuration_hash"] = archive_check._digest(previous["configuration"])
+    rewrite_table(
+        folder,
+        label,
+        b"".join(json.dumps(row).encode() + b"\n" for row in (previous, active, draft)),
+    )
+    check = archive_check.build_report(folder)
+    assert statuses(check)["checksums"] == statuses(check)["completeness"] == "passed"
+    assert statuses(check)["evidence"] == "review"
+    (issue,) = problems(check, "evidence")
+    assert f"{label} #{original.pk}" in issue and "signed" in issue
+    assert standalone(folder).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["monitoring.limits", "monitoring.sample", "monitoring.investigation", "validation.rehearsal"],
+)
+def test_frozen_fields_must_match_signed_copy(
+    people,  # noqa: F811
+    records,
+    tmp_path,
+    label,
+    django_user_model,
+):
+    if label == "monitoring.investigation":
+        from monitoring.tests import test_services as cases
+        from monitoring.tests.conftest import make_people
+
+        reviewers = make_people(django_user_model)
+        point, _ = make_point(
+            reviewers,
+            code="SYN-ARCHIVE-TEMP",
+            kind="other",
+            lines=[
+                {
+                    "code": "temperature",
+                    "name": "Temperature",
+                    "unit": "°C",
+                    "result_type": "numeric",
+                }
+            ],
+        )
+        sample = log(reviewers, point)
+        read(reviewers, sample, {"temperature": ("", "11")})
+        cases.review(reviewers, sample)
+        case = cases.open_investigation(reviewers, [monitoring.Reading.objects.get(sample=sample)])
+        cases.findings(reviewers, case)
+        cases.conclude(reviewers, case)
+    folder = tmp_path / "laboratory"
+    write(folder, people["auditor"], "--equipment-uses")
+    (row,) = rows(folder, label)
+    if label == "validation.rehearsal":
+        row["evidence"] = []
+    else:
+        row["content"]["note"] = "Synthetic difference"
+        row["content_hash"] = archive_check._digest(row["content"])
+    rewrite_table(folder, label, json.dumps(row).encode())
+    check = archive_check.build_report(folder)
+    assert statuses(check)["checksums"] == statuses(check)["completeness"] == "passed"
+    assert statuses(check)["evidence"] == "review"
+    (issue,) = problems(check, "evidence")
+    assert label in issue and "signed" in issue
+    assert standalone(folder).returncode == 2
+
+
+def test_reviewed_sample_requires_its_signature_even_without_the_event(
+    people,  # noqa: F811
+    records,
+    tmp_path,
+    monkeypatch,
+):
+    original = laboratory_archive._tables
+
+    def without_review(**selection):
+        for table in original(**selection):
+            if table.model in (AuditEvent, ElectronicSignature):
+                table = table.exclude(object_type="monitoring.sample")
+            yield table
+
+    monkeypatch.setattr(laboratory_archive, "_tables", without_review)
+    folder = tmp_path / "laboratory"
+    with pytest.raises(CommandError, match="fails its check"):
+        write(folder, people["auditor"])
+    check = archive_check.build_report(folder)
+    assert statuses(check)["completeness"] == "failed"
+    assert any("monitoring.sample" in p for p in problems(check, "completeness"))
+    assert standalone(folder).returncode == 1
+
+
 @pytest.mark.parametrize("microseconds", [0, 1, 999, 1000, 999999])
 def test_standalone_review_check_matches_signed_time_precision(microseconds):
     from django.core.serializers.json import DjangoJSONEncoder
