@@ -49,6 +49,16 @@ Keep drafts outside the repository. Review messages as plain text, including the
 
 The browser tests use synthetic messages and Django’s active language direction to preview the staff shell. After the [test setup](#checks-before-a-pull-request), run `uv run --locked --group e2e pytest -c e2e/pytest.ini e2e/test_shell_direction.py`. In the preview, navigation starts on the right and Help opens on the left. Keep English pages, form dialogs and help articles left to right until their own translations are ready for review. The preview leaves language settings unchanged.
 
+### Reviewing document headings
+
+Fixed headings on certificates of analysis and printed lot records have a separate catalog. Use the review directory above and run the extractor with the document group.
+
+```sh
+uv run --locked python scripts/shell_messages.py --group documents > "$review_dir/document-headings.pot"
+```
+
+Keep each heading literal, with `noop` and a fixed context, as in `{% translate "Results" noop context "Certificate heading" %}`. Django extracts the message for review and prints the original English even under a language override. Exclude record identifiers, dynamic titles, remarks, results and scientific statements. A future change to the printed language needs approved wording, font and layout checks, and a decision on how to record the language of newly issued documents. Existing certificates keep their issued bytes.
+
 ## Changelog entries
 
 Every change that users, deployers or integrators can observe adds one file to [changelog.d/](changelog.d/) in the same pull request. The application shows these entries under **What's new**, and `CHANGELOG.md` is generated from them, so never edit `CHANGELOG.md` by hand.

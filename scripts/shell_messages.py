@@ -1,5 +1,6 @@
-"""Write a gettext template for the staff shell to stdout without touching source files."""
+"""Write a gettext template for the staff shell or document headings to stdout."""
 
+import argparse
 import os
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Only the reviewed shell sources. Keep data, installed packages, test strings, uploads and
+# Only the reviewed sources. Keep data, installed packages, test strings, uploads and
 # operational files outside the search. Django creates temporary Python files beside templates.
 SOURCES = (
     "accounts/context_processors.py",
@@ -23,12 +24,25 @@ SOURCES = (
     "templates/layouts/document.html",
     "whatsnew/templates/whatsnew/button.html",
 )
+DOCUMENT_SOURCES = (
+    "reporting/templates/reporting/_certificate.html",
+    "reporting/templates/reporting/pdf/lot_record.html",
+)
+GROUPS = {"shell": SOURCES, "documents": DOCUMENT_SOURCES}
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--group",
+        choices=GROUPS,
+        default="shell",
+        help="Staff shell (default) or review-only document headings.",
+    )
+    group = parser.parse_args(argv).group
     with tempfile.TemporaryDirectory() as directory:
         stage = Path(directory)
-        for name in SOURCES:
+        for name in GROUPS[group]:
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, target)

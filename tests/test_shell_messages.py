@@ -13,6 +13,7 @@ from django.utils.translation import templatize, trans_real
 from accounts.context_processors import ROLE_LABELS
 from accounts.services import ROLES
 from core.navigation import SECTIONS, nav_sections
+from scripts import shell_messages
 from scripts.shell_messages import ROOT, SOURCES
 
 
@@ -86,6 +87,25 @@ def test_extract_only_static_shell_messages():
     assert "data-vr-theme-value" not in messages
     assert "quality:dashboard" not in messages
     assert "%(user)" not in messages
+
+
+@pytest.mark.parametrize("options", [[], ["--group", "shell"], ["--group", "documents"]])
+def test_extractor_stages_only_the_requested_sources(options, monkeypatch, capsys):
+    """Check the extraction boundary without requiring GNU gettext to run the test suite."""
+    expected = shell_messages.DOCUMENT_SOURCES if "documents" in options else SOURCES
+
+    def extract(command, *, cwd, env, **kwargs):
+        assert "makemessages" in command
+        assert set(env) == {"PATH"}
+        copied = {path.relative_to(cwd).as_posix() for path in cwd.rglob("*") if path.is_file()}
+        assert copied == set(expected)
+        for name in expected:
+            assert (cwd / name).read_bytes() == (ROOT / name).read_bytes()
+        (cwd / "locale/django.pot").write_bytes(b"Synthetic catalog")
+
+    monkeypatch.setattr(shell_messages.subprocess, "run", extract)
+    shell_messages.main(options)
+    assert capsys.readouterr().out == "Synthetic catalog"
 
 
 def test_navigation_landmarks_translate_but_record_names_and_supplied_labels_do_not(
