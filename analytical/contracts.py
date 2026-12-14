@@ -1096,7 +1096,10 @@ def parse_requirement(data):
         # Unwrap once, then validate the entire original result shape with all its exact keys.
         data = data.copy()
         if data.pop("per_container", None) is not True:
-            raise ValidationError("A container requirement must name each sampled container.")
+            raise ValidationError(
+                "Unsupported test-requirement payload. "
+                "A container requirement must set per_container to true."
+            )
         schema = data["schema"] = data.pop("result_schema", None)
     stages = None
     if schema == SCHEMA:
