@@ -4,7 +4,7 @@ urls: validation:review_list
 views: validation.review_views.review_list
 templates: ops/list.html
 models: validation.PeriodicReview, validation.ReviewFinding
-reviewed: 2026-12-01
+reviewed: 2026-12-13
 summary: The laboratory's periodic reviews of access, the audit trail and the system, with their status and open actions. Quality and auditor open reviews; quality, auditor and admin read them.
 ---
 
@@ -43,7 +43,7 @@ Lists the periodic reviews of the people's access, of the audit trail and of the
 
 ## Layout
 
-- Section tabs **Intended use**, **Rehearsals** and **Periodic reviews** (this tab only for quality, auditor and admin), title "Periodic reviews" and an introduction.
+- Section tabs **Intended use**, **Rehearsals**, **Periodic reviews** and **Findings** (the last two tabs are shown to quality, auditor and admin), title "Periodic reviews" and an introduction.
 - A filter bar: **Search**, **Status**, **Review of**, **Apply**, and **Clear all** once a filter is set.
 - A table with the columns **Review** (PR-n, with its procedure under it), **Review of**, **Period** (sortable), **Reviewer**, **Status**, **Next due** (sortable), **Open actions**; paging as on other lists.
 - Empty state: "Open a review once its period has ended. A quality person or an auditor who took no part in what it covers performs it."

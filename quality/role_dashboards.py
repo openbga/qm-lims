@@ -42,6 +42,7 @@ DASHBOARDS = {
     "quality": Dashboard("quality", "Quality", "quality:quality_dashboard"),
     "reviewer": Dashboard("reviewer", "Reviewer", "quality:reviewer_dashboard"),
     "analyst": Dashboard("analyst", "Analyst", "quality:analyst_dashboard"),
+    "auditor": Dashboard("auditor", "Auditor", "quality:auditor_dashboard"),
     "admin": Dashboard("admin", "Admin", "quality:admin_dashboard"),
 }
 

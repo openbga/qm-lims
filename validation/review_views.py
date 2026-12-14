@@ -15,7 +15,8 @@ from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods
 
 from catalog.web import form_status
 from core.models import AuditEvent
@@ -55,6 +56,7 @@ WHAT_A_REVIEW_DOES = (
     "in the quality system and closed here."
 )
 REVIEW_STATUS = [(value, label) for value, label in PeriodicReview.State.choices]
+FINDING_STATUS = [*ReviewFinding.State.choices, ("overdue", "Overdue")]
 
 
 def read_access(user):
@@ -166,6 +168,67 @@ def review_list(request):
         else None,
         empty_body="Open a review once its period has ended. A quality person or an auditor "
         "who took no part in what it covers performs it.",
+    )
+
+
+def finding_list_queryset(state, today):
+    """The findings list's Status filters, also used by the auditor's queues."""
+    findings = ReviewFinding.objects.all()
+    if state == "overdue":
+        return findings.filter(state=ReviewFinding.State.OPEN, due_on__lt=today)
+    return findings.filter(state=state) if state else findings
+
+
+@login_required
+@require_GET
+def finding_list(request):
+    read_access(request.user)
+    today = timezone.localdate()
+    form, data = make_filter(request, FINDING_STATUS)
+    queryset = finding_list_queryset(data.get("status"), today)
+    if q := data.get("q"):
+        queryset = queryset.filter(
+            Q(description__icontains=q) | Q(action__icontains=q) | Q(quality_reference__icontains=q)
+        )
+    page, sort, descending = paginate(
+        request, queryset, {"recorded": ["recorded_at"], "due": ["due_on"]}, "recorded"
+    )
+    rows = [
+        [
+            cell(
+                finding.label,
+                reverse("validation:review_detail", args=[finding.review_id]) + "#findings-heading",
+            ),
+            status(*services.finding_status(finding, today=today)),
+            cell(finding.description, wrap=True),
+            cell(finding.action, wrap=True),
+            day(finding.due_on),
+            stamp(finding.recorded_at),
+            finding.quality_reference,
+        ]
+        for finding in page
+    ]
+    return list_page(
+        request,
+        title="Findings",
+        intro="Findings from periodic reviews. Open a finding to follow it up in its review.",
+        noun="findings",
+        columns=[
+            ("Finding", None, False),
+            ("Status", None, False),
+            ("What was found", None, False, "medium"),
+            ("Action", None, False, "low"),
+            ("Due", "due", False),
+            # The default sort, and the dashboard's "Oldest recorded": never hidden by default.
+            ("Recorded", "recorded", False),
+            ("Quality system reference", None, False, "low"),
+        ],
+        rows=rows,
+        page=page,
+        sort=sort,
+        descending=descending,
+        filter_form=form,
+        empty_body="Findings appear here once they are recorded in a periodic review.",
     )
 
 

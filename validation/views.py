@@ -94,27 +94,7 @@ def drift(acceptance, configuration=None, release=None):
     configuration = configuration or services.configuration_in_force()
     release = services.running_release() if release is None else release
     rows = services.configuration_changes(acceptance.configuration, configuration)
-    accepted = acceptance.accepted_release
-    if not release:
-        finding = (
-            "unknown",
-            "The deployment does not state its release (set SOURCE_REVISION), so the running "
-            "release cannot be compared with the accepted one.",
-        )
-    elif not accepted:
-        finding = (
-            "unknown",
-            f"No release was stated when this record was accepted, so the running release "
-            f"({release}) cannot be compared with it.",
-        )
-    elif release != accepted:
-        finding = (
-            "changed",
-            f"The running release ({release}) is not the accepted one ({accepted}).",
-        )
-    else:
-        finding = ("", "")
-    return rows, finding
+    return rows, services.release_drift(acceptance, release)
 
 
 def _drift_text(rows, finding):
