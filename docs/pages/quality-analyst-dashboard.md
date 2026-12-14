@@ -55,7 +55,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 
 ## Layout
 
-- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer** when the person holds the reviewer role, then **Analyst**, then **Admin** when the person holds the admin role, then **QC flow**. An analyst always has **Analyst** and **QC flow**.
+- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer** when the person holds the reviewer role, then **Analyst**, then **Auditor** and **Admin** when the person holds those roles, then **QC flow**. An analyst always has **Analyst** and **QC flow**.
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
@@ -81,7 +81,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | **New material lot** | Always on this page | Analyst | Opens the New material lot form |
 | A queue name | Always | Analyst | Opens its list with the filters above |
 | A test in **Soonest to start** | A test's holding time ends within 24 hours or has ended | Analyst | Opens the test |
-| **Quality** / **Reviewer** / **Analyst** / **Admin** / **QC flow** tab | Always (only the tabs held) | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Quality** / **Reviewer** / **Analyst** / **Auditor** / **Admin** / **QC flow** tab | Always (only the tabs held) | Analyst | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 

@@ -17,6 +17,7 @@ urlpatterns = [
     path("rehearsals/<int:pk>/accept/", views.rehearsal_accept, name="rehearsal_accept"),
     path("rehearsals/<int:pk>/withdraw/", views.rehearsal_withdraw, name="rehearsal_withdraw"),
     path("reviews/", review_views.review_list, name="review_list"),
+    path("reviews/findings/", review_views.finding_list, name="finding_list"),
     path("reviews/new/", review_views.review_new, name="review_new"),
     path("reviews/<int:pk>/", review_views.review_detail, name="review_detail"),
     path(
