@@ -28,7 +28,7 @@ summary: Record what was actually sampled from a lot against its approved sampli
 ## Good to know
 - A deviation is required when fewer containers or less than the plan's minimum amount are recorded.
 - A deviation blocks QC disposition until quality accepts it.
-- The sampling time must fall within the plan version's effective period and cannot be in the future.
+- Enter a whole minute within the plan’s effective period. Future times cannot be used. A fresh demo plan includes the minute it was created.
 - The amount unit must be the one the approved plan states.
 - Recording sampling makes you an author of the lot's data, so you cannot sign its QC disposition.
 
@@ -79,6 +79,8 @@ Record what was sampled against the assigned plan and create each sample from th
 | Reason | `SamplingRecord.reason` | Text, max 2000 | Yes | Why this is recorded; stored in the audit event. |
 
 ## Rules and hidden logic
+
+- A lot-size inspection needs a signed selection for the receipt before sampling. Once requirements are ready, the lot record offers **Record sampling** and an old **Add sample** link opens this form. A receipt correction holds sampling until quality reconciles the inspection. The required number of containers still comes from the sampling plan.
 
 - The system checks that your account is active and still has the analyst role when saving.
 - Never count an extra sample or a supplier result as a missing container. Use the rows shown for a marked visit. The separate amount and identifier fields apply to single samples.

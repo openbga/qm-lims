@@ -3,7 +3,7 @@ title: Supplier result acceptance record
 urls: quality:acceptance_detail
 views: quality.acceptance_views.acceptance_detail
 templates: ops/record.html
-models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.SupplierQualification, core.ElectronicSignature, core.AuditEvent
+models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.SupplierQualification, core.ElectronicSignature, core.AuditEvent, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: One supplier result proposed or accepted in place of a laboratory test: what it relies on, its state, signatures and history. A reviewer accepts it; it can be withdrawn while the lot is in quarantine.
 ---
@@ -41,6 +41,7 @@ One result of a supplier's certificate proposed or accepted in place of the labo
 - **Details**: what the record relies on, as frozen when it was proposed, then who proposed it and what happened since (see Fields).
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -72,6 +73,7 @@ One result of a supplier's certificate proposed or accepted in place of the labo
 
 ## Rules and hidden logic
 
+- A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file.
 - A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - **States**: Awaiting acceptance, then Accepted once a reviewer signs; either can become Withdrawn, a proposal with a reason and an accepted record with a signature. A withdrawn record is final: propose the supplier's result again.

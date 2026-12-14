@@ -58,6 +58,7 @@ Quality signs authorization of one justified retest or resample within the speci
 
 ## Rules and hidden logic
 
+- A receipt correction on a lot with an inspection by lot size can prevent authorizing another test. Check the lot requirements. The population and source must still match, and quality must reconcile the inspection.
 - A marked test answers for its original container only. A repeat uses that sample or an eligible replacement linked to the same container, subject to the usual authorization. A composite result remains supplementary across repeats.
 
 - **Reassessment test**: the investigation has no lot and no other sample. The form offers only the kind "Retest of the sample taken for the reassessment" and has no sample field; a resample is refused on signing: "A reassessment is tested on the sample taken for it: authorize a retest of that sample." The retest is a test of the same reassessment; the allowance reads "N of M retests used". The reassessment's revision rises by 1, never the lot's.

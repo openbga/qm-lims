@@ -20,9 +20,12 @@ from laboratory.eligibility import equipment_filter, equipment_queryset, reagent
 from laboratory.models import Calibration, Qualification, ReagentLot, TrainingRecord
 from monitoring import services as monitoring
 from monitoring.models import Sample as MonitoringSample
-from planning import figures
+from planning import figures, period_measures
 from planning import services as planning
-from planning.tests.test_admin_dashboard import check_seeded_admin_dashboard
+from planning.tests.test_admin_dashboard import (
+    check_newly_seeded_admin_dashboard,
+    check_seeded_admin_dashboard,
+)
 from planning.tests.test_analyst_dashboard import check_seeded_dashboards
 from planning.tests.test_quality_dashboard import check_seeded_quality_dashboard
 from planning.tests.test_quality_figures import check_count_links
@@ -88,13 +91,18 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         "sampling.samplingplanrevision",
     )
     approvals = ElectronicSignature.objects.filter(object_type__in=configuration)
+    # Five presets, thirteen methods, five specifications and five sampling plans,
+    # plus a separate device rule for the supplier comparison.
+    scoped = RuleSet.objects.get(code="device-supplier", status="approved")
+    assert approvals.filter(object_type="core.ruleset", object_id=str(scoped.pk)).count() == 1
     # Five starter profiles plus the demonstration of individual container identity.
     assert {kind: approvals.filter(object_type=kind).count() for kind in configuration} == {
-        "core.ruleset": 5,
+        "core.ruleset": 5 + 1,
         "catalog.methodrevision": 13,
         "catalog.specificationrevision": 5 + 1,
         "sampling.samplingplanrevision": 5 + 2,
     }
+    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -107,12 +115,27 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     for lane in dashboard.lanes():
         lanes |= counts(lane.queues)
     assert lanes["Requirements not assigned"] == 1
-    assert lanes["Awaiting sampling"] == 1
+    assert lanes["Awaiting sampling"] == 1 + 3
+    assert set(dashboard.lot_queue("awaiting-sampling").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-0002",
+        "SYNTHETIC-LOT-RC-1",
+        "SYNTHETIC-LOT-RC-2",
+        "SYNTHETIC-LOT-RC-4",
+    }
+    assert lanes["Supplier results awaiting acceptance"] == 2
+    assert set(dashboard.lot_queue("supplier-results").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-RC-1",
+        "SYNTHETIC-LOT-RC-2",
+    }
     assert lanes["Tests open"] == 7  # three of 0003, the returned one, three of 0005
     assert lanes["Out of specification, investigation open"] == 2
     assert lanes["Awaiting review"] == 5 + 1  # the five earlier tests and resin A's C6
     check_container_lots()
-    assert lanes["All results reviewed"] == 1
+    assert lanes["All results reviewed"] == 1 + 1
+    assert set(dashboard.lot_queue("results-reviewed").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-0007",
+        "SYNTHETIC-LOT-RC-3",
+    }
     assert lanes["Blocked by an investigation"] == 2
     assert lanes["Certificates to issue"] == 7  # 0009 and six historical releases
     gates = counts(dashboard.gates())
@@ -161,6 +184,7 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     review = PeriodicReview.objects.get(state="open")
     assert ReviewFinding.objects.filter(review=review, state="open").count() == 1
 
+    check_newly_seeded_admin_dashboard(client, people)
     # Each account opens its home tab, and the published accounts are locked as before.
     for key in ACCOUNTS:
         client.force_login(people[key])
@@ -187,6 +211,32 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         .count()
         == 12
     )
+    # The two complete 90-day periods each have a meaningful comparison of reviews.
+    client.force_login(people["quality"])
+    for offset in (0, 90):
+        start = today - timedelta(days=90 + offset)
+        end = today - timedelta(days=1 + offset)
+        url = reverse("planning:figures") + f"?start={start}&end={end}"
+        page = client.get(url)
+        totals = page.context["totals"]
+        assert totals["on_time"] and totals["late"]
+        assert totals["reviewed"] == totals["with_due"]
+        assert all(t.reviewed_at >= reset_started for t in figures.reviewed_tests(start, end))
+        assert b"synthetic scenario days" in page.content
+        for row in page.context["summary"]:
+            assert client.get(row["href"]).context["page_obj"].paginator.count == row["count"]
+
+    history_start = today - timedelta(days=179)
+    deadlines = period_measures.calibrations(history_start, today).order_by("due_date")
+    assert list(deadlines.values_list("timely", flat=True)) == [False, True] * 3
+    concluded = period_measures.investigation_records(history_start, today, "")
+    assert concluded.count() == 8
+    assert all(
+        case.demo_on is not None
+        and case.closed_at >= reset_started
+        and (case.concluded_on - case.opened_on).days in (1, 3)
+        for case in concluded
+    )
     lot_markers = AuditEvent.objects.filter(
         action=figures.DEMO_DAY_ACTION, object_type="quality.lot"
     )
@@ -204,12 +254,13 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         action=figures.DEMO_DAY_ACTION, object_type="analytical.analyticaltest"
     )
     assert {marker.actor_id for marker in test_markers} == {people["analyst"].pk}
+    for marker in test_markers:
+        submission = AuditEvent.objects.get(
+            object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
+        )
+        assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
+        assert marker.occurred_at >= submission.occurred_at
     marker = test_markers.first()
-    submission = AuditEvent.objects.get(
-        object_type=marker.object_type, object_id=marker.object_id, action="test.submitted"
-    )
-    assert marker.actor_id == submission.actor_id and submission.occurred_at >= reset_started
-    assert marker.occurred_at >= submission.occurred_at
     client.force_login(people["quality"])
     test_page = client.get(reverse("analytical:test_detail", args=[marker.object_id]))
     assert test_page.status_code == 200
@@ -231,6 +282,15 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
             assert (result["median"], result["ninth"]) == (Decimal(median), ninth)
             assert (result["oos"], result["invalidated_share"]) == (3, 50)
             assert all(result[key] == 1 for key in ("invalidated", "confirmed", "open"))
+            assert (result["concluded"], result["case_confirmed"], result["case_invalidated"]) == (
+                2,
+                1,
+                1,
+            )
+            assert result["case_median"] == Decimal("2.0") and result["case_ninth"] == 3
+            assert result["threshold"] == 7 and result["beyond"] == 1
+            assert result["calibrations"] == 1
+        assert current["calibration_share"] == 100 and previous["calibration_share"] == 0
         check_count_links(client, page)
     client.force_login(people["analyst"])
     assert client.get(reverse("planning:quality_figures")).status_code == 403

@@ -103,8 +103,10 @@ def test_a_composite_answers_an_ordinary_test_only_and_records_why(people, clien
     assert "identity" in notes["tests"] and "composite" in notes["exclusions"]
 
 
-def supplied(people, *, ordinary=False):
-    data = configure(people, mixed=True)
+def supplied(
+    people, *, ordinary=False, every_lots=None, maximum=None, codes=("identity", "finish")
+):
+    data = configure(people, mixed=True, maximum=maximum)
     if ordinary:
         version(data, scope="ordinary", marked=False)
     qualify(data)
@@ -140,7 +142,8 @@ def supplied(people, *, ordinary=False):
         actor=people["author"],
         supplier=supplier,
         material=data["material"],
-        test_codes=["identity", "finish"],
+        test_codes=list(codes),
+        every_lots=every_lots,
         basis="Synthetic certificate review",
         evidence_ref="SYN-QUAL-01",
         valid_from=timezone.localdate() - timedelta(days=30),
@@ -211,3 +214,81 @@ def test_acceptance_rechecks_current_mark_after_a_new_assignment(people):
     proposed.refresh_from_db()
     assert proposed.state == "proposed"
     assert any("each sampled container" in msg for msg in reliance.standing_problems(proposed))
+
+
+@pytest.mark.parametrize(
+    ("codes", "source"),
+    [
+        (("identity", "finish"), "lot"),
+        (("identity", "finish"), "composite"),
+        (("finish",), "lot"),
+        (("identity",), "composite"),
+    ],
+)
+def test_supplier_comparison_uses_individual_and_lot_results_only_where_they_apply(
+    people, client, codes, source
+):
+    from suppliers import comparison
+    from suppliers.models import Reconfirmation
+    from suppliers.tests.test_comparison import sign
+
+    data, certificate = supplied(people, every_lots=1, maximum=2, codes=codes)
+    lot = data["lot"]
+    duty = Reconfirmation.objects.get(active=True)
+    extra = composite(lot, "C1", "C2") if source == "composite" else item(lot, "LOT")
+    event = collect(data, lot, "C1", "C2", total=2, extra=[extra])
+    sample = event.sources.get(kind=source).sample
+    (one, two), _ = assign(data, lot)
+    complete(data, one)
+    # A reviewed supplementary test of a blend never supplies the missing C2 result.
+    if source == "composite":
+        (supplement,), _ = testing.assign_tests(
+            actor=people["analyst"], sample=sample, supplementary=True, reason="Extra result"
+        )
+        complete(data, supplement)
+    if "identity" in codes:
+        assert comparison.preview(duty, lot).reasons
+    complete(data, two)
+    if "finish" in codes:
+        assert comparison.preview(duty, lot).reasons
+    (ordinary,), _ = testing.assign_tests(actor=people["analyst"], sample=sample, reason="Lot test")
+    complete(data, ordinary)
+    lot.refresh_from_db()
+    preview = comparison.preview(duty, lot)
+    assert not preview.reasons
+    expected = {t.pk for t in (one, two, ordinary) if t.test_code in codes}
+    assert {r["test"] for r in preview.evidence["rows"]} == expected
+    link = reverse("suppliers:confirm", args=[duty.pk, lot.pk])
+    client.force_login(people["approver"])
+    body = client.get(link)
+    assert body.status_code == 200
+    assert certificate.number in body.content.decode()
+    signed = sign(data, duty, lot, pin=PIN)
+    assert signed.state == "confirmed"
+    assert {r["test"] for r in signed.evidence["rows"]} == expected
+    assert not SupplierResultAcceptance.objects.exists()
+    release(data, lot)
+
+
+def test_short_individual_count_does_not_authorize_supplier_comparison(people):
+    from sampling.tests.container_cases import assess
+    from suppliers import comparison
+    from suppliers.models import Reconfirmation
+    from suppliers.tests.test_comparison import sign
+
+    data, _ = supplied(people, every_lots=1, codes=("identity",))
+    lot = data["lot"]
+    duty = Reconfirmation.objects.get(active=True)
+    head = collect(data, lot, "C1", total=2, deviation="Second container missing")
+    assess(data, head)
+    lot.refresh_from_db()
+    (one,), _ = assign(data, lot)
+    complete(data, one)
+    assert comparison.preview(duty, lot).reasons
+    with pytest.raises(ValidationError):
+        sign(data, duty, lot, pin=PIN)
+    assert Reconfirmation.objects.get(active=True) == duty
+    collect(data, lot, "C2", total=2)
+    (two,), _ = assign(data, lot)
+    complete(data, two)
+    assert sign(data, duty, lot, pin=PIN).state == "confirmed"

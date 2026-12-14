@@ -21,9 +21,10 @@ from .context import FIRST_LOT, LAST_FINDING, Context
 from .history import seed_quality_history
 from .lots import seed_lots
 from .monitoring import seed_monitoring
+from .reconfirmation import seed_reconfirmation
 from .resources import seed_resources
 from .reviews import seed_reviews
-from .stability import seed_stability
+from .stability import seed_programme, seed_stability
 
 __all__ = ["FIRST_LOT", "Context", "seeded", "seed_laboratory"]
 
@@ -54,8 +55,10 @@ def seed_laboratory(ctx):
     lots = seed_lots(ctx)
     lots.update(containers.seed_lots(ctx))
     seed_stability(ctx, lots["0009"])
+    seed_programme(ctx, lots)
     seed_quality_history(ctx)
     seed_monitoring(ctx)
     seed_resources(ctx)
+    seed_reconfirmation(ctx)
     seed_reviews(ctx)
     return lots

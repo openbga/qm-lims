@@ -6,7 +6,7 @@
 {% block content %}
 {% panel title="Sampling record being assessed" heading_id="record-heading" class="mb-3" %}<dl class="vr-facts mb-0">
     {% fact label="Lot" %}{{ record.lot.number }}{% endfact %}
-    {% fact label="Sampled" %}<time datetime="{{ record.sampled_at|date:'c' }}">{{ record.sampled_at|date:"Y-m-d H:i T" }}</time> · {{ record.sampled_by|person }} · {{ record.location }}{% endfact %}
+    {% fact label="Sampled" %}{{ record.sampled_at|when:"record" }} · {{ record.sampled_by|person }} · {{ record.location }}{% endfact %}
     {% fact label="Plan" %}{{ record.plan_revision }} · {{ record.plan_revision.get_basis_display }} · at least {{ record.plan_revision.minimum_quantity.normalize }} {{ record.plan_revision.quantity_unit }}{% endfact %}
     {% fact label="Containers (sampled / required / total)" %}{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }} · {{ record.container_ids }}{% endfact %}
     {% fact label="Amount" %}{{ record.quantity.normalize }} {{ record.quantity_unit }}{% endfact %}

@@ -4,7 +4,7 @@ urls: analytical:test_late_start
 views: analytical.views.test_late_start
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.LateStartAcceptance, analytical.StartOfTesting, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: Quality signs that a test started after its sample's holding time may still be reviewed as recorded. Without this signature the test cannot be reviewed.
 ---
 
@@ -62,6 +62,8 @@ A quality person signs that a test whose testing started after the sample's hold
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- When a corrected receipt puts a lot-size inspection on hold, accepting a late start allows review of the existing submission under the original plan. It leaves the inspection hold in place.
 
 - **Refused when opening** (redirects to the test with the message, and again under lock when signing):
   - "A late start is accepted once the test's results are submitted, before their review."

@@ -7,7 +7,7 @@
 {% panel title="Receipt being assessed" heading_id="receipt-heading" class="mb-3" %}<dl class="vr-facts mb-0">
     {% fact label="Lot" %}{{ sample.lot.number }}{% endfact %}
     {% if receipt.container_identifier %}{% fact label="Sample source" %}Container {{ receipt.container_identifier }}{% endfact %}{% endif %}
-    {% fact label="Received" %}<time datetime="{{ receipt.received_at|date:'c' }}">{{ receipt.received_at|date:"Y-m-d H:i T" }}</time> · {{ receipt.received_by|person }}{% endfact %}
+    {% fact label="Received" %}{{ receipt.received_at|when:"record" }} · {{ receipt.received_by|person }}{% endfact %}
     {% fact label="Quantity received" %}{{ receipt.quantity.normalize }} {{ receipt.quantity_unit }}{% endfact %}
     {% fact label="Checks on receipt" %}{{ findings }}{% endfact %}
     {% fact label="Storage condition in transport" %}{{ receipt.get_condition_display }}{% endfact %}

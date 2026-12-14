@@ -69,6 +69,8 @@ Lists received lots with their requirement status and sample count, so analysts 
 
 ## Rules and hidden logic
 
+- The Applicability hold filter includes a lot whose inspection needs a new receipt check, even when its original assignment says Requirements assigned.
+
 - **Order**: default is newest received first. Sort keys: lot number ascending or descending; the default is not a header toggle.
 - **Latest assignment only**: Requirements and the Status filter use each lot's most recent assignment.
 - **Paging**: 25 rows per page by default; **Rows per page** (or `per_page`) chooses 25, 50 or 100; other values fall back to 25.

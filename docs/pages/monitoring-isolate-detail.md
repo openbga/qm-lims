@@ -4,7 +4,7 @@ urls: monitoring:isolate_detail
 views: monitoring.isolate_views.isolate_detail
 templates: ops/record.html
 models: monitoring.Isolate, monitoring.Identification, monitoring.Sample, monitoring.Investigation, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: One isolate of a monitoring sample: what it was identified as, where it was picked from, its identifications with their review, signatures and history. Analysts record the identification; a reviewer signs its review.
 ---
 
@@ -48,6 +48,7 @@ Shows one isolate with its identifications and leads to recording, replacing and
 - **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Sample (link, with the time taken), Point (link, with its name), Area, Classification, Picked from (the count, with its current reading beneath), Colony, Recorded by, Recorded, and Investigation (the investigations covering the sample's excursions or trend alerts, or with a trend alert that counted the sample; a link when there is one).
 - **Identifications** (the latest first, with the note "The latest first. A later identification replaces the one before it; the earlier one is kept."): Organism (with, for a replacement, "Replaces the earlier identification: <reason>" beneath), Identified to (with the Gram stain and cell form beneath when also recorded), Method (with the system and score beneath), Where ("In house", or the contract laboratory code with the report reference), Identified on, Recorded by, Review (Reviewed, Awaiting review or Replaced before review). Method, Where and Recorded by give way first on narrow screens. Empty: "No identification yet."
 - **Signatures** and **History**: the review signatures and the audit events of the isolate and its identifications.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

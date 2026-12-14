@@ -4,7 +4,7 @@ urls: analytical:plates_correct
 views: analytical.plates.plates_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Correct the colonies of a replicate counted on plates, or the positive tubes of a most probable number. The system calculates a new linked count; the first reading and the original count stay on the record.
 ---
 
@@ -33,6 +33,7 @@ Corrects the colonies of a replicate that was counted on plates, or the positive
 ## Who can use it
 
 - Sign-in required. **Analyst** role only; others receive 403 Forbidden.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The **Correct colonies** link (**Correct positive tubes** for a most probable number) shows on current replicates of a test counted on plates or tubes to analysts while the test is open for work, in place of Correct. The server repeats every check.
 - A replicate that cannot be corrected redirects to the test record with a warning (see Rules).
 

@@ -15,7 +15,7 @@ receipt, the requirement, another certificate of the lot) does not change the ac
 stops standing and blocks the disposition until it is withdrawn.
 
 Lock order: the actor's account, then the acceptance row when one exists, then the lot, then
-the supplier's qualification rows.
+the supplier and its qualification rows.
 
 Published for other modules:
 - ``lot_reliance(lot)`` -> what the testing gate reads (through ``config.integrations``).
@@ -330,13 +330,12 @@ def _authorization(lot, result, receipt, *, lock):
     """The supplier qualification relied on. Raises RelianceRefused when none covers the
     supplier, the material, the test and the day the lot was received."""
     from suppliers.models import SupplierQualification
-    from suppliers.qualification import lock_qualifications, reliance_finding
+    from suppliers.qualification import reliance_finding
 
     code = result.test_code
     material = _material(lot)
-    qualifications = lock_qualifications(receipt.supplier, material) if lock else None
     finding = reliance_finding(
-        receipt.supplier, material, code, receipt.received_on, qualifications
+        receipt.supplier, material, code, receipt.received_on, lock=lock, receipt=receipt
     )
     if not finding.ok:
         raise RelianceRefused(finding.subject, finding.reasons)
@@ -415,6 +414,7 @@ def propose_acceptance(*, actor, result, basis, reason):
     try:
         with transaction.atomic():
             _lock_account(actor)
+            require_role(actor, PROPOSER_ROLE)
             lot = Lot.objects.select_related("rules").select_for_update(of=("self",)).get(pk=lot.pk)
             if lot.state != "quarantine":
                 raise ValidationError(QUARANTINE_ONLY)
@@ -507,6 +507,7 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
     the proposal relied on is checked again under the locks and must be unchanged."""
 
     def apply(locked):
+        from suppliers.intervals import hold_reason, lock_suppliers
         from suppliers.models import SupplierQualification
         from suppliers.qualification import covers
 
@@ -529,6 +530,13 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
         if actor.pk in _receipt_author_ids(lot):
             raise PermissionDenied(RECEIPT_AUTHOR)
         receipt = _record_checks(lot, result)
+        # An interval may have come due under any overlapping qualification since proposal.
+        lock_suppliers(receipt.supplier_id)
+        material = _material(lot)
+        if denial := hold_reason(
+            receipt.supplier, material, locked.test_code, receipt.received_on, receipt=receipt
+        ):
+            raise RelianceRefused(str(receipt.supplier), [denial])
         # The qualification the proposal named, locked: a revocation being signed is waited for.
         qualification = (
             SupplierQualification.objects.select_for_update(of=("self",))
@@ -542,7 +550,7 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
             )
         if (
             qualification.supplier_id != receipt.supplier_id
-            or qualification.material_id != getattr(_material(lot), "pk", None)
+            or qualification.material_id != getattr(material, "pk", None)
             or _evidence(lot=lot, result=result, receipt=receipt, qualification=qualification)
             != locked.evidence
         ):
@@ -552,16 +560,20 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
         lot.revision += 1
         lot.save(update_fields=["revision"])
 
-    return sign_transition(
-        actor=actor,
-        pin=pin,
-        obj=acceptance,
-        expected_revision=expected_revision,
-        meaning="accepted",
-        reason=reason,
-        permission=ACCEPTOR_ROLE,
-        apply=apply,
-    )
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=acceptance,
+            expected_revision=expected_revision,
+            meaning="accepted",
+            reason=reason,
+            permission=ACCEPTOR_ROLE,
+            apply=apply,
+        )
+    except RelianceRefused as refusal:
+        _audit_refusal(actor, acceptance.lot, acceptance.result, refusal, reason)
+        raise
 
 
 def withdrawal_refusal(acceptance):
@@ -720,6 +732,13 @@ def standing_problems(acceptance, lot=None, required=None, *, read=None):
         qualification = type(acceptance.qualification).objects.get(pk=acceptance.qualification_id)
         if qualification.state != qualification.State.APPROVED:
             problems.append(f"{qualification.label} was revoked before the proposal was accepted")
+        if receipt and receipt.supplier_id:
+            from suppliers.intervals import hold_reason
+
+            if hold := hold_reason(
+                receipt.supplier, _material(lot), code, receipt.received_on, receipt=receipt
+            ):
+                problems.append(hold.rstrip("."))
         for rules in _applied_rules(lot):
             try:
                 check_rules(rules)

@@ -42,6 +42,7 @@ One issued version of a certificate, shown exactly as stored, with its signature
 - **Header**: breadcrumbs, "Report number version N", status "Withdrawn" (any version of a withdrawn certificate), "Current version" or "Superseded" (a superseded version also shows the fact **Superseded by** as a blue **Superseded** label with the link to the newer version under it), issue time, **Open PDF**, **Download data** (only for a version issued with certificate data) and then **Download PDF** (the primary button, last).
 - **Issued record**: Signature, Signed under (only when a rule set reserved certificates for the lot: a link to QUAL-n and "For issuing certificates in “CERT-TEST” (Rule set RS-TEST v1)" under it), Size, PDF format, Certificate data, links to the version it amends or is superseded by, PDF SHA-256, Certificate data SHA-256 (when there is data), Evidence SHA-256, and a note that content comes from the frozen snapshot.
 - **Certificate**: the stored certificate content, including the signature table. A certificate for one scope shows "Certificate for: Scope X" under the lot facts, only that scope's specification and methods, results with Limits and Conformity, and "How conformity is judged"; a general certificate of a lot under several specifications has the section "Conformity with each specification". Each method is listed once.
+- The **Signature** and **Viewed** times use the laboratory time zone, with the offset at each instant outside UTC. Times in the issued certificate stay in UTC.
 
 ## Actions
 
@@ -56,7 +57,7 @@ One issued version of a certificate, shown exactly as stored, with its signature
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Signature | `ElectronicSignature.signer_name`, `meaning`, `signed_at`, `revision` | Text, UTC time | — | Who signed issue or amendment, and the bound certificate record revision |
+| Signature | `ElectronicSignature.signer_name`, `meaning`, `signed_at`, `revision` | Text, laboratory time | — | Who signed issue or amendment, and the bound certificate record revision |
 | Signed under | `ReportVersion.snapshot` (`report.authorization`) | Link and text | — | The qualification the signer relied on for each activity a rule set reserved, frozen at signing. Absent when nothing was reserved. Revoking it later changes nothing. It is not printed in the PDF or the certificate data |
 | PDF SHA-256 | `ReportVersion.pdf_sha256` | Hex | — | Checksum of the stored PDF |
 | Size | `ReportVersion.pdf_size` | Bytes | — | Stored PDF length |
@@ -68,6 +69,8 @@ One issued version of a certificate, shown exactly as stored, with its signature
 | Superseded by | `ReportVersion.superseded_by` | Version | — | Later amendment |
 
 ## Rules and hidden logic
+
+- The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 
 - For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.

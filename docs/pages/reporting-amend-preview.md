@@ -52,6 +52,7 @@ Shows what an amended certificate would contain, built from the lot's current ev
 
 ## Rules and hidden logic
 
+- The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
 
 - The scope of an amendment is the scope of the certificate and cannot be changed. The scope's blockers apply as on a first issue: an amendment is refused while a result does not meet, or cannot be judged against, the scope's specification, or a required test has no result.

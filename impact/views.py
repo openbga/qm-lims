@@ -27,6 +27,7 @@ from laboratory.ui import when as stamp
 from nonconformances import forms as nc_forms
 from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
+from nonconformances import views as lab_ops_views
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.views import action_page
@@ -154,6 +155,7 @@ def assessment_list(request):
         intro="What an equipment, reagent, supplier, contract-laboratory or other problem "
         "affected, and the decision on each record. " + WHAT_IT_IS,
         noun="impact assessments",
+        extra={"tabs": lab_ops_views.assessment_tabs(request)},
         columns=[
             ("Assessment", "assessment", False),
             ("Cause", None, False),
@@ -478,7 +480,7 @@ def _nonconformance_facts(assessment, recorded, item):
             sub += " · The signed conclusion kept the waiting request"
         elif kept.get("kind") == nonconformances.REFERENCE:
             sub += " · Kept by the signed conclusion"
-        return [
+        facts = [
             (
                 "Nonconformance",
                 cell(
@@ -490,6 +492,9 @@ def _nonconformance_facts(assessment, recorded, item):
                 ),
             )
         ]
+        if fact := lab_ops_views.status_fact(item):
+            facts.append(("Lab Ops status", fact))
+        return facts
     if shown := nonconformances.shown(recorded, kept):
         row = shown["row"]
         sub = f"Recorded by {person(row.recorded_by)} {row.get_step_display().lower()}"

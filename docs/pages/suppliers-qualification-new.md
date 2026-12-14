@@ -4,7 +4,7 @@ urls: suppliers:qualification_new
 views: suppliers.qualification_views.qualification_new
 templates: suppliers/qualification_material.html, catalog/form.html
 models: suppliers.SupplierQualification, suppliers.Supplier, catalog.Material, catalog.SpecificationTest, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Record the evidence that a supplier's certificate results can be relied on for one material and named tests between two dates. A different quality user then approves it.
 ---
 
@@ -14,7 +14,7 @@ summary: Record the evidence that a supplier's certificate results can be relied
 ### Record the evidence
 1. Under [[Tests covered]], select the tests. Leave out every test the laboratory performs itself.
 2. Fill in [[How the supplier was qualified]], [[Evidence reference]] and, if there is one, [[Evidence link]].
-3. Set [[Valid from]] and [[Valid until (inclusive)]].
+3. Set [[Valid from]] and [[Valid until (inclusive)]]. If needed, set the initial lot count and recurring limits under [[Reconfirmation]].
 4. Enter a [[Reason]] and select [[Record qualification]].
 ### Have it approved
 1. A different quality user opens the qualification record and selects [[Approve]].
@@ -39,7 +39,7 @@ Records the evidence that a supplier's certificate results can be relied on for 
 The page has two steps at one address. Both show the breadcrumbs (Suppliers, the supplier's code, Record qualification) and the title "Record qualification · sup-syn-001".
 
 - **Step 1, material**: the introduction "A qualification covers one material. Choose it first: the tests it can cover are those of the material's specifications.", a **Record** card with Supplier ("code · name"), the **Material** menu, and a **Cancel** / **Continue** row. Nothing is saved.
-- **Step 2, evidence**: the introduction "Recording evidence qualifies nothing. A different quality signer approves it. A qualification lets a result the supplier's certificate states stand in for a test only where the lot's rule set allows it, and only through an acceptance signed on the lot.", a **Record** card with Supplier and Material, the form sections Scope, Evidence, Validity and Change control, and a **Cancel** / **Record qualification** row.
+- **Step 2, evidence**: the introduction "Recording evidence qualifies nothing. A different quality signer approves it. A qualification lets a result the supplier's certificate states stand in for a test only where the lot's rule set allows it, and only through an acceptance signed on the lot.", a **Record** card with Supplier and Material, the form sections Scope, Evidence, Validity, Reconfirmation and Change control, and a **Cancel** / **Record qualification** row.
 - When the material has no test to choose from, the Record card adds Tests: "No specification of this material states a test yet. Add the material's specification first."
 
 ## Actions
@@ -60,10 +60,16 @@ The page has two steps at one address. Both show the breadcrumbs (Suppliers, the
 | Evidence reference | `SupplierQualification.evidence_ref` | Text, max 200 | Yes | Help: "Qualification report, audit report or comparison record, with its revision." Shown with every result accepted under the qualification |
 | Evidence link | `SupplierQualification.evidence_url` | http(s) URL, max 500 | No | Untrusted external link |
 | Valid from | `SupplierQualification.valid_from` | Date | Yes | Help: "The qualification covers lots received from this day." |
-| Valid until (inclusive) | `SupplierQualification.valid_until` | Date | Yes | Help: "Last day of receipt covered. Set it to when the supplier's results are to be confirmed again; a renewal is a new qualification." Cannot precede Valid from |
+| Valid until (inclusive) | `SupplierQualification.valid_until` | Date | Yes | Help: "Last day of receipt covered. A renewal is a new qualification." Cannot precede Valid from |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the evidence |
+| Lots before first reliance | `SupplierQualification.initial_lots` | Whole number, lots | No | Lots to test and confirm before a supplier result may stand in |
+| Every (lots) | `SupplierQualification.every_lots` | Whole number, lots | No | The receipt reaching this count needs a comparison |
+| Every (months) | `SupplierQualification.every_months` | Whole number, months | No | The first counted lot received on or after the anniversary needs a comparison |
 
 ## Rules and hidden logic
+
+- Leave every reconfirmation field blank to use dates alone. Enter a positive whole number in each field you use. A second quality person approves the counts with the other evidence. Changing them requires a new qualification.
+- Every required initial lot needs a confirmed comparison before first reliance. Count recurring lots and months from Valid from or from the final initial confirmation, then from each confirmation. Use the first limit reached. An anniversary falling beyond the last day of a shorter month falls on its last day.
 
 - **Tests offered**: every test code that a specification version of the chosen material states, by code. Draft and approved versions count; withdrawn drafts do not. When versions name a test differently, the name of the latest version is shown.
 - **Scope**: a code that is not among the tests offered is refused: "No specification of MAT-CODE states CODE. Choose tests from the material's specifications." Also "Select at least one test." and "A qualification covers at most 60 tests." The codes are saved once each, in alphabetical order.
@@ -75,7 +81,7 @@ The page has two steps at one address. Both show the breadcrumbs (Suppliers, the
 - **What a qualification does not do by itself**: it changes nothing on any lot. A supplier result stands in for a test only when the lot's rule set allows it for that test and an acceptance is proposed and signed on the lot.
 - **Immutable**: the evidence cannot be edited or deleted after recording (database guard). To change it, record a new qualification; a signed one can be revoked.
 - **Audit**: `supplier_qualification.recorded` with the evidence and your reason. Spaces around the text values are removed.
-- **Not enforced by this page**: how often a supplier is re-confirmed; the qualification's end date is the only limit. The evidence document is not read or verified. A test selected here may still be one that a rule set keeps with the laboratory; the rule set decides for each lot. The specification that states a test need not be approved.
+- **Not enforced by this page**: the site chooses the intervals. The software never reads or verifies the evidence document. A test selected here may still be one that a rule set keeps with the laboratory; the rule set decides for each lot. The specification that states a test need not be approved.
 - **Assumption**: qualifying a supplier per material and test on recorded evidence, with a second Quality signature, and matching the qualification to the date the lot was received are design defaults of this product. They are not a statement of what any regulation requires or permits.
 - **Form behaviour**: step 2 shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422 and keeps your entries.
 - Unknown supplier: 404.

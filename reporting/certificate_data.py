@@ -474,6 +474,11 @@ def build(snapshot, *, synthetic=False):
         "specifications": _specifications(snapshot, native, view),
         "methods": _methods(view["methods"] if view else _distinct(snapshot.get("methods") or [])),
     }
+    if inspections := (view or native).get("inspections"):
+        keys = ["code", "scope", "population", "minimum", "maximum", "level", "severity"]
+        if not view:
+            keys.append("applied")
+        data["inspections"] = [_pick(item, *keys) for item in inspections]
     if view:
         data["requirement_decisions"] = []
         data["results"] = [

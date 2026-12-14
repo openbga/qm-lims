@@ -4,7 +4,7 @@ urls: accounts:inactivity_threshold
 views: accounts.inactivity_views.threshold
 templates: accounts/inactivity_threshold.html
 models: accounts.InactivityThreshold, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: See the laboratory's inactivity threshold and the signed history of changes. The threshold controls which accounts count as unused.
 ---
 
@@ -33,6 +33,8 @@ Signed-in, active users with the explicit **admin** role. Other accounts receive
 ## Layout
 
 The header offers **Change inactivity threshold**. **Current threshold** shows the value and revision. **Threshold history** shows changes newest first, with the actor, timestamp, reason and both values. Each entry shows the signature's signer, time, meaning and bound revision. The empty history says **No threshold changes recorded.**
+
+History and signature times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

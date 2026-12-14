@@ -13,7 +13,7 @@ resolves it."""
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import DateField, Exists, ExpressionWrapper, OuterRef, Q
+from django.db.models import Count, DateField, Exists, ExpressionWrapper, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
@@ -27,8 +27,10 @@ from stability.views import _with_windows
 KINDS = {
     "calibration": "Calibration",
     "pull": "Stability pull",
+    "enrolment": "Yearly stability enrolment",
     "reagent": "Reagent or standard",
     "qualification": "Qualification",
+    "supplier_reconfirmation": "Supplier reconfirmation",
     "proficiency": "Proficiency testing",
     "trend": "Out-of-trend alert",
     "monitoring": "Monitoring excursion",
@@ -195,6 +197,38 @@ def _qualifications(today, until):
             status,
             "warning" if days <= 7 else "neutral",
         )
+
+
+def _supplier_reconfirmations(today, until):
+    """Only elapsed month intervals. Do not load lots or per-qualification histories here."""
+    from suppliers.intervals import months_after
+    from suppliers.models import Reconfirmation, SupplierQualification
+
+    confirmed = Reconfirmation.objects.filter(qualification_id=OuterRef("pk"), state="confirmed")
+    qualifications = (
+        SupplierQualification.objects.filter(state="approved", every_months__isnull=False)
+        .select_related("material", "supplier")
+        .annotate(
+            last_comparison=Subquery(confirmed.order_by("-signed_at").values("signed_at")[:1]),
+            confirmations=Count("reconfirmations", filter=Q(reconfirmations__state="confirmed")),
+        )
+    )
+    for item in qualifications:
+        if item.confirmations < (item.initial_lots or 0):
+            continue
+        anchor = (
+            timezone.localdate(item.last_comparison) if item.last_comparison else item.valid_from
+        )
+        due = months_after(anchor, item.every_months)
+        if due and due <= min(today, item.valid_until):
+            yield Reminder(
+                "supplier_reconfirmation",
+                due,
+                f"{item.label} · {item.supplier.code}",
+                f"{item.material.code} · compare {', '.join(item.test_codes)} with the certificate",
+                reverse("suppliers:qualification_detail", args=[item.pk]),
+                *_status(due, today),
+            )
 
 
 def _proficiency(today, until):
@@ -525,11 +559,32 @@ def _periodic_reviews(today, until):
         )
 
 
+def _enrolment(today, until):
+    """Short lines are actionable throughout their year, then overdue until covered."""
+    from stability.programme import programme
+
+    for line in programme(today).lines:
+        if line.outstanding:
+            yield Reminder(
+                "enrolment",
+                date(line.year, 12, 31) if line.year < today.year else today,
+                f"{line.protocol.code} · {line.year} · {line.packaging}",
+                (
+                    f"{line.protocol.material} · {line.total} of {line.required} lots. {line.note}"
+                ).strip(),
+                reverse("stability:enrolment", args=[line.protocol.pk, line.year, line.position]),
+                line.status,
+                line.tone,
+            )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
+    "enrolment": _enrolment,
     "reagent": _reagents,
     "qualification": _qualifications,
+    "supplier_reconfirmation": _supplier_reconfirmations,
     "proficiency": _proficiency,
     "trend": _trend_alerts,
     "monitoring": _excursions,

@@ -39,6 +39,7 @@ Shows a sampling plan with every version, its content, signatures and history. Q
 - **One card per version**, newest first: heading "Version N" with status; draft buttons for quality; facts Material and stage, Containers to sample, Minimum total amount, Instructions, Rationale, Effective, Record revision, Author; then signatures or "Not signed."
 - **Empty state**: "No versions" ("Create the first version of this plan.").
 - **History**: audit events for the plan and all its versions, oldest first.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

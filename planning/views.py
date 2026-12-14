@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Max, Q, Window
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,13 +28,15 @@ from laboratory.models import Equipment
 from laboratory.ui import cell, day, section_tabs, status
 
 from . import figures as figure_rules
+from . import period_measures, services
 from . import reminders as reminder_list
-from . import services
 from .forms import (
     DEFAULT_WINDOW,
     EARLIEST,
+    CalibrationFiguresForm,
     DecidedLotsForm,
     FigureFilterForm,
+    InvestigationFiguresForm,
     OOSResultsForm,
     PeriodForm,
     PlanForm,
@@ -828,8 +830,8 @@ def figures(request):
 
 
 REVIEWED_SORTS = {
-    "-reviewed": ["-reviewed_at"],
-    "reviewed": ["reviewed_at"],
+    "-reviewed": ["-reviewed_on", "-reviewed_at"],
+    "reviewed": ["reviewed_on", "reviewed_at"],
     "-turnaround": [F("turnaround").desc(nulls_last=True), "-reviewed_at"],
     "turnaround": [F("turnaround").asc(nulls_last=True), "reviewed_at"],
     "test": ["pk"],
@@ -944,6 +946,8 @@ def _csv_lines(tests):
         for test in chunk:
             plan = plan_of(test)
             due_from = "planner" if plan and plan.due_on else ("target" if test.due else "")
+            if test.demo_review_on is not None:
+                due_from = "synthetic scenario"
             yield [
                 test.label,
                 test.test_code,
@@ -1027,7 +1031,9 @@ def reviewed(request):
                 "test": test,
                 "timeliness": label,
                 "tone": tone,
-                "from_target": test.due is not None and (plan is None or plan.due_on is None),
+                "from_target": test.demo_review_on is None
+                and test.due is not None
+                and (plan is None or plan.due_on is None),
                 "reasons": _first_time(test, repeated_by),
                 "turnaround": _days(test.turnaround),
             }
@@ -1076,6 +1082,8 @@ def reviewed(request):
 QUALITY_FIGURES = "planning:quality_figures"
 DECIDED_LOTS = "planning:decided_lots"
 OOS_RESULTS = "planning:oos_results"
+INVESTIGATIONS = "planning:investigation_figures"
+CALIBRATIONS = "planning:calibration_figures"
 
 QUALITY_ROWS = (
     ("Lots decided", "decided", DECIDED_LOTS, {}),
@@ -1089,6 +1097,16 @@ QUALITY_ROWS = (
     ("Confirmed", "confirmed", OOS_RESULTS, {"outcome": "confirmed"}),
     ("Under investigation", "open", OOS_RESULTS, {"outcome": "open"}),
     ("Invalidated share of concluded results", "invalidated_share", None, {}),
+    ("Investigations concluded", "concluded", INVESTIGATIONS, {}),
+    ("Confirmed at conclusion", "case_confirmed", INVESTIGATIONS, {"result": "confirmed"}),
+    ("Invalidated at conclusion", "case_invalidated", INVESTIGATIONS, {"result": "invalidated"}),
+    ("Median time to conclusion", "case_median", None, {}),
+    ("9 in 10 investigations concluded within", "case_ninth", None, {}),
+    ("Open beyond the threshold at period end", "beyond", INVESTIGATIONS, {"result": "beyond"}),
+    ("Calibration deadlines", "calibrations", CALIBRATIONS, {}),
+    ("Deadlines met", "calibrated", CALIBRATIONS, {"result": "on_time"}),
+    ("Deadlines missed", "missed", CALIBRATIONS, {"result": "missed"}),
+    ("Share of deadlines met", "calibration_share", None, {}),
 )
 
 
@@ -1096,7 +1114,7 @@ def _period_url(name, start, end, **filters):
     return reverse(name) + "?" + urlencode({"start": start, "end": end, **filters})
 
 
-def _quality_rows(periods):
+def _quality_rows(periods, *, monthly=False):
     rows = []
     for label, key, target, filters in QUALITY_ROWS:
         cells = []
@@ -1108,12 +1126,24 @@ def _quality_rows(periods):
                 {
                     "value": value,
                     "period": period["label"],
+                    "future_end": period["measures"]["future_end"],
+                    "threshold": period["measures"]["threshold"]
+                    if key == "beyond" and value is not None
+                    else None,
                     "url": _period_url(target, period["start"], period["end"], **filters)
-                    if target
+                    if target and value is not None
                     else "",
                 }
             )
-        rows.append({"label": label, "cells": cells, "days": key in ("median", "ninth")})
+        rows.append(
+            {
+                "key": key,
+                "label": label,
+                "cells": cells,
+                "days": key in ("median", "ninth", "case_median", "case_ninth"),
+                "chart": period_measures.monthly_line(label, key, periods) if monthly else None,
+            }
+        )
     return rows
 
 
@@ -1124,19 +1154,13 @@ def quality_figures(request):
     today = timezone.localdate()
     form = PeriodForm(period_query(request, today))
     start, end = form.period(today)
-    periods = []
+    periods, months = [], []
     if form.is_valid():
-        previous_start, previous_end = figure_rules.previous_period(start, end)
-        current, previous = figure_rules.quality_comparison(start, end)
-        periods = [
-            {"label": "Selected period", "start": start, "end": end, "measures": current},
-            {
-                "label": "Previous period",
-                "start": previous_start,
-                "end": previous_end,
-                "measures": previous,
-            },
-        ]
+        current, previous, *months = period_measures.period_measures(start, end)
+        current["label"], previous["label"] = "Selected period", "Previous period"
+        periods = [current, previous]
+        for month in months:
+            month["label"] = month["start"].strftime("%Y-%m")
     return render(
         request,
         "planning/quality_figures.html",
@@ -1148,7 +1172,9 @@ def quality_figures(request):
             "active": bool(form.errors) or (start, end) != figure_rules.default_period(today),
             "periods": periods,
             "summary": _quality_rows(periods),
-            "has_demo": any(period["measures"]["has_demo"] for period in periods),
+            "months": months,
+            "monthly_rows": _quality_rows(months, monthly=True) if months else [],
+            "has_demo": any(period["measures"]["has_demo"] for period in periods + months),
         },
     )
 
@@ -1190,14 +1216,44 @@ def _quality_list(request, *, lots):
     sorts = {"day": "figure_on", "record": "number" if lots else "pk"}
     if lots:
         sorts["time"] = "qc_days"
+    else:
+        records = records.select_related("lot", "pull__study__lot", "reassessment__lot")
+    return _records_page(
+        request,
+        form,
+        records,
+        key,
+        sorts,
+        DECIDED_COLUMNS if lots else OOS_COLUMNS,
+        "Decided lots" if lots else "Out-of-specification results",
+        "decided_lots" if lots else "oos_results",
+    )
+
+
+def _figure_page(request, records):
+    """Read the first page and its total together, evaluating the evidence filters once.
+
+    Later or malformed page requests use the shared fallback to the last available page.
+    The range gives the shared paginator the size without materializing the rest of the rows.
+    """
+    if request.GET.get("page", "1") != "1":
+        return grids.paginate(request, records)
+    rows = list(records.annotate(total_rows=Window(Count("*")))[: grids.page_size(request)])
+    page = grids.paginate(request, range(rows[0].total_rows if rows else 0))
+    page.object_list = rows
+    return page
+
+
+def _records_page(request, form, records, key, sorts, columns, title, name):
+    today = timezone.localdate()
+    start, end = form.period(today)
+    choice = form.cleaned_data.get(key) if form.is_valid() else ""
     sort = request.GET.get("sort", "-day")
     if sort.removeprefix("-") not in sorts:
         sort = "-day"
     field = sorts[sort.removeprefix("-")]
     order = "-" + field if sort.startswith("-") else field
     records = records.order_by(order, "pk")
-    if not lots:
-        records = records.select_related("lot", "pull__study__lot", "reassessment__lot")
     tabs = planning_tabs(request)
     for tab in tabs:
         if tab["url"] == reverse(QUALITY_FIGURES):
@@ -1207,19 +1263,20 @@ def _quality_list(request, *, lots):
         request,
         "planning/quality_figure_records.html",
         {
-            "page_title": "Decided lots" if lots else "Out-of-specification results",
+            "page_title": title,
             "tabs": tabs,
-            "columns": DECIDED_COLUMNS if lots else OOS_COLUMNS,
-            "grid": "planning.decided_lots" if lots else "planning.oos_results",
+            "columns": columns,
+            "grid": f"planning.{name}",
             "inline_fields": [form["start"], form["end"], form[key]],
             "invalid": form.errors,
             "filtered": bool(choice or form.errors)
             or (start, end) != figure_rules.default_period(today),
             "start": start,
             "end": end,
-            "page_obj": grids.paginate(request, records),
+            "page_obj": _figure_page(request, records),
             "sort": sort,
-            "lot_records": lots,
+            "record_type": name,
+            "beyond": choice == "beyond",
             "outcome_labels": dict(figure_rules.OOS_OUTCOMES),
             "figures_url": _period_url(QUALITY_FIGURES, start, end)
             if start >= EARLIEST
@@ -1241,3 +1298,60 @@ def decided_lots(request):
 @require_http_methods(["GET"])
 def oos_results(request):
     return _quality_list(request, lots=False)
+
+
+INVESTIGATION_COLUMNS = (
+    Column("record", "Investigation", asc="record", desc="-record", locked=True),
+    Column("result", "At period end"),
+    Column("opened", "Opened", asc="opened", desc="-opened"),
+    Column("day", "Concluded", asc="day", desc="-day"),
+)
+CALIBRATION_COLUMNS = (
+    Column("equipment", "Equipment", asc="record", desc="-record", locked=True),
+    Column("result", "Deadline"),
+    Column("performed", "Calibrated", asc="performed", desc="-performed"),
+    Column("day", "Last valid day", asc="day", desc="-day"),
+    Column("basis", "How the deadline was met"),
+)
+
+
+@login_required
+@require_http_methods(["GET"])
+def investigation_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = InvestigationFiguresForm(period_query(request, today))
+    start, end = form.period(today)
+    result = form.cleaned_data.get("result") if form.is_valid() else ""
+    records = period_measures.investigation_records(start, end, result)
+    return _records_page(
+        request,
+        form,
+        records.none() if form.errors else records,
+        "result",
+        {"day": "figure_on", "record": "pk", "opened": "opened_on"},
+        INVESTIGATION_COLUMNS,
+        "Investigations in the figures",
+        "investigation_figures",
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def calibration_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = CalibrationFiguresForm(period_query(request, today))
+    start, end = form.period(today)
+    result = form.cleaned_data.get("result") if form.is_valid() else ""
+    records = period_measures.calibration_records(start, end, result)
+    return _records_page(
+        request,
+        form,
+        records.none() if form.errors else records,
+        "result",
+        {"day": "figure_on", "record": "equipment__asset_id", "performed": "performed_at"},
+        CALIBRATION_COLUMNS,
+        "Calibration deadlines",
+        "calibration_figures",
+    )

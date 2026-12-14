@@ -141,6 +141,28 @@ def _native(lot):
         "methods": methods,
         "analytical": analytical,
     }
+    if payload and payload.get("inspections"):
+        # The released snapshot carries the applicable inspection and the basis for
+        # each scope. Internal supporting record references stay in the lot record.
+        lines = {line["code"]: line for line in payload["tests"]}
+        native["inspections"] = [
+            {
+                **{
+                    key: item[key]
+                    for key in (
+                        "code",
+                        "scope",
+                        "population",
+                        "minimum",
+                        "maximum",
+                        "level",
+                        "severity",
+                    )
+                },
+                "applied": item["scope"] in lines[item["code"]].get("sources", [payload["scope"]]),
+            }
+            for item in payload["inspections"]
+        ]
     # A lot under several specifications: each result judged against every one of them (only
     # then, so the evidence of a lot under one specification keeps its shape).
     if native["assignment_verified"] and len(payload.get("specifications") or []) > 1:

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block page_title_class %} vr-data{% endblock %}
+{% block breadcrumbs %}{% url 'quality:lot_list' as lots_url %}{% url 'manufacturing:list' as batches_url %}{% breadcrumbs section="Lots" section_url=lots_url tab="Manufacturing batches" tab_url=batches_url current=batch.number %}{% endblock %}
+{% block page_meta %}
+{% page_meta %}
+<li>{% if materials.paginator.count and shipments.paginator.count %}{% status label="Materials and shipments linked" tone="info" %}{% elif materials.paginator.count %}{% status label="No shipments linked" tone="neutral" %}{% else %}{% status label="No materials linked" tone="warning" %}{% endif %}</li>
+<li>{{ batch.system }}</li>
+{% fill line %}Batch revision <strong class="vr-data">{{ batch.revision }}</strong>{% endfill %}
+{% endpage_meta %}
+{% endblock %}
+{% block page_actions %}
+{% if can_record %}
+<a class="btn btn-outline-secondary" href="{% url 'manufacturing:shipment' batch.pk %}">Record shipment</a>
+<a class="btn btn-primary" href="{% url 'manufacturing:material' batch.pk %}">{% icon name="plus-lg" %}Record material use</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% record_layout %}
+{% fill lead %}
+  {% panel title="Manufacturing batch" heading_id="batch-heading" %}
+    <dl class="vr-facts vr-facts-3">
+      {% fact label="Source system" value=batch.system %}
+      {% fact label="Batch number" value=batch.number %}
+      {% fact label="Recorded" %}{{ batch.recorded_at|when }}<small>by {{ batch.recorded_by|person }}</small>{% endfact %}
+    </dl>
+    <p class="vr-muted">These links describe the manufacturer’s records. They do not authorize material use, release or shipment.</p>
+  {% endpanel %}
+{% endfill %}
+{% include "manufacturing/links.html" with items=materials materials=True grid="manufacturing.materials" columns=material_columns title="Material lots" heading="materials-heading" noun="material lots" empty="No material lots linked" can_record=can_record batch=batch request=request only %}
+{% include "manufacturing/links.html" with items=shipments grid="manufacturing.shipments" columns=shipment_columns title="Shipments" heading="shipments-heading" noun="shipments" empty="No shipments linked" can_record=can_record batch=batch request=request only %}
+{% history_panel events=history title="Link history" heading_id="history-heading" %}
+  {% for entry in history %}{% history_item title=entry.history_title at=entry.recorded_at actor=entry.recorded_by reason=entry.reason detail=entry.reference %}{% endfor %}
+  {% fill footer %}{% if history.has_other_pages %}{% pagination page_obj=history noun="link changes" sizes=True %}{% endif %}{% endfill %}
+{% endhistory_panel %}
+{% endrecord_layout %}
+{% endblock %}

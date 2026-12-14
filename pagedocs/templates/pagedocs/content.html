@@ -1,11 +1,11 @@
-{% load pagedocs ui %}{% comment %}
+{% load i18n pagedocs ui %}{% get_current_language_bidi as shell_rtl %}{% comment %}
 One page's documentation, in the Help drawer (fragment.html) or as a full page (page.html).
 With the friendly layer: the title and summary, jump links, Common tasks as numbered steps,
 Good to know as a calm list, then the reference under "All fields and actions", collapsed, with a
 filter (pagedocs.js reveals and runs it). Without it: the reference sections open, as before.
 Friendly text is escaped and only [[Label]] becomes a label chip (the label_text filter);
 reference HTML comes from pagedocs.markdown. The review date closes the article.
-{% endcomment %}{% if doc %}<article class="pagedocs-doc" data-pagedocs-for="{{ url_name }}">
+{% endcomment %}{% if doc %}<article class="pagedocs-doc" data-pagedocs-for="{{ url_name }}"{% if shell_rtl %} lang="en" dir="ltr"{% endif %}>
   <h2 class="pagedocs-title" id="pagedocs-title" tabindex="-1">{{ doc.title }}</h2>
   {% if doc.tasks %}
   <p class="pagedocs-summary" data-pagedocs-summary>{{ doc.summary }}</p>
@@ -41,7 +41,7 @@ reference HTML comes from pagedocs.markdown. The review date closes the article.
   </section>
   {% else %}<div class="pagedocs-plain">{{ doc.html }}</div>{% endif %}
   <p class="pagedocs-reviewed">Last reviewed <time datetime="{{ doc.reviewed }}">{{ doc.reviewed }}</time></p>
-</article>{% else %}<article class="pagedocs-doc pagedocs-missing" data-pagedocs-for="{{ url_name }}">
+</article>{% else %}<article class="pagedocs-doc pagedocs-missing" data-pagedocs-for="{{ url_name }}"{% if shell_rtl %} lang="en" dir="ltr"{% endif %}>
   <h2 class="pagedocs-title" id="pagedocs-title" tabindex="-1">Not documented yet</h2>
   <p>This page does not have documentation yet.{% if url_name %} Report the page identifier <code>{{ url_name }}</code> to your system owner so its documentation can be added.{% endif %}</p>
 </article>{% endif %}

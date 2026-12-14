@@ -221,8 +221,10 @@ class ReminderFilterForm(forms.Form):
             ("", "All reminders"),
             ("calibration", "Calibrations"),
             ("pull", "Stability pulls"),
+            ("enrolment", "Yearly stability enrolment"),
             ("reagent", "Reagents and standards"),
             ("qualification", "Qualifications"),
+            ("supplier_reconfirmation", "Supplier reconfirmation"),
             ("proficiency", "Proficiency testing"),
             ("trend", "Out-of-trend alerts"),
             ("monitoring", "Monitoring excursions"),
@@ -404,4 +406,25 @@ class OOSResultsForm(FigureRecordsPeriodForm):
         label="Investigation outcome",
         required=False,
         choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
+    )
+
+
+class InvestigationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Investigation",
+        required=False,
+        choices=[
+            ("", "All concluded"),
+            ("confirmed", "Confirmed"),
+            ("invalidated", "Invalidated"),
+            ("beyond", "Open beyond the threshold"),
+        ],
+    )
+
+
+class CalibrationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Deadline",
+        required=False,
+        choices=[("", "All deadlines"), ("on_time", "Met"), ("missed", "Missed")],
     )

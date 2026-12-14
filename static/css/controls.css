@@ -971,7 +971,7 @@ input[type="search"]::-webkit-search-decoration {
     border: 0;
     border-radius: var(--vr-radius-lg);
     font-size: var(--vr-font-size-2);
-    text-align: left;
+    text-align: start;
   }
 
   .vr-nav-toggle:hover {
@@ -994,7 +994,8 @@ input[type="search"]::-webkit-search-decoration {
     padding-left: 0;
   }
 
-  .vr-nav-collapsed .vr-nav-toggle > .vr-icon {
+  .vr-shell[dir="rtl"]:not(.vr-nav-collapsed) .vr-nav-toggle > .vr-icon,
+  .vr-nav-collapsed:not([dir="rtl"]) .vr-nav-toggle > .vr-icon {
     transform: rotate(180deg);
   }
 

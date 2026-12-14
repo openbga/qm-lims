@@ -1216,6 +1216,22 @@ def require_additional_rules(lot):
         check(lot)
 
 
+def inspection_refusal(test):
+    """A count chosen by lot size stops if its provider reports a changed receipt."""
+    stages = test.requirement.get("stages") if isinstance(test.requirement, dict) else None
+    if (
+        not test.lot_id
+        or not isinstance(stages, dict)
+        or stages.get("schema") != stage_tests.SCHEMA_V4
+    ):
+        return None
+    try:
+        check = getattr(provider(), "inspection_refusal", None)
+    except ImproperlyConfigured:
+        return None
+    return check(test.lot_id) if check is not None else None
+
+
 def sample_refusal(sample, tested):
     """Why this lot sample takes no tests now, or None. The requirement provider knows its
     receipt (``sample_refusal(sample, tested)``); a provider without that door refuses none.

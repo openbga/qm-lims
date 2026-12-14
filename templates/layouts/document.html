@@ -1,4 +1,4 @@
-{% load static pagedocs preferences ui whatsnew %}<!doctype html>
+{% load i18n static pagedocs preferences ui whatsnew %}<!doctype html>
 {% comment %}
 Application document and staff shell. Block contract (docs/ui-standards.md):
   title          <title>; defaults to "{{ page_title }} · OpenBGA QM LIMS"
@@ -25,7 +25,8 @@ dialog it renders through layouts/form_fragment.html instead (templates/base.htm
 Every page ends with {% app_footer %} outside <main>.
 {% endcomment %}
 
-{% if user.is_authenticated %}{% preference "pagedocs.open" as docs_open %}{% preference "pagedocs.width" as docs_width %}{% endif %}<html lang="en" data-bs-theme="light"{% if docs_open %} class="pagedocs-open"{% endif %}{% if docs_width %} data-pagedocs-width="{{ docs_width }}"{% endif %}>
+{# Direction follows the active language only in the translated shell. The document, forms and records stay English. #}
+{% if user.is_authenticated %}{% get_current_language_bidi as shell_rtl %}{% get_current_language as shell_language %}{% preference "pagedocs.open" as docs_open %}{% preference "pagedocs.width" as docs_width %}{% endif %}<html lang="en" data-bs-theme="light"{% if docs_open %} class="pagedocs-open"{% endif %}{% if docs_width %} data-pagedocs-width="{{ docs_width }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,7 +34,7 @@ Every page ends with {% app_footer %} outside <main>.
   {# Synchronous on purpose: sets data-bs-theme from the saved choice before the first paint. #}
   <script src="{% static 'js/theme-init.js' %}"></script>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true}, {"code": "[45]..", "swap": false, "error": true}]}'>
-  <title>{% block title %}{% if page_title %}{{ page_title }} · OpenBGA QM LIMS{% else %}OpenBGA QM LIMS: open-source manufacturing QC LIMS{% endif %}{% endblock %}</title>
+  <title>{% block title %}{% if page_title %}{{ page_title }} · OpenBGA QM LIMS{% else %}OpenBGA QM LIMS: {% translate "open-source manufacturing QC LIMS" context "Document title" %}{% endif %}{% endblock %}</title>
   <link rel="icon" href="{% static 'img/mark.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3.8/css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/datatables/dataTables.bootstrap5.min.css' %}">
@@ -60,36 +61,39 @@ Every page ends with {% app_footer %} outside <main>.
   <script src="{% static 'js/form-dialog.js' %}" defer></script>
 </head>
 <body class="{% block body_class %}vr-app{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if user.is_authenticated %} data-vr-user="{{ user.pk }}"{% endif %} data-vr-icons="{% static 'img/icons.svg' %}">
-  <a class="visually-hidden-focusable vr-skip" href="#main">Skip to main content</a>
+  <a class="visually-hidden-focusable vr-skip" href="#main"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %}>{% translate "Skip to main content" context "Staff navigation" %}</a>
   {% block body %}
   {% url 'quality:dashboard' as home_url %}
   {% block topbar %}
-  <header class="vr-topbar">
-    <button class="btn btn-sm vr-topbar-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#vr-nav" aria-controls="vr-nav" aria-label="Menu">{% icon name="list" %}<span class="d-none d-sm-inline">Menu</span></button>
+  {% translate "Menu" context "Staff navigation" as menu_label %}
+  <header class="vr-topbar"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %}>
+    <button class="btn btn-sm vr-topbar-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#vr-nav" aria-controls="vr-nav" aria-label="{{ menu_label }}">{% icon name="list" %}<span class="d-none d-sm-inline">{{ menu_label }}</span></button>
     {% brand href=home_url|default:"/" compact=True %}
     {% if lab.name %}<span class="vr-lab-name d-none d-md-inline">{{ lab.name }}</span>{% endif %}
     <div class="vr-topbar-end">
       {% if user.is_authenticated %}{% whatsnew_button %}{% endif %}
       {% theme_menu %}
-      {% if user.is_authenticated %}<span class="vr-topbar-user d-none d-md-inline">{{ user|person }}{% if role_names %}<span class="vr-topbar-role"> · {{ role_names }}</span>{% endif %}</span><form method="post" action="{% url 'logout' %}" novalidate>{% csrf_token %}<button class="btn btn-sm vr-topbar-btn" type="submit">Sign out</button></form>{% pagedocs_button %}{% endif %}
+      {% if user.is_authenticated %}<span class="vr-topbar-user d-none d-md-inline">{{ user|person }}{% if role_names %}<span class="vr-topbar-role"> · {{ role_names }}</span>{% endif %}</span><form method="post" action="{% url 'logout' %}" novalidate>{% csrf_token %}<button class="btn btn-sm vr-topbar-btn" type="submit">{% translate "Sign out" context "Staff toolbar" %}</button></form>{% pagedocs_button %}{% endif %}
     </div>
   </header>
   {% endblock topbar %}
   {% preference "nav.collapsed" as nav_collapsed %}
-  <div class="vr-shell{% if nav_collapsed %} vr-nav-collapsed{% endif %}">
+  <div class="vr-shell{% if nav_collapsed %} vr-nav-collapsed{% endif %}"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %}>
     {% block sidenav %}
-    <nav class="vr-sidenav offcanvas-lg offcanvas-start" id="vr-nav" tabindex="-1" aria-label="Primary">
+    <nav class="vr-sidenav offcanvas-lg {% if shell_rtl %}offcanvas-end{% else %}offcanvas-start{% endif %}" id="vr-nav" tabindex="-1" aria-label="{% translate "Primary" context "Staff navigation" %}">
       <div class="offcanvas-header d-lg-none">
         <p class="offcanvas-title h5 mb-0">OpenBGA QM LIMS</p>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#vr-nav" aria-label="Close navigation"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#vr-nav" aria-label="{% translate "Close navigation" context "Staff navigation" %}"></button>
       </div>
       <div class="offcanvas-body">
-        <button type="button" class="vr-nav-toggle" data-vr-nav-toggle aria-controls="vr-nav" aria-expanded="{% if nav_collapsed %}false{% else %}true{% endif %}" aria-label="{% if nav_collapsed %}Expand menu{% else %}Collapse menu{% endif %}">{% icon name="chevron-double-left" %}<span class="vr-nav-toggle-label">Collapse menu</span></button>
+        {% translate "Expand menu" context "Staff navigation" as expand_label %}
+        {% translate "Collapse menu" context "Staff navigation" as collapse_label %}
+        <button type="button" class="vr-nav-toggle" data-vr-nav-toggle data-vr-expand-label="{{ expand_label }}" data-vr-collapse-label="{{ collapse_label }}" aria-controls="vr-nav" aria-expanded="{% if nav_collapsed %}false{% else %}true{% endif %}" aria-label="{% if nav_collapsed %}{{ expand_label }}{% else %}{{ collapse_label }}{% endif %}">{% icon name="chevron-double-left" %}<span class="vr-nav-toggle-label">{{ collapse_label }}</span></button>
         {% nav %}
       </div>
     </nav>
     {% endblock sidenav %}
-    <main class="vr-main" id="main" tabindex="-1"{% if form_surface %} data-vr-form-page data-vr-form-url="{{ request.get_full_path }}" data-vr-form-size="{{ form_surface.size }}"{% endif %}>
+    <main class="vr-main" id="main" tabindex="-1"{% if shell_rtl %} lang="en" dir="ltr"{% endif %}{% if form_surface %} data-vr-form-page data-vr-form-url="{{ request.get_full_path }}" data-vr-form-size="{{ form_surface.size }}"{% endif %}>
       {% block section_navigation %}{% if tabs %}{% section_tabs tabs=tabs %}{% endif %}{% endblock %}
       {% block page_header %}
       {% if page_title %}<div class="vr-page-header">
@@ -113,8 +117,7 @@ Every page ends with {% app_footer %} outside <main>.
   </div>
   {% endblock body %}
   {% if user.is_authenticated %}{% pagedocs_panel %}{% endif %}
-  {# A failed HTMX request: static/js/app.js clones this notice and writes the message into data-vr-notice-text. #}
-  <template id="vr-request-error">{% notice tone="danger" blocking=True dismissible=True hook="vr-request-error" %}<span data-vr-notice-text></span>{% endnotice %}</template>
+  {% include "includes/request_error.html" only %}
   {% include "includes/grid_columns_dialog.html" only %}
   {% client_preferences %}
   {% if user.is_authenticated %}{% if form_route_patterns %}{{ form_route_patterns|json_script:"vr-form-routes" }}{% endif %}{% form_dialog %}{% endif %}

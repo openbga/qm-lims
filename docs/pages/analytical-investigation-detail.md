@@ -3,7 +3,7 @@ title: Investigation record
 urls: analytical:investigation_detail
 views: analytical.views.investigation_detail
 templates: analytical/investigation_detail.html, includes/signature_list.html, includes/history_panel.html, analytical/_investigation_status.html, analytical/_test_status.html
-models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
+models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent, nonconformances.LabOpsRequest, nonconformances.LabOpsStatus
 reviewed: 2026-12-14
 summary: One out-of-specification investigation: the original result and any retests, the written record, and quality's signed conclusion. Its lot, pull or reassessment stays held while it is open.
 ---
@@ -18,7 +18,8 @@ summary: One out-of-specification investigation: the original result and any ret
 2. The linked test appears under [[Results and lineage]], ready to record.
 ### Record the nonconformance
 1. As a reviewer or quality, select [[Record nonconformance]] in the Nonconformance panel. Use [[Correct nonconformance]] once one is recorded.
-2. It is a reference you type; nothing is sent to another system. A confirmed result is concluded with one, or with the reason none is needed.
+2. Enter the reference by hand or select [[Request Lab Ops nonconformance]] when offered. A confirmed result needs one or the reason none is needed.
+3. For a delivered request, read [[Lab Ops status]] with its check time. Select the returned number to check the work in Lab Ops.
 ### Conclude the investigation
 1. As quality, select [[Conclude]], choose the outcome and sign with your PIN on that page.
 ## Good to know
@@ -49,6 +50,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Results and lineage** ("N of M retests used"): Test, Kind, Sample (the stability pull for a stability test), Replicates, Reportable, Status (as on Testing and investigations, including "Reviewed · conditional pass" for a conditional pass). First row is "Original result".
 - **Investigation record**: dated entries; empty "No laboratory assessment yet".
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash. **History**: the attributed audit events, oldest first.
+- Opening, conclusion, nonconformance entries, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -59,6 +61,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 | **Record nonconformance** / **Correct nonconformance** (panel header) | Open; recorded or not | Reviewer, quality | Opens the form to record, or correct with a reason, the investigation's nonconformance |
 | **Authorize retest** | Open, and authorizing would be accepted (the assessment is recorded, the allowance is not used up, you are not an author of the result, the lot, pull or reassessment still takes testing) | Quality | Opens the signing page. Otherwise the header shows the reason instead, for example "The approved specification allows no further retests or resamples." |
 | **Conclude** | Open, and concluding would be accepted (the same checks as its signing page) | Quality | Opens the signing page; it is quality's primary action. Otherwise the header shows the reason instead, for example "Record the laboratory assessment first." |
+| Lab Ops number | Delivered request | Any reader | Opens the nonconformance in Lab Ops, which checks access separately |
 | **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
@@ -72,11 +75,14 @@ One out-of-specification investigation: phase, lineage of the original result an
 | Outcome | `Investigation.outcome` | Text | — | "Original result invalidated: assignable cause" or "Out-of-specification result confirmed" |
 | Assignable cause | `Investigation.assignable_cause` | Text | — | Shown only when recorded |
 | Retests used | `AnalyticalTest.investigation` | Count | — | Linked tests not Invalidated, against the specification's retest allowance. A linked test recorded as not completed before it held any observation (corrected ones included) or raw-data file is not counted; one that held any is |
+| Lab Ops status | `LabOpsStatus.status`, `checked_at`, `attempted_at` | Label, date and time | — | Open, Investigating, Corrective action, Verification or Closed with the last successful check time |
 | Nonconformance | `Nonconformance.system`, `number`, `link` | Text and link | — | The quality system and number of the nonconformance the investigation raised, with its link when given; at most one |
 | Kept by the conclusion | `Investigation.nonconformance` | Text | — | The copy the signed conclusion keeps: the reference, or the reason none is needed |
 | Entry type | `InvestigationEntry.kind` | Text | — | Laboratory assessment, Hypothesis or test plan, Evidence, Escalation, Authorized retest or resample, Impact on other lots or products |
 
 ## Rules and hidden logic
+
+- After a receipt correction puts lot-size inspection on hold, existing evidence still needs investigation. Quality can conclude independently against the original requirements. A retest or resample stays blocked.
 
 - When an individual test fails, the trigger names its container so you can trace the result to the original sample. The investigation holds the lot until resolved under the normal rules.
 - A marked test answers for its original container only. A repeat uses that sample or an eligible replacement linked to the same container, subject to the usual authorization. A composite result remains supplementary across repeats.
@@ -92,6 +98,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
 - **Delivery stopped**: when Lab Ops refuses a request for good the record shows "Lab Ops delivery stopped." with the reason. That request does not count at the conclusion. Quality cancels it, then a reference is entered by hand.
 - **Cancelled request**: until a reference is entered by hand, the Nonconformance panel shows Lab Ops request "Cancelled", Cancelled (person and time) and Reason, above "No nonconformance is recorded. …" while the investigation is open. It stays in History afterwards. A cancelled request does not count at the conclusion, and a new request cannot be made for the same record.
+- **Lab Ops status** appears for a delivered request while its connection is configured. Before a successful check it says “Awaiting first check” or “No successful check yet”. A later failure leaves the last status and time visible with “Latest check failed”.
+- The scheduled check leaves the record revision, signed conclusion, lot export and product review unchanged. Status changes, failures and recovery are audited separately from this record's history.
 
 ## Related pages
 

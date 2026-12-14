@@ -3,7 +3,7 @@ title: Decide conflicting requirements
 urls: sampling:decide
 views: sampling.views.decide
 templates: sampling/decide.html, sampling/includes/conflicts.html
-models: quality.Lot, sampling.LotAssignment, catalog.SpecificationRevision, core.RuleSet, core.ElectronicSignature, core.PINCredential, core.AuditEvent
+models: quality.Lot, sampling.LotAssignment, catalog.SpecificationRevision, core.RuleSet, core.ElectronicSignature, core.PINCredential, core.AuditEvent, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: Where the specifications that apply to a lot state a test differently, quality chooses which requirement applies and signs before testing starts. The lot's requirements are then frozen.
 ---
@@ -31,7 +31,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 ## Who can use it
 
 - Sign-in required. **quality** role only; others receive 403 Forbidden. The **admin** role alone does not grant this page.
-- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it decides which requirement applies. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button, no choices and no form (status 403). No PIN is requested.
+- Never a user who authored any of the lot's data: receipt details, supplier certificates, expiry and retest dates, sampling records or test data, who received one of its samples in the laboratory, or who proposed a supplier's result for it (the same people who cannot sign its disposition). Such a user sees the page with a "Not permitted" alert, "You recorded receipt, supplier certificate, sampling or test data of this lot, its inspection selection, expiry and retest dates, or proposed a supplier's result for it. Someone who authored none of it decides which requirement applies. Independence cannot be bypassed by any role, including administrators.", a **Back to <lot>** button, no choices and no form (status 403). No PIN is requested.
 - The page opens only when a decision can be considered. Otherwise you are returned to Lot requirements and sampling with one of these messages:
 - "Only quarantined lots can have conflicting requirements decided."
 - "Testing has started on this lot. Quality decides conflicting requirements when it replaces the lot's requirements."
@@ -47,6 +47,7 @@ A lot assigned under several scopes has to meet the specification of each one. W
 - **Requirements stated one way** (count of tests; only when there are any): "These are frozen with your decision as the specifications in force state them. Nothing is chosen for them." Table: Test (code and name), Requirement (the statement, with "Information only" under one that is not required), Stated by (the scopes whose specification states it).
 - **Sign decision** (when nothing refuses it): the statement of what the signature means (meaning **requirements decided**, the lot, the record revision shown, that "the requirements chosen above are frozen for the lot together with the requirements stated one way, as shown", the resulting revision N + 1, and "If a specification, a method or a rule set in force changes before you sign, signing fails and you must review again."), "Signer:" with your name and username, a link "Enroll or change your signature PIN", the form, **Cancel** and **Sign decision and freeze requirements**.
 - **Foot line**: the lot number, when the page was viewed and by whom.
+- The request time and **Viewed** use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart.
 
 ## Actions
 
@@ -78,6 +79,9 @@ A lot assigned under several scopes has to meet the specification of each one. W
 
 ## Rules and hidden logic
 
+- Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
+- Inspection by lot size is resolved for each scope first. The signer of an inspection selection cannot decide a conflict for the same lot. Unchosen alternatives keep their signed selection and count plan.
+- The material and required tests in force determine which supplier qualifications count the receipt. A changed count can replace a pending supplier comparison. It leaves previous signed comparisons and acceptances intact.
 - Every applicable mark for each sampled container must be preserved when resolving conflicting specifications. Once samples exist, the marked test codes cannot change. Once the lot has individual samples, a new assignment or signed decision must keep their original sampling plan. Check the material and stage if the plan differs.
 
 - **What applies is read once**: when the page opens, and once more at the moment of signing, the versions in force are read for the material, stage and scopes of the hold: the specification of every scope, their methods, the lot's own rule set, the additional rule sets that name the material, stage or scopes, and the sampling plan (as on Assign requirements). At signing, the page's fingerprint (Basis) is checked against that one read and the same read is frozen with your choices; nothing is read a second time. The conflicts listed are those of the versions in force now, which may differ from the reasons recorded with the hold.

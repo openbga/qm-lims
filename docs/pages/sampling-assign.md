@@ -3,7 +3,7 @@ title: Assign requirements to a lot
 urls: sampling:assign
 views: sampling.views.assign
 templates: catalog/form.html
-models: sampling.LotAssignment, quality.Lot, catalog.Material
+models: sampling.LotAssignment, quality.Lot, catalog.Material, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: Freeze the approved specification, methods, sampling plan and rule sets that apply to a lot now, or record an applicability hold with the reasons when something is missing or conflicting.
 ---
@@ -61,6 +61,8 @@ Freezes what applies to a lot now: the approved specification of every scope the
 
 ## Rules and hidden logic
 
+- A test by lot size holds the assignment until quality signs **Select inspection** for this receipt. Only quality can assign again after an inspection selection. A matching signed selection stays in force for that receipt, specification version and test. A different receipt needs fresh confirmation.
+- The material and required tests in force determine which supplier qualifications count the receipt. A changed count can replace a pending supplier comparison. It leaves previous signed comparisons and acceptances intact.
 - Every applicable mark for each sampled container must be preserved when resolving conflicting specifications. Once samples exist, the marked test codes cannot change. Once the lot has individual samples, a new assignment or signed decision must keep their original sampling plan. Check the material and stage if the plan differs.
 
 - **What is resolved**: for the material and stage, at the time you submit: the approved specification version in force of every scope named; the approved effective version of each test's method; the approved effective sampling plan for the material and stage, or, once the lot has been sampled, the plan version its samples were taken under; the version in force of the lot's own rule set; and every additional rule set in force that applies. Nothing is merged, guessed or picked.

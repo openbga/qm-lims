@@ -10,6 +10,8 @@ from laboratory.tests.access import check_boundary, make_user, route_names
 from stability import services, urls
 from stability.models import (
     Hold,
+    NoProduction,
+    ProductionFacts,
     Protocol,
     ProtocolCondition,
     ProtocolTimepoint,
@@ -40,6 +42,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 READ_ROUTES = {
     "stability:overview",
+    "stability:enrolment",
     "stability:protocol_list",
     "stability:protocol_detail",
     "stability:study_list",
@@ -58,6 +61,8 @@ READ_ROUTES = {
     "stability:shelf_life_detail",
 }
 MUTATION_ROUTES = {
+    "stability:production",
+    "stability:no_production",
     "stability:protocol_new",
     "stability:condition_new",
     "stability:timepoint_new",
@@ -92,6 +97,8 @@ MUTATION_ROUTES = {
     "stability:shelf_life_conclude",
 }
 TRACKED = [
+    ProductionFacts,
+    NoProduction,
     Protocol,
     ProtocolCondition,
     ProtocolTimepoint,
@@ -234,6 +241,12 @@ def world(people, django_user_model):
     )
     # A pull of a protocol that names a specification: its tests can be assigned.
     tested, config = specified_study(people)
+    annual = approved_protocol(
+        people,
+        code="SYN-ANNUAL",
+        material=config["material"],
+        annual_batches=[{"type": "Bottle", "batches": 1}],
+    )
     testable = record_pulled(people, tested)
     # A draft shelf-life evaluation of a study with accepted results: ready to conclude.
     (evaluated,), _ = studies_with_results(people, [FALLING[0]], config=config)
@@ -255,6 +268,8 @@ def world(people, django_user_model):
         users[name] = make_user(django_user_model, name, roles)
     return {
         "users": users,
+        "line": [annual.pk, timezone.localdate().year, 1],
+        "production_lot": tested.lot_id,
         "draft": draft,
         "study": study,
         "pulls": pulls,
@@ -274,6 +289,7 @@ def world(people, django_user_model):
 def routes(world):
     draft, study, pulls = world["draft"], world["study"], world["pulls"]
     reads = [
+        ("stability:enrolment", world["line"], None),
         ("stability:overview", [], None),
         ("stability:protocol_list", [], None),
         ("stability:protocol_detail", [draft.pk], None),
@@ -296,6 +312,8 @@ def routes(world):
         ("stability:shelf_life_detail", [world["evaluation"].pk], None),
     ]
     mutations = [
+        ("stability:production", [world["production_lot"]], "quality"),
+        ("stability:no_production", world["line"], "quality"),
         ("stability:protocol_new", [], "analyst"),
         ("stability:condition_new", [draft.pk], "analyst"),
         ("stability:timepoint_new", [draft.pk], "analyst"),
