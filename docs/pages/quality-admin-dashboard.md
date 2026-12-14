@@ -35,7 +35,7 @@ Signed-in users with the active **admin** role. Other accounts receive 403 at th
 
 ## Layout
 
-The header has the current date and week. The home tabs show held roles in the order Quality, Reviewer, Analyst, Admin, then QC flow. Each section shows **Calculated** with its local timestamp. When a section fails it says **Not calculated** and you can reload to retry. Sections for unavailable modules are hidden.
+The header has the current date and week. The home tabs show held roles in the order Quality, Reviewer, Analyst, Auditor, Admin, then QC flow. Each section shows **Calculated** with its local timestamp. When a section fails it says **Not calculated** and you can reload to retry. Sections for unavailable modules are hidden.
 
 | Section | What it shows |
 |---|---|

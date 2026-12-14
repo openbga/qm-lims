@@ -30,6 +30,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > The demo reset seeds six months of synthetic lot history. It records scenario days as separate `demo.figures_day` audit events on the lot or test and preserves actual signing times.
 
+- **Added**: Follow validation oversight from the Auditor tab · Dashboard · 2026-12-13 · [#178](https://github.com/openbga/qm-lims/pull/178)
+
+  The home page opens the **Auditor** tab for auditors unless they last chose another tab or hold a higher-priority dashboard role. The tab shows upcoming and ongoing periodic reviews, whether the running release differs from the accepted intended use, and rehearsals awaiting quality acceptance. Open and overdue finding counts link to the matching rows in **Findings**.
+
+  In the application: **Auditor dashboard**
+
 - **Added**: Open account and validation oversight from the Admin tab · Dashboard · 2026-12-13 · [#169](https://github.com/openbga/qm-lims/pull/169)
 
   The home page now opens the **Admin** tab for administrators. The tab links to locked accounts, accounts with setup still to finish, unused accounts, and rehearsals awaiting quality acceptance. It also shows the last accepted backup-recovery rehearsal and the next periodic review of each kind. In **Users and roles**, administrators can sign a change to the inactivity threshold and review its history.
@@ -669,6 +675,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
+
+  Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 

@@ -74,6 +74,26 @@ def running_release():
     return value.strip()[:80]
 
 
+def release_drift(acceptance, release):
+    """Compare the stated running and accepted releases without reading configuration."""
+    accepted = acceptance.accepted_release
+    if not release:
+        return (
+            "unknown",
+            "The deployment does not state its release (set SOURCE_REVISION), so the running "
+            "release cannot be compared with the accepted one.",
+        )
+    if not accepted:
+        return (
+            "unknown",
+            f"No release was stated when this record was accepted, so the running release "
+            f"({release}) cannot be compared with it.",
+        )
+    if release != accepted:
+        return "changed", f"The running release ({release}) is not the accepted one ({accepted})."
+    return "", ""
+
+
 def owner_candidates():
     """Active accounts holding a working role: a process or system owner is one of them."""
     return (
@@ -1224,11 +1244,11 @@ def review_status(review, open_findings=None):
     return "Concluded", "success"
 
 
-def finding_status(finding):
+def finding_status(finding, *, today=None):
     if finding.state == FINDING.CLOSED:
         return "Closed", "success"
     if finding.state == FINDING.WITHDRAWN:
         return "Withdrawn", "neutral"
-    if finding.due_on and finding.due_on < timezone.localdate():
+    if finding.due_on and finding.due_on < (today or timezone.localdate()):
         return "Open: overdue", "danger"
     return "Open", "warning"

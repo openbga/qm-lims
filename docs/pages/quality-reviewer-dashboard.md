@@ -46,12 +46,12 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 
 - Sign-in required. Only holders of the **reviewer** role can open it; every other account receives 403, including admin and quality accounts without the reviewer role.
 - **New material lot** is shown only to people who also hold the **analyst** role.
-- The home address opens the first dashboard held, in the order quality, reviewer, analyst, admin: a reviewer who is also an analyst lands here, but one who also holds the quality role lands on the [Quality dashboard](/dashboard/quality/). A tab chosen last is opened instead while it is still offered. Shared demonstration accounts keep none.
+- The home address opens the first dashboard held, in the order quality, reviewer, analyst, auditor, admin: a reviewer who is also an analyst lands here, but one who also holds the quality role lands on the [Quality dashboard](/dashboard/quality/). A tab chosen last is opened instead while it is still offered. Shared demonstration accounts keep none.
 - Signing is done on the record, not here: the page records nothing and signs nothing.
 
 ## Layout
 
-- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer**, then **Analyst** when the person holds the analyst role, then **Admin** when the person holds the admin role, then **QC flow**. A reviewer always has at least **Reviewer** and **QC flow**.
+- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer**, then **Analyst** when the person holds the analyst role, then **Auditor** and **Admin** when the person holds those roles, then **QC flow**. A reviewer always has at least **Reviewer** and **QC flow**.
 - **Header**: title "Reviewer dashboard", today's date and week, and **New material lot** for analysts.
 - One card per section, in this order (work first, then risk). A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows the parts that need attention first (red "N out of specification", "N overdue", amber "N due today", "N waiting over X days"), then the oldest date with a label. At zero the row is muted and gives a sentence.
@@ -81,7 +81,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 | **New material lot** | The person also holds the analyst role | Reviewer and analyst | Opens the New material lot form |
 | A queue name | Always (not on Waiting too long) | Reviewer | Opens its list with the filter above |
 | A record in **Oldest waiting** | Something waits | Reviewer | Opens the test, sample, isolate, pull, lot, calibration's equipment or reagent lot |
-| **Quality** / **Reviewer** / **Analyst** / **Admin** / **QC flow** tab | Always (only the tabs held) | Reviewer | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Quality** / **Reviewer** / **Analyst** / **Auditor** / **Admin** / **QC flow** tab | Always (only the tabs held) | Reviewer | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 

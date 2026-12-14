@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Generic server-side list. Context from laboratory.ui.list_page: page_title, intro, noun, grid (the list's column-layout key), columns (core.grids.Column), rows, page_obj, grid_version (bumped when a column is renamed or removed), sort (the current sort value), query, filter_fields, more_fields (behind More filters), more_open, filter_form, filtered, new, also_new (further New actions, secondary, before it), empty_body.{% endcomment %}
+{% comment %}Generic server-side list. Context from laboratory.ui.list_page: page_title, intro, noun, grid (the list's column-layout key), columns (core.grids.Column), rows, page_obj, grid_version (bumped when a column is renamed or removed), sort (the current sort value), query, filter_fields, more_fields (behind More filters), more_open, filter_form, filtered, new, also_new (further New actions, secondary, before it), empty_body. A cell with wrap (long free text) wraps to two lines, then ends in an ellipsis with its full text in the tooltip and the DOM.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">{{ intro }}</p>{% endblock %}
 {% block page_actions %}{% for item in also_new %}<a class="btn btn-outline-secondary" href="{{ item.href }}">{% icon name="plus-lg" %}New {{ item.label }}</a>{% endfor %}{% if new %}<a class="btn btn-primary" href="{{ new.href }}">{% icon name="plus-lg" %}New {{ new.label }}</a>{% endif %}{% endblock %}
 {% block content %}
@@ -10,7 +10,7 @@
   {% list_results items=page_obj grid=grid noun=noun filtered=filtered invalid=filter_form.errors sizes=True clear_url=request.path empty_title="No records yet" empty_body=empty_body action_url=new.href action_label=new_label no_results_title="Nothing matches these filters" error_body="Correct the highlighted filter above. Nothing is hidden by an invalid filter." %}
   {% grid_table grid=grid version=grid_version columns=columns sort=sort label="list-heading" %}
       <tbody>
-        {% for row in rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% else %}<td{% if cell.numeric %} class="text-end"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+        {% for row in rows %}<tr>{% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% elif cell.wrap %}<td class="vr-wrap"><span class="vr-clamp" title="{{ cell.text }}">{% include "ops/_cell.html" with cell=cell only %}</span></td>{% else %}<td{% if cell.numeric %} class="text-end"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}</tr>{% endfor %}
       </tbody>
   {% endgrid_table %}
   {% endlist_results %}

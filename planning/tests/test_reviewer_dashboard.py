@@ -24,7 +24,6 @@ from planning.models import Threshold, Waiting
 from planning.tests.conftest import fresh, lot_tests
 from planning.tests.test_analyst_dashboard import (
     ANALYST,
-    FLOW,
     HOME,
     assert_counts_equal_their_lists,
     sections,
@@ -100,7 +99,7 @@ def test_the_home_page_opens_the_reviewer_tab_first_for_reviewers(client, django
         (("analyst",), ANALYST),
         (("quality",), reverse("quality:quality_dashboard")),
         (("quality", "reviewer"), reverse("quality:quality_dashboard")),  # quality's comes first
-        (("auditor",), FLOW),
+        (("auditor",), reverse("quality:auditor_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "rhome-" + "-".join(roles), *roles))
         response = client.get(HOME)
