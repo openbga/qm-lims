@@ -25,7 +25,7 @@ summary: Check which lots went into this batch and which shipments included it. 
 
 1. Select [[Columns]] below [[Material lots]] or [[Shipments]].
 2. Select the columns you need and use the arrows to move them.
-3. Select [[Done]]. Your account remembers a separate layout for each table across all batches.
+3. Select [[Done]] to return to the [[Columns]] button for this table. You can then open [[Columns]] on the other table. Your account remembers both layouts across batches.
 
 ### Correct a link with the quality role
 
