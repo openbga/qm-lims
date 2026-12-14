@@ -4,13 +4,13 @@ urls: analytical:lot_testing
 views: analytical.views.lot_testing
 templates: analytical/lot_testing.html, analytical/_test_status.html, analytical/_investigation_status.html
 models: quality.Lot, quality.Sample, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One lot's analytical evidence by sample: what still blocks QC disposition, each sample's tests, supplier results accepted in place of tests, and investigations.
 ---
 
 ## Common tasks
 ### Assign the required tests to a sample
-1. In the sample's card, select [[Assign required tests]]. Analysts see it only while the lot is in Quarantine.
+1. In the sample's card, select [[Assign required tests]]. Analysts see it only while a lot in Quarantine has requirements ready for testing.
 2. Requirements that cannot be tested yet are reported as held and stay listed as blockers.
 ### Check what still blocks QC disposition
 1. Read [[Analytical evidence for QC disposition]]: [[Blocked]] lists each open item, and [[Complete]] means nothing is left.
@@ -50,7 +50,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Assign required tests** (per sample) | Lot is Quarantine, user is an analyst and the sample's receipt does not hold its tests | Analyst | Posts to this page; creates the missing original tests for that sample and a linked repeat for each requirement whose tests were all superseded; redirects back here |
+| **Assign required tests** (per sample) | Lot is Quarantine with requirements ready for testing, user is an analyst and the sample’s receipt does not hold its tests | Analyst | Posts to this page; creates the missing original tests for that sample and a linked repeat for each requirement whose tests were all superseded; redirects back here |
 | **Lot record** | Always | Any viewer | Opens the quality lot record |
 | Test and investigation links | Rows present | Any viewer | Open the test or investigation |
 | Acceptance link (SRA-n) | A supplier result is accepted in place of a test | Any viewer | Opens the supplier result acceptance record |
@@ -71,6 +71,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 
 ## Rules and hidden logic
 
+- When no approved requirements are available there is no assignment button. A correction to the receipt behind a lot inspection holds assignment until quality resolves it. An open form checks again when you submit.
 - **Requirements come from a configured provider** of approved specifications; tests freeze the requirement and its hash at assignment, so later revisions do not change them. Not enforced by this page: which specifications are approved, or that the provider's data is correct. With no provider every requirement is held.
 - **Assign**: needs an approved, effective rule set ("An approved, effective rule revision is required."; this also shows once the lot's rule set version was retired by a later approval, until the lot's requirements are assigned again, when it has no test yet, or replaced by quality, once it has); every additional rule set version frozen with the lot's requirements must be in force too, else nothing is assigned and the page shows, for each one, "Rule set RS-EU v1, which applies to this lot in addition to its own, is no longer in force. Assign the lot's requirements again, or have quality replace them once testing has started."; lot must be in quarantine ("Lot ... is no longer in quarantine."). Only supported requirements become tests; the others are listed as warnings "Held: ..." and appear as blockers. Existing tests are not duplicated: a requirement whose tests for this sample (the original and every linked rerun, retest, resample or repeat) include one Open, Awaiting review or Reviewed, or were closed by an investigation or a rejected batch, gets nothing. A requirement whose tests were all superseded when the lot's requirements were replaced gets a linked repeat (kind "Repeat under replaced requirements") of the last superseded test, on the sample that test was made on, under the current requirement. A requirement that a supplier result is proposed or accepted for gets no test; after that record is withdrawn, assign again to create the test. Messages: "Assigned N test(s) to REF."; when nothing was created and nothing is held, "Every required test is already assigned to this sample.". While a supplier result is proposed or accepted for a requirement of the lot: with tests created, also "No test was assigned for assay: a supplier's result is proposed or accepted in place of it." (the codes of such requirements that have no test for this sample); with nothing created and nothing held, "No test to assign: every requirement of this sample has a test or a supplier's result that stands for it." instead. A failed reason shows "Enter a reason to assign tests.".
 - **Rule sets the lot is under**: the header shows the lot's own rule set only. Additional rule sets (policy with `applies_to`) apply through the lot's requirements and are listed on Lot requirements and sampling and on the lot record. A lot on an applicability hold, also one waiting for quality to decide requirements the specifications state differently, gets no tests; the hold reasons are listed as "Held: ...".

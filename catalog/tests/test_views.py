@@ -219,9 +219,9 @@ def test_unexpected_unique_violation_is_not_reported_as_a_conflict(
 
 
 def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
-    """Each allowlisted pair is a real unique constraint, and every other non-key unique
-    constraint on catalog and sampling tables is one that is only written under a row lock
-    (parent, draft revision or lot) after its own check, so a violation there is a fault."""
+    """Each allowlisted pair is a real unique constraint. Other non-key unique constraints
+    on catalog and sampling tables are checked under a row or transaction advisory lock
+    before the write, so a violation there is a fault."""
     from django.apps import apps
     from django.db import connection
 
@@ -234,6 +234,13 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         "method_resource_unique",
         "specification_version_unique",
         "specification_test_unique",
+        # Inspection signing locks the lot, rechecks its revision and reads the current
+        # receipt and decisions again. Only lines without a decision can be selected.
+        "one_inspection_per_line_and_receipt",
+        # Different lots can share a series. The catalog transaction advisory lock covers
+        # the first position and the recheck of the latest predecessor before appending.
+        "inspection_order_in_series",
+        "catalog_inspectiondecision_previous_id_key",
         "sampling_plan_version_unique",
         "sampling_deviationreview_record_id_key",
         "sampling_lotassignment_supersedes_id_key",
@@ -241,6 +248,9 @@ def test_concurrent_duplicate_allowlist_covers_every_racing_unique_constraint():
         # A sample's receipt and its disposal: written under the lock on its lot and sample.
         "sampling_samplereceipt_sample_id_key",
         "sample_disposed_once",
+        # Preparation corrections and withdrawals lock the lot and sample, then recheck
+        # the lot revision and that no successor exists before appending one.
+        "sampling_samplepreparation_corrects_id_key",
         # An aliquot's number (among the sample's or the aliquot's it was taken from) and
         # identifier, and how it ended: written under the lock on its lot and sample (and the
         # aliquot) after the number is read or the end is checked.

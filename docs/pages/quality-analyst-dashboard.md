@@ -4,7 +4,7 @@ urls: quality:analyst_dashboard
 views: quality.dashboard.analyst
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Plan, analytical.AnalyticalTest, analytical.StartOfTesting, quality.Lot, quality.Sample, quality.Reassessment, sampling.LotAssignment, stability.Pull, monitoring.Schedule, monitoring.Missed, laboratory.TrainingRecord, laboratory.Qualification, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What an analyst picks up next: your open tests, tests nobody has, tests returned to you, lots to sample, holding times, scheduled samples, and your training and qualifications. Each queue opens its list.
 ---
 
@@ -98,6 +98,8 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | My qualifications expiring within 30 days | `Qualification.state`, `valid_until` | Count; first last valid day | — | Your approved qualifications, in effect, whose last valid day falls within 30 days |
 
 ## Rules and hidden logic
+
+- A lot with a signed inspection by lot size leaves Awaiting sampling after a receipt correction. Quality must reconcile its inspection first.
 
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the list's rows when it is opened. A test assigned or returned between the two readings can change it.
 - **Overdue and due today** are the parts of an open-test count whose due date is before today or today (laboratory time zone).

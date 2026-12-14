@@ -4,7 +4,7 @@ urls: quality:receipt_correct
 views: quality.views.receipt_correct
 templates: catalog/form.html
 models: quality.LotReceipt, quality.Lot, suppliers.Supplier
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Correct a quarantined lot's receipt details. The correction adds a linked record, and the record it replaces stays in the lot's receipt history. Analysts only.
 ---
 
@@ -70,6 +70,8 @@ Corrects the receipt details of a quarantined lot by adding a linked, newer reco
 | Receipt (hidden) | `LotReceipt.corrects` | Record ID | Yes | The receipt record the page showed when it opened. |
 
 ## Rules and hidden logic
+
+- A correction to a receipt used for inspection by lot size invalidates the old binding. Before testing, quality assigns again and confirms the corrected receipt. After testing starts, quality must sign a replacement to link an unchanged source and population. Changes to either hold inspection and release.
 
 - **Stale page**: if another correction was saved after you opened the page, the hidden record no longer matches the current one: "The receipt details changed. Reload and review them before correcting." Nothing is saved; reload the page to see the current details. The server checks this again under the lot lock, so two corrections of the same record cannot both apply.
 - **No change**: "The correction changes nothing." when every detail equals the current record. Differences only in surrounding spaces or in trailing zeros of the quantity do not count as a change.

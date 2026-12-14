@@ -4,7 +4,7 @@ urls: analytical:authorize
 views: analytical.views.authorize
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.Investigation, analytical.AnalyticalTest, analytical.InvestigationEntry, quality.Sample, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Quality signs the authorization of one justified retest or resample within the specification's allowance. A linked open test is created for the laboratory.
 ---
 
@@ -57,6 +57,8 @@ Quality signs authorization of one justified retest or resample within the speci
 | Expected revision (hidden) | `Investigation.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- A receipt correction on a lot with an inspection by lot size can prevent authorizing another test. Check the lot requirements. The population and source must still match, and quality must reconcile the inspection.
 
 - **Reassessment test**: the investigation has no lot and no other sample. The form offers only the kind "Retest of the sample taken for the reassessment" and has no sample field; a resample is refused on signing: "A reassessment is tested on the sample taken for it: authorize a retest of that sample." The retest is a test of the same reassessment; the allowance reads "N of M retests used". The reassessment's revision rises by 1, never the lot's.
 - **Stability test**: the investigation has no lot and no other sample. The form offers only the kind "Retest of the material that was pulled" and has no sample field; a resample is refused on signing: "A stability pull has no other sample: authorize a retest of the material that was pulled." The retest is a test of the same pull. 

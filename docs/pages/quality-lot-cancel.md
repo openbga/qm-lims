@@ -3,8 +3,8 @@ title: Cancel lot received in error
 urls: quality:lot_cancel
 views: quality.rejection_views.lot_cancel
 templates: quality/closure.html
-models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-06
+models: quality.Lot, quality.LotDates, manufacturing.Batch, manufacturing.Link, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+reviewed: 2026-12-14
 summary: Sign the cancellation of a lot recorded in error, such as a delivery recorded twice, before its material was used. Quality role only. Records are kept and the number is not reused.
 ---
 
@@ -15,7 +15,8 @@ summary: Sign the cancellation of a lot recorded in error, such as a delivery re
 3. Enter your [[Signing username]] and [[Signature PIN]], then select [[Sign and cancel the lot]].
 ### When the lot cannot be cancelled
 1. If [[The lot cannot be cancelled]] lists samples, tests, reserve samples or a study, the material was handled. Reject the lot instead.
-2. If a supplier result stands in place of a test, withdraw it on its own record first.
+2. If a batch lists the lot as used, open [[Trace shipments]] on the lot and check the source document. Use [[Withdraw link]] only if the material link is wrong.
+3. If a supplier result stands in place of a test, withdraw it on its own record first.
 ## Good to know
 - Whoever received the lot, or made any of its records, cannot cancel it. Another quality person signs.
 - The lot and its records are kept, marked Cancelled. Its number is not used again.
@@ -60,6 +61,8 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 
 ## Rules and hidden logic
 
+- A quality person who signed the inspection for this lot cannot cancel it.
+
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with an error such as "Lot LOT-TEST-001 was released; its decision cannot change."
 - **Refused once the material was used** (listed on the page, nothing signed):
   - "Samples were taken from this lot: <references>."
@@ -68,6 +71,7 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
   - "A stability study was started on this lot: <identifiers>."
   - After any of these: "Its material was received and handled, so its receipt was not made in error. If the lot cannot be used, reject it."
   - A supplier result proposed or accepted in place of a test that is not withdrawn: "<record> proposes or accepts the supplier's result for <test> in place of a test. Withdraw it first."
+- Each current manufacturing use prevents cancellation. The page names the source system and batch number. Signing checks again even if the link was added after the page opened. Correcting the source document leaves the use in place. Withdrawing a mistaken material link keeps its history and removes only that link from this check.
 - **Not stopping it**: supplier certificates, receipt details and active holds do not stop the cancellation; they are frozen as shown.
 - **What is frozen**: the signature (meaning `cancelled`, bound to the resulting lot revision) stores requirements, receipt details, supplier certificates and results, the expiry and retest dates in force (only when they state a date), active holds and the reference (schema `oq.lot-cancellation/1`).
 - **Stale page**: as for rejection: "Record changed. Reload and review before signing." or "The lot's record changed after this page was opened. Nothing was signed. Review the lot as it is now and sign again."
@@ -78,6 +82,7 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 ## Related pages
 
 - Lot record (opens after signing and when refused)
+- [Manufacturing batches](/manufacturing/)
 - Reject lot (when the material was handled but cannot be used)
 - [Signature PIN](/signature-pin/)
 - [Material lots](/lots/)

@@ -2,7 +2,7 @@
 {% load ui %}
 {% comment %}Material lots: the list every quality journey starts from. Context: page_obj (each lot with route and route_summary, quality/route.py), query, filters (LotFilterForm), filtered, can_receive.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Receive, test, independently review and disposition manufacturing lots.</p>{% endblock %}
-{% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'quality:lot_new' %}">{% icon name="plus-lg" %}New material lot</a>{% endif %}{% endblock %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'manufacturing:list' %}">Manufacturing batches</a>{% if can_receive %}<a class="btn btn-primary" href="{% url 'quality:lot_new' %}">{% icon name="plus-lg" %}New material lot</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Lots" heading_id="lots-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter material lots" q=query search_label="Find lot" search_id="search" placeholder="Lot number or quality event number" inline=filters active=filtered %}
