@@ -96,3 +96,24 @@ def test_saved_batch_columns_and_paging_follow_each_table(live_server, django_us
         expect(page.get_by_role("link", name="Withdraw link")).to_have_count(0)
         expect(page.get_by_role("link", name="Correct reference")).to_have_count(0)
     assert not errors
+
+
+@pytest.mark.django_db(transaction=True)
+def test_columns_accept_done_as_soon_as_the_dialog_appears(live_server, django_user_model):
+    people = staff(django_user_model)
+    lot = receive(people, approved_rules(people), on_site_receipt())
+    batch = services.record_batch(actor=people["quality"], lot=lot, **SOURCE, **EVIDENCE)
+
+    with browser_page() as page:
+        login(page, live_server, people["auditor"], PASSWORD)
+        page.goto(live_server.url + reverse("manufacturing:detail", args=[batch.pk]))
+        opener = page.locator('[data-vr-columns-for="manufacturing.materials"]')
+        opener.press("Enter")
+        dialog = page.get_by_role("dialog", name="Columns")
+        done = dialog.get_by_role("button", name="Done", exact=True)
+        expect(done).to_be_visible()
+        # Deliver the first click without waiting for the opening animation to settle.
+        done.dispatch_event("click")
+        expect(dialog).to_be_hidden()
+        expect(page.locator(".modal-backdrop")).to_have_count(0)
+        expect(opener).to_be_focused()
