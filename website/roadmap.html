@@ -57,7 +57,7 @@
             <li><a href="#exploring">Exploring</a></li>
             <li><a href="#outside">Outside the current plan</a></li>
           </ul>
-          <p class="site-muted site-small site-note">Updated <time datetime="2026-12-12">12 December 2026</time>. Priorities can change. There are no scheduled release dates. <a href="https://github.com/openbga/qm-lims/issues">Suggest a change on GitHub</a>.</p>
+          <p class="site-muted site-small site-note">Updated <time datetime="2026-12-14">14 December 2026</time>. Priorities can change. There are no scheduled release dates. <a href="https://github.com/openbga/qm-lims/issues">Suggest a change on GitHub</a>.</p>
         </div>
         <aside class="site-panel" aria-labelledby="reading-heading">
           <h2 id="reading-heading">Lot release testing</h2>
@@ -128,10 +128,13 @@
               <li><a class="site-chip" id="map-dashboard-quality" href="#dashboard-quality" aria-describedby="tip-dashboard-quality"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-patch-check"/></svg></span>Quality dashboard<span class="site-tip" id="tip-dashboard-quality" role="tooltip">See the decisions, assessments and approvals waiting for you, open investigations, signals and dates that block work.</span></a></li>
             </ul>
           </div>
-          <div class="site-zone" data-zone="next"><a class="site-zone-head" href="#next"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg></span><span><span class="site-zone-name">Next</span><span class="site-zone-count">3 areas</span></span></a><ul class="site-chips">
+          <div class="site-zone" data-zone="next"><a class="site-zone-head" href="#next"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg></span><span><span class="site-zone-name">Next</span><span class="site-zone-count">6 areas</span></span></a><ul class="site-chips">
               <li><a class="site-chip" id="map-lab-ops-nonconformance" href="#lab-ops-nonconformance" aria-describedby="tip-lab-ops-nonconformance"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-arrow-up-right"/></svg></span>OpenBGA Lab Ops nonconformances<span class="site-tip" id="tip-lab-ops-nonconformance" role="tooltip">Open a nonconformance from an investigation or impact assessment and see its status.</span></a></li>
               <li><a class="site-chip" id="map-quality-figures" href="#quality-figures" aria-describedby="tip-quality-figures"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-graph-up-arrow"/></svg></span>Quality figures<span class="site-tip" id="tip-quality-figures" role="tooltip">Compare lot decisions, QC turnaround, out-of-specification results and calibration timeliness.</span></a></li>
               <li><a class="site-chip" id="map-dashboard-oversight" href="#dashboard-oversight" aria-describedby="tip-dashboard-oversight"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-shield-lock"/></svg></span>Admin and auditor dashboards<span class="site-tip" id="tip-dashboard-oversight" role="tooltip">Find account problems, reviews and findings due, and rehearsals awaiting acceptance.</span></a></li>
+              <li><a class="site-chip" id="map-supplier-reconfirmation" href="#supplier-reconfirmation" aria-describedby="tip-supplier-reconfirmation"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-repeat"/></svg></span>Supplier reconfirmation<span class="site-tip" id="tip-supplier-reconfirmation" role="tooltip">Test a qualified supplier’s lots in full at set intervals and compare them with the certificate.</span></a></li>
+              <li><a class="site-chip" id="map-container-identity" href="#container-identity" aria-describedby="tip-container-identity"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span>Identity of each container<span class="site-tip" id="tip-container-identity" role="tooltip">Test the identity of every sampled container before QC release.</span></a></li>
+              <li><a class="site-chip" id="map-ongoing-stability" href="#ongoing-stability" aria-describedby="tip-ongoing-stability"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-calendar3"/></svg></span>Ongoing stability<span class="site-tip" id="tip-ongoing-stability" role="tooltip">See which products still need this year’s lot on stability and start the study.</span></a></li>
 </ul></div><div class="site-zone" data-zone="later"><a class="site-zone-head" href="#later"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle"/></svg></span><span><span class="site-zone-name">Later</span><span class="site-zone-count">7 areas</span></span></a><ul class="site-chips">
               <li><a class="site-chip" id="map-specialized-testing" href="#specialized-testing" aria-describedby="tip-specialized-testing"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-flask"/></svg></span>Specialized testing<span class="site-tip" id="tip-specialized-testing" role="tooltip">Extend media records, stage tests, attribute sampling and decision rules.</span></a></li>
               <li><a class="site-chip" id="map-worksheets" href="#worksheets" aria-describedby="tip-worksheets"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-journal-text"/></svg></span>Worksheets (LES, ELN)<span class="site-tip" id="tip-worksheets" role="tooltip">Guide work through approved methods or record work in a free-form notebook.</span></a></li>
@@ -421,11 +424,12 @@
         <div class="site-grid">
           <div>
             <p class="site-label"><span class="site-pill" data-tone="progress"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg>Next</span></p>
-            <h2 class="site-h2" id="next-heading">OpenBGA Lab Ops and role dashboards</h2>
+            <h2 class="site-h2" id="next-heading">OpenBGA Lab Ops, dashboards, incoming materials and stability</h2>
           </div>
           <div>
             <p>The OpenBGA Lab Ops connection comes first. It depends on an interface that can receive the lab’s request. Dashboard work can continue in the meantime.</p>
             <p>The analyst, reviewer and quality staff already have dashboards. Administrators and auditors start on the lab-wide QC flow today. Their own dashboards will use the existing layout and demo records. Quality figures come next for the quality dashboard.</p>
+            <p>Three items for incoming materials and stability follow the dashboards. Each builds on features that are already done and can be checked in the demo laboratory.</p>
             <p>See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">dated regulatory notes</a> for applicability and the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md#requirements-and-traceability">product requirements</a> for what each increment covers.</p>
           </div>
         </div>
@@ -491,6 +495,58 @@
             <p class="site-ref">Exclusions • All planned dashboards exclude custom layouts or builders, live updates, business intelligence exports, comparisons across laboratories or sites, and forecasts. The periodic audit-trail review already gathers audit event counts.</p>
             <p class="site-ref">Requirements OQ-004 and OQ-016</p>
             <a class="site-back" href="#map-dashboard-oversight" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
+          </li>
+<li class="site-card" id="supplier-reconfirmation" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-repeat"/></svg></span>Reconfirming a supplier’s certificate</h3>
+            <p>A qualified supplier’s result can already stand in for a test. The lab cannot yet plan when to test that supplier’s lots in full again or compare its own results with the certificate.</p>
+            <p>Quality would add a reconfirmation interval to a supplier qualification: every so many lots received, at least once in so many months, or both, whichever comes first. A new qualification carries the interval and the second quality signature covers it. It can also require a number of lots tested in full and compared before any certificate result stands in for a test.</p>
+            <ul>
+              <li>Due lots. When a lot from that supplier reaches the interval, the lot record shows that reconfirmation is due. The lab still records the certificate results, but none can stand in for a test. The lab runs each covered test itself.</li>
+              <li>Comparison. Once those tests are reviewed, the lot shows each result beside the certificate’s value, the difference and whether each meets the specification. A quality person who did none of the testing signs that the certificate is confirmed or not confirmed, with a reason.</li>
+              <li>Not confirmed. The same signature revokes the qualification. Results accepted before then stay on file and are listed for assessment, as with any revocation.</li>
+              <li>Reminders and records. Reminders list qualifications whose interval in months has passed without a signed comparison. The supplier page shows the last comparison and when the next is due. The lot export and product review data include each comparison.</li>
+            </ul>
+            <p>Complete when a demo qualification with a three-lot interval marks its third lot as due and refuses that lot’s certificate result in place of a test. demo_quality then signs the comparison after another person’s tests are reviewed.</p>
+            <p class="site-ref">Basis • U.S. 21 CFR 211.84(d)(2) and (3) ask the manufacturer to establish the reliability of a supplier’s results “through appropriate validation of the supplier’s test results at appropriate intervals”. 21 CFR 111.75(a)(2)(ii) asks dietary supplement manufacturers to qualify a supplier by confirming its results and to re-confirm its certificate periodically. ICH Q7 paragraph 7.31 recommends complete analyses on at least three batches before in-house testing is reduced, then a complete analysis at appropriate intervals compared with the certificate. None of these sets an interval.</p>
+            <p class="site-ref">Depends on • Built supplier qualifications, supplier results and Reminders, and the demo laboratory.</p>
+            <p class="site-ref">Exclusions • Supplier audits and ratings, intervals chosen by risk, statistical comparison across lots and the food supply-chain program of 21 CFR part 117 subpart G. Identity tests stay with the lab.</p>
+            <p class="site-ref">Open decisions and defaults • Count lots by receipt date and leave out cancelled receipts. The signer judges agreement, with no automatic tolerance. A comparison that does not confirm the certificate revokes the qualification in the same signature. No interval or lot count is filled in by default.</p>
+            <p class="site-ref">Requirement OQ-006</p>
+            <a class="site-back" href="#map-supplier-reconfirmation" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
+          </li>
+<li class="site-card" id="container-identity" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span>Identity of each container</h3>
+            <p>The sampling record counts the containers sampled and lists them as text. Each specification test runs once per lot, and the sampling plan’s composite setting changes nothing.</p>
+            <p>A specification line, such as an identity test, could be marked for each sampled container. The number of containers still comes from the approved sampling plan: every container, 1 + √N, a fixed number or a percentage.</p>
+            <ul>
+              <li>Container samples. The sampler records each sampled container by its identifier. Each container sample gets its own label, quantity and storage location, linked to the sampling record.</li>
+              <li>Tests. Assigning the lot’s tests creates one test of a marked line for each container sample. Other lines use the lot sample or a composite.</li>
+              <li>Composites. Where the plan allows composites, it sets the most containers per composite. The record names the container samples blended into each composite. A marked line cannot use a composite.</li>
+              <li>Release. QC release needs a reviewed, conforming result for every container sample. A failure in one container opens an investigation for the lot as usual, and the record names that container.</li>
+              <li>Certificate. The certificate states the result once with the number of containers tested, such as Conforms, 6 of 6 containers.</li>
+            </ul>
+            <p>Complete when a demo lot of a starting material sampled from six containers under an every-container plan stays blocked until all six identity results are reviewed, and its certificate shows 6 of 6.</p>
+            <p class="site-ref">Basis • EU GMP Annex 8 paragraph 2 states that the identity of a complete batch of starting materials can normally only be ensured by an identity test on a sample from every container, and that a validated procedure can allow a proportion. Paragraph 4 asks that the number of samples blended into a composite be defined. U.S. 21 CFR 211.84(c)(5) asks that each sample container identify the container it came from, and 211.84(d)(1) asks for at least one identity test of each component. ICH Q7 paragraph 7.30 recommends an identity test on each batch.</p>
+            <p class="site-ref">Depends on • Built sampling plans, sample labels, aliquots and testing, and the demo laboratory.</p>
+            <p class="site-ref">Exclusions • Deciding which tests are identity tests, validating a reduced container count, handheld spectrometer interfaces, and top, middle and bottom portions of one container.</p>
+            <p class="site-ref">Open decisions and defaults • Mark the line on the specification version, so its approval signature covers the choice. Create one test per container sample. State the count on the certificate rather than each container. Investigate a container failure in the lot’s investigation.</p>
+            <p class="site-ref">Requirements OQ-005, OQ-006 and OQ-007</p>
+            <a class="site-back" href="#map-container-identity" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
+          </li>
+<li class="site-card" id="ongoing-stability" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-calendar3"/></svg></span>Ongoing stability programme</h3>
+            <p>A stability protocol names its product as text, and a study can start from any lot. Nothing shows which products still need this year’s lot on stability.</p>
+            <p>A new protocol version could name the catalog material and its container closures and state how many lots a year each container closure needs. The second quality signature covers the rule.</p>
+            <ul>
+              <li>Due lines. The stability overview and Reminders list each protocol and container closure with fewer studies started this calendar year than the rule asks. A line appears once a lot of the material is received or made in the year. If none is, the line shows none produced and is not overdue.</li>
+              <li>Candidate lots. Each line lists that year’s lots of the material that were not rejected or cancelled, newest first. Starting a study opens the existing New study form with the protocol, lot and container closure filled in.</li>
+              <li>Additional studies. A study started after a significant change, deviation or reworking records that reason. It is listed separately and does not count toward the yearly lot.</li>
+              <li>Summary by year. The protocol shows the studies started each year, their lots and their state. The product review data includes it.</li>
+            </ul>
+            <p>Complete when demo_quality sees a demo protocol due for this year with a candidate lot, starts the study from that line, and the line clears.</p>
+            <p class="site-ref">Basis • EU GMP Part I chapter 6 paragraphs 6.30 and 6.32 ask for an ongoing stability protocol that states the number of batches. Unless justified, it includes at least one batch per year of every strength and primary packaging type, unless none is produced that year. Paragraph 6.33 adds batches after a significant change or deviation. ICH Q7 paragraph 11.54 recommends adding at least one batch of an active ingredient per year. U.S. 21 CFR 211.166 asks for a written stability programme with an adequate number of batches and sets no yearly count.</p>
+            <p class="site-ref">Depends on • Built stability protocols, studies and Reminders, and the demo laboratory.</p>
+            <p class="site-ref">Exclusions • Bracketing and matrixing designs, reports to authorities, the first commercial batches of a new product and scheduling production samples for stability.</p>
+            <p class="site-ref">Open decisions and defaults • Use the calendar year and each study’s time zero. Treat each strength as a separate catalog material. Existing protocols without a material keep working and do not appear in the due lines.</p>
+            <p class="site-ref">Requirement OQ-012</p>
+            <a class="site-back" href="#map-ongoing-stability" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
         </ul>
       </div>
