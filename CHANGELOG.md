@@ -10,7 +10,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: Check the identity of each sampled container before QC release · Sampling · 2026-12-14
 
-  Resolve a hold on the requirements before collecting samples or assigning tests. Individual samples already recorded keep their sources. Mark a specification test **For each sampled container** and use **Record sampling** to give each individual its own label, quantity and storage. **Assign container tests** adds missing tests, and QC release waits for the required containers and all their reviewed conforming results. The certificate shows one result with the count and any validated procedure reference.
+  Resolve a hold on the requirements before collecting samples or assigning tests. Individual samples already recorded keep their sources. Mark a specification test **For each sampled container** and use **Record sampling** to give each individual its own label, quantity and storage. On narrow screens, long lot, sample and container identifiers wrap within the testing page. **Assign container tests** adds missing tests, and QC release waits for the required containers and all their reviewed conforming results. The certificate shows one result with the count and any validated procedure reference.
 
   In the application: **Sampling: Lots**
 

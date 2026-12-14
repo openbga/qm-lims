@@ -148,6 +148,25 @@ def _check_page(page, artifacts, name):
             page.screenshot(path=str(artifacts / f"container-{name}-{width}.png"), full_page=True)
 
 
+def _testing_headings(page, artifacts, name):
+    heading = page.get_by_role("heading", level=1)
+    expect(heading).to_have_text("SYNTHETIC-LOT-RESIN-A testing")
+    sample = page.get_by_role("heading").filter(has_text="SYNTHETIC-LOT-RESIN-A-C6")
+    expect(sample).to_be_visible()
+    page.evaluate("() => document.fonts.ready")
+    _check_page(page, artifacts, name)
+    page.set_viewport_size(NARROW)
+    identifiers = sample.locator(".vr-id")
+    expect(identifiers).to_have_text(["SYNTHETIC-LOT-RESIN-A-C6", "C6"])
+    for identifier in (heading.locator(".vr-id"), identifiers.first, identifiers.last):
+        expect(identifier).to_have_css("text-transform", "none")
+        assert identifier.evaluate(
+            """el => Array.from(el.getClientRects()).every(rect =>
+                rect.left >= 0 && rect.right <= document.documentElement.clientWidth)"""
+        )
+    page.set_viewport_size(WIDE)
+
+
 def _sampling(page, base, first, second, artifacts):
     page.goto(base + reverse("sampling:lot", args=[first]))
     sources = page.locator('table[aria-labelledby="source-heading"]')
@@ -173,6 +192,7 @@ def _sampling(page, base, first, second, artifacts):
     expect(page.get_by_role("link", name="Propose")).to_have_count(0)
     page.goto(base + reverse("analytical:lot_testing", args=[first]))
     expect(page.get_by_role("heading", name="Tests for each sampled container")).to_be_visible()
+    _testing_headings(page, artifacts, "analyst-testing")
     page.get_by_role("button", name="Assign container tests").click()
     expect(page.get_by_text("Every individual test is already assigned.")).to_be_visible()
     page.goto(base + reverse("quality:lot_detail", args=[second]))
@@ -398,6 +418,8 @@ def exercise(base, browser, password, pin, artifacts=None):
         _resolve_hold(page, base, first)
         _sampling(page, base, first, second, artifacts)
     with session("demo_reviewer") as page:
+        page.goto(base + reverse("analytical:lot_testing", args=[first]))
+        _testing_headings(page, artifacts, "reviewer-testing")
         _review(page, base, pending, pin)
     with session("demo_quality") as page:
         _release(page, base, first, second, pin, artifacts)

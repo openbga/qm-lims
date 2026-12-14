@@ -2,7 +2,7 @@
 {% load ui %}
 {% comment %}A lot's testing: the analytical gate for QC disposition, supplier results accepted in place of tests, tests by sample, the isolates of its tests and investigations. Context from analytical.views.lot_testing.{% endcomment %}
 {% block breadcrumbs %}{% url 'quality:lot_detail' lot.pk as lot_url %}{% url 'analytical:test_list' as list_url %}{% breadcrumbs section="Testing" section_url=list_url record=lot.number record_url=lot_url current="Testing" %}{% endblock %}
-{% block page_heading %}<span class="vr-id">{{ lot.number }}</span> testing{% endblock %}
+{% block page_heading %}<span class="vr-id text-wrap text-break">{{ lot.number }}</span> testing{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% if lot.state == "quarantine" %}{% status label="Quarantine" tone="hold" plain=True %}{% else %}{% status label=lot.state|capfirst tone="neutral" plain=True %}{% endif %}</li>
   <li>{{ lot.material }}</li>
@@ -53,7 +53,7 @@
 {% endif %}
 {% for sample in samples %}{% with pk=sample.pk|stringformat:"s" %}{% with heading_id="sample-"|add:pk %}
 {% panel heading_id=heading_id count=sample.tests|length table=True class="mb-3" %}
-  {% fill title %}Sample <span class="vr-id">{{ sample.reference }}</span>{% if sample.container %} · Container {{ sample.container }}{% elif sample.composite %} · Composite{% endif %}{% endfill %}
+  {% fill title %}Sample <span class="vr-id text-wrap text-break">{{ sample.reference }}</span>{% if sample.container %} · Container <span class="vr-id text-wrap text-break">{{ sample.container }}</span>{% elif sample.composite %} · Composite{% endif %}{% endfill %}
   {% fill actions %}{% if can_assign and sample.refusal %}<span class="vr-action-note" data-refused="assign">{{ sample.refusal }}</span>{% elif can_assign %}
     {% if sample.composite %}
     <form method="post" action="{% url 'analytical:lot_testing' lot.pk %}" novalidate>

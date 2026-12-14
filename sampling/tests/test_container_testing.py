@@ -178,3 +178,16 @@ def test_pending_assignment_reports_the_hold_instead_of_missing_container_sample
     assert b"Assign container tests" not in result.content
     lot.refresh_from_db()
     assert lot.revision == before and not AnalyticalTest.objects.filter(lot=lot).exists()
+
+
+def test_testing_headings_keep_the_lot_sample_and_container_identifiers_separate(people, client):
+    data = configure(people)
+    lot = receive(data, number="SYN-Resin-and-filler-A-2026-12-14")
+    container = "TrayB-" + "0123456789" * 3
+    sample = collect(data, lot, container, total=1).sample
+    client.force_login(people["reviewer"])
+    response = client.get(reverse("analytical:lot_testing", args=[lot.pk]))
+    assert response.status_code == 200
+    html = response.content.decode()
+    for identifier in (lot.number, sample.reference, container):
+        assert f'<span class="vr-id text-wrap text-break">{identifier}</span>' in html
