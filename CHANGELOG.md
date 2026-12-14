@@ -587,6 +587,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+
+  In the application: **Figures**
+
+  > **Technical notes**
+  >
+  > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.

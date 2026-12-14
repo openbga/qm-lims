@@ -494,3 +494,57 @@ def test_the_list_reads_a_page_of_tests_in_a_fixed_number_of_queries(
     assert listed(response) == 6
     with django_assert_max_num_queries(20):
         client.get(url("figures", by="analyst"))
+
+
+def test_demo_review_calendar_requires_a_signature_and_preserves_it(client, people):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _review_days
+    from core.models import AuditEvent, ElectronicSignature
+
+    ctx = Context(people=people, pins={})
+    tests = lot_tests(people, "SYN-REVIEW-CALENDAR")
+    early = done(people, tests["identity"])
+    late = done(people, tests["water"], "0.20")
+    unsigned = lot_tests(people, "SYN-UNSIGNED-CALENDAR")["identity"]
+    ordinary = done(people, lot_tests(people, "SYN-REAL-CALENDAR")["identity"])
+    signed = ElectronicSignature.objects.get(
+        object_type=figures.TEST_TYPE, object_id=str(early.pk), meaning="reviewed"
+    )
+    _review_days(ctx, early, assigned=-46, due=-44, reviewed=-44)
+    _review_days(ctx, late, assigned=-43, due=-42, reviewed=-41)
+    # A date marker alone cannot be evidence of a review.
+    _review_days(ctx, unsigned, assigned=-42, due=-41, reviewed=-41)
+
+    assert list(figures.reviewed_tests(ctx.today, ctx.today)) == [ordinary]
+    start, end = ctx.day(-44), ctx.day(-41)
+    historical = figures.reviewed_tests(start, end)
+    assert set(historical) == {early, late}
+    assert not figures.reviewed_tests(ctx.day(-40), ctx.day(-1)).exists()
+    row = historical.get(pk=early.pk)
+    assert row.reviewed_at == signed.signed_at
+    assert (row.assigned_on, row.due, row.reviewed_on) == (ctx.day(-46), start, start)
+    assert row.timeliness == figures.ON_TIME and row.turnaround == 2
+    assert historical.get(pk=late.pk).timeliness == figures.LATE
+    event = AuditEvent.objects.get(action=figures.DEMO_REVIEW_ACTION, object_id=str(early.pk))
+    assert event.actor_id == signed.signer_id
+    assert event.occurred_at >= signed.signed_at
+
+    login(client, people["quality"])
+    page = client.get(url("figures", start=start, end=end, by="month"))
+    assert page.context["on_time_share"] == "50%"
+    assert "synthetic scenario days" in page.content.decode()
+    for group in page.context["group_rows"]:
+        count, link = group["reviewed"]
+        assert listed(client.get(link)) == count
+    response = client.get(url("reviewed", start=start, end=end))
+    assert [test.pk for test in response.context["page_obj"]] == [late.pk, early.pk]
+    assert response.content.decode().count("Scenario day") == 2
+    assert "From the target" not in response.content.decode()
+    actual = client.get(url("reviewed", start=ctx.today, end=ctx.today))
+    assert "Scenario day" not in actual.content.decode()
+    rows = csv_rows(client.get(url("reviewed", start=start, end=end, export="csv")))
+    assert len(rows) == 3
+    exported = dict(zip(rows[0], rows[-1], strict=True))
+    assert exported["Reviewed on"] == start.isoformat()
+    assert exported["Reviewed at"] == timezone.localtime(signed.signed_at).isoformat()
+    assert exported["Due from"] == "synthetic scenario"

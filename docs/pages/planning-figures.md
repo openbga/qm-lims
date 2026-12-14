@@ -4,7 +4,7 @@ urls: planning:figures
 views: planning.views.figures
 templates: planning/figures.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Turnaround and right-first-time figures for the tests reviewed in a period, overall and by kind of work, material, method, analyst or month. Every count opens the reviewed tests behind it.
 ---
 
@@ -32,7 +32,7 @@ summary: Turnaround and right-first-time figures for the tests reviewed in a per
 
 ## Good to know
 
-- A test counts in the period of the day its review was signed, not the day it was assigned.
+- Tests count on the day the reviewer signed. Labelled demonstration records count on their scenario day.
 - Turnaround is in calendar days, from the day a test was assigned to the day its review was signed.
 - A test is on time when it was reviewed on or before its due date: the planner's date, else the turnaround target in force when it was assigned.
 - A retest, resample, rerun or repeat is not right first time, and neither is the test it repeats. Nor is a test with a corrected reading, even one corrected before it was submitted.
@@ -83,6 +83,8 @@ Shows how long reviewed tests took and how many were right first time, so that a
 | Invalidated after investigation | `Investigation.outcome` | Count | — | The investigation of the result concluded that it was invalid; the share is of the results out of specification |
 
 ## Rules and hidden logic
+
+- Only signed reviews count. The demonstration labels periods that include synthetic scenario days. For those tests the assignment, deadline and review use the recorded scenario dates throughout the figures, including the month breakdown. The signature keeps its actual time.
 
 - The period is at most 366 days, with dates from 1900-01-01 to 9998-12-31. "The period ends before it starts." and "Choose a period of at most 366 days." show beside To, "Enter a date from 1900-01-01 to 9998-12-31." beside the date, and no figures are shown.
 - A test's due date is the work list's: the planner's date, else the assigned day plus the turnaround target in force for its kind of work when it was assigned. Days are local days of the deployment time zone.

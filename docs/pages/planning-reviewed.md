@@ -4,7 +4,7 @@ urls: planning:reviewed
 views: planning.views.reviewed
 templates: planning/reviewed.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The tests reviewed in a period, each with its turnaround, its due date kept or missed, and what kept it from being right first time. Filter, sort and export the list as CSV.
 ---
 
@@ -31,7 +31,7 @@ summary: The tests reviewed in a period, each with its turnaround, its due date 
 ## Good to know
 
 - Counts on Figures open this list with the same filters, so its rows are exactly the tests counted.
-- A test is listed by the day its review was signed, even if its result was later invalidated.
+- A test is listed by the day its review was signed, even if its result was later invalidated. A [[Scenario day]] marks a date from the synthetic demonstration.
 - Late by is counted in calendar days from the due date to the day of the review.
 - A reading corrected before the test was first submitted also makes it not right first time: every correction stays in the record.
 
@@ -78,11 +78,13 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 | Turnaround | `AnalyticalTest.created_at`, `ElectronicSignature.signed_at` | Days | — | Calendar days from the day assigned to the day reviewed |
 | Due date | `Plan.due_on`, `Target.days` | Date | — | The planner's date, else the target's |
 
-The CSV holds every matching test, not only the page shown, and is sent row by row. Cells that start like a spreadsheet formula are prefixed with an apostrophe. Reviewed at is in the deployment time zone. CSV columns: Test, Test code, Kind, Work, Lot, Material, Method, Method revision, Analyst (username), Assigned on, Due on, Due from (planner, target or empty), Reviewed at, Reviewed on, Turnaround days, Due date kept, Returns, Corrected readings, Repeat of, Repeated by, Right first time, Conforms, Invalidated after investigation.
+The CSV holds every matching test, not only the page shown, and is sent row by row. Cells that start like a spreadsheet formula are prefixed with an apostrophe. Reviewed at is in the deployment time zone. CSV columns: Test, Test code, Kind, Work, Lot, Material, Method, Method revision, Analyst (username), Assigned on, Due on, Due from (planner, target, synthetic scenario or empty), Reviewed at, Reviewed on, Turnaround days, Due date kept, Returns, Corrected readings, Repeat of, Repeated by, Right first time, Conforms, Invalidated after investigation.
 
 ## Rules and hidden logic
 
-- The list holds tests with a review signature in the period, whatever their state since. A test returned and reviewed later counts once, on the day of its review.
+- A row marked **Scenario day** uses the demonstration’s assignment, due and review dates for filtering, sorting and turnaround. In the CSV, **Due from** says **synthetic scenario** and **Reviewed on** is the scenario day. **Reviewed at** always gives the real signature time.
+
+- The list holds signed reviews for the period, whatever the state of the test since. A test returned and reviewed later counts once, on the day of its review.
 - Right first time: never returned, no reading corrected (also before the first submission), not a retest, resample, rerun or repeat of a test not completed, and not followed by one. A repeat under replaced requirements is not a repeat.
 - A material, method or analyst named in the address that the period does not hold lists no test rather than an error.
 - Dates are local days of the deployment time zone. Sorting keeps a stable order by test.
