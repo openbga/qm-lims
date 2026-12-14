@@ -25,6 +25,7 @@ from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
+from quality import events as quality_events
 from quality.models import Lot, Sample
 
 from . import (
@@ -144,9 +145,14 @@ def contract_notice(source):
 def contract_text(source):
     """One line naming the contract laboratory and its report, from frozen evidence."""
     laboratory, report = source["laboratory"], source["report"]
+    assay = source.get("assay")
+    detail = ""
+    if assay:
+        result = assay["result"]
+        detail = f" · assay result A {assay['reported']} {result['unit']} ({result['label']})"
     return (
         f"{laboratory.get('code', '')} · {laboratory.get('name', '')} · report "
-        f"{report.get('number', '')} dated {report.get('date', '')}"
+        f"{report.get('number', '')} dated {report.get('date', '')}{detail}"
     )
 
 
@@ -596,7 +602,7 @@ def lot_testing(request, pk):
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
     if request.method == "POST":
         return assign_tests(request, lot)
-    blockers, _, tests, investigations = gates.lot_status(lot)
+    blockers, tests, investigations, has_requirements = gates.testing_status(lot)
     relied = supplier_results(lot)
     by_sample = {}
     for test in tests:
@@ -605,7 +611,7 @@ def lot_testing(request, pk):
         )
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
-    can_assign = "analyst" in roles(request.user) and lot.state == "quarantine"
+    can_assign = has_requirements and "analyst" in roles(request.user) and lot.state == "quarantine"
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
         # Why the sample takes no tests now (its receipt), shown in place of the button.
@@ -691,6 +697,13 @@ def test_crumbs(test, current=None):
     else:
         crumbs.append((test.label, None))
     return crumbs
+
+
+def inspection_warning(test):
+    """The original evidence can still be reviewed. Its population remains on hold."""
+    if held := services.inspection_refusal(test):
+        return [("Inspection held", f"{held} This signature cannot lift the hold.", True)]
+    return []
 
 
 def test_summary(test):
@@ -856,10 +869,6 @@ def test_detail(request, pk):
     if request.method == "POST":
         return test_submit(request, test)
     spec = test.spec
-    mass = mass_view(test, spec)
-    if mass is not None:
-        # Mass variation: the units are judged with the assay result A, frozen or counting now.
-        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     observations = list(
         test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
             "source_file__content"
@@ -901,6 +910,10 @@ def test_detail(request, pk):
         )
     current = [o for o in observations if o.is_current]
     current_count = len(current)
+    mass = mass_view(test, spec, current)
+    if mass is not None:
+        # Mass variation: the units are judged with the assay result A, frozen or counting now.
+        spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     stages = stage_view(spec, current, observations)
     # Another time point of the same dosage units that asks for more units first.
     stage_note = (
@@ -953,24 +966,29 @@ def test_detail(request, pk):
             can_contract = False
     # Offered to quality only when recording it would be accepted (not an author of its data);
     # otherwise the refusal is said in the header.
-    can_not_complete = "quality" in user_roles and is_open
+    can_not_complete = (
+        "quality" in user_roles
+        and test.state == "open"
+        and supplier_label is None
+        and services.evidence_refusal(test) is None
+    )
     if can_not_complete:
-        not_completed_note = (
-            services.subject_refusal(test) or services.not_completed_refusal(request.user, test)
-        ) or ""
+        not_completed_note = services.not_completed_refusal(request.user, test) or ""
         can_not_complete = not not_completed_note
     # Review and return: offered only when their pages would accept them (the same refusals);
     # a refused review says why in the header instead.
     review_note = ""
     can_review = can_return = False
     if "reviewer" in user_roles and test.state == "submitted":
-        subject = services.subject_refusal(test)
+        subject = services.evidence_refusal(test)
         # review_refusal and return_refusal, with the reviewer check run once for both.
         reviewer = services.reviewer_refusal(request.user, test)
         review_note = subject or services.review_state_refusal(request.user, test) or reviewer
         review_note = review_note or ""
         can_review = not review_note
-        can_return = not (subject or services.return_state_refusal(request.user, test) or reviewer)
+        can_return = not (
+            subject_closed or services.return_state_refusal(request.user, test) or reviewer
+        )
     can_batch = (
         "analyst" in user_roles
         and is_open
@@ -986,7 +1004,7 @@ def test_detail(request, pk):
     can_accept_late, late_note = False, ""
     if held is not None and held.late and held.acceptance is None and "quality" in user_roles:
         late_note = (
-            services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+            services.evidence_refusal(test) or holding.accept_refusal(request.user, test, held)
         ) or ""
         can_accept_late = not late_note
     # Isolates picked from a count in CFU or a presence or absence test of a lot, a stability
@@ -1088,6 +1106,7 @@ def test_detail(request, pk):
             "lots_kinds": {f["kind"] for f in lot_findings},
             "lots_tone": "danger" if any(f["kind"] != "cleared" for f in lot_findings) else "info",
             "can_assess": "quality" in user_roles,
+            "quality_events": quality_events.panel(test),
             "imported_files": {o.source_file_id for o in observations if o.is_imported},
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,
@@ -1153,6 +1172,7 @@ def stage_view(spec, current, observations):
     contents = dict(zip((o.pk for o in current), progress.contents, strict=False))
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
+        obs.recording_group = spec.stages.recording_group(obs.replicate)
         obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
         obs.content = contents.get(obs.pk)
     first = progress.recorded + 1
@@ -1176,7 +1196,7 @@ def stage_view(spec, current, observations):
     }
 
 
-def mass_view(test, spec):
+def mass_view(test, spec, current):
     """For a test of mass variation, the assay result A its units are judged with: ``record``
     (``mass_variation.frozen``, or None), ``frozen`` when the submission froze it, otherwise
     the one that counts now, and ``refusal`` why none does. None for any other test."""
@@ -1184,8 +1204,7 @@ def mass_view(test, spec):
         return None
     record, refusal = test.assay_result, None
     if not record and test.state == AnalyticalTest.State.OPEN:
-        source, refusal = mass_variation.assay_source(test)
-        record = mass_variation.frozen(source) if source is not None else None
+        record, refusal = mass_variation.assay_for_units(test, current)
     return {
         "record": record,
         "frozen": bool(test.assay_result),
@@ -1243,7 +1262,7 @@ def test_not_completed(request, pk):
     require_role(request.user, "quality")
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
-    refusal = services.subject_refusal(test) or services.not_completed_refusal(request.user, test)
+    refusal = services.evidence_refusal(test) or services.not_completed_refusal(request.user, test)
     if refusal:
         return unavailable(request, refusal, back)
     outside = services.outside_limits(test)
@@ -1279,6 +1298,7 @@ def test_not_completed(request, pk):
         cancel_url=back,
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Kind", test.get_kind_display()),
             (
                 "Recorded",
@@ -1360,7 +1380,7 @@ def test_late_start(request, pk):
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
     held = holding.of(test)
-    refusal = services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+    refusal = services.evidence_refusal(test) or holding.accept_refusal(request.user, test, held)
     if refusal:
         return unavailable(request, refusal, back)
     form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
@@ -1382,6 +1402,7 @@ def test_late_start(request, pk):
         cancel_url=back,
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Holding time", f"{held.time.text} from sampling{condition}"),
             ("Sample taken", held.held_from_text),
             ("Start by", holding.when(held.start_by)),
@@ -1405,6 +1426,12 @@ def test_late_start(request, pk):
     )
 
 
+def recording_group_summary(spec, replicate):
+    """A guide to the first six Test B positions, including when correcting a unit."""
+    group = spec.stages.recording_group(replicate) if spec.is_staged else None
+    return [("Recording group", f"{group} of 2")] if group else []
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def observation_new(request, pk):
@@ -1421,7 +1448,9 @@ def observation_new(request, pk):
         return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    if test.current_observations().count() >= test.spec.most_units:
+    spec = test.spec
+    replicate = test.current_observations().count() + 1
+    if replicate > spec.most_units:
         return unavailable(
             request,
             services.all_recorded(test.spec),
@@ -1434,8 +1463,15 @@ def observation_new(request, pk):
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
-    form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
+    form = ReadingForm(
+        request.POST or None,
+        spec=spec,
+        choices=choices,
+        expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+    )
     if request.method == "POST" and form.is_valid():
+        if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
+            return unavailable(request, services.STALE, back)
         if perform(
             form,
             lambda: services.record_observation(actor=request.user, test=test, **form.cleaned_data),
@@ -1443,8 +1479,6 @@ def observation_new(request, pk):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
         readings.drop_refused(form, test.spec)
-    replicate = test.current_observations().count() + 1
-    spec = test.spec
     stage = (
         next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
         if spec.is_staged
@@ -1477,6 +1511,7 @@ def observation_new(request, pk):
                 else []
             ),
             *([("Counted", spec.stages.counted.capitalize())] if plan else []),
+            *recording_group_summary(spec, replicate),
             *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
@@ -1539,6 +1574,7 @@ def observation_correct(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *recording_group_summary(test.spec, observation.replicate),
             (
                 "Result being corrected",
                 f"{observation.value_text} {observation.unit}".strip(),
@@ -1564,11 +1600,8 @@ def contract_result(request, pk):
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
     current = list(test.current_observations().order_by("replicate", "pk"))
-    refusal = (
-        services.subject_refusal(test)
-        or services.contract_refusal(test, current)
-        or services.supplier_refusal(test)
-    )
+    assay, refusal = services.contract_entry(test, current)
+    refusal = services.subject_refusal(test) or refusal or services.supplier_refusal(test)
     if refusal:
         return unavailable(request, refusal, back)
     spec = test.spec
@@ -1577,8 +1610,10 @@ def contract_result(request, pk):
         return unavailable(request, hold, back)
     correcting = bool(current)
     initial = {"expected_revision": test.revision}
+    if assay:
+        initial["expected_assay_id"] = assay["test"]
     if correcting:
-        initial.update(ContractResultForm.initial_from(test, current))
+        initial.update(ContractResultForm.initial_from(test, current, assay=assay))
         # The laboratory already relied on stays selectable, so a transcription error can be
         # corrected whatever has happened to its approval since.
         recorded = current[0].contract["laboratory"]
@@ -1639,6 +1674,7 @@ def contract_result(request, pk):
             *test_summary(test),
             ("Method", f"{spec.method.code} revision {spec.method.revision}"),
             *units,
+            *([("Reviewed assay result A", mass_variation.described(assay))] if assay else []),
             *(
                 [
                     ("Result being corrected", readings_text(test)),
@@ -1654,8 +1690,11 @@ def contract_result(request, pk):
                 "its report. Its batch QC, instruments, reagents and any calculation inputs "
                 "stay in its own report, which the reviewer checks."
                 + (
-                    " A correction that keeps the laboratory and the report keeps the approval "
-                    "already relied on."
+                    " A correction keeps the approval if the laboratory, report and assay stay "
+                    "the same and no units are added."
+                    if correcting and assay
+                    else " A correction that keeps the laboratory and the report keeps the "
+                    "approval already relied on."
                     if correcting
                     else ""
                 ),
@@ -1785,7 +1824,7 @@ def test_review(request, pk):
     test = get_test(pk)
     # Preflight with the service's own predicate so no PIN form is offered for an impossible
     # signature; the signing service rechecks everything under lock.
-    refusal = services.subject_refusal(test) or services.review_refusal(request.user, test)
+    refusal = services.evidence_refusal(test) or services.review_refusal(request.user, test)
     if refusal:
         return unavailable(request, refusal, reverse("analytical:test_detail", args=[test.pk]))
     form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
@@ -1806,6 +1845,7 @@ def test_review(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Replicates", readings_text(test)),
             *assay_summary(test),
             *imported_summary(test),
@@ -2131,7 +2171,9 @@ def investigation_detail(request, pk):
         subject = services.subject_refusal(original)
         authorize_note = subject or services.authorize_refusal(request.user, inv, original) or ""
         conclude_note = (
-            subject or services.conclude_refusal(request.user, inv, original, tests[1:]) or ""
+            services.evidence_refusal(original)
+            or services.conclude_refusal(request.user, inv, original, tests[1:])
+            or ""
         )
     return render(
         request,
@@ -2308,7 +2350,7 @@ def authorize(request, pk):
 def conclude(request, pk):
     require_role(request.user, "quality")
     inv = get_investigation(pk)
-    refusal = services.subject_refusal(inv.test) or services.conclude_refusal(
+    refusal = services.evidence_refusal(inv.test) or services.conclude_refusal(
         request.user, inv, inv.test, list(inv.tests.all())
     )
     if refusal:
@@ -2349,8 +2391,11 @@ def conclude(request, pk):
         record_label=inv.label,
         crumbs=investigation_crumbs(inv, "Conclude"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv, recorded)
-        + ([("Nonconformance", item.summary)] if item and item.active else []),
+        summary=[
+            *investigation_summary(inv, recorded),
+            *inspection_warning(inv.test),
+            *([("Nonconformance", item.summary)] if item and item.active else []),
+        ],
     )
 
 

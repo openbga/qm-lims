@@ -65,6 +65,8 @@ Shows one specification: what it applies to, all of its versions with status, ef
 
 ## Rules and hidden logic
 
+- A test by lot size shows the site procedure, inspection level, counting basis and every band. Independent approval of the version covers all three severities together.
+
 - **Order**: versions are listed by version number, newest first; the History list is oldest first.
 - **Scope and lots**: when a lot's requirements are assigned under this specification's scope, its version in force applies to the lot in full, beside the specifications of the lot's other scopes. Nothing is merged: a test stated alike is one requirement, and a test stated differently holds the lot until quality signs which requirement applies (Decide conflicting requirements, or Replace lot requirements once testing has started).
 - **History**: includes the events of every version of this specification as well as its own, oldest first.

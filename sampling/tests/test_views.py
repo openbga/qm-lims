@@ -314,6 +314,38 @@ def test_lot_list_shows_the_lot_status_and_a_deviation_awaiting_assessment(clien
     assert deviation_to_assess().get().waiting_since == SamplingRecord.objects.get().recorded_at
 
 
+@pytest.mark.parametrize("assigned", [False, True])
+def test_add_sample_remains_available_without_a_hold_or_inspection(client, people, lot, assigned):
+    if assigned:
+        author, approver = people["author"], people["approver"]
+        mat = material(author)
+        approved_specification(author, approver, mat)
+        approve(plan_revision(author, mat), approver)
+        assignment = services.assign_requirements(
+            actor=people["analyst"],
+            lot=lot,
+            material=mat,
+            stage="incoming",
+            reason="Ordinary sampling plan",
+        )
+        assert assignment.status == "ready"
+    client.force_login(people["analyst"])
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    detail = reverse("quality:lot_detail", args=[lot.pk])
+    assert f'href="{direct}"' in client.get(detail).content.decode()
+    assert client.get(direct).status_code == 200
+    response = client.post(
+        direct,
+        {
+            "reference": "SYN-ORDINARY",
+            "collected_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+            "reason": "Sample identity",
+        },
+    )
+    assert response.status_code == 302 and response.url == detail
+    assert lot.samples.get().reference == "SYN-ORDINARY"
+
+
 def test_distinguish_repeated_hour_on_a_held_sampling_request(client, people, lot):
     from unittest.mock import patch
 

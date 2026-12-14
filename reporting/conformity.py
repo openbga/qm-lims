@@ -79,10 +79,11 @@ def _label(spec):
     return f"{spec['code']} version {spec['version']}"
 
 
-def _approved_lines(specifications):
+def _approved_lines(specifications, inspections=()):
     """{revision id: {test code: approved line}} for each specification version frozen in the
     payload, or None for a version whose approved content does not digest to the hash frozen
     with it (then nothing is judged against it)."""
+    from catalog import attribute_plans
     from catalog.services import digest
 
     revision = apps.get_model("catalog", "SpecificationRevision")
@@ -103,7 +104,29 @@ def _approved_lines(specifications):
         ):
             lines[spec["revision_id"]] = None
             continue
-        lines[spec["revision_id"]] = {line["code"]: line for line in content["tests"]}
+        # Recreate each statement from its own approved scheme and the decisions frozen
+        # with the lot, including the alternatives a conflict decision did not select.
+        stated = {}
+        for line in content["tests"]:
+            if attribute_plans.is_scheme(line.get("stages")):
+                selected = [
+                    item
+                    for item in inspections
+                    if item["revision"] == spec["revision_id"]
+                    and item["scope"] == spec["scope"]
+                    and item["code"] == line["code"]
+                ]
+                if len(selected) != 1 or selected[0]["scheme_hash"] != digest(line["stages"]):
+                    stated = None
+                    break
+                item = selected[0]
+                try:
+                    line = attribute_plans.select(line, item["population"], item["severity"])
+                except ValidationError:
+                    stated = None
+                    break
+            stated[line["code"]] = line
+        lines[spec["revision_id"]] = stated
     return lines
 
 
@@ -325,7 +348,7 @@ def judge(payload, analytical):
     accepted supplier result, and one per test a specification requires that the lot has no
     result for, each with a statement for every specification that states the test."""
     specifications = list(payload["specifications"])
-    approved = _approved_lines(specifications)
+    approved = _approved_lines(specifications, payload.get("inspections", []))
     frozen = {line["code"]: line for line in payload["tests"]}
     test_model = apps.get_model("analytical", "AnalyticalTest")
     observation_model = apps.get_model("analytical", "Observation")
@@ -485,6 +508,19 @@ def scope_view(evidence, scope):
     return {
         "scope": scope,
         "specifications": available[scope],
+        # A customer sees only the plan their specification states. As with the
+        # statement itself, omit any sign that another specification governed.
+        **(
+            {
+                "inspections": [
+                    {k: v for k, v in item.items() if k != "applied"}
+                    for item in native["inspections"]
+                    if item["scope"] == scope
+                ]
+            }
+            if native.get("inspections")
+            else {}
+        ),
         "results": lab_rows,
         "supplier_results": supplier_rows,
         "untested": untested,

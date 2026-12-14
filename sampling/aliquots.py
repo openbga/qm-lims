@@ -335,9 +335,8 @@ def end_refusal(aliquot):
 
 
 def withdraw_refusal(aliquot):
-    """Why the aliquot cannot be withdrawn as recorded in error now, or None: it ended, it was
-    moved (so it exists), or a storage excursion awaiting review found it (withdrawing it would
-    take it out of what the review sees)."""
+    """An ending, move, current preparation, use by a test, child aliquot or storage excursion
+    awaiting review prevents withdrawal. A withdrawn entry remains in the history."""
     from stability.excursions import for_aliquot
 
     if refusal := end_refusal(aliquot):
@@ -346,6 +345,11 @@ def withdraw_refusal(aliquot):
         return (
             f"Aliquot {aliquot.identifier} was moved, so it exists: record it used up or "
             "dispose of it."
+        )
+    if aliquot.preparations.filter(corrected_by__isnull=True, withdrawn=False).exists():
+        return (
+            f"Aliquot {aliquot.identifier} has a preparation record. "
+            "Only withdraw a preparation if it was recorded in error."
         )
     rows = uses(aliquot.sample)
     if standing := [r for r in rows if r.aliquot_id == aliquot.pk and not r.withdrawn]:

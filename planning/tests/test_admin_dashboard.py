@@ -6,14 +6,16 @@ from datetime import timedelta
 import pytest
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
+from django.urls import resolve, reverse
 from django.utils import timezone
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from accounts.models import InactivityThreshold, LoginThrottle, SecurityKey
+from accounts.two_factor import CODE_FAILURE_LIMIT
 from core.models import ElectronicSignature, PINCredential
 from planning.reminders import next_periodic_reviews
 from quality import oversight_dashboard, role_dashboards
@@ -42,6 +44,35 @@ def test_admin_home_and_dashboard(client, django_user_model):
     page = client.get(ADMIN)
     assert page.status_code == 200
     assert [tab["label"] for tab in page.context["tabs"]] == ["Admin", "QC flow"]
+
+
+def test_inactive_administrator_has_no_tab_or_oversight_access(rf, django_user_model):
+    inactive = account(django_user_model, "inactive-admin", "admin", is_active=False)
+    assert role_dashboards.tabs(inactive, "admin") == []
+    for url in (ADMIN, USERS, THRESHOLD, CHANGE):
+        request = rf.get(url)
+        request.user = inactive
+        with pytest.raises(PermissionDenied):
+            resolve(url).func(request)
+
+
+def test_administrator_with_other_roles_can_open_each_tab_in_order(client, django_user_model):
+    user = account(
+        django_user_model, "all-roles", "admin", "analyst", "quality", "auditor", "reviewer"
+    )
+    client.force_login(user)
+    assert client.get("/").url == reverse("quality:quality_dashboard")
+    labels = ["Quality", "Reviewer", "Analyst", "Auditor", "Admin", "QC flow"]
+    admin_tabs = client.get(ADMIN).context["tabs"]
+    assert [tab["label"] for tab in admin_tabs] == labels
+    for tab in admin_tabs:
+        page = client.get(tab["url"], follow=True)
+        assert page.status_code == 200
+        tabs = page.context["tabs"]
+        assert [item["label"] for item in tabs] == labels
+        assert [item["label"] for item in tabs if item["current"]] == [tab["label"]]
+    assert client.get(USERS).status_code == 200
+    assert client.get(THRESHOLD).status_code == 200
 
 
 def test_locked_filter_excludes_accounts_without_a_current_lock(client, django_user_model):
@@ -97,6 +128,7 @@ def test_account_counts_use_current_lock_and_onboarding_rules(
     demo = account(model, "synthetic-shared", "analyst", credentials_locked=True)
     account(model, "no-role")
     account(model, "other-group", "unrelated")
+    model.objects.filter(pk=both.pk).update(password="!synthetic-hidden-password-marker")
     for user in (sign_in, both, inactive, expired):
         LoginThrottle.objects.create(
             user=user, locked_until=now if user == expired else now + timedelta(minutes=10)
@@ -119,9 +151,51 @@ def test_account_counts_use_current_lock_and_onboarding_rules(
     locked = assert_members(client, queues["Locked accounts"], [sign_in, pin, both])
     assert b"Sign-in locked" in locked.content and b"Signature PIN locked" in locked.content
     assert b"synthetic-hash-never-rendered" not in locked.content
+    assert b"synthetic-hidden-password-marker" not in locked.content
     assert_members(client, queues["Password change required"], [sign_in])
     assert_members(client, queues["No signature PIN"], [sign_in])
     assert_members(client, queues["Unused accounts"], [sign_in, pin, both, expired, demo])
+
+
+def test_stopped_second_factor_matches_the_displayed_status_independent_of_timed_locks(
+    client, django_user_model
+):
+    model = django_user_model
+    admin = account(model, "admin", "admin")
+    app = account(model, "app", "analyst", "reviewer")
+    key = account(model, "key-no-role")
+    inactive = account(model, "inactive", "reviewer", is_active=False)
+    below = account(model, "below", "reviewer")
+    unconfirmed = account(model, "unconfirmed", "analyst")
+    for user in (app, below, inactive, unconfirmed):
+        TOTPDevice.objects.create(user=user, name="Synthetic app", confirmed=user != unconfirmed)
+    SecurityKey.objects.create(
+        user=key,
+        name="Synthetic key",
+        credential_id=b"synthetic-hidden-key-marker",
+        user_handle=b"synthetic-hidden-user-marker",
+        public_key=b"fixture-public-key",
+        rp_id="localhost",
+        created_at=timezone.now(),
+    )
+    for user in (app, key, inactive, below, unconfirmed):
+        LoginThrottle.objects.create(
+            user=user,
+            code_failures=CODE_FAILURE_LIMIT - 1 if user == below else CODE_FAILURE_LIMIT,
+            locked_until=timezone.now() + timedelta(minutes=10) if user in (key, below) else None,
+        )
+    client.force_login(admin)
+    dashboard = client.get(ADMIN)
+    queues = shown_queues(dashboard)
+    locked = assert_members(client, queues["Locked accounts"], [key, below])
+    stopped = assert_members(client, queues["Two-factor sign-in stopped"], [app, key])
+    assert stopped.context["filters"].cleaned_data["attention"] == "factor_stopped"
+    assert all(user.factor_stopped for user in stopped.context["page"])
+    for response in (dashboard, locked, stopped):
+        assert b"synthetic-hidden-key-marker" not in response.content
+        assert b"synthetic-hidden-user-marker" not in response.content
+    combined = client.get(USERS, {"attention": "factor_stopped", "role": "analyst"})
+    assert list(combined.context["page"]) == [app]
 
 
 @pytest.mark.parametrize("required_roles", [[], ["analyst"], ["all"]])
@@ -175,6 +249,14 @@ def test_unused_cutoff_and_signed_history(client, django_user_model, monkeypatch
     account(model, "no-role", last_login=now - timedelta(days=90))
     client.force_login(admin)
 
+    def account_state():
+        return (
+            list(model.objects.order_by("pk").values()),
+            list(model.groups.through.objects.order_by("pk").values()),
+        )
+
+    original = account_state()
+
     def unused(*expected):
         assert_members(client, shown_queues(client.get(ADMIN))["Unused accounts"], expected)
 
@@ -199,14 +281,17 @@ def test_unused_cutoff_and_signed_history(client, django_user_model, monkeypatch
     assert PINCredential.objects.get(user=admin).failures == 1
     assert not InactivityThreshold.objects.exists()
     assert post(30, 1).url == THRESHOLD
+    assert account_state() == original
     unused(never, older)
     assert post(40, 1).status_code == 422
     assert post(30, 2).status_code == 422
     monkeypatch.setattr(timezone, "now", lambda: now + timedelta(seconds=1))
     assert post(20, 2, reason="Synthetic revised policy").url == THRESHOLD
+    assert account_state() == original
     unused(never, older, boundary)
     monkeypatch.setattr(timezone, "now", lambda: now + timedelta(seconds=2))
     assert post("", 3, reason="Synthetic threshold withdrawal").url == THRESHOLD
+    assert account_state() == original
     unused(never)
 
     history = client.get(THRESHOLD)
@@ -410,11 +495,58 @@ def test_query_count_does_not_grow_with_accounts(client, django_user_model, sett
     model.groups.through.objects.bulk_create(
         [model.groups.through(user_id=user.pk, group_id=group.pk) for user in people]
     )
+    TOTPDevice.objects.bulk_create(
+        [TOTPDevice(user=user, name="Synthetic app", confirmed=True) for user in people]
+    )
+    LoginThrottle.objects.bulk_create(
+        [LoginThrottle(user=user, code_failures=CODE_FAILURE_LIMIT) for user in people]
+    )
     with CaptureQueriesContext(connection) as large:
         queues = shown_queues(client.get(ADMIN))
     assert len(large) == len(small)
     assert queues["Unused accounts"].count == 75
     assert client.get(queues["Unused accounts"].url).context["page"].paginator.count == 75
+    stopped = queues["Two-factor sign-in stopped"]
+    third = client.get(stopped.url + "&page=3").context["page"]
+    assert len(third) == 15
+    assert third.paginator.count == stopped.count == 75
+
+
+def test_query_count_does_not_grow_with_rehearsals_and_periodic_reviews(client, django_user_model):
+    admin = account(django_user_model, "admin", "admin")
+    auditor = account(django_user_model, "auditor", "auditor")
+    client.force_login(admin)
+    client.get(ADMIN)  # Warm the What's new preference.
+    with CaptureQueriesContext(connection) as empty:
+        page = client.get(ADMIN)
+        assert shown_queues(page)["Awaiting quality acceptance"].count == 0
+        assert not page.context["sections"][-1].body.items
+
+    today = timezone.localdate()
+    for kind in ("access", "audit_trail", "system"):
+        services.open_review(
+            actor=auditor,
+            kind=kind,
+            period_start=today - timedelta(days=30),
+            period_end=today - timedelta(days=1),
+            procedure_ref="Synthetic SOP",
+        )
+    rehearsals = [recorded_rehearsal(admin) for _ in range(8)]
+    with CaptureQueriesContext(connection) as full:
+        page = client.get(ADMIN)
+        queue = shown_queues(page)["Awaiting quality acceptance"]
+        assert len(page.context["sections"][-1].body.items) == 3
+    assert len(full) == len(empty)
+    assert_members(client, queue, rehearsals, "page_obj")
+
+
+def check_newly_seeded_admin_dashboard(client, people):
+    assert all(user.last_login is None for user in people.values())
+    client.force_login(people["admin"])
+    unused = shown_queues(client.get(ADMIN))["Unused accounts"]
+    expected = [person for role, person in people.items() if role != "admin"]
+    page = assert_members(client, unused, expected)
+    assert page.content.count(b"Never signed in") == len(expected)
 
 
 def check_seeded_admin_dashboard(client, people, review, rehearsal):

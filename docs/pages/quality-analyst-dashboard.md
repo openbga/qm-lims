@@ -99,6 +99,8 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 
 ## Rules and hidden logic
 
+- A lot with a signed inspection by lot size leaves Awaiting sampling after a receipt correction. Quality must reconcile its inspection first.
+
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the list's rows when it is opened. A test assigned or returned between the two readings can change it.
 - **Overdue and due today** are the parts of an open-test count whose due date is before today or today (laboratory time zone).
 - **Holding times** are read when the page is opened. A test whose requirement a supplier's result stands in for takes no work and is not counted.

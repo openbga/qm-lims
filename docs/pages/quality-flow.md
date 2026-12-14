@@ -98,6 +98,7 @@ The QC flow board shows where lots, samples, results, reviews, decisions and cer
 
 ## Rules and hidden logic
 
+- Applicability hold includes a lot whose inspection by lot size needs a new check after a receipt correction. Until quality reconciles it, the lot cannot count as awaiting sampling or ready for disposition.
 - **QC flow** shows the oldest day. A role dashboard can also show the time, including its laboratory zone abbreviation.
 - **Count and oldest date** come from the same filters the linked list uses. **All results reviewed** also checks supplier evidence for the lots that pass its other filters.
 - **Every queue opens its list**: each queue name is a link, and its count is the number of rows that list shows. Queues that open a list of lots count lots (a lot with two untested samples counts once).
