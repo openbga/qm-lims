@@ -25,6 +25,7 @@ summary: Withdraw an incorrect material or shipment link from current searches. 
 ## Good to know
 
 - Withdrawal removes only this link. The batch, lot and other links remain.
+- A withdrawn material link no longer prevents cancellation of a lot received in error. Other batches and the usual checks still apply.
 - If you withdrew a link by mistake, record a new one with its source document and reason.
 - Withdrawing the last material link leaves any shipments on the batch. The batch then shows [[No materials linked]].
 

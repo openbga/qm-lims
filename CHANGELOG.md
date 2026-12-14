@@ -44,6 +44,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
   > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
 
+- **Fixed**: Prevent cancellation of a lot recorded as used in manufacturing · Lots · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
+
+  Quality can no longer select **Cancel lot received in error** while a manufacturing batch lists the lot as used. This check also applies if the signing page was already open. Use **Trace shipments** on the lot to check the source document and withdraw a material link only if it was recorded in error.
+
+  In the application: **Material lots**
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.

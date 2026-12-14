@@ -10,7 +10,9 @@ from django.db import DatabaseError, connections, transaction
 from core.models import AuditEvent, ElectronicSignature
 from manufacturing import services
 from manufacturing.models import Batch, Link
+from quality import rejection
 from quality.models import Lot
+from tests.test_lot_receipt import PIN
 
 from .conftest import EVIDENCE, SOURCE
 
@@ -274,3 +276,108 @@ def test_concurrent_first_links_cannot_silently_share_a_batch(people, lots):
     batch = Batch.objects.get()
     assert batch.recorded_by == batch.links.get().recorded_by
     assert AuditEvent.objects.filter(action__startswith="manufacturing.").count() == 2
+
+
+def cancel(people, lot, basis):
+    return rejection.cancel_receipt(
+        actor=people["quality"],
+        pin=PIN,
+        lot=lot,
+        expected_revision=lot.revision,
+        reason="Synthetic duplicate receipt",
+        basis=basis,
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_material_use_blocks_even_an_already_open_cancellation(people, lots, batch):
+    lot = lots[1]
+    actor = people["receiver"]
+    preview = rejection.cancellation_preview(lot)
+    assert preview.possible
+    use = services.record_link(actor=actor, batch=batch, lot=lot, expected_revision=1, **EVIDENCE)
+    shipment = services.record_link(
+        actor=actor, batch=batch, shipment="SYN-OUT", expected_revision=2, **EVIDENCE
+    )
+    with pytest.raises(ValidationError, match=batch.number):
+        cancel(people, lot, preview.basis)
+    lot.refresh_from_db()
+    assert lot.state == "quarantine" and not lot.disposition_evidence
+    assert not AuditEvent.objects.filter(action="signed.cancelled").exists()
+    assert not ElectronicSignature.objects.filter(meaning="cancelled").exists()
+    assert rejection.rejection_preview(lot).possible
+    assert services.current().filter(pk__in=[use.pk, shipment.pk]).count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_only_current_material_links_prevent_cancellation_and_history_survives(people, lots):
+    actor, lot = people["receiver"], lots[0]
+    first = services.record_batch(actor=actor, lot=lot, **SOURCE, **EVIDENCE)
+    other = services.record_batch(
+        actor=actor, lot=lot, system="SYN-Other", number=first.number, **EVIDENCE
+    )
+    initial = first.links.get()
+    changed = services.revise_link(
+        actor=actor, link=initial, expected_revision=1, **(EVIDENCE | {"version": "B"})
+    )
+    reasons = rejection.cancellation_refusals(lot)
+    assert sum(str(first) in reason for reason in reasons) == 1
+    assert sum(str(other) in reason for reason in reasons) == 1
+    shipment = services.record_link(
+        actor=actor, batch=first, shipment="SYN-OUT", expected_revision=2, **EVIDENCE
+    )
+    withdrawal = services.revise_link(
+        actor=actor, link=changed, expected_revision=3, withdraw=True, reason="Mistaken link"
+    )
+    remaining = rejection.cancellation_preview(lot)
+    assert not remaining.possible
+    assert str(first) not in " ".join(remaining.reasons)
+    with pytest.raises(ValidationError, match=other.system):
+        cancel(people, lot, remaining.basis)
+    services.revise_link(
+        actor=actor, link=other.links.get(), expected_revision=1, withdraw=True, reason="Duplicate"
+    )
+    preview = rejection.cancellation_preview(lot)
+    assert preview.possible
+    history = list(Link.objects.order_by("pk").values())
+    cancelled = cancel(people, lot, preview.basis)
+    assert cancelled.state == "cancelled"
+    assert cancelled.disposition_evidence == {**preview.evidence, "reference": ""}
+    assert list(Link.objects.order_by("pk").values()) == history
+    assert list(first.links.all()) == [initial, changed, shipment, withdrawal]
+    assert list(services.current()) == [shipment]
+    assert AuditEvent.objects.filter(action="manufacturing.link_withdrawn").count() == 2
+    with pytest.raises(ValidationError, match="cancelled"):
+        services.record_link(actor=actor, batch=first, lot=lot, expected_revision=4, **EVIDENCE)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_material_use_and_cancellation_cannot_both_commit(people, lots, batch):
+    lot = lots[1]
+    basis = rejection.cancellation_preview(lot).basis
+    start = Barrier(2, timeout=10)
+
+    def attempt(action):
+        try:
+            start.wait()
+            if action == "cancel":
+                cancel(people, lot, basis)
+            else:
+                services.record_link(
+                    actor=people["receiver"], batch=batch, lot=lot, expected_revision=1, **EVIDENCE
+                )
+            return True
+        except ValidationError as error:
+            assert (batch.number if action == "cancel" else "cancelled") in str(error)
+            return False
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cancelled, used = pool.map(attempt, ("cancel", "use"))
+    assert cancelled != used
+    lot.refresh_from_db()
+    assert lot.state == ("cancelled" if cancelled else "quarantine")
+    assert ElectronicSignature.objects.filter(meaning="cancelled").exists() == cancelled
+    assert AuditEvent.objects.filter(action="signed.cancelled").exists() == cancelled
+    assert services.current().filter(lot=lot, batch=batch).exists() == used

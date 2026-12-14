@@ -26,6 +26,7 @@ summary: Add another material lot to a manufacturing batch and identify the sour
 
 - A lot can appear in several batches. Each batch can have only one current link to that lot.
 - Cancelled lots cannot be added. Quarantined or rejected lots may still need tracing.
+- While the link is current, quality cannot cancel the lot as received in error.
 - Recording a link does not authorize using the lot. The manufacturer's source record should explain the use.
 
 ## Purpose

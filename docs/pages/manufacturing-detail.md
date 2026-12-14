@@ -39,6 +39,7 @@ summary: Check which lots went into this batch and which shipments included it. 
 - The links describe what the manufacturer recorded. They do not authorize use of a lot or shipment of a batch.
 - [[QC status]] shows the lot's current state. Open the lot to check holds, dates and the signed decision.
 - A shipment can contain several batches and a batch can go out in several shipments.
+- A current material link prevents cancellation of the lot as received in error. Correcting the document reference keeps the link current.
 - A missing link can mean the source record still needs to be entered. Check the manufacturer's records before drawing a conclusion.
 
 ## Purpose

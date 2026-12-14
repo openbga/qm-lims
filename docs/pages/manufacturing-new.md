@@ -26,7 +26,7 @@ summary: Register a batch from the manufacturer's records and link its first mat
 ## Good to know
 
 - Check spelling and capital letters before saving. The system and batch number stay together permanently.
-- A batch needs its first material lot. A cancelled lot cannot be added.
+- A batch needs its first material lot. A cancelled lot cannot be added. A current link prevents cancellation of the lot as received in error.
 - This records the manufacturer's evidence. It does not release the lot or approve use of the material.
 
 ## Purpose

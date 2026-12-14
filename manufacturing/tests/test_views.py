@@ -9,11 +9,12 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from core.models import AuditEvent
+from core.models import AuditEvent, ElectronicSignature
 from manufacturing import services, views
 from manufacturing.models import Batch, Link
 from reporting import lot_record
 from reporting.tests.test_certificate_pdf import pdf_text
+from tests.test_lot_receipt import PIN
 from tests.test_lot_record_export import section, unpack
 
 from .conftest import EVIDENCE, SOURCE
@@ -319,3 +320,36 @@ def test_detail_shows_one_revision_even_if_a_link_changes_during_render(
     assert "No materials linked" in updated.content.decode()
     assert results(client, lot=lots[0].number) == []
     assert results(client, system=batch.system) == [(batch.number, batch.system, 0, 0)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cancellation_page_rechecks_material_use_and_withdrawal(people, lots, client):
+    actor, lot = people["receiver"], lots[0]
+    signer = people["quality"]
+    client.force_login(signer)
+    detail = reverse("quality:lot_detail", args=[lot.pk])
+    cancel_url = reverse("quality:lot_cancel", args=[lot.pk])
+    assert cancel_url in client.get(detail).text
+    form = client.get(cancel_url).context["form"]
+    batch = services.record_batch(actor=actor, lot=lot, **SOURCE, **EVIDENCE)
+    blocked = client.post(
+        cancel_url,
+        {
+            "expected_revision": form.initial["expected_revision"],
+            "basis": form.initial["basis"],
+            "reason": "Synthetic duplicate",
+            "signature_username": signer.username,
+            "pin": PIN,
+        },
+    )
+    assert blocked.status_code == 422
+    assert str(batch) in blocked.text and "The lot cannot be cancelled" in blocked.text
+    assert 'name="pin"' not in blocked.text
+    assert not ElectronicSignature.objects.filter(meaning="cancelled").exists()
+    assert cancel_url not in client.get(detail).text
+    assert str(batch) in client.get(cancel_url).text
+    services.revise_link(
+        actor=actor, link=batch.links.get(), expected_revision=1, withdraw=True, reason="Wrong lot"
+    )
+    assert cancel_url in client.get(detail).text
+    assert "Sign and cancel the lot" in client.get(cancel_url).text
