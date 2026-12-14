@@ -4,7 +4,7 @@ urls: analytical:qc_correct
 views: analytical.views.qc_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.QCResult, analytical.QCBatch
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: Correct a recorded QC result by adding a linked correction with a reason. The original value stays visible on the batch record.
 ---
 
@@ -28,6 +28,7 @@ Correct a recorded QC result by adding a linked correction; the original stays v
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
 ## Layout

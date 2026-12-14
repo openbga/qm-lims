@@ -4,7 +4,7 @@ urls: laboratory:equipment_detail
 views: laboratory.views.equipment_detail
 templates: ops/record.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: One instrument's fitness for use: its calibrations, qualification evidence, service state, data connection and recorded uses, with the actions that keep it fit or take it out of service.
 ---
 
@@ -55,6 +55,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 - **Recent uses**: the latest 25, newest first (used, work, activity, test, by). Empty: "No use recorded."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

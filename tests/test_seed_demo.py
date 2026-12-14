@@ -28,7 +28,7 @@ def demo_env(settings, monkeypatch, django_user_model):
     return django_user_model.objects.create_user("bootstrap", is_superuser=True)
 
 
-def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monkeypatch):
+def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monkeypatch, client):
     output = StringIO()
     warnings = StringIO()
     call_command("seed_demo", actor=demo_env.username, journey=True, stdout=output, stderr=warnings)
@@ -41,6 +41,7 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     assert django_user_model.objects.filter(username__startswith="demo_").count() == 6
     hashes = {}
     for user in django_user_model.objects.filter(username__startswith="demo_"):
+        assert user.last_login is None
         credential = PINCredential.objects.get(user=user)
         assert user.check_password(PASSWORD)
         assert credential.encoded != PIN and check_password(PIN, credential.encoded)
@@ -89,6 +90,9 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     assert (receipt.supplier.code, receipt.recorded_by.username) == ("sup-syn-001", "demo_analyst")
     lots = Lot.objects.count()
     quality_user = django_user_model.objects.get(username="demo_quality")
+    client.force_login(quality_user)
+    quality_user.refresh_from_db()
+    assert quality_user.last_login is not None
     unrelated = create_material(
         actor=quality_user,
         code="unrelated-existing",
@@ -118,6 +122,7 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     )
     assert Lot.objects.count() == lots and Supplier.objects.count() == 2
     for user in django_user_model.objects.filter(username__startswith="demo_"):
+        assert user.last_login == (quality_user.last_login if user == quality_user else None)
         assert hashes[user.pk] == (user.password, PINCredential.objects.get(user=user).encoded)
 
 

@@ -45,6 +45,7 @@ The evidence that a supplier's certificate results can be relied on for one mate
 - **Supplier results that relied on this qualification**: Acceptance (links to the record), Lot (links to the lot record), Lot status, Test, Result stated, Certificate, Lot received, State, Proposed by. Above it: "Each row is one result of a supplier's certificate proposed or accepted in place of a test under this qualification, with the lot as it stands now." Empty: "No supplier result has relied on it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -71,6 +71,7 @@ Corrects the receipt details of a quarantined lot by adding a linked, newer reco
 
 ## Rules and hidden logic
 
+- A correction to a receipt used for inspection by lot size invalidates the old binding. Before testing, quality assigns again and confirms the corrected receipt. After testing starts, quality must sign a replacement to link an unchanged source and population. Changes to either hold inspection and release.
 - **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Stale page**: if another correction was saved after you opened the page, the hidden record no longer matches the current one: "The receipt details changed. Reload and review them before correcting." Nothing is saved; reload the page to see the current details. The server checks this again under the lot lock, so two corrections of the same record cannot both apply.

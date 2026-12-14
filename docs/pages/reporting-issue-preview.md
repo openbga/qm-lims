@@ -4,7 +4,7 @@ urls: reporting:issue_preview
 views: reporting.views.issue_preview
 templates: reporting/preview.html, reporting/_certificate.html, reporting/_method.html
 models: quality.Lot, quality.LotDates, reporting.Report, core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: The certificate that would be issued for a lot, for all its requirements or for one scope, built from its current signed evidence, and anything that stops it. Nothing is issued here.
 ---
 
@@ -79,6 +79,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 | Evidence hash | — | SHA-256 | — | Fingerprint of everything shown; signing is refused if it changes |
 
 ## Rules and hidden logic
+
+- The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 
 - **Blockers** (all re-checked at signing): lot has no signed QC disposition; disposition signature missing or not bound to the lot's current revision; no sample results; a sample missing a required test; a result without an independent signed review, reviewed by its own analyst, or with a review bound to another revision; a result outside its limits; QC disposition signed by an analyst of these results; any hold whose status is not closed, resolved, cleared or released ("Open hold: <description>."); and, for a lot with expiry or retest dates in force, the date blockers: "The lot's expiry and retest dates are not those its release froze." (the dates in force differ from those the release signed; the database refuses new dates after release, so this flags a record changed outside the application), "The lot expired after 2026-11-01; no certificate is issued for it." (after the expiry date) and "The lot's retest date, 2026-11-01, has been reached; no certificate is issued for a lot due for retest." (from the retest date on, when not expired). Dates are compared with the local date.
 - **Dates**: for a lot with an expiry or a retest date in force, the certificate prints "Expiry date" and "Retest date" under Material and lot (each only when stated) and the dates are part of the evidence and its hash. A lot without dates keeps the evidence it always had. A certificate cannot be issued for a lot that has expired or reached its retest date. A lot whose dates were corrected to none before its release prints none and has no date blocker. The retest date printed is the one in force: a reassessment that found the material suitable gives a later date, and the certificate then adds a "Reassessed" line with the reassessment (RA-n) and the date it was concluded; the evidence names it. A lot whose retest date was reached can take a certificate again once such a reassessment is concluded, because its retest date in force is then in the future. A certificate cannot be issued for a lot whose use ended with a reassessment: "The lot's use ended with reassessment RA-n; no certificate is issued for it."

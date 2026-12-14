@@ -4,7 +4,7 @@ urls: trending:chart_detail
 views: trending.views.chart_detail
 templates: trending/chart_detail.html, ops/record.html
 models: trending.Chart, trending.Limits, trending.Evaluation, trending.EvaluationAlert, analytical.AnalyticalTest, laboratory.GrowthPromotionCheck, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One trend chart, of release results, stability results or media performance: the drawing, the open alerts, the results, the limits or rules versions and the evaluations. Quality drafts limits or rules and evaluates alerts here.
 ---
 
@@ -64,6 +64,7 @@ Shows one chart, of release results, stability results or media performance, wit
 - **Rules versions** (stability results, in place of Limits versions): Version, State, Rules, Approved. Empty: "No rules drafted yet."
 - **Evaluations**: Evaluation (OOT-n link), State, Alerts, Opened. Empty: "No evaluation yet."
 - **Signatures** and **History**: the signatures bound to the chart and the audit events of the chart.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

@@ -4,7 +4,7 @@ urls: monitoring:point_detail
 views: monitoring.views.point_detail
 templates: ops/record.html
 models: monitoring.Point, monitoring.Limits, monitoring.LimitLine, monitoring.Sample, monitoring.Reading, monitoring.Schedule, monitoring.Missed, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: One monitoring point: its place, limits and trend rules in force, excursions and trend alerts not investigated, sampling schedules, latest samples and limits versions. Analysts log samples; quality drafts limits and investigates.
 ---
 
@@ -63,6 +63,7 @@ Shows one monitoring point with everything that defines and follows it, and lead
 - **Latest samples**: Sample, Taken, Taken by, State; the latest 25, with a note that the Samples list shows them all. Empty: "No sample yet."
 - **Versions**: Version, Classification, Approved, Superseded, State (Draft, In force, Superseded). Empty: "No version yet."
 - **Signatures** and **History**: the audit events of the point.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

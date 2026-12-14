@@ -66,6 +66,7 @@ from .contracts import (
     bench,
     canonical_hash,
     contract_source,
+    inspection_refusal,
     parse_method,
     reassessments,
     reported_source,
@@ -128,6 +129,14 @@ def _lock_lots(*lot_ids, refuse=True):
 
 
 def _lock_subjects(*tests):
+    """Before further testing, require the original inspection basis under the lot lock."""
+    subjects = _lock_evidence(*tests)
+    for test in tests:
+        _raise(inspection_refusal(test))
+    return subjects
+
+
+def _lock_evidence(*tests):
     """Lock what the tests belong to and return it: their lots, then their stability pulls,
     then their reassessments. A lot that left quarantine and a pull or a reassessment that
     takes no more testing are refused."""
@@ -142,9 +151,16 @@ def _lock_subjects(*tests):
 
 
 def subject_refusal(test):
-    """Reason the evidence of this test cannot change now, or None: its lot left quarantine,
-    or its stability pull or reassessment takes no more testing. Shared by the pages; the
-    locked services recheck through ``_lock_subjects``."""
+    """Reason the test cannot take further work. The services recheck under lock."""
+    return evidence_refusal(test) or inspection_refusal(test)
+
+
+def evidence_refusal(test):
+    """Why existing data can no longer be reviewed or investigated.
+
+    A receipt correction holds further inspection. It cannot set aside a failure
+    that must be reviewed against the requirement frozen on the test.
+    """
     if test.lot_id is not None:
         return quarantine_refusal(test.lot)
     try:
@@ -577,6 +593,8 @@ def _with_bench(actor, work, refused="record_refusal"):
     try:
         with transaction.atomic():
             desk.lock_actor(actor)
+            # Account changes can commit while an analyst waits for this lock.
+            require_role(actor, ANALYST)
             return work(desk, attempt)
     except WorkRefused as exc:
         if attempt:
@@ -659,6 +677,7 @@ def record_observation(
     reagent_ids=(),
     reason="",
     readings=None,
+    expected_revision=None,
 ):
     """Record the next replicate: a number (optionally reported as less than it), an outcome,
     or, when the method has a calculation, the inputs the value is calculated from.
@@ -678,6 +697,12 @@ def record_observation(
             raise ValidationError("This test is not accepting observations.")
         _raise(supplier_refusal(locked))
         spec = locked.spec
+        # A concurrent entry could put this Test B observation in a different group.
+        # Check the form revision (or the caller's test revision) under the unit assignment lock.
+        if spec.stages == stage_tests.TEST_B_TABLE:
+            _check_revision(
+                locked, test.revision if expected_revision is None else expected_revision
+            )
         if locked.contract_source() is not None:
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
@@ -898,9 +923,9 @@ def stage_decided_refusal(spec, current):
 
 
 MASS_VARIATION_CONTRACT = (
-    "Mass variation is judged here from the mass of each unit and the lot's reviewed assay "
-    "result, which may not be the assay result the contract laboratory used; a contract "
-    "laboratory's report of it cannot be recorded here."
+    "Mass variation is judged here from each unit's mass and the reviewed assay result A. "
+    "A contract laboratory report needs one reviewed, conforming assay result that counts "
+    "for the same material."
 )
 IN_BATCH = (
     "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's "
@@ -1006,24 +1031,30 @@ def stage_refusal(test, current=None):
     return None
 
 
-def contract_refusal(test, current=None):
-    """Why a contract laboratory's result cannot be recorded or corrected on this test, or None.
-
-    Shared by the page and the locked service. ``current`` are the test's current observations
-    when the caller has already read them.
-    """
+def contract_entry(test, current=None):
+    """(Reviewed assay for a mass report, reason entry is unavailable). A correction
+    may replace the report, so check the assay that counts now even if the original named
+    another. The service reads it under the same subject lock as submission."""
     if test.state != AnalyticalTest.State.OPEN:
-        return NOT_ACCEPTING
+        return None, NOT_ACCEPTING
     if test.batch_id is not None:
-        return IN_BATCH
+        return None, IN_BATCH
     current = list(test.current_observations()) if current is None else current
     if current and reported_source(current) is None:
-        return OWN_OBSERVATIONS
+        return None, OWN_OBSERVATIONS
     if test.plate_sets.exists():
-        return OWN_PLATES
+        return None, OWN_PLATES
     if test.spec.is_mass_variation:
-        return MASS_VARIATION_CONTRACT
-    return None
+        source, _ = mass_variation.assay_source(test)
+        if source is None:
+            return None, MASS_VARIATION_CONTRACT
+        return mass_variation.frozen(source), None
+    return None, None
+
+
+def contract_refusal(test, current=None):
+    """Why a contract laboratory's result cannot be recorded or corrected here, or None."""
+    return contract_entry(test, current)[1]
 
 
 def fewer_units(spec, recorded):
@@ -1218,6 +1249,7 @@ def _contract_record(observations):
         "laboratory": source.get("laboratory", {}).get("code"),
         "report": source.get("report"),
         "approval": source.get("approval", {}).get("id"),
+        **({"assay": source["assay"]} if "assay" in source else {}),
     }
 
 
@@ -1231,6 +1263,8 @@ def record_contract_result(
     report_date,
     raw_reference,
     readings,
+    reported_assay=None,
+    expected_assay_id=None,
     reason="",
 ):
     """Record what a contract laboratory's report states for a test: every replicate at once.
@@ -1238,9 +1272,8 @@ def record_contract_result(
     The laboratory needs a signed approval for the test's method that covers the date of the
     report; the evidence relied on is frozen on each observation. A test that already holds a
     contract laboratory's result is corrected the same way: each replicate gets a linked row,
-    the originals stay, and a reason is required. A correction that keeps the laboratory and the
-    report keeps the evidence already relied on; naming another laboratory or another report is
-    a new acceptance and is checked against the approval again.
+    the originals stay, and a reason is required. Adding units or relying on a different
+    laboratory, report or reviewed assay is a new acceptance and needs an approval check.
     """
     require_role(actor, ANALYST)
     report_number = (report_number or "").strip()
@@ -1270,8 +1303,14 @@ def record_contract_result(
         _check_revision(locked, expected_revision)
         subjects = _lock_subjects(locked)
         current = list(locked.current_observations().order_by("replicate", "pk"))
-        _raise(contract_refusal(locked, current) or supplier_refusal(locked))
+        assay, refusal = contract_entry(locked, current)
+        _raise(refusal or supplier_refusal(locked))
         spec = locked.spec
+        if assay is not None:
+            assay = mass_variation.report_assay(assay, expected_assay_id, reported_assay)
+            spec = spec.with_assay(Decimal(assay["result"]["value"]))
+        elif reported_assay is not None or expected_assay_id is not None:
+            raise ValidationError("Only a report of mass variation takes an assay result.")
         if spec.is_staged and isinstance(readings, (list, tuple)) and len(readings) < len(current):
             # Each unit recorded stays in the record: a correction can only add the units of a
             # later stage the report reached.
@@ -1287,12 +1326,12 @@ def record_contract_result(
 
         report = {"number": report_number, "date": report_date.isoformat()}
         before = current[0].contract if current else None
-        # A correction that adds the units of a later stage relies on the report for more than
-        # was accepted: like another report, it is checked against an approval again.
+        # More units or reliance on another assay need the approval checked again.
         same_report = (
             before is not None
             and before["laboratory"].get("id") == laboratory_id
             and before["report"] == report
+            and (not assay or before.get("assay", {}).get("result") == assay["result"])
             and len(fields) <= len(current)
         )
         if same_report:
@@ -1302,6 +1341,7 @@ def record_contract_result(
             evidence = before
             unchanged = (
                 len(fields) == len(current)
+                and before.get("assay") == assay
                 and all(o.raw_reference == raw_reference for o in current)
                 and all(
                     (o.value, o.qualifier, o.outcome, o.value_text, o.observed_text)
@@ -1345,6 +1385,8 @@ def record_contract_result(
             if contract_source({CONTRACT: evidence}) is None:
                 raise ValidationError("Contract laboratory evidence is missing.")
             json.dumps(evidence)  # must be storable as frozen evidence
+        if assay is not None:
+            evidence = {**evidence, "assay": assay}
         observations = []
         for index, values in enumerate(fields):
             observation = Observation(
@@ -1371,7 +1413,11 @@ def record_contract_result(
             action="contract_result.corrected" if current else "contract_result.recorded",
             obj=locked,
             before=_contract_record(current) if current else None,
-            after={**_contract_record(observations), "unit": spec.unit, "contract": evidence},
+            after={
+                **_contract_record(observations),
+                "unit": spec.reading_unit,
+                "contract": evidence,
+            },
             reason=reason or "Contract laboratory result recorded.",
         )
         return observations
@@ -1550,9 +1596,8 @@ def submit_test(*, actor, test, expected_revision, reason):
         if spec.is_mass_variation:
             # The assay result A that counts now, read under the lock on the lot (or pull or
             # reassessment) that every change to it takes, and frozen with the result.
-            source, refusal = mass_variation.assay_source(test)
+            assay, refusal = mass_variation.assay_for_units(test, current)
             _raise(refusal)
-            assay = mass_variation.frozen(source)
             spec = spec.with_assay(Decimal(assay["value"]))
             test.assay_result = assay
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(
@@ -1752,7 +1797,7 @@ def review_test(*, actor, pin, test, expected_revision, reason):
     result rests on is audited after the rollback (``test.review_refused``)."""
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         # The lots are locked before the reviewer's qualifications, as an entry locks them
         # before the analyst's: a rejection signed meanwhile waits for this review, and the
         # refusal below reads them under these locks.
@@ -1959,6 +2004,10 @@ def not_completed_refusal(actor, test):
         )
     if actor.pk in not_completed_authors(test):
         return SELF_NOT_COMPLETED
+    # An unfinished failure still needs an investigation. Never start a repeat
+    # under a plan whose receipt needs reconciling.
+    if (held := inspection_refusal(test)) and not_completed_follow_up(test) == REPEATED:
+        return held
     return None
 
 
@@ -2051,7 +2100,7 @@ def record_not_completed(
             )
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         _raise(not_completed_refusal(actor, locked))
         if locked.investigation_id != getattr(held.get("investigation"), "pk", None):
             raise ValidationError(STALE)
@@ -2790,7 +2839,7 @@ def conclude(
     def apply(locked):
         original = AnalyticalTest.objects.select_for_update().get(pk=locked.test_id)
         children = list(locked.tests.select_for_update().order_by("pk"))
-        subjects = _lock_subjects(original)
+        subjects = _lock_evidence(original)
         _raise(conclude_refusal(actor, locked, original, children))
         if outcome == Investigation.Outcome.INVALIDATED:
             if not assignable_cause.strip():

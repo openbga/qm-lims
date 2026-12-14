@@ -256,3 +256,29 @@ def deliver(item):
     if 500 <= status < 600:
         return "", "", f"Lab Ops returned a server error ({status}).", True
     return "", "", f"Lab Ops refused the request ({status}). Contact your administrator.", False
+
+
+def configured():
+    """Local settings only. Opening a record or a queue never makes a network request."""
+    return bool(endpoint() and qm_origin() and settings.LAB_OPS_TOKEN)
+
+
+@sensitive_variables()
+def read_status(item):
+    """GET the delivered number using nc.read. Never retain the response or its CAPA links."""
+    from .models import LabOpsState
+
+    if (
+        not configured()
+        or item.endpoint != endpoint()
+        or not re.fullmatch(r"NC-[0-9]{1,57}", item.number)
+    ):
+        return None
+    try:
+        code, data = _call("GET", f"{item.endpoint}{CREATE}{item.number}/")
+    except OSError, ValueError, RecursionError, requests.RequestException:
+        return None
+    status = data.get("status")
+    if code == 200 and data.get("number") == item.number and status in LabOpsState.values:
+        return status
+    return None

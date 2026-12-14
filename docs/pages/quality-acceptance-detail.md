@@ -41,6 +41,7 @@ One result of a supplier's certificate proposed or accepted in place of the labo
 - **Details**: what the record relies on, as frozen when it was proposed, then who proposed it and what happened since (see Fields).
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

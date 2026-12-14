@@ -4,7 +4,7 @@ urls: stability:protocol_detail
 views: stability.views.protocol_detail
 templates: ops/record.html
 models: stability.Protocol, catalog.Specification, stability.ProtocolCondition, stability.ProtocolTimepoint, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: One protocol version: its header, storage conditions, timepoints and the acceptance criteria in force, with the actions that approve it, withdraw it or start a study on it.
 ---
 
@@ -46,6 +46,7 @@ One protocol version (code and version number) with its header facts, storage co
 - **Notice** "Criteria incomplete" (warning), when the specification cannot state a test, for a Draft or Approved protocol: it lists the reasons (among them, for a time point that tests a line judged by mass variation without its assay line: "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <time point>.") and adds "The protocol cannot be approved until this is resolved in the specification." (Draft) or "Tests cannot be assigned to its pulls until this is resolved in the specification." (Approved). Not shown for a Superseded protocol.
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

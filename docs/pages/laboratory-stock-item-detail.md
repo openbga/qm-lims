@@ -4,7 +4,7 @@ urls: laboratory:stock_item_detail
 views: laboratory.stock_item_views.stock_item_detail
 templates: ops/record.html
 models: laboratory.StockItem, laboratory.ReagentLot, laboratory.StockEntry, laboratory.ConsumableLot, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One stock item: what is in stock across its lots, its reorder level, and its lots with why each is or is not added up. Edit it or start a new lot of it, or of a consumable a new consumable lot.
 ---
 
@@ -40,6 +40,7 @@ One stock item: what is in stock of it across its lots, set against its reorder 
 - **Details**: In stock (the warning label Reorder with the quantity when at or below the level), Reorder level ("None" when not set), Kind, Unit, Lots not added (only when some lot was left out), Catalogue number, Note, Added by, Added and Revision. A fact with no value is not shown.
 - **Lots**: Lot (identifier, linking to the lot, with the batch number, or the supplier lot of a consumable, under it), Last day of use (Expiry date for a consumable), In stock (what is left of a counted lot that is neither rejected nor used up, even when it is not added up), Added up, State (the lot's own state label). Above it: "In stock adds up what is left of the item's lots neither rejected nor used up and within their last day of use: the released lots and the lots awaiting release.", and "Showing x of N lots." when there are more than 50. For a consumable the note reads "In stock adds up what is left of the consumable's lots not used up and not past their expiry date." Empty: "No lot names this stock item. Name it when you record a lot, or from the lot's page.", or for a consumable "No lot of this consumable is recorded. Record each lot as it is received."
 - **Signatures** and **History**: the audit events of this item with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

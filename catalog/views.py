@@ -432,8 +432,9 @@ def test_new(request, pk):
         ),
         cancel_url=back,
         submit_label="Add test",
-        intro="Numeric and count tests need a unit and at least one limit; count limits are "
-        "whole numbers. Qualitative tests need the expected outcome and the criterion wording. "
+        intro="Numeric and count tests need a unit and at least one limit. For inspection by lot "
+        "size, enter the limits in the bands only. Count limits are whole numbers. "
+        "Qualitative tests need the expected outcome and the criterion wording. "
         "A numeric test such as dissolution or content uniformity, or a qualitative "
         "disintegration test, can be judged in stages by a harmonised acceptance table, and a "
         "count of an inspection by a single or double sampling plan with accept and reject "

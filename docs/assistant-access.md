@@ -1,0 +1,59 @@
+# Can an assistant read a lot on a user's behalf?
+
+This is a feasibility study for the [public roadmap](../website/roadmap.html#explore-mcp).
+OpenBGA QM LIMS has no Model Context Protocol (MCP) server. No assistant receives records.
+The study leaves every change, review and signature in the staff application.
+
+## What a first lookup could show
+
+Consider an auditor checking whether the laboratory has decided a particular lot. Given one
+exact lot number, the assistant could return the number, the recorded QC state and a link to
+the staff page. Following the link would require the usual sign-in. A state of *Released*
+would describe the signed laboratory decision. The staff page remains the place to check
+current holds and dates before acting.
+
+This example needs no search results, bulk export, names, free text, observations, attachments,
+signatures or decision evidence. An unknown number and one outside the caller's access should
+give the same response. Never offer an action that changes a record or takes a signing PIN.
+
+## What the application already checks
+
+[The staff read tests](../tests/test_lot_read_access.py) use a synthetic quarantined lot.
+They read the actual staff page in PostgreSQL-backed tests. They make no assistant calls.
+
+| Check | Consequence for a future connection |
+|---|---|
+| Each laboratory role can see the lot number and state without signing or writing lot evidence. | Keep the lookup within that page's current permissions. A role change must apply on the next request. |
+| Removing the only role ends the session and a new login still cannot open the lot. An inactive account cannot read it either. | A previously approved connection cannot preserve removed access. |
+| An account can pass the lot role check while the application first requires a new password or second factor. | Enforce the account and sign-in requirements together with the record permission. Calling the role check alone would miss these cases. |
+
+An existing browser sign-in establishes who is using this application. It does not establish
+which assistant the person has authorized or which information may leave the laboratory.
+
+## Decisions before an implementation
+
+1. **Who authorizes the connection?** Choose an issuer and clients the laboratory will trust.
+   Specify how a named person approves a limited lookup and disconnects it. Keep shared
+   demonstration accounts out. A disconnected or expired grant must stop working immediately.
+2. **What data may leave the installation?** Approve the exact fields, recipients and retention
+   rules. Decide who may review use. An attributed record of the client, person, time, operation
+   and outcome can support review without storing credentials, requests or answers.
+3. **What must a pilot prove?** With synthetic data, compare staff and assistant access for
+   each role, change of role, sign-in requirement, deactivation and withdrawal of permission.
+   Check the response fields and the absence of writes and signatures. Test an incompatible
+   client and an unavailable issuer. Keep access disabled unless all checks pass.
+
+## Protocol basis
+
+Reviewed 14 December 2026 against the international MCP specification of 28 July 2026.
+These are software design considerations. A laboratory decides which uses and recipients
+it can approve.
+
+- The [authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+  allows a protected server and its authorization server to be hosted together or separately.
+  The existing browser single sign-on integration is a client. It does not issue grants
+  authorizing assistants to read laboratory records.
+- [Tool discovery and calls](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+  give a way to offer a bounded lookup. The server still needs to check access for each call.
+  [Protocol versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+  is a separate compatibility decision for the proposed client and server.

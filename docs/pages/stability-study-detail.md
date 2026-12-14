@@ -4,7 +4,7 @@ urls: stability:study_detail
 views: stability.views.study_detail
 templates: ops/record.html
 models: stability.Study, stability.ShelfLifeEvaluation, stability.Pull, analytical.AnalyticalTest, core.ElectronicSignature
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: One stability study: its lot, protocol, next pull, the pull schedule by condition and time point, and the reviewed results so far. Quality users close the study here.
 ---
 
@@ -54,6 +54,7 @@ A study's lot, protocol and every scheduled pull with its timing status; where a
 - **Notice** "Out-of-trend alerts" (amber), when no "Criteria not met" notice shows and results of this study have open alerts: it lists each as test, test code at time point (result and unit) on the chart, and says quality evaluates them and that a stability result changes no lot's record.
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

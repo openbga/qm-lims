@@ -47,6 +47,7 @@ Shows one supplier's identity, its qualifications, the lots whose current receip
 - **Lots received** card: table with Lot, Status, Material, Supplier lot, Manufacturer lot, Received and Quantity. Footer "Showing X–Y of N lots", **Rows per page** (25, 50 or 100) with **Show**, and first, previous, "Page N of M", next and last page buttons when there is more than one page. Empty: "No lots received from this supplier" ("Lots appear here when their current receipt details name this supplier.").
 - **History** card: the audit events of the supplier record, oldest first, each with the event name (`supplier.created`), time, reason and user. "No recorded history." when there are none.
 - **Foot line**: the supplier code, then "Viewed" with the time and your name.
+- Creation, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

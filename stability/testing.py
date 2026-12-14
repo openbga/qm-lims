@@ -126,6 +126,13 @@ def _line(read, revision, specification, code):
         return line, None
     stated = {item["code"]: item for item in revision.approved_content["tests"]}
     if code in stated:
+        from catalog.attribute_plans import is_scheme
+
+        if is_scheme(stated[code].get("stages")):
+            return (
+                None,
+                f"{code} uses a lot-size inspection scheme that cannot judge a stability pull.",
+            )
         return None, (
             f"Method {stated[code]['method']} of {code} has no approved version effective now."
         )

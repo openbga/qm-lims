@@ -61,6 +61,7 @@ Freezes what applies to a lot now: the approved specification of every scope the
 
 ## Rules and hidden logic
 
+- A test by lot size holds the assignment until quality signs **Select inspection** for this receipt. Only quality can assign again after an inspection selection. A matching signed selection stays in force for that receipt, specification version and test. A different receipt needs fresh confirmation.
 - The material and required tests in force determine which supplier qualifications count the receipt. A changed count can replace a pending supplier comparison. It leaves previous signed comparisons and acceptances intact.
 
 - **What is resolved**: for the material and stage, at the time you submit: the approved specification version in force of every scope named; the approved effective version of each test's method; the approved effective sampling plan for the material and stage, or, once the lot has been sampled, the plan version its samples were taken under; the version in force of the lot's own rule set; and every additional rule set in force that applies. Nothing is merged, guessed or picked.
