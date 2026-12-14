@@ -57,6 +57,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 - **Recent uses**: the latest 25, newest first (used, work, activity, test, by). Empty: "No use recorded."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -87,6 +88,7 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 
 ## Rules and hidden logic
 
+- Calibration due dates and qualification periods follow the laboratory’s date format. Calibration performance and acceptance times include the time zone.
 - **Uses to assess**: uses of this equipment from the start of the last independently accepted passing calibration that precedes the earliest failure not yet covered by a signed return to service (all uses if there is none). A later passing calibration does not shrink the list; only the signed return does.
 - **Results named**: the lot, state, result and batch size are read when the page opens, so they show the current state of the test, not its state at the time of use. A test or batch that can no longer be found keeps its raw label.
 - **Buttons**: Record calibration (Analyst, Quality) and Record qualification (Analyst, Reviewer, Quality) always show for those roles; Take out of service only while in service; Return to service only while out of service. The server re-checks role, independence and state when you open or save.

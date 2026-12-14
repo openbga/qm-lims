@@ -12,9 +12,20 @@ from catalog.web import form_status, run
 from core.grids import Column, paginate
 from core.models import ElectronicSignature
 from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
+from stability import enrolment
 from worksheets.models import Worksheet
 
-from . import authority, certificates, dashboard, dates, reassessment, reliance, route, services
+from . import (
+    authority,
+    certificates,
+    dashboard,
+    dates,
+    events,
+    reassessment,
+    reliance,
+    route,
+    services,
+)
 from .forms import LotForm, ReceiptCorrectionForm, ReceiptForm, ResultForm, SampleForm, SigningForm
 from .models import Lot, LotReceipt, LotState, ReceiptSource, Result, Sample
 from .rejection import RejectionGrounds
@@ -131,6 +142,7 @@ def lot_list(request):
     if query:
         lots = lots.filter(
             Q(number__icontains=query)
+            | Q(pk__in=events.matching_lot_ids(query))
             | Exists(
                 current.filter(lot=OuterRef("pk")).filter(
                     Q(supplier_lot__icontains=query) | Q(manufacturer_lot__icontains=query)
@@ -198,9 +210,14 @@ def closure_offers(user, lot):
 def lot_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
-    from sampling.services import current_assignment
+    from sampling.containers import by_assignment
+    from sampling.inspections import correction
+    from sampling.services import current_assignment, requires_plan_sampling
+    from suppliers.comparison_views import lot_comparisons
 
     assignment = current_assignment(lot)
+    inspection_hold = correction(assignment) if assignment else ""
+    individual = by_assignment({lot.pk: assignment}).get(lot.pk)
     receipts = list(lot.receipts.select_related("supplier", "recorded_by"))
     corrected = {receipt.corrects_id for receipt in receipts}
     receipt = next((r for r in receipts if r.pk not in corrected), None)
@@ -242,6 +259,10 @@ def lot_detail(request, pk):
         native_by_sample.setdefault(test.sample_id, []).append(test)
     for sample in samples:
         sample.native_tests = native_by_sample.get(sample.pk, [])
+        if individual:
+            origin = individual.resamples.get(sample.pk, sample.pk)
+            sample.container = individual.individuals.get(origin)
+            sample.composite = origin in individual.composites
     acceptances = reliance.lot_acceptances(lot)
     from stability.models import RetentionObligation
 
@@ -281,6 +302,7 @@ def lot_detail(request, pk):
         .select_related("audit_event")
         .order_by("signed_at")
     )
+    quality = request.user.groups.filter(name="quality").exists()
     return render(
         request,
         "quality/lot_detail.html",
@@ -290,6 +312,7 @@ def lot_detail(request, pk):
             "receipt": receipt,
             "receipt_history": receipt_history(receipts),
             "certificates": certificates.lot_summary(lot),
+            "marked_codes": sorted(individual.codes) if individual else [],
             "supplied": receipt is not None and receipt.source == ReceiptSource.SUPPLIER,
             "certificate_blocker": certificates.recording_requirements(lot)[1],
             "acceptances": acceptances,
@@ -297,6 +320,8 @@ def lot_detail(request, pk):
             "can_set_anchor": request.user.groups.filter(name__in=("analyst", "quality")).exists(),
             "dates": in_force if in_force and in_force.stated else None,
             "dates_record": in_force,
+            "production": enrolment.on_lot(lot),
+            "can_record_production": quality,
             "dates_history": dates.history(lot),
             "dates_status": dates.status_label(
                 lot.state,
@@ -308,6 +333,7 @@ def lot_detail(request, pk):
             "reassessed": standing.reassessment,
             "reassessments": reassessments,
             "impact_assessments": assessments,
+            "quality_events": events.panel(lot),
             "can_reassess": not reassess_refusal
             and lot.state == "released"
             and request.user.groups.filter(name__in=reassessment.START_ROLES).exists(),
@@ -322,9 +348,14 @@ def lot_detail(request, pk):
             "can_record_dates": quarantine
             and request.user.groups.filter(name__in=dates.RECORD_ROLES).exists(),
             "supplier_accepted": any(item.state == "accepted" for item in acceptances),
+            "supplier_comparisons": lot_comparisons(request.user, lot, receipt, assignment),
             "can_record": can_record,
+            "can_sample": can_record
+            and not inspection_hold
+            and not (assignment and assignment.status == "hold"),
+            "plan_sampling": bool(individual) or requires_plan_sampling(assignment),
             "can_review": request.user.groups.filter(name="reviewer").exists(),
-            "can_dispose": request.user.groups.filter(name="quality").exists(),
+            "can_dispose": quality,
             # A disposition author is refused on the signing page; not offered as the next step.
             "disposition_denied": services.disposition_denial(request.user, lot)
             if lot.state == "quarantine"
@@ -361,11 +392,13 @@ def lot_detail(request, pk):
             "route": route.route(
                 lot,
                 assignment=assignment,
+                inspection_hold=bool(inspection_hold),
                 tests=tests,
                 investigations=investigations.values(),
                 reports=reports,
             ),
             "assignment": assignment,
+            "inspection_hold": inspection_hold,
             "samples": samples,
             "worksheets": Worksheet.objects.filter(sample__lot=lot)
             .select_related("sample", "created_by")
@@ -628,8 +661,15 @@ def receipt_correct(request, pk):
 
 @login_required
 def sample_new(request, pk):
+    from sampling.services import current_assignment, requires_plan_sampling
+
     require_role(request.user, "analyst")
     lot = get_object_or_404(Lot, pk=pk)
+    assignment = current_assignment(lot)
+    if assignment and assignment.status == "hold":
+        return redirect("sampling:lot", pk=lot.pk)
+    if requires_plan_sampling(assignment) or services.needs_individual_sampling(lot):
+        return redirect("sampling:sampling_new", pk=lot.pk)
     form = SampleForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         sample = perform(

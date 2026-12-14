@@ -1,0 +1,46 @@
+{% load ui %}
+{% comment %}A prospective hold and any signed supplier comparisons for this lot. The snapshot in a signed row does not follow later certificate corrections.{% endcomment %}
+{% panel title="Supplier comparisons" heading_id="supplier-comparisons-heading" flush=True %}
+  {% for panel in comparisons %}
+  {% with item=panel.item %}
+    {% panel_section rule=forloop.counter0 %}
+    <h3 class="h6">{{ item.label }} · <a href="{% url 'suppliers:qualification_detail' item.qualification_id %}">{{ item.qualification.label }}</a> · {{ item.get_trigger_display }}</h3>
+    {% if panel.hold %}
+      {% if panel.due %}{% status label="Due for testing in full" tone="warning" %}{% else %}{% status label="Supplier results on hold" tone="warning" %}{% endif %}
+      <p class="mt-2">{{ panel.hold }}
+      {% if item.basis.due_lot != lot.pk %}<a href="{% url 'quality:lot_detail' item.basis.due_lot %}">Open {{ item.basis.due_number }}</a>{% endif %}</p>
+    {% else %}
+      {% if item.state == 'confirmed' %}{% status label="Confirmed" tone="success" %}{% else %}{% status label="Not confirmed" tone="danger" %}{% endif %}
+      <p class="mt-2 text-break">{{ item.reason }}</p>
+    {% endif %}
+    {% if panel.rows %}
+      <div class="vr-table-wrap">
+        <table class="table vr-table" aria-label="Comparison {{ item.label }}">
+          <thead><tr><th scope="col">Test</th><th scope="col">Specification</th><th scope="col">Supplier</th><th scope="col">Laboratory</th><th scope="col">Lab minus supplier</th></tr></thead>
+          <tbody>
+          {% for row in panel.rows %}
+          <tr>
+            <th scope="row"><a href="{% url 'analytical:test_detail' row.test %}">{{ row.code }}</a><span class="vr-sub">{{ row.sample }}</span></th>
+            <td class="vr-wrap">{{ row.specification }}</td>
+            <td class="vr-wrap">{{ row.supplier.result }} {{ row.unit }} · {{ row.supplier.conforms|yesno:"Meets,Does not meet" }}<span class="vr-sub"><a href="{% url 'quality:certificate_detail' row.certificate %}">{{ row.number }}</a>{% if row.supplier.stated %} · {{ row.supplier.stated }}{% endif %}</span></td>
+            <td class="vr-wrap">{{ row.lab }} {{ row.unit }} · {{ row.lab_conforms|yesno:"Meets,Does not meet" }}<span class="vr-sub">{{ row.reviewer }}</span></td>
+            <td>{% if row.difference != None %}{{ row.difference }} {{ row.unit }}{% else %}Not comparable numerically{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if panel.hold %}<p class="vr-muted">Judge agreement using the site procedure. No tolerance is applied automatically.</p>{% endif %}
+    {% endif %}
+    {% if panel.explanation %}<p class="vr-muted mb-0">{{ panel.explanation }}</p>{% endif %}
+    {% if panel.can_sign %}
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-danger" href="{% url 'suppliers:do_not_confirm' item.pk lot.pk %}">Do not confirm certificate</a>
+        <a class="btn btn-primary" href="{% url 'suppliers:confirm' item.pk lot.pk %}">Confirm certificate</a>
+      </div>
+    {% endif %}
+    {% if panel.signatures %}{% signature_list signatures=panel.signatures subject="Comparison" numbered=True hash=True %}{% endif %}
+    {% endpanel_section %}
+  {% endwith %}
+  {% endfor %}
+{% endpanel %}

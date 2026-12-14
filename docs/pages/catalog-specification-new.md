@@ -4,7 +4,7 @@ urls: catalog:specification_new
 views: catalog.views.specification_new
 templates: catalog/form.html
 models: catalog.Specification, catalog.SpecificationRevision, catalog.Material
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Create a specification for one material, stage and scope, with its draft version 1. You add its tests next, and another quality user approves it.
 ---
 
@@ -70,7 +70,7 @@ Creates a specification (one material, one stage, one scope) together with its d
 - **Reason**: "A reason is required." if blank at the server.
 - **Draft start**: the version is created as Draft, version 1, record revision 1, author = you. Draft content (basis, dates) is fixed at creation; to change it, create a new version.
 - **Audit**: events `specification.created` and `specification_revision.created`, both with your reason. No signature yet.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

@@ -36,5 +36,5 @@ Usage:
     {% if detail %}<p class="vr-timeline-meta">{{ detail }}</p>{% endif %}
     {% if extra %}{{ extra }}{% endif %}
   </div>
-  {% if at %}<time class="vr-timeline-time vr-timeline-meta" datetime="{{ at|date:'c' }}">{{ at|date:"Y-m-d H:i T" }}</time>{% endif %}
+  {% if at %}<span class="vr-timeline-time vr-timeline-meta">{{ at|when:"record" }}</span>{% endif %}
 </li>

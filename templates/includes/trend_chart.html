@@ -5,6 +5,8 @@ limits version over the results it judged, the specification limits (a check's o
 the flagged results (a diamond for an alert, filled while not evaluated, outlined once
 an evaluation covers it; a square for a result out of specification). Rendered by
 {% trend_chart %} ({% load ui %}); the geometry and every word come from trending.plot.geometry.
+For compact monthly lines, planning.period_measures.monthly_line supplies the points and gaps.
+The adjacent cells contain the accessible values.
 This is the one data drawing of the application, so it is the one template besides the icon that
 writes SVG (tests/test_icons.py). The SVG is an image with a name and a caption; the results table
 beside it on the page holds the same values for keyboard and assistive technology. Each mark keeps
@@ -14,7 +16,12 @@ Parameters:
   chart  the dict from trending.plot.geometry (None draws nothing)
   label  id of the heading that names the chart
 Usage: {% trend_chart chart=drawing label="chart-heading" %}
-{% endcomment %}{% if chart %}<figure class="vr-trend">
+{% endcomment %}{% if chart.compact %}
+<svg class="vr-trend-compact" viewBox="0 0 120 38" aria-hidden="true" focusable="false">
+  <path class="vr-trend-series" d="{{ chart.path }}"/>
+  {% for mark in chart.markers %}<circle class="vr-trend-mark" data-kind="result" cx="{{ mark.x }}" cy="{{ mark.y }}" r="3"><title>{{ mark.title }}</title></circle>{% endfor %}
+</svg>
+{% elif chart %}<figure class="vr-trend">
   <div class="vr-trend-scroll" tabindex="0" role="group" aria-labelledby="{{ label }}">
   <svg class="vr-trend-plot" viewBox="{{ chart.view_box }}" role="img" aria-labelledby="{{ label }} trend-chart-title" focusable="false">
     <title id="trend-chart-title">{{ chart.title }}</title>

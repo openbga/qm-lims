@@ -24,6 +24,7 @@ summary: Use the Auditor tab to check periodic reviews, open findings, release c
 
 ## Good to know
 
+- The laboratory’s date format applies to [[Due date]] and [[Accepted on]]. [[Oldest recorded]] keeps the time and time zone so you can match it to the first open finding.
 - A finding due today is open and becomes overdue tomorrow if it is still open.
 - A first review can be in progress with its due date shown as [[Not set]].
 - [[Release matches]] means only that the release IDs agree, so it is not shown as a success. Configuration changes are on the intended-use record.
@@ -46,6 +47,8 @@ The home page offers Quality, Reviewer, Analyst, Auditor and Admin in that order
 | Findings | Open and overdue counts with separate links, and the oldest open finding's recording time. Empty counts give a message. |
 | Intended use | The accepted record and date, with **Release matches**, **Release changed** or **Release cannot be compared**. If there is no current acceptance, **No accepted intended use** appears. |
 | Rehearsals | The number awaiting quality acceptance or a message when none are waiting. |
+
+**Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 
 ## Actions
 

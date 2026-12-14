@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.utils.translation import pgettext_lazy
 
 from catalog.forms import GroupedForm
 from core.lookups import RemoteSelect, user_label
@@ -200,39 +201,48 @@ def decode_expected(text, keys=Work.values):
 
 # 0 is "today": what is due today or overdue (the analyst's dashboard links to it).
 WINDOWS = [
-    (0, "Today"),
-    (7, "7 days"),
-    (14, "14 days"),
-    (30, "30 days"),
-    (60, "60 days"),
-    (90, "90 days"),
+    (0, pgettext_lazy("Reminder window", "Today")),
+    (7, pgettext_lazy("Reminder window", "7 days")),
+    (14, pgettext_lazy("Reminder window", "14 days")),
+    (30, pgettext_lazy("Reminder window", "30 days")),
+    (60, pgettext_lazy("Reminder window", "60 days")),
+    (90, pgettext_lazy("Reminder window", "90 days")),
 ]
 DEFAULT_WINDOW = 30
 
 
 class ReminderFilterForm(forms.Form):
     within = forms.TypedChoiceField(
-        label="Within", choices=WINDOWS, coerce=int, required=False, initial=DEFAULT_WINDOW
+        label=pgettext_lazy("Reminder filter", "Within"),
+        choices=WINDOWS,
+        coerce=int,
+        required=False,
+        initial=DEFAULT_WINDOW,
     )
     kind = forms.ChoiceField(
-        label="Kind",
+        label=pgettext_lazy("Reminder filter", "Kind"),
         required=False,
         choices=[
-            ("", "All reminders"),
-            ("calibration", "Calibrations"),
-            ("pull", "Stability pulls"),
-            ("reagent", "Reagents and standards"),
-            ("qualification", "Qualifications"),
-            ("proficiency", "Proficiency testing"),
-            ("trend", "Out-of-trend alerts"),
-            ("monitoring", "Monitoring excursions"),
-            ("monitoring_trend", "Monitoring trend alerts"),
-            ("sampling", "Monitoring samples"),
-            ("periodic_review", "Periodic reviews"),
-            ("holding", "Sample holding times"),
-            ("stock", "Low stock"),
-            ("reorder", "Stock to reorder"),
-            ("consumable", "Consumables"),
+            ("", pgettext_lazy("Reminder filter", "All reminders")),
+            ("calibration", pgettext_lazy("Reminder filter", "Calibrations")),
+            ("pull", pgettext_lazy("Reminder filter", "Stability pulls")),
+            ("enrolment", pgettext_lazy("Reminder filter", "Yearly stability enrolment")),
+            ("reagent", pgettext_lazy("Reminder filter", "Reagents and standards")),
+            ("qualification", pgettext_lazy("Reminder filter", "Qualifications")),
+            (
+                "supplier_reconfirmation",
+                pgettext_lazy("Reminder filter", "Supplier reconfirmation"),
+            ),
+            ("proficiency", pgettext_lazy("Reminder filter", "Proficiency testing")),
+            ("trend", pgettext_lazy("Reminder filter", "Out-of-trend alerts")),
+            ("monitoring", pgettext_lazy("Reminder filter", "Monitoring excursions")),
+            ("monitoring_trend", pgettext_lazy("Reminder filter", "Monitoring trend alerts")),
+            ("sampling", pgettext_lazy("Reminder filter", "Monitoring samples")),
+            ("periodic_review", pgettext_lazy("Reminder filter", "Periodic reviews")),
+            ("holding", pgettext_lazy("Reminder filter", "Sample holding times")),
+            ("stock", pgettext_lazy("Reminder filter", "Low stock")),
+            ("reorder", pgettext_lazy("Reminder filter", "Stock to reorder")),
+            ("consumable", pgettext_lazy("Reminder filter", "Consumables")),
         ],
     )
 
@@ -404,4 +414,25 @@ class OOSResultsForm(FigureRecordsPeriodForm):
         label="Investigation outcome",
         required=False,
         choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
+    )
+
+
+class InvestigationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Investigation",
+        required=False,
+        choices=[
+            ("", "All concluded"),
+            ("confirmed", "Confirmed"),
+            ("invalidated", "Invalidated"),
+            ("beyond", "Open beyond the threshold"),
+        ],
+    )
+
+
+class CalibrationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Deadline",
+        required=False,
+        choices=[("", "All deadlines"), ("on_time", "Met"), ("missed", "Missed")],
     )

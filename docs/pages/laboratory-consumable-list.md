@@ -4,7 +4,7 @@ urls: laboratory:consumable_list
 views: laboratory.consumable_views.consumable_list
 templates: ops/list.html
 models: laboratory.ConsumableLot, laboratory.ConsumableStockEntry, laboratory.StockItem
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: The lots of consumables received into stock, such as vials, filters, pipette tips and swabs, with what is left of each and its expiry date. Find a lot, see what expires or record a new lot.
 ---
 
@@ -67,6 +67,7 @@ Register of the lots of consumables the laboratory keeps in stock, with what is 
 
 ## Rules and hidden logic
 
+- Receipt and expiry dates use the laboratory’s date format. Lots without an expiry date still show a dash in that column.
 - **Status filter**: "In stock" is a lot not used up with no expiry date or one not yet passed. "Expiring within 30 days" is a lot not used up whose expiry date is today to 30 days ahead. "Past the expiry date, not written off" is a lot not used up whose expiry date has passed. "Used up or written off" is every lot recorded as used up.
 - **State label**: Written off when the last entry is a write-off, Used up otherwise once nothing is left, Expired past the expiry date, Expiring soon within 30 days of it, else In stock.
 - **Order**: by lot unless you sort: the consumable's code, then the lot's number, so CN-TIP-2 comes before CN-TIP-10. Unknown sort keys fall back to the default.

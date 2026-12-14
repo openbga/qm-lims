@@ -11,7 +11,7 @@ summary: Correct one replicate of an open test by adding a linked correction wit
 ## Common tasks
 ### Correct a replicate
 1. Enter the corrected reading as on Record observation, for example in [[Observed value]] or [[Observed result]]. A value can also be read again from a connected balance or meter.
-2. Check [[Original record]], which starts with the earlier location, and tick the equipment and lots used.
+2. Check [[Original record]] and tick the equipment and lots used. For the first six units of large-unit Test B, check [[Recording group]] against the unit number.
 3. Enter the [[Reason for correction]] and select [[Correct observation]].
 ### Correct a submitted result
 1. Ask a reviewer to return the test from the test record first. Only an open test can be corrected.
@@ -29,13 +29,14 @@ Correct one replicate result by adding a linked correction. The original result 
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - Not restricted to the original recorder. Not enforced by this page: any rule about who may correct whose entry.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
 ## Layout
 
 - Heading "Correct replicate N · T-n" ("Correct the count of sample N · T-n" for a count judged by a sampling plan).
-- Summary card: test facts, "Result being corrected", "What was observed" (when recorded) and "Original record".
+- Summary card: test facts, **Recording group** for the first six units of large-unit Test B, "Result being corrected", "What was observed" (when recorded) and "Original record".
 - Form, numeric and count tests: **Observed value** (**Observed count** for counts), **Reported as less than this value**, **Original record** (prefilled), **Reason for correction**. A count judged by a sampling plan shows **Count found in this sample** and no less-than box.
 - Form, qualitative tests: **Observed result** (radio pair), **What was observed** (the correction carries its own), **Original record** (prefilled), **Reason for correction**.
 - Form, calculated methods: every input again (labelled with its name and unit), **Original record**, **Reason for correction**. Summary adds "Inputs being corrected" and **Calculation**.
@@ -70,6 +71,7 @@ Correct one replicate result by adding a linked correction. The original result 
 | Lot and sample (summary) | `Lot.number`, `Sample.reference` | Text | — | "lot / sample" the test belongs to; for a stability test "Lot and stability pull" |
 | Specification (summary) | `AnalyticalTest.requirement` (source, acceptance) | Text | — | Frozen approved requirement: "source · acceptance", e.g. "95.0 to 105.0 unit", "at least L unit", "more than L and at most U unit", "less than U unit" or, for a qualitative test, "Absent in 25 g (expected: Absent)" |
 | Record revision (summary) | `AnalyticalTest.revision` | Integer | — | Test revision when the page opened; recording raises it by 1 |
+| Recording group (summary) | `Observation.replicate` | Text | — | Large-unit Test B shows "1 of 2" for units 1–3 and "2 of 2" for units 4–6. A correction stays in that group and the table judges the current observations again. |
 | Result being corrected (summary) | `Observation.value_text`, `Observation.unit` | Text as recorded + unit (no unit for qualitative tests) | — | The current result this correction supersedes, e.g. "<10 CFU/g" or "Absent"; it stays visible struck through |
 | What was observed (summary) | `Observation.observed_text` | Text | — | Shown when the result being corrected recorded an observation |
 | Original record (summary) | `Observation.raw_reference` | Text | — | Original record of the value being corrected; prefilled into the input |

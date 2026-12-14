@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "core",
     "suppliers",
     "quality",
+    "manufacturing",
     "catalog",
     "sampling",
     "reporting",
@@ -216,6 +217,10 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.environ.get("TIME_ZONE", "UTC")
 USE_I18N = True
 USE_TZ = True
+
+# Staff display values. These leave dates and numbers in forms and exports unchanged.
+DISPLAY_DATE_FORMAT = os.environ.get("DISPLAY_DATE_FORMAT", "iso")
+DISPLAY_NUMBER_FORMAT = os.environ.get("DISPLAY_NUMBER_FORMAT", "plain")
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []

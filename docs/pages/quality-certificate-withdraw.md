@@ -3,8 +3,8 @@ title: Withdraw supplier certificate
 urls: quality:certificate_withdraw
 views: quality.certificate_views.certificate_withdraw
 templates: catalog/form.html
-models: quality.SupplierCertificateWithdrawal, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot
-reviewed: 2026-11-17
+models: quality.SupplierCertificateWithdrawal, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Withdraw a supplier certificate record that should not stand, for example one recorded on the wrong lot. The record and its results are kept and marked as withdrawn.
 ---
 
@@ -57,6 +57,8 @@ Marks a supplier certificate record of a quarantined lot as withdrawn when it sh
 The page has no hidden field. The server checks the record itself when saving.
 
 ## Rules and hidden logic
+
+- Recording or changing a certificate can change an unsigned supplier comparison. The lot needs one current certificate result per covered test. A signed comparison keeps the exact evidence used at signing.
 
 - **Stale record**: if a correction replaced the record, or it was withdrawn, after you opened the page, the submission is refused with status 422: "The certificate record changed. Reload and review it before changing it." or "A withdrawn certificate record cannot be changed." The server checks this under the lot lock, so a correction and a withdrawal of the same record cannot both apply.
 - **Quarantine only**: the lot is locked while saving; "Only quarantined lots accept supplier certificate records." if it was released after the page opened. The certificates of a released lot cannot be withdrawn.

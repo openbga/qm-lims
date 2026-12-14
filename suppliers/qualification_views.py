@@ -7,13 +7,24 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from catalog.web import form_status, run
+from core.display import display_day, display_number
 from core.services import require_role
 from laboratory.forms import SigningForm
-from laboratory.ui import action, cell, day, external_link, record_page, section, sign_page, status
+from laboratory.ui import (
+    action,
+    calendar_day,
+    cell,
+    day,
+    external_link,
+    record_page,
+    section,
+    sign_page,
+    status,
+)
 from laboratory.ui import when as stamp
 
+from . import intervals, services
 from . import qualification as rules
-from . import services
 from .forms import MaterialChoiceForm, QualificationForm
 from .models import Supplier, SupplierQualification
 
@@ -54,12 +65,58 @@ def tests_text(qualification, names=None):
     )
 
 
+def interval_text(item):
+    parts = []
+    if item.initial_lots:
+        parts.append(f"{item.initial_lots} before first reliance")
+    if item.every_lots:
+        parts.append(f"Every {item.every_lots} lot{'s' if item.every_lots != 1 else ''}")
+    if item.every_months:
+        parts.append(f"Every {item.every_months} month{'s' if item.every_months != 1 else ''}")
+    return " · ".join(parts) or "No interval"
+
+
+def next_comparison(plan):
+    if plan.pending:
+        if plan.pending.trigger == intervals.TRIGGER.RECOVERY:
+            return "Later lot required"
+        if plan.pending.trigger == intervals.TRIGGER.INITIAL:
+            return f"Initial comparisons still needed · {plan.initial_remaining}"
+        due = display_day(plan.pending.due_on)
+        return f"Due on {plan.pending.basis['due_number']} · received {due}"
+    if plan.qualification.state == "revoked":
+        return "Revoked"
+    if plan.initial_remaining:
+        return f"Initial comparisons still needed · {plan.initial_remaining}"
+    parts = []
+    if plan.remaining is not None:
+        parts.append(f"{plan.remaining} lot{'s' if plan.remaining != 1 else ''} remaining")
+    if plan.due_month:
+        parts.append(f"Due by {display_day(plan.due_month)}")
+    return " · ".join(parts) or "No further interval within the qualification dates"
+
+
 def qualification_rows(supplier):
     """A supplier's qualifications for its record page, newest first."""
-    rows = []
+    plans = intervals.schedules(supplier)
+    names, rows = {}, []
     for item in supplier.qualifications.select_related("material").order_by("-valid_from", "-pk"):
         label, tone = rules.qualification_status(item)
-        rows.append({"qualification": item, "label": label, "tone": tone})
+        if item.material_id not in names:
+            names[item.material_id] = rules.material_test_codes(item.material)
+        plan = plans.get(item.pk)
+        rows.append(
+            {
+                "qualification": item,
+                "label": label,
+                "tone": tone,
+                "tests": tests_text(item, names[item.material_id]),
+                "interval": interval_text(item),
+                "plan": plan,
+                "next": next_comparison(plan) if plan else "",
+                "hold": intervals.hold_text(plan.pending) if plan and plan.pending else "",
+            }
+        )
     return rows
 
 
@@ -174,7 +231,7 @@ def _accepted_section(qualification):
         "test under this qualification, with the lot as it stands now."
     )
     if total > len(rows):
-        note += f" Showing the latest {len(rows)} of {total}."
+        note += f" Showing the latest {len(rows)} of {display_number(total)}."
     return total, section(
         "Supplier results that relied on this qualification",
         [
@@ -207,6 +264,7 @@ def _facts(qualification, *, revoke=False):
         ("Material", str(qualification.material)),
         ("Tests covered", tests_text(qualification)),
         ("Valid", f"{day(qualification.valid_from)} to {day(qualification.valid_until)}"),
+        ("Reconfirmation", interval_text(qualification)),
         ("How the supplier was qualified", qualification.basis),
         ("Evidence", qualification.evidence_ref),
         ("Evidence link", external_link(qualification.evidence_url)),
@@ -226,15 +284,81 @@ def qualification_detail(request, pk):
     keeper = _keeper(request.user)
     _, accepted = _accepted_section(qualification)
     signed = _signed_count(qualification)
+    events = list(qualification.reconfirmations.all())
+    plan = (
+        intervals.schedules(supplier).get(qualification.pk) if qualification.has_interval else None
+    )
+    details = [("Reconfirmation", interval_text(qualification))]
+    sections = []
+    if plan:
+        details.append(("Next comparison", next_comparison(plan)))
+        if plan.latest:
+            details.append(
+                (
+                    "Last comparison",
+                    cell(
+                        f"{plan.latest.get_state_display()} · {plan.latest.evidence['lot_number']}",
+                        reverse("quality:lot_detail", args=[plan.latest.lot_id]),
+                        sub=stamp(plan.latest.signed_at),
+                    ),
+                )
+            )
+        if plan.pending:
+            details.append(("Supplier results on hold", intervals.hold_text(plan.pending)))
+        sections.append(
+            section(
+                "Lots counted in this interval",
+                [("Lot", False), ("Received", False), ("Receipt recorded", False)],
+                [
+                    [
+                        cell(r.number, reverse("quality:lot_detail", args=[r.pk])),
+                        calendar_day(r.day),
+                        stamp(r.recorded),
+                    ]
+                    for r in plan.counted
+                ],
+                "No lots counted in this interval.",
+            )
+        )
+    if events:
+        sections.append(
+            section(
+                "Supplier comparisons",
+                [
+                    ("Comparison", False),
+                    ("Lot", False),
+                    ("Status", False),
+                    ("Signed", False),
+                    ("Reason", False),
+                ],
+                [
+                    [
+                        event.label,
+                        cell(
+                            event.evidence.get("lot_number") or event.basis["due_number"],
+                            reverse(
+                                "quality:lot_detail", args=[event.lot_id or event.basis["due_lot"]]
+                            ),
+                        ),
+                        event.get_state_display(),
+                        stamp(event.signed_at),
+                        cell(event.reason, wrap=True),
+                    ]
+                    for event in events
+                ],
+                "No comparisons recorded.",
+            )
+        )
     notice = None
     if qualification.state == "revoked" and signed:
         notice = {
             "tone": "warning",
             "label": "Assess the results",
-            "text": f"{signed} accepted supplier result{'s' if signed != 1 else ''} relied on "
-            "this qualification before it was revoked. The revocation does not undo them. "
-            "Assess them under your procedure: the software records no assessment and holds "
-            "no lot by itself. A proposal not yet accepted can no longer be signed.",
+            "text": f"{display_number(signed)} accepted supplier "
+            f"result{'s' if signed != 1 else ''} relied on this qualification before it was "
+            "revoked. The revocation does not undo them. Assess them under your procedure: the "
+            "software records no assessment and holds no lot by itself. A proposal not yet "
+            "accepted can no longer be signed.",
         }
     return record_page(
         request,
@@ -246,8 +370,9 @@ def qualification_detail(request, pk):
             ("Supplier", cell(str(supplier), _supplier_url(supplier))),
             ("Material", str(qualification.material)),
             ("Tests covered", tests_text(qualification)),
-            ("Valid from", day(qualification.valid_from)),
-            ("Valid until (inclusive)", day(qualification.valid_until)),
+            ("Valid from", calendar_day(qualification.valid_from)),
+            ("Valid until (inclusive)", calendar_day(qualification.valid_until)),
+            *details,
             ("How the supplier was qualified", qualification.basis),
             ("Evidence reference", qualification.evidence_ref),
             ("Evidence link", external_link(qualification.evidence_url)),
@@ -269,8 +394,8 @@ def qualification_detail(request, pk):
             if keeper and not rules.qualification_denial(request.user, qualification, approve=False)
             else None,
         ],
-        sections=[accepted],
-        related=[qualification],
+        sections=[*sections, accepted],
+        related=[qualification, *events],
         notice=notice
         or {"tone": "info", "label": "What a qualification does", "text": NOT_BY_ITSELF},
     )

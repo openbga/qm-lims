@@ -14,9 +14,11 @@ from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.text import slugify
 
 from core import grids
+from core.display import calendar_day
 from core.models import AuditEvent, ElectronicSignature
 from core.people import person  # noqa: F401 (re-exported: one person display app-wide)
 from core.services import require_role
@@ -293,7 +295,13 @@ def when(moment):
 
 
 def day(value):
+    """Keep ISO for signing, entry and other places that need the original representation."""
     return value.isoformat() if value else ""
+
+
+def calendar_period(start, end):
+    """The two distinct machine-readable dates of a displayed period."""
+    return format_html("{} to {}", calendar_day(start), calendar_day(end))
 
 
 def status(label, tone="neutral"):

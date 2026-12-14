@@ -71,6 +71,7 @@ Append-only record of the eligible equipment and reagents used for work.
 - Recording a use, a testing result or a guided worksheet step checks the resources and records each use with its evidence. You cannot edit or delete it. Correcting a note keeps that original use.
 - Unknown work types or IDs, including those with leading zeros, non-ASCII digits or an oversized number, keep the recorded type and ID as text. They do not link to a record.
 - Refused attempts are not listed here; they are audit events.
+- An operator can preserve every equipment use with `archive_records --laboratory --equipment-uses`. The archive keeps the work type and ID, who used the equipment, when and the evidence of eligibility. Reagent use rows stay outside this selection.
 
 ## Related pages
 

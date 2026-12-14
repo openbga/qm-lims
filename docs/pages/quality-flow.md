@@ -4,7 +4,7 @@ urls: quality:flow
 views: quality.dashboard.flow
 templates: quality/dashboard.html, quality/includes/queue.html
 models: planning.Plan, planning.Target, reporting.RecipientNotification, stability.Hold, quality.Lot, quality.LotDates, quality.Reassessment, quality.Sample, quality.LotReceipt, quality.SupplierCertificate, quality.SupplierResultAcceptance, sampling.LotAssignment, sampling.SamplingRecord, sampling.DeviationReview, analytical.AnalyticalTest, analytical.Investigation, reporting.Report, stability.Pull, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The QC flow board. See what waits at each step from a received lot to its certificate of analysis, open a queue's list, and find recently received lots.
 ---
 
@@ -98,6 +98,11 @@ The QC flow board shows where lots, samples, results, reviews, decisions and cer
 
 ## Rules and hidden logic
 
+- Applicability hold includes a lot whose inspection by lot size needs a new check after a receipt correction. Until quality reconciles it, the lot cannot count as awaiting sampling or ready for disposition.
+- A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
+
+- Stage totals, queue counts and calendar dates use the laboratory's display formats. A change in date format leaves the laboratory day and week unchanged.
+- **QC flow** shows the oldest day. A role dashboard can also show the time, including its laboratory zone abbreviation.
 - **Count and oldest date** come from the same filters the linked list uses. **All results reviewed** also checks supplier evidence for the lots that pass its other filters.
 - **Every queue opens its list**: each queue name is a link, and its count is the number of rows that list shows. Queues that open a list of lots count lots (a lot with two untested samples counts once).
 - **Scope**: counts cover the whole laboratory for every reader role; there is no per-user restriction. Tests open, Awaiting review and open investigations include stability testing, as their lists do.

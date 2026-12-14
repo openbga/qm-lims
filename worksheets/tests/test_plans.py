@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 from django.contrib.auth.models import Group
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -130,3 +131,30 @@ def test_plans_keep_equal_dates_stable_across_pages_with_bounded_queries(integra
     assert len(many) == len(one)
     assert ids(plans(client, page=2)) == [rows[25].pk]
     assert ids(plans(client, sort="-reference", page=2)) == [first.pk]
+
+
+@override_settings(DISPLAY_DATE_FORMAT="day-month-year")
+def test_worksheet_plan_display_keeps_filter_entry_and_signed_dates_in_iso(integrated, client):
+    sheet = start(integrated)
+    row = planned(sheet, 1, "SYN-LEAP")
+    sheet.refresh_from_db()
+    client.force_login(sheet.created_by)
+    calendar = '<time datetime="2032-02-29">29 Feb 2032</time>'
+    listed = plans(client, start=DAY, end=DAY)
+    assert ids(listed) == [row.pk]
+    for name in ("start", "end"):
+        field = listed.context["filter_form"][name]
+        assert field.value() == "2032-02-29"
+        assert 'value="2032-02-29"' in str(field)
+    assert calendar in listed.content.decode()
+    assert calendar in client.get(url("detail", sheet)).content.decode()
+    correction = client.get(url("correct", sheet, row)).content.decode()
+    assert 'value="2032-02-29"' in correction
+    summary = client.get(url("submit", sheet)).content.decode()
+    assert "2032-02-29" in summary and "29 Feb 2032" not in summary
+    submitted = sign(sheet, "submit")
+    assert submitted.submission["entries"][0]["planned_date"] == DAY.isoformat()
+    client.force_login(integrated["people"]["reviewer"])
+    assert calendar in client.get(url("detail", submitted)).content.decode()
+    review = client.get(url("review", submitted)).content.decode()
+    assert "2032-02-29" in review and "29 Feb 2032" not in review

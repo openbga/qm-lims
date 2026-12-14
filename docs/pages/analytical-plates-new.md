@@ -4,7 +4,7 @@ urls: analytical:plates_new
 views: analytical.plates.plates_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: Record the agar plates, or the tubes of a most probable number, of the next replicate as they go into the incubator: the dilutions, the incubator and its temperature, and the equipment and lots used.
 ---
 
@@ -36,6 +36,7 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 ## Who can use it
 
 - Sign-in required. **Analyst** role only; others, and an administrator without the analyst role, receive 403 Forbidden.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The **Plates into the incubator** button (**Tubes into the incubator** when the method's plate count is a most probable number) shows on the test record to analysts when the test accepts them (see Rules). The server repeats every check.
 - Opening the page when plates or tubes cannot be recorded redirects to the test record with a warning (see Rules).
 

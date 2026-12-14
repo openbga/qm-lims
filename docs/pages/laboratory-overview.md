@@ -4,7 +4,7 @@ urls: laboratory:overview
 views: laboratory.views.overview
 templates: ops/overview.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.StockItem, laboratory.ConsumableLot, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: Work queues for laboratory fitness: equipment calibration and service, reagent lots, qualifications, training and contract laboratory approvals. Each queue opens the list that resolves it.
 ---
 
@@ -73,6 +73,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 
 ## Rules and hidden logic
 
+- Queue counts use the laboratory’s number format, just like the total below each list they open.
 - Counts are computed live over all records, not a page of them. Due-soon windows are 30 days. Dates are inclusive calendar days in the deployment time zone.
 - A queue with a zero count is shown as Clear and neutral; otherwise "Needs attention" with the queue's tone (red for overdue, out of service and expired; amber for expiring; blue for awaiting action).
 - The two contract laboratory queues count laboratories, not approvals, so each count equals the rows of the list it opens. Open a laboratory to reach its approvals.

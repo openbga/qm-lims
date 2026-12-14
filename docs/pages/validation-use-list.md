@@ -4,7 +4,7 @@ urls: validation:use_list
 views: validation.views.use_list
 templates: validation/list.html, ops/list.html
 models: validation.UseAcceptance
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: The laboratory's records of its intended use of the system. See which record is accepted and whether the configuration or release changed since, or record a new one.
 ---
 
@@ -69,6 +69,7 @@ List the records of the laboratory's intended use of the system and show whether
 
 ## Rules and hidden logic
 
+- Recorded and accepted dates use the laboratory’s local day and chosen date format. Open the record for the full times.
 - **Awaiting my acceptance** keeps the records awaiting acceptance that you may accept: you hold the quality role on an active account and did not record them. Holding other roles too does not lift this. Other roles, and inactive accounts, get an empty list. Refusals that apply to everyone (an owner no longer active, a supported assay without a version in force) are not applied here; the record's page says why it cannot be signed. The quality dashboard counts the same rows.
 - Ordering: newest recorded first by default; ties by record number. Sorting applies to the whole list, not only the page.
 - **Notice** above the table, based on the one accepted record (at most one exists):

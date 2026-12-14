@@ -3,8 +3,8 @@ title: Material lots
 urls: quality:lot_list
 views: quality.views.lot_list
 templates: quality/lot_list.html
-models: quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-11
+models: quality.QualityEventLink, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
+reviewed: 2026-12-14
 summary: Every material lot in one list. Find a lot, see its status and open its record, or start a new lot in quarantine.
 ---
 
@@ -12,7 +12,7 @@ summary: Every material lot in one list. Find a lot, see its status and open its
 
 ### Find a lot
 
-1. Type a lot, supplier lot or manufacturer lot number in [[Find lot]].
+1. Type a lot, supplier lot, manufacturer lot or linked quality event number in [[Find lot]].
 2. To see only lots in one state, choose it in [[Status]].
 3. To see lots whose retest or expiry is near or reached, or that are being reassessed or whose use ended, choose an option in [[Dates]].
 4. Select [[Apply]], then select a lot number to open its record.
@@ -27,13 +27,18 @@ summary: Every material lot in one list. Find a lot, see its status and open its
 1. Select [[New material lot]].
 2. Record the receipt details on that page. The new lot starts in Quarantine.
 
+### Trace materials and outgoing shipments
+
+1. Select [[Manufacturing batches]].
+2. Filter by [[Shipment number]] or [[Material lot]], select [[Apply]] and open each matching batch.
+
 ### See every lot again
 
 1. Select [[Clear all]] to remove the search, the status, the queue and the dates.
 
 ## Good to know
 
-- Search covers lot numbers and the supplier and manufacturer lot numbers of the current receipt details. It does not search material or supplier names.
+- Search includes current quality event links on the lot and its results, including those from stability pulls and reassessments. Old and withdrawn links stay in the history.
 - Only a signed decision on the lot record moves a lot out of Quarantine.
 - The Dates filter covers Quarantine and Released lots only. The Retest date is the one in force: a suitable reassessment moves it later, and a lot whose use ended shows only "Use ended".
 - [[All results reviewed, awaiting my decision]] in [[Queue]] leaves out lots with your own records. A lot whose release needs a qualification you lack stays: you may reject it.
@@ -52,10 +57,10 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 ## Layout
 
 - **Shared top bar**: the certificate-and-leaf mark and **OpenBGA QM LIMS** name link to the Dashboard. Menu opens navigation; on phones it is an icon named "Menu". Theme, your name with your laboratory roles (for example "Synthetic Analyst · Analyst"; several roles are comma-separated), Sign out and Page documentation remain available at the right. On a phone the brand text shortens visually to **QM LIMS**, and your name and roles open the Account section of the menu instead.
-- **Header**: title "Material lots" and the **New material lot** button for analysts, with a short description below.
-- **Toolbar** (at the top of the table card): the labelled **Find lot** box (placeholder "Lot, supplier lot or manufacturer lot"), the **Status** selector (All lots, Quarantine, Released, Rejected, Cancelled), the **Queue** selector (Any queue, or one of the lot queues of QC flow and the analyst's dashboard: Requirements not assigned, Applicability hold, Supplier certificate not recorded, Awaiting sampling, Samples without assigned tests, Supplier results awaiting acceptance, Supplier results awaiting my acceptance, All results reviewed, "All results reviewed, awaiting my decision" (the name of one choice), Blocked by an investigation, Certificates to issue), the **Dates** selector (Any dates, Retest due, Expired, Retest or expiry within 30 days, Reassessment open, Use ended), **Apply**, and **Clear all** when a search, status, queue or dates option is set.
+- **Header**: title "Material lots", **Manufacturing batches** and the **New material lot** button for analysts, with a short description below.
+- **Toolbar** (at the top of the table card): the labelled **Find lot** box (placeholder "Lot number or quality event number"), the **Status** selector (All lots, Quarantine, Released, Rejected, Cancelled), the **Queue** selector (Any queue, or one of the lot queues of QC flow and the analyst's dashboard: Requirements not assigned, Applicability hold, Supplier certificate not recorded, Awaiting sampling, Samples without assigned tests, Supplier results awaiting acceptance, Supplier results awaiting my acceptance, All results reviewed, "All results reviewed, awaiting my decision" (the name of one choice), Blocked by an investigation, Certificates to issue), the **Dates** selector (Any dates, Retest due, Expired, Retest or expiry within 30 days, Reassessment open, Use ended), **Apply**, and **Clear all** when a search, status, queue or dates option is set.
 - **Lots table**: columns Lot, Status, Material (with its kind icon when the lot's requirements name a catalog material), Supplier (the supplier lot number below it, or "Supplier lot not known"), Received, Where it is, Retest date, Expiry date, Rule set. Lot numbers link to the lot record; status has a text label and icon, followed by "Applicability hold" when the lot's requirements are on hold and the phase of an open investigation ("Phase I laboratory investigation", "Phase II full investigation") and, for a Quarantine or Released lot, "Use ended" (a reassessment ended the lot's use), "Retest due" or "Expired" when its dates in force say so. A lot without receipt details shows "Receipt not recorded" under Supplier and "—" under Received. **Columns** chooses which columns show and their order, saved for your account; Retest date, Expiry date and Rule set, then Supplier and Received, are hidden by default when the table does not fit its panel; a saved layout always wins.
-- **Empty states**: "No material lots yet" with "Receive a lot to start the quality journey." Analysts also see **New material lot**. A search with no matches shows "No material lots match these filters", "Search covers lot numbers and the supplier and manufacturer lot numbers of the current receipt details. Change the search, the status or the dates, or clear the filters." and **Clear filters**.
+- **Empty states**: "No material lots yet" with "Receive a lot to start the quality journey." Analysts also see **New material lot**. A search with no matches shows "No material lots match these filters", "Search covers lot numbers and the supplier and manufacturer lot numbers of the current receipt details, plus quality event numbers currently linked to lots or test results. Change the search, the status or the dates, or clear the filters." and **Clear filters**.
 - **Source code**: the shared application footer links to the source repository configured for this deployment, [openbga/qm-lims](https://github.com/openbga/qm-lims) by default.
 - **Footer**: "Showing X–Y of N material lots", with "matching filters" when searched; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons; unavailable directions are disabled.
 
@@ -63,6 +68,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Manufacturing batches** | Always | Any viewer | Opens the list of batches, material links and outgoing shipment counts |
 | **New material lot** | Analyst role | Analyst | Opens the New material lot form |
 | **Source code** | Always | Any viewer | Opens the configured source repository |
 | **Apply** | Always | Any viewer | Reloads the list filtered by the search text, status, queue and dates option, from page 1 |
@@ -80,7 +86,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 | Queue (`queue`) | derived (`quality/dashboard.py`) | Choice | No | Shows only the lots waiting in that queue, by the same conditions QC flow and the analyst's dashboard count, so their count equals the rows listed; an unknown value is ignored. Supplier results awaiting my acceptance (`supplier-results-mine`): quarantined lots with a proposed supplier result you may accept; reviewer role only, others see no rows. All results reviewed, awaiting my decision (`results-reviewed-mine`): the lots of All results reviewed that you may release or reject; quality role only, others see no rows |
 | Dates (`dates`) | `LotDates.expiry_on`, `retest_on`, `Reassessment` | Choice | No | Any dates (no filter); Retest due: lots in Quarantine or Released whose retest date is today or earlier and whose expiry date is not past; Expired: lots in Quarantine or Released whose expiry date is before today; Retest or expiry within 30 days: lots in Quarantine or Released with neither date reached and one of them within the next 30 days. Reassessment open: lots in Quarantine or Released with a reassessment open; Use ended: lots in Quarantine or Released whose use a reassessment ended. The first three options leave out lots whose use ended; the retest date they compare is the date in force. Local date; an unknown value is ignored |
 | Rows per page (`per_page`) | — | Choice: 25, 50, 100 | No | Lots per page; default 25 |
-| Find lot (`q`) | — | Text | No | Case-insensitive partial match on the lot number, or on the supplier lot number or manufacturer lot number of the lot's current receipt details |
+| Find lot (`q`) | — | Text | No | Case-insensitive partial match on the lot number, or on the supplier lot number or manufacturer lot number of the lot's current receipt details, or on the number of a linked quality event |
 | Lot | `Lot.number` | Text, max 80, unique | — | Lot identifier; link to the lot record |
 | Material | `Lot.material` | Text, max 160 | — | Material name as received |
 | Supplier | `LotReceipt.supplier` → `Supplier.name`, else `LotReceipt.source` | Text | — | Name of the supplier on the current receipt details; "Made on site" for a lot made on site |
@@ -94,8 +100,13 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 ## Rules and hidden logic
 
+- The queue for lots awaiting your decision excludes lots where you recorded, corrected or withdrew a sample or aliquot preparation.
+- A corrected receipt puts a lot with a signed inspection by lot size back on Applicability hold. Its route shows that hold until the inspection is reconciled.
+- A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
+
+- Receipt, retest and expiry dates use the laboratory's display format. The Dates filter still uses the laboratory's current day. Lot numbers keep every digit and separator.
 - **Scope**: all lots in every state are listed unless the Status or Queue selector narrows them; there is no per-user restriction.
-- **Search**: matches anywhere in the lot number (`LOT-TEST` finds `LOT-TEST-001`), or anywhere in the supplier lot number or manufacturer lot number of the lot's current receipt details. Receipt records replaced by a correction are not searched. Supplier name, material and rule set are not searched. Leading and trailing spaces are ignored.
+- **Search**: matches anywhere in the lot number (`LOT-TEST` finds `LOT-TEST-001`), or anywhere in the supplier lot number or manufacturer lot number of the lot's current receipt details. It also finds current event numbers linked to the lot or to any of its results, including those of stability pulls and reassessments. Replaced receipts, superseded event references and withdrawn links are excluded. Supplier name, material and rule set are not searched. Leading and trailing spaces are ignored.
 - **Receipt columns**: Supplier, Supplier lot and Received come from the lot's current receipt details, the record that no correction has replaced. The manufacturer lot number is searched but not shown; open the lot record to see it.
 - **Receipt not recorded**: shown for a lot received before receipt details were kept. An analyst can record them from the lot record while the lot is in Quarantine.
 - **Order**: newest lot record first (`Lot.created_at` descending), not by the Received date.
@@ -108,6 +119,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 ## Related pages
 
+- [Manufacturing batches](/manufacturing/)
 - [Quality dashboard](/dashboard/quality/): counts the lots awaiting your decision.
 - [QC flow](/flow/): where lots and their tests wait in the QC flow.
 - New material lot: receive a lot in quarantine with its receipt details.

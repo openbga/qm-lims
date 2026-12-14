@@ -6,6 +6,8 @@ from django.db.models import Count, Min
 from django.urls import reverse
 from django.utils import timezone
 
+from core.display import display_number
+
 from .role_dashboards import Body, Item, Queue, Section
 
 ADMIN = ("admin",)
@@ -24,14 +26,21 @@ def _account_queue(label, users, empty, **params):
 def locked_accounts(user, today, now):
     from accounts.account_lists import account_states, needing_attention
 
+    users = account_states(now)
     return Body(
         [
             _account_queue(
                 "Locked accounts",
-                needing_attention(account_states(now), "locked", now),
+                needing_attention(users, "locked", now),
                 "No active accounts have a current sign-in or signature PIN lock.",
                 attention="locked",
-            )
+            ),
+            _account_queue(
+                "Two-factor sign-in stopped",
+                needing_attention(users, "factor_stopped", now),
+                "Two-factor sign-in is not stopped for any active account.",
+                attention="factor_stopped",
+            ),
         ]
     )
 
@@ -74,7 +83,7 @@ def unused_accounts(user, today, now):
             "No inactivity threshold is set. Only accounts that have never signed in are counted."
         )
     else:
-        note = f"Inactivity threshold: {days} {'day' if days == 1 else 'days'}."
+        note = f"Inactivity threshold: {display_number(days)} {'day' if days == 1 else 'days'}."
     return Body(
         [
             _account_queue(

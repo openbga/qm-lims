@@ -12,11 +12,13 @@ from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_http_methods
 
 from catalog.web import can, form_status, run
+from core.display import display_day
 from core.services import require_role
 from core.uploads import size_text
 from laboratory.forms import SigningForm
 from laboratory.ui import (
     action,
+    calendar_day,
     cell,
     day,
     external_link,
@@ -112,9 +114,8 @@ def _drift_text(rows, finding):
 
 def _acceptance_notice(acceptance, rows, finding, *, listing):
     """The notice on the list and on the accepted record: changed, not comparable or current."""
-    accepted = (
-        f"{acceptance.label} was accepted on {day(timezone.localdate(acceptance.accepted_at))}."
-    )
+    accepted_on = timezone.localdate(acceptance.accepted_at)
+    accepted = f"{acceptance.label} was accepted on {display_day(accepted_on)}."
     if rows or finding[0] == "changed":
         counted = (
             f"{len(rows)} approved version{'s' if len(rows) != 1 else ''} in force differ from "
@@ -222,8 +223,8 @@ def use_list(request):
                 cell(item.label, use_url(item), sub=item.title),
                 status(label, tone),
                 person(item.recorded_by),
-                day(timezone.localdate(item.recorded_at)),
-                day(timezone.localdate(item.accepted_at)) if item.accepted_at else "",
+                calendar_day(timezone.localdate(item.recorded_at)),
+                calendar_day(timezone.localdate(item.accepted_at)) if item.accepted_at else "",
                 _drift_text(rows_now, finding) if current and item.pk == current.pk else "",
             ]
         )
@@ -697,7 +698,7 @@ def rehearsal_list(request):
             [
                 cell(item.label, rehearsal_url(item), sub=item.title),
                 item.get_kind_display(),
-                day(item.performed_on),
+                calendar_day(item.performed_on),
                 item.release,
                 status(label, tone),
                 cell(str(item.file_count), numeric=True),
@@ -797,11 +798,11 @@ def _files_section(files):
     )
 
 
-def _rehearsal_facts(rehearsal):
+def _rehearsal_facts(rehearsal, *, date_text=day):
     facts = [
         ("Rehearsal of", rehearsal.get_kind_display()),
         ("Title", rehearsal.title),
-        ("Performed", day(rehearsal.performed_on)),
+        ("Performed", date_text(rehearsal.performed_on)),
         ("Release before", rehearsal.previous_release)
         if rehearsal.kind == Rehearsal.Kind.UPGRADE
         else None,
@@ -848,7 +849,7 @@ def rehearsal_detail(request, pk):
         crumbs=_rehearsal_crumbs((rehearsal.label, None)),
         state=status(label, tone),
         facts=[
-            *_rehearsal_facts(rehearsal),
+            *_rehearsal_facts(rehearsal, date_text=calendar_day),
             ("Recorded", stamp(rehearsal.recorded_at)),
             ("Accepted", stamp(rehearsal.accepted_at)),
             ("Withdrawn", stamp(rehearsal.withdrawn_at)),

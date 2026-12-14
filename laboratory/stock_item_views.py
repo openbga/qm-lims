@@ -22,9 +22,9 @@ from .stock import quantity_text
 from .ui import (
     access,
     action,
+    calendar_day,
     cell,
     critical,
-    day,
     form_page,
     list_page,
     make_filter,
@@ -272,7 +272,7 @@ def _consumable_lots(item, held, today):
                     reverse("laboratory:consumable_detail", args=[lot.pk]),
                     sub=lot.lot_number,
                 ),
-                day(lot.expiry_date) if lot.expiry_date else "",
+                calendar_day(lot.expiry_date) if lot.expiry_date else "",
                 cell(
                     quantity_text(lot.left, lot.left_unit) if lot.pk in held.standing else "",
                     numeric=True,
@@ -311,7 +311,7 @@ def _reagent_lots(item, held, today):
                     reverse("laboratory:reagent_detail", args=[lot.pk]),
                     sub=lot.lot_number,
                 ),
-                day(lot.last_use_on),
+                calendar_day(lot.last_use_on),
                 cell(left, numeric=True),
                 held.standing.get(lot.pk, ""),
                 status(label, tone),

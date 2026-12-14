@@ -13,6 +13,8 @@ from urllib.parse import urlencode
 from django.db.models import Count, Min, Q
 from django.urls import reverse
 
+from core.display import display_number
+
 from .role_dashboards import Body, Item, Queue, Section
 
 ANALYST = ("analyst",)
@@ -37,9 +39,9 @@ def work_queue(label, filters, user, today, *, empty):
     )
     parts = []
     if found["overdue"]:
-        parts.append((f"{found['overdue']} overdue", "danger"))
+        parts.append((f"{display_number(found['overdue'])} overdue", "danger"))
     if found["due_today"]:
-        parts.append((f"{found['due_today']} due today", "warning"))
+        parts.append((f"{display_number(found['due_today'])} due today", "warning"))
     return Queue(
         label,
         found["n"],
@@ -156,7 +158,7 @@ def holding_times(user, today, now):
                 "Not started, holding time ends within 24 hours",
                 count,
                 url=link("planning:work_list", holding="soon"),
-                parts=((f"{ended} ended", "danger"),) if ended else (),
+                parts=((f"{display_number(ended)} ended", "danger"),) if ended else (),
                 empty="No test's holding time ends within 24 hours.",
             )
         ],

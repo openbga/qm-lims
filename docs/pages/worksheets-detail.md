@@ -104,6 +104,7 @@ The title, WS-number, status, revision and actions come first. A returned or can
 
 ## Rules and hidden logic
 
+- A planned date uses the laboratory’s date format. Check the same day in YYYY-MM-DD format when correcting or signing.
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The original link stays visible. After test review, the analyst cannot enter, correct or submit further notes.
 - A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Missing or incomplete QC allows preparatory notes. Test restrictions can still allow return or cancellation.
 - Read the exceptions before the notes. Testing supplies the reading limits, decision and correction history. A passing test judged on the mean alone has no individual failure label. An earlier failed check can appear beside passing QC after a correction. The signature includes the exceptions shown for that revision. Earlier signed references stay unchanged.

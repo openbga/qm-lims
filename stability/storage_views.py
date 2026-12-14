@@ -12,6 +12,7 @@ from core.services import require_role
 from laboratory.ui import (
     access,
     action,
+    calendar_day,
     cell,
     day,
     form_page,
@@ -243,7 +244,7 @@ def location_detail(request, pk):
                         cell(r.identifier, reverse("stability:reserve_detail", args=[r.pk])),
                         cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id])),
                         cell(f"{plain(r.left)} {r.quantity_unit}", numeric=True),
-                        day(r.retained_on),
+                        calendar_day(r.retained_on),
                     ]
                     for r in held
                 ],

@@ -23,7 +23,7 @@ summary: Inspect, filter and export recorded changes, and record an independent 
 - You cannot review your own events. Their box is disabled and marked [[Your event]].
 - Opening, filtering or exporting events is not a review. Only a recorded conclusion is.
 - A review is not an electronic signature, so no PIN is asked. Earlier conclusions stay visible.
-- Dates cover whole days in the deployment time zone.
+- Dates cover whole days in the laboratory time zone. If the clock goes back, compare the UTC offsets in [[Time / actor]] to tell the two occurrences of the same time apart.
 - One review covers 1 to 50 events, all on the page shown.
 
 ## Purpose
@@ -39,11 +39,12 @@ Inspect recorded changes, export them, and record an independent review of selec
 ## Layout
 
 - **Toolbar** at the top of the events card: six filters, **Apply**, **Export filtered CSV**, and **Clear all** when a filter is set; under them "Dates include the entire day in the deployment time zone."
-- Count line (when events match): "N matching events" and the review scope note.
+- When events match, the count above the table and the total below it use the laboratory’s number format. The note above the table explains the review scope.
 - **Events table**: Select (reviewers only), Time / actor, Action / record, Original / new values (expand "Inspect values": each recorded field and its value as recorded, laid out as labelled lines rather than raw data; a stored choice reads as its label, e.g. "Made on site" for on_site, while the CSV export keeps the stored codes), Reason, Review status (Reviewed with each reviewer, time and conclusion, or "Not reviewed").
 - **Review conclusion** box and **Record independent review** for quality/auditor users, under the table.
 - **Footer** for all viewers: **Columns** (choose and order the columns, saved for your account), "Showing X–Y of N audit events" and, with more than one page, first, previous, "Page N of M", next and last page buttons.
 - Empty: "No events match these filters" with "Clear or adjust the filters to inspect other records." and **Clear filters** when filtered; "These filters cannot be applied" when a filter is invalid; else "No audit events recorded yet".
+- Event and review times use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart. The CSV keeps the original UTC times.
 
 ## Actions
 
@@ -75,6 +76,7 @@ Inspect recorded changes, export them, and record an independent review of selec
 
 ## Rules and hidden logic
 
+- For a laboratory archive, filter **Action** by `laboratory.records_archived`. Open **Inspect values** and match the archive ID and index SHA-256 to the operator's report. The **Laboratory.resourceuse** count identifies a selection that includes equipment uses, even when the count is zero. In the CSV the key is `laboratory.resourceuse`.
 - **Order and paging**: newest first (ties by newest ID), 50 per page.
 - **Invalid filters** (e.g. "From date must be on or before through date.") show no events and return status 422.
 - **Review scope**: only events on the displayed page, between 1 and 50 ("Select between 1 and 50 events on this page.", "Select only the events displayed on this page."). Events by you are refused ("Review requires existing events from other actors.").

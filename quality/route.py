@@ -115,12 +115,13 @@ def summary(route):
     return route[0]["detail"]
 
 
-def route(lot, *, assignment, tests, investigations, reports):
+def route(lot, *, assignment, tests, investigations, reports, inspection_hold=False):
     """The lot record's route from what its view already loaded."""
     counted = [t for t in tests if t.state in ("open", "submitted", "reviewed")]
+    status = assignment.status if assignment else ""
     return stages(
         state=lot.state,
-        assignment=assignment.status if assignment else "",
+        assignment="hold" if inspection_hold else status,
         samples=lot.samples.count(),
         tests=len(counted),
         entered=sum(1 for t in counted if t.state in ("submitted", "reviewed")),
@@ -135,6 +136,7 @@ def annotate_route(lots):
     from analytical.models import AnalyticalTest, Investigation
     from reporting.models import Report
     from sampling.models import LotAssignment
+    from sampling.services import requirement_status
 
     def count(filter_q):
         subquery = (
@@ -155,11 +157,7 @@ def annotate_route(lots):
         .values("n")
     )
     return lots.annotate(
-        route_assignment=Subquery(
-            LotAssignment.objects.filter(lot=OuterRef("pk"))
-            .order_by("-assigned_at", "-id")
-            .values("status")[:1]
-        ),
+        route_assignment=requirement_status(),
         route_material_kind=Subquery(
             LotAssignment.objects.filter(lot=OuterRef("pk"))
             .order_by("-assigned_at", "-id")

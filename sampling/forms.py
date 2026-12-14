@@ -35,7 +35,21 @@ class PlanRevisionForm(GroupedForm):
         label="Minimum total amount", max_digits=14, decimal_places=4, min_value=0
     )
     quantity_unit = forms.ChoiceField(label="Amount unit", choices=QUANTITY_UNITS)
+    validated_procedure = forms.CharField(
+        label="Validated procedure reference",
+        required=False,
+        max_length=200,
+        help_text="For a reduced count on marked lines, name the validated procedure. "
+        "Leave blank to require every container for those lines.",
+    )
     composite_allowed = forms.BooleanField(label="Compositing allowed", required=False)
+    max_composite = forms.IntegerField(
+        label="Maximum containers per composite",
+        min_value=2,
+        max_value=2147483647,
+        required=False,
+        help_text="Required when compositing is allowed. A composite never answers a marked line.",
+    )
     instructions = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
     rationale = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 3}),
@@ -50,7 +64,8 @@ class PlanRevisionForm(GroupedForm):
         self.fields.update(effective_fields())
 
     groups = [
-        ("Containers to sample", ["basis", "parameter", "composite_allowed"]),
+        ("Containers to sample", ["basis", "parameter", "validated_procedure"]),
+        ("Composites", ["composite_allowed", "max_composite"]),
         ("Amount", ["minimum_quantity", "quantity_unit"]),
         ("Procedure", ["instructions", "rationale"]),
         ("Effective period", ["effective_from", "effective_until"]),
@@ -158,7 +173,10 @@ class ObservationForm(GroupedForm):
 class SamplingForm(ObservationForm):
     reference = forms.CharField(label="Sample reference", max_length=80)
     purpose = forms.ChoiceField(
-        choices=SamplingPurpose.choices,
+        choices=[
+            (purpose, purpose.label)
+            for purpose in (SamplingPurpose.ROUTINE, SamplingPurpose.RESAMPLE)
+        ],
         initial=SamplingPurpose.ROUTINE,
         required=False,
         help_text="A resample is new material collected for an investigation.",
@@ -171,9 +189,32 @@ class SamplingForm(ObservationForm):
     )
     groups = [("Sample", ["reference", "purpose", "resample_of"]), *ObservationForm.groups]
 
-    def __init__(self, *args, lot=None, **kwargs):
+    def __init__(
+        self, *args, lot=None, individuals=None, separate=False, assignment=None, **kwargs
+    ):
         super().__init__(*args, **kwargs)
-        sampled = SamplingRecord.objects.filter(lot=lot).values("sample_id")
+        if assignment is not None:
+            self.fields["expected_assignment"] = forms.IntegerField(
+                widget=forms.HiddenInput, initial=assignment.pk
+            )
+        if separate:
+            sampled = []
+            self.fields["purpose"].choices = [(SamplingPurpose.LOT, SamplingPurpose.LOT.label)]
+            self.initial["purpose"] = SamplingPurpose.LOT
+            self.fields[
+                "purpose"
+            ].help_text = "This sample never counts as an individual container."
+            self.fields["resample_of"].widget = forms.HiddenInput()
+        elif individuals is not None:
+            sampled = list(individuals)
+            self.fields["purpose"].choices = [
+                (SamplingPurpose.RESAMPLE, "Resample for an investigation")
+            ]
+            self.initial["purpose"] = SamplingPurpose.RESAMPLE
+            self.fields["resample_of"].required = True
+            self.fields["container_ids"].help_text = "Enter the original container identifier."
+        else:
+            sampled = SamplingRecord.objects.filter(lot=lot).values("sample_id")
         self.fields["resample_of"].queryset = Sample.objects.filter(
             lot=lot, pk__in=sampled
         ).order_by("reference")
@@ -251,6 +292,46 @@ class DecisionForm(SignatureIdentityForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     basis = forms.CharField(max_length=64, widget=forms.HiddenInput)
     field_order = ["reason", "signature_username", "pin", "expected_revision", "basis"]
+
+
+class InspectionForm(DecisionForm):
+    whole_lot = forms.BooleanField(
+        label="I confirm the receipt covers the whole inspection lot",
+        help_text="Stop if this is a partial shipment or the item count is uncertain.",
+    )
+    evidence = forms.CharField(
+        label="Site record supporting the selection",
+        max_length=240,
+        help_text="Identify the review of the series, prior outcomes and any change of severity.",
+    )
+    reason = forms.CharField(
+        label="Reason for the inspection selection",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Explain the selection for each test under its approved procedure.",
+    )
+
+    def __init__(self, *args, preview, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.keys = [item.key for item in preview.requests]
+        for item in preview.requests:
+            self.fields[item.key] = forms.ChoiceField(
+                label=f"Inspection for {item.line['code']} ({item.revision.specification.scope})",
+                choices=[("", "Choose severity"), *((k, k.capitalize()) for k in item.choices)],
+                help_text=f"Use {item.line['stages']['procedure']} for this lot.",
+            )
+        self.order_fields([*self.keys, "whole_lot", "evidence"])
+
+    def clean(self):
+        data = super().clean()
+        if hasattr(self.data, "getlist"):
+            for name in self.keys:
+                if len(self.data.getlist(name)) > 1:
+                    self.add_error(name, "Choose exactly one severity.")
+        return data
+
+    def choices(self):
+        return {name: self.cleaned_data[name] for name in self.keys}
 
 
 class DeviationForm(SignatureIdentityForm):
@@ -461,3 +542,159 @@ class DisposeAliquotForm(forms.Form):
         help_text="For example: discarded as chemical waste, or autoclaved and discarded.",
     )
     reason = reason_field("Reason")
+
+
+class SamplePreparationForm(forms.Form):
+    expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    prepared_at = forms.DateTimeField(
+        label=f"Prepared at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    procedure = forms.CharField(
+        label="Procedure reference",
+        max_length=160,
+        help_text="Document identifier of the procedure used.",
+    )
+    procedure_version = forms.CharField(label="Procedure version", max_length=60)
+    work = forms.CharField(
+        label="Work performed", max_length=2000, widget=forms.Textarea(attrs={"rows": 3})
+    )
+    reason = reason_field("Reason")
+
+    def clean_prepared_at(self):
+        # The shared control displays minutes. Keep any finer precision on file when
+        # correcting another detail, so an unchanged form cannot create a new version.
+        value = self.cleaned_data["prepared_at"]
+        previous = self.initial.get("prepared_at")
+        if previous and value == previous.replace(second=0, microsecond=0):
+            return previous
+        return value
+
+
+class WithdrawPreparationForm(forms.Form):
+    expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    reason = reason_field("Reason")
+
+
+class ContainerForm(GroupedForm):
+    """One event, with a labelled sample per line and no estimated sample count."""
+
+    expected_assignment = forms.IntegerField(widget=forms.HiddenInput)
+    sampled_at = forms.DateTimeField(
+        label=f"Sampled at ({TZ})", widget=LocalDateTimeInput(), initial=timezone.now
+    )
+    location = forms.CharField(max_length=160, help_text="Where the samples were taken.")
+    containers_total = forms.IntegerField(
+        label="Containers in lot", min_value=1, max_value=2147483647
+    )
+    containers = forms.CharField(
+        label="Individual container samples", widget=forms.Textarea(attrs={"rows": 6})
+    )
+    lot_samples = forms.CharField(
+        label="Separate lot sample",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    composites = forms.CharField(
+        label="Composite samples",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    deviation = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Explain any shortfall. Acceptance leaves the required count unchanged.",
+    )
+    reason = reason_field("Reason")
+
+    def __init__(self, *args, assignment, previous=None, **kwargs):
+        from catalog.units import plain
+
+        from .containers import Kind, sources
+
+        super().__init__(*args, **kwargs)
+        self.initial["expected_assignment"] = assignment.pk
+        plan = assignment.payload["sampling_plan"]
+        amount = f"amount in {plan['quantity_unit']}"
+        self.fields["containers"].help_text = (
+            "One line per container. Enter container ID | sample reference | "
+            f"{amount} | storage at collection."
+        )
+        self.fields[
+            "lot_samples"
+        ].help_text = (
+            f"For unmarked tests, enter sample reference | {amount} | storage at collection."
+        )
+        self.fields["composites"].help_text = (
+            f"One line per blend. Enter sample reference | {amount} | storage at collection | "
+            "individual sample references separated by commas. "
+            f"Maximum {plan.get('max_composite')} per blend."
+        )
+        names = ["containers"]
+        if any(
+            line["required"] and not line.get("per_container")
+            for line in assignment.payload["tests"]
+        ):
+            names.append("lot_samples")
+        if plan.get("max_composite"):
+            names.append("composites")
+        if previous:
+            self.initial.update(
+                sampled_at=previous.sampled_at,
+                location=previous.location,
+                containers_total=previous.containers_total,
+                deviation=previous.deviation,
+            )
+            self.fields["sampled_at"].disabled = True
+            self.fields["reason"].label = "Reason for correction"
+            lines = {Kind.CONTAINER: [], Kind.LOT: [], Kind.COMPOSITE: []}
+            for item in sources(previous):
+                values = [item.reference, plain(item.quantity), item.storage]
+                if item.identifier:
+                    values.insert(0, item.identifier)
+                if item.members:
+                    values.append(", ".join(item.members))
+                lines[item.kind].append(" | ".join(values))
+            self.initial.update(
+                containers="\n".join(lines[Kind.CONTAINER]),
+                lot_samples="\n".join(lines[Kind.LOT]),
+                composites="\n".join(lines[Kind.COMPOSITE]),
+            )
+            if lines[Kind.LOT] and "lot_samples" not in names:
+                names.append("lot_samples")
+        for name in ("lot_samples", "composites"):
+            if name not in names:
+                del self.fields[name]
+        self.groups = [
+            ("Sampling", ["sampled_at", "location", "containers_total"]),
+            ("Samples", names),
+            ("Deviation and reason", ["deviation", "reason"]),
+        ]
+
+    def clean(self):
+        from .containers import Item
+
+        data = super().clean()
+        items = []
+        amount = forms.DecimalField(max_digits=14, decimal_places=4)
+        for key, width in [("containers", 4), ("lot_samples", 3), ("composites", 4)]:
+            for number, text in enumerate(data.pop(key, "").splitlines(), 1):
+                if not text.strip():
+                    continue
+                cells = [value.strip() for value in text.split("|")]
+                if len(cells) != width or not all(cells):
+                    self.add_error(key, f"Line {number} needs {width} values separated by |.")
+                    continue
+                identifier = cells.pop(0) if key == "containers" else ""
+                members = (
+                    tuple(s.strip() for s in cells.pop().split(",")) if key == "composites" else ()
+                )
+                try:
+                    quantity = amount.clean(cells[1])
+                except forms.ValidationError:
+                    self.add_error(
+                        key, f"Check the amount on line {number}. Use up to four decimal places."
+                    )
+                    continue
+                items.append(Item(cells[0], quantity, cells[2], identifier, members))
+        data["items"] = items
+        return data

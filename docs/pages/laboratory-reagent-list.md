@@ -4,7 +4,7 @@ urls: laboratory:reagent_list
 views: laboratory.views.reagent_list
 templates: ops/list.html
 models: laboratory.ReagentLot, laboratory.StockEntry, laboratory.GrowthPromotionCheck
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Reagent, reference standard and prepared solution lots with their state and last day of use. Find a lot, open its record, record a new lot or record a prepared solution.
 ---
 
@@ -71,6 +71,7 @@ Reagent, reference-standard and prepared-solution lots with provenance, independ
 
 ## Rules and hidden logic
 
+- The last day of use follows the laboratory’s date format, as in Reminders. Stock quantities keep their units.
 - **Order**: Identifier by default; ties break on record number. Unknown sort keys fall back to the default. The page answers GET only.
 - The State label looks at this lot only. It does not show a rejected, unreleased or expired lot a solution was prepared from, nor a future receipt date, a missing opening or a missing standardization; the gate below does.
 - The last day of use is inclusive. A lot is usable only when released, not rejected, not used up, opened where it has an in-use period, not past its last day of use, not dated in the future, and not a volumetric solution without a standardization, and not a culture medium without a passing growth-promotion check or with a failed check of it in use in force, and not prepared (from any of its lots, directly or through earlier preparations) from a rejected, unreleased or expired lot (past its last day of use). A lot used up later does not stop a solution already prepared from it.

@@ -66,6 +66,7 @@ The tabs open Worksheets, Planned entries and Checklists. A toolbar filters the 
 
 ## Rules and hidden logic
 
+- The list uses the laboratory’s date format. Enter dates in the filters as YYYY-MM-DD.
 - A free-form entry must have a planned date and no later correction to be listed. Guided entries never appear. Cancelled worksheets remain part of the record.
 - The first visit shows the earliest date first. The system remembers the selected sort and page size. Entries with the same sort value appear in record order.
 - Filters apply together. A reversed date range or an invalid value shows **These filters cannot be applied**. Correct the filter or clear it to see results.

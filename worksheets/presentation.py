@@ -187,12 +187,13 @@ def form_facts(source):
     return facts
 
 
-def references(row):
+def references(row, *, signing=False):
     """Read an opaque site reference as text, never as an address or document."""
     facts = []
     if row.planned_date:
+        day = ui.day if signing else ui.calendar_day
         facts.extend(
-            [("Planned date", ui.day(row.planned_date)), ("Plan reference", row.plan_reference)]
+            [("Planned date", day(row.planned_date)), ("Plan reference", row.plan_reference)]
         )
     if row.structure_record_id:
         facts.append(("Structure record ID", row.structure_record_id))

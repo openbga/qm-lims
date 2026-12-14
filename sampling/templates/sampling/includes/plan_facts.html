@@ -1,7 +1,10 @@
 {% load ui %}{% comment %}A sampling plan version's facts. Include with revision=... only.{% endcomment %}
 <dl class="vr-facts mb-0">
   {% fact label="Material and stage" %}{{ revision.plan.material }} · {{ revision.plan.get_stage_display }}{% endfact %}
-  {% fact label="Containers to sample" %}{{ revision.get_basis_display }}{% if revision.parameter is not None %} · {{ revision.parameter.normalize }}{% if revision.basis == "percent" %} %{% endif %}{% endif %}{% if revision.composite_allowed %} · compositing allowed{% endif %}{% endfact %}
+  {% fact label="Containers to sample" %}{{ revision.get_basis_display }}{% if revision.parameter is not None %} · {{ revision.parameter.normalize }}{% if revision.basis == "percent" %} %{% endif %}{% endif %}{% endfact %}
+  {% fact label="For each sampled container" value=revision.marked_basis_label %}
+  {% if revision.validated_procedure %}{% fact label="Validated procedure" value=revision.validated_procedure %}{% endif %}
+  {% fact label="Composites" %}{% if revision.max_composite %}Up to {{ revision.max_composite }} containers each{% elif revision.composite_allowed %}No approved maximum. Composites cannot be recorded.{% else %}Not allowed{% endif %}{% endfact %}
   {% fact label="Minimum total amount" %}{{ revision.minimum_quantity.normalize }} {{ revision.quantity_unit }}{% endfact %}
   {% fact label="Instructions" %}{{ revision.instructions|linebreaksbr }}{% endfact %}
   {% fact label="Rationale" %}{{ revision.rationale|linebreaksbr }}{% endfact %}

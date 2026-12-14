@@ -4,7 +4,7 @@ urls: laboratory:training_detail
 views: laboratory.views.training_detail
 templates: ops/record.html
 models: laboratory.TrainingRecord, laboratory.Qualification, core.ElectronicSignature
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One training record: who was trained, in what activity, by whom and with what outcome, whether the trainee has acknowledged it, and the qualifications that rely on it.
 ---
 
@@ -40,6 +40,7 @@ Show one person's training in a method or activity and whether the trainee has a
 - **Qualifications relying on it**: Qualification (QUAL-n link with its activity), Qualified for, Valid until (inclusive), State. Empty: "No qualification relies on this training record yet."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -63,6 +64,7 @@ Show one person's training in a method or activity and whether the trainee has a
 
 ## Rules and hidden logic
 
+- Completion dates and the last day of linked qualifications use the laboratory’s date format. Acknowledgement shows the completion date as YYYY-MM-DD.
 - The identifier is TRN- plus the record number. An outcome of Not yet competent is flagged in amber in Outcome; the state still says whether the trainee has acknowledged the record.
 - The qualification table lists every qualification that cited this record, newest recorded first.
 - The record is immutable apart from its acknowledgement (database guard); it cannot be edited or deleted. An unknown ID returns 404.

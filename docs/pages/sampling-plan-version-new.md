@@ -4,7 +4,7 @@ urls: sampling:plan_version_new
 views: sampling.views.plan_version_new
 templates: catalog/form.html
 models: sampling.SamplingPlanRevision
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Create the next draft version of a sampling plan. Another quality user approves it before lots can be sampled against it.
 ---
 
@@ -16,6 +16,7 @@ summary: Create the next draft version of a sampling plan. Another quality user 
 ### Have the version approved
 1. Another quality user selects [[Review and approve]] on the plan's page and signs.
 ## Good to know
+- Marked tests require every container unless the plan names a [[Validated procedure reference]]. A composite cannot provide individual results.
 - The form starts with [[Fixed number of containers]]. It does not copy the previous version.
 - Approving this version retires an earlier approved version whose period it overlaps, never retroactively.
 - Lots keep the plan version frozen when their requirements were assigned.
@@ -33,7 +34,7 @@ Creates the next draft version of a sampling plan.
 ## Layout
 
 - **Breadcrumbs**: Sampling, Sampling plans, plan code, New version. Title: "New version of" and the code.
-- **Form sections**: Containers to sample, Amount, Procedure, Effective period, Change control.
+- **Form sections**: Containers to sample, Composites, Amount, Procedure, Effective period, Change control.
 - **Buttons**: **Cancel** (back to the plan) and **Create draft version**.
 
 ## Actions
@@ -49,7 +50,9 @@ Creates the next draft version of a sampling plan.
 |---|---|---|---|---|
 | Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. Defaults to Fixed number of containers. |
 | Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | An asterisk appears for those two bases. Enter a positive whole number for a fixed plan, or a percentage above 0 and up to 100. Leave blank for the other bases. |
-| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Whether samples may be composited. Shown on the plan; not checked by the sampling record. |
+| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Allow a blend of individual container samples from one record. |
+| Maximum containers per composite | `SamplingPlanRevision.max_composite` | Integer from 2 | When compositing is allowed | Most containers permitted in a blend. Leave blank when composites are prohibited. |
+| Validated procedure reference | `SamplingPlanRevision.validated_procedure` | Text, max 200 | No | Identifies the separately validated procedure supporting a reduced count on marked lines. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity` | Decimal, up to 14 digits, 4 decimals, above 0 | Yes | Minimum total amount to collect. |
 | Amount unit | `SamplingPlanRevision.quantity_unit` | mg, g, kg, mL, L, units (items) | Yes | Unit of the amounts. |
 | Instructions | `SamplingPlanRevision.instructions` | Text | Yes | Sampling tools, location, precautions, labelling. |
@@ -67,7 +70,7 @@ Creates the next draft version of a sampling plan.
 - **Interval**: "The effective end must be after the start." (form) and "The effective end must be after the effective start." (server).
 - **Overlap** with approved versions is worked out only at approval: approving this version retires an earlier approved version whose period it overlaps (see Approve sampling plan version).
 - **Audit**: `sampling_plan_revision.created` with your reason.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

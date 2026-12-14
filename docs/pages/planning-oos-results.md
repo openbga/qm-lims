@@ -4,7 +4,7 @@ urls: planning:oos_results
 views: planning.views.oos_results
 templates: planning/quality_figure_records.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: See the submitted failures behind a count in Lots and investigations and the current outcome of each investigation.
 ---
 
@@ -62,9 +62,12 @@ The period, a link back to Lots and investigations and a note about what counts 
 
 ## Rules and hidden logic
 
+The period and submission dates use the laboratory's display format. Enter dates as YYYY-MM-DD. The list still sorts by the submission day when you select that column.
+
 The default is the last 30 days through today. With only From, the period runs up to 30 days, capped at today unless From is in the future. With only To, the period ends on that day and covers 30 days. Invalid filters show errors and no records. The default order is newest submission day first, then test ID. The list offers 25, 50 or 100 records per page. Each test appears once and reflects the outcome now, including when it was a linked retest. Filtering changes no scientific evidence and requires no signature.
 
 ## Related pages
 
+- [Investigations in the figures](/planning/figures/investigations/)
 - [Lots and investigations](/planning/figures/lots-and-investigations/)
 - Test record

@@ -198,7 +198,7 @@ def plans(request):
                     f"{_url('detail', row.worksheet_id)}#entry-{row.pk}",
                     sub=row.worksheet.title,
                 ),
-                ui.day(row.planned_date),
+                ui.calendar_day(row.planned_date),
                 preserve_spaces(row.plan_reference),
                 _status(row.worksheet),
                 _sample(row.worksheet),
@@ -505,12 +505,12 @@ def _facts(sheet):
     return facts
 
 
-def _annotate_entries(sheet):
+def _annotate_entries(sheet, *, signing=False):
     rows = list(sheet.entries.select_related("recorded_by").order_by("worksheet_revision"))
     replaced = {entry.replaces_id for entry in rows}
     for row in rows:
         row.current = row.pk not in replaced
-        row.references = presentation.references(row)
+        row.references = presentation.references(row, signing=signing)
         row.label = (
             sheet.checklist.steps[row.number - 1] if sheet.checklist_id else f"Entry {row.number}"
         )
@@ -730,7 +730,7 @@ def sign(request, pk, action):
     bind_source(form, source)
     verb = action.capitalize()
     title = f"{verb} worksheet"
-    rows = _annotate_entries(sheet)
+    rows = _annotate_entries(sheet, signing=True)
     facts = [*presentation.facts(sheet, source), ("Title", sheet.title), *_facts(sheet)]
     for row in sorted(rows, key=lambda r: not (r.deviation or r.replaces_id)):
         label = f"{row.label} · revision {row.worksheet_revision}"

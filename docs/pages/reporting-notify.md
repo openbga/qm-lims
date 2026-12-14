@@ -4,7 +4,7 @@ urls: reporting:notify
 views: reporting.views.notify
 templates: reporting/notify.html
 models: reporting.RecipientNotification, reporting.Report, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Record that a recipient was told a certificate of analysis is withdrawn: who, when, how, and where the evidence is kept. Quality only, for a withdrawn certificate.
 ---
 

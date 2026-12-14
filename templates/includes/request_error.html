@@ -1,0 +1,11 @@
+{% load i18n ui %}
+{# static/js/app.js clones this notice and writes the relevant message as plain text. #}
+{% translate "You do not have permission for that action. Nothing was changed." context "Staff request failure" as denied %}
+{% translate "The server could not complete the request ({status}). Your input was kept; try again." context "Staff request failure" as failed %}
+{% translate "The server could not be reached. Check the connection and try again." context "Staff request failure" as offline %}
+<template id="vr-request-error"
+          data-vr-denied="{{ denied|force_escape }}"
+          data-vr-failed="{{ failed|force_escape }}"
+          data-vr-offline="{{ offline|force_escape }}">
+  {% notice tone="danger" blocking=True dismissible=True hook="vr-request-error" %}<span data-vr-notice-text></span>{% endnotice %}
+</template>

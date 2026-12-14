@@ -42,6 +42,11 @@ class Protocol(models.Model):
     version = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=160)
     product = models.CharField(max_length=160, help_text="Product or material under study.")
+    material = models.ForeignKey(
+        "catalog.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Part of the immutable header. Each line states a packaging type and a distinct lot count.
+    annual_batches = models.JSONField(default=list, db_default=[], blank=True)
     document_ref = models.CharField(
         max_length=200, help_text="Approved protocol document and revision in the QMS."
     )
@@ -75,7 +80,19 @@ class Protocol(models.Model):
 
     class Meta:
         ordering = ["code", "-version"]
-        constraints = [models.UniqueConstraint(fields=["code", "version"], name="protocol_version")]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "version"], name="protocol_version"),
+            models.CheckConstraint(
+                condition=models.Q(material__isnull=True, annual_batches=[])
+                | (models.Q(material__isnull=False) & ~models.Q(annual_batches=[])),
+                name="stability_annual_material",
+            ),
+        ]
+
+    def clean(self):
+        from .enrolment import validate_rule
+
+        validate_rule(self)
 
     @property
     def identifier(self):
@@ -143,6 +160,13 @@ class ProtocolTimepoint(models.Model):
 
 
 class Study(models.Model):
+    class Additional(models.TextChoices):
+        CHANGE = "change", "Significant change"
+        DEVIATION = "deviation", "Significant deviation"
+        REWORKING = "reworking", "Reworking"
+        REPROCESSING = "reprocessing", "Reprocessing"
+        RECOVERY = "recovery", "Recovery"
+
     class State(models.TextChoices):
         ACTIVE = "active", "Active"
         COMPLETED = "completed", "Completed"
@@ -151,6 +175,10 @@ class Study(models.Model):
     identifier = models.CharField(max_length=60, unique=True)
     protocol = models.ForeignKey(Protocol, on_delete=models.PROTECT, related_name="studies")
     lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
+    packaging = models.CharField(max_length=120, blank=True, default="", db_default="")
+    additional_reason = models.CharField(
+        max_length=16, choices=Additional, blank=True, default="", db_default=""
+    )
     container_closure = models.CharField(
         max_length=200, help_text="Marketed or proposed container/closure system."
     )
@@ -171,12 +199,110 @@ class Study(models.Model):
         verbose_name_plural = "studies"
         constraints = [
             models.UniqueConstraint(
-                fields=["protocol", "lot", "container_closure"], name="study_unique_scope"
-            )
+                fields=["protocol", "lot", "container_closure"],
+                condition=models.Q(packaging=""),
+                name="study_unique_scope",
+                # The conditional index no longer supplies Django's legacy message by default.
+                violation_error_code="unique_together",
+                violation_error_message=(
+                    "Study with this Protocol, Lot and Container closure already exists."
+                ),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(additional_reason="")
+                | (
+                    ~models.Q(packaging="")
+                    & models.Q(
+                        additional_reason__in=[
+                            "change",
+                            "deviation",
+                            "reworking",
+                            "reprocessing",
+                            "recovery",
+                        ]
+                    )
+                ),
+                name="stability_additional_reason",
+            ),
         ]
 
     def __str__(self):
         return self.identifier
+
+
+class ProductionFacts(models.Model):
+    """One append-only chain for a lot, shared by all programmes for its material."""
+
+    lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
+    material = models.ForeignKey("catalog.Material", on_delete=models.PROTECT, related_name="+")
+    year = models.PositiveSmallIntegerField()
+    manufactured_on = models.DateField(null=True, blank=True)
+    packaging = models.JSONField()
+    basis = models.CharField(max_length=500)
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correction"
+    )
+
+    class Meta:
+        ordering = ["-pk"]
+        verbose_name_plural = "production facts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot"],
+                condition=models.Q(corrects__isnull=True),
+                name="stability_production_original",
+            ),
+            models.CheckConstraint(
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
+                & (
+                    models.Q(manufactured_on__isnull=True)
+                    | models.Q(manufactured_on__year=models.F("year"))
+                )
+                & ~models.Q(packaging=[])
+                & ~models.Q(basis__regex=r"^\s*$")
+                & ~models.Q(reason__regex=r"^\s*$"),
+                name="stability_production_stated",
+            ),
+        ]
+
+    @property
+    def manufactured(self):
+        """Keep the precision recorded on the lot. A year has no day to format."""
+        return self.manufactured_on or str(self.year)
+
+
+class NoProduction(models.Model):
+    """A quality statement for one protocol code, material, year and packaging type."""
+
+    protocol = models.ForeignKey(Protocol, on_delete=models.PROTECT, related_name="+")
+    year = models.PositiveSmallIntegerField()
+    packaging = models.CharField(max_length=120)
+    # A later manufacturing record retires the statement even if that record is later
+    # corrected. The material lock serializes records even when timestamps coincide.
+    observed_through = models.PositiveBigIntegerField()
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.CheckConstraint(
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
+                & ~models.Q(reason__regex=r"^\s*$")
+                & ~models.Q(packaging__regex=r"^\s*$"),
+                name="stability_no_production_stated",
+            ),
+        ]
 
 
 class Pull(models.Model):

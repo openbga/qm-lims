@@ -3,6 +3,7 @@
 from io import StringIO
 
 import pytest
+from django.conf import settings
 from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, no_violations, pick, sign_in, watch
@@ -14,7 +15,9 @@ from tests.test_demo_laboratory import PASSWORD, demo_env  # noqa: F401
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.usefixtures("demo_env")
-def test_follow_a_dated_plan_to_its_corrected_entry(live_server, artifacts):
+@pytest.mark.parametrize("date_format", ["iso", "day-month-year"])
+def test_follow_a_dated_plan_to_its_corrected_entry(live_server, artifacts, settings, date_format):
+    settings.DISPLAY_DATE_FORMAT = date_format
     call_command("reset_demo", interactive=False, stdout=StringIO(), stderr=StringIO())
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -63,6 +66,10 @@ def exercise(base, browser, password, pin=None, *, artifacts=None):
     pick(field(toolbar, "Status"), label="Open")
     toolbar.get_by_role("button", name="Apply").click()
     expect(rows).to_have_count(1)
+    day = {"iso": "2032-02-29", "day-month-year": "29 Feb 2032", "month-day-year": "Feb 29, 2032"}[
+        settings.DISPLAY_DATE_FORMAT
+    ]
+    expect(rows.locator('time[datetime="2032-02-29"]')).to_have_text(day)
     entry = rows.get_by_role("rowheader").get_by_role("link")
     expect(entry).to_contain_text("entry 1")
     for width in (390, 1440):
@@ -82,6 +89,7 @@ def exercise(base, browser, password, pin=None, *, artifacts=None):
     entry.click()
     expect(page).to_have_url(f"{sheet}#{target}")
     expect(page.locator(f"#{target}")).to_be_in_viewport()
+    expect(page.locator(f'#{target} ~ dl time[datetime="2032-02-29"]')).to_have_text(day)
     expect(page.locator("main")).to_contain_text("Checked the synthetic master index")
     expect(page.locator("main")).to_contain_text("earlier entry")
     no_violations(page, errors)

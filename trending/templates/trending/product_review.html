@@ -2,7 +2,7 @@
 {% load ui %}
 {% comment %}Data for the periodic product review of one material over a period. Context from trending.views.product_review: page_title, tabs, filters, inline_fields, active, invalid, material (or None), start, end, review (trending.review.Review, or None until a material is chosen), not_held, export_url.{% endcomment %}
 {% block page_actions %}{% if export_url %}<a class="btn btn-primary" href="{{ export_url }}">{% icon name="download" %}Export data</a>{% endif %}{% endblock %}
-{% block page_intro %}<p class="vr-page-intro">What the laboratory's records hold for the periodic review of one material: its lots received or decided in the period with their results, investigations and certificates, its stability results, out-of-trend alerts and shelf-life conclusions, and the changes to its specifications, methods and sampling plans. Showing it changes nothing.</p>{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Review a material’s lots, results, investigations and certificates, yearly stability enrolment and results, out-of-trend alerts, shelf-life conclusions and changes to its specifications, methods and sampling plans. Showing the data changes nothing.</p>{% endblock %}
 {% block content %}
 {% panel title="Material and period" heading_id="review-heading" table=True class="mb-3" %}
   {% grid_toolbar label="Choose the material and period" no_search=True inline=inline_fields invalid=invalid active=active submit_label="Show data" note="The review covers the material at every stage. Dates are local days in the deployment time zone; a period is at most 1,096 days, three years." %}
@@ -15,9 +15,9 @@
   {% else %}
   {% panel_section %}<dl class="vr-facts">
     {% fact label="Material" %}{{ material.code }} · {{ material.name }}{% endfact %}
-    {% fact label="Period" %}<span class="vr-data">{{ start|date:"Y-m-d" }}</span> to <span class="vr-data">{{ end|date:"Y-m-d" }}</span>{% endfact %}
-    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count }}</span>{% endfact %}
-    {% for state, count in review.lot_states.items %}{% fact label=state %}<span class="vr-data">{{ count }}</span>{% endfact %}{% endfor %}
+    {% fact label="Period" %}<span class="vr-data">{{ start|calendar_day }}</span> to <span class="vr-data">{{ end|calendar_day }}</span>{% endfact %}
+    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count|display_number }}</span>{% endfact %}
+    {% for state, count in review.lot_states.items %}{% fact label=state %}<span class="vr-data">{{ count|display_number }}</span>{% endfact %}{% endfor %}
   </dl>{% endpanel_section %}
   {% endif %}
 {% endpanel %}
@@ -30,8 +30,8 @@
     <tbody>{% for row in review.by_test %}<tr>
       <th scope="row" class="vr-wrap"><span class="vr-id">{{ row.test_code }}</span><span class="vr-sub">{{ row.name }}{% if row.unit %} · {{ row.unit }}{% endif %}</span></th>
       <td>{{ row.stage|default:"—" }}</td>
-      <td class="text-end"><span class="vr-data">{{ row.results }}</span>{% if row.less_than %}<span class="vr-sub">{{ row.less_than }} less than a value</span>{% endif %}</td>
-      <td class="text-end">{% if row.not_conforming %}{% status label=row.not_conforming|stringformat:"s" tone="danger" plain=True %}{% else %}0{% endif %}</td>
+      <td class="text-end"><span class="vr-data">{{ row.results|display_number }}</span>{% if row.less_than %}<span class="vr-sub">{{ row.less_than|display_number }} less than a value</span>{% endif %}</td>
+      <td class="text-end">{% if row.not_conforming %}{% status label=row.not_conforming|display_number tone="danger" plain=True %}{% else %}0{% endif %}</td>
       <td class="text-end"><span class="vr-data">{{ row.minimum|default:"—" }}</span></td>
       <td class="text-end"><span class="vr-data">{{ row.maximum|default:"—" }}</span></td>
       <td class="text-end"><span class="vr-data">{{ row.mean|default:"—" }}</span></td>
@@ -43,13 +43,33 @@
   {% empty_state kind="empty" title="No reviewed result" body="None of the lots in the review has a reviewed result yet." %}
   {% endif %}
 {% endpanel %}
+{% with enrolment=review.tables.enrolment %}
+{% if enrolment.rows %}
+{% panel title=enrolment.title heading_id="enrolment-heading" table=True class="mb-3" %}
+  {% panel_section %}{{ enrolment.description }}{% endpanel_section %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="enrolment-heading">
+    <caption class="visually-hidden">Studies by year of manufacture and primary packaging</caption>
+    <thead><tr><th scope="col">Year and packaging</th><th scope="col">Rule</th><th scope="col" class="text-end">Distinct lots</th><th scope="col">Lot</th><th scope="col">Study</th><th scope="col">Time zero</th><th scope="col">Enrolment</th></tr></thead>
+    <tbody>{% for row in enrolment.rows %}<tr>
+      <th scope="row">{{ row.year }} · {{ row.packaging }}{% if row.scenario == "Yes" %}<span class="vr-sub" title="Synthetic scenario year">Synthetic scenario year</span>{% endif %}</th>
+      <td>{{ row.rule|default:row.protocol }}</td>
+      <td class="text-end">{% if row.required %}<span class="vr-data">{{ row.counted }} of {{ row.required }}</span>{% else %}—{% endif %}<span class="vr-sub" title="{{ row.status }}">{{ row.status }}</span></td>
+      <td>{{ row.lot|default:"—" }}{% if row.lot_state %}<span class="vr-sub">{{ row.lot_state }}</span>{% endif %}</td>
+      <td>{{ row.study|default:"—" }}{% if row.state %}<span class="vr-sub" title="{{ row.state }} · {{ row.version }}">{{ row.state }} · {{ row.version }}</span>{% endif %}</td>
+      <td>{{ row.start|default:"—" }}{% if row.late == "Yes" %}<span class="vr-sub">Late start</span>{% endif %}</td>
+      <td class="vr-wrap">{% firstof row.explanation row.confirmation "—" %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% endif %}
+{% endwith %}
 {% panel title="What the export holds" heading_id="export-heading" table=True class="mb-3" %}
   <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="export-heading">
     <caption class="visually-hidden">The files of the export and how many rows each holds</caption>
     <thead><tr><th scope="col">File and what it holds</th><th scope="col" class="text-end">Rows</th></tr></thead>
     <tbody>{% for table in review.tables.values %}<tr>
       <th scope="row" class="vr-wrap fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.description }}</span></th>
-      <td class="text-end"><span class="vr-data">{{ table.count }}</span></td>
+      <td class="text-end"><span class="vr-data">{{ table.count|display_number }}</span></td>
     </tr>{% endfor %}</tbody>
   </table></div>
 {% endpanel %}

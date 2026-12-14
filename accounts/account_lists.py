@@ -15,11 +15,13 @@ from .services import ROLES
 
 ATTENTION = (
     ("locked", "Locked"),
+    ("factor_stopped", "Two-factor sign-in stopped"),
     ("password", "Password change required"),
     ("pin", "No signature PIN"),
     ("unused", "Unused"),
 )
 TWO_FACTOR = (("on", "On"), ("off", "Off"), ("required", "Required but off"))
+_HAS_FACTOR = Q(has_app=True) | Q(has_key=True)
 
 
 def _pins():
@@ -36,15 +38,14 @@ def account_states(now):
         has_key=Exists(SecurityKey.objects.filter(user_id=OuterRef("pk"))),
         sign_in_locked=Exists(_throttles().filter(locked_until__gt=now)),
         pin_locked=Exists(_pins().filter(locked_until__gt=now)),
-        factor_stopped=Exists(
-            _throttles().filter(code_failures__gte=two_factor.CODE_FAILURE_LIMIT)
-        ),
+        factor_stopped=_HAS_FACTOR
+        & Exists(_throttles().filter(code_failures__gte=two_factor.CODE_FAILURE_LIMIT)),
     )
 
 
 def with_two_factor(users, choice):
     if choice == "on":
-        return users.filter(Q(has_app=True) | Q(has_key=True))
+        return users.filter(_HAS_FACTOR)
     if choice == "off":
         return users.filter(has_app=False, has_key=False)
     if choice == "required":
@@ -60,6 +61,8 @@ def needing_attention(users, choice, now, *, days=None):
     users = users.filter(is_active=True)
     if choice == "locked":
         return users.filter(Q(sign_in_locked=True) | Q(pin_locked=True))
+    if choice == "factor_stopped":
+        return users.filter(factor_stopped=True)
     if choice == "password":
         return users.filter(password_change_required=True)
 

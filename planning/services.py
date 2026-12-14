@@ -17,6 +17,7 @@ from core.services import require_role
 from laboratory.models import Equipment
 from laboratory.services import lock_account
 
+from .display import display_number
 from .models import MAX_TARGET_DAYS, MAX_THRESHOLD_DAYS, Plan, Target, Threshold, Waiting, Work
 
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
@@ -168,11 +169,11 @@ def due_status(due, today):
     days = (due - today).days
     if days < 0:
         late = -days
-        return f"Overdue by {late} day{'s' if late != 1 else ''}", "danger"
+        return f"Overdue by {display_number(late)} day{'s' if late != 1 else ''}", "danger"
     if days == 0:
         return "Due today", "warning"
     return (
-        f"Due in {days} day{'s' if days != 1 else ''}",
+        f"Due in {display_number(days)} day{'s' if days != 1 else ''}",
         "warning" if days <= SOON_DAYS else "neutral",
     )
 

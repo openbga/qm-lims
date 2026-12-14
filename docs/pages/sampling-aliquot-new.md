@@ -4,7 +4,7 @@ urls: sampling:aliquot_new
 views: sampling.aliquot_views.aliquot_new
 templates: catalog/form.html
 models: sampling.SampleAliquot, sampling.SampleReceipt, quality.Sample, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: Record a portion taken from a received lot sample, put in a container of its own and stored in a place in use. The aliquot gets an identifier from the sample's reference.
 ---
 
@@ -58,6 +58,7 @@ Record each portion taken from a lot sample so that what is left of the sample, 
 
 ## Rules and hidden logic
 
+- For an individual container, use the sample’s own label and quantity. Receipt, storage and aliquots apply to this sample. Rejection of an individual blocks QC even when enough other containers have been sampled.
 - **Refused before the form** (back to the sample record with an error): "Sample <ref> was disposed of."; "Sample <ref> was not received; record its receipt first."; "The receipt of sample <ref> awaits quality assessment; aliquots are taken once it is accepted."; "Sample <ref> was rejected on receipt; no aliquot is taken from it."; "Nothing is left of sample <ref> to take an aliquot from."
 - **Checked again on saving, under a lock** on the lot and sample: the quantity is more than zero, in a unit of the kind received ("Sample <ref> was received in <unit>: give the quantity in ..."), at most 4 decimals, and not more than is left ("Only <quantity> is left of sample <ref>."). "An aliquot is not taken before the sample arrived." and "The time taken cannot be in the future." The place must still be in use. A purpose is required ("Say what the aliquot is for.").
 - **Identifier**: "<sample reference>-A<n>". Numbers count up from 1 among the aliquots taken from the sample itself and are never reused, even after a withdrawal. Aliquots taken from its aliquots are numbered under those aliquots. A number whose identifier an aliquot of another sample already has (sample references are typed) is passed over.

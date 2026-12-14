@@ -36,7 +36,7 @@ class ArchiveError(Exception):
     """The archive could not be written; the message says what happened and what to do."""
 
 
-def operator_of(username):
+def operator_of(username, *, records="lot records"):
     """The active account that exports the records: it must hold a role that reads the audit
     trail, as the record includes it."""
     user = get_user_model().objects.filter(username=username, is_active=True).first()
@@ -47,7 +47,7 @@ def operator_of(username):
     except PermissionDenied as error:
         roles = ", ".join(lot_record.EXPORT_ROLES)
         raise ArchiveError(
-            f"{username} cannot export lot records: it needs one of the roles {roles}."
+            f"{username} cannot export {records}: it needs one of the roles {roles}."
         ) from error
     return user
 
@@ -253,23 +253,7 @@ def write_archive(*, output, operator, purpose, numbers=None, states=None, progr
             },
             "verify": f"python3 {CHECKER} .",
         }
-        source = Path(archive_check.__file__).read_bytes()
-        files = {CHECKER: _write(root / CHECKER, source)}
-        files[README] = _write(root / README, readme(index).encode())
-        index["files"] = [{"path": k, **v} for k, v in sorted(files.items())]
-        index_bytes = archive_check.report_bytes(index)
-        # SHA256SUMS first, the index last: a folder without its index is unfinished.
-        present, odd = archive_check.files_under(root)
-        if odd:
-            raise ArchiveError(f"{root} holds something other than files: {odd[0]}")
-        sums = {name: archive_check.sha256_of(root / name)[0] for name in present}
-        sums[archive_check.INDEX] = hashlib.sha256(index_bytes).hexdigest()
-        _write(
-            root / archive_check.SUMS,
-            "".join(f"{d}  {n}\n" for n, d in sorted(sums.items())).encode(),
-        )
-        _write(root / archive_check.INDEX, index_bytes)
-        _sync_folder(root)
+        finish_archive(root, index, readme(index))
     except Exception as error:  # the exports done are recorded: say so, whatever failed
         detail = (error.strerror if isinstance(error, OSError) else str(error)) or repr(error)
         raise ArchiveError(
@@ -278,3 +262,24 @@ def write_archive(*, output, operator, purpose, numbers=None, states=None, progr
             "trail. Remove the folder and run again."
         ) from error
     return index
+
+
+def finish_archive(root, index, instructions):
+    """Put the standalone check, instructions and checksums in place, then the index."""
+    source = Path(archive_check.__file__).read_bytes()
+    files = {CHECKER: _write(root / CHECKER, source)}
+    files[README] = _write(root / README, instructions.encode())
+    index.setdefault("files", []).extend({"path": k, **v} for k, v in sorted(files.items()))
+    index_bytes = archive_check.report_bytes(index)
+    # SHA256SUMS first, the index last: a folder without its index is unfinished.
+    present, odd = archive_check.files_under(root)
+    if odd:
+        raise ArchiveError(f"{root} holds something other than files: {odd[0]}")
+    sums = {name: archive_check.sha256_of(root / name)[0] for name in present}
+    sums[archive_check.INDEX] = hashlib.sha256(index_bytes).hexdigest()
+    _write(
+        root / archive_check.SUMS,
+        "".join(f"{d}  {n}\n" for n, d in sorted(sums.items())).encode(),
+    )
+    _write(root / archive_check.INDEX, index_bytes)
+    _sync_folder(root)

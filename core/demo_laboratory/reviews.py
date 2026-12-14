@@ -52,12 +52,6 @@ def seed_reviews(ctx):
     # private PIN. Recording the rehearsal requires the administrator's identity only.
     administrator = get_user_model().objects.get(username="demo_admin")
     _seed_rehearsal(ctx, administrator)
-    # These synthetic people have already worked in the lab. Seed a prior sign-in for each
-    # fixture account without touching a real sign-in timestamp or emitting sign-in events.
-    get_user_model().objects.filter(
-        pk__in=[administrator.pk, *(user.pk for user in ctx.people.values())],
-        last_login__isnull=True,
-    ).update(last_login=ctx.at(days=-1))
     auditor = ctx.people["auditor"]
     review = services.open_review(
         actor=auditor,

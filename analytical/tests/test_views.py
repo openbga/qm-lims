@@ -553,3 +553,88 @@ def test_test_record_header_shows_the_open_investigation(client, people, assigne
     meta = page[page.index('class="vr-page-meta"') :].split("</ul>", 1)[0]
     assert reverse("analytical:investigation_detail", args=[investigation.pk]) in meta
     assert "Phase I open" in meta
+
+
+def test_distinguish_repeated_hour_on_sample_reading_and_raw_file(client, people, make_lot):
+    from unittest.mock import patch
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.utils import timezone
+    from django.utils.html import strip_tags
+
+    from analytical.rawdata import attach_raw_file
+    from tests.test_record_times import EARLY, LATE, ZONE
+
+    with patch.object(timezone, "now", return_value=EARLY):
+        lot, sample = make_lot()
+        created, holds = services.assign_tests(
+            actor=people["analyst"], sample=sample, reason="Separate time occurrences"
+        )
+        assert not holds
+        test = next(t for t in created if t.test_code == "identity")
+        test = record(people, test, "1.30")
+    with patch.object(timezone, "now", return_value=LATE):
+        attach_raw_file(
+            actor=people["analyst"],
+            test=test,
+            upload=SimpleUploadedFile("SYN-CLOCK.txt", b"Synthetic check"),
+            description="Time window",
+        )
+        _, investigation = submit(people, test)
+    login(client, people["auditor"])
+
+    def body(name, pk):
+        response = client.get(reverse(f"analytical:{name}", args=[pk]))
+        assert response.status_code == 200
+        return response.content.decode()
+
+    early = "2026-11-01 01:30 UTC-04:00 · America/New_York"
+    late = "2026-11-01 01:30 UTC-05:00 · America/New_York"
+    with timezone.override(ZONE):
+        assert early in strip_tags(body("lot_testing", lot.pk))
+        detail = body("test_detail", test.pk)
+        assert early in strip_tags(detail) and late in strip_tags(detail)
+        observation = detail.split("NB-1 p1", 1)[1].split("</tr>", 1)[0]
+        attachment = detail.split("SYN-CLOCK.txt", 1)[1].split("</tr>", 1)[0]
+        assert early in strip_tags(observation) and late in strip_tags(attachment)
+        assert 'datetime="2026-11-01T01:30:42.123456-04:00"' in observation
+        assert 'datetime="2026-11-01T01:30:42.123456-05:00"' in attachment
+        assert f"Opened {late}" in strip_tags(body("investigation_detail", investigation.pk))
+    with timezone.override("UTC"):
+        detail = strip_tags(body("test_detail", test.pk))
+        assert "2026-11-01 05:30 UTC" in detail and "2026-11-01 06:30 UTC" in detail
+
+
+def test_distinguish_repeated_hour_on_original_and_corrected_qc(client, people, batch):
+    from unittest.mock import patch
+
+    from django.utils import timezone
+    from django.utils.html import strip_tags
+
+    from tests.test_record_times import EARLY, LATE, ZONE
+
+    with patch.object(timezone, "now", return_value=EARLY):
+        pass_qc(people, batch)
+    original = batch.qc_results.get(check_code="control")
+    with patch.object(timezone, "now", return_value=LATE):
+        services.correct_qc(
+            actor=people["analyst2"],
+            qc_result=original,
+            value=Decimal("100.1"),
+            raw_reference="Check transcription",
+            reason="Repeat time",
+        )
+    login(client, people["reviewer"])
+    with timezone.override(ZONE):
+        page = client.get(reverse("analytical:batch_detail", args=[batch.pk]))
+    assert page.status_code == 200
+    content = page.content.decode()
+    current = content.split('aria-labelledby="qc-heading"', 1)[1].split("</tbody>", 1)[0]
+    changes = content.split(">Corrections</h3>", 1)[1].split("</ul>", 1)[0]
+    text = strip_tags(content.split('<ol class="vr-timeline">', 1)[1])
+    assert text.count("2026-11-01 01:30 UTC-04:00 · America/New_York") == 2
+    assert text.count("2026-11-01 01:30 UTC-05:00 · America/New_York") == 1
+
+    assert "01:30 UTC-04:00 · America/New_York" in strip_tags(current)
+    assert "01:30 UTC-05:00 · America/New_York" in strip_tags(current)
+    assert "01:30 UTC-05:00 · America/New_York" in strip_tags(changes)

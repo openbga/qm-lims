@@ -4,7 +4,7 @@ urls: stability:reserve_list
 views: stability.views.reserve_list
 templates: ops/list.html
 models: stability.ReserveSample, stability.ReserveCustody, stability.StorageLocation
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Every identified reserve sample: where it is kept, what is left against the minimum, its next visual examination, retention date and any active hold. Find a reserve, open it or record a new one.
 ---
 
@@ -65,6 +65,7 @@ Identified reserve samples with where each is kept, what is left against the min
 
 ## Rules and hidden logic
 
+- Retention dates and the next examination date use the laboratory’s date format. The examination filter uses the same local day.
 - **Below minimum quantity**: retained reserves whose left quantity is strictly below the minimum multiple times the quantity for one test set; a reserve at exactly the minimum meets it. Disposed reserves are excluded.
 - **Retention anchor not yet known**: retained reserves with an obligation whose anchor date is not known yet.
 - **Visual examination due**: retained reserves examined yearly whose next examination falls within 30 days or is overdue.
