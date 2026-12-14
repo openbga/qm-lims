@@ -127,7 +127,7 @@ def calibrations(start, end):
     passes = Calibration.objects.filter(
         outcome=Calibration.Outcome.PASS, state=Calibration.State.ACCEPTED
     )
-    # Match latest_calibration for both renewals and the first return to service.
+    # Match latest_calibration for both renewals and the start of coverage.
     following = passes.filter(
         Q(performed_at__gt=OuterRef("performed_at"))
         | Q(performed_at=OuterRef("performed_at"), pk__gt=OuterRef("pk")),
@@ -141,28 +141,37 @@ def calibrations(start, end):
         object_id=Cast(OuterRef("equipment_id"), CharField()),
         action__in=(REMOVED, RETURNED),
     )
-    prior = changes.filter(occurred_at__lte=OuterRef("performed_at")).order_by(
-        "-occurred_at", "-id"
+
+    def last_change(field):
+        prior = changes.filter(occurred_at__lte=OuterRef(field)).order_by("-occurred_at", "-id")
+        return Subquery(prior.values("action")[:1])
+
+    # A pass performed during maintenance can first cover the equipment at
+    # acceptance if already back in service, otherwise at the next return.
+    in_service = Q(at_performance__isnull=True) | Q(at_performance=RETURNED)
+    returned = changes.filter(action=RETURNED, occurred_at__gt=OuterRef("accepted_at")).order_by(
+        "occurred_at", "id"
     )
-    during = changes.filter(
-        occurred_at__gt=OuterRef("performed_at"), occurred_at__date__lte=OuterRef("due_date")
-    )
-    removed = during.filter(action=REMOVED).order_by("occurred_at", "id")
-    # A pass during maintenance contributes only if it could cover the first
-    # return to service. Only consider passes accepted by the time of that return.
-    returned = during.filter(action=RETURNED).order_by("occurred_at", "id")
-    superseded = following.filter(accepted_at__lte=OuterRef("first_return"))
+    superseded = following.filter(accepted_at__lte=OuterRef("coverage_at"))
+    removed = changes.filter(
+        action=REMOVED,
+        occurred_at__gt=OuterRef("coverage_at"),
+        occurred_at__date__lte=OuterRef("due_date"),
+    ).order_by("occurred_at", "id")
     return (
         passes.filter(due_date__range=(start, min(end, timezone.localdate())))
         .alias(
-            last_change=Subquery(prior.values("action")[:1]),
-            first_return=Subquery(returned.values("occurred_at")[:1]),
+            at_performance=last_change("performed_at"),
+            at_acceptance=last_change("accepted_at"),
         )
-        .filter(
-            Q(last_change__isnull=True)
-            | Q(last_change=RETURNED)
-            | (Q(first_return__isnull=False) & ~Exists(superseded))
+        .alias(
+            coverage_at=Case(
+                When(in_service, then="performed_at"),
+                When(at_acceptance=RETURNED, then="accepted_at"),
+                default=Subquery(returned.values("occurred_at")[:1]),
+            )
         )
+        .filter(in_service | (Q(coverage_at__date__lte=F("due_date")) & ~Exists(superseded)))
         .annotate(
             figure_on=F("due_date"),
             renewed_on=TruncDate(Subquery(later.values("performed_at")[:1])),

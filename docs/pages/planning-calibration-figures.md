@@ -24,6 +24,7 @@ summary: Check whether each instrument passed another calibration or left servic
 ## Good to know
 
 - One instrument can have several deadlines in the same period.
+- A calibration performed during maintenance adds a deadline only if it became the current pass while the equipment was back in service.
 - The last valid day counts. A later pass cannot undo a missed deadline.
 - A failed calibration can take an instrument out of service. The removal can meet a deadline even though the calibration failed.
 
@@ -57,13 +58,14 @@ The dates and a link to Lots and investigations sit above the filters. Each row 
 | Deadline | — | Choice | No | All deadlines, Met or Missed |
 | Equipment | `Equipment.asset_id`, `Calibration.standard_ref` | Text | — | Asset identifier and the standard used for the calibration |
 | Calibrated | `Calibration.performed_at` | Day | — | Day of the accepted passing calibration |
-| Last valid day | `Calibration.due_date` | Day | — | Last day covered by the calibration |
+| Last valid day | `Calibration.due_date`, `Calibration.accepted_at` | Day | — | Last day covered by the calibration. For a pass during maintenance, the acceptance time helps determine whether the pass ever applied. |
 | How the deadline was met | `Calibration.performed_at`, `AuditEvent.occurred_at` | Evidence and dates | — | Later pass, removal from service or no action by the deadline |
 
 ## Rules and hidden logic
 
 - From alone covers up to 30 days, ending by today or covering one future day. To alone ends a 30-day period. Invalid filters show errors and no records.
-- Each accepted pass that covered equipment in service contributes one deadline through today. Equipment without a pass or out of service throughout the interval contributes none. If several passes were accepted during an outage, only the latest by performance time can cover the first return to service.
+- Each accepted pass that covered equipment in service contributes one deadline through today. Equipment without a pass or out of service throughout the interval contributes none.
+- For a pass performed during maintenance, check when it was accepted. If the equipment was back in service, coverage could start then. Otherwise it could start at the next return to service. An expired or already superseded pass adds no deadline. A removal before coverage began cannot meet the deadline.
 - A later pass counts by the day it was performed once independently accepted. When two passes have the same performance time, the one with the higher calibration ID counts as later. A removal counts by the day recorded. Dates use the deployment time zone. An action today or later acceptance can change the figures.
 - The default order is last valid day descending, then calibration ID. Pages hold 25, 50 or 100 records. This page changes no evidence and takes no signatures.
 

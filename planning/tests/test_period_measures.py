@@ -243,6 +243,94 @@ def test_only_the_current_pass_at_return_contributes_a_deadline(client, people):
     assert superseded.pk != current.pk
 
 
+@pytest.mark.parametrize(
+    ("accepted", "change", "covered"),
+    [
+        pytest.param(-12, None, True, id="before-return"),
+        pytest.param(-5, None, True, id="after-return"),
+        pytest.param(0, None, True, id="last-valid-day"),
+        pytest.param(1, None, False, id="expired-at-acceptance"),
+        pytest.param(-5, "renewed", False, id="superseded-before-acceptance"),
+        pytest.param(1, "renewed", False, id="superseded-and-expired"),
+        pytest.param(-5, "removed", False, id="never-returned-after-acceptance"),
+        pytest.param(-5, "returned", True, id="second-return-after-acceptance"),
+    ],
+)
+@timezone.override(ZoneInfo("Australia/Sydney"))
+def test_maintenance_pass_must_have_covered_equipment_in_service(
+    client, people, accepted, change, covered
+):
+    from laboratory.eligibility import equipment_eligibility
+
+    client.force_login(people["auditor"])
+    # Local midnight falls on the preceding UTC day.
+    due = datetime(2026, 4, 20, 14, tzinfo=UTC)
+    with at(due - 18 * DAY):
+        equipment = make_equipment(people, "SYN-LATE", ready=False, requires_qualification=False)
+        laboratory.take_out_of_service(
+            actor=people["analyst"], equipment=equipment, reason="Synthetic repair"
+        )
+    with at(due - 16 * DAY):
+        earlier = accept_new_calibration(people, equipment)
+    with at(due - 14 * DAY):
+        candidate = accept_new_calibration(people, equipment, days_valid=14, accept=False)
+
+    def accept():
+        with at(due + accepted * DAY):
+            laboratory.accept_calibration(
+                actor=people["reviewer"],
+                pin=PIN,
+                calibration=candidate,
+                expected_revision=candidate.revision,
+                reason="Independent review",
+            )
+
+    def return_equipment():
+        equipment.refresh_from_db()
+        return laboratory.return_to_service(
+            actor=people["quality"],
+            pin=PIN,
+            equipment=equipment,
+            expected_revision=equipment.revision,
+            impact_assessment="Synthetic return to service",
+        )
+
+    if accepted < -10:
+        accept()
+    with at(due - 10 * DAY):
+        equipment = return_equipment()
+        active = candidate if accepted < -10 else earlier
+        assert equipment_eligibility(equipment).evidence["calibration"] == active.pk
+    if change:
+        with at(due - 7 * DAY):
+            if change == "renewed":
+                accept_new_calibration(people, equipment)
+            else:
+                equipment = laboratory.take_out_of_service(
+                    actor=people["analyst"], equipment=equipment, reason="Second repair"
+                )
+    if accepted >= -10:
+        accept()
+    check_day = max(accepted, -10)
+    if change == "returned":
+        check_day = -3
+        with at(due + check_day * DAY):
+            equipment = return_equipment()
+    with at(due + check_day * DAY):
+        evidence = equipment_eligibility(equipment)
+        assert (evidence.ok and evidence.evidence["calibration"] == candidate.pk) is covered
+    with at(due + 2 * DAY):
+        page = get(client, candidate.due_date, candidate.due_date)
+        totals = values(page)[0]
+        # An outage before acceptance cannot meet this deadline.
+        assert totals["calibrations"] == totals["missed"] == int(covered)
+        monthly = next(row for row in page.context["monthly_rows"] if row["key"] == "calibrations")
+        (cell,) = monthly["cells"]
+        assert cell["value"] == int(covered)
+        records = client.get(cell["url"]).context["page_obj"]
+        assert [row.pk for row in records] == ([candidate.pk] if covered else [])
+
+
 def test_months_clip_partial_periods_keep_gaps_and_match_all_links(client, people):
     client.force_login(people["reviewer"])
     with timezone.override(ZoneInfo("America/New_York")):

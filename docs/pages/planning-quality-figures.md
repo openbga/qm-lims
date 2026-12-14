@@ -70,7 +70,7 @@ The Planning tabs and today's date sit above the period comparison. The toolbar 
 | Investigations concluded, Confirmed at conclusion, Invalidated at conclusion | `ElectronicSignature.signed_at`, `Investigation.outcome` | Cases | — | Signed conclusions in the period, counted once per investigation |
 | Median time to conclusion, 9 in 10 investigations concluded within | `Investigation.opened_at`, `ElectronicSignature.signed_at` | Days | — | Same calculations as lot QC time, from opening to signed conclusion |
 | Open beyond the threshold at period end | `Threshold.days`, `Investigation.opened_at` | Cases | — | Cases open longer than the threshold in force on the last day |
-| Calibration deadlines, Deadlines met, Deadlines missed | `Calibration.due_date`, `Calibration.performed_at`, `AuditEvent.occurred_at` | Deadlines | — | Accepted passing calibrations covering time in service whose last valid day fell in the period through today. A pass superseded during maintenance before the return to service has no deadline here. |
+| Calibration deadlines, Deadlines met, Deadlines missed | `Calibration.due_date`, `Calibration.performed_at`, `Calibration.accepted_at`, `AuditEvent.occurred_at` | Deadlines | — | Accepted passing calibrations covering time in service whose last valid day fell in the period through today. |
 | Share of deadlines met | — | Percent | — | Deadlines met divided by all deadlines in the period |
 
 ## Rules and hidden logic
@@ -80,6 +80,7 @@ The Planning tabs and today's date sit above the period comparison. The toolbar 
 - A submitted failure counts once per test, including failures of stability pulls, reassessments and linked retests. A test that never had a failing submission is excluded. The investigation opened by the failure or associated with a retest supplies its current outcome.
 - A case that closed on the period's last day is no longer open that day. Without a threshold the page shows **No threshold**. A future end date shows **Period not ended** for waits.
 - Equipment meets a deadline by passing again or leaving service by the last valid day, inclusive. A later pass counts by its performance date once accepted. When two passes have the same performance time, the one with the higher calibration ID counts as later. A failure can remove equipment from service.
+- A pass performed during maintenance must still be valid and current when accepted or, if the equipment is still out of service, when it next returns. A removal before the pass took effect cannot meet its deadline.
 - Percentages round half up to whole percent. An em dash and a gap in the line mean no value. Lines range from zero to the highest value for that row, or to 100% for a share. The table gives the exact values.
 - The demo seed records synthetic scenario days separately. The figures use these days for the marked decisions, failures, investigation dates and threshold changes. The source records retain their actual signature and submission timestamps.
 - The page reads evidence without making transitions, taking signatures or writing audit events.
