@@ -159,6 +159,7 @@
     "sampling/tests/test_preparation_views.py",
     "sampling/tests/test_preparations.py",
     "stability/tests/test_admin_access.py",
+    "stability/tests/test_programme.py::test_yearly_author_rechecked_after_waiting_for_role_change",
     "stability/tests/test_programme_views.py::test_production_history_and_explicit_confirmation_are_quality_actions",
     "suppliers/tests/test_suppliers.py",
     "tests/test_admin_read.py",

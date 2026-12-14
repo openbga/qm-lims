@@ -132,6 +132,7 @@ def create_protocol(*, actor, code, reason, **values):
     require_role(actor, *AUTHORS)
     _need_reason(reason)
     lock_account(actor)
+    require_role(actor, *AUTHORS)  # Authority may have changed while waiting for the account.
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [PROTOCOL_LOCK])
     latest = Protocol.objects.filter(code=code).order_by("-version").first()
@@ -311,6 +312,7 @@ def start_study(
             "actually started."
         )
     lock_account(actor)
+    require_role(actor, *AUTHORS)  # Authority may have changed while waiting for the account.
     protocol = _lock(Protocol, protocol)
     if protocol.state != Protocol.State.APPROVED:
         raise ValidationError("Studies start only on the current approved protocol revision.")

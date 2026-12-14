@@ -32,7 +32,8 @@ Draft the next version of a stability protocol; conditions and timepoints are ad
 
 ## Who can use it
 
-- Sign-in required. Roles: Analyst or Quality; others receive 403.
+- Sign in as an analyst or quality user. Other roles receive 403.
+- The system rechecks your permission before saving. If you no longer hold either role, you receive 403. The system saves no draft.
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority, and independence rules (no self-review) still apply.
 
 ## Layout

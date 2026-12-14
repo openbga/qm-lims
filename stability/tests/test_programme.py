@@ -10,13 +10,14 @@ from django.db import DatabaseError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts import services as accounts
 from catalog import services as catalog
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from laboratory.tests.helpers import run_interleaved
 from quality import rejection
 from sampling import services as sampling
 from stability import enrolment, services
-from stability.models import NoProduction, ProductionFacts, Protocol, Study
+from stability.models import NoProduction, ProductionFacts, Protocol, Pull, Study
 from stability.programme import programme
 
 from .helpers import PIN, approved_protocol, draft_protocol, lot_of, make_lot, shelf_life
@@ -445,6 +446,48 @@ def test_quality_role_rechecked_after_waiting_for_the_account(people, material, 
     with pytest.raises(PermissionDenied, match="role"):
         place(people, protocol, lot)
     assert not ProductionFacts.objects.exists()
+
+
+@pytest.mark.parametrize("action", ["draft", "start"])
+def test_yearly_author_rechecked_after_waiting_for_role_change(
+    people, material, monkeypatch, action
+):
+    actor = people["analyst"]
+    protocol = approve(people, material, lines=[BOTTLE])
+    lot = lot_of(people, material)
+    place(people, protocol, lot)
+
+    def write():
+        if action == "start":
+            return start(people, protocol, lot)
+        return services.create_protocol(
+            actor=actor,
+            code=protocol.code,
+            title=protocol.title,
+            product=protocol.product,
+            document_ref="SYN-PROTOCOL r2",
+            test_profile_ref=protocol.test_profile_ref,
+            material=material,
+            annual_batches=[BLISTER],
+            basis="Synthetic replacement rule",
+            reason="New packaging",
+        )
+
+    results = run_interleaved(
+        monkeypatch,
+        accounts,
+        "record_event",
+        lambda: accounts.assign_roles(
+            actor=people["admin"], user=actor, roles=["auditor"], reason="Synthetic role change"
+        ),
+        write,
+    )
+    assert results["first"] == actor
+    assert isinstance(results["second"], PermissionDenied), results
+    assert Protocol.objects.get(code=protocol.code) == protocol
+    assert not Study.objects.exists() and not Pull.objects.exists()
+    assert programme(code=protocol.code).lines[0].status == "Due"
+    assert AuditEvent.objects.filter(action__in=["protocol.created", "study.started"]).count() == 1
 
 
 def test_concurrent_corrections_recheck_the_origin_after_the_lock(people, material, monkeypatch):

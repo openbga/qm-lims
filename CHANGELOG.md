@@ -76,6 +76,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Material lots**
 
+- **Security**: Recheck permission before saving a stability protocol or starting a study · Stability · 2026-12-14 · [#207](https://github.com/openbga/qm-lims/pull/207)
+
+  **Create draft** and **Start study** now check your current role again before saving. If you lose permission while a request is waiting, the request creates no draft, study or scheduled pulls.
+
+  In the application: **Stability and retention**
+
 - **Added**: Reconfirm a supplier’s certificate against reviewed laboratory results · Suppliers · 2026-12-14
 
   Quality can set initial comparisons and lot or month intervals when recording a supplier qualification.
