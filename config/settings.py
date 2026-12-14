@@ -104,6 +104,10 @@ if test_database_name := os.environ.get("TEST_DATABASE_NAME"):
     ):
         raise RuntimeError("TEST_DATABASE_NAME must name a separate test_ database.")
     DATABASES["default"]["TEST"] = {"NAME": test_database_name}
+# Optional outbound Lab Ops handoff. All three settings are needed to offer it.
+LAB_OPS_BASE_URL = os.environ.get("LAB_OPS_BASE_URL", "").strip()
+LAB_OPS_TOKEN = os.environ.get("LAB_OPS_TOKEN", "").strip()
+LAB_OPS_QM_BASE_URL = os.environ.get("LAB_OPS_QM_BASE_URL", "").strip()
 AUTH_USER_MODEL = "accounts.User"
 # Only the throttled backend: a second backend would accept credentials refused during a lock.
 AUTHENTICATION_BACKENDS = ["accounts.authentication.ThrottledModelBackend"]

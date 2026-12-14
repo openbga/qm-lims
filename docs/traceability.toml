@@ -256,6 +256,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "analytical/tests/test_lab_ops_handoff.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
     "analytical/tests/test_attribute_sampling.py",
@@ -468,6 +469,7 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "analytical/tests/test_lab_ops_handoff.py",
     "analytical/tests/test_nonconformance.py",
     "analytical/tests/test_nonconformance_views.py",
     "e2e/test_nonconformance_journey.py",

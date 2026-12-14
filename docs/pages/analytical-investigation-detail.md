@@ -4,7 +4,7 @@ urls: analytical:investigation_detail
 views: analytical.views.investigation_detail
 templates: analytical/investigation_detail.html, includes/signature_list.html, includes/history_panel.html, analytical/_investigation_status.html, analytical/_test_status.html
 models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: One out-of-specification investigation: the original result and any retests, the written record, and quality's signed conclusion. Its lot, pull or reassessment stays held while it is open.
 ---
 
@@ -59,6 +59,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 | **Record nonconformance** / **Correct nonconformance** (panel header) | Open; recorded or not | Reviewer, quality | Opens the form to record, or correct with a reason, the investigation's nonconformance |
 | **Authorize retest** | Open, and authorizing would be accepted (the assessment is recorded, the allowance is not used up, you are not an author of the result, the lot, pull or reassessment still takes testing) | Quality | Opens the signing page. Otherwise the header shows the reason instead, for example "The approved specification allows no further retests or resamples." |
 | **Conclude** | Open, and concluding would be accepted (the same checks as its signing page) | Quality | Opens the signing page; it is quality's primary action. Otherwise the header shows the reason instead, for example "Record the laboratory assessment first." |
+| **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
 
@@ -85,6 +86,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Nonconformance**: at most one, recorded or corrected only while the investigation is open, by a reviewer or quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the investigation revision, so a conclusion page opened before is refused as stale. The signed conclusion keeps a copy, and once closed the reference cannot change (service and database). The history lists these events. It sits beside an entry's "Controlled reference", which is unchanged.
 - **Records are append-only**: entries and history cannot be edited. Each change raises the investigation revision.
 - Not enforced by this page: any time limit for phases, or Phase II before a retest.
+- **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
 
 ## Related pages
 

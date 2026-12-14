@@ -4,7 +4,7 @@ urls: impact:new
 views: impact.views.assessment_new
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Start an impact assessment: name what failed and the period it may have affected. The system then lists the tests, lots, studies and certificates it can find. Quality only.
 ---
 
@@ -34,8 +34,10 @@ summary: Start an impact assessment: name what failed and the period it may have
 2. Add the records yourself with Add record.
 
 ### Name the nonconformance
-1. In the [[Nonconformance]] section, enter the [[Quality system]] and [[Nonconformance number]], and the [[Link]] if it has one.
-2. Leave the number and the link empty to record it later from the assessment; the system filled in on its own records nothing.
+
+1. For a manual reference, enter the [[Quality system]] and [[Nonconformance number]], and add the [[Link]] if it has one.
+2. To request one in Lab Ops, choose a [[Proposed severity for Lab Ops]] and leave the manual number and link empty.
+3. Select [[Start assessment]]. You can also leave the reference for later.
 
 ## Good to know
 
@@ -43,7 +45,7 @@ summary: Start an impact assessment: name what failed and the period it may have
 - Starting records nothing about the listed records. Each needs a decision, and the assessment changes none of them.
 - A cause that finds more than 500 records is refused. Narrow the period and assess the rest in another assessment.
 - Whoever starts an assessment cannot conclude it.
-- The nonconformance is optional here and is a reference typed by hand. Nothing is sent to another system. Concluding may need it.
+- The proposed severity appears when Lab Ops is configured and its nonconformance module is available. You can also enter a manual reference.
 
 ## Purpose
 
@@ -88,6 +90,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 | Quality system | `Nonconformance.system` | Text, max 80 | When a number or a link is given | The system that holds the nonconformance; starts with the system of the latest reference recorded |
 | Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system, for example NC-000123 |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
+| Proposed severity for Lab Ops | Saved request | Minor, Major or Critical | When requesting Lab Ops | Creates an unsigned request. Lab Ops staff review the proposal |
 
 ## Rules and hidden logic
 
@@ -108,6 +111,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 - **Independence**: whoever starts an assessment cannot conclude it.
 - The assessment changes none of the records it names.
 - Not enforced by this page: that the period is right for the failure; the form only states the guidance.
+- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record.
 
 ## Related pages
 

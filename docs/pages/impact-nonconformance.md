@@ -3,8 +3,8 @@ title: Record or correct the nonconformance of an impact assessment
 urls: impact:nonconformance
 views: impact.views.assessment_nonconformance
 templates: catalog/form.html
-models: nonconformances.Nonconformance, impact.Assessment, core.AuditEvent
-reviewed: 2026-12-01
+models: nonconformances.Nonconformance, nonconformances.LabOpsRequest, impact.Assessment, core.AuditEvent
+reviewed: 2026-12-14
 summary: Record which nonconformance an open impact assessment raised (quality system, number, optional link), or correct the one recorded with a reason. Quality only; no signature.
 ---
 
@@ -22,9 +22,15 @@ summary: Record which nonconformance an open impact assessment raised (quality s
 2. Change the system, number or link and explain the change in [[Reason for the correction]].
 3. Select [[Correct nonconformance]].
 
+### Cancel a waiting Lab Ops request
+
+1. As quality, select [[Cancel Lab Ops request]] on the open record.
+2. Give a [[Reason for cancellation]] and select [[Cancel Lab Ops request]].
+3. Use [[Record nonconformance]] to enter a reference by hand if needed.
+
 ## Good to know
 
-- This is a reference you type. Nothing is sent to or read from any other system, and the link is not followed.
+- Manual entry records the number and optional link you type. A connected deployment can also open a Lab Ops nonconformance through a saved request.
 - You can change it only while the assessment is open. The conclusion keeps a copy, and after that it cannot be changed.
 - Every change moves the assessment to a new revision, so a page opened earlier is refused as out of date. Reload it.
 - A correction needs a reason and a different value. The earlier value stays in the audit trail.
@@ -41,6 +47,11 @@ Say which nonconformance in the quality system follows from the assessment. An a
 
 ## Layout
 
+When a Lab Ops request is active, quality sees the cancellation form instead of manual entry.
+It shows the current request status, the cancellation reason and the hidden record revision.
+If no reference or request exists, a connected deployment offers **Request Lab Ops nonconformance**
+beside the number field.
+
 - Breadcrumbs (Impact assessments, IA-n, Record nonconformance or Correct nonconformance), title "Record nonconformance · IA-n" or "Correct nonconformance · IA-n", and the introduction "The nonconformance is the record in the quality system where the corrective action is followed. The assessment's conclusion keeps it with its signature."
 - Facts: Assessment, Cause, Period of concern, Nonconformance (once recorded) and Records ("N affected · N not affected"), then one line for each affected record.
 - Form: **Quality system**, **Nonconformance number**, **Link**, with **Reason for the correction** when correcting, a hidden revision, **Cancel** and the submit button. With JavaScript it opens in the shared form dialog (medium).
@@ -51,6 +62,7 @@ Say which nonconformance in the quality system follows from the assessment. An a
 |---|---|---|---|
 | **Record nonconformance** | None recorded yet | Quality | Stores it; message "Nonconformance of IA-n recorded."; returns to the record |
 | **Correct nonconformance** | One is recorded | Quality | Changes it; message "Nonconformance of IA-n corrected."; returns to the record |
+| **Cancel Lab Ops request** | Open with an undelivered request | Quality | Stops delivery, saves the reason and returns to the record |
 | **Cancel** | Always | Quality | Returns to the record |
 
 ## Fields
@@ -62,6 +74,7 @@ Say which nonconformance in the quality system follows from the assessment. An a
 | Link | `Nonconformance.link` | Address starting https:// or http://, max 500 | No | Its address in that system |
 | Reason for the correction | `AuditEvent.reason` | Text, max 2000 | When correcting | Why the reference changes |
 | Expected revision (hidden) | `Assessment.revision` | Integer | Yes | Revision when the page opened |
+| Reason for cancellation | `AuditEvent.reason` | Text, max 2000 | When cancelling | Why delivery should stop |
 
 ## Rules and hidden logic
 
@@ -69,7 +82,8 @@ Say which nonconformance in the quality system follows from the assessment. An a
 - **Preconditions**: assessment open ("This impact assessment is no longer open."); revision as shown ("The assessment changed since you opened it. Reload and review."). Checked again under the lock when submitting.
 - **Effect**: one transaction records or corrects the reference, raises the assessment revision by 1 and writes the audit event `nonconformance.recorded` or `nonconformance.corrected` (with the value before and after and your reason). The recording step is kept as "At the start", "From the record" or "At the conclusion".
 - **Frozen at the conclusion**: the signed conclusion keeps the reference in the assessment's evidence, or the reason none is needed. The reference cannot change once the assessment is concluded or withdrawn; the service and the database both refuse it, and a reference is never deleted.
-- Not enforced by this page: that the system, number or link exist. Nothing is checked in or sent to another system; opening it in OpenBGA Lab Ops is later work.
+- Manual entry trusts the system, number and link you give. The Lab Ops link runs a separate request form.
+- **Lab Ops cancellation**: quality can cancel an undelivered request on an open record. A delivered request is refused. Cancellation advances the source revision and writes `nonconformance.lab_ops_cancelled` with your reason. The cancelled request no longer counts at conclusion, and this record can now take a manual reference.
 
 ## Related pages
 

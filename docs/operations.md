@@ -40,6 +40,48 @@ Enroll the administrator's own PIN at `/signature-pin/` by confirming the login 
 
 Every administrative web change signs the account revision with meaning `account_authorized` and records safe before/after values. A sign-in announcement change signs the announcement revision with meaning `announcement_authorized` and records the previous and new text. The account detail history shows this evidence; no password, PIN or credential hash is exposed. All account-management changes revoke existing target sessions on their next request; signatures additionally check revocation inside their transaction. Self-administration signs out the actor immediately. A stale page must be reloaded and reviewed before signing. Trusted `create_staff`/`assign_roles` operator commands remain audited but unsigned; restrict application-shell access and document its use under the recovery procedure.
 
+## Deliver nonconformances to OpenBGA Lab Ops
+
+Apply the application migrations before enabling the connection. In Lab Ops, register this
+deployment as an external system and set its HTTPS origin. Enable the nonconformance module and
+issue a scoped token with `nc.open`. Store the token through the deployment's secret settings.
+
+| Setting | Value |
+|---|---|
+| `LAB_OPS_BASE_URL` | HTTPS origin of the Lab Ops deployment that issued the token |
+| `LAB_OPS_TOKEN` | Full bearer token with `nc.open` |
+| `LAB_OPS_QM_BASE_URL` | This deployment's HTTPS origin as registered in Lab Ops, including any non-default port |
+
+Use origins without a path prefix, query or fragment. Set the same connection values on the
+web service and the scheduled delivery process. At the request steps, QM LIMS checks the
+connection's capabilities and offers the request when the module and scope are available. Staff
+can type a reference when the connection is absent or unavailable. The synthetic demo leaves
+the connection unset.
+
+Run the following from the same release and against the same database as the web service.
+Schedule it every minute. Each run handles up to 50 due requests. Overlapping runs skip locked
+records, and Lab Ops recognizes retries by the request's original key and body.
+
+```sh
+python manage.py deliver_lab_ops_requests
+```
+
+Each delivery attempt is recorded in the investigation or assessment history by the reserved
+inactive account `system.lab_ops_delivery`. Leave this account inactive, without usable
+credentials or roles. The command creates it on the first delivery run with due work. Check
+waiting records for connection, token, scope, module, rate limit or transport failures. The next
+eligible run retries a waiting request after at least one minute. A conflict or other permanent
+refusal stops delivery and shows a reason on the record. Review the request in both systems
+before choosing a manual reference. A timeout can occur after Lab Ops has created the record.
+Use the original Lab Ops deployment and connection when rotating a token so receipts remain
+available. If the recorded Lab Ops address changes, delivery waits for the original address.
+
+An active saved request counts at conclusion. Later delivery displays the returned number and
+link without editing signed evidence. Quality can cancel an undelivered request while the source
+record is open. Conclude or withdraw only after reviewing whether the handoff should continue.
+[OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md),
+accessed 2026-12-14.
+
 ## Responsibilities and recovery decisions
 
 | Owner | Required decision or evidence |

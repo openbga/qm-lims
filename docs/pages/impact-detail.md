@@ -4,7 +4,7 @@ urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
 models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
 
@@ -77,6 +77,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | **Withdraw** (under More, red) | Open and no hold placed through it is active | Quality | Opens Withdraw impact assessment |
 | **Record decision** / **Change decision** | Open; a row without or with a decision | Quality | Opens the decision form for that record |
 | **Place hold** | Open, a lot row with no hold and a lot that is not cancelled | Quality | Opens Place hold |
+| **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
 
@@ -107,6 +108,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Reading**: the page reads the cause again each time it opens, so a record made since the start shows in "New records found". For a storage excursion the cause is read from the custody records again, so a move recorded since the start can add a lot or study.
 - Events written by the assessment: `impact.started`, `impact.records_found`, `impact.record_added`, `impact.record_decided`, `impact.hold_placed`, `signed.impact_assessed`, `signed.withdrawn`.
 - **Database guards**: assessments and records cannot be deleted; a concluded or withdrawn assessment cannot be changed; what an assessment or record is about, and why, cannot be edited; the revision never moves back; a record is added undecided, only while the assessment is open; a hold linked to a record stays linked.
+- **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
 
 ## Related pages
 

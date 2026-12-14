@@ -4,7 +4,7 @@ urls: impact:conclude
 views: impact.views.assessment_conclude
 templates: ops/sign.html
 models: impact.Assessment, impact.Item, stability.Hold, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: Sign the conclusion of an impact assessment on the records and decisions shown. Quality only, never someone who took part in the assessment or in the work it assesses.
 ---
 
@@ -25,11 +25,17 @@ summary: Sign the conclusion of an impact assessment on the records and decision
 
 1. If [[Not permitted]] shows, read the reason and select [[Back to record]].
 
+### Request a nonconformance before signing
+
+1. Select [[Request Lab Ops nonconformance]] beside the number field.
+2. Choose a [[Proposed severity for Lab Ops]] and select [[Request Lab Ops nonconformance]].
+3. Reopen the conclusion from the record to sign with the saved request.
+
 ## Good to know
 
 - Every record needs a decision, and the cause must find nothing that is not in the assessment. Otherwise the page says "N record(s) have no decision." or asks you to find affected records again.
 - You cannot conclude an assessment you started, added or decided a record of, placed a hold through, or produced test data for.
-- The nonconformance is a reference typed by hand and nothing is sent to another system. When one is already recorded the page shows it in the key facts instead of the fields.
+- A saved Lab Ops request can count at conclusion while it is waiting for delivery. The signature keeps the evidence shown when you sign.
 - Concluding freezes the records and decisions. Holds placed through the assessment stay until released.
 - Five wrong PINs in a row lock your PIN for 15 minutes. Failed attempts are recorded.
 
@@ -68,6 +74,7 @@ Signs the conclusion with meaning **impact_assessed**. The records and decisions
 | Reason for signing | `Assessment.decision_reason`, audit reason | Text, max 2000 | Yes | Recorded with the signature and shown on the record |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
 | Expected revision (hidden) | `Assessment.revision` | Integer | Yes | Revision shown when the page opened |
+| Proposed severity for Lab Ops | Saved request | Minor, Major or Critical | When requesting Lab Ops | Lab Ops staff review the proposal |
 
 ## Rules and hidden logic
 
@@ -79,6 +86,8 @@ Signs the conclusion with meaning **impact_assessed**. The records and decisions
 - **Effect**: one transaction sets the state to Concluded with the time and the reason, freezes the evidence `oq.impact-assessment/1` (every record with its label, current status, origin, basis, decision, reason, follow-up, who decided and when, its hold and the hold's state; the counts affected and not affected; the author identifiers; and the nonconformance, or the reason none is needed, when there is one), raises the revision, and writes the audit event `signed.impact_assessed` and an immutable signature bound to the new revision.
 - **Database guards**: a concluded assessment must carry that evidence and a reason, and can no longer be changed or deleted, nor can its records.
 - The assessment changes none of the records it names. Withdrawing or amending a certificate, retesting and decisions on material already released are done on their own pages.
+- **Lab Ops request**: the link appears when the connection and module are available and the record has neither a reference nor a saved request. Quality can request one while the assessment is open, including from **Record nonconformance**. This form checks the revision and saves an unsigned request, returns to the record and writes `nonconformance.lab_ops_requested` under the requester.
+- **Signing with a request**: the active request takes the place of the manual fields and the reason field. The signature keeps the delivered reference or the waiting request as shown. Later delivery leaves the signed evidence intact.
 
 ## Related pages
 

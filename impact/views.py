@@ -24,6 +24,8 @@ from laboratory.ui import (
     status,
 )
 from laboratory.ui import when as stamp
+from nonconformances import forms as nc_forms
+from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
@@ -216,7 +218,15 @@ def _cancel_url(request):
 @require_http_methods(["GET", "POST"])
 def assessment_new(request):
     require_role(request.user, services.QUALITY)
-    form = StartForm(request.POST or None, initial=_initial(request))
+    form = StartForm(
+        request.POST or None,
+        initial=_initial(request),
+        offer_lab_ops=(
+            bool(request.POST.get(nc_forms.SEVERITY))
+            if request.method == "POST"
+            else lab_ops.enabled()
+        ),
+    )
     if request.method == "POST" and form.is_valid():
         item = run(form, lambda: services.start(actor=request.user, **form.cleaned_data))
         if item:
@@ -376,6 +386,7 @@ def assessment_detail(request, pk):
     is_open = assessment.state == STATE.OPEN
     can_act = services.QUALITY in roles
     recorded = nonconformances.current(assessment)
+    item = handoff.current(assessment)
     actions = []
     if is_open and can_act:
         if found:
@@ -383,13 +394,23 @@ def assessment_detail(request, pk):
                 action("Find affected records", reverse("impact:find", args=[assessment.pk]))
             )
         actions.append(action("Add record", reverse("impact:add", args=[assessment.pk])))
-        actions.append(
-            action(
-                "Correct nonconformance" if recorded else "Record nonconformance",
-                reverse("impact:nonconformance", args=[assessment.pk]),
-                more=recorded is not None,
+        if item and item.active:
+            if not item.number:
+                actions.append(
+                    action(
+                        handoff.CANCEL,
+                        reverse("impact:nonconformance", args=[assessment.pk]),
+                        more=True,
+                    )
+                )
+        else:
+            actions.append(
+                action(
+                    "Correct nonconformance" if recorded else "Record nonconformance",
+                    reverse("impact:nonconformance", args=[assessment.pk]),
+                    more=recorded is not None,
+                )
             )
-        )
         if request.user.pk in services.author_ids(assessment, items):
             actions.append(
                 refused(
@@ -425,7 +446,7 @@ def assessment_detail(request, pk):
                 f"{day(assessment.period_from)} to {day(assessment.period_until)}",
             ),
             ("Quality-system reference", assessment.quality_reference or "None"),
-            *_nonconformance_facts(assessment, recorded),
+            *_nonconformance_facts(assessment, recorded, item),
             ("Records", f"{len(items)} · {len(undecided)} without a decision"),
             ("Started by", person(assessment.started_by)),
             ("Started", stamp(assessment.started_at)),
@@ -448,9 +469,27 @@ def assessment_detail(request, pk):
     )
 
 
-def _nonconformance_facts(assessment, recorded):
+def _nonconformance_facts(assessment, recorded, item):
     """The nonconformance recorded, as the signed conclusion kept it once concluded."""
     kept = assessment.evidence.get("nonconformance", {})
+    if item and item.active:
+        sub = f"Requested by {person(item.requested_by)}"
+        if kept.get("kind") == "lab_ops_request":
+            sub += " · The signed conclusion kept the waiting request"
+        elif kept.get("kind") == nonconformances.REFERENCE:
+            sub += " · Kept by the signed conclusion"
+        return [
+            (
+                "Nonconformance",
+                cell(
+                    item.summary,
+                    href=item.link or None,
+                    sub=sub,
+                    wrap=True,
+                    link_rel="noopener noreferrer" if item.link else None,
+                ),
+            )
+        ]
     if shown := nonconformances.shown(recorded, kept):
         row = shown["row"]
         sub = f"Recorded by {person(row.recorded_by)} {row.get_step_display().lower()}"
@@ -696,15 +735,22 @@ def assessment_conclude(request, pk):
     found = services.review(assessment)
     denial = services.conclusion_refusal(assessment, request.user, found)
     recorded = nonconformances.current(assessment)
+    item = handoff.current(assessment)
     form = ConclusionForm(
         request.POST or None,
         initial={"expected_revision": assessment.revision},
-        offer_nonconformance=recorded is None,
+        offer_nonconformance=recorded is None and not (item and item.active),
         required=services.affected(found[0]),
     )
+    if request.method == "GET" and not denial and not item and not recorded and lab_ops.enabled():
+        nc_forms.request_link(
+            form, reverse("impact:nonconformance", args=[assessment.pk]) + "?lab_ops=request"
+        )
     facts = _summary(assessment, found[0])
     if recorded is not None:
         facts.insert(3, ("Nonconformance", nonconformances.label(recorded)))
+    if item and item.active:
+        facts.insert(3, ("Nonconformance", item.summary))
     return sign_page(
         request,
         form,
@@ -774,14 +820,84 @@ def assessment_withdraw(request, pk):
     )
 
 
+def _request_lab_ops(request, assessment):
+    if back := _open_or_back(request, assessment):
+        return back
+    if handoff.current(assessment) or nonconformances.current(assessment):
+        messages.warning(request, "This record cannot request a Lab Ops nonconformance.")
+        return redirect(detail_url(assessment))
+    if request.method == "GET" and not lab_ops.enabled():
+        messages.warning(request, lab_ops.UNAVAILABLE)
+        return redirect(detail_url(assessment))
+    form = nc_forms.RequestForm(
+        request.POST or None, initial={"expected_revision": assessment.revision}
+    )
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and run(
+            form,
+            lambda: handoff.request_at_conclusion(
+                actor=request.user, subject=assessment, **form.cleaned_data
+            ),
+        )
+    ):
+        messages.success(request, "Nonconformance request saved. Waiting for Lab Ops.")
+        return redirect(detail_url(assessment))
+    return action_page(
+        request,
+        form,
+        title=f"{handoff.REQUEST} · {assessment.label}",
+        crumbs=_crumbs((assessment.label, detail_url(assessment)), (handoff.REQUEST, None)),
+        cancel_url=detail_url(assessment),
+        submit=handoff.REQUEST,
+        intro="Save the request before signing the conclusion. Lab Ops staff review the severity.",
+        facts=_summary(assessment, services.review(assessment)[0]),
+    )
+
+
+def _cancel_lab_ops(request, assessment, item):
+    if item.number and request.method == "GET":
+        messages.warning(request, "A delivered Lab Ops request cannot be cancelled.")
+        return redirect(detail_url(assessment))
+    form = nc_forms.CancelRequestForm(
+        request.POST or None, initial={"expected_revision": assessment.revision}
+    )
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and run(
+            form,
+            lambda: handoff.cancel(actor=request.user, subject=assessment, **form.cleaned_data),
+        )
+    ):
+        messages.success(request, "Lab Ops request cancelled. You can enter a reference by hand.")
+        return redirect(detail_url(assessment))
+    return action_page(
+        request,
+        form,
+        title=f"{handoff.CANCEL} · {assessment.label}",
+        crumbs=_crumbs((assessment.label, detail_url(assessment)), (handoff.CANCEL, None)),
+        cancel_url=detail_url(assessment),
+        submit=handoff.CANCEL,
+        intro="Cancel delivery of this request and return to the assessment.",
+        facts=[("Nonconformance", item.summary)],
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def assessment_nonconformance(request, pk):
     """Record the assessment's nonconformance from its record, or correct the one recorded."""
     require_role(request.user, services.QUALITY)
     assessment = _assessment(pk)
+    if request.GET.get("lab_ops") == "request":
+        return _request_lab_ops(request, assessment)
     if back := _open_or_back(request, assessment):
         return back
+    item = handoff.current(assessment)
+    if item and item.active:
+        return _cancel_lab_ops(request, assessment, item)
     recorded = nonconformances.current(assessment)
     initial = {"expected_revision": assessment.revision}
     if recorded is not None:
@@ -796,6 +912,8 @@ def assessment_nonconformance(request, pk):
         correcting=recorded is not None,
         initial_system="" if recorded else nonconformance_last_system(),
     )
+    if request.method == "GET" and not item and not recorded and lab_ops.enabled():
+        nc_forms.request_link(form, request.path + "?lab_ops=request")
     title = "Correct nonconformance" if recorded else "Record nonconformance"
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data

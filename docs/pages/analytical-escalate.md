@@ -4,7 +4,7 @@ urls: analytical:escalate
 views: analytical.views.escalate
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.Investigation, analytical.InvestigationEntry
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: Move a Phase I laboratory investigation to a Phase II full investigation. Reviewers and quality can escalate; no signature is needed.
 ---
 
@@ -17,10 +17,15 @@ summary: Move a Phase I laboratory investigation to a Phase II full investigatio
 2. Select [[Escalate investigation]]. Leave the number and the link empty to record nothing.
 ### Keep the investigation in Phase I
 1. Select [[Cancel]] to return to the investigation without escalating.
+### Request a nonconformance in Lab Ops
+
+1. Choose a [[Proposed severity for Lab Ops]] and leave the manual number and link empty.
+2. Select [[Escalate investigation]]. The record shows the request as waiting.
+
 ## Good to know
 - The lot, or the stability pull, stays held in both phases.
 - Escalating does not need a laboratory assessment first.
-- The nonconformance fields are a reference typed by hand. They show only while none is recorded, and nothing is sent to another system.
+- The proposed severity appears when Lab Ops is configured and its nonconformance module is available. You can also enter a manual reference.
 - Only a Phase I investigation can be escalated.
 - An escalation entry is not counted as investigative work, so it does not stop you from concluding later.
 
@@ -55,6 +60,7 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 | Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
 | Expected revision (hidden) | `Investigation.revision` | Integer | Yes | Revision when the page opened |
+| Proposed severity for Lab Ops | Saved request | Minor, Major or Critical | When requesting Lab Ops | Creates an unsigned request. Lab Ops staff review the proposal |
 
 ## Rules and hidden logic
 
@@ -62,8 +68,9 @@ Move a Phase I laboratory investigation to a Phase II full investigation.
 - **Preconditions**: Phase I only; stale page "Record changed. Reload and review before continuing."
 - **Effect**: phase becomes Phase II full investigation, an Escalation entry is added, the revision rises by 1, `investigation.escalated` is audited with the phases before and after.
 - The lot stays held in both phases. The **Escalate investigation** link is shown only in Phase I.
-- **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// (messages as on Record or correct the nonconformance of an investigation). It is stored with the escalation, in the same transaction, with the audit event `nonconformance.recorded` (reason "Nonconformance recorded at the escalation."). Once one is recorded the fields are not offered; correct it from the record.
+- **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// (messages as on Record or correct the nonconformance of an investigation). It is stored with the escalation, in the same transaction, with the audit event `nonconformance.recorded` (reason "Nonconformance recorded at the escalation."). A recorded reference or an active request takes the place of the manual fields.
 - Not enforced by this page: a laboratory assessment is not required before escalating.
+- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record.
 
 ## Related pages
 

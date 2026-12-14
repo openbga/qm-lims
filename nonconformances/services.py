@@ -155,6 +155,10 @@ def checked(entered):
 def write(*, actor, subject, step, entered, reason=""):
     """Record the nonconformance of ``subject`` (an investigation or an assessment, locked and
     open in the caller's transaction), or correct it from the record with a reason."""
+    from .handoff import current as handoff_for
+
+    if (item := handoff_for(subject)) and item.active:
+        raise ValidationError("This record has an active Lab Ops request.")
     entered = checked(entered)
     row = _locked(subject)
     if row is None:
@@ -203,7 +207,14 @@ def settle(*, actor, subject, required, entered=None, not_needed=""):
     needed; {} when there is none and none is required. ``required`` is the refusal to raise
     when nothing is given, or "" when nothing is required."""
     row = _locked(subject)
+    from .handoff import current as handoff_for
+
+    item = handoff_for(subject)
     not_needed = _text(not_needed)
+    if item and item.active:
+        if entered is not None or not_needed:
+            raise ValidationError("This record has an active Lab Ops request.")
+        return item.frozen()
     if entered is not None and row is not None:
         raise ValidationError(ALREADY)
     if (entered is not None or row is not None) and not_needed:

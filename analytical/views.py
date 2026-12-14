@@ -20,6 +20,8 @@ from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
 from laboratory.ui import SECTION_TABS
+from nonconformances import forms as nc_forms
+from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
@@ -2116,6 +2118,7 @@ def investigation_detail(request, pk):
     access(request.user)
     inv = get_investigation(pk)
     user_roles = roles(request.user)
+    item = handoff.current(inv)
     original = inv.test
     tests = [original, *inv.tests.select_related("sample", *PULL).order_by("pk")]
     for test in tests:
@@ -2155,7 +2158,15 @@ def investigation_detail(request, pk):
             "nonconformance": nonconformances.shown(
                 nonconformances.current(inv), inv.nonconformance
             ),
-            "can_record_nonconformance": bool(user_roles & {"reviewer", "quality"}) and inv.is_open,
+            "lab_ops_request": item,
+            "can_cancel_handoff": (
+                "quality" in user_roles and inv.is_open and item and item.active and not item.number
+            ),
+            "can_record_nonconformance": (
+                bool(user_roles & {"reviewer", "quality"})
+                and inv.is_open
+                and not (item and item.active)
+            ),
         },
     )
 
@@ -2202,10 +2213,19 @@ def escalate(request, pk):
             reverse("analytical:investigation_detail", args=[inv.pk]),
         )
     recorded = nonconformances.current(inv)
+    item = handoff.current(inv)
+    offer_manual = recorded is None and not (item and item.active)
     form = EscalateForm(
         request.POST or None,
         initial={"expected_revision": inv.revision},
-        offer_nonconformance=recorded is None,
+        offer_nonconformance=offer_manual,
+        offer_lab_ops=offer_manual
+        and not item
+        and (
+            bool(request.POST.get(nc_forms.SEVERITY))
+            if request.method == "POST"
+            else lab_ops.enabled()
+        ),
     )
     if request.method == "POST" and form.is_valid():
         if perform(
@@ -2221,7 +2241,8 @@ def escalate(request, pk):
         submit="Escalate investigation",
         crumbs=investigation_crumbs(inv, "Escalate"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv, recorded),
+        summary=investigation_summary(inv, recorded)
+        + ([("Nonconformance", item.summary)] if item and item.active else []),
     )
 
 
@@ -2295,11 +2316,17 @@ def conclude(request, pk):
             request, refusal, reverse("analytical:investigation_detail", args=[inv.pk])
         )
     recorded = nonconformances.current(inv)
+    item = handoff.current(inv)
     form = ConcludeForm(
         request.POST or None,
         initial={"expected_revision": inv.revision},
-        offer_nonconformance=recorded is None,
+        offer_nonconformance=recorded is None and not (item and item.active),
     )
+    if request.method == "GET" and not recorded and not item and lab_ops.enabled():
+        nc_forms.request_link(
+            form,
+            reverse("analytical:investigation_nonconformance", args=[inv.pk]) + "?lab_ops=request",
+        )
     if request.method == "POST" and form.is_valid():
         data = {k: v for k, v in form.cleaned_data.items() if k != "signature_username"}
         if perform(form, lambda: services.conclude(actor=request.user, investigation=inv, **data)):
@@ -2315,7 +2342,65 @@ def conclude(request, pk):
         record_label=inv.label,
         crumbs=investigation_crumbs(inv, "Conclude"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv, recorded),
+        summary=investigation_summary(inv, recorded)
+        + ([("Nonconformance", item.summary)] if item and item.active else []),
+    )
+
+
+def _request_lab_ops(request, inv):
+    detail = reverse("analytical:investigation_detail", args=[inv.pk])
+    if not inv.is_open or handoff.current(inv) or nonconformances.current(inv):
+        return unavailable(request, "This record cannot request a Lab Ops nonconformance.", detail)
+    if request.method == "GET" and not lab_ops.enabled():
+        return unavailable(request, lab_ops.UNAVAILABLE, detail)
+    form = nc_forms.RequestForm(request.POST or None, initial={"expected_revision": inv.revision})
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and perform(
+            form,
+            lambda: handoff.request_at_conclusion(
+                actor=request.user, subject=inv, **form.cleaned_data
+            ),
+        )
+    ):
+        messages.success(request, "Nonconformance request saved. Waiting for Lab Ops.")
+        return redirect(detail)
+    return action_page(
+        request,
+        form,
+        title=f"{handoff.REQUEST} · {inv.label}",
+        submit=handoff.REQUEST,
+        crumbs=investigation_crumbs(inv, handoff.REQUEST),
+        cancel_url=detail,
+        summary=investigation_summary(inv),
+    )
+
+
+def _cancel_lab_ops(request, inv, item, detail):
+    require_role(request.user, "quality")
+    if item.number and request.method == "GET":
+        return unavailable(request, "A delivered Lab Ops request cannot be cancelled.", detail)
+    form = nc_forms.CancelRequestForm(
+        request.POST or None, initial={"expected_revision": inv.revision}
+    )
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and perform(
+            form, lambda: handoff.cancel(actor=request.user, subject=inv, **form.cleaned_data)
+        )
+    ):
+        messages.success(request, "Lab Ops request cancelled. You can enter a reference by hand.")
+        return redirect(detail)
+    return action_page(
+        request,
+        form,
+        title=f"{handoff.CANCEL} · {inv.label}",
+        submit=handoff.CANCEL,
+        crumbs=investigation_crumbs(inv, handoff.CANCEL),
+        cancel_url=detail,
+        summary=[*investigation_summary(inv), ("Nonconformance", item.summary)],
     )
 
 
@@ -2325,9 +2410,14 @@ def investigation_nonconformance(request, pk):
     """Record the investigation's nonconformance from its record, or correct the one recorded."""
     require_role(request.user, "reviewer", "quality")
     inv = get_investigation(pk)
+    if request.GET.get("lab_ops") == "request":
+        return _request_lab_ops(request, inv)
     detail = reverse("analytical:investigation_detail", args=[inv.pk])
     if not inv.is_open:
         return unavailable(request, "This investigation is closed.", detail)
+    item = handoff.current(inv)
+    if item and item.active:
+        return _cancel_lab_ops(request, inv, item, detail)
     recorded = nonconformances.current(inv)
     initial = {"expected_revision": inv.revision}
     if recorded is not None:
@@ -2342,6 +2432,8 @@ def investigation_nonconformance(request, pk):
         correcting=recorded is not None,
         initial_system="" if recorded else nonconformance_last_system(),
     )
+    if request.method == "GET" and not item and not recorded and lab_ops.enabled():
+        nc_forms.request_link(form, request.path + "?lab_ops=request")
     title = "Correct nonconformance" if recorded else "Record nonconformance"
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data

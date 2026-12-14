@@ -230,3 +230,133 @@ def test_withdrawal_page_waits_for_the_hold(client, world):
     )
     response = client.get(reverse("impact:withdraw", args=[assessment.pk]))
     assert response.status_code == 403 and "is active" in text(response)
+
+
+@pytest.fixture
+def lab_ops_connection(settings, monkeypatch):
+    from nonconformances import lab_ops
+
+    settings.LAB_OPS_BASE_URL = "https://lab.example.invalid"
+    settings.LAB_OPS_QM_BASE_URL = "https://qm.example.invalid"
+    settings.LAB_OPS_TOKEN = "synthetic-lab-ops-token"
+    calls = []
+
+    def call(method, url, *, key=None, body=None):
+        if method == "GET":
+            assert url.endswith("/api/v1/capabilities/")
+            return 200, {"modules": {"nonconformance": True}, "scopes": ["nc.open"]}
+        calls.append((key, body))
+        return 201, {
+            "number": "NC-000125",
+            "status": "open",
+            "url": "https://lab.example.invalid/quality/nonconformances/125/",
+        }
+
+    monkeypatch.setattr(lab_ops, "_call", call)
+    return calls
+
+
+def test_start_assessment_with_lab_ops_request(client, world, lab_ops_connection):
+    import json
+
+    from nonconformances import handoff
+
+    people = world["people"]
+    client.force_login(people["author"])
+    start = reverse("impact:new")
+    assert "Proposed severity for Lab Ops" in text(client.get(start))
+    values = {
+        "cause": "equipment",
+        "equipment": world["balance"].pk,
+        "title": "Synthetic calibration failure",
+        "description": "Internal notes stay in QM LIMS",
+        "found_on": today(),
+        "period_from": today(),
+        "period_until": today(),
+        "lab_ops_severity": "minor",
+    }
+    assert (
+        client.post(
+            start,
+            {
+                **values,
+                "nonconformance_system": "Manual",
+                "nonconformance_number": "MANUAL-1",
+            },
+        ).status_code
+        == 422
+    )
+    assert not Assessment.objects.exists()
+
+    response = client.post(start, values)
+    assert response.status_code == 302
+    assessment = Assessment.objects.get()
+    item = handoff.current(assessment)
+    assert item.step == "start" and item.requested_by == people["author"]
+    assert not lab_ops_connection
+    payload = json.loads(item.body)
+    assert payload["title"] == assessment.title
+    assert "SYN-BAL-07" in payload["description"]
+    assert f"Period of concern: {today()}" in payload["description"]
+    assert "Internal notes" not in item.body
+    assert payload["reference"]["url"] == "https://qm.example.invalid" + response["Location"]
+    detail = client.get(response["Location"])
+    assert "Waiting for Lab Ops" in text(detail) and "Cancel Lab Ops request" in text(detail)
+    assert handoff.deliver_waiting() == 1
+    assert "NC-000125" in text(client.get(response["Location"]))
+
+
+def test_affected_assessment_concludes_with_a_waiting_lab_ops_request(
+    client, world, lab_ops_connection
+):
+    from nonconformances import handoff
+
+    assessment = begin(world)
+    decide_all(world, assessment, decision=Item.Decision.AFFECTED)
+    assessment = fresh(assessment)
+    url = reverse("impact:conclude", args=[assessment.pk])
+    request_url = reverse("impact:nonconformance", args=[assessment.pk]) + "?lab_ops=request"
+    client.force_login(world["people"]["reviewer"])
+    assert (
+        client.post(
+            request_url,
+            {
+                "expected_revision": assessment.revision,
+                "severity": "major",
+            },
+        ).status_code
+        == 403
+    )
+
+    quality = world["people"]["approver"]
+    client.force_login(quality)
+    response = client.get(url)
+    assert "Request Lab Ops nonconformance" in text(response)
+    assert (
+        client.post(
+            request_url,
+            {
+                "expected_revision": assessment.revision,
+                "severity": "major",
+            },
+        ).status_code
+        == 302
+    )
+    item = handoff.current(assessment)
+    assert item.step == "conclusion" and item.requested_by == quality
+    assert "Waiting for Lab Ops" in text(client.get(url))
+    assert "nonconformance_number" not in client.get(url).content.decode()
+    assert (
+        client.post(url, signed(quality, expected_revision=assessment.revision)).status_code == 422
+    )
+    assert (
+        client.post(url, signed(quality, expected_revision=fresh(assessment).revision)).status_code
+        == 302
+    )
+    frozen = fresh(assessment).evidence
+    assert frozen["nonconformance"]["kind"] == "lab_ops_request"
+    assert handoff.deliver_waiting() == 1
+    assert fresh(assessment).evidence == frozen
+    detail = client.get(reverse("impact:detail", args=[assessment.pk]))
+    assert "NC-000125" in text(detail)
+    assert "The signed conclusion kept the waiting request" in text(detail)
