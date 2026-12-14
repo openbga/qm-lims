@@ -4,7 +4,7 @@ urls: accounts:two_factor
 views: accounts.views.two_factor_page
 templates: accounts/two_factor.html, accounts/two_factor_codes.html
 models: accounts.User, accounts.SecurityKey, accounts.RecoveryCode, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Manage your own second sign-in factor: security keys and passkeys, an authenticator app and one-time recovery codes. Add or remove factors, make new codes, or turn it off.
 ---
 
@@ -47,6 +47,7 @@ The **Account access** breadcrumb and a short introduction (which, when the site
 - When the site is opened by an IP address, an info notice says **Security keys work only when this site is opened by its host name over HTTPS, not by an IP address.**
 - The form card shows its introduction and one button that opens its form in a dialog: **Set up two-factor sign-in** when off, **Change two-factor sign-in** when on (without JavaScript the form shows in the card). A key's **Remove** button opens the same dialog, where **Remove** with the key's name is among the actions. When off, the form has **Current password** and two buttons. When on, the form has **Current password** and a code field (**Code from your authenticator app or a recovery code**, or **Recovery code** without an app), with the hint to leave it empty to confirm with your security key.
 - After new recovery codes are made, this URL shows **Your recovery codes** instead: ten codes in a numbered list and the link **I have saved the codes**.
+- **On since**, **Set up** and **Added** use the laboratory’s calendar and date format. Last use keeps its time and zone.
 
 ## Actions
 

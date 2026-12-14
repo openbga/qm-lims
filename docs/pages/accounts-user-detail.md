@@ -37,6 +37,8 @@ Signed-in, active users with the explicit **admin** role; other users receive 40
 
 The breadcrumbs (Users and roles › username) precede the title, with the account's status and roles below it. The first three account actions are buttons at the right of the header; the others are in its **More** menu. The **Account** card lists the account facts. **Account history** shows newest events with recorded values and any signature manifestation, then "Showing X–Y of N account events" with paging. There are 30 events per page; an empty history says **No account events recorded**.
 
+The two-factor start date and the organization sign-in link date use the laboratory’s calendar and date format. Last use keeps its time and zone.
+
 ## Actions
 
 | Action | Shown when | Result |

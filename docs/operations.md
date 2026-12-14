@@ -662,6 +662,7 @@ The date setting also applies to these calendar dates on staff lists and records
 | **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
 | **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use, including confirmations and pending requalification notices |
 | **Materials** and **Suppliers** | Local day each record was created |
+| **Two-factor sign-in** and account details | Start date, app and key setup dates and the day organization sign-in was linked |
 | **Methods**, method evidence and proficiency testing | Completion, review, due, receipt and report dates, including overdue results |
 | **Rule sets** | Local days of the effective start and end. The end instant remains exclusive. |
 | Supplier records | Qualification periods, lot receipt dates and certificate issue dates on the lot and supplier certificate record |
