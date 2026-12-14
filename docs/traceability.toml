@@ -572,13 +572,16 @@
     "e2e/test_linked_staff_formats_journey.py",
     "e2e/test_record_calendar_journey.py",
     "e2e/test_staff_display_journey.py",
+    "monitoring/tests/test_schedule_display.py",
     "planning/tests/test_display_formats.py",
     "planning/tests/test_display_pages.py",
     "planning/tests/test_staff_display.py",
     "tests/test_linked_staff_formats.py",
     "tests/test_record_calendar.py",
     "tests/test_staff_display_components.py",
+    "tests/test_staff_record_totals.py",
     "validation/tests/test_record_calendar.py",
+    "whatsnew/tests/test_staff_display.py",
 ]
 "Shared interface components, form controls and per-user preferences" = [
     "e2e/test_alignment.py",

@@ -34,6 +34,13 @@ def display_day(value):
     return dateformat.format(value, choice("DISPLAY_DATE_FORMAT", DATE_FORMATS))
 
 
+def display_period(start, last):
+    """Plain staff text for an inclusive date range. Show a single day just once."""
+    if start == last:
+        return display_day(start)
+    return f"{display_day(start)} to {display_day(last)}"
+
+
 def calendar_day(value):
     """An optional date in a read-only staff cell. Never parse recorded text or drop a time."""
     if value is None:

@@ -72,6 +72,7 @@ Lists the periodic reviews of the people's access, of the audit trail and of the
 
 ## Rules and hidden logic
 
+- The count in **Open actions** uses the laboratory’s number format. The same count appears in **Status** when a concluded review still has actions open and does not require re-validation.
 - The review period and next due date use the laboratory’s date format. Sorting by either column orders the actual dates.
 - **Order**: newest opened first by default.
 - **Permissions**: the view requires quality, auditor or admin.

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.urls import NoReverseMatch, reverse
 
 from core import preferences
+from core.display import display_period
 from core.navigation import SECTIONS
 from pagedocs.docs import doc_for
 from pagedocs.markdown import render
@@ -137,5 +138,7 @@ def shown_groups(entries, flags, before):
                     }
                 )
             sections.append({"impact": section.impact, "label": section.label, "items": items})
-        groups.append({"group": group, "sections": sections})
+        groups.append(
+            {"group": group, "range": display_period(group.start, group.end), "sections": sections}
+        )
     return groups

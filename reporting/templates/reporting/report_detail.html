@@ -38,7 +38,7 @@
   {% if not latest %}<p class="mb-0">No version has been issued. A draft record holds no evidence.</p>{% endif %}
 {% endpanel %}
 {% if report.state == "withdrawn" %}
-{% panel title="Recipient notifications" heading_id="notifications-heading" count=notifications|length table=True class="mb-3" %}
+{% panel title="Recipient notifications" heading_id="notifications-heading" count=notifications|length|display_number table=True class="mb-3" %}
   {% fill actions %}{% if can_issue and not awaiting_notification %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:notify' report.pk %}">Record notification</a>{% endif %}{% endfill %}
   {% if notifications %}
   <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Recipient notifications, scrollable">
@@ -81,7 +81,7 @@
     </table>
   </div>
 {% endpanel %}
-{% panel title="Checks" heading_id="checks-heading" count=check_count table=True class="mb-3" %}
+{% panel title="Checks" heading_id="checks-heading" count=check_count|display_number table=True class="mb-3" %}
   {% if checks %}
   <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Checks of this certificate, scrollable">
     <table class="table vr-table" aria-labelledby="checks-heading">
@@ -99,11 +99,11 @@
       </tbody>
     </table>
   </div>
-  {% if check_count > checks|length %}<p class="small vr-muted mb-0">The {{ checks|length }} newest of {{ check_count }} checks are shown.</p>{% endif %}
+  {% if check_count > checks|length %}<p class="small vr-muted mb-0">The {{ checks|length }} newest of {{ check_count|display_number }} checks are shown.</p>{% endif %}
   {% else %}{% url 'reporting:check' as check_url %}{% empty_state title="Not checked yet" body="A check that finds one of its versions is listed here: when, which file, what it answered and who checked." action_url=check_url action_label="Check a certificate" %}{% endif %}
 {% endpanel %}
 {% include "reporting/_certificate.html" with snapshot=snapshot only %}
-{% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length class="mb-3" %}{% signature_list signatures=signatures subject="Certificate record" hash=True %}{% endpanel %}
+{% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length|display_number class="mb-3" %}{% signature_list signatures=signatures subject="Certificate record" hash=True %}{% endpanel %}
 {% endif %}
 {% if can_audit %}{% history_panel events=history empty_title="No history yet" %}{% endhistory_panel %}{% endif %}
 {% endblock %}

@@ -6,9 +6,10 @@ title: Read dates and counts consistently across dashboards and reminders
 area: Dashboards and Planning
 link: quality:flow
 ---
-The laboratory’s chosen formats now apply to dashboard dates, counts and figures, **Material lots** dates and **Reminders**. Counts on the **Audit trail**, **Laboratory operations** and **Stability and retention** pages now match the totals below their lists. Dates on lot and method summaries and in stock confirmations match the linked records. Page headings and list footers also use the chosen formats. The Quality comparison uses less space between columns on a phone. Reminder details use the full width of their column.
+The laboratory’s date and number formats now carry through from dashboards and **Reminders** to the lists and records they open, including **Material lots** and **Sampling schedules**. You’ll also see them in page headings, list footers, stock confirmations and **What’s new**. On phones, the Quality comparison uses narrower gaps between columns and reminder details use the full width of their column.
 
 ## Technical notes
 
 - The existing `DISPLAY_DATE_FORMAT` and `DISPLAY_NUMBER_FORMAT` settings apply. Defaults remain ISO dates and ungrouped numbers with a decimal point. See `docs/operations.md`.
+- The number setting covers audit and queue totals, open actions on periodic reviews, contract approvals and linked records on supplier qualifications and certificates. The date setting also applies to lot and method summaries.
 - Entry formats, identifiers, timestamps, signed evidence and exports stay unchanged. There is no migration.

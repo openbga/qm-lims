@@ -646,6 +646,10 @@ These choices apply to read-only period and table dates, counts and elapsed days
 | **Audit trail** | Matching event count |
 | **Laboratory operations** and **Stability and retention** | Queue counts |
 | **Material lots** and individual lots | Receipt, retest and expiry dates, reassessment sampling and new retest dates, retention anchors and dates |
+| **What’s new** | Entry dates, monthly date ranges and monthly and unread counts |
+| **Periodic reviews** | Number of open actions |
+| Contract laboratories and supplier qualifications | Method and approval counts, linked result totals and counts in revocation notices |
+| Certificate records | Counts of checks, recipient notifications and electronic signatures |
 | Individual methods | Completion dates of evidence records, due dates and total number of participations |
 | **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
 | Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
@@ -659,6 +663,7 @@ The date setting also applies to these calendar dates on staff lists and records
 | Method evidence and proficiency testing | Completion, due, receipt and report dates |
 | Supplier records | Qualification periods and lot receipt dates |
 | **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
+| **Monitoring** | Schedule periods, including start and due dates on schedule, point and route records |
 | **Stability** | Approval days on the protocol list, study start and pull calendars, retention and examination dates |
 
 Browser printing uses the same values. Month names are in English. A change of number format

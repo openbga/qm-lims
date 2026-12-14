@@ -3,6 +3,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.context_processors import account_navigation
+from core.display import display_number
 
 from . import catalogue
 
@@ -14,7 +15,10 @@ def index(request):  # whatsnew:index, /whats-new/
     entries, errors = catalogue.load()
     before = catalogue.mark_seen(request, entries)
     groups = catalogue.shown_groups(entries, account_navigation(request), before)
-    toc = [(g["group"].anchor, f"{g['group'].label} ({g['group'].count})") for g in groups]
+    toc = [
+        (g["group"].anchor, f"{g['group'].label} ({display_number(g['group'].count)})")
+        for g in groups
+    ]
     return render(
         request,
         "whatsnew/index.html",

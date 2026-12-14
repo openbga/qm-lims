@@ -4,7 +4,7 @@ urls: monitoring:schedule_list
 views: monitoring.plan_views.schedule_list
 templates: ops/list.html
 models: monitoring.Schedule, monitoring.Missed, monitoring.Point, monitoring.Route
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: How often each monitoring point is sampled, with the next sample awaited and any missed sample still without a reason. Find schedules that are due or missed and open one. Quality adds schedules from the point.
 ---
 
@@ -72,6 +72,7 @@ The register of sampling schedules. A schedule makes one sample of a point due i
 
 ## Rules and hidden logic
 
+- **Next sample** and its due date use the laboratory’s date format. A one-day period shows one date. A longer period includes both days shown.
 - **State shown**: missed samples without a reason first; then Ended; then Due (the period under way has no sample yet); then Sampled (the period under way has one); otherwise Upcoming.
 - **Periods**: worked out from the first day, the frequency and the samples logged; nothing is stored. Days are the installation's local days. Any sample of the point in the schedule's state taken on a day of the period meets it.
 - **Due now** and **Missed, no reason recorded** are worked out for every schedule before paging. The quality dashboard counts the rows of **Missed, no reason recorded** and dates the oldest from the first day of its earliest missed period.

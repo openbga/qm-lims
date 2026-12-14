@@ -69,6 +69,7 @@ The evidence that a contract laboratory may perform one test method between two 
 
 ## Rules and hidden logic
 
+- The total above the latest reports and the count in the revocation notice use the laboratory’s number format. The signing screen retains the original count.
 - Validity and report dates use the laboratory’s date format. The signing screen shows the validity period as YYYY-MM-DD.
 - **States**: Awaiting approval, then Approved once a second Quality user signs, then Revoked. No other change is possible and a revoked approval is final: record a new approval instead.
 - **State label**: for an approved record the label follows today's date: "Approved, starts later" before Valid from, Expiring soon within 30 days of Valid until, Expired after it.

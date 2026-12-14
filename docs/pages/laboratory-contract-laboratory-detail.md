@@ -72,6 +72,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 
 ## Rules and hidden logic
 
+- The total above the latest accepted reports uses the laboratory’s number format. Report numbers keep their original text.
 - Approval periods and report dates use the laboratory’s date format. Each acceptance time includes the time zone.
 - **Identity only**: this record approves nothing. A report from the laboratory is accepted only under an approval for the test's method that is signed, not revoked, and whose dates include the date of the report.
 - **Expired is not revoked**: an Expired approval still covers a report dated within its dates. A Revoked approval covers nothing.

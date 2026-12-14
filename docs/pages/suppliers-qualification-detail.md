@@ -70,6 +70,7 @@ The evidence that a supplier's certificate results can be relied on for one mate
 
 ## Rules and hidden logic
 
+- The total above the latest proposals and the count in the revocation notice use the laboratory’s number format. The signing screen retains the original count.
 - The validity period follows the laboratory’s date format. Approval and revocation show the dates as YYYY-MM-DD.
 - **States**: Awaiting approval, then Approved once a second Quality user signs, then Revoked. No other change is possible and a revoked qualification is final: record a new qualification instead.
 - **State label**: for an approved record the label follows today's date: "Approved, starts later" before Valid from, Expiring soon within 30 days of Valid until, Expired after it.

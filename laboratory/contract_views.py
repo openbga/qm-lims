@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 
+from core.display import display_number
 from core.services import require_role
 
 from . import contract
@@ -96,7 +97,7 @@ def _uses_section(uses, total, *, with_approval):
         "and adds a row."
     )
     if total > len(uses):
-        note += f" Showing the latest {len(uses)} of {total}."
+        note += f" Showing the latest {len(uses)} of {display_number(total)}."
     return section(
         "Results that relied on this laboratory"
         if with_approval
@@ -226,8 +227,8 @@ def contract_laboratory_list(request):
             cell(item.code, _laboratory_url(item), sub=item.name),
             item.location,
             _approval_state(by_laboratory.get(item.pk, []), today),
-            cell(str(item.current_count), numeric=True),
-            cell(str(item.waiting_count), numeric=True),
+            cell(display_number(item.current_count), numeric=True),
+            cell(display_number(item.waiting_count), numeric=True),
         ]
         for item in page
     ]
@@ -422,9 +423,10 @@ def contract_approval_detail(request, pk):
         notice = {
             "tone": "warning",
             "label": "Assess the results",
-            "text": f"{total} accepted report{'s' if total != 1 else ''} relied on this approval "
-            "before it was revoked. Each result stands as recorded. Assess them under your "
-            "procedure: the software records no assessment and holds no lot by itself.",
+            "text": f"{display_number(total)} accepted report{'s' if total != 1 else ''} "
+            "relied on this approval before it was revoked. Each result stands as recorded. "
+            "Assess them under your procedure: the software records no assessment and holds "
+            "no lot by itself.",
         }
     return record_page(
         request,

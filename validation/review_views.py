@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
 from catalog.web import form_status
-from core.display import display_day
+from core.display import display_day, display_number
 from core.models import AuditEvent
 from core.services import require_role
 from laboratory.ui import (
@@ -134,7 +134,7 @@ def review_list(request):
     )
     rows = []
     for item in page:
-        label, tone = services.review_status(item, item.open_findings)
+        label, tone = services.review_status(item, item.open_findings, count_text=display_number)
         rows.append(
             [
                 cell(item.label, review_url(item), sub=item.procedure_ref),
@@ -143,7 +143,7 @@ def review_list(request):
                 person(item.reviewer),
                 status(label, tone),
                 calendar_day(item.next_due),
-                cell(str(item.open_findings), numeric=True),
+                cell(display_number(item.open_findings), numeric=True),
             ]
         )
     return list_page(
@@ -646,7 +646,7 @@ def review_detail(request, pk):
     evidence = _evidence(review)
     live = review.state == PeriodicReview.State.OPEN
     open_count = sum(1 for f in findings if f.state == ReviewFinding.State.OPEN)
-    label, tone = services.review_status(review, open_count)
+    label, tone = services.review_status(review, open_count, count_text=display_number)
     sections = []
     if evidence is not None:
         content = evidence[review.kind]

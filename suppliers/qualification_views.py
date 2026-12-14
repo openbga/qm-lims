@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from catalog.web import form_status, run
+from core.display import display_number
 from core.services import require_role
 from laboratory.forms import SigningForm
 from laboratory.ui import (
@@ -184,7 +185,7 @@ def _accepted_section(qualification):
         "test under this qualification, with the lot as it stands now."
     )
     if total > len(rows):
-        note += f" Showing the latest {len(rows)} of {total}."
+        note += f" Showing the latest {len(rows)} of {display_number(total)}."
     return total, section(
         "Supplier results that relied on this qualification",
         [
@@ -241,10 +242,11 @@ def qualification_detail(request, pk):
         notice = {
             "tone": "warning",
             "label": "Assess the results",
-            "text": f"{signed} accepted supplier result{'s' if signed != 1 else ''} relied on "
-            "this qualification before it was revoked. The revocation does not undo them. "
-            "Assess them under your procedure: the software records no assessment and holds "
-            "no lot by itself. A proposal not yet accepted can no longer be signed.",
+            "text": f"{display_number(signed)} accepted supplier "
+            f"result{'s' if signed != 1 else ''} relied on this qualification before it was "
+            "revoked. The revocation does not undo them. Assess them under your procedure: the "
+            "software records no assessment and holds no lot by itself. A proposal not yet "
+            "accepted can no longer be signed.",
         }
     return record_page(
         request,
