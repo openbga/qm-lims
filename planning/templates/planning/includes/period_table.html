@@ -1,12 +1,20 @@
 {% load ui %}
 <div class="vr-table-wrap">
-  <table class="table vr-table" aria-labelledby="{{ label }}">
+  <table class="table vr-table vr-queue-table" aria-labelledby="{{ label }}">
     <caption class="visually-hidden">{{ caption }}</caption>
     <thead><tr>
       <th scope="col">Figure</th>
       {% if monthly %}<th scope="col">Trend</th>{% endif %}
       {% for period in periods %}
-        <th scope="col" class="text-end vr-nowrap">{{ period.label }}<span class="vr-sub">{{ period.start|date:"Y-m-d" }} to {{ period.end|date:"Y-m-d" }}</span></th>
+        <th scope="col" class="text-end">
+          {{ period.label }}
+          {% if monthly %}
+            <span class="vr-unit d-block vr-nowrap">{% if period.start == period.end %}Day {{ period.start|date:"j" }}{% else %}Days {{ period.start|date:"j" }}–{{ period.end|date:"j" }}{% endif %}</span>
+          {% else %}
+            <span class="vr-unit d-block vr-nowrap">{{ period.start|date:"Y-m-d" }}</span>
+            <span class="vr-unit d-block vr-nowrap">to {{ period.end|date:"Y-m-d" }}</span>
+          {% endif %}
+        </th>
       {% endfor %}
     </tr></thead>
     <tbody>
@@ -19,7 +27,7 @@
             {% if cell.url %}<a href="{{ cell.url }}" aria-label="{{ row.label }}, {{ cell.period }} {{ cell.value }}">{{ cell.value }}</a>
             {% elif cell.value is None %}{% if row.key == "beyond" %}<span class="vr-muted">{% if cell.future_end %}Period not ended{% else %}No threshold{% endif %}</span>{% else %}<span class="vr-muted" aria-label="No value">—</span>{% endif %}
             {% else %}{{ cell.value }}{% endif %}
-            {% if cell.threshold is not None %}<span class="vr-sub">Over {{ cell.threshold }} day{{ cell.threshold|pluralize }}</span>{% endif %}
+            {% if cell.threshold is not None %}<span class="vr-unit d-block">Over {{ cell.threshold }} day{{ cell.threshold|pluralize }}</span>{% endif %}
           </td>
         {% endfor %}
       </tr>

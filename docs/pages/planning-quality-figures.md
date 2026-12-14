@@ -45,7 +45,7 @@ Signed-in reviewers, quality staff, auditors and administrators. Other roles rec
 
 ## Layout
 
-The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days. Monthly trends shows the same figures for the selected period with a line next to each row of values.
+The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days. Monthly trends shows the same figures for the selected period with a line next to each row of values. Each monthly column names the month and the days included.
 
 ## Actions
 

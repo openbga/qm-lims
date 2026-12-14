@@ -252,6 +252,18 @@ def test_monthly_investigations_and_deadlines_open_their_evidence(
         page.emulate_media(color_scheme="dark")
         page.goto(overview)
         assert page.evaluate(WIDER_THAN_THE_PAGE) == []
+        comparison = page.get_by_role("table", name="Period comparison")
+        selected = comparison.get_by_role(
+            "link", name="Investigations concluded, Selected period 1"
+        )
+        assert selected.evaluate(
+            "e => e.getBoundingClientRect().right <="
+            " e.closest('.vr-table-wrap').getBoundingClientRect().right"
+        )
+        for table in (comparison, monthly):
+            assert table.locator("thead th span").evaluate_all(
+                "els => els.length > 0 && els.every(e => e.scrollWidth <= e.clientWidth)"
+            )
         monthly.get_by_role("link", name=f"Deadlines met, {month} 1").click()
         expect(wait_for_enhanced(field(page, "Deadline"))).to_have_value("on_time")
         expect(page.locator("table tbody tr")).to_have_count(1)

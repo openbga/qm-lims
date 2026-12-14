@@ -5,6 +5,7 @@ impact: high
 title: Check investigation waits and calibration deadlines by month
 area: Planning
 link: planning:quality_figures
+pr: 181
 ---
 In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
 
