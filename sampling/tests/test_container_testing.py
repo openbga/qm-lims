@@ -72,6 +72,52 @@ def test_assignment_rechecks_role_revision_and_receipt(people, client):
     assert AnalyticalTest.objects.get().sample == record.sources.get(identifier="C2").sample
 
 
+@pytest.mark.parametrize("action", ["containers", "lot"])
+def test_assignment_rechecks_the_analyst_after_waiting_for_the_account(people, action):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connection, transaction
+
+    from core.models import AuditEvent
+
+    data = configure(people, mixed=True)
+    lot = receive(data)
+    record = collect(data, lot, "C1", "C2", total=2, extra=[item(lot, "LOT")])
+    sample = record.sources.get(kind="lot").sample
+    actor = people["analyst"]
+    before = lot.revision, AuditEvent.objects.count()
+    waiting = Event()
+
+    def observe_lock(execute, sql, params, many, context):
+        if "FOR NO KEY UPDATE" in sql and actor._meta.db_table in sql:
+            waiting.set()
+        return execute(sql, params, many, context)
+
+    def attempt():
+        try:
+            with connection.execute_wrapper(observe_lock):
+                if action == "containers":
+                    return assign(data, lot)
+                return testing.assign_tests(actor=actor, sample=sample, reason="Lot test")
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        # The initial role check sees the previous membership until this change commits.
+        with transaction.atomic():
+            type(actor).objects.select_for_update().get(pk=actor.pk)
+            actor.groups.clear()
+            result = pool.submit(attempt)
+            assert waiting.wait(timeout=10)
+        with pytest.raises(PermissionDenied, match="role"):
+            result.result(timeout=10)
+
+    lot.refresh_from_db()
+    assert not AnalyticalTest.objects.filter(lot=lot).exists()
+    assert (lot.revision, AuditEvent.objects.count()) == before
+
+
 def test_two_simultaneous_assignments_create_only_one_test_per_sample(people):
     from concurrent.futures import ThreadPoolExecutor
 

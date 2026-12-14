@@ -10,6 +10,7 @@ Resolve a hold on the requirements before collecting samples or assigning tests.
 
 ## Technical notes
 
-- Apply `catalog.0019_container_identity` and `sampling.0009_container_identity`. Existing approvals and assignments keep their original hashes. Plan versions allowing composites need a maximum size before they can record a blend.
+- Test assignment checks the analyst role again after locking the account. If the role changed while the request waited, neither individual nor lot tests are created.
+- Apply `catalog.0019_container_identity` and `sampling.0009_container_identity` with their merge migrations `catalog.0020_merge_container_identity` and `sampling.0010_merge_container_identity`. Existing approvals and assignments keep their original hashes. Plan versions allowing composites need a maximum size before they can record a blend.
 - Marked test requirements use `oq.test-requirement/8` with `per_container: true` and the underlying `result_schema`. Payloads missing either field are unsupported. The signed disposition records the counted containers and any supplementary composite results separately. The lot export includes the sample sources.
 - In `oq.certificate-data/1`, marked lines carry a `container_summary` and the individual `reviews`. An information-only scope shows the count without claiming conformity. A supplier statement or composite cannot replace an individual result. A single stability pull or reassessment cannot provide the required individual evidence.

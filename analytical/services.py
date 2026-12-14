@@ -255,6 +255,7 @@ def _assign_tests(
     require_role(actor, ANALYST)
     _require_reason(reason)
     get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, ANALYST)  # The role may have changed while waiting for the account.
     if sample is not None:
         sample = Sample.objects.get(pk=sample.pk)
         lot_id = sample.lot_id
