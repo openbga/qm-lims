@@ -355,6 +355,8 @@ def test_each_export_has_only_the_dates_that_applied_to_its_own_links(released):
     for subject, expected in ((lot, [original, shared]), (other, [shared, latest])):
         _, _, files = unpack(export({**released, "lot": subject}))
         package = json.loads(files["record.json"])
+        assert package["types"]["quality.qualityeventlink"]["fields"]
+        assert package["types"]["quality.qualityeventdeadline"]["fields"]
         rows = section(package, "quality_event_deadlines")["records"]
         assert [row["id"] for row in rows] == [row.pk for row in expected]
         assert all("links" not in row["fields"] for row in rows)

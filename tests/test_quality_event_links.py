@@ -287,6 +287,10 @@ def test_signed_result_and_lot_keep_original_evidence_and_export_new_history(cli
 
     _, _, files = unpack(export(released))
     record = json.loads(files["record.json"])
+    fields = record["types"]["quality.qualityeventlink"]["fields"]
+    kind = next(field for field in fields if field["name"] == "kind")
+    assert kind["choices"]["corrective"] == "Corrective action"
+    assert "quality.qualityeventdeadline" not in record["types"]
     rows = section(record, "quality_events")["records"]
     assert [row["id"] for row in rows] == [first.pk, corrected.pk, direct.pk]
     assert rows[1]["fields"]["replaces"] == first.pk
@@ -409,3 +413,13 @@ def test_link_forms_show_errors_keep_history_and_find_only_current_numbers(clien
     assert f"replaces link {first.pk}" in body
     assert f"replaces link {current.pk}" in body
     assert withdraw not in body
+
+
+def test_unlinked_lot_keeps_the_export_schema_free_of_event_choices(released):  # noqa: F811
+    _, _, files = unpack(export(released))
+    record = json.loads(files["record.json"])
+    assert section(record, "quality_events") is None
+    assert section(record, "quality_event_deadlines") is None
+    assert "quality.qualityeventlink" not in record["types"]
+    assert "quality.qualityeventdeadline" not in record["types"]
+    assert "quality.lot" in record["types"]

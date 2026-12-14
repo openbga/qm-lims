@@ -10,4 +10,4 @@ Quality staff can use **Link quality event** on a lot or a submitted test result
 
 ## Technical notes
 
-Migration `quality.0015_quality_event_links` adds an append-only table for external references. Entries, corrections and withdrawals record the actor and reason under `quality_event.link_recorded`, `quality_event.link_corrected` and `quality_event.link_withdrawn`. The lot export includes them in the `quality_events` section. The application makes no requests to the external system.
+Migration `quality.0015_quality_event_links` adds an append-only table for external references. Entries, corrections and withdrawals record the actor and reason under `quality_event.link_recorded`, `quality_event.link_corrected` and `quality_event.link_withdrawn`. The lot export includes them in the `quality_events` section. The type dictionary includes event definitions only for sections with records. The application makes no requests to the external system.

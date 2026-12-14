@@ -1033,6 +1033,9 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": c.records(s.key),
         }
         for s in LOT_SECTIONS
+        # Keep the existing type dictionary unchanged for lots without external
+        # events. The optional sections describe their choices only when present.
+        if s.key not in {"quality_events", "quality_event_deadlines"} or c.records(s.key)
     ] + [
         {
             "key": label.replace(".", "_"),
