@@ -9,6 +9,7 @@
 "OQ-001" = [
     "analytical/tests/test_replacement.py",
     "catalog/tests/test_attribute_schemes.py",
+    "catalog/tests/test_inspection_writers.py",
     "catalog/tests/test_supersession.py",
     "e2e/test_lot_inspection_journey.py",
     "e2e/test_requirement_applicability_journey.py",
@@ -29,6 +30,7 @@
 "OQ-002" = [
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
+    "catalog/tests/test_inspection_writers.py",
     "e2e/test_lot_record_journey.py",
     "tests/test_admin_read.py",
     "tests/test_audit_ui.py",
@@ -44,6 +46,7 @@
     "accounts/tests/test_announcement.py",
     "analytical/tests/test_isolate_review_filter.py",
     "analytical/tests/test_review_filters.py",
+    "catalog/tests/test_inspection_writers.py",
     "e2e/test_focus_return.py",
     "e2e/test_login_announcement.py",
     "e2e/test_lot_inspection_journey.py",
@@ -155,6 +158,7 @@
     "analytical/tests/test_holding_times.py",
     "analytical/tests/test_sample_use_views.py",
     "catalog/tests/test_holding_times.py",
+    "catalog/tests/test_inspection_writers.py",
     "e2e/test_aliquot_journey.py",
     "e2e/test_contract_laboratory_journey.py",
     "e2e/test_contract_staged_journey.py",
