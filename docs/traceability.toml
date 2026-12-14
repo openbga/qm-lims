@@ -66,6 +66,7 @@
     "validation/tests/test_awaiting_my_acceptance.py",
 ]
 "OQ-004" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
     "planning/tests/test_quality_figures.py::test_figures_and_drilldowns_require_a_reader_role",
     "accounts/tests/test_access.py",
     "accounts/tests/test_admin_password.py",
@@ -256,6 +257,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
     "analytical/tests/test_attribute_sampling.py",
@@ -308,6 +310,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
     "analytical/tests/test_lot_authored_by.py",
@@ -371,6 +374,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "analytical/tests/test_calculations_bench.py",
     "catalog/tests/test_method_resources.py",
     "catalog/tests/test_proficiency.py",
