@@ -23,6 +23,7 @@ SECTIONS = [
     "Open investigations",
     "Unassigned signals",
     "Dates that block work",
+    "Figures",
 ]
 QUALITY = reverse("quality:quality_dashboard")
 

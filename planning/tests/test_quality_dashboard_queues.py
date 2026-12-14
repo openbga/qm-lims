@@ -43,7 +43,7 @@ pytestmark = pytest.mark.django_db
 
 HEADINGS = dict(
     zip(
-        ("decisions", "assessments", "approvals", "investigations", "signals", "dates"),
+        ("decisions", "assessments", "approvals", "investigations", "signals", "dates", "figures"),
         TITLES,
         strict=True,
     )

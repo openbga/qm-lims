@@ -46,6 +46,7 @@ TITLES = [
     "Open investigations",
     "Unassigned signals",
     "Dates that block work",
+    "Figures",
 ]
 # The ceiling of the quality dashboard with a few records in its queues (measured: see
 # test_the_cost_does_not_grow_with_the_records).

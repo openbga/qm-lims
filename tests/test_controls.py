@@ -7,10 +7,11 @@ A page gets it through a Django form field, never by writing the native element 
 import re
 from pathlib import Path
 
+import pytest
 from django import forms
 from django.conf import settings
 
-from core.forms import PINForm, SignForm
+from core.forms import PINForm, SignForm, mark_required_when
 
 ROOT = Path(settings.BASE_DIR)
 WIDGETS = ROOT / "templates/django/forms/widgets"
@@ -65,6 +66,31 @@ class Controls(forms.Form):
     )
     kind = forms.ChoiceField(choices=[("a", "A"), ("b", "B")])
     flag = forms.BooleanField(required=False)
+
+
+@pytest.mark.parametrize(
+    ("controller", "dependent", "message"),
+    [
+        (forms.CheckboxInput(), forms.TextInput(), "controller 'kind'"),
+        (forms.SelectMultiple(), forms.TextInput(), "controller 'kind'"),
+        (forms.TextInput(), forms.TextInput(), "controller 'kind'"),
+        (forms.NullBooleanSelect(), forms.TextInput(), "controller 'kind'"),
+        (forms.Select(), forms.RadioSelect(), "dependent field 'detail'"),
+        (forms.Select(), forms.CheckboxSelectMultiple(), "dependent field 'detail'"),
+        (forms.Select(), forms.SplitDateTimeWidget(), "dependent field 'detail'"),
+    ],
+)
+def test_conditional_required_refuses_unsupported_widgets(controller, dependent, message):
+    class ConditionalForm(forms.Form):
+        kind = forms.ChoiceField(choices=[("a", "A")], widget=controller)
+        detail = forms.CharField(required=False, widget=dependent)
+
+        def __init__(self):
+            super().__init__()
+            mark_required_when(self, "detail", "kind", "a")
+
+    with pytest.raises(ValueError, match=f"^ConditionalForm: required marker {message}"):
+        ConditionalForm()
 
 
 def test_number_is_text_with_exact_string_and_safe_keypad():
