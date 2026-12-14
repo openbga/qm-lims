@@ -192,6 +192,10 @@ def _exceptions(test, current, batch):
                 evidence["outside"] = outside
         if corrections := testing.corrections(test):
             evidence["corrections"] = corrections
+        # The reportable result stays in linked_test. A corrected mass, for example,
+        # is recorded in the weighing unit even when the result is a percentage.
+        if evidence and test.spec.reading_unit != test.spec.unit:
+            evidence["reading_unit"] = test.spec.reading_unit
     if batch.get("checks"):
         checks = {check.code: check for check in test.batch.method_spec.qc_checks}
         earlier = test.batch.qc_results.filter(correction__isnull=False).select_related(

@@ -126,6 +126,7 @@
     "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
     "worksheets/tests/test_entry_references.py::test_plan_and_citation_sign_exact_authorship_without_changing_the_clock",
     "worksheets/tests/test_link_exceptions.py::test_a_signed_exception_stays_visible_after_its_value_is_corrected",
+    "worksheets/tests/test_link_exceptions.py::test_corrected_masses_keep_the_reading_unit_across_signatures",
     "worksheets/tests/test_cited_copies.py::test_a_change_of_citation_never_silently_carries_the_last_copy",
     "worksheets/tests/test_entry_upgrade.py",
     "worksheets/tests/test_reading_upgrade.py",

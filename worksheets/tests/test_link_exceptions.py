@@ -9,12 +9,15 @@ from django.utils import timezone
 
 from analytical import services as testing
 from analytical.models import AnalyticalTest
+from analytical.tests.test_mass_variation import TABLETS
 from catalog import services as catalog
+from catalog.tests.factories import numeric_line
 from catalog.tests.test_decision_rules import guarded_line
+from catalog.tests.test_stage_tables import LABEL, mass_line
 from core.decision_rules import NON_BINARY
-from tests.test_integrated_journey import approve
+from tests.test_integrated_journey import PIN, approve, assign_and_sample
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
-from worksheets import links, services
+from worksheets import links, presentation, services
 from worksheets.tests.test_links import (
     assign,
     batch_for,
@@ -56,6 +59,115 @@ def review_pages(client, sheet):
         response = client.get(url(name, sheet))
         assert response.status_code == 200
         yield response.content.decode()
+
+
+def mass_worksheet(data):
+    people = data["people"]
+    actor, method = people["author"], data["method"].method
+    spec = catalog.new_specification_revision(
+        actor=actor,
+        specification=data["spec"].specification,
+        basis="Synthetic mass variation",
+        effective_from=timezone.now(),
+        effective_until=timezone.now() + timedelta(days=365),
+        reason="Use a separate unit for the raw observations",
+    )
+    catalog.remove_test_line(actor=actor, line=spec.tests.get(), reason="Replace the line")
+    numeric_line(actor, spec, method, unit=LABEL, reporting_decimals=1)
+    mass_line(actor, spec, method)
+    data["spec"] = approve(spec, people["approver"])
+    tests, holds = testing.assign_tests(
+        actor=people["analyst"], sample=assign_and_sample(data), reason="Synthetic tests"
+    )
+    assert not holds
+    by_code = {test.test_code: test for test in tests}
+    assay, test = by_code["assay"], by_code["mass-variation"]
+    observe(data, assay, "99.0")
+    assay, _ = testing.submit_test(
+        actor=people["analyst"], test=assay, expected_revision=assay.revision, reason="Complete"
+    )
+    testing.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=assay,
+        expected_revision=assay.revision,
+        reason="Checked the source result",
+    )
+    sheet = open_sheet(data, test, checklist(data))
+    record(sheet, note=NOTE)
+    original = observe(data, test, "195.0")
+    testing.correct_observation(
+        actor=sheet.created_by,
+        observation=original,
+        value=Decimal(TABLETS[0]),
+        raw_reference="SYN-RECHECK",
+        reason="Checked the original mass",
+    )
+    for value in TABLETS[1:]:
+        observe(data, test, value)
+    return sheet, test
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_corrected_masses_keep_the_reading_unit_across_signatures(
+    integrated, client, monkeypatch, legacy
+):
+    sheet, test = mass_worksheet(integrated)
+    pair = "195.0 mg → 196.0 mg"
+    client.force_login(sheet.created_by)
+    for name in ("detail", "submit", "cancel"):
+        response = client.get(url(name, sheet))
+        assert response.status_code == 200
+        assert pair in response.text
+
+    exceptions = links._exceptions
+
+    def earlier_evidence(*args):
+        evidence = exceptions(*args)
+        evidence.pop("reading_unit", None)
+        return evidence
+
+    with monkeypatch.context() as old:
+        if legacy:
+            old.setattr(links, "_exceptions", earlier_evidence)
+        sheet = signed(sheet, "submit")
+    before = signatures(sheet).values().get()
+    assert sheet.submission["linked_exceptions"].get("reading_unit") == (None if legacy else "mg")
+    assert "Matches the current test evidence." in client.get(url("detail", sheet)).text
+    result, _ = testing.submit_test(
+        actor=sheet.created_by, test=test, expected_revision=test.revision, reason="Complete"
+    )
+    assert result.reportable_with_unit == f"5.0 {LABEL}"
+    reviewer = integrated["people"]["reviewer"]
+    client.force_login(reviewer)
+    for page in review_pages(client, sheet):
+        assert "Correction at submission" in page
+        assert page.count(pair) == 2
+        assert f"195.0 {LABEL}" not in page and f"196.0 {LABEL}" not in page
+        assert result.reportable_with_unit in page
+    decision = signed(sheet, "review", reviewer)
+    assert decision.review_evidence["linked_test"]["unit"] == LABEL
+    assert decision.review_evidence["linked_exceptions"]["reading_unit"] == "mg"
+    testing.review_test(
+        actor=reviewer, pin=PIN, test=result, expected_revision=result.revision, reason="Checked"
+    )
+    page = client.get(url("detail", sheet)).text
+    assert "Correction at review" in page and page.count(pair) == 3
+    assert page.count(result.reportable_with_unit) >= 2
+    assert decision.submission == before["content"]["submission"]
+    assert signatures(sheet).values().get(pk=before["id"]) == before
+
+
+def test_an_older_correction_cannot_borrow_a_different_test_or_requirement_unit():
+    test = AnalyticalTest(pk=12, requirement={"source": "SYN-OTHER"})
+    for pk, digest in ((13, links.canonical_hash(test.requirement)), (12, "0" * 64)):
+        snapshot = {
+            "linked_test": {"id": pk, "requirement_hash": digest, "unit": LABEL},
+            "linked_exceptions": {"corrections": [{"recorded": "195.0", "corrected_to": "196.0"}]},
+        }
+        _, exceptions = presentation._signed_reference(snapshot, test)
+        assert exceptions["reading_unit"] == "(unit unavailable)"
+        assert "reading_unit" not in snapshot["linked_exceptions"]
 
 
 def test_open_reading_and_correction_precede_notes_and_do_not_create_a_result(integrated, client):

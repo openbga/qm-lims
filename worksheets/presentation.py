@@ -3,6 +3,7 @@
 from django.urls import reverse
 from django.utils.html import format_html
 
+from analytical.contracts import canonical_hash
 from analytical.models import AnalyticalTest, Investigation
 from core.templatetags.ui import preserve_spaces
 from laboratory import ui
@@ -35,7 +36,7 @@ def _correction(row, earlier, unit):
 
 
 def _exception_facts(record, evidence, label):
-    unit = record["unit"]
+    unit = evidence.get("reading_unit", record["unit"])
     for row in evidence.get("outside", []):
         reading = f"Replicate {row['replicate']} · {row['value']} {unit}".strip()
         yield label("reading"), ui.cell("Outside limits", tone="danger", sub=reading)
@@ -139,12 +140,32 @@ def _changes(frozen, current, exceptions_changed):
     return " · ".join(changed) or "The linked evidence changed after signing."
 
 
+def _signed_reference(snapshot, test):
+    """Display older corrections using only the requirement cited by that signature."""
+    record = snapshot.get("linked_test")
+    evidence = snapshot.get("linked_exceptions", {})
+    if (
+        not record
+        or "reading_unit" in evidence
+        or not ("corrections" in evidence or "outside" in evidence)
+    ):
+        return record, evidence
+    matches = record["id"] == test.pk and record["requirement_hash"] == canonical_hash(
+        test.requirement
+    )
+    unit = test.spec.reading_unit if matches else "(unit unavailable)"
+    if unit != record["unit"]:
+        # Never add a field to a signed snapshot in place.
+        evidence = {**evidence, "reading_unit": unit}
+    return record, evidence
+
+
 def facts(sheet, source):
     if not source:
         return []
     current = source.record, source.exceptions
     rows = _facts(*current)
-    frozen = sheet.submission.get("linked_test"), sheet.submission.get("linked_exceptions", {})
+    frozen = _signed_reference(sheet.submission, source.test)
     if frozen[0]:
         if current != frozen:
             changes = _changes(frozen[0], source.record, frozen[1] != source.exceptions)
@@ -154,10 +175,7 @@ def facts(sheet, source):
             )
         else:
             rows.append(("Signed test reference", "Matches the current test evidence."))
-    decision = (
-        sheet.review_evidence.get("linked_test"),
-        sheet.review_evidence.get("linked_exceptions", {}),
-    )
+    decision = _signed_reference(sheet.review_evidence, source.test)
     if decision[0] and decision != current and decision != frozen:
         rows.extend(_facts(*decision, "return" if sheet.state == "returned" else "review"))
     rows.append(
