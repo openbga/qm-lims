@@ -80,6 +80,7 @@ Record what was sampled against the assigned plan and create each sample from th
 
 ## Rules and hidden logic
 
+- The system checks that your account is active and still has the analyst role when saving.
 - Never count an extra sample or a supplier result as a missing container. Use the rows shown for a marked visit. The separate amount and identifier fields apply to single samples.
 - **Required containers** come from the approved plan and the number of containers in the lot: fixed number; 1 + square root of N rounded up; every container; or a percentage rounded up, never below 1 and never above the lot size.
 - **Deviation**: when fewer containers than required or less than the plan's minimum amount are recorded, a deviation is required: "Record a deviation: plan requires <N> containers; <M> sampled; plan requires at least <amount> <unit>." (parts shown only for the shortfalls).

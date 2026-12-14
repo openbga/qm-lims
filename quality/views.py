@@ -329,12 +329,7 @@ def lot_detail(request, pk):
             and request.user.groups.filter(name__in=dates.RECORD_ROLES).exists(),
             "supplier_accepted": any(item.state == "accepted" for item in acceptances),
             "can_record": can_record,
-            "can_sample": can_record
-            and not (
-                assignment
-                and assignment.status == "hold"
-                and services.needs_individual_sampling(lot)
-            ),
+            "can_sample": can_record and not (assignment and assignment.status == "hold"),
             "can_review": request.user.groups.filter(name="reviewer").exists(),
             "can_dispose": request.user.groups.filter(name="quality").exists(),
             # A disposition author is refused on the signing page; not offered as the next step.
@@ -639,6 +634,8 @@ def receipt_correct(request, pk):
 def sample_new(request, pk):
     require_role(request.user, "analyst")
     lot = get_object_or_404(Lot, pk=pk)
+    if services.sampling_on_hold(lot):
+        return redirect("sampling:lot", pk=lot.pk)
     if services.needs_individual_sampling(lot):
         return redirect("sampling:sampling_new", pk=lot.pk)
     form = SampleForm(request.POST or None)

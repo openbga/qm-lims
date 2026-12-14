@@ -45,6 +45,54 @@ def _lots():
     return first.pk, second.pk, pending.pk
 
 
+def _held_lot(first):
+    from quality import services as quality
+    from sampling import services
+    from tests.receipts import on_site_receipt
+
+    example = Lot.objects.get(pk=first)
+    lot = quality.receive_lot(
+        actor=example.created_by,
+        number="SYNTHETIC-LOT-RESIN-HOLD",
+        material=example.material,
+        rules=example.rules,
+        reason="Synthetic lot awaiting assignment",
+        receipt=on_site_receipt(containers=1),
+    )
+    held = services.assign_requirements(
+        actor=example.created_by,
+        lot=lot,
+        material=services.current_assignment(example).material,
+        stage="incoming",
+        scope="not-specified",
+        reason="Check which scope applies",
+    )
+    assert held.status == "hold"
+    return lot.pk
+
+
+def _resolve_hold(page, base, first):
+    pk = db_call(lambda: _held_lot(first))
+    lot = base + reverse("quality:lot_detail", args=[pk])
+    direct = base + reverse("quality:sample_new", args=[pk])
+    page.goto(lot)
+    expect(page.get_by_text("Applicability hold", exact=True).first).to_be_visible()
+    for name in ("Add sample", "Record sampling"):
+        expect(page.get_by_role("link", name=name, exact=True)).to_have_count(0)
+    page.goto(direct)
+    expect(page).to_have_url(base + reverse("sampling:lot", args=[pk]))
+    page.get_by_role("link", name="Change requirements", exact=True).click()
+    expect_form(page, reverse("sampling:assign", args=[pk]))
+    field(page, "Scopes").fill("general")
+    field(page, "Reason").fill("Confirmed the general scope")
+    assert submit_signed(page, "Assign requirements") == 302
+    expect(page.get_by_text("Approved requirements frozen for this lot.")).to_be_visible()
+    page.goto(lot)
+    expect(page.get_by_role("link", name="Add sample", exact=True)).to_have_count(0)
+    page.get_by_role("link", name="Record sampling", exact=True).click()
+    expect_form(page, reverse("sampling:sampling_new", args=[pk]))
+
+
 def _check_page(page, artifacts, name):
     for width, size in [("narrow", NARROW), ("wide", WIDE)]:
         page.set_viewport_size(size)
@@ -300,6 +348,7 @@ def exercise(base, browser, password, pin, artifacts=None):
             page.context.close()
 
     with session("demo_analyst") as page:
+        _resolve_hold(page, base, first)
         _sampling(page, base, first, second, artifacts)
     with session("demo_reviewer") as page:
         _review(page, base, pending, pin)

@@ -214,6 +214,11 @@ def correct_receipt(*, actor, receipt, reason, **values):
     return corrected
 
 
+def sampling_on_hold(lot):
+    """While applicability is unresolved there may be no frozen payload to check."""
+    return lot.qc_assignments.filter(superseded_by__isnull=True, status="hold").exists()
+
+
 def needs_individual_sampling(lot):
     """A hold can supersede the assignment but cannot erase a sampled lot's sources."""
     return lot.qc_assignments.filter(
@@ -226,10 +231,13 @@ def needs_individual_sampling(lot):
 def add_sample(*, actor, lot, reference, collected_at, reason):
     require_role(actor, "analyst")
     lot = lock_quarantined(actor, lot, "Only quarantined lots accept new samples.")
+    require_role(actor, "analyst")  # Check again if a role change held the account lock.
     if needs_individual_sampling(lot):
         raise ValidationError(
             "This lot needs individual container samples. Use Record sampling on its sampling page."
         )
+    if sampling_on_hold(lot):
+        raise ValidationError("Resolve the hold on this lot’s requirements before adding samples.")
     return _collect_locked_sample(
         actor=actor, lot=lot, reference=reference, collected_at=collected_at, reason=reason
     )

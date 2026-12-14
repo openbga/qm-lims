@@ -12,7 +12,7 @@ summary: Everything about one material lot: its receipt, supplier certificates, 
 
 ### Add a sample
 
-1. While the lot is in Quarantine, select [[Record sampling]] for individual container requirements or [[Add sample]] for other lots.
+1. Resolve any applicability hold on the quarantine lot. Select [[Record sampling]] for individual container requirements or [[Add sample]] for other lots.
 
 ### Record or correct the receipt details
 
@@ -93,7 +93,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Record sampling** | Quarantine lot with individual container requirements in force | Analyst | Records the samples and their sources under the approved plan |
-| **Add sample** | Quarantine lot without individual container requirements | Analyst | Opens Add sample for this lot |
+| **Add sample** | Quarantine lot with neither an applicability hold nor an individual container requirement | Analyst | Opens Add sample for this lot |
 | **Review disposition** | Quality role and lot is Quarantine, and you made none of the lot's records (otherwise the header says why, "Another quality person must sign") | Quality, independent of the lot's data | Opens Sign lot disposition |
 | **Reject lot** | Quality role, lot is Quarantine, and rejecting would be accepted: no open investigation, no unsubmitted result outside its limits, and you made none of the lot's records (otherwise the header shows the first reason) | Quality, independent of the lot's data | Opens Reject lot |
 | **Cancel lot received in error** (More menu) | Quality role, lot is Quarantine, and cancelling would be accepted: nothing was sampled, tested or reserved from it, no supplier result stands, and you did not receive it or make its records | Quality, not the lot's receiver or author | Opens Cancel lot received in error |
@@ -165,7 +165,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 ## Rules and hidden logic
 
-- For a marked quarantine lot, analysts use **Record sampling** to keep the source with each sample. Record observations through **Testing**. A standalone sample or result cannot provide individual container evidence. If the requirements go on hold after sampling, resolve the hold before adding samples.
+- For a marked quarantine lot, analysts use **Record sampling** to keep the source with each sample. Record observations through **Testing**. A standalone sample or result cannot provide individual container evidence. Resolve any applicability hold before adding samples, including the first one.
 
 - Under **Samples and results**, check the container next to each sample and the individual result still needed. The lot explains why a supplier statement or a supplementary composite cannot replace it.
 - For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. A rejected separate lot sample supplies no evidence. Its own deviation does not hold up an eligible replacement. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.

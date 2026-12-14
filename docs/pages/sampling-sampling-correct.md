@@ -62,6 +62,7 @@ Corrects a sampling record by adding a linked, newer record. The original stays 
 
 ## Rules and hidden logic
 
+- The system checks that your account is active and still has the analyst role when saving.
 - Check the sampling plan first. A correction cannot move the samples to a different plan. Keep the individual sample references, order, original collection time and composite membership. To add a missing container use **Record sampling** on the lot.
 - For individual records the lot total cannot decrease. A receipt, a resample or the start of testing freezes the sources, amounts and initial storage. Ask quality to reconcile discrepancies. A resample keeps the original container ID.
 

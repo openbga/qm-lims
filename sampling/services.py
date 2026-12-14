@@ -1684,6 +1684,12 @@ def _check_observation(
     return required
 
 
+def _lock_sampler(actor):
+    """Serialize with account changes before the lot lock. Recheck after any wait."""
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, "analyst")
+
+
 @transaction.atomic
 def record_sampling(
     *,
@@ -1710,9 +1716,7 @@ def record_sampling(
     """
     require_role(actor, "analyst")
     _require_reason(reason)
-    # The account, then the lot: the order of signing and of every other lot writer. Creating
-    # the sample below locks the account, which must not be the second lock taken here.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    _lock_sampler(actor)
     locked = Lot.objects.select_for_update().get(pk=lot.pk)
     assignment = current_assignment(locked)
     if locked.state == "quarantine" and (
@@ -1816,6 +1820,7 @@ def correct_sampling(
     """Add a linked correction; the original sampling record is preserved unchanged."""
     require_role(actor, "analyst")
     _require_reason(reason)
+    _lock_sampler(actor)
     locked_lot = Lot.objects.select_for_update().get(pk=record.lot_id)
     original = SamplingRecord.objects.select_for_update().get(pk=record.pk)
     if blocker := correction_blocker(original):

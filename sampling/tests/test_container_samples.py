@@ -293,6 +293,77 @@ def test_a_resample_freezes_its_original_source_before_testing_starts(people):
     assert containers.coverage(lot).individuals == {original.sample_id: "C1"}
 
 
+def test_a_hold_before_collection_cannot_create_an_unlinked_sample(people, client):
+    from django.urls import reverse
+    from django.utils import timezone
+
+    data = configure(people)
+    lot = receive(data)
+    actor = people["analyst"]
+    client.force_login(actor)
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    sampling_path = reverse("sampling:sampling_new", args=[lot.pk])
+    requirements = reverse("sampling:lot", args=[lot.pk])
+    assert client.get(direct).url == sampling_path
+    held = services.assign_requirements(
+        actor=actor,
+        lot=lot,
+        material=data["material"],
+        stage="incoming",
+        scope="not-specified",
+        reason="Awaiting scope",
+    )
+    assert held.status == "hold" and not held.payload
+    lot.refresh_from_db()
+    before = lot.revision, AuditEvent.objects.count()
+    detail = client.get(reverse("quality:lot_detail", args=[lot.pk])).content.decode()
+    assert "Applicability hold" in detail
+    assert direct not in detail and sampling_path not in detail
+    assert client.get(direct).url == requirements
+    response = client.post(
+        direct,
+        {
+            "reference": f"{lot.number}-C1",
+            "collected_at": timezone.now().isoformat(),
+            "reason": "Synthetic sample before resolution",
+        },
+    )
+    assert response.url == requirements
+    lot.refresh_from_db()
+    assert (lot.revision, AuditEvent.objects.count()) == before
+    assert not lot.samples.exists()
+    current = services.assign_requirements(
+        actor=actor, lot=lot, material=data["material"], stage="incoming", reason="Resolved scope"
+    )
+    assert current.status == "ready" and client.get(direct).url == sampling_path
+    lot.refresh_from_db()
+    event = collect(data, lot, "C1", total=1)
+    assert event.sample.reference == f"{lot.number}-C1"
+    assert containers.coverage(lot).individuals == {event.sample_id: "C1"}
+
+
+def test_held_first_assignment_blocks_a_direct_sample_under_the_lot_lock(people):
+    from django.utils import timezone
+
+    from quality import services as quality
+
+    data = configure(people)
+    lot = receive(data, scopes=["not-specified"])
+    assert services.current_assignment(lot).status == "hold"
+    before = lot.revision, AuditEvent.objects.count()
+    with pytest.raises(ValidationError, match="requirements"):
+        quality.add_sample(
+            actor=people["analyst"],
+            lot=lot,
+            reference="SYN-UNLINKED",
+            collected_at=timezone.now(),
+            reason="No collection plan yet",
+        )
+    lot.refresh_from_db()
+    assert not lot.samples.exists()
+    assert (lot.revision, AuditEvent.objects.count()) == before
+
+
 def test_new_hold_keeps_individual_sampling_history_intact(people, client):
     from django.urls import reverse
     from django.utils import timezone
@@ -386,3 +457,100 @@ def test_collection_shows_the_reduction_and_never_rounds_entered_counts(people, 
                     **({"containers_total": 2, "containers_sampled": 1} | {key: invalid}),
                 )
     assert not lot.samples.exists()
+
+
+@pytest.mark.parametrize(
+    "action", ["direct", "ordinary", "individual", "correction", "lot correction"]
+)
+def test_collection_rechecks_the_analyst_after_an_account_change(people, action):
+    """The collector sees the old role, then waits at the account lock until removal commits."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connection
+    from django.utils import timezone
+
+    from quality import services as quality
+    from tests.receipts import on_site_receipt
+
+    data = configure(people, mixed=action in {"ordinary", "lot correction"})
+    lot = receive(data)
+    actor = people["analyst"]
+    if action == "correction":
+        original = collect(data, lot, "C1", total=1)
+    if action == "lot correction":
+        original = sample(people, {"lot": lot}, purpose="lot", containers_total=4)
+        lot.refresh_from_db()
+    if action == "direct":
+        lot = quality.receive_lot(
+            actor=actor,
+            number="SYN-PLAIN",
+            receipt=on_site_receipt(),
+            material=lot.material,
+            rules=data["rules"],
+            reason="Synthetic receipt",
+        )
+    before = (
+        lot.revision,
+        Sample.objects.count(),
+        SamplingRecord.objects.count(),
+        AuditEvent.objects.count(),
+    )
+    locking = Event()
+
+    def waiting(execute, sql, params, many, context):
+        if ("FOR NO KEY UPDATE" in sql and actor._meta.db_table in sql) or (
+            "FOR UPDATE" in sql and lot._meta.db_table in sql
+        ):
+            locking.set()
+        return execute(sql, params, many, context)
+
+    def attempt():
+        try:
+            with connection.execute_wrapper(waiting):
+                if action == "direct":
+                    return quality.add_sample(
+                        actor=actor,
+                        lot=lot,
+                        reference="SYN-PLAIN-SAMPLE",
+                        collected_at=timezone.now(),
+                        reason="Synthetic lot",
+                    )
+                if action == "ordinary":
+                    return sample(people, {"lot": lot}, purpose="lot", containers_total=4)
+                if action == "lot correction":
+                    return services.correct_sampling(
+                        actor=actor,
+                        record=original,
+                        sampled_at=original.sampled_at,
+                        containers_total=original.containers_total,
+                        containers_sampled=original.containers_sampled,
+                        container_ids=original.container_ids,
+                        quantity=original.quantity,
+                        quantity_unit=original.quantity_unit,
+                        location="Revised synthetic booth",
+                        reason="Corrected the location",
+                    )
+                if action == "correction":
+                    return collect(
+                        data, lot, "C1", total=1, corrects=original, sampled_at=original.sampled_at
+                    )
+                return collect(data, lot, "C1", total=1)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            type(actor).objects.select_for_update().get(pk=actor.pk)
+            actor.groups.clear()
+            result = pool.submit(attempt)
+            assert locking.wait(timeout=10)
+        with pytest.raises(PermissionDenied):
+            result.result(timeout=10)
+    lot.refresh_from_db()
+    assert before == (
+        lot.revision,
+        Sample.objects.count(),
+        SamplingRecord.objects.count(),
+        AuditEvent.objects.count(),
+    )

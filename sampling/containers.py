@@ -7,7 +7,6 @@ from free text, a supplier result, a deviation decision or the number of tests.
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
@@ -326,7 +325,7 @@ def record(
 
     require_role(actor, "analyst")
     _require_reason(reason)
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    services._lock_sampler(actor)
     locked = Lot.objects.select_for_update().get(pk=lot.pk)
     assignment, blocker = services.sampling_preflight(locked)
     if blocker:
