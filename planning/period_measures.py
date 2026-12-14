@@ -144,13 +144,26 @@ def calibrations(start, end):
         occurred_at__gt=OuterRef("performed_at"), occurred_at__date__lte=OuterRef("due_date")
     )
     removed = during.filter(action=REMOVED).order_by("occurred_at", "id")
+    # A pass during maintenance contributes only if it could cover the first
+    # return to service. Follow latest_calibration's performance order, including
+    # its tie break, using only passes accepted by the time of that return.
+    returned = during.filter(action=RETURNED).order_by("occurred_at", "id")
+    superseded = passes.filter(
+        Q(performed_at__gt=OuterRef("performed_at"))
+        | Q(performed_at=OuterRef("performed_at"), pk__gt=OuterRef("pk")),
+        equipment_id=OuterRef("equipment_id"),
+        accepted_at__lte=OuterRef("first_return"),
+    )
     return (
         passes.filter(due_date__range=(start, min(end, timezone.localdate())))
-        .alias(last_change=Subquery(prior.values("action")[:1]))
+        .alias(
+            last_change=Subquery(prior.values("action")[:1]),
+            first_return=Subquery(returned.values("occurred_at")[:1]),
+        )
         .filter(
             Q(last_change__isnull=True)
             | Q(last_change=RETURNED)
-            | Exists(during.filter(action=RETURNED))
+            | (Q(first_return__isnull=False) & ~Exists(superseded))
         )
         .annotate(
             figure_on=F("due_date"),

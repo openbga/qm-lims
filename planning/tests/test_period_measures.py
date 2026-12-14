@@ -176,6 +176,40 @@ def test_calibration_uses_last_valid_day_and_service_history(client, people):
     )
 
 
+def test_only_the_current_pass_at_return_contributes_a_deadline(client, people):
+    client.force_login(people["quality"])
+    due = datetime(2026, 5, 1, 14, tzinfo=UTC)
+    with at(due - 24 * DAY):
+        equipment = make_equipment(people, "REPAIRED", ready=False, requires_qualification=False)
+        laboratory.take_out_of_service(
+            actor=people["analyst"], equipment=equipment, reason="Synthetic repair"
+        )
+    with at(due - 16 * DAY):
+        superseded = accept_new_calibration(people, equipment, days_valid=16)
+    with at(due - 11 * DAY):
+        current = accept_new_calibration(people, equipment, days_valid=11)
+    with at(due - 6 * DAY):
+        equipment.refresh_from_db()
+        laboratory.return_to_service(
+            actor=people["quality"],
+            pin=PIN,
+            equipment=equipment,
+            expected_revision=equipment.revision,
+            impact_assessment="Synthetic return after independent review",
+        )
+    with at(due - DAY):
+        # A renewal after the return meets the deadline without removing it.
+        accept_new_calibration(people, equipment)
+
+    page = get(client, due.date(), due.date())
+    totals = values(page)[0]
+    assert totals["calibrations"] == totals["calibrated"] == 1
+    check_count_links(client, page)
+    response = client.get(url(LISTS[1], start=due.date(), end=due.date()))
+    assert [row.pk for row in response.context["page_obj"]] == [current.pk]
+    assert superseded.pk != current.pk
+
+
 def test_months_clip_partial_periods_keep_gaps_and_match_all_links(client, people):
     client.force_login(people["reviewer"])
     with timezone.override(ZoneInfo("America/New_York")):
@@ -277,3 +311,25 @@ def test_calibration_paging_preserves_order_count_and_last_page_fallback(client,
     assert [row.pk for row in rows] == list(
         equipment.calibrations.order_by("pk").values_list("pk", flat=True)
     )
+
+
+def test_scenario_notice_covers_a_threshold_used_only_in_monthly_values(client, people):
+    from core.demo_laboratory.context import Context
+    from core.demo_laboratory.history import _scenario_day
+    from planning.models import Threshold
+
+    client.force_login(people["quality"])
+    with at(datetime(2026, 5, 1, 12, tzinfo=UTC)):
+        ctx = Context(people=people, pins={}, now=timezone.now())
+        set_threshold(people, Waiting.INVESTIGATION, 7)
+        change = Threshold.objects.get(queue=Waiting.INVESTIGATION)
+        _scenario_day(ctx, change, -10, actor=people["quality"])
+    with at(datetime(2026, 5, 10, 12, tzinfo=UTC)):
+        set_threshold(people, Waiting.INVESTIGATION, 4)
+
+    page = get(client, date(2026, 4, 1), date(2026, 5, 31))
+    assert not any(period["has_demo"] for period in values(page))
+    months = page.context["months"]
+    assert [m["measures"]["threshold"] for m in months] == [7, 4]
+    assert [m["measures"]["has_demo"] for m in months] == [True, False]
+    assert b"This comparison includes synthetic scenario days." in page.content

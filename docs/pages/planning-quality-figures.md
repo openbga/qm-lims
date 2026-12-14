@@ -45,7 +45,7 @@ Signed-in reviewers, quality staff, auditors and administrators. Other roles rec
 
 ## Layout
 
-The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period contains demo scenario days. Monthly trends shows the same figures for the selected period with a line next to each row of values. Each monthly column names the month and the days included.
+The Planning tabs and today's date sit above the period comparison. The toolbar precedes a table with the selected and preceding date ranges. Invalid dates show **The figures cannot be shown** in place of the table. A note explains which results contribute to the invalidated share and that investigation outcomes can change. Another note appears when either period or any displayed month uses a demo scenario day. Monthly trends shows the same figures for the selected period with a line next to each row of values. Each monthly column names the month and the days included.
 
 ## Actions
 
@@ -70,7 +70,7 @@ The Planning tabs and today's date sit above the period comparison. The toolbar 
 | Investigations concluded, Confirmed at conclusion, Invalidated at conclusion | `ElectronicSignature.signed_at`, `Investigation.outcome` | Cases | — | Signed conclusions in the period, counted once per investigation |
 | Median time to conclusion, 9 in 10 investigations concluded within | `Investigation.opened_at`, `ElectronicSignature.signed_at` | Days | — | Same calculations as lot QC time, from opening to signed conclusion |
 | Open beyond the threshold at period end | `Threshold.days`, `Investigation.opened_at` | Cases | — | Cases open longer than the threshold in force on the last day |
-| Calibration deadlines, Deadlines met, Deadlines missed | `Calibration.due_date`, `Calibration.performed_at`, `AuditEvent.occurred_at` | Deadlines | — | Accepted passing calibrations covering time in service whose last valid day fell in the period through today |
+| Calibration deadlines, Deadlines met, Deadlines missed | `Calibration.due_date`, `Calibration.performed_at`, `AuditEvent.occurred_at` | Deadlines | — | Accepted passing calibrations covering time in service whose last valid day fell in the period through today. A pass superseded during maintenance before the return to service has no deadline here. |
 | Share of deadlines met | — | Percent | — | Deadlines met divided by all deadlines in the period |
 
 ## Rules and hidden logic

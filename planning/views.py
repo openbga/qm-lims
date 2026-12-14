@@ -1170,7 +1170,7 @@ def quality_figures(request):
             "summary": _quality_rows(periods),
             "months": months,
             "monthly_rows": _quality_rows(months, monthly=True) if months else [],
-            "has_demo": any(period["measures"]["has_demo"] for period in periods),
+            "has_demo": any(period["measures"]["has_demo"] for period in periods + months),
         },
     )
 
