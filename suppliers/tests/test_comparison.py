@@ -397,3 +397,56 @@ def test_distinct_receipt_and_certificate_correctors_cannot_sign_even_with_quali
         with pytest.raises(PermissionDenied, match="Another quality"):
             sign(supply, item, lot, actor=people[role])
     assert sign(supply, item, lot).evidence["rows"][0]["test"] == test.pk
+
+
+def test_covered_work_follows_individual_requirements_and_lot_tests(monkeypatch):
+    from types import SimpleNamespace
+
+    from analytical import contracts
+
+    lot = SimpleNamespace(pk=81)
+    # Two individual samples, a composite, a rejected lot sample and an authorized
+    # retest from a replacement of C2. Every result still needs its own signed review.
+    sources = SimpleNamespace(
+        codes={"identity"},
+        ordinary={"finish"},
+        individuals={1: "C1", 2: "C2"},
+        lot_samples={4},
+        composites={3: (1, 2)},
+        rejected={4},
+        resamples={5: 2},
+        blockers=[],
+        holds=[],
+    )
+    read = SimpleNamespace(container_records=lambda ids: {81: sources} if 81 in ids else {})
+    monkeypatch.setattr(contracts, "provider", lambda: read)
+
+    def answer(sample, code="identity"):
+        return SimpleNamespace(sample_id=sample, test_code=code)
+
+    first, retest = answer(1), answer(5)
+    extra, lot_test = answer(3), answer(3, "finish")
+    rejected = answer(4, "finish")
+    roots = [(1, first), (2, retest), (3, extra), (3, lot_test), (4, rejected)]
+
+    def check(answers=roots, codes=("identity", "finish")):
+        return comparison._container_tests(lot, {"identity"}, set(codes), answers)
+
+    assert check() == ([first, retest, lot_test], False)
+    assert check(codes=["finish"]) == ([lot_test], False)
+    assert check(codes=["identity"]) == ([first, retest], False)
+    assert check(roots[1:])[1]
+    assert check(roots[:3] + roots[4:])[1]
+    sources.resamples = {5: 1}
+    assert check()[1]
+    sources.resamples = {5: 2}
+    sources.rejected.add(5)
+    assert check()[1]
+    sources.rejected.remove(5)
+    sources.holds = ["Awaiting receipt review"]
+    assert check()[1]
+    sources.holds.clear()
+    sources.blockers = ["One sample short"]
+    assert check()[1]
+    monkeypatch.setattr(contracts, "provider", object)
+    assert check()[1]

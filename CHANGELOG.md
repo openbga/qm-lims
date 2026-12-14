@@ -20,6 +20,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - Apply supplier migrations 0005 and 0006. Existing qualifications have no interval. Both acceptance and proposal check all active comparisons for the supplier, material and test. A cancellation, correction or earlier receipt updates all affected counts together, even across overlapping qualifications.
   > - A failed comparison revokes the qualification in the same signature. Previous acceptances remain on file. A later fully tested lot must be confirmed before the hold lifts.
+  > - When a requirement provider marks lines for individual containers, the comparison checks its sampling coverage and excludes supplementary composite tests on those lines. Without that evidence, the comparison stays on hold.
   > - Signed comparisons use `suppliers.comparison/1` evidence in the lot record. Product review adds `supplier-comparisons.csv` by signing date. **Reminders** lists elapsed month intervals.
   > - The demonstration adds lots RC-1 through RC-4 and a separate elapsed month interval for the second synthetic supplier.
 

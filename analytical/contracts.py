@@ -1210,6 +1210,15 @@ def sample_refusal(sample, tested):
     return check(sample, tested) if check is not None else None
 
 
+def container_records(lot_ids):
+    """Current individual sampling records, keyed by lot id. A marked line needs these."""
+    try:
+        read = getattr(provider(), "container_records", None)
+    except ImproperlyConfigured:
+        return {}
+    return read(lot_ids) if read else {}
+
+
 def samples_out_of_testing(lot):
     """Ids of the lot's samples that answer for nothing in its testing (rejected on receipt)."""
     try:

@@ -67,6 +67,7 @@ The lot record opens a signing dialog, or a signing page without JavaScript. The
 
 - The lot must belong to the supplier and assigned material and be due. A recovery comparison must follow the unsuccessful lot in receipt order. The same lot cannot be compared twice for a qualification.
 - Each covered test needs one current supplier result against the current requirement and independently reviewed in-house laboratory results. A withdrawn certificate, a missing sample result or a changed requirement prevents signing.
+- If the assigned requirements call for individual container tests, check the plan count and all individual results for each covered marked test. A supplementary blend cannot replace an individual. Other covered tests use the eligible lot result.
 - The person who recorded the lot or any receipt details, recorded any version of a compared certificate, generated compared data or reviewed a compared test cannot sign.
 - Signing checks current access, username, PIN, receipt order, lot, certificate records, test revisions and review signatures. A changed record requires a fresh review. A wrong PIN counts toward lockout even when signing fails. Form errors return 422.
 - The signature with meaning `supplier_confirmed`, the audit event `signed.supplier_confirmed` and the comparison at revision 2 commit together. The evidence is retained even if a certificate is corrected later.

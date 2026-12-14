@@ -13,6 +13,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from analytical.contracts import (
     canonical_hash,
+    container_records,
     content_hash,
     reported_source,
     samples_out_of_testing,
@@ -104,8 +105,46 @@ def _reviewed(tests):
     return {(s.object_id, s.revision): s for s in signatures}
 
 
-def _covered_tests(lot, codes):
-    """Every sample that contributes its own work needs every covered answer.
+def _container_tests(lot, marked, codes, answers):
+    """Compare individuals per marked line and other results once per lot.
+
+    The provider must account for all individual samples. Neither a supplementary
+    composite result nor an unrelated resample can stand for an individual.
+    """
+    read = container_records([lot.pk]).get(lot.pk)
+    if (
+        not read
+        or read.codes != marked
+        or not codes <= read.codes | read.ordinary
+        or read.holds
+        or read.blockers
+        or not read.individuals
+    ):
+        return [], True
+    needed = {(pk, code) for pk in read.individuals for code in codes & marked}
+    lot_tests = codes - marked
+    lot_sources = read.lot_samples | read.composites.keys()
+    tests = []
+    for original, test in answers:
+        code, sample = test.test_code, test.sample_id
+        if code not in codes or original in read.rejected or sample in read.rejected:
+            continue
+        if code in marked:
+            if original not in read.individuals:
+                continue
+            if sample != original and read.resamples.get(sample) != original:
+                continue
+            needed.discard((original, code))
+        else:
+            if original not in lot_sources or sample not in lot_sources:
+                continue
+            lot_tests.discard(code)
+        tests.append(test)
+    return tests, bool(needed or lot_tests)
+
+
+def _covered_tests(lot, codes, requirements):
+    """Every sample that contributes its own work needs the answers that apply to it.
 
     As in the lot gate, a repeat answers for its original sample. A sample rejected on
     receipt contributes nothing. A reviewed nonconforming result still needs comparison.
@@ -125,6 +164,18 @@ def _covered_tests(lot, codes):
         .order_by("pk")
     )
     by_pk = {t.pk: t for t in all_tests}
+    answers = []
+    for test in all_tests:
+        if test.test_code not in codes or test.state in EXCLUDED:
+            continue
+        root = test
+        while root.kind != AnalyticalTest.Kind.ORIGINAL:
+            root = by_pk[root.parent_id]
+        answers.append((root.sample_id, test))
+    marked = {code for code, (payload, _) in requirements.items() if payload.get("per_container")}
+    if marked:
+        return _container_tests(lot, marked, set(codes), answers)
+
     sampled = {t.sample_id for t in all_tests}
     original = {t.sample_id for t in all_tests if t.kind == AnalyticalTest.Kind.ORIGINAL}
     samples = Sample.objects.filter(lot=lot).exclude(pk__in=samples_out_of_testing(lot))
@@ -134,16 +185,8 @@ def _covered_tests(lot, codes):
         if pk not in sampled or pk in original
         for code in codes
     }
-    tests = []
-    for test in all_tests:
-        if test.test_code not in codes or test.state in EXCLUDED:
-            continue
-        root = test
-        while root.kind != AnalyticalTest.Kind.ORIGINAL:
-            root = by_pk[root.parent_id]
-        required.discard((root.sample_id, test.test_code))
-        tests.append(test)
-    return tests, required
+    required.difference_update((pk, test.test_code) for pk, test in answers)
+    return [test for _, test in answers], bool(required)
 
 
 def preview(item, lot):
@@ -165,7 +208,7 @@ def preview(item, lot):
     required, problems = certificates.lot_requirements(lot)
     if problems or not set(q.test_codes) <= required.keys():
         return Preview({}, ["The lot needs current requirements for every covered test."])
-    tests, missing = _covered_tests(lot, q.test_codes)
+    tests, missing = _covered_tests(lot, q.test_codes, required)
     if missing:
         return Preview({}, [REVIEW])
     reviews = _reviewed(tests)
