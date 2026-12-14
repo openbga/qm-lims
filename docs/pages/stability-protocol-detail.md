@@ -51,6 +51,7 @@ One protocol version (code and version number) with its header facts, storage co
 - Approved and superseded programmes also show **Yearly enrolment**, **Lots to place**, **Studies by year** and **Additional studies** for the same code and material.
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

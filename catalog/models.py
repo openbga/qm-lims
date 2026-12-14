@@ -8,6 +8,7 @@ from django.db.models.functions import Lower
 
 from core import decision_rules, formulas, holding
 
+from . import attribute_plans
 from .units import CALCULATION_UNITS, INPUT_UNITS, RESULT_UNITS, plain
 
 
@@ -941,7 +942,16 @@ class SpecificationTest(models.Model):
                 condition=(
                     Q(result_type__in=["numeric", "count"])
                     & ~Q(unit="")
-                    & (Q(lower_limit__isnull=False) | Q(upper_limit__isnull=False))
+                    & (
+                        Q(lower_limit__isnull=False)
+                        | Q(upper_limit__isnull=False)
+                        | Q(
+                            result_type="count",
+                            unit="count",
+                            stages__isnull=False,
+                            stages__contains={"schema": attribute_plans.SCHEMA},
+                        )
+                    )
                     & Q(expected_text="")
                     & Q(expected_result="")
                 )
@@ -1050,7 +1060,9 @@ class SpecificationTest(models.Model):
         """Whether the line is a count judged by a plan of sampling by attributes."""
         from core import stage_tests
 
-        return bool(self.stages) and self.stages.get("schema") == stage_tests.SCHEMA_V4
+        return attribute_plans.is_scheme(self.stages) or (
+            bool(self.stages) and self.stages.get("schema") == stage_tests.SCHEMA_V4
+        )
 
     @property
     def stage_lines(self):
@@ -1059,10 +1071,66 @@ class SpecificationTest(models.Model):
 
         if not self.stages:
             return []
+        if attribute_plans.is_scheme(self.stages):
+            from django.core.exceptions import ValidationError
+
+            try:
+                return attribute_plans.lines(self.stages)
+            except ValidationError as exc:
+                return [("Inspection scheme", " ".join(exc.messages))]
         try:
             return stage_tests.parse(self.stages).lines(self.unit)
         except stage_tests.StageTableError as exc:
             return [("Table", f"Not one this product can judge: {exc}")]
+
+
+class InspectionDecision(models.Model):
+    """One signed selection per site scheme and receipt. A new decision never edits another."""
+
+    lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
+    receipt = models.ForeignKey("quality.LotReceipt", on_delete=models.PROTECT, related_name="+")
+    specification_revision = models.ForeignKey(
+        SpecificationRevision, on_delete=models.PROTECT, related_name="+"
+    )
+    test_code = models.SlugField(max_length=80)
+    series = models.CharField(max_length=64)
+    sequence = models.PositiveIntegerField()
+    previous = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    severity = models.CharField(
+        max_length=12, choices=[(k, k.capitalize()) for k in attribute_plans.SEVERITIES]
+    )
+    population = models.PositiveBigIntegerField()
+    evidence = models.CharField(max_length=240)
+    reason = models.TextField()
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    signed_at = models.DateTimeField()
+    lot_revision = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["receipt", "specification_revision", "test_code"],
+                name="one_inspection_per_line_and_receipt",
+            ),
+            models.UniqueConstraint(
+                fields=["series", "sequence"], name="inspection_order_in_series"
+            ),
+            models.CheckConstraint(
+                condition=Q(severity__in=attribute_plans.SEVERITIES)
+                & Q(population__gt=0, population__lte=attribute_plans.MAX_LOT)
+                & (Q(sequence=1, previous__isnull=True) | Q(sequence__gt=1, previous__isnull=False))
+                & ~Q(evidence__regex=r"^\s*$")
+                & ~Q(reason__regex=r"^\s*$"),
+                name="inspection_selection_recorded",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.test_code} · {self.severity} · decision {self.sequence}"
 
 
 # Proficiency testing and interlaboratory comparisons -----------------------------------------

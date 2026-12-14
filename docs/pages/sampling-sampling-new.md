@@ -4,7 +4,7 @@ urls: sampling:sampling_new
 views: sampling.views.sampling_new
 templates: catalog/form.html
 models: sampling.SamplingRecord, quality.Sample, sampling.LotAssignment
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Record what was actually sampled from a lot against its approved sampling plan. Saving creates the lot's sample, with you recorded as the sampler.
 ---
 
@@ -23,7 +23,7 @@ summary: Record what was actually sampled from a lot against its approved sampli
 ## Good to know
 - A deviation is required when fewer containers or less than the plan's minimum amount are recorded.
 - A deviation blocks QC disposition until quality accepts it.
-- The sampling time must fall within the plan version's effective period and cannot be in the future.
+- Enter a whole minute within the plan’s effective period. Future times cannot be used. A fresh demo plan includes the minute it was created.
 - The amount unit must be the one the approved plan states.
 - Recording sampling makes you an author of the lot's data, so you cannot sign its QC disposition.
 
@@ -70,6 +70,8 @@ Records what was actually sampled from a lot against its assigned sampling plan,
 | Reason | `SamplingRecord.reason` | Text, max 2000 | Yes | Why this is recorded; stored in the audit event. |
 
 ## Rules and hidden logic
+
+- A lot-size inspection needs a signed selection for the receipt before sampling. Once requirements are ready, the lot record offers **Record sampling** and an old **Add sample** link opens this form. A receipt correction holds sampling until quality reconciles the inspection. The required number of containers still comes from the sampling plan.
 
 - **Required containers** come from the approved plan and the number of containers in the lot: fixed number; 1 + square root of N rounded up; every container; or a percentage rounded up, never below 1 and never above the lot size.
 - **Deviation**: when fewer containers than required or less than the plan's minimum amount are recorded, a deviation is required: "Record a deviation: plan requires <N> containers; <M> sampled; plan requires at least <amount> <unit>." (parts shown only for the shortfalls).

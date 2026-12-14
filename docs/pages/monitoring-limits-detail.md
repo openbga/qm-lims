@@ -4,7 +4,7 @@ urls: monitoring:limits_detail
 views: monitoring.views.limits_detail
 templates: ops/record.html
 models: monitoring.Limits, monitoring.LimitLine, monitoring.Point, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: One version of a monitoring point's alert levels, action limits and trend rules: its parameters, basis, signature and history. Quality changes a draft and another quality person approves it.
 ---
 
@@ -50,6 +50,7 @@ Shows one version of a point's limits with everything that defines it and leads 
 - **Parameters**: Parameter (name, with the code beneath), Applies to samples, Unit, Result type, Limits are, Alert level, Action limit, and Remove (quality, drafts only). A note reads: "A reading beyond the alert level or the action limit is an excursion. A value on a level or limit is within it." Empty: "No parameter yet: add each parameter measured at this point."
 - **Trend rules**: Rule (each rule chosen in words, such as "3 excursions or more within 30 days"), with a note on how rules are judged (each parameter and occupancy separately, in the order the samples were taken). Empty: "No trend rule: each reading is judged only against its alert level and action limit."
 - **Signatures** and **History**: the approval signature and the audit events of the version.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

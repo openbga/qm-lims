@@ -6,10 +6,12 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
+from django_otp.plugins.otp_totp.models import TOTPDevice
 from helpers import browser_page, db_call, expect_form, sign, sign_in
 from playwright.sync_api import expect
 
 from accounts.models import LoginThrottle
+from accounts.two_factor import CODE_FAILURE_LIMIT
 from tests.demo_laboratory_support import about_noon
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -21,6 +23,7 @@ PIN = "62481537"
 
 QUEUES = {
     ("locked-accounts", "Locked accounts"): 0,
+    ("locked-accounts", "Two-factor sign-in stopped"): 0,
     ("accounts-to-finish", "Password change required"): 0,
     ("accounts-to-finish", "Required two-factor sign-in is off"): 0,
     ("accounts-to-finish", "No signature PIN"): 0,
@@ -81,17 +84,42 @@ def test_administrator_follows_seeded_queues_and_signs_a_threshold(
             page.screenshot(path=str(artifacts / f"admin-dashboard-phone-{theme}.png"))
         page.set_viewport_size({"width": 1280, "height": 900})
 
+        shared = [
+            "demo_analyst",
+            "demo_auditor",
+            "demo_config_author",
+            "demo_quality",
+            "demo_reviewer",
+        ]
+        unused = follow_queue(page, base, "unused-accounts", "Unused accounts", len(shared))
+        expect(unused.get_by_role("link")).to_have_text(shared)
+        expect(unused.get_by_text("Never signed in", exact=True)).to_have_count(len(shared))
+        # Only actual visits through sign-in should empty the demonstration's unused queue.
+        for username in shared:
+            visitor = page.context.browser.new_page()
+            try:
+                sign_in(visitor, base, username, SHARED_PASSWORD)
+            finally:
+                visitor.context.close()
+
         for (section, label), expected in QUEUES.items():
             follow_queue(page, base, section, label, expected)
         expect(page.locator(".vr-main")).to_contain_text("SYNTHETIC-Backup recovery rehearsal")
 
-        def lock_demo_reviewer():
+        def accounts_needing_attention():
             LoginThrottle.objects.create(
                 user=django_user_model.objects.get(username="demo_reviewer"),
                 locked_until=timezone.now() + timedelta(minutes=15),
             )
+            stopped = django_user_model.objects.create_user("synthetic-stopped")
+            TOTPDevice.objects.create(user=stopped, name="Synthetic app", confirmed=True)
+            LoginThrottle.objects.create(user=stopped, code_failures=CODE_FAILURE_LIMIT)
 
-        db_call(lock_demo_reviewer)
+        db_call(accounts_needing_attention)
+        rows = follow_queue(page, base, "locked-accounts", "Two-factor sign-in stopped", 1)
+        expect(rows.first.get_by_role("link", name="synthetic-stopped")).to_be_visible()
+        expect(rows.first.get_by_text("Two-factor sign-in stopped", exact=True)).to_be_visible()
+        expect(page.locator('select[name="attention"]')).to_have_value("factor_stopped")
         rows = follow_queue(page, base, "locked-accounts", "Locked accounts", 1)
         expect(rows.first.get_by_role("link", name="demo_reviewer")).to_be_visible()
         expect(rows.first.get_by_text("Sign-in locked", exact=True)).to_be_visible()

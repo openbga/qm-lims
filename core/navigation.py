@@ -52,7 +52,7 @@ SECTIONS = (
                 "Lots",
                 "quality:lot_list",
                 "box-seam",
-                ("quality",),
+                ("quality", "manufacturing"),
                 except_views=HOME_VIEWS,
             ),
             NavItem("Sampling", "sampling:lots", "eyedropper", ("sampling",)),

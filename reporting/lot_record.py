@@ -31,7 +31,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, models, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -71,6 +71,22 @@ def _lot(c):
 
 def _in(name, key):
     return lambda c: Q(**{f"{name}__in": c.ids(key)})
+
+
+def _manufacturing_batches(c):
+    return Q(pk__in={link.batch_id for link in c.records("material_links")})
+
+
+def _batch_shipments(c):
+    # The batch may use other lots. Keep only its shipment references. Preserve the history
+    # through withdrawal of this lot's link, without collecting any later unrelated shipments.
+    material = apps.get_model("manufacturing.Link").objects.filter(
+        batch_id=OuterRef("batch_id"), lot=c.lot
+    )
+    return Q(batch__in=c.ids("manufacturing_batches"), lot__isnull=True) & (
+        Exists(material.filter(replaced_by__isnull=True, withdrawn=False))
+        | Exists(material.filter(revision__gt=OuterRef("revision")))
+    )
 
 
 def _tests(c):
@@ -121,6 +137,19 @@ def _contexts(c):
 LOT_SECTIONS = (
     Section("lot", "Lot", "quality.Lot", lambda c: Q(pk=c.lot.pk)),
     Section("receipts", "Receipt details", "quality.LotReceipt", _lot),
+    Section("material_links", "Material use in manufacturing", "manufacturing.Link", _lot),
+    Section(
+        "manufacturing_batches",
+        "Manufacturing batches",
+        "manufacturing.Batch",
+        _manufacturing_batches,
+    ),
+    Section(
+        "batch_shipments",
+        "Shipments of manufacturing batches",
+        "manufacturing.Link",
+        _batch_shipments,
+    ),
     Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
     Section("production", "Production facts", "stability.ProductionFacts", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
@@ -142,7 +171,9 @@ LOT_SECTIONS = (
         "quality.SupplierResultAcceptance",
         _lot,
     ),
+    Section("supplier_comparisons", "Supplier comparisons", "suppliers.Reconfirmation", _lot),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
+    Section("inspections", "Inspection decisions", "catalog.InspectionDecision", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
     Section(
@@ -174,6 +205,12 @@ LOT_SECTIONS = (
         "Custody of aliquots",
         "sampling.AliquotCustody",
         _in("aliquot", "sample_aliquots"),
+    ),
+    Section(
+        "sample_preparations",
+        "Preparations of samples and aliquots",
+        "sampling.SamplePreparation",
+        _in("sample", "samples"),
     ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
@@ -209,6 +246,23 @@ LOT_SECTIONS = (
         "Tests of reassessments",
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
+    ),
+    Section(
+        "quality_events",
+        "Quality event links",
+        "quality.QualityEventLink",
+        lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
+    ),
+    # A shared date may have applied to several of this lot's links. Include it once.
+    Section(
+        "quality_event_deadlines",
+        "Quality event due dates",
+        "quality.QualityEventDeadline",
+        lambda c: Q(
+            pk__in=apps.get_model("quality.QualityEventDeadline")
+            .objects.filter(links__in=c.ids("quality_events"))
+            .values("pk")
+        ),
     ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
@@ -1017,6 +1071,9 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": c.records(s.key),
         }
         for s in LOT_SECTIONS
+        # Keep the existing type dictionary unchanged for lots without external
+        # events. The optional sections describe their choices only when present.
+        if s.key not in {"quality_events", "quality_event_deadlines"} or c.records(s.key)
     ] + [
         {
             "key": label.replace(".", "_"),

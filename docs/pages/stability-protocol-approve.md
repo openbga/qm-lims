@@ -58,6 +58,8 @@ Approve the complete protocol (conditions, timepoints, tests) with meaning **app
 
 ## Rules and hidden logic
 
+- A lot-size inspection scheme needs a signed decision for a whole received lot. It cannot judge a stability pull. Choose a specification that states the time point's tests independently of lot size.
+
 - The signature covers the material, packaging and every yearly count when present. Approval applies the new rule to the current manufacture year. Earlier years retain the version in force on their last local day. Earlier studies of the same material and protocol code can still count.
 - **Preconditions**: draft ("Only a draft protocol can be approved."); you are not the author ("The protocol author cannot approve it."); at least one condition ("The protocol has no storage conditions.") each with a timepoint ("Every storage condition needs at least one timepoint."); content unchanged since the digest ("Protocol content changed. Reload and review before signing.").
 - **Specification check**: a protocol that names a specification is approved only while the specification's approved version in force states every test of every timepoint with a method in force. Otherwise the page is denied (403, no PIN control), and a sign attempt is refused, with one reason for each test, such as "Specification <code> v<n> does not state <test>. The protocol tests it at <timepoint>.", "Method <method> of <test> has no approved version effective now. …" "Specification <code> has no approved version effective now." or, for a test judged by mass variation, "<code> is judged by mass variation with the assay result of <assay>, which the protocol does not test at <timepoint>." A protocol with no specification is not checked.

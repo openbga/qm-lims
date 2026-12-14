@@ -4,7 +4,7 @@ urls: laboratory:qualification_detail
 views: laboratory.views.qualification_detail
 templates: ops/record.html
 models: laboratory.Qualification, core.ElectronicSignature
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One qualification record: who or what it qualifies, for which activity, for what work and dates, the training it relies on, the decisions that relied on it, with its approval or revocation signatures and its history.
 ---
 
@@ -43,6 +43,7 @@ Evidence that a person or instrument is qualified for an activity within stated 
 - **Decisions relying on it** (only for Release decisions and Issuing certificates): a table of Decision (Release, Reassessment concluded suitable, Certificate issued or Certificate amended) and Record (a link to the lot, reassessment or certificate version). Empty: "No decision has relied on this qualification yet."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

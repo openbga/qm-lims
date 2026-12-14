@@ -4,7 +4,7 @@ urls: analytical:isolate_detail
 views: analytical.isolate_views.isolate_detail
 templates: ops/record.html
 models: analytical.Isolate, analytical.IsolateIdentification, analytical.AnalyticalTest, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: One isolate picked from a test of a lot, stability pull or reassessment: what it was identified as, where it came from, its identifications with their review, signatures and history. Analysts identify it; a reviewer signs.
 ---
 
@@ -48,6 +48,7 @@ Shows one isolate of a test of a lot, a stability pull or a reassessment with it
 - **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Lot (a lot's tests: link to the lot's testing page, with the material) or Stability pull or Reassessment (link, with the lot and material beneath), Sample (a lot sample's reference with the time collected; for a pull "Time point …" with "Pulled <date>"; for a reassessment its sample with "Sampled <date>"), Picked from (the test, as a link, with its replicates as recorded, its reportable result once evaluated, or "No result yet"), Acceptance, Colony, Recorded by, Recorded.
 - **Identifications** (the latest first, with the note "The latest first. A later identification replaces the one before it; the earlier one is kept."): Organism (with, for a replacement, "Replaces the earlier identification: <reason>" beneath), Identified to, Method (with the system and score beneath), Where ("In house", or the contract laboratory code with the report reference), Identified on, Recorded by, Review (Reviewed, Awaiting review or Replaced before review). Method, Where and Recorded by give way first on narrow screens. Empty: "No identification yet."
 - **Signatures** and **History**: the review signatures and the audit events of the isolate and its identifications.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

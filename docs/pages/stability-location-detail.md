@@ -4,7 +4,7 @@ urls: stability:location_detail
 views: stability.storage_views.location_detail
 templates: ops/record.html
 models: stability.StorageLocation, sampling.SampleAliquot, stability.ReserveSample, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: One storage location: the condition it keeps, its equipment, the retained reserve samples, lot samples and aliquots held there now, and its history. Quality can retire it once it holds none.
 ---
 
@@ -48,6 +48,7 @@ Show one storage location, what it holds and its storage excursions, and give qu
 - **Aliquots held here**: Aliquot (links to the aliquot record, its purpose under it), Lot (links to the lot record), Quantity, Taken. Empty state: "No aliquot of a lot sample is held here."
 - **Storage excursions**: the latest 20 excursions at this location, newest first: Excursion (EXC-n, linking to the record, with what went outside under it), Began, Ended (hidden early; "Still going on" until recorded), Status. Empty state: "No excursion is recorded at this location." With 20 shown a note says "The latest 20; the list of storage excursions filters by location."
 - **Signatures** and **History**: the audit events of this location, with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

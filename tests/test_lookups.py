@@ -26,6 +26,7 @@ from laboratory.forms import (
     TrainingForm,
 )
 from laboratory.models import ReagentLot
+from manufacturing import forms as manufacturing_forms
 from monitoring import forms as monitoring_forms
 from planning import forms as planning_forms
 from quality.forms import LotForm
@@ -197,6 +198,8 @@ REMOTE_FIELDS = [
     (lambda: AssignForm(), "material"),
     (lambda: MaterialChoiceForm(), "material"),
     (lambda: LotForm(), "supplier"),
+    (lambda: manufacturing_forms.BatchForm(), "lot"),
+    (lambda: manufacturing_forms.MaterialForm(), "lot"),
     (lambda: LotPickForm(), "lot"),
     (lambda: QualificationForm(), "user"),
     (lambda: QualificationForm(), "training"),

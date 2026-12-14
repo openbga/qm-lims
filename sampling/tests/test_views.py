@@ -312,3 +312,66 @@ def test_lot_list_shows_the_lot_status_and_a_deviation_awaiting_assessment(clien
     assert client.get(url, {"status": "deviation"}).context["page_obj"].paginator.count == 1
     # The quality dashboard's oldest deviation: when the record awaiting assessment was made.
     assert deviation_to_assess().get().waiting_since == SamplingRecord.objects.get().recorded_at
+
+
+@pytest.mark.parametrize("assigned", [False, True])
+def test_add_sample_remains_available_without_a_hold_or_inspection(client, people, lot, assigned):
+    if assigned:
+        author, approver = people["author"], people["approver"]
+        mat = material(author)
+        approved_specification(author, approver, mat)
+        approve(plan_revision(author, mat), approver)
+        assignment = services.assign_requirements(
+            actor=people["analyst"],
+            lot=lot,
+            material=mat,
+            stage="incoming",
+            reason="Ordinary sampling plan",
+        )
+        assert assignment.status == "ready"
+    client.force_login(people["analyst"])
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    detail = reverse("quality:lot_detail", args=[lot.pk])
+    assert f'href="{direct}"' in client.get(detail).content.decode()
+    assert client.get(direct).status_code == 200
+    response = client.post(
+        direct,
+        {
+            "reference": "SYN-ORDINARY",
+            "collected_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+            "reason": "Sample identity",
+        },
+    )
+    assert response.status_code == 302 and response.url == detail
+    assert lot.samples.get().reference == "SYN-ORDINARY"
+
+
+def test_distinguish_repeated_hour_on_a_held_sampling_request(client, people, lot):
+    from unittest.mock import patch
+
+    from django.utils.html import strip_tags
+
+    from tests.test_record_times import EARLY, LATE, ZONE
+
+    mat = material(people["author"])
+    client.force_login(people["analyst"])
+    path = reverse("sampling:lot", args=[lot.pk])
+    for stamp, offset in ((EARLY, "-04:00"), (LATE, "-05:00")):
+        with patch.object(timezone, "now", return_value=stamp):
+            assignment = services.assign_requirements(
+                actor=people["analyst"],
+                lot=lot,
+                material=mat,
+                stage="incoming",
+                scope="general",
+                reason="Synthetic repeated hour",
+            )
+        assert assignment.status == "hold" and assignment.assigned_at == stamp
+        with timezone.override(ZONE):
+            page = client.get(path)
+        assert page.status_code == 200
+        html = page.content.decode()
+        assert f"01:30 UTC{offset} · {ZONE}" in strip_tags(html)
+        facts = html.split(">Requested</dt>", 1)[1].split("</dl>", 1)[0]
+        assert f"01:30 UTC{offset} · {ZONE}" in strip_tags(facts)
+        assert f'datetime="2026-11-01T01:30:42.123456{offset}"' in facts

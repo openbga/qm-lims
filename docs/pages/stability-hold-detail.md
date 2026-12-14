@@ -4,7 +4,7 @@ urls: stability:hold_detail
 views: stability.views.hold_detail
 templates: ops/record.html
 models: stability.Hold, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One hold on a lot, or on one reserve sample of it: why it was placed, by whom, and whether it is still active. A quality user releases it here.
 ---
 
@@ -38,6 +38,7 @@ One hold on a lot (optionally one reserve sample) with its reason, who placed it
 
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; "No signatures yet."
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

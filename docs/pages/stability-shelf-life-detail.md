@@ -4,7 +4,7 @@ urls: stability:shelf_life_detail
 views: stability.shelf_life_views.shelf_life_detail
 templates: stability/shelf_life_detail.html
 models: stability.ShelfLifeEvaluation, stability.ShelfLifeStudy, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One shelf-life evaluation: the results over time with their fitted line and confidence limit, the estimated shelf life, the poolability tests and the studies behind it. Quality changes, withdraws or concludes a draft.
 ---
 
@@ -57,6 +57,7 @@ Shows what an evaluation uses and what the statistics make of it, and is where a
 - **Results**: Study, Time point, Months, Condition, Result, Test (links to the test).
 - **Not used**: Study, Pull, Why. Shown only when something was left out.
 - **Signatures** and **History**: signer, meaning, revision and hash; audit events.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

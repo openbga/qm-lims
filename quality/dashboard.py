@@ -11,7 +11,7 @@ queues. A stage total is the sum of its queues.
 from dataclasses import dataclass
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, Min, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, Min, OuterRef, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -60,13 +60,10 @@ LOT_QUEUES = {
 
 
 def _quarantine(lots=None):
-    from sampling.models import LotAssignment
+    from sampling.services import requirement_status
 
-    latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
     lots = Lot.objects.all() if lots is None else lots
-    return lots.filter(state="quarantine").annotate(
-        requirement_status=Subquery(latest.values("status")[:1])
-    )
+    return lots.filter(state="quarantine").annotate(requirement_status=requirement_status())
 
 
 def _not_assigned():

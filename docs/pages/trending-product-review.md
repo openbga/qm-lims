@@ -3,7 +3,7 @@ title: Product review
 urls: trending:product_review
 views: trending.views.product_review
 templates: trending/product_review.html
-models: catalog.Material, quality.Lot, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation, trending.Chart, trending.Evaluation, stability.ShelfLifeEvaluation, impact.Assessment, quality.Reassessment, reporting.ReportVersion, stability.Protocol, stability.Study, stability.ProductionFacts, stability.NoProduction
+models: catalog.Material, quality.Lot, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation, trending.Chart, trending.Evaluation, stability.ShelfLifeEvaluation, impact.Assessment, quality.Reassessment, reporting.ReportVersion, stability.Protocol, stability.Study, stability.ProductionFacts, stability.NoProduction, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: Review one material's lots, test statistics, investigations, stability results and yearly enrolment, alerts, changes and certificates. Quality, auditors and administrators can read and export the data.
 ---
@@ -98,6 +98,8 @@ Collects, for one material and one period, what the laboratory's records hold th
 
 - **Ongoing stability** shows the current position for whole manufacture years touched by the period, even if a review covers only part of a year. A lot or study can appear here outside the receipt and decision period. A late study counts for the manufacture year its facts support. Additional studies, repeats of a counted lot and packaging mismatches have their own explanations.
 - Each study has one row. A start before the recorded manufacture date or year stays in the table with the reason it cannot count. A line without studies has one row. Repeated counts belong to the whole line and must not be added together. An unplaced study has no manufacture year and remains on its protocol.
+- **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, signer, time and reason. **Lab minus supplier** holds the signed difference when available. New comparisons keep an estimated result as shown and leave the difference blank.
+
 - **Period**: with neither date, the twelve months ending today (the day after the same date a year earlier, to today; 29 February counts as 28 February). The fields show those dates. From alone gives a year from it, at most to today (never before From). To alone gives the year ending then. Dates are local days in the deployment time zone.
 - **Period limits**: "The period ends before it starts." when To is before From; "Choose a period of at most 1,096 days." when the period is longer (1,096 days counted from the first to the last day). An invalid entry shows no data.
 - **Which lots**: lots whose current requirement assignment names the material; a lot never assigned is matched by the material it was received as, when that equals the material's code or name (any case). The lot is in the review when it was recorded in the system (received) in the period or its release, rejection or cancellation was signed in the period. The lots file shows both the moment it was recorded and the date received on its receipt record, the retest date in force (a reassessment's, after one) and the reason and grounds of a rejection.

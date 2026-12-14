@@ -4,7 +4,7 @@ urls: sampling:lots
 views: sampling.views.lot_list
 templates: sampling/lot_list.html
 models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Lots for requirement assignment and sampling. Find a lot, see whether its requirements are assigned or on hold and how many samples it has, and open its sampling page.
 ---
 
@@ -68,6 +68,8 @@ Lists received lots with their requirement status and sample count, so analysts 
 | Samples | `SamplingRecord` | Count | — | Sampling records that are not corrections, that is, one per sample. |
 
 ## Rules and hidden logic
+
+- The Applicability hold filter includes a lot whose inspection needs a new receipt check, even when its original assignment says Requirements assigned.
 
 - **Order**: default is newest received first. Sort keys: lot number ascending or descending; the default is not a header toggle.
 - **Latest assignment only**: Requirements and the Status filter use each lot's most recent assignment.

@@ -4,7 +4,7 @@ urls: catalog:proficiency_detail
 views: catalog.proficiency_views.proficiency_detail
 templates: ops/record.html
 models: catalog.ProficiencyParticipation, catalog.ProficiencyResult, catalog.MethodRevision, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: One participation in a proficiency testing round: plan, the laboratory's report, each result with the provider's score, the signed review, corrective follow-up, the method's other rounds, signatures and history.
 ---
 
@@ -56,6 +56,7 @@ Shows one participation with everything recorded about it, and leads to every ac
 - **Results**: Measurand (unit beneath), Laboratory's result, Assigned value, Score, Outcome, Analyst, Note, and **Remove** while open for recorders. A note explains the score criteria. Empty: "No result recorded yet."
 - **Other participations for <method code>**: Participation, Provider, Results due, Outcome, State, newest due day first, at most 10, with "Showing the latest N of M." when there are more. Empty: "No other participation for this method."
 - **Signatures** and **History**: the review and closure signatures, and the audit events of the participation.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
