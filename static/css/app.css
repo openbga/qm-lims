@@ -4783,6 +4783,12 @@ a.vr-queue-label:hover {
   height: auto;
 }
 
+.vr-trend-compact {
+  display: block;
+  width: calc(var(--vr-space-20) * 1.5);
+  height: auto;
+}
+
 .vr-trend-grid line {
   stroke: var(--vr-surface-2);
   stroke-width: var(--vr-border-width);

@@ -24,6 +24,7 @@
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
+    "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
     "e2e/test_lot_record_journey.py",
@@ -71,6 +72,8 @@
     "validation/tests/test_awaiting_my_acceptance.py",
 ]
 "OQ-004" = [
+    "planning/tests/test_period_measures.py::test_measure_lists_require_roles_and_reject_bad_filters",
+    "tests/test_lot_read_access.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
     "planning/tests/test_quality_figures.py::test_figures_and_drilldowns_require_a_reader_role",
     "accounts/tests/test_access.py",
@@ -267,6 +270,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-008" = [
+    "planning/tests/test_figure_candidates.py",
+    "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
     "planning/tests/test_quality_dashboard_figures.py",
     "planning/tests/test_quality_figures.py",
@@ -321,6 +326,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_figure_candidates.py",
+    "planning/tests/test_period_measures.py::test_months_clip_partial_periods_keep_gaps_and_match_all_links",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
@@ -385,6 +392,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
+    "planning/tests/test_period_measures.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
     "analytical/tests/test_calculations_bench.py",
     "catalog/tests/test_method_resources.py",
@@ -555,6 +564,7 @@
     "tests/test_branding.py",
 ]
 "Synthetic demonstration seed and reset" = [
+    "e2e/test_admin_dashboard_journey.py",
     "sampling/tests/test_seed.py",
     "tests/test_demo_laboratory.py",
     "tests/test_demo_laboratory_lots.py",

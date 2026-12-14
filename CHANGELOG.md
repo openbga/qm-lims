@@ -20,6 +20,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
   > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
 
+- **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
+
+  In the application: **Lots and investigations**
+
+  > **Technical notes**
+  >
+  > For two accepted passes at the same instant, the higher calibration ID comes later, as on the equipment record. The demo reset adds six months of calibration deadlines and labels synthetic investigation and threshold dates separately from actual signature times.
+  >
+  > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
+
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 
   On a connected deployment, request a Lab Ops nonconformance when escalating or concluding an investigation, starting or concluding an impact assessment, or from either record. The record shows when delivery is waiting and links to the nonconformance once Lab Ops returns its number. Quality can cancel an undelivered request on an open record and enter a reference by hand. The record then shows who cancelled it and why. A request that is waiting or delivered counts at the conclusion. If Lab Ops permanently refuses delivery, cancel the request and enter a reference by hand first. Cancel any undelivered request before withdrawing an assessment. The lot record export and the product review data list the request with its number or its delivery state.
@@ -599,6 +611,28 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Changed**: Compare on-time reviews across six months of demonstration work · Planning · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The demonstration now includes tests reviewed on time and late in both 90-day periods. **Figures** and the **Quality** dashboard label periods with synthetic dates and **Reviewed tests** marks each **Scenario day**. The CSV keeps the actual signature time under **Reviewed at**.
+
+  In the application: **Figures**
+
+  > **Technical notes**
+  >
+  > The next demonstration seed records separate assignment, due and review dates in a `demo.review_days` audit event for each historical review. Existing records and signing times stay unchanged. In the CSV, `Due from` identifies a synthetic scenario.
+
+- **Fixed**: Count only maintenance calibrations that covered equipment in service · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
+
+  In **Lots and investigations**, a calibration performed during maintenance adds a deadline only if the accepted pass took effect while the equipment was in service. A removal before the pass took effect can no longer make the deadline appear met.
+
+  In the application: **Lots and investigations**
+
+- **Added**: Find accounts with stopped two-factor sign-in on the Admin tab · Dashboard · 2026-12-14
+
+  Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
+
+  In the application: **Administrator dashboard**
+
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
   **Figures** on the **Quality dashboard** compares the share of lots released, median lot QC time, the share of tests reviewed on time and the share of out-of-specification results invalidated. Compare the 90 days through yesterday with the preceding 90 days, and open the same periods in Planning.
@@ -691,6 +725,26 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
+
+- **Fixed**: Record a sample immediately after a demonstration reset · Sampling · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
+
+  The first time shown in **Record sampling** now falls within the new demonstration plan. Previously, using the suggested time in the first minute could produce a message that the plan was not yet effective.
+
+  In the application: **Sampling: Lots**
+
+  > **Technical notes**
+  >
+  > New synthetic profiles from `seed_qc_profiles` take effect at the start of the current minute. Existing profiles, signature times and checks on the sampling time stay unchanged.
+
+- **Fixed**: See which demonstration accounts have never signed in · Dashboard · 2026-12-14
+
+  New demonstration accounts show **Never signed in** under **Last sign-in** in **Users and roles**. They appear in **Unused accounts** on the **Admin** tab until their first sign-in.
+
+  In the application: **Users and roles**
+
+  > **Technical notes**
+  >
+  > Seeding no longer supplies a synthetic prior sign-in. Existing sign-in timestamps are unchanged.
 
 - **Fixed**: Mark required fields as sampling and receipt choices change · 2026-12-13 · [#164](https://github.com/openbga/qm-lims/pull/164)
 
