@@ -55,6 +55,13 @@ class Worksheet(models.Model):
     sample = models.ForeignKey(
         "quality.Sample", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    test = models.ForeignKey(
+        "analytical.AnalyticalTest",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -71,6 +78,10 @@ class Worksheet(models.Model):
             models.CheckConstraint(
                 condition=~Q(title__regex=r"^\s*$") & Q(revision__gt=0),
                 name="worksheet_identified",
+            ),
+            models.CheckConstraint(
+                condition=Q(test__isnull=True) | Q(checklist__isnull=False, sample__isnull=False),
+                name="worksheet_test_needs_checklist_sample",
             ),
             models.CheckConstraint(
                 condition=Q(state="open", submission={})

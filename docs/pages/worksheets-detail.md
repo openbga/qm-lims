@@ -3,7 +3,7 @@ title: Worksheet
 urls: worksheets:detail
 views: worksheets.views.detail
 templates: worksheets/detail.html, ops/record.html
-models: worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, catalog.MethodRevision, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent
+models: analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, catalog.MethodRevision, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-14
 summary: Read the worksheet, including any deviations, earlier entries and corrections. The analyst submits the work and another person reviews or returns it.
 ---
@@ -24,7 +24,7 @@ summary: Read the worksheet, including any deviations, earlier entries and corre
 
 ### Review another person's work
 
-1. Start with [[Deviations and corrections]]. Select a label to see that entry.
+1. If linked, compare [[Current result]] and [[Current QC batch]] to any earlier signed evidence. Then check [[Deviations and corrections]].
 2. Read all [[Entries]], including earlier versions. Check any equipment, stock and qualification references.
 3. Select [[Review worksheet]] to sign the review or [[Return worksheet]] to request a correction.
 
@@ -35,6 +35,8 @@ summary: Read the worksheet, including any deviations, earlier entries and corre
 
 ## Good to know
 
+- Select [[Current test]] to record or review observations in Testing. [[Not evaluated]] means there is no test decision.
+- Under [[Preparation at entry]], a step keeps the reason it was limited to preparation, even after QC passes.
 - Corrections leave the original text, author, time and resource use on record. Earlier entries are marked.
 - If the checklist or method goes out of force, open work takes no more entries. The analyst can sign a cancellation. A submitted worksheet can still be reviewed.
 - Notes and signatures support the record. They do not satisfy a testing requirement, use sample material or change a signed lot decision.
@@ -45,23 +47,25 @@ Follow one worksheet from opening to a signed review or cancellation.
 
 ## Who can use it
 
-Sign in as an analyst, reviewer, quality person, auditor or administrator. A signed-in account without a laboratory role receives 403. Only the analyst who opened the worksheet may record, correct, submit or cancel it. A different reviewer handles a submission. Other roles do not see those controls.
+Sign in as an analyst, reviewer, quality person, auditor or administrator. A signed-in account without a laboratory role receives 403. Only the analyst who opened the worksheet may record, correct, submit or cancel it. A different reviewer handles a submission. For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. This covers the signed and current evidence. Other roles do not see those controls.
 
 ## Layout
 
-The title, WS-number, status, revision and actions come first. A returned or cancelled record shows the reason. **Details** gives the analyst, format, any checklist and lot sample, and the next guided step when available. **Deviations and corrections** appears before the full chronological **Entries**. A new worksheet shows “No entries recorded yet.” **Signatures** and audit history follow.
+The title, WS-number, status, revision and actions come first. A returned or cancelled record shows the reason. **Details** starts with any linked test, result, investigation, QC and restrictions. It shows earlier signed evidence separately if that differs. It then gives the analyst, format, any checklist and lot sample, and the next guided step when available. **Deviations and corrections** appears before the full chronological **Entries**. A new worksheet shows “No entries recorded yet.” **Signatures** and audit history follow.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| Test, QC batch or investigation number | When linked and available | Reader | Opens the current record in Testing |
 | Checklist, Lot sample, qualification | When recorded | Reader | Opens the checklist, lot or qualification |
 | Deviation or correction label | When present | Reader | Jumps to the entry |
 | Record next step, Record entry | Open or returned, permission to continue | Original analyst | Opens the next guided step or a free note |
 | Correct entry | Current entry on editable work | Original analyst | Opens a correction with the current wording |
 | Submit worksheet | Ready for review, with a change since any return | Original analyst | Opens the submission signature |
 | More, Cancel worksheet | Open or returned | Original analyst | Opens the cancellation signature |
-| Review worksheet, Return worksheet | Awaiting review and independent | Eligible reviewer | Opens the selected signing form |
+| Review worksheet | Awaiting review, independent and eligible evidence | Eligible reviewer | Opens the review signature |
+| Return worksheet | Awaiting review and independent, even if a testing restriction stops review | Eligible reviewer | Opens the return signature |
 
 ## Fields
 
@@ -71,6 +75,11 @@ The title, WS-number, status, revision and actions come first. A returned or can
 | Format, Analyst, Opened | `checklist`, `created_by`, `created_at` | Text, person, server time | — | Guided or Free-form, owner and opening |
 | Checklist, Document, Next step | `Checklist.method`, `MethodRevision.document_ref`, `Checklist.steps` | Link and text | — | Fixed method and checklist versions, step due |
 | Lot sample | `Worksheet.sample` | Link | — | Sample reference and lot number |
+| Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
+| Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
+| Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |
+| Changed evidence, Signed test reference | `Worksheet.submission`, `review_evidence` | References and values | — | Compare current and signed evidence. Changes can include a new lot assignment, test or lot revision, QC, investigation or testing restriction |
+| Preparation at entry | `Entry.eligibility` | Text | — | Whether a required batch was missing or its checks were incomplete at the original step |
 | Entries | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Number, text, time and person | — | Each entry as recorded and any later version |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | What departed from the expected work and why, or why text changed |
 | Analyst qualification, Equipment, Reagents and standards | `eligibility` | References | — | Evidence of the original guided step |
@@ -79,12 +88,16 @@ The title, WS-number, status, revision and actions come first. A returned or can
 
 ## Rules and hidden logic
 
+- Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The original link stays visible. After test review, the analyst cannot enter, correct or submit further notes.
+- A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Missing or incomplete QC allows preparatory notes. Test restrictions can still allow return or cancellation.
+- The server checks current evidence at each save. A later test change cannot rewrite a signed submission. Test signatures, results and open investigations remain in Testing.
 - Guided work requires all steps in order and an active checklist and method. Free-form work needs at least one entry for submission.
 - Submitted work takes no edits until returned. Review and return need an independent reviewer and the qualification the original method version requires. A returned worksheet needs a new entry or correction before resubmission.
 - Reviewed and cancelled records are final. Opening a worksheet signs nothing. A worksheet with a lot sample travels with that lot's complete record.
 
 ## Related pages
 
+- [Testing](/testing/) and the linked test, QC batch and investigation records.
 - [Worksheets](/worksheets/)
 - [Checklists](/worksheets/checklists/)
 - [Material lots](/lots/)

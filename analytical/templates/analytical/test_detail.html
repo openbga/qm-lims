@@ -281,6 +281,30 @@
   <p class="vr-form-note mt-2 mb-0">Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived.</p>
 {% endpanel %}
 {% endif %}
+{% if worksheet_checklist or linked_worksheets %}
+{% panel title="Guided worksheets" heading_id="worksheets-heading" table=True %}
+  {% fill actions %}{% if worksheet_checklist and not worksheet_note %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'worksheets:new' %}?test={{ test.pk }}">{% icon name="plus-lg" %}Open guided worksheet</a>{% endif %}{% endfill %}
+  {% if worksheet_checklist %}
+    {% panel_section %}
+      <p class="mb-0"><a href="{% url 'worksheets:checklist' worksheet_checklist.pk %}">{{ worksheet_checklist.identifier }} · version {{ worksheet_checklist.version }}</a> · Current checklist</p>
+      {% if worksheet_note %}<p class="mt-1 mb-0">{{ worksheet_note }}</p>{% elif worksheet_preparation %}<p class="mt-1 mb-0"><strong>Preparation only.</strong> {{ worksheet_preparation }}</p>{% endif %}
+    {% endpanel_section %}
+  {% endif %}
+  {% if linked_worksheets %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-labelledby="worksheets-heading">
+        <thead><tr><th scope="col">Worksheet</th><th scope="col">Checklist</th><th scope="col">Status</th></tr></thead>
+        <tbody>{% for sheet in linked_worksheets %}<tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'worksheets:detail' sheet.pk %}">{{ sheet.identifier }}</a><span class="vr-sub">{{ sheet.title }}</span></th>
+          <td><a href="{% url 'worksheets:checklist' sheet.checklist_id %}">{{ sheet.checklist.identifier }} · version {{ sheet.checklist.version }}</a></td>
+          <td>{{ sheet.get_state_display }}</td>
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% fill footer %}Worksheets keep supporting notes. Record and review results on this test.{% endfill %}
+{% endpanel %}
+{% endif %}
 {% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length %}{% signature_list signatures=signatures hash=True empty="No signatures yet. Signed reviews, authorizations and conclusions appear here with signer, meaning, time and revision." %}{% endpanel %}
 {% history_panel events=history empty_title="No history recorded" %}{% endhistory_panel %}
 {% endrecord_layout %}

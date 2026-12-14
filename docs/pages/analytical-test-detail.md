@@ -3,8 +3,8 @@ title: Test record
 urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html
-models: analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-13
+models: worksheets.Worksheet, worksheets.Checklist, analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent
+reviewed: 2026-12-14
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
 
@@ -22,13 +22,15 @@ summary: One analytical test: its frozen specification, replicate observations, 
 ### Review or return the test
 1. As a reviewer, select [[Sign review]] and sign with your PIN on that page.
 2. To send a conforming result back to the analyst instead, select [[Return test]].
-### Record that testing started
+### Record the start of testing and keep supporting notes
 1. Where the method states a sample holding time, an analyst selects [[Record testing started]] when testing of the open test starts.
 2. Recording the first replicate or plate set also starts it.
 3. If testing began after the holding time, quality selects [[Accept late start]] and signs on that page before the test can be reviewed.
+4. Select [[Open guided worksheet]] if offered. Its checklist and supporting notes stay with this test. Opening a worksheet does not record the start of testing.
 ### Record that the test cannot be completed
 1. As quality, select [[Record not completed]] when the sample was lost or the test cannot be finished, and sign on that page.
 2. The test is kept and repeated, or an investigation decides what follows.
+
 ## Good to know
 - You cannot review or return a test whose data you recorded, corrected, submitted or attached, whose sample use you recorded or withdrew, or whose batch QC you recorded, even as a reviewer.
 - Where the method version asks for qualified reviewers, reviewing or returning also needs a current qualification to review it.
@@ -43,6 +45,7 @@ One analytical test: its frozen specification, replicate observations (made here
 ## Who can use it
 
 - Sign-in required. Viewing requires **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
+- **Open guided worksheet** is for an analyst qualified for this assigned method. Readers can open existing worksheet and checklist numbers.
 - **Add to QC batch**, **Record observation**, **Record sample used**, **Withdraw** (a sample use), **Plates into the incubator**, **Tubes into the incubator**, **Read**, **Set aside**, **Correct colonies**, **Correct positive tubes**, **Import results**, **Record contract laboratory result**, **Correct contract laboratory result**, **Correct**, **Attach raw data**, **Submit for review**: analysts.
 - **Record testing started**: analysts, on an open test whose method version states a sample holding time and that has not started.
 - **Accept late start**: quality, and never a user who recorded or submitted data on the test or recorded that testing started (see that page).
@@ -82,12 +85,15 @@ One analytical test: its frozen specification, replicate observations (made here
 - **Sample used** (count of the uses that stand; between Isolates and Raw data files): table Taken from (the sample or aliquot, linked, with "Sample" or "Aliquot" under it; for a stability test the pull, with "Stability pull"; for a reassessment test its sample reference, with "Reassessment sample"), Quantity (struck through once withdrawn), Used (time and who recorded it), Note and a **Withdraw** link. A withdrawn use shows the tag "Withdrawn" with the reason, who withdrew it and when. Empty state: "No quantity recorded". Under the table "Left:" gives what is left of each source still counted, and a note gives why nothing can be taken now. **Record sample used** is in the panel header.
 - **Raw data files** (count): File, Size, SHA-256 (shortened), Description, Attached (who and when) and **Download**, with **Import results** under it while the test takes an import and no replicate was read from that file, or "Results imported" once one was; **Attach raw data** at the right of the card header. Empty state "No raw data attached".
 - **Instrument readings** (count), when a reading was taken for the test: Read (who, and the server's time to the second), Value (what was read, value and unit), Instrument (with the serial number it reported), As the device sent it (line endings shown as ␍␊) and Recorded in ("Replicate N", "(correction)", or "Not recorded"), with the note "Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived."
+- **Guided worksheets** shows this test’s worksheets, titles, checklist versions and statuses. An analyst with an available checklist sees its number and version, the opening action or the reason work is blocked, and **Preparation only** when batch checks are still needed.
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash (a not-completed record reads "not completed"); "No signatures yet. …" when there are none. **History** (a long structured value in a change is shortened to "structured record with N entries, kept in full in the audit trail").
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Open guided worksheet** | Eligible open lot test with an approved checklist | Qualified analyst | Opens New worksheet for this test and its own sample |
+| Worksheet or checklist number | Links to existing worksheets, plus the current checklist for analysts when available | Any reader who sees the link | Opens that worksheet or checklist version |
 | **Record observation** | Test Open, test open for work (see Rules), fewer current values than replicates (for a test judged in stages, than the units of the stage reached), and a batch assigned if the method needs one | Analyst | Opens the Record observation form |
 | **Record a unit of stage N** (Stage met notice) | A test judged in stages whose stage, not the last, is met; not reported by a contract laboratory; open for work; a batch assigned if needed | Analyst | Opens the Record observation form for the next stage's first unit |
 | **Record contract laboratory result** | Test Open, test open for work, no QC batch assigned, no observations, and a contract laboratory is approved for the method | Analyst | Opens the Record contract laboratory result form. When no laboratory is approved for the method you are returned here with "No contract laboratory is approved for method METHOD. Quality records and signs the approval under Laboratory, Contract laboratories." |
@@ -121,6 +127,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Guided worksheets | `Worksheet.test`, `title`, `state`, `checklist`, `Checklist.version` | Links and text | — | Only the worksheets opened from this particular test |
 | Status | `AnalyticalTest.state`, `conforms` | Text | — | Open, "Not tested · supplier result" (Open, a supplier result proposed or accepted in place of the test and not withdrawn; also after the lot is released), Awaiting review, Reviewed · conforms, "Awaiting review · conditional pass" or "Reviewed · conditional pass" (a conforming result of a non-binary decision rule stated as a conditional pass), Out of specification · awaiting review or reviewed, Invalidated, "Superseded · requirements replaced", Not completed |
 | Value / Result | `Observation.value_text`, `observed_text` | Text as recorded, e.g. "99.80", "<10" or "Absent" | — | Result as recorded; for qualitative tests what was observed is shown below it |
 | Within limits / As expected | `Observation.value`, `qualifier`, `outcome` | Yes, No or Cannot be shown | — | The reading on its own against the acceptance (the acceptance limits of a guarded rule, so a reading in the guard band is No; under a non-binary statement the limits as stated). A less-than reading "<X" is Yes only when there is no lower limit and X is within the upper limit; otherwise "Cannot be shown". A qualitative reading is Yes only when it shows the expected outcome |
@@ -147,6 +154,8 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 ## Rules and hidden logic
 
+- Guided worksheets can start on an open, in-house test of a lot sample in quarantine. Its current assignment must match the test and the checklist’s approved method version. Supplier substitutions, contract reports, pulls and reassessments are excluded.
+- Missing or incomplete batch QC allows preparation only. Failed QC and other testing restrictions can block linked work. Worksheets contribute no observation, test signature, sample use or result. Existing worksheets remain with the original test if it is replaced.
 - **Open for work**: the evidence of a test changes only while its lot is in quarantine ("Lot LOT-TEST-001 is no longer in quarantine.") or, for a test of a stability pull, while the pull is pulled and not yet accepted and its study is active ("Record the pull before testing it.", "This pull is accepted; its tests take no more work.", "Study … is closed; its pulls take no more testing."). or, for a test of a reassessment, while the reassessment is open ("RA-n is concluded; its tests take no more work.", "RA-n was withdrawn; its tests take no more work."). Otherwise the action buttons are hidden and the server refuses.
 - **Stability test**: names the pull, no lot and no sample; the tested material is what was pulled. A supplier's certificate result never stands in for it. Its acceptance criterion is the one frozen from the protocol's specification when the pull's tests were assigned. An out-of-specification submission holds the pull, not any lot. Review is signed under no lot rule set: the pull is under none.
 - **Specification**: frozen from the configured approved-requirements provider when the test was assigned. Not enforced by this page: whether the provider's specification is the correct one.
@@ -179,6 +188,7 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 ## Related pages
 
+- [Worksheets](/worksheets/), New worksheet and individual worksheet and checklist records.
 - [Testing: tests](/testing/)
 - Lot testing page (or the pull record for a stability test, or the reassessment record for a reassessment test), QC batch record, Investigation record.
 - Lot requirements and sampling (the signed replacement that superseded a test).

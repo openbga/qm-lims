@@ -1,8 +1,8 @@
 """Site-authored method checklists and supplemental worksheets.
 
 The method version serializes checklist approvals and the start of guided work. A worksheet
-serializes entries, corrections and signatures. Its sample is a reference only. Neither
-record can produce a result, consume a sample or change a disposition.
+serializes entries, corrections and signatures. Its optional sample and test are references
+only. A worksheet cannot produce a result, consume a sample or change a disposition.
 """
 
 from django.core.exceptions import ValidationError
@@ -20,6 +20,7 @@ from laboratory.eligibility import analyst_eligibility
 from laboratory.services import lock_account
 from quality.models import Sample
 
+from . import links
 from .models import Checklist, Entry, Worksheet
 
 AUTHORS = ("analyst", "quality")
@@ -50,14 +51,6 @@ def _create(actor, obj, action, reason):
     return obj
 
 
-def _locked_method(method_id):
-    return (
-        MethodRevision.objects.select_related("method")
-        .select_for_update(of=("self",))
-        .get(pk=method_id)
-    )
-
-
 def _effective(method):
     return (
         method.is_effective(timezone.now())
@@ -82,7 +75,7 @@ def available():
 
 def checklist_refusal(item, *, lock=False, approver=None):
     """Take the same method lock as checklist creation and approval for every guided write."""
-    method = _locked_method(item.method_id) if lock else item.method
+    method = links.lock_method(item.method_id) if lock else item.method
     if not _effective(method) or item.method_hash != method.approved_hash:
         return INACTIVE
     if approver:
@@ -103,7 +96,7 @@ def checklist_refusal(item, *, lock=False, approver=None):
 def create_checklist(*, actor, method, steps, reason):
     lock_account(actor)
     require_role(actor, *AUTHORS)
-    method = _locked_method(method.pk)
+    method = links.lock_method(method.pk)
     if not _effective(method):
         raise ValidationError(INACTIVE)
     labels = [line.strip() for line in steps.splitlines() if line.strip()]
@@ -145,6 +138,14 @@ def worksheets():
     )
 
 
+def linked_worksheets(test):
+    return (
+        Worksheet.objects.filter(test=test)
+        .select_related("checklist")
+        .only("title", "state", "checklist__version")
+    )
+
+
 def _performer(actor, method, *, lock):
     if lock:
         from laboratory.models import Qualification
@@ -165,17 +166,63 @@ def start_refusal(actor, checklist, *, lock=False):
     return checklist_refusal(checklist, lock=lock) or _performer(actor, checklist.method, lock=lock)
 
 
+def for_test(actor, test):
+    """The one currently available checklist for this test, with a reason if held."""
+    method = test.spec.method
+    checklist = (
+        available()
+        .filter(method__method__code=method.code, method__version=method.revision)
+        .first()
+    )
+    if not checklist:
+        return None, None, "No approved checklist is available for this test's method version."
+    source = links.read(test.pk, checklist)
+    return checklist, source, source.refusal("open") or start_refusal(actor, checklist)
+
+
+def linked_source(sheet, *, lock=False, equipment_ids=(), reagent_ids=()):
+    if sheet.test_id:
+        return links.read(
+            sheet.test_id,
+            sheet.checklist,
+            lock=lock,
+            equipment_ids=equipment_ids,
+            reagent_ids=reagent_ids,
+        )
+    return None
+
+
+def _check_source(source, token):
+    if source:
+        source.check(token)
+    elif token is not None:
+        raise ValidationError("A test reference needs a linked worksheet.")
+
+
 @transaction.atomic
-def create_worksheet(*, actor, title, reason, checklist=None, sample=None):
+def create_worksheet(
+    *, actor, title, reason, checklist=None, sample=None, test=None, source_token=None
+):
     lock_account(actor)
     require_role(actor, "analyst")
     if checklist:
         checklist = checklists().get(pk=checklist.pk)
-        if denial := start_refusal(actor, checklist, lock=True):
+    source = links.read(test.pk, checklist, lock=True) if test else None
+    _check_source(source, source_token)
+    if source:
+        if denial := source.refusal("open"):
             raise ValidationError(denial)
-    if sample:
+        test = source.test
+        if sample and sample.pk != test.sample_id:
+            raise ValidationError("The worksheet must use the linked test's own sample.")
+        sample = test.sample
+    elif sample:
         sample = Sample.objects.get(pk=sample.pk)
-    sheet = Worksheet(title=title.strip(), checklist=checklist, sample=sample, created_by=actor)
+    if checklist and (denial := start_refusal(actor, checklist, lock=True)):
+        raise ValidationError(denial)
+    sheet = Worksheet(
+        title=title.strip(), checklist=checklist, sample=sample, test=test, created_by=actor
+    )
     return _create(actor, sheet, "worksheet.created", reason)
 
 
@@ -191,8 +238,11 @@ def _owner(actor, sheet):
     return ""
 
 
-def entry_refusal(actor, sheet, *, correcting=False, lock=False):
+def entry_refusal(actor, sheet, *, correcting=False, lock=False, source=None):
     if denial := _owner(actor, sheet):
+        return denial
+    source = source or linked_source(sheet, lock=lock)
+    if source and (denial := source.refusal("entry")):
         return denial
     if sheet.checklist_id:
         if denial := checklist_refusal(sheet.checklist, lock=lock):
@@ -250,6 +300,7 @@ def record_entry(
     correction_reason="",
     equipment_ids=(),
     reagent_ids=(),
+    source_token=None,
 ):
     """Append exactly the next step, or correct text while keeping the actual use of resources."""
     attempt = {}
@@ -260,7 +311,13 @@ def record_entry(
             sheet = worksheets().select_for_update(of=("self",)).get(pk=worksheet.pk)
             if sheet.revision != expected_revision:
                 raise ValidationError(STALE)
-            if denial := entry_refusal(actor, sheet, correcting=replaces is not None, lock=True):
+            source = linked_source(
+                sheet, lock=True, equipment_ids=equipment_ids, reagent_ids=reagent_ids
+            )
+            _check_source(source, source_token)
+            if denial := entry_refusal(
+                actor, sheet, correcting=replaces is not None, lock=True, source=source
+            ):
                 raise ValidationError(denial)
             note, deviation, deviation_reason = (
                 note.strip(),
@@ -292,6 +349,8 @@ def record_entry(
                 if number != current(sheet).count() + 1 or correction_reason:
                     raise ValidationError("Record the next entry in order.")
                 evidence = _resources(actor, sheet, equipment_ids, reagent_ids, attempt)
+                if source:
+                    evidence = {**evidence, "linked_test": source.at_entry()}
             sheet.revision += 1
             entry = Entry(
                 worksheet=sheet,
@@ -328,20 +387,33 @@ def _content(sheet):
         {**snapshot(row), "id": row.pk, "recorded_at": row.recorded_at.isoformat()}
         for row in sheet.entries.order_by("worksheet_revision")
     ]
+    # Compare the local work against its submitted version. Current test evidence
+    # can progress independently and is captured separately at each signature.
     return {
         "entries": rows,
         "checklist": snapshot(sheet.checklist) if sheet.checklist_id else None,
         "sample": sheet.sample.reference if sheet.sample_id else "",
+        **(
+            {"linked_test": sheet.submission["linked_test"]}
+            if sheet.test_id and "linked_test" in sheet.submission
+            else {}
+        ),
     }
 
 
-def _reviewer(actor, sheet, *, lock):
+def _reviewer(actor, sheet, *, lock, source):
     if actor.pk == sheet.created_by_id:
         return {}, "You cannot review or return your own worksheet."
     if sheet.state != STATE.SUBMITTED:
         return {}, "Only a submitted worksheet can be reviewed or returned."
     if not sheet.checklist_id:
         return {}, ""
+    if source:
+        submitted = sheet.submission.get("linked_test", {})
+        if submitted.get("id") != sheet.test_id:
+            return {}, "The signed test reference is missing or does not match."
+        if actor.pk in submitted["authors"] or actor.pk in source.record["authors"]:
+            return {}, links.AUTHOR
     method = sheet.checklist.method
     check = reviewers()
     if check is None:
@@ -359,14 +431,21 @@ def _reviewer(actor, sheet, *, lock):
     return evidence or {}, refusal or ""
 
 
-def sign_refusal(actor, sheet, action, *, lock=False):
+def sign_refusal(actor, sheet, action, *, lock=False, source=None):
     """Recheck under the worksheet lock. Review concerns the work as submitted."""
+    source = source or linked_source(sheet, lock=lock)
     if action in ("review", "return"):
-        evidence, denial = _reviewer(actor, sheet, lock=lock)
+        evidence, denial = _reviewer(actor, sheet, lock=lock, source=source)
+        if not denial and source:
+            denial = source.refusal(action)
         if lock and not denial:
             sheet.review_evidence = evidence
+            if source:
+                sheet.review_evidence["linked_test"] = source.record
         return denial
     if denial := _owner(actor, sheet):
+        return denial
+    if source and (denial := source.refusal(action)):
         return denial
     if action == "cancel":
         return ""
@@ -386,13 +465,15 @@ def sign_refusal(actor, sheet, action, *, lock=False):
 
 
 @sensitive_variables("pin")
-def sign_worksheet(*, actor, worksheet, expected_revision, action, pin, reason):
+def sign_worksheet(*, actor, worksheet, expected_revision, action, pin, reason, source_token=None):
     if action not in MEANINGS:
         raise ValidationError("Unknown worksheet action.")
     deciding = action in ("review", "return")
 
     def apply(locked):
-        if denial := sign_refusal(actor, locked, action, lock=True):
+        source = linked_source(locked, lock=True)
+        _check_source(source, source_token)
+        if denial := sign_refusal(actor, locked, action, lock=True, source=source):
             raise ValidationError(denial)
         content = _content(locked)
         if deciding:
@@ -401,6 +482,8 @@ def sign_worksheet(*, actor, worksheet, expected_revision, action, pin, reason):
             locked.state = STATE.REVIEWED if action == "review" else STATE.RETURNED
         else:
             locked.review_evidence = {}
+            if source:
+                content["linked_test"] = source.record
             locked.submission = content
             locked.state = STATE.SUBMITTED if action == "submit" else STATE.CANCELLED
 

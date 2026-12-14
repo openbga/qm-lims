@@ -22,6 +22,7 @@
     "tests/test_requirement_replacement_views.py",
     "tests/test_revised_versions_in_progress.py",
     "tests/test_rule_approval_views.py",
+    "worksheets/tests/test_links.py::test_only_equivalent_work_survives_replacement_and_needs_a_fresh_preview",
 ]
 "OQ-002" = [
     "accounts/tests/test_roles.py",
@@ -37,6 +38,7 @@
     "worksheets/tests/test_services.py::test_database_preserves_the_originals_and_guards_against_extra_entries",
     "worksheets/tests/test_services.py::test_failed_entry_audit_rolls_back_the_step_revision_and_resource_use",
     "worksheets/tests/test_services.py::test_guided_work_requires_every_step_once_and_keeps_the_original",
+    "worksheets/tests/test_links.py::test_matching_identity_requires_both_sample_and_approved_method_and_is_immutable",
 ]
 "OQ-003" = [
     "accounts/tests/test_administration.py",
@@ -69,6 +71,9 @@
     "validation/tests/test_awaiting_my_acceptance.py",
     "worksheets/tests/test_records.py::test_checklist_creation_approval_and_opening_check_identity_version_and_access",
     "worksheets/tests/test_services.py::test_failed_signature_rolls_back_atomically_and_pin_denial_survives",
+    "worksheets/tests/test_links.py::test_linked_signing_rechecks_qualifications_pin_and_replaced_checklist",
+    "worksheets/tests/test_links.py::test_only_one_signature_if_the_same_linked_review_is_submitted_twice",
+    "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
 ]
 "OQ-004" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
@@ -128,6 +133,8 @@
     "tests/test_security_hardening.py",
     "worksheets/tests/test_records.py::test_an_unprivileged_account_cannot_browse_or_write",
     "worksheets/tests/test_services.py::test_review_checks_the_approved_method_version_and_freezes_qualification",
+    "worksheets/tests/test_link_pages.py::test_native_failure_first_in_review_and_no_direct_actions_for_its_author",
+    "worksheets/tests/test_links.py::test_qc_authors_including_earlier_corrections_cannot_review_or_return",
 ]
 "OQ-005" = [
     "catalog/tests/",
@@ -146,6 +153,7 @@
     "tests/test_review_qualification.py",
     "worksheets/tests/test_services.py::test_method_replacement_blocks_the_old_version",
     "worksheets/tests/test_services.py::test_template_is_approved_independently_and_the_method_is_untouched",
+    "worksheets/tests/test_links.py::test_frozen_hashes_and_unique_assigned_line_are_verified",
 ]
 "OQ-006" = [
     "analytical/tests/test_contract_results.py",
@@ -204,6 +212,7 @@
     "tests/test_supplier_reliance.py",
     "tests/test_supplier_reliance_views.py",
     "worksheets/tests/test_records.py::test_sample_reference_is_optional_and_links_the_correct_lot",
+    "worksheets/tests/test_link_pages.py::test_exact_test_links_exclude_sibling_and_sample_only_notes_with_bounded_reads",
 ]
 "OQ-007" = [
     "analytical/tests/test_attribute_sampling.py",
@@ -267,9 +276,12 @@
     "tests/test_stage_tests.py",
     "tests/test_uploads.py",
     "validation/tests/test_acceptance_journeys.py",
+    "e2e/test_worksheet_test_links_journey.py",
     "e2e/test_worksheets_journey.py",
     "worksheets/tests/test_records.py",
     "worksheets/tests/test_services.py",
+    "worksheets/tests/test_link_pages.py",
+    "worksheets/tests/test_links.py",
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
@@ -324,6 +336,7 @@
     "trending/tests/test_stability_charts.py",
     "trending/tests/test_views.py",
     "validation/tests/test_acceptance_journeys.py",
+    "worksheets/tests/test_links.py::test_native_submission_during_review_needs_recheck_and_excludes_new_authors",
 ]
 "OQ-009" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
@@ -358,6 +371,7 @@
     "tests/test_sample_receipt_testing.py",
     "tests/test_test_not_completed.py",
     "validation/tests/test_acceptance_journeys.py",
+    "worksheets/tests/test_links.py::test_decision_stops_review_and_open_work_but_preserves_return_and_cancellation",
 ]
 "OQ-010" = [
     "e2e/test_certificate_check_journey.py",
@@ -447,6 +461,8 @@
     "trending/tests/test_media_charts.py",
     "worksheets/tests/test_services.py::test_required_resources_and_held_stock_block_the_step_and_show_the_work",
     "worksheets/tests/test_services.py::test_revoked_qualification_blocks_guided_work_without_hiding_prior_entries",
+    "worksheets/tests/test_links.py::test_changed_batch_reference_stops_an_entry_before_resources_are_used",
+    "worksheets/tests/test_links.py::test_rejection_racing_a_linked_step_creates_no_new_uses_and_holds_review",
 ]
 "OQ-012" = [
     "e2e/test_reserve_custody_journey.py",
@@ -539,6 +555,7 @@
     "tests/test_validation_pack.py",
     "validation/tests/",
     "worksheets/tests/test_records.py::test_signed_or_issued_lot_is_unchanged_and_worksheet_record_exports_in_full",
+    "worksheets/tests/test_link_pages.py::test_export_cites_only_linked_lot_and_preserves_issued_pdf",
 ]
 "OQ-017" = [
     "e2e/test_pagedocs.py",

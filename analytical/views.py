@@ -26,6 +26,7 @@ from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
+from worksheets import services as worksheets
 
 from . import (
     gates,
@@ -1014,6 +1015,12 @@ def test_detail(request, pk):
                 + "?"
                 + urlencode({"method": spec.method.code, "revision": spec.method.revision})
             )
+    linked_worksheets = []
+    checklist = worksheet_note = worksheet_source = None
+    if test.lot_id:
+        linked_worksheets = worksheets.linked_worksheets(test)
+        if "analyst" in user_roles and is_open and not contract:
+            checklist, worksheet_source, worksheet_note = worksheets.for_test(request.user, test)
     return render(
         request,
         "analytical/test_detail.html",
@@ -1021,6 +1028,12 @@ def test_detail(request, pk):
             "page_title": test.label,
             "test": test,
             "spec": spec,
+            "linked_worksheets": linked_worksheets,
+            "worksheet_checklist": checklist,
+            "worksheet_note": worksheet_note,
+            "worksheet_preparation": worksheet_source.record["preparation"]
+            if worksheet_source
+            else "",
             "mass": mass,
             # The guard band of a non-binary decision rule, beside the result's statement.
             "statement_band": (

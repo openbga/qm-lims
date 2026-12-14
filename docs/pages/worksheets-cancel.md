@@ -3,7 +3,7 @@ title: Cancel worksheet
 urls: worksheets:cancel
 views: worksheets.views.sign
 templates: ops/sign.html
-models: worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+models: analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
 reviewed: 2026-12-14
 summary: Close unfinished work with a signed reason. Earlier entries and signatures remain visible.
 ---
@@ -24,6 +24,7 @@ summary: Close unfinished work with a signed reason. Earlier entries and signatu
 
 ## Good to know
 
+- Check [[Current test]] and its restrictions if shown. Cancellation records the current evidence and leaves Testing unchanged.
 - A cancellation is final. It cannot be undone.
 - You can cancel an open or returned record even when the checklist is no longer available or your method qualification has expired.
 - The lot keeps the link if a sample is named. Cancelling changes no test or lot decision.
@@ -38,13 +39,14 @@ Sign in as the analyst who opened the worksheet. Other roles receive 403. If you
 
 ## Layout
 
-The signing card identifies the worksheet, revision, meaning and analyst. The entries include prior wording, with deviations and corrections first. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
+The signing card identifies the worksheet, revision, meaning and analyst. When linked, the test result, investigation, QC and any restrictions come before the notes. Differing signed evidence appears separately. Deviations and corrections lead the entries, which include earlier wording. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | Sign and cancel | Open or returned worksheet | analyst who opened the worksheet | Closes the worksheet as Cancelled and shows the worksheet |
+| Test, QC batch or investigation number | When linked and available | Reader | Opens the current record in Testing |
 | Enroll or change your signature PIN | Signing allowed | Signer | Opens the PIN page |
 | Cancel, Back to record | Form or refusal | Reader of this form | Returns without signing |
 
@@ -55,6 +57,12 @@ The signing card identifies the worksheet, revision, meaning and analyst. The en
 | Record, revision, signer, meaning | `Worksheet.pk`, `revision`, `ElectronicSignature` | Text and integer | — | Identity, current and bound revisions and signing intent |
 | Title, Format, Analyst, Opened | `title`, `checklist`, `created_by`, `created_at` | Text, person and server time | — | Worksheet and owner |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
+| Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
+| Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
+| Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |
+| Changed evidence, Signed test reference | `Worksheet.submission`, `review_evidence` | References and values | — | Compare current and signed evidence. Changes can include a new lot assignment, test or lot revision, QC, investigation or testing restriction |
+| Preparation at entry | `Entry.eligibility` | Text | — | Whether a required batch was missing or its checks were incomplete at the original step |
+| Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Entry label and revision | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Text, time and person | — | Each version with its author and time |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | Departures and changes |
 | Equipment, Reagents and standards, Reviewer qualification | `eligibility`, `Worksheet.review_evidence` | References | — | Guided work evidence when recorded |
@@ -64,10 +72,13 @@ The signing card identifies the worksheet, revision, meaning and analyst. The en
 
 ## Rules and hidden logic
 
+- You can cancel the worksheet even if its linked test can no longer take work. The link remains with the original test.
+- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test reference and revision, assignment, method, current evaluation and batch QC evidence.
 - Only the original analyst may cancel. A submitted worksheet needs a signed return first. A reviewed record cannot be cancelled. No entry is required, and the complete history is retained.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_cancelled`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.
 
 ## Related pages
 
+- [Testing](/testing/) and the linked test, QC batch and investigation records.
 - [Worksheets](/worksheets/)

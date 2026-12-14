@@ -3,7 +3,7 @@ title: Return worksheet
 urls: worksheets:return
 views: worksheets.views.sign
 templates: ops/sign.html
-models: worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+models: analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent, core.PINCredential
 reviewed: 2026-12-14
 summary: Return submitted work to its analyst with a signed explanation of what needs correction.
 ---
@@ -24,6 +24,7 @@ summary: Return submitted work to its analyst with a signed explanation of what 
 
 ## Good to know
 
+- Compare [[Current result]] and QC with the submitted evidence before returning the notes. Returning the worksheet leaves the test and any investigation unchanged.
 - The analyst sees your reason on the returned worksheet. Give enough detail to identify what needs attention.
 - You cannot return your own worksheet, even if you hold both roles.
 - The submitted version stays signed. The analyst must change the record before submitting it again.
@@ -36,15 +37,18 @@ Return submitted work to its analyst with a signed explanation of what needs cor
 
 Sign in as the independent reviewer. Other roles receive 403. If your role is eligible but the record or your involvement prevents signing, you see the reason without a PIN control.
 
+For a linked worksheet, anyone who recorded or submitted the test data, including earlier entries or batch QC, is excluded from both review and return. This covers the signed and current evidence.
+
 ## Layout
 
-The signing card identifies the worksheet, revision, meaning and analyst. The entries include prior wording, with deviations and corrections first. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
+The signing card identifies the worksheet, revision, meaning and analyst. When linked, the test result, investigation, QC and any restrictions come before the notes. Differing signed evidence appears separately. Deviations and corrections lead the entries, which include earlier wording. Check the signer and the revision the signature will bind. A refusal shows **Back to record** in place of the fields.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | Sign and return | Awaiting review with an independent eligible reviewer | independent reviewer | Returns the worksheet to its analyst and shows the worksheet |
+| Test, QC batch or investigation number | When linked and available | Reader | Opens the current record in Testing |
 | Enroll or change your signature PIN | Signing allowed | Signer | Opens the PIN page |
 | Cancel, Back to record | Form or refusal | Reader of this form | Returns without signing |
 
@@ -55,6 +59,12 @@ The signing card identifies the worksheet, revision, meaning and analyst. The en
 | Record, revision, signer, meaning | `Worksheet.pk`, `revision`, `ElectronicSignature` | Text and integer | — | Identity, current and bound revisions and signing intent |
 | Title, Format, Analyst, Opened | `title`, `checklist`, `created_by`, `created_at` | Text, person and server time | — | Worksheet and owner |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
+| Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
+| Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
+| Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |
+| Changed evidence, Signed test reference | `Worksheet.submission`, `review_evidence` | References and values | — | Compare current and signed evidence. Changes can include a new lot assignment, test or lot revision, QC, investigation or testing restriction |
+| Preparation at entry | `Entry.eligibility` | Text | — | Whether a required batch was missing or its checks were incomplete at the original step |
+| Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Entry label and revision | `Entry.number`, `worksheet_revision`, `note`, `recorded_at`, `recorded_by` | Text, time and person | — | Each version with its author and time |
 | Deviation, Reason for deviation, Reason for correction | `deviation`, `deviation_reason`, `correction_reason` | Text | — | Departures and changes |
 | Equipment, Reagents and standards, Reviewer qualification | `eligibility`, `Worksheet.review_evidence` | References | — | Guided work evidence when recorded |
@@ -64,10 +74,13 @@ The signing card identifies the worksheet, revision, meaning and analyst. The en
 
 ## Rules and hidden logic
 
+- You can return the worksheet even if a linked batch failed or its test was superseded. If the analyst can no longer change it, they can sign a cancellation.
+- The server rechecks linked evidence at signing. Reload after a change. The signature keeps the test evidence at this action separately from the original submission.
 - The server checks the original submission and keeps any required reviewer qualification. A retired method or checklist still allows a decision on submitted work. If the original version has since gone out of force, the analyst can cancel the returned worksheet but cannot add more work.
 - The server checks the role, identity, PIN and revision again. Reload a changed record before signing. Wrong PIN attempts count even when the action fails. Repeated failures can lock the PIN.
 - The new state, signature and audit event (`signed.worksheet_returned`) commit together at the next revision. The signature keeps the signer, time, meaning and exact record. Your PIN is never shown again.
 
 ## Related pages
 
+- [Testing](/testing/) and the linked test, QC batch and investigation records.
 - [Worksheets](/worksheets/)

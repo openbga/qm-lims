@@ -37,6 +37,14 @@ class ChecklistForm(forms.Form):
         )
 
 
+def bind_source(form, source):
+    """Carry the evidence the actor saw. Only the server builds the actual citation."""
+    if source:
+        form.fields["source_token"] = forms.CharField(
+            initial=source.token, max_length=64, widget=forms.HiddenInput
+        )
+
+
 class WorksheetForm(forms.Form):
     title = forms.CharField(label="Title", max_length=160)
     checklist = forms.ModelChoiceField(
@@ -57,9 +65,30 @@ class WorksheetForm(forms.Form):
     )
     reason = reason_field("Reason for opening")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, source=None, checklist=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["checklist"].queryset = services.available().order_by("method__method__code")
+        self.fixed = {}
+        if source:
+            self.fixed = {"test": source.test, "sample": source.test.sample, "checklist": checklist}
+            for name, obj in self.fixed.items():
+                self.fields[name] = forms.IntegerField(initial=obj.pk, widget=forms.HiddenInput)
+            bind_source(self, source)
+        else:
+            self.fields["checklist"].queryset = services.available().order_by(
+                "method__method__code"
+            )
+
+    def clean(self):
+        data = super().clean()
+        if not self.fixed and ("test" in self.data or "source_token" in self.data):
+            raise forms.ValidationError("Open a linked worksheet from its test in Testing.")
+        for name, obj in self.fixed.items():
+            if data.get(name) != obj.pk or (
+                hasattr(self.data, "getlist") and len(self.data.getlist(name)) != 1
+            ):
+                raise forms.ValidationError("Check the linked test, sample and checklist again.")
+            data[name] = obj
+        return data
 
 
 class EntryForm(forms.Form):

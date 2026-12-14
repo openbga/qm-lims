@@ -3,7 +3,7 @@ title: Record next step or Record entry
 urls: worksheets:entry
 views: worksheets.views.entry
 templates: catalog/form.html
-models: worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
+models: analytical.AnalyticalTest, analytical.QCBatch, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
 reviewed: 2026-12-14
 summary: Add the next guided step or a free-form note. Include any deviation and its reason where it occurred. Guided steps check qualifications and resources.
 ---
@@ -25,6 +25,7 @@ summary: Add the next guided step or a free-form note. Include any deviation and
 
 ## Good to know
 
+- On a linked worksheet, check [[Batch QC]]. A step under [[Preparation only]] keeps the reason even when QC later passes.
 - You can record work that produces no result. Test results, system suitability and required checks stay in Testing.
 - Each guided step checks your qualification and any resources used. A required item must be selected. A refused use leaves the entry unsaved.
 - Enter the deviation and its reason together or leave both blank. This note does not open an investigation or place a hold.
@@ -55,6 +56,8 @@ The record identifies the worksheet revision, entry number, checklist and step f
 |---|---|---|---|---|
 | Worksheet, Revision, Entry | `Worksheet.pk`, `revision`, `Entry.number` | Text and integers | — | Record and next numbered entry |
 | Checklist, Step, Lot sample | `Worksheet.checklist`, `Checklist.steps`, `Worksheet.sample` | Text | — | Guided label and any sample reference |
+| Linked test, Batch QC, Preparation only | `Worksheet.test`, `AnalyticalTest.batch` | References and text | — | Test number, code and revision, batch status and any reason work is limited to preparation |
+| Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Note | `Entry.note` | Text up to 4,000 characters | Yes | What happened |
 | Deviation, Reason for deviation | `deviation`, `deviation_reason` | Text up to 1,000 characters each | Together | Describe the departure and why it occurred |
 | Equipment used | `eligibility`, `ResourceUse.equipment` | Multiple selection | As required | All instruments used for the step |
@@ -63,6 +66,8 @@ The record identifies the worksheet revision, entry number, checklist and step f
 
 ## Rules and hidden logic
 
+- Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The test may progress to submission during the work. Its completed review ends further entry.
+- The server checks the linked evidence again when saving. Return to the worksheet to see a change or restriction. Missing or incomplete batch QC permits preparatory notes only.
 - Only open and returned worksheets take entries. The server rechecks the revision and position. A completed checklist takes no extra step.
 - The original method and checklist must remain in force. The analyst needs a current approved qualification to perform that method. Each selection must be eligible and satisfy the version's suitable-resource restrictions and required lines. A bench refusal is audited separately.
 - Free-form entries cannot record equipment or stock use. A sample reference records no consumption.

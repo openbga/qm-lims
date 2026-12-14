@@ -3,7 +3,7 @@ title: New worksheet
 urls: worksheets:new
 views: worksheets.views.new_worksheet
 templates: catalog/form.html
-models: worksheets.Worksheet, worksheets.Checklist, catalog.MethodRevision, quality.Sample, laboratory.Qualification, core.AuditEvent
+models: analytical.AnalyticalTest, analytical.QCBatch, worksheets.Worksheet, worksheets.Checklist, catalog.MethodRevision, quality.Sample, laboratory.Qualification, core.AuditEvent
 reviewed: 2026-12-14
 summary: Open a worksheet for your own notes or follow a site checklist. You can name a lot sample so the notes appear on the lot record.
 ---
@@ -21,8 +21,15 @@ summary: Open a worksheet for your own notes or follow a site checklist. You can
 2. Enter a [[Title]]. If the notes concern a sample, find it by reference or lot number under [[Lot sample]].
 3. Enter a [[Reason for opening]] and select [[Open worksheet]].
 
+### Start from an assigned test
+
+1. On the test in [[Testing]], choose [[Open guided worksheet]].
+2. Check [[Linked test]], [[Lot and sample]], [[Checklist]] and [[Batch QC]]. If you see [[Preparation only]], read the reason.
+3. Enter a [[Title]] and [[Reason for opening]]. Select [[Open worksheet]].
+
 ## Good to know
 
+- Starting on a test fixes the sample, test and checklist. Missing or incomplete batch QC allows preparatory notes only.
 - The title, format, method version and sample stay fixed. If one is wrong, cancel the worksheet with a reason and open another.
 - Naming a sample adds the record to that lot and its export. It records no sample use.
 - Guided work needs a current qualification to perform the method. Neither format provides an analytical result.
@@ -37,7 +44,7 @@ Sign in as an analyst. Other roles have no action and receive 403.
 
 ## Layout
 
-The four fields are followed by **Cancel** and **Open worksheet**. Opening from a checklist selects it for you.
+The four fields are followed by **Cancel** and **Open worksheet**. Opening from a checklist selects it for you. Opening on a test shows fixed references above the title and reason instead of format and sample choices.
 
 ## Actions
 
@@ -53,15 +60,22 @@ The four fields are followed by **Cancel** and **Open worksheet**. Opening from 
 | Title | `Worksheet.title` | Text up to 160 characters | Yes | A short description of the work |
 | Worksheet format | `checklist` | Choice | No | Free-form notes by default, or one currently approved checklist |
 | Lot sample | `sample` | Search and select | No | Existing sample reference. Search also matches its lot number |
+| Linked test, Batch QC, Preparation only | `Worksheet.test`, `AnalyticalTest.batch` | References and text | — | Test number, code and revision, batch status and any reason work is limited to preparation |
+| Lot and sample, Checklist | `Worksheet.sample`, `checklist` | Fixed references, hidden IDs | When linked | The linked test supplies its sample. The current approved checklist supplies the steps |
+| Evidence check (hidden) | — | Text | When linked | Identifies the evidence shown. Reload and check any changes before saving |
 | Reason for opening | `AuditEvent.reason` | Text up to 2,000 characters | Yes | Why you are keeping the record |
 
 ## Rules and hidden logic
 
+- A test link requires one open in-house test on an assigned lot sample in quarantine. Its requirement and approved method version must match the lot assignment and the checklist. Only the test record offers this link. A worksheet cannot gain or switch tests later.
+- Pulls, reassessments, supplier substitutions and contract reports are excluded. A closed or mismatched batch, failed QC or another testing restriction can prevent opening. If a check changes, return to the test and check again.
+- The server rejects conflicting test, sample or checklist references, including a test posted on an ordinary worksheet. Linked worksheets also appear on the test record.
 - The server rechecks the method's approved content, effective period, current checklist and your qualification. Refresh the choices if a version changed. A link to an unavailable checklist returns you to Checklists.
 - Free-form notes need no method qualification. They cannot record equipment or stock use.
 - Opening records your name, time and reason in the audit trail (`worksheet.created`). There is no signature at this point.
 
 ## Related pages
 
+- [Testing](/testing/) and the test record.
 - [Worksheets](/worksheets/)
 - [Checklists](/worksheets/checklists/)

@@ -10,13 +10,13 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: Keep guided worksheets and free-form notes · Worksheets · 2026-12-14
 
-  Analysts can open **Worksheets** to record free-form notes or follow an independently approved checklist for a method version. They sign the entries for independent review, including deviations and corrections. Naming a sample adds the supporting notes to the lot record and its export without changing any result, certificate or decision.
+  Analysts can open **Worksheets** to record free-form notes or follow an independently approved checklist for a method version. From an assigned lot test, **Open guided worksheet** links its sample, result and batch checks so reviewers can see exceptions before the full signed record. Naming a sample adds the supporting notes to the lot record and its export without changing any result, certificate or decision.
 
   In the application: **Worksheets**
 
   > **Technical notes**
   >
-  > Apply the new worksheets migrations. They add versioned checklists, worksheets and append-only entries. Guided steps use the existing bench qualification and resource checks. Worksheet records and their history are additional evidence in the lot export under `worksheets` and `worksheet_entries`.
+  > Apply the new worksheets migrations. They add versioned checklists, worksheets and append-only entries. Guided steps use the existing bench qualification and resource checks. A linked worksheet stores the test reference and freezes its evidence at each signature. Required batch checks must pass for submission and review. Worksheet records and their history are additional evidence in the lot export under `worksheets` and `worksheet_entries`.
 
 - **Added**: Request a nonconformance in OpenBGA Lab Ops · Investigations · 2026-12-14 · [#179](https://github.com/openbga/qm-lims/pull/179)
 

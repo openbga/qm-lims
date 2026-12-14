@@ -1,0 +1,151 @@
+"""Present linked test evidence consistently on the worksheet and every signing page."""
+
+from django.urls import reverse
+
+from analytical.models import AnalyticalTest, Investigation
+from laboratory import ui
+
+
+def test_url(pk):
+    return reverse("analytical:test_detail", args=[pk])
+
+
+def _result(record):
+    if record["conforms"] is None:
+        return "Not evaluated"
+    text = f"{record['reportable']} {record['unit']}".strip()
+    verdict = "Conforms" if record["conforms"] else "Out of specification"
+    if record["statement"]:
+        text += " · " + record["statement"]
+    if record["state"] not in (AnalyticalTest.State.SUBMITTED, AnalyticalTest.State.REVIEWED):
+        verdict = f"Previous result · {verdict}"
+    return ui.cell(verdict, tone="neutral" if record["conforms"] else "danger", sub=text)
+
+
+def _facts(record, when=""):
+    def label(name):
+        return f"{name[0].upper()}{name[1:]} at {when}" if when else f"Current {name}"
+
+    batch = record["batch"]
+    test_id = record["id"]
+    state = AnalyticalTest.State(record["state"]).label
+    facts = [
+        (
+            label("test"),
+            ui.cell(
+                f"T-{test_id}",
+                test_url(test_id),
+                sub=f"{record['code']} · {state} · revision {record['revision']}",
+            ),
+        ),
+        (label("result"), _result(record)),
+    ]
+    if inv := record.get("investigation"):
+        status = (
+            Investigation.Outcome(inv["outcome"]).label
+            if inv["outcome"]
+            else f"Unresolved · {Investigation.Phase(inv['phase']).label}"
+        )
+        facts.append(
+            (
+                label("investigation"),
+                ui.cell(
+                    f"INV-{inv['id']}",
+                    reverse("analytical:investigation_detail", args=[inv["id"]]),
+                    sub=status,
+                ),
+            )
+        )
+    if record["blocked"]:
+        facts.append(
+            (label("restriction"), ui.cell("Blocked", tone="danger", sub=record["blocked"]))
+        )
+    elif record["preparation"]:
+        facts.append(("Preparation only", record["preparation"]))
+    if batch.get("id"):
+        facts.append(
+            (
+                label("QC batch"),
+                ui.cell(
+                    batch["number"],
+                    reverse("analytical:batch_detail", args=[batch["id"]]),
+                    sub=(
+                        f"{batch['state'].capitalize()} · QC {batch['status']}"
+                        f" · revision {batch['revision']}"
+                    ),
+                ),
+            )
+        )
+        for item in sorted(batch.get("checks", []), key=lambda row: row["conforms"] is True):
+            status, tone = {
+                None: ("Missing", "warning"),
+                False: ("Failed", "danger"),
+                True: ("Passed", "success"),
+            }[item["conforms"]]
+            value = f"{item['value']} {item['unit']}".strip() if item["result"] else ""
+            facts.append((f"{label('QC')} · {item['name']}", ui.cell(status, tone=tone, sub=value)))
+    else:
+        facts.append((label("batch QC"), batch["status"].capitalize()))
+    return facts
+
+
+def _changes(frozen, current):
+    """Explain a changed citation even if the test's own result stayed the same."""
+    changed = []
+    if current["assignment"] != frozen["assignment"]:
+        changed.append("Lot requirements reassigned")
+    for key, name in (("revision", "Test"), ("lot_revision", "Lot")):
+        if current[key] != frozen[key]:
+            changed.append(f"{name} revision {frozen[key]} → {current[key]}")
+    for key, label in (
+        ("batch", "Batch QC"),
+        ("investigation", "Investigation"),
+        ("blocked", "Testing restriction"),
+    ):
+        if current.get(key) != frozen.get(key):
+            changed.append(label)
+    return " · ".join(changed) or "The linked evidence changed after signing."
+
+
+def facts(sheet, source):
+    if not source:
+        return []
+    current = source.record
+    rows = _facts(current)
+    frozen = sheet.submission.get("linked_test")
+    if frozen:
+        if current != frozen:
+            rows.append(("Changed evidence", _changes(frozen, current)))
+            rows.extend(
+                _facts(frozen, "cancellation" if sheet.state == "cancelled" else "submission")
+            )
+        else:
+            rows.append(("Signed test reference", "Matches the current test evidence."))
+    decision = sheet.review_evidence.get("linked_test")
+    if decision and decision != current and decision != frozen:
+        rows.extend(_facts(decision, "return" if sheet.state == "returned" else "review"))
+    rows.append(
+        (
+            "Supporting notes",
+            "Record and review results in Testing. Signing a worksheet leaves investigations open.",
+        )
+    )
+    return rows
+
+
+def form_facts(source):
+    if not source:
+        return []
+    record = source.record
+    batch = record["batch"]
+    name = f"{batch['number']} · " if batch.get("id") else ""
+    facts = [
+        (
+            "Linked test",
+            f"{source.test.label} · {source.test.test_code} · revision {source.test.revision}",
+        ),
+        ("Batch QC", name + batch["status"].capitalize()),
+    ]
+    if record["preparation"]:
+        facts.append(("Preparation only", record["preparation"]))
+    return facts

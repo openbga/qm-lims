@@ -24,6 +24,7 @@
       <dl class="vr-facts mb-0">
         {% if row.deviation %}{% fact label="Deviation" value=row.deviation %}{% fact label="Reason for deviation" value=row.deviation_reason %}{% endif %}
         {% if row.replaces_id %}{% fact label="Reason for correction" value=row.correction_reason wide=True %}{% endif %}
+        {% if row.eligibility.linked_test.preparation %}{% fact label="Preparation at entry" value=row.eligibility.linked_test.preparation wide=True %}{% endif %}
         {% if row.eligibility.qualification %}{% fact label="Analyst qualification" %}<a href="{% url 'laboratory:qualification_detail' row.eligibility.qualification %}">QUAL-{{ row.eligibility.qualification }}</a>{% endfact %}{% endif %}
         {% if row.equipment %}{% fact label="Equipment" value=row.equipment %}{% endif %}
         {% if row.reagents %}{% fact label="Reagents and standards" value=row.reagents %}{% endif %}
