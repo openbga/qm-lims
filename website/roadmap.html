@@ -48,7 +48,7 @@
           <h1 class="site-title is-long" id="intro-heading">Manufacturing QC features and roadmap</h1>
           <p class="site-lead">OpenBGA QM LIMS is free, open-source software for manufacturing quality control (QC) labs. Each lot record shows which tests the lab ran, who reviewed the results and what still stands in the way of release.</p>
           <p>In the <a href="#demo-workload">demo laboratory</a>, compare two lots of molded housings. One has a signed certificate of analysis (CoA). The other is still in quarantine after a failed test.</p>
-          <p>The lab can already record a nonconformance number. Opening the record directly in <a href="#lab-ops-nonconformance">OpenBGA Lab Ops</a> is planned, along with <a href="#quality-figures">lot turnaround figures</a>.</p>
+          <p>Staff can request a nonconformance in <a href="#lab-ops-nonconformance">OpenBGA Lab Ops</a> on a connected installation. They can also compare <a href="#quality-figures">lot turnaround figures</a> for two periods.</p>
           <ul class="site-jump" aria-label="Sections of the roadmap">
             <li><a href="#map-heading">Feature index</a></li>
             <li><a href="#done">Done</a></li>
@@ -413,7 +413,7 @@
             </ul>
             <p>Until a threshold is set, a section shows ages only. In the demo, demo_quality sees the lot ready for decision, the phase I investigation, the monitoring excursion and two drafts by demo_config_author, who also holds the quality role and sees none of their own.</p>
             <p class="site-ref">Basis • U.S. 21 CFR 211.192 covers failure investigation with conclusions and follow-up, and 211.22 covers quality's approval or rejection. EU GMP Part I chapter 6 paragraphs 6.9 and 6.35 cover out-of-trend and out-of-specification investigation, and 6.21 covers expiry of reagents and media. FDA OOS guidance (May 2022) calls for timely investigation without setting a limit. The laboratory sets its thresholds.</p>
-            <p class="site-ref">Later • After the OpenBGA Lab Ops handoff is built, Open investigations adds concluded investigations and assessments with an open nonconformance in Lab Ops. After Quality events (Later), it adds deviations and corrective actions that are due.</p>
+            <p class="site-ref">Later • When Lab Ops status checks are available, Open investigations adds concluded investigations and assessments with an open nonconformance in Lab Ops. After Quality events (Later), it adds deviations and corrective actions that are due.</p>
             <p class="site-ref">Requirements OQ-008, OQ-009, OQ-010, OQ-011 and OQ-018</p>
             <a class="site-back" href="#map-dashboard-quality" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
@@ -428,8 +428,8 @@
             <h2 class="site-h2" id="next-heading">OpenBGA Lab Ops, dashboards, incoming materials and stability</h2>
           </div>
           <div>
-            <p>The OpenBGA Lab Ops connection comes first. It depends on an interface that can receive the lab’s request. Dashboard work can continue in the meantime.</p>
-            <p>The analyst, reviewer and quality staff already have dashboards. Administrators and auditors start on the lab-wide QC flow today. Their own dashboards will use the existing layout and demo records.</p>
+            <p>The next step for the OpenBGA Lab Ops connection is to show the last checked status of each nonconformance and list those still open.</p>
+            <p>Analysts, reviewers, quality staff and administrators have dashboards. An auditor dashboard and more quality figures are planned.</p>
             <p>Three items for incoming materials and stability follow the dashboards. Each builds on features that are already done and can be checked in the demo laboratory. The <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">regulatory notes of 14 December 2026</a> record their sources and what each source does not settle.</p>
             <p>See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">dated regulatory notes</a> for applicability and the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md#requirements-and-traceability">product requirements</a> for what each increment covers.</p>
           </div>
@@ -440,14 +440,14 @@
             <ul>
               <li>Send the OpenBGA QM LIMS reference (such as INV-123 or IA-45) and link back, record kind, title, Material and Lot where applicable, and a summary of the finding. Keep raw data, files and signatures in OpenBGA QM LIMS.</li>
               <li>Staff propose a minor, major or critical severity. Lab Ops staff review it. Every saved request has one random opaque key and retries reuse the exact request. Later steps reuse the saved request or its returned number and link.</li>
-              <li>A saved request satisfies the conclusion requirement while it waits for delivery and once it is delivered. One whose delivery Lab Ops refused for good does not. The record shows waiting delivery or the returned reference. Quality can cancel an undelivered request on an open record and enter a reference by hand. Manual entry is available when Lab Ops is unavailable.</li>
+              <li>A saved request satisfies the conclusion requirement while it waits for delivery and once it is delivered. One whose delivery Lab Ops refused for good does not. The record shows waiting delivery or the returned reference. Quality can cancel an undelivered request on an open record and enter a reference by hand. Cancel any undelivered request before withdrawing an assessment. Staff can enter a reference by hand even if Lab Ops is unavailable.</li>
               <li>Next, read the current Lab Ops status and show when it was checked. List concluded investigations and assessments with open nonconformances, including on the quality dashboard. Keep the current Lab Ops status out of signed evidence.</li>
             </ul>
             <p>OpenBGA QM LIMS attributes the request to the person who asked and records delivery attempts under a system account that cannot sign in or sign. Lab Ops attributes creation to the token's account and records the requester's name.</p>
             <p class="site-ref">Basis • U.S. 21 CFR 211.192 asks for written investigations “including the conclusions and followup” and extends them to other batches that may be affected. 21 CFR 211.160(a) calls for recording and justifying deviations from laboratory controls. FDA OOS guidance (May 2022) places corrective and preventive action in the quality unit’s full-scale investigation. ISO/IEC 17025:2017 clauses 7.10 and 8.7 call for records of nonconforming work, cause, actions and outcomes in accredited laboratories. The handoff between systems is a product choice.</p>
             <p class="site-ref">Deployment • Enable Lab Ops nonconformances, register the OpenBGA QM LIMS HTTPS origin, issue a scoped token and schedule the delivery command in OpenBGA QM LIMS.</p>
             <p class="site-ref">Exclusions • Changing or closing the nonconformance from OpenBGA QM LIMS, corrective action records here, and automatic handoff to other quality systems. Excursion investigations and out-of-trend evaluations can follow later.</p>
-            <p class="site-ref">Roles • A reviewer or quality person can request one for an investigation. Quality can request one for an assessment. The request has no signature. A confirmed investigation or assessment with affected records needs a reference, an active request or a reason none is needed.</p>
+            <p class="site-ref">Roles • A reviewer or quality person can request one for an investigation. Quality can request one for an assessment. The request has no signature. A confirmed investigation or assessment with affected records needs a reference, a request awaiting delivery or a reason none is needed.</p>
             <p class="site-ref">Requirements OQ-008 and OQ-014</p>
             <a class="site-back" href="#map-lab-ops-nonconformance" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
@@ -598,7 +598,7 @@
             <a class="site-back" href="#map-samples-stock" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="quality-events" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-exclamation-triangle"/></svg></span>Deviations, corrective actions and complaints</h3>
-            <p>The plan is to link deviations, corrective and preventive actions, changes and complaints to the lots and results they affect. Staff would keep links to records in their existing quality system. This work goes beyond the <a href="#lab-ops-nonconformance">planned OpenBGA Lab Ops connection</a>.</p>
+            <p>The plan is to link deviations, corrective and preventive actions, changes and complaints to the lots and results they affect. Staff would keep links to records in their existing quality system. This work goes beyond the <a href="#lab-ops-nonconformance">OpenBGA Lab Ops connection</a>.</p>
             <a class="site-back" href="#map-quality-events" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
           </li>
           <li class="site-card" id="integration" data-zone="later"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-plug"/></svg></span>ERP and manufacturing integration</h3>
