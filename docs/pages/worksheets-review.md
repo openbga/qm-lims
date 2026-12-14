@@ -24,6 +24,7 @@ summary: Sign your independent review of the submitted notes, deviations and cor
 
 ## Good to know
 
+- Check [[Reading in Testing]]. A review can let the analyst enter a separate number on an eligible test. That observation still needs submission and review in Testing.
 - Read [[Current result]], the investigation and QC before the notes. Compare [[Changed evidence]] with the signed submission when shown. Your signature leaves the test and any investigation unchanged.
 - Read the earlier entries as well as the corrections. Deviations and corrections precede the other notes.
 - You cannot review your own worksheet, even if you hold both roles.
@@ -58,6 +59,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 |---|---|---|---|---|
 | Record, revision, signer, meaning | `Worksheet.pk`, `revision`, `ElectronicSignature` | Text and integer | — | Identity, current and bound revisions and signing intent |
 | Title, Format, Analyst, Opened | `title`, `checklist`, `created_by`, `created_at` | Text, person and server time | — | Worksheet and owner |
+| Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |

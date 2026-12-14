@@ -3,7 +3,7 @@ title: Worksheet
 urls: worksheets:detail
 views: worksheets.views.detail
 templates: worksheets/detail.html, ops/record.html
-models: analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, catalog.MethodRevision, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent
+models: worksheets.ReadingOrigin, analytical.Observation, analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, catalog.MethodRevision, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-14
 summary: Read the worksheet, including any deviations, earlier entries and corrections. The analyst submits the work and another person reviews or returns it.
 ---
@@ -27,6 +27,12 @@ summary: Read the worksheet, including any deviations, earlier entries and corre
 1. If linked, compare [[Current result]] and [[Current QC batch]] to any earlier signed evidence. Then check [[Deviations and corrections]].
 2. Read all [[Entries]], including earlier versions. Check plans and site references in free-form notes, or equipment, stock and qualifications for guided work.
 3. Select [[Review worksheet]] to sign the review or [[Return worksheet]] to request a correction.
+
+### Record a reading after review
+
+1. Check [[Reading in Testing]] and the linked test. If offered, select [[Record reading in Testing]].
+2. Type the value and original record in Testing. Record all equipment and stock used. Select [[Record observation]].
+3. Use [[Original observation]] to find the first reading. If it says [[Corrected in Testing]], check the later value on the test.
 
 ### Close unfinished work
 
@@ -64,6 +70,8 @@ The title, WS-number, status, revision and actions come first. A returned or can
 | Correct entry | Current entry on editable work | Original analyst | Opens a correction with the current wording and references |
 | Submit worksheet | Ready for review, with a change since any return | Original analyst | Opens the submission signature |
 | More, Cancel worksheet | Open or returned | Original analyst | Opens the cancellation signature |
+| Record reading in Testing | Eligible reviewed worksheet on an open test with the option approved and no observation | Original analyst | Opens a blank manual entry on the linked test. A restriction can appear instead |
+| Original observation | A reading came from this worksheet | Reader | Opens the original observation on the linked test, including after correction |
 | Review worksheet | Awaiting review, independent and eligible evidence | Eligible reviewer | Opens the review signature |
 | Return worksheet | Awaiting review and independent, even if a testing restriction stops review | Eligible reviewer | Opens the return signature |
 
@@ -73,6 +81,8 @@ The title, WS-number, status, revision and actions come first. A returned or can
 |---|---|---|---|---|
 | Title, number, revision, status | `Worksheet.title`, `pk`, `revision`, `state` | Text and numbers | — | Worksheet identity and current stage |
 | Format, Analyst, Opened | `checklist`, `created_by`, `created_at` | Text, person, server time | — | Guided or Free-form, owner and opening |
+| Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
+| Original observation | `ReadingOrigin.observation`, `worksheet_revision` | Link, number and unit | — | First recorded value from this reviewed revision. Corrected in Testing flags a later correction. Use the test record for the current result |
 | Checklist, Document, Next step | `Checklist.method`, `MethodRevision.document_ref`, `Checklist.steps` | Link and text | — | Fixed method and checklist versions, step due |
 | Lot sample | `Worksheet.sample` | Link | — | Sample reference and lot number |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
@@ -93,6 +103,8 @@ The title, WS-number, status, revision and actions come first. A returned or can
 - Linked work stops if the lot leaves quarantine, the test or its assigned method no longer applies, a supplier or contract laboratory takes its place, or a required check fails. The original link stays visible. After test review, the analyst cannot enter, correct or submit further notes.
 - A required QC batch must be open, match the approved method version and pass all its checks. The worksheet cannot mark any check as passed. Missing or incomplete QC allows preparatory notes. Test restrictions can still allow return or cancellation.
 - The server checks current evidence at each save. A later test change cannot rewrite a signed submission. Test signatures, results and open investigations remain in Testing.
+- The reading option requires a current approved checklist, one direct numeric replicate on the original lot test and no equipment or stock use on the steps. Any earlier observation or change to the reviewed test, assignment, lot revision or QC evidence stops this route. Use Testing for other observations.
+- The bench checks the analyst and resources again when recording the observation. A linked reading adds an audit event (`worksheet.reading_recorded`) and a permanent link in the lot export. It leaves the signed worksheet unchanged. Review the test separately.
 - A free-form entry can give a planned date and reference and cite one site record. These details do not schedule work. The system saves the reference as supplied and leaves the cited record at the site.
 - Guided work requires all steps in order and an active checklist and method. Free-form work needs at least one entry for submission.
 - Submitted work takes no edits until returned. Review and return need an independent reviewer and the qualification the original method version requires. A returned worksheet needs a new entry or correction before resubmission.

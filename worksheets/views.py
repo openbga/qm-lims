@@ -17,7 +17,7 @@ from core.services import require_role
 from laboratory import ui
 from laboratory.forms import SigningForm
 
-from . import presentation, services
+from . import presentation, readings, services
 from .forms import ChecklistForm, EntryForm, WorksheetForm, bind_source
 from .models import Entry, Worksheet
 
@@ -212,6 +212,7 @@ def new_worksheet(request):
         facts = presentation.form_facts(source) + [
             ("Lot and sample", source.test.subject_text),
             ("Checklist", str(item)),
+            _reading_option(item),
         ]
     elif request.method == "GET" and (selected := request.GET.get("checklist")):
         item = (
@@ -273,6 +274,16 @@ def new_checklist(request):
     )
 
 
+def _reading_option(item):
+    return (
+        "Reading in Testing",
+        "One manual number after worksheet review. Only for a linked non-biological "
+        "manufacturing test with no equipment or stock used on the steps."
+        if item.allow_reading
+        else "No reading from this checklist.",
+    )
+
+
 def _checklist_facts(item):
     return [
         (
@@ -281,6 +292,7 @@ def _checklist_facts(item):
         ),
         ("Document", item.method.document_ref),
         ("Checklist version", item.version),
+        _reading_option(item),
         ("Created by", ui.person(item.created_by)),
         ("Created", ui.when(item.created_at)),
     ]
@@ -346,8 +358,12 @@ def approve(request, pk):
         title="Approve checklist",
         identifier=item.identifier,
         meaning="checklist_approved",
-        meaning_text="You approve these steps in this order. This replaces earlier "
-        "checklists for this method version. "
+        meaning_text=(
+            "You approve the ordered steps and the manual reading option. "
+            if item.allow_reading
+            else "You approve these steps in this order. "
+        )
+        + "This replaces earlier checklists for this method version. "
         "Open worksheets using an earlier checklist will take no more entries.",
         button="Sign and approve",
         revision=item.revision,
@@ -388,6 +404,8 @@ def _facts(sheet):
             ("Checklist", ui.cell(str(sheet.checklist), _url("checklist", sheet.checklist_id))),
             ("Document", sheet.checklist.method.document_ref),
         ]
+    if sheet.test_id:
+        facts.append(_reading_option(sheet.checklist))
     if sheet.sample_id:
         facts.append(("Lot sample", _sample(sheet)))
     if qualification := sheet.review_evidence.get("qualification"):
@@ -470,6 +488,33 @@ def detail(request, pk):
     source = services.linked_source(sheet)
     actions, next_step, can_correct = _actions(request.user, sheet, rows, source)
     facts = [*presentation.facts(sheet, source), *_facts(sheet)]
+    origin = None
+    if source and sheet.state == Worksheet.State.REVIEWED and sheet.checklist.allow_reading:
+        origin = getattr(sheet, "reading_origin", None)
+        if origin:
+            observation = origin.observation
+            note = f"Worksheet revision {origin.worksheet_revision}"
+            if getattr(observation, "correction", None):
+                note += " · Corrected in Testing"
+            facts.append(
+                (
+                    "Original observation",
+                    ui.cell(
+                        f"Replicate {observation.replicate} · {observation.value_text} "
+                        f"{observation.unit}".strip(),
+                        f"{presentation.test_url(sheet.test_id)}#observation-{observation.pk}",
+                        sub=note,
+                    ),
+                )
+            )
+        elif request.user.pk == sheet.created_by_id and can(request.user, "analyst"):
+            denial = readings.refusal(request.user, sheet, source)
+            url = reverse("analytical:observation_new", args=[sheet.test_id])
+            actions.append(
+                ui.refused(denial)
+                if denial
+                else ui.action("Record reading in Testing", f"{url}?worksheet={pk}", primary=True)
+            )
     if next_step:
         facts.append(("Next step", next_step))
     notice = None
@@ -496,7 +541,7 @@ def detail(request, pk):
         meta=[("Revision", sheet.revision)],
         notice=notice,
         template="worksheets/detail.html",
-        related=[sheet, *rows],
+        related=[sheet, *rows, *([origin] if origin else [])],
         extra={
             "sheet": sheet,
             "rows": rows,

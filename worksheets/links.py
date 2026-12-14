@@ -1,7 +1,7 @@
 """Read-only citations of the existing evidence for one assigned lot test.
 
-Locking follows Testing. The worksheet is independent of the test, so a worksheet
-writer can lock its own record first. No analytical writer locks a worksheet.
+A worksheet writer takes its own record before the batch and test. Testing follows
+that same order when recording an observation from a reviewed worksheet.
 """
 
 from dataclasses import dataclass
@@ -19,6 +19,7 @@ from laboratory import services as laboratory
 from laboratory.models import Equipment
 from quality.models import Lot
 from sampling import services as sampling
+from sampling.models import LotAssignment
 
 DIRECT = "Choose an assigned test of a lot sample."
 METHOD = "The checklist does not match the approved method version assigned to this test."
@@ -177,6 +178,12 @@ def _native_refusal(test, current, *, lock, equipment_ids, reagent_ids):
 class Source:
     test: AnalyticalTest
     record: dict
+    assignment: LotAssignment | None
+
+    def exact_requirement(self):
+        """After the standard checks, distinguish a match from a source-only carry-over."""
+        expected = sampling.assignment_test_requirements(self.assignment).get(self.test.test_code)
+        return expected == self.test.requirement
 
     @property
     def token(self):
@@ -301,4 +308,4 @@ def read(test_id, checklist, *, lock=False, equipment_ids=(), reagent_ids=()):
             "phase": investigation.phase,
             "outcome": investigation.outcome,
         }
-    return Source(test, record)
+    return Source(test, record, assignment)

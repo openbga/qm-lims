@@ -24,6 +24,7 @@ summary: Close unfinished work with a signed reason. Earlier entries and signatu
 
 ## Good to know
 
+- A cancelled worksheet cannot be used for a reading even if [[Reading in Testing]] shows the checklist allows it.
 - Check [[Current test]] and its restrictions if shown. Cancellation records the current evidence and leaves Testing unchanged.
 - A cancellation is final. It cannot be undone.
 - You can cancel an open or returned record even when the checklist is no longer available or your method qualification has expired.
@@ -56,6 +57,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 |---|---|---|---|---|
 | Record, revision, signer, meaning | `Worksheet.pk`, `revision`, `ElectronicSignature` | Text and integer | — | Identity, current and bound revisions and signing intent |
 | Title, Format, Analyst, Opened | `title`, `checklist`, `created_by`, `created_at` | Text, person and server time | — | Worksheet and owner |
+| Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |

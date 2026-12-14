@@ -23,6 +23,7 @@
     "tests/test_revised_versions_in_progress.py",
     "tests/test_rule_approval_views.py",
     "worksheets/tests/test_links.py::test_only_equivalent_work_survives_replacement_and_needs_a_fresh_preview",
+    "worksheets/tests/test_readings.py::test_current_assignment_must_still_be_the_one_reviewed",
 ]
 "OQ-002" = [
     "accounts/tests/test_roles.py",
@@ -42,6 +43,8 @@
     "worksheets/tests/test_links.py::test_matching_identity_requires_both_sample_and_approved_method_and_is_immutable",
     "worksheets/tests/test_entry_references.py::test_database_guards_pairing_and_guided_format_and_preserves_each_entry",
     "worksheets/tests/test_entry_references.py::test_signed_return_accepts_a_reference_only_correction_and_keeps_the_original",
+    "worksheets/tests/test_readings.py::test_origin_audit_failure_rolls_back_native_use_observation_and_both_revisions",
+    "worksheets/tests/test_readings.py::test_no_retrospective_link_to_an_ordinary_or_corrected_observation",
 ]
 "OQ-003" = [
     "accounts/tests/test_administration.py",
@@ -80,6 +83,8 @@
     "worksheets/tests/test_links.py::test_qc_correction_racing_review_keeps_submission_and_allows_return",
     "worksheets/tests/test_entry_references.py::test_plan_and_citation_sign_exact_authorship_without_changing_the_clock",
     "worksheets/tests/test_entry_upgrade.py",
+    "worksheets/tests/test_reading_upgrade.py",
+    "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
 ]
 "OQ-004" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_are_only_on_the_quality_tab",
@@ -286,6 +291,7 @@
     "tests/test_uploads.py",
     "validation/tests/test_acceptance_journeys.py",
     "e2e/test_worksheet_test_links_journey.py",
+    "e2e/test_worksheet_reading_journey.py",
     "e2e/test_worksheet_references_journey.py",
     "e2e/test_worksheets_journey.py",
     "worksheets/tests/test_records.py",
@@ -295,6 +301,9 @@
     "worksheets/tests/test_links.py",
     "worksheets/tests/test_entry_references.py",
     "worksheets/tests/test_entry_upgrade.py",
+    "worksheets/tests/test_readings.py",
+    "worksheets/tests/test_reading_pages.py",
+    "worksheets/tests/test_reading_upgrade.py",
 ]
 "OQ-008" = [
     "analytical/tests/test_lab_ops_handoff.py",
@@ -350,6 +359,7 @@
     "trending/tests/test_views.py",
     "validation/tests/test_acceptance_journeys.py",
     "worksheets/tests/test_links.py::test_native_submission_during_review_needs_recheck_and_excludes_new_authors",
+    "worksheets/tests/test_readings.py::test_check_correction_while_saving_rechecks_even_a_second_pass",
 ]
 "OQ-009" = [
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
@@ -476,6 +486,8 @@
     "worksheets/tests/test_services.py::test_revoked_qualification_blocks_guided_work_without_hiding_prior_entries",
     "worksheets/tests/test_links.py::test_changed_batch_reference_stops_an_entry_before_resources_are_used",
     "worksheets/tests/test_links.py::test_rejection_racing_a_linked_step_creates_no_new_uses_and_holds_review",
+    "worksheets/tests/test_readings.py::test_native_refusal_keeps_audit_and_creates_no_origin",
+    "worksheets/tests/test_readings.py::test_no_use_of_steps_that_already_record_equipment_or_stock",
 ]
 "OQ-012" = [
     "e2e/test_reserve_custody_journey.py",
@@ -569,6 +581,7 @@
     "validation/tests/",
     "worksheets/tests/test_records.py::test_signed_or_issued_lot_is_unchanged_and_worksheet_record_exports_in_full",
     "worksheets/tests/test_link_pages.py::test_export_cites_only_linked_lot_and_preserves_issued_pdf",
+    "worksheets/tests/test_readings.py::test_failed_reading_is_submitted_as_out_of_specification_and_exported",
     "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
     "worksheets/tests/test_entry_references.py::test_printed_record_distinguishes_a_spacing_only_correction",
     "e2e/test_worksheet_references_journey.py",

@@ -95,12 +95,25 @@ def checklist_refusal(item, *, lock=False, approver=None):
 
 
 @transaction.atomic
-def create_checklist(*, actor, method, steps, reason):
+def create_checklist(*, actor, method, steps, reason, allow_reading=False):
     lock_account(actor)
     require_role(actor, *AUTHORS)
     method = links.lock_method(method.pk)
     if not _effective(method):
         raise ValidationError(INACTIVE)
+    if type(allow_reading) is not bool:
+        raise ValidationError({"allow_reading": "Choose whether to allow a reading."})
+    if allow_reading and (
+        method.requires_equipment
+        or method.requires_reagent
+        or method.approved_content.get("resources")
+        or method.approved_content.get("calculation")
+        or method.file_import
+        or method.plate_count
+    ):
+        raise ValidationError(
+            {"allow_reading": "Choose a direct method without required resources or file import."}
+        )
     labels = [line.strip() for line in steps.splitlines() if line.strip()]
     if not 1 <= len(labels) <= 100 or any(len(label) > 200 for label in labels):
         raise ValidationError({"steps": "Give 1 to 100 steps, each up to 200 characters."})
@@ -110,6 +123,7 @@ def create_checklist(*, actor, method, steps, reason):
         method_hash=method.approved_hash,
         version=(last or 0) + 1,
         steps=labels,
+        allow_reading=allow_reading,
         created_by=actor,
     )
     return _create(actor, item, "worksheet.checklist_created", reason)
@@ -442,9 +456,13 @@ def _content(sheet):
     ]
     # Compare the local work against its submitted version. Current test evidence
     # can progress independently and is captured separately at each signature.
+    checklist = snapshot(sheet.checklist) if sheet.checklist_id else None
+    if checklist and not checklist["allow_reading"]:
+        # Older submissions did not have a reading option. Absence still means no.
+        del checklist["allow_reading"]
     return {
         "entries": rows,
-        "checklist": snapshot(sheet.checklist) if sheet.checklist_id else None,
+        "checklist": checklist,
         "sample": sheet.sample.reference if sheet.sample_id else "",
         **(
             {"linked_test": sheet.submission["linked_test"]}

@@ -19,14 +19,16 @@ from core import holding as core_holding
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
-from laboratory.ui import SECTION_TABS
+from laboratory.ui import CANONICAL_ID, SECTION_TABS
 from nonconformances import forms as nc_forms
 from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality.models import Lot, Sample
+from worksheets import readings as worksheet_readings
 from worksheets import services as worksheets
+from worksheets.forms import WorksheetReadingForm
 
 from . import (
     gates,
@@ -862,9 +864,9 @@ def test_detail(request, pk):
         # Mass variation: the units are judged with the assay result A, frozen or counting now.
         spec = spec.with_assay(Decimal(mass["record"]["value"]) if mass["record"] else None)
     observations = list(
-        test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
-            "source_file__content"
-        )
+        test.observations.select_related(
+            "recorded_by", "supersedes", "source_file", "worksheet_origin"
+        ).defer("source_file__content")
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
@@ -1447,7 +1449,34 @@ def observation_new(request, pk):
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
-    form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
+    worksheet_facts = []
+    linked = "worksheet" in request.GET
+    if linked:
+        key = request.GET["worksheet"]
+        if not CANONICAL_ID.fullmatch(key) or len(request.GET.getlist("worksheet")) != 1:
+            return unavailable(request, worksheet_readings.REVIEW, back)
+        sheet = get_object_or_404(worksheets.worksheets(), pk=key, test=test)
+        source = worksheets.linked_source(sheet)
+        if refusal := worksheet_readings.refusal(request.user, sheet, source):
+            return unavailable(request, refusal, back)
+        worksheet_facts = [
+            (
+                "Reviewed worksheet",
+                f"{sheet.identifier} · revision {sheet.revision} · {sheet.title}",
+            ),
+            ("Checklist", str(sheet.checklist)),
+        ]
+        form = WorksheetReadingForm(
+            request.POST if request.method == "POST" else None,
+            sheet=sheet,
+            source=source,
+            spec=test.spec,
+            choices=choices,
+        )
+    else:
+        if "worksheet_token" in request.POST or "worksheet" in request.POST:
+            return unavailable(request, worksheet_readings.REVIEW, back)
+        form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
     if request.method == "POST" and form.is_valid():
         if perform(
             form,
@@ -1455,7 +1484,8 @@ def observation_new(request, pk):
         ):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
-        readings.drop_refused(form, test.spec)
+        if not linked:
+            readings.drop_refused(form, test.spec)
     replicate = test.current_observations().count() + 1
     spec = test.spec
     stage = (
@@ -1464,7 +1494,9 @@ def observation_new(request, pk):
         else None
     )
     plan = stage and spec.stages.by_count
-    if plan:
+    if linked:
+        title = f"Record reading in Testing · {test.label}"
+    elif plan:
         title = f"Record the count of sample {replicate} · {test.label}"
     else:
         title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
@@ -1477,6 +1509,7 @@ def observation_new(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *worksheet_facts,
             *([("Unit", spec.reading_unit)] if spec.reading_unit else []),
             *(
                 [
@@ -1492,7 +1525,7 @@ def observation_new(request, pk):
             *([("Counted", spec.stages.counted.capitalize())] if plan else []),
             *calculation_summary(spec),
         ],
-        reading_options=readings.form_options(test, form),
+        reading_options=None if linked else readings.form_options(test, form),
     )
 
 

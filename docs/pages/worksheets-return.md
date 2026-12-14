@@ -24,6 +24,7 @@ summary: Return submitted work to its analyst with a signed explanation of what 
 
 ## Good to know
 
+- A returned worksheet cannot be used to open a reading in Testing. Check [[Reading in Testing]] for the checklist option.
 - Compare [[Current result]] and QC with the submitted evidence before returning the notes. Returning the worksheet leaves the test and any investigation unchanged.
 - The analyst sees your reason on the returned worksheet. Give enough detail to identify what needs attention.
 - You cannot return your own worksheet, even if you hold both roles.
@@ -58,6 +59,7 @@ The signing card identifies the worksheet, revision, meaning and analyst. When l
 |---|---|---|---|---|
 | Record, revision, signer, meaning | `Worksheet.pk`, `revision`, `ElectronicSignature` | Text and integer | — | Identity, current and bound revisions and signing intent |
 | Title, Format, Analyst, Opened | `title`, `checklist`, `created_by`, `created_at` | Text, person and server time | — | Worksheet and owner |
+| Reading in Testing | `Checklist.allow_reading` | Text | — | Whether this version allows the original analyst to enter one manual number in Testing after independent review of a linked worksheet |
 | Checklist, Document, Lot sample | `checklist`, `sample` | Text and links | — | Method version, procedure and sample when applicable |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |

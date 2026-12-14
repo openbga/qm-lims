@@ -147,6 +147,12 @@ LOT_SECTIONS = (
     Section(
         "worksheet_entries", "Worksheet entries", "worksheets.Entry", _in("worksheet", "worksheets")
     ),
+    Section(
+        "worksheet_readings",
+        "Worksheet reading origins",
+        "worksheets.ReadingOrigin",
+        _in("worksheet", "worksheets"),
+    ),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
     Section(
         "deviation_reviews",

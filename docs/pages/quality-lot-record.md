@@ -3,7 +3,7 @@ title: Export record
 urls: quality:lot_record
 views: reporting.views.lot_record_export
 templates: reporting/lot_record.html, reporting/pdf/lot_record.html, reporting/pdf/_lot_record_entry.html
-models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist
+models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, worksheets.ReadingOrigin, analytical.Observation
 reviewed: 2026-12-14
 summary: Download one lot's complete record as a single ZIP file, to keep or hand over for an inspection or review. Exporting changes nothing and is recorded in the lot's audit trail.
 ---
@@ -37,7 +37,7 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 ## Layout
 
 - **Header**: breadcrumbs "Material lots › lot number › Export record", the title "Export record · lot number" and the line "One file holding the lot's complete record, to keep or hand over for an inspection or a review. Exporting changes nothing in the record."
-- **What the record holds now** card: Lot (a link to the lot, with the material), Status and Record revision, then a table of what an export would hold now: one row per kind of the lot's own records that has at least one record (for example Receipt details, Expiry and retest dates, Samples, Worksheets, Worksheet entries, Aliquots of samples, Tests, Observations, Raw-data files, Investigations, Certificates of analysis, Holds, Reassessments, Tests of reassessments, Records in impact assessments, Nonconformances), then Configuration these records name, Audit trail events, Electronic signatures, and Files (raw data and issued certificates).
+- **What the record holds now** card: Lot (a link to the lot, with the material), Status and Record revision, then a table of what an export would hold now: one row per kind of the lot's own records that has at least one record (for example Receipt details, Expiry and retest dates, Samples, Worksheets, Worksheet entries, Worksheet reading origins, Aliquots of samples, Tests, Observations, Raw-data files, Investigations, Certificates of analysis, Holds, Reassessments, Tests of reassessments, Records in impact assessments, Nonconformances), then Configuration these records name, Audit trail events, Electronic signatures, and Files (raw data and issued certificates).
 - **The package** card: what the ZIP file contains (record.pdf, record.json, files, manifest.json and SHA256SUMS), that the stored checksums are recomputed and the first page of the printed copy says whether each matched, and that configuration is included as it stands at the export.
 - **Form**: the note "Fields marked * are required. The export is recorded in the lot's audit trail with your name, the purpose and the package's SHA-256.", Purpose of the export (help: "For example an inspection request, an annual product review or a customer complaint. It is printed in the record and kept with the export in the audit trail."), then **Cancel** and **Download the record**. Errors appear above the form.
 
@@ -59,6 +59,7 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 
 ## Rules and hidden logic
 
+- **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
 - When a worksheet names a lot sample, the package includes the worksheet, every version of its entries, any checklist and method it names, resource uses, signatures and worksheet audit history. A free-form entry includes any plan and the cited record’s ID, revision and register. The export contains no copy of that site record. Standalone worksheets stay outside the package. Notes added after issue leave signed decisions and certificates unchanged.
 
 - **One instant**: the package is read in one repeatable-read, read-only database transaction, so every part describes the same moment. A change saved while the package is built is not in it.
