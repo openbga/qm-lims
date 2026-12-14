@@ -1,12 +1,15 @@
 """Preparation evidence, source locks, decision independence and the inspection copy."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from queue import SimpleQueue
+from time import monotonic, sleep
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
 from core.models import AuditEvent
@@ -348,6 +351,50 @@ def test_correction_and_withdrawal_cannot_branch_the_history(monkeypatch, people
     assert isinstance(outcomes["second"], ValidationError), outcomes
     assert "lot changed" in str(outcomes["second"])
     assert SamplePreparation.objects.count() == 2
+
+
+def test_competing_corrections_wait_for_the_lot_and_leave_one_successor(people, data):
+    original = record(people["analyst"], data)
+    revision = lot_revision(data["lot"])
+    pid = SimpleQueue()
+
+    def compete():
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                pid.put(cursor.fetchone()[0])
+            return correct(
+                people["analyst"], original, expected_revision=revision, procedure_version="5"
+            )
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            winner = correct(people["dual"], original, expected_revision=revision)
+            pending = pool.submit(compete)
+            # Keep the first correction uncommitted until PostgreSQL confirms the other
+            # connection is waiting on this transaction, even on a busy test runner.
+            worker = pid.get(timeout=10)
+            deadline = monotonic() + 10
+            blocked = False
+            with connection.cursor() as cursor:
+                while not pending.done() and monotonic() < deadline:
+                    cursor.execute("SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [worker])
+                    if cursor.fetchone()[0]:
+                        blocked = True
+                        break
+                    sleep(0.01)
+        with pytest.raises(ValidationError) as exc:
+            pending.result(timeout=10)
+    assert blocked, "The second correction did not wait for the first"
+    assert exc.value.messages == [preparations.STALE]
+    assert SamplePreparation.objects.count() == 2
+    assert SamplePreparation.objects.get(corrects=original) == winner
+    assert winner.procedure_version == "4"
+    assert lot_revision(data["lot"]) == revision + 1
+    event = AuditEvent.objects.get(action="sample.preparation_corrected")
+    assert event.object_id == str(winner.pk) and event.actor == people["dual"]
 
 
 def test_a_second_correction_cannot_move_the_work_past_its_original_record(people, data):
