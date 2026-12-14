@@ -118,6 +118,7 @@
     "planning/tests/test_quality_dashboard_queues.py",
     "reporting/tests/test_admin_access.py",
     "sampling/tests/test_admin_access.py",
+    "sampling/tests/test_services.py::test_sampling_rechecks_the_analyst_role_after_waiting_for_the_account",
     "stability/tests/test_admin_access.py",
     "suppliers/tests/test_suppliers.py",
     "tests/test_admin_read.py",

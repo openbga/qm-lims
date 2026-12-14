@@ -73,7 +73,7 @@ from core.services import (
     validate_rules,
 )
 from quality.models import Lot, Sample
-from quality.services import add_sample, disposition_authors
+from quality.services import _collect_locked_sample, disposition_authors
 
 from . import inspections
 from .models import (
@@ -197,6 +197,21 @@ def new_plan_revision(
 
 def current_assignment(lot):
     return LotAssignment.objects.filter(lot=lot).order_by("-assigned_at", "-id").first()
+
+
+def requires_plan_sampling(assignment):
+    """The identity-only form cannot capture a lot inspection's sampling evidence.
+
+    A hold, including an inspection awaiting selection, has no frozen payload yet.
+    Keep sampling on the requirements page until the assignment is settled.
+    """
+    return bool(
+        assignment
+        and (
+            assignment.status == AssignmentStatus.HOLD
+            or (assignment.payload or {}).get("inspections")
+        )
+    )
 
 
 def _receipt_replaced():
@@ -1740,8 +1755,7 @@ def record_sampling(
     """
     require_role(actor, "analyst")
     _require_reason(reason)
-    # The account, then the lot: the order of signing and of every other lot writer. Creating
-    # the sample below locks the account, which must not be the second lock taken here.
+    # Lock the account and then the lot before creating the sample, in the order of signing.
     get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
     locked = Lot.objects.select_for_update().get(pk=lot.pk)
     assignment = current_assignment(locked)
@@ -1777,7 +1791,7 @@ def record_sampling(
         sampled_at=sampled_at,
         deviation=deviation,
     )
-    sample = add_sample(
+    sample = _collect_locked_sample(
         actor=actor, lot=locked, reference=reference, collected_at=sampled_at, reason=reason
     )
     record = SamplingRecord(

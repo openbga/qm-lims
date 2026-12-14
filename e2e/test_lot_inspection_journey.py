@@ -253,3 +253,50 @@ def test_receipt_hold_preserves_data_review_and_investigation(live_server, djang
     assert unfinished.not_completed_record["outside_limits"]
     investigation.refresh_from_db()
     assert investigation.outcome == "confirmed"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_lot_record_routes_the_analyst_through_the_selected_plan(live_server, django_user_model):
+    from helpers import browser_page
+
+    from sampling.services import current_records
+
+    people = people_for(django_user_model)
+    world = build(people, PIN)
+    lot = receive(world)
+    detail = live_server.url + reverse("quality:lot_detail", args=[lot.pk])
+    errors = []
+    with browser_page() as page:
+        watch(page, errors)
+        login(page, live_server, people["analyst"])
+        add = page.get_by_role("link", name="Add sample", exact=True)
+        record = page.get_by_role("link", name="Record sampling", exact=True)
+        page.goto(detail)
+        expect(add).to_have_count(0)
+        expect(record).to_have_count(0)
+        expect(page.locator("main")).to_contain_text("Applicability hold")
+
+        chosen = db_call(lambda: cases.choose(world, lot))
+        page.reload()
+        expect(add).to_have_count(0)
+        record.click()
+        expect_form(page, reverse("sampling:sampling_new", args=[lot.pk]))
+        dialog = page.locator("#vr-form-dialog.show")
+        field(dialog, "Sample reference").fill("SYN-CAP-PLAN")
+        field(dialog, "Location").fill("Synthetic station")
+        field(dialog, "Containers in lot").fill("1")
+        field(dialog, "Containers sampled").fill("1")
+        field(dialog, "Container identifiers").fill("SYN-C1")
+        field(dialog, "Total amount collected").fill("1")
+        field(dialog, "Reason").fill("Record the sample with its approved plan")
+        dialog.get_by_role("button", name="Record sampling", exact=True).click()
+        expect(page).to_have_url(live_server.url + reverse("sampling:lot", args=[lot.pk]))
+        expect(page.get_by_text("Sample SYN-CAP-PLAN recorded.", exact=True)).to_be_visible()
+
+        db_call(lambda: cases.correct(world, chosen, container_description="Corrected case"))
+        page.goto(detail)
+        expect(add).to_have_count(0)
+        expect(record).to_have_count(0)
+        expect(page.locator("main")).to_contain_text("Inspection held")
+        no_violations(page, errors)
+    assert current_records(lot)[lot.samples.get().pk].sample.reference == "SYN-CAP-PLAN"

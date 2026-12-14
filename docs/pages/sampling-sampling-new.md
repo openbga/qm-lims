@@ -71,7 +71,7 @@ Records what was actually sampled from a lot against its assigned sampling plan,
 
 ## Rules and hidden logic
 
-- A lot-size inspection needs a signed selection for the receipt before sampling. A corrected receipt can block sampling until quality reconciles the requirements. The required number of containers still comes from the sampling plan.
+- A lot-size inspection needs a signed selection for the receipt before sampling. Once requirements are ready, the lot record offers **Record sampling** and an old **Add sample** link opens this form. A receipt correction holds sampling until quality reconciles the inspection. The required number of containers still comes from the sampling plan.
 
 - **Required containers** come from the approved plan and the number of containers in the lot: fixed number; 1 + square root of N rounded up; every container; or a percentage rounded up, never below 1 and never above the lot size.
 - **Deviation**: when fewer containers than required or less than the plan's minimum amount are recorded, a deviation is required: "Record a deviation: plan requires <N> containers; <M> sampled; plan requires at least <amount> <unit>." (parts shown only for the shortfalls).

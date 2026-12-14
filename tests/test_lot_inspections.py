@@ -924,3 +924,79 @@ def test_inspections_resolve_in_a_single_queue_read(world, django_assert_num_que
     with django_assert_num_queries(1):
         results = provider.requirements_by_lot(lots)
     assert [bool(results[lot.pk]) for lot in lots] == [True, False, True]
+
+
+@pytest.mark.parametrize("stage", ["pending", "signed", "corrected"])
+def test_add_sample_cannot_leave_an_inspection_without_sampling_provenance(world, client, stage):
+    from django.urls import reverse
+
+    actor = world["people"]["analyst"]
+    lot = receive(world)
+    if stage != "pending":
+        lot = choose(world, lot)
+    if stage == "corrected":
+        correct(world, lot, container_description="Corrected case description")
+    collected_at = timezone.now()
+    before = AuditEvent.objects.count(), lot.revision
+    data = {"reference": "SYN-UNLINKED", "reason": "Synthetic sample"}
+    with pytest.raises(ValidationError, match="sampling"):
+        quality.add_sample(actor=actor, lot=lot, collected_at=collected_at, **data)
+
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    record = reverse("sampling:sampling_new", args=[lot.pk])
+    requirements = reverse("sampling:lot", args=[lot.pk])
+    client.force_login(actor)
+    detail = client.get(reverse("quality:lot_detail", args=[lot.pk])).content.decode()
+    assert direct not in detail
+    assert (f'href="{record}"' in detail) == (stage == "signed")
+    assert requirements in detail
+    expected = record if stage == "signed" else requirements
+    submitted = data | {"collected_at": collected_at.strftime("%Y-%m-%dT%H:%M")}
+    for response in (client.get(direct, follow=True), client.post(direct, submitted, follow=True)):
+        assert response.status_code == 200 and response.redirect_chain[-1][0] == expected
+    lot.refresh_from_db()
+    assert not lot.samples.exists()
+    assert (AuditEvent.objects.count(), lot.revision) == before
+    if stage == "signed":
+        test = start(world, lot)
+        record = sampling.current_records(lot)[test.sample_id]
+        assert record.assignment == sampling.current_assignment(lot)
+        assert not sampling.lot_blockers(lot)
+
+
+def test_an_open_sample_form_cannot_race_the_initial_inspection_hold(world, monkeypatch):
+    from laboratory.tests.helpers import run_interleaved
+
+    people = world["people"]
+    lot = quality.receive_lot(
+        actor=people["analyst"],
+        number="SYN-BEFORE-HOLD",
+        material=world["material"].name,
+        rules=world["rules"],
+        receipt=receipt(),
+        reason="Synthetic lot before assignment",
+    )
+    assert sampling.current_assignment(lot) is None
+    results = run_interleaved(
+        monkeypatch,
+        sampling,
+        "record_event",
+        lambda: sampling.assign_requirements(
+            actor=people["author"],
+            lot=lot,
+            material=world["material"],
+            stage="incoming",
+            reason="Approved lot-size scheme",
+        ),
+        lambda: quality.add_sample(
+            actor=people["analyst"],
+            lot=lot,
+            reference="SYN-RACING",
+            collected_at=timezone.now(),
+            reason="Stale sample form",
+        ),
+    )
+    assert results["first"].status == "hold" and results["first"].payload is None
+    assert isinstance(results["second"], ValidationError)
+    assert not lot.samples.exists()
+    assert not AuditEvent.objects.filter(action="sample.collected").exists()

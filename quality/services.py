@@ -215,13 +215,27 @@ def correct_receipt(*, actor, receipt, reason, **values):
 
 @transaction.atomic
 def add_sample(*, actor, lot, reference, collected_at, reason):
+    from sampling.services import current_assignment, requires_plan_sampling
+
     require_role(actor, "analyst")
-    # Signing locks the actor before the lot; serialize here before taking any record lock.
-    # NO KEY UPDATE stays compatible with deferred foreign-key checks on this account.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-    lot = Lot.objects.select_for_update().get(pk=lot.pk)
-    if lot.state != "quarantine":
-        raise ValidationError("Only quarantined lots accept new samples.")
+    lot = lock_quarantined(actor, lot, "Only quarantined lots accept new samples.")
+    if requires_plan_sampling(current_assignment(lot)):
+        raise ValidationError(
+            "Check Requirements and sampling. Use Record sampling once the requirements are ready."
+        )
+    return _collect_locked_sample(
+        actor=actor, lot=lot, reference=reference, collected_at=collected_at, reason=reason
+    )
+
+
+def _collect_locked_sample(*, actor, lot, reference, collected_at, reason):
+    """Append a sample inside an approved sampling transaction or add_sample.
+
+    Call after authorization with the account and quarantined lot locked in that order.
+    Each linked sample advances the revision of the same locked lot.
+    """
+    # Access may have changed while waiting for the account lock.
+    require_role(actor, "analyst")
     sample = Sample.objects.create(
         lot=lot, reference=reference, collected_at=collected_at, created_by=actor
     )

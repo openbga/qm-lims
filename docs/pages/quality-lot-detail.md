@@ -12,7 +12,8 @@ summary: Everything about one material lot: its receipt, supplier certificates, 
 
 ### Add a sample
 
-1. Select [[Add sample]]. It shows only while the lot is in Quarantine.
+1. While the lot is in quarantine, select [[Record sampling]] for a signed lot-size inspection or [[Add sample]] for a sample reference and collection time only.
+2. If the requirements or inspection are on hold, open [[Requirements and sampling]] to check what needs resolving first.
 
 ### Record or correct the receipt details
 
@@ -48,7 +49,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 ## Who can use it
 
 - Sign-in required. Viewing requires one of **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
-- **Add sample** and **Record result**: analysts only.
+- Only analysts see **Add sample**, **Record sampling** and **Record result**.
 - **Record receipt details** and **Correct receipt details**: analysts only, while the lot is Quarantine. Other roles do not see them and receive 403 if they open those pages directly.
 - **Record supplier certificate**: analysts only, while the lot is Quarantine, was received from a supplier and has approved requirements. Other roles do not see it and receive 403 if they open that page directly. Every viewer can open a supplier certificate record from its number.
 - **Supplier results in place of tests**: every viewer can open a record from its number. Nothing is proposed, accepted or withdrawn on this page: analysts propose from the supplier certificate record, and reviewers accept on the acceptance record.
@@ -62,7 +63,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 ## Layout
 
 - **Breadcrumbs**: Lots › the lot number.
-- **Header**: the lot number as the title. First line: the lot status, "Use ended" (a reassessment ended the lot's use), "Expired" (after the expiry date) or "Retest due" (from the retest date in force on) for a Quarantine or Released lot with dates in force, a "Phase I laboratory investigation" or "Phase II full investigation" label for each open investigation, "Applicability hold" when the lot's requirements are on an applicability hold, the hold's kind ("Quality hold", "Investigation hold", "Regulatory hold", "Legal hold"; a link to the hold, its identifier in the tooltip) for each active stability hold on a Quarantine lot, and the material with its kind icon and code (from the current requirement assignment when there is one). Second line: "Received" with the receipt date and "Record revision" with the lot's revision. Actions at the right: **Export record** (admin, quality, auditor) in any state; on a Quarantine lot, quality users see **Review disposition** (the primary button), **Reject lot** and a **More** menu with **Cancel lot received in error**, and analysts see **Add sample** (the primary for an analyst without the quality role, a secondary button for a user who holds both). A quality user who authored the lot's data, or lacks a qualification a rule set reserves the release for, sees the reason in place of **Review disposition**: signing would refuse them. **Reject lot** and **Cancel lot received in error** show only when signing them would be accepted; a rejection refused for another reason shows that reason in its place. On a Released lot, quality users see **Issue certificate of analysis**.
+- **Header**: the lot number as the title. First line: the lot status, "Use ended" (a reassessment ended the lot's use), "Expired" (after the expiry date) or "Retest due" (from the retest date in force on) for a Quarantine or Released lot with dates in force, a "Phase I laboratory investigation" or "Phase II full investigation" label for each open investigation, "Applicability hold" when the lot's requirements are on an applicability hold, the hold's kind ("Quality hold", "Investigation hold", "Regulatory hold", "Legal hold"; a link to the hold, its identifier in the tooltip) for each active stability hold on a Quarantine lot, and the material with its kind icon and code (from the current requirement assignment when there is one). Second line: "Received" with the receipt date and "Record revision" with the lot's revision. Actions at the right: **Export record** (admin, quality, auditor) in any state; on a Quarantine lot, quality users see **Review disposition** (the primary button), **Reject lot** and a **More** menu with **Cancel lot received in error**, and analysts see **Add sample** or **Record sampling** unless the requirements or inspection are on hold. Sampling is the primary action when **Review disposition** is unavailable and a secondary action otherwise. A quality user who authored the lot's data, or lacks a qualification a rule set reserves the release for, sees the reason in place of **Review disposition**: signing would refuse them. **Reject lot** and **Cancel lot received in error** show only when signing them would be accepted; a rejection refused for another reason shows that reason in its place. On a Released lot, quality users see **Issue certificate of analysis**.
 - **Where the lot is**: six steps, Lot, Samples, Results, Review, Disposition and Certificate, each with a short line derived from the record: the requirement assignment ("Requirements assigned", "Applicability hold", "Not assigned"), the number of samples, "N of M entered" and "N of M reviewed" (tests that are not superseded or invalidated), the decision ("Released", "Rejection signed", "Investigation open", "Not decided") and the certificate ("Certificate issued", "Not issued"). A cancelled lot shows "Received in error". The current step is marked; a held step (applicability hold, open investigation) is shown as on hold.
 - **Inspection held** appears alongside any other hold when a receipt correction leaves a signed inspection without a current basis. Follow **Requirements and sampling** to check whether quality can reconcile it.
 - **Hold notice** (one, the first that applies): an open investigation (its number as a link, its phase, the test and its sample, and "An open investigation holds its lot, or its stability pull, until quality signs a conclusion." (an investigation of a reassessment test holds the reassessment and is not shown here)), else an active stability hold ("HOLD-n (quality hold) is active: reason", the identifier as a link), else an applicability hold (its reasons and **Requirements and sampling**). Further holds show only as header labels.
@@ -93,7 +94,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Add sample** | Analyst role and lot is Quarantine | Analyst | Opens Add sample for this lot |
+| **Add sample** | Lot in quarantine with no assignment or with ready requirements that have no lot-size inspection | Analyst | Opens the form for sample identity and collection time |
+| **Record sampling** | Lot in quarantine with a signed lot-size inspection and ready requirements for the current receipt | Analyst | Opens the sampling form for the assigned plan |
 | **Review disposition** | Quality role and lot is Quarantine, and you made none of the lot's records (otherwise the header explains why you cannot sign) | Quality, independent of the lot's data | Opens Sign lot disposition |
 | **Reject lot** | Quality role, lot is Quarantine, and rejecting would be accepted: no open investigation, no unsubmitted result outside its limits, and you made none of the lot's records (otherwise the header shows the first reason) | Quality, independent of the lot's data | Opens Reject lot |
 | **Cancel lot received in error** (More menu) | Quality role, lot is Quarantine, and cancelling would be accepted: nothing was sampled, tested or reserved from it, no supplier result stands, and you did not receive it or make its records | Quality, not the lot's receiver or author | Opens Cancel lot received in error |
@@ -165,7 +167,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 ## Rules and hidden logic
 
-- An inspection by lot size requires quality to sign the severity on the lot's requirements and sampling page before testing. Anyone who signed an inspection selection for the lot cannot release or reject it, even if a later assignment replaced that selection. A receipt correction holds release until its inspection basis is reconciled.
+- An inspection by lot size requires quality to sign the severity on the lot's requirements and sampling page before testing. Anyone who signed an inspection selection for the lot cannot release or reject it, even if a later assignment replaced that selection. A receipt correction holds sampling and release until quality reconciles the inspection. The lot shows neither sample action while its requirements are on hold, including while quality selects an inspection.
 
 - **Quarantine only**: samples, foundation results, receipt details, receipt corrections, supplier certificate records and supplier results in place of tests are accepted only while the lot is Quarantine ("Only quarantined lots accept new samples."; "Only quarantined lots accept receipt details."; "Only quarantined lots accept receipt corrections."; "Only quarantined lots accept supplier certificate records."; "Supplier results are accepted only while the lot is in quarantine.").
 - **Current receipt details**: the card shows the receipt record that no correction has replaced. Receipt records are append-only: none can be edited or deleted, and a correction adds a linked record. A lot has one original record and a single chain of corrections.
@@ -206,7 +208,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - Supplier result acceptance record; Supplier qualification record (from the acceptance record).
 - Start reassessment; Reassessment record.
 - [Impact assessments](/impact/); Impact assessment record (each row of the Impact assessments card).
-- Add sample, Record result, Sign result review, Sign lot disposition.
+- Add sample, Record sampling, Record result, Sign result review, Sign lot disposition.
 - Review certificate; Certificate record.
 - [Suppliers](/suppliers/)
 - [Holds](/stability/holds/)
