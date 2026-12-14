@@ -3,8 +3,9 @@
 The parity check of test_quality_dashboard.py compares each count with its list, so a record both
 leave out, or a section that fails and takes its queues with it, would still pass. Each test here
 builds records that belong in a queue (and some that must not), opens the dashboard as an eligible
-person and asserts first the count and the members, then that the section calculated, then the
-parity (synthetic data only)."""
+person and asserts first the count and the exact members of every queue that counts any, then that
+the section calculated, then the parity, so a member swapped for another record keeping the count
+fails before the parity is read (synthetic data only)."""
 
 import re
 from datetime import timedelta
@@ -12,6 +13,7 @@ from decimal import Decimal
 from html import unescape
 
 import pytest
+from django.core.paginator import Page
 from django.utils import timezone
 
 from catalog.tests.factories import approve as approve_revision
@@ -76,20 +78,35 @@ def rows_of(client, page, label):
     return response
 
 
-def lot_pks(client, page, label):
-    response = rows_of(client, page, label)
-    return sorted(lot.pk for lot in response.context["page_obj"])
+def member_pks(client, page, label):
+    """The primary keys of the rows, over all pages, of the list a queue links to, sorted."""
+    context = rows_of(client, page, label).context
+    for key in ("page_obj", "page"):
+        if isinstance(found := context.get(key), Page):
+            return sorted(row.pk for row in found.paginator.object_list)
+    return sorted(row.pk for row in context["revisions"])  # Rule sets: one page
 
 
-def check(client, user, expected, *keys):
-    """Open the dashboard as ``user``: the counts first, then that the sections calculated, then
-    the parity of every count with its list."""
+# Counts that open no list: the total of the approvals is the sum of the kinds below it.
+UNLISTED = {"Awaiting my approval"}
+
+
+def check(client, user, expected, *keys, members=None):
+    """Open the dashboard as ``user``: the counts first, then the exact members (primary keys)
+    of every expected queue that counts any, then that the sections calculated, then the parity
+    of every count with its list."""
+    members = {label: sorted(pks) for label, pks in (members or {}).items()}
     client.force_login(user)
     page = client.get(QUALITY)
     assert page.status_code == 200
     counts = queue_counts(page)
     for label, count in expected.items():
         assert counts.get(label) == count, (label, counts.get(label), count)
+    unnamed = [n for n, count in expected.items() if count and n not in {*members, *UNLISTED}]
+    assert not unnamed, f"name the members of {unnamed}"
+    for label, pks in members.items():
+        assert len(pks) == expected[label], (label, pks)
+        assert member_pks(client, page, label) == pks, label
     assert_calculated(page, *keys)
     assert_counts_equal_their_lists(client, page)
     return page
@@ -118,13 +135,22 @@ def test_certificates_to_issue_and_withdrawn_certificates_without_a_notification
     # The released lot has its certificate: nothing to issue, nothing withdrawn.
     check(client, approver, {"Certificates to issue": 0, gone: 0}, "decisions")
     withdraw(world)
-    page = check(client, approver, {"Certificates to issue": 1, gone: 1}, "decisions")
-    assert lot_pks(client, page, "Certificates to issue") == [lot.pk]
-    listed = rows_of(client, page, gone)
-    assert [r.pk for r in listed.context["page_obj"]] == [world["report"].pk]
+    check(
+        client,
+        approver,
+        {"Certificates to issue": 1, gone: 1},
+        "decisions",
+        members={"Certificates to issue": [lot.pk], gone: [world["report"].pk]},
+    )
     # A recorded notification takes it out of the queue; the lot still needs a certificate.
     notify(world)
-    check(client, approver, {"Certificates to issue": 1, gone: 0}, "decisions")
+    check(
+        client,
+        approver,
+        {"Certificates to issue": 1, gone: 0},
+        "decisions",
+        members={"Certificates to issue": [lot.pk]},
+    )
 
 
 # --- Assessments --------------------------------------------------------------------------------
@@ -188,12 +214,14 @@ def test_sampling_deviations_and_sample_receipts_to_assess(client, catalog_peopl
     )
     taken = take_sample(people, {"lot": sampled_lot}, reference="SYN-QDQ-S2").sample
     deviating(people, taken, place(people))
-    page = check(client, people["approver"], {deviations: 1, receipts: 1}, "assessments")
-    listed = rows_of(client, page, deviations)
-    assert [lot.pk for lot in listed.context["page_obj"]] == [sampled_lot.pk]
-    listed = rows_of(client, page, receipts)
-    assert [s.pk for s in listed.context["page_obj"]] == [taken.pk]
     assert plain.sample.pk != taken.pk
+    check(
+        client,
+        people["approver"],
+        {deviations: 1, receipts: 1},
+        "assessments",
+        members={deviations: [sampled_lot.pk], receipts: [taken.pk]},
+    )
 
 
 def test_storage_excursions_to_review(client, people):
@@ -220,9 +248,7 @@ def test_storage_excursions_to_review(client, people):
         monitoring_reference="ALARM-7",
     )
     assert excursion.state == "awaiting"
-    page = check(client, people["quality"], {label: 1}, "assessments")
-    listed = rows_of(client, page, label)
-    assert [e.pk for e in listed.context["page_obj"]] == [excursion.pk]
+    check(client, people["quality"], {label: 1}, "assessments", members={label: [excursion.pk]})
 
 
 # --- Approvals ----------------------------------------------------------------------------------
@@ -231,19 +257,23 @@ APPROVAL_LABELS = tuple(approval.label for approval in quality_dashboard.APPROVA
 TOTAL = "Awaiting my approval"
 
 
-def check_approvals(client, viewer, expected):
-    """The approval kinds ``expected`` {label: count} are the only ones shown, the total is their
-    sum, and every kind opens a list of as many rows (the parity check)."""
-    page = check(client, viewer, {**expected, TOTAL: sum(expected.values())}, "approvals")
+def check_approvals(client, viewer, members):
+    """The approval kinds of ``members`` {label: primary keys} are the only ones shown, each
+    counts and lists exactly those records, the total is their sum, and every kind opens a list
+    of as many rows (the parity check)."""
+    expected = {label: len(pks) for label, pks in members.items()}
+    page = check(
+        client,
+        viewer,
+        {**expected, TOTAL: sum(expected.values())},
+        "approvals",
+        members=members,
+    )
     counts = queue_counts(page)
     shown = {label: n for label, n in counts.items() if label in APPROVAL_LABELS}
     assert shown == expected, shown
     assert counts[TOTAL] == sum(shown.values())
     return page
-
-
-def mine(client, page, label):
-    return rows_of(client, page, label).context["page_obj"]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -286,36 +316,33 @@ def test_catalog_and_sampling_approvals_count_the_parent_once(client, catalog_pe
     )
     # One recorded evidence of a method (method suitability counts the records themselves).
     approved_method = approve_revision(method_revision(author, code="qdq-approved"), approver)
-    record(people["analyst"], approved_method.method)
+    suitability = record(people["analyst"], approved_method.method)
+    # A method with an approved version only waits for nothing.
+    approve_revision(method_revision(author, code="qdq-settled"), approver)
 
-    page = check_approvals(
-        client,
-        approver,
-        {
-            "Specifications": 1,
-            "Methods": 1,
-            "Sampling plans": 1,
-            "Method suitability": 1,
-        },
-    )
-    assert [s.pk for s in mine(client, page, "Specifications")] == [spec.pk]
-    assert [m.pk for m in mine(client, page, "Methods")] == [method_draft.method_id]
-    assert [p.pk for p in mine(client, page, "Sampling plans")] == [plan_draft.plan_id]
+    expected = {
+        "Specifications": [spec.pk],
+        "Methods": [method_draft.method_id],
+        "Sampling plans": [plan_draft.plan_id],
+        "Method suitability": [suitability.pk],
+    }
+    check_approvals(client, approver, expected)
     # The people who wrote the drafts have the other one to approve, never their own alone.
-    check_approvals(
-        client,
-        author,
-        {"Specifications": 1, "Methods": 1, "Sampling plans": 1, "Method suitability": 1},
-    )
+    check_approvals(client, author, expected)
 
 
 def test_rule_sets_and_specifications_count_every_draft_the_person_may_approve(
     client, people, django_user_model
 ):
+    from catalog.models import Specification
+    from core.models import RuleSet
+
     author = quality_author(django_user_model)
     drafts(author, 2)
-    page = check_approvals(client, people["quality"], {"Rule sets": 2, "Specifications": 2})
-    assert len(mine(client, page, "Specifications")) == 2
+    rules = list(RuleSet.objects.filter(code__startswith="qd-rules-").values_list("pk", flat=True))
+    specs = Specification.objects.filter(code__startswith="qd-spec-").values_list("pk", flat=True)
+    assert len(rules) == len(specs) == 2
+    check_approvals(client, people["quality"], {"Rule sets": rules, "Specifications": list(specs)})
     # The author holds quality, analyst and reviewer and still approves none of their own.
     check_approvals(client, author, {})
 
@@ -338,10 +365,7 @@ def test_monitoring_limits_count_each_point_with_a_draft_once(client, django_use
     second, _ = make_point(people, code="SYN-QDQ-02", approved=False)
     # An approved point with no draft waits for nothing.
     make_point(people, code="SYN-QDQ-03")
-    page = check_approvals(client, people["approver"], {"Monitoring limits": 2})
-    assert sorted(p.pk for p in mine(client, page, "Monitoring limits")) == sorted(
-        [first.pk, second.pk]
-    )
+    check_approvals(client, people["approver"], {"Monitoring limits": [first.pk, second.pk]})
     # The drafter does not approve their own drafts.
     check_approvals(client, people["author"], {})
 
@@ -357,8 +381,7 @@ def test_trend_limits_count_each_chart_with_a_draft_once(client, django_user_mod
     two = another_chart(trend, one, "finished")
     entered(trend, one)
     entered(trend, two)
-    page = check_approvals(client, trend["people"]["approver"], {"Trend limits": 2})
-    assert sorted(c.pk for c in mine(client, page, "Trend limits")) == sorted([one.pk, two.pk])
+    check_approvals(client, trend["people"]["approver"], {"Trend limits": [one.pk, two.pk]})
     check_approvals(client, trend["people"]["author"], {})
 
 
@@ -369,10 +392,7 @@ def test_stability_protocols_count_every_draft_protocol(client, people):
     first = draft_protocol(people, "SYN-QDQ-P1")
     second = draft_protocol(people, "SYN-QDQ-P2")
     approved_protocol(people, "SYN-QDQ-P3")
-    page = check_approvals(client, people["quality"], {"Stability protocols": 2})
-    assert sorted(p.pk for p in mine(client, page, "Stability protocols")) == sorted(
-        [first.pk, second.pk]
-    )
+    check_approvals(client, people["quality"], {"Stability protocols": [first.pk, second.pk]})
 
 
 @pytest.mark.django_db(transaction=True)
@@ -386,15 +406,14 @@ def test_staff_equipment_and_contract_laboratory_approvals(client, people):
     laboratory = make_contract_laboratory(people, "cl-qdq")
     contract_approval(people["quality"], laboratory, "GC-RESIDUAL")
     contract_approval(people["quality"], laboratory, "HPLC-ASSAY")
-    page = check_approvals(
+    check_approvals(
         client,
         people["quality2"],
-        {"Staff and equipment qualifications": 2, "Contract laboratory approvals": 1},
+        {
+            "Staff and equipment qualifications": [equipment.pk, staff.pk],
+            "Contract laboratory approvals": [laboratory.pk],
+        },
     )
-    assert sorted(q.pk for q in mine(client, page, "Staff and equipment qualifications")) == (
-        sorted([equipment.pk, staff.pk])
-    )
-    assert [c.pk for c in mine(client, page, "Contract laboratory approvals")] == [laboratory.pk]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -406,8 +425,7 @@ def test_supplier_qualifications_count_the_supplier_once(client, catalog_people)
     waiting = supplier(people, "sup-qdq")
     evidence(people["author"], waiting, item)
     evidence(people["dual"], waiting, item)
-    page = check_approvals(client, people["approver"], {"Supplier qualifications": 1})
-    assert [s.pk for s in mine(client, page, "Supplier qualifications")] == [waiting.pk]
+    check_approvals(client, people["approver"], {"Supplier qualifications": [waiting.pk]})
 
 
 @pytest.mark.django_db(transaction=True)
@@ -422,9 +440,11 @@ def test_intended_use_and_rehearsal_acceptances(client, catalog_people):
     done = rehearse(people["dual"])
     attach(people["dual"], done)
     bare = rehearse(people["author"], title="Synthetic downtime rehearsal")  # no file yet
-    page = check_approvals(client, people["approver"], {"Intended use": 1, "Rehearsals": 2})
-    assert [u.pk for u in mine(client, page, "Intended use")] == [use.pk]
-    assert sorted(r.pk for r in mine(client, page, "Rehearsals")) == sorted([done.pk, bare.pk])
+    check_approvals(
+        client,
+        people["approver"],
+        {"Intended use": [use.pk], "Rehearsals": [done.pk, bare.pk]},
+    )
 
 
 # --- Investigations -----------------------------------------------------------------------------
@@ -446,9 +466,13 @@ def test_out_of_specification_investigations_by_phase(client, people):
         expected_revision=full.revision,
         reason="Synthetic: the laboratory phase found no cause",
     )
-    page = check(client, people["quality"], {PHASE_I: 1, PHASE_II: 1}, "investigations")
-    assert [i.pk for i in rows_of(client, page, PHASE_I).context["page_obj"]] == [laboratory.pk]
-    assert [i.pk for i in rows_of(client, page, PHASE_II).context["page_obj"]] == [full.pk]
+    check(
+        client,
+        people["quality"],
+        {PHASE_I: 1, PHASE_II: 1},
+        "investigations",
+        members={PHASE_I: [laboratory.pk], PHASE_II: [full.pk]},
+    )
 
 
 def test_impact_assessments_open(client, people):
@@ -480,8 +504,7 @@ def test_impact_assessments_open(client, people):
         period_until=today,
         quality_reference="DEV-SYN-0042",
     )
-    page = check(client, people["quality"], {label: 1}, "investigations")
-    assert [a.pk for a in rows_of(client, page, label).context["page_obj"]] == [assessment.pk]
+    check(client, people["quality"], {label: 1}, "investigations", members={label: [assessment.pk]})
 
 
 @pytest.mark.django_db(transaction=True)
@@ -499,33 +522,41 @@ def test_monitoring_investigations_and_the_signals_they_clear(client, django_use
     open_ones = "Monitoring investigations open"
     nothing = {excursions: 0, alerts: 0, missed: 0, open_ones: 0}
     check(client, viewer, nothing, "signals", "investigations")
+    from monitoring.models import Reading
+
     # Two samples beyond the limits, the second raising a trend alert; a daily schedule missed.
-    *_, reading = ruled(people)
+    _, _, first, _, reading = ruled(people)
+    earlier = Reading.objects.get(sample=first)
     other, _ = make_point(people, code="SYN-QDQ-SCHED")
     schedule = backdated(people, other, 2)
-    page = check(
+    check(
         client,
         viewer,
         {excursions: 2, alerts: 1, missed: 1, open_ones: 0},
         "signals",
         "investigations",
+        members={
+            excursions: [earlier.pk, reading.pk],
+            alerts: [reading.pk],
+            missed: [schedule.pk],
+        },
     )
-    assert len(rows_of(client, page, excursions).context["page_obj"]) == 2
-    assert [s.pk for s in rows_of(client, page, missed).context["page_obj"]] == [schedule.pk]
-    # Investigating one excursion and the alert leaves the other excursion alone.
-    covered = [r.pk for r in monitoring.open_excursions()][:1]
+    # Investigating the earlier excursion and the alert leaves the other excursion alone.
     investigation = monitoring.open_investigation(
-        actor=people["author"], readings=covered, alerts=[reading.pk], reason="Synthetic"
+        actor=people["author"], readings=[earlier.pk], alerts=[reading.pk], reason="Synthetic"
     )
-    page = check(
+    check(
         client,
         viewer,
         {excursions: 1, alerts: 0, missed: 1, open_ones: 1},
         "signals",
         "investigations",
+        members={
+            excursions: [reading.pk],
+            missed: [schedule.pk],
+            open_ones: [investigation.pk],
+        },
     )
-    listed = rows_of(client, page, open_ones).context["page_obj"]
-    assert [i.pk for i in listed] == [investigation.pk]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -544,13 +575,25 @@ def test_out_of_trend_alerts_and_evaluations(client, django_user_model, producti
     approved(trend, computed(trend, chart))
     check(client, viewer, {unevaluated: 0, evaluations: 0}, "signals", "investigations")
     breaking = reviewed_lot(trend, "103.0")
-    page = check(client, viewer, {unevaluated: 1, evaluations: 0}, "signals", "investigations")
-    assert [c.pk for c in rows_of(client, page, unevaluated).context["page_obj"]] == [chart.pk]
+    check(
+        client,
+        viewer,
+        {unevaluated: 1, evaluations: 0},
+        "signals",
+        "investigations",
+        members={unevaluated: [chart.pk]},
+    )
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[breaking.pk], reason="Synthetic"
     )
-    page = check(client, viewer, {unevaluated: 0, evaluations: 1}, "signals", "investigations")
-    assert [e.pk for e in rows_of(client, page, evaluations).context["page_obj"]] == [evaluation.pk]
+    check(
+        client,
+        viewer,
+        {unevaluated: 0, evaluations: 1},
+        "signals",
+        "investigations",
+        members={evaluations: [evaluation.pk]},
+    )
 
 
 # --- Dates that block work ----------------------------------------------------------------------
@@ -577,10 +620,13 @@ def test_lots_due_for_retest_expired_or_expiring_soon(client, django_user_model)
     put(people, later, retest_on=today + timedelta(days=dates.SOON_DAYS + 1))
     receive(people, rules, on_site_receipt(), number="SYN-QDQ-NONE")
     horizon = f"Retest or expiry within {dates.SOON_DAYS} days"
-    page = check(client, people["quality"], {"Retest due": 1, "Expired": 1, horizon: 1}, "dates")
-    assert lot_pks(client, page, "Retest due") == [retest.pk]
-    assert lot_pks(client, page, "Expired") == [expired.pk]
-    assert lot_pks(client, page, horizon) == [soon.pk]
+    check(
+        client,
+        people["quality"],
+        {"Retest due": 1, "Expired": 1, horizon: 1},
+        "dates",
+        members={"Retest due": [retest.pk], "Expired": [expired.pk], horizon: [soon.pk]},
+    )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -609,9 +655,13 @@ def test_active_holds_and_equipment_overdue_for_calibration(client, people):
     accept_new_calibration(people, late, days_valid=-1, performed_hours_ago=240)
     qualify_equipment(people, late)
     make_equipment(people, "BAL-QDQ-OK")  # calibrated and in date
-    page = check(client, people["quality"], {holds: 1, overdue: 1}, "dates")
-    assert [h.pk for h in rows_of(client, page, holds).context["page_obj"]] == [hold.pk]
-    assert [e.pk for e in rows_of(client, page, overdue).context["page_obj"]] == [late.pk]
+    check(
+        client,
+        people["quality"],
+        {holds: 1, overdue: 1},
+        "dates",
+        members={holds: [hold.pk], overdue: [late.pk]},
+    )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -646,6 +696,4 @@ def test_reagent_lots_past_their_last_day_of_use_with_stock_left(client, people,
     later = timezone.localdate() + timedelta(days=30)
     monkeypatch.setattr(timezone, "localdate", lambda *args, **kwargs: later)
     assert {lot.pk for lot in reagents_past_use_with_stock(later)} == {plain.pk, medium.pk}
-    page = check(client, people["quality"], {label: 2}, "dates")
-    listed = rows_of(client, page, label).context["page_obj"]
-    assert {lot.pk for lot in listed} == {plain.pk, medium.pk}
+    check(client, people["quality"], {label: 2}, "dates", members={label: [plain.pk, medium.pk]})

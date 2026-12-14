@@ -2,7 +2,10 @@
 
 settings.ANALYTICAL_REQUIREMENT_PROVIDER names a class with ``requirements(lot)`` returning
 ``{test_code: payload | None}`` (or raising RequirementHold) and ``methods()`` returning approved
-batch-method payloads. There is deliberately no default: without a provider every lot is held.
+batch-method payloads. An optional ``requirements_by_lot(lots)``, defined on the provider class
+itself, returns ``{lot id: {test_code: payload | None}}`` for the read-only decision queue, ``{}``
+for a held lot; without it the queue reads ``requirements`` lot by lot. There is deliberately no
+default: without a provider every lot is held.
 ``analytical.fixtures.FixtureProvider`` is synthetic and only for explicit test overrides.
 Tests freeze the validated payload and its hash; later specification revisions never change them.
 
