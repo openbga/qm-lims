@@ -4,6 +4,7 @@ monitoring samples and of a lot's tests (``laboratory.organisms``)."""
 from django import forms
 
 from catalog.forms import GroupedForm, _text, reason_field
+from core.forms import mark_required_when
 from core.lookups import RemoteSelect
 
 from .forms import SigningForm, date_field
@@ -36,8 +37,16 @@ class IdentificationForm(GroupedForm):
         help_text="Species or genus when the method named the organism; Gram stain and cell form "
         "only when that is all that was done; not identified when no result could be had.",
     )
-    genus = forms.CharField(max_length=80, required=False, help_text=_help("genus"))
-    species = forms.CharField(max_length=80, required=False, help_text=_help("species"))
+    genus = forms.CharField(
+        max_length=80,
+        required=False,
+        help_text="Required when identified to species or genus. " + _help("genus"),
+    )
+    species = forms.CharField(
+        max_length=80,
+        required=False,
+        help_text="Required when identified to species. " + _help("species"),
+    )
     gram = forms.ChoiceField(label="Gram stain", choices=Gram.choices, required=False)
     form = forms.ChoiceField(
         label="Cell form",
@@ -77,13 +86,22 @@ class IdentificationForm(GroupedForm):
         required=False,
         help_text=_help("report_reference"),
     )
-    note = _text("Note", required=False, help_text=_help("note"))
+    note = _text(
+        "Note",
+        required=False,
+        help_text="Required when Not identified is selected. " + _help("note"),
+    )
 
     def __init__(self, *args, replacing=False, **kwargs):
         super().__init__(*args, **kwargs)
         from laboratory.models import ContractLaboratory
 
         self.fields["contract_laboratory"].queryset = ContractLaboratory.objects.all()
+        mark_required_when(self, "genus", "level", Level.SPECIES, Level.GENUS)
+        mark_required_when(self, "species", "level", Level.SPECIES)
+        mark_required_when(self, "form", "level", Level.CHARACTERISED)
+        mark_required_when(self, "method", "level", Level.SPECIES, Level.GENUS, Level.CHARACTERISED)
+        mark_required_when(self, "note", "level", Level.NONE)
         self.groups = [
             ("Identification", ["level", "genus", "species", "gram", "form"]),
             ("Method", ["method", "system", "confidence", "identified_on"]),

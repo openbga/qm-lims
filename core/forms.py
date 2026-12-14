@@ -4,16 +4,36 @@ from django import forms
 
 
 def mark_required_when(form, field, controller, *values):
-    """Mark a field required for these values of a single select on the same form.
+    """Mark a single control required for values of a single select or radio group.
 
     Use the displayed initial or submitted choice for server rendering. The widget's metadata
-    lets controls.js follow later changes. The form or service still validates the requirement.
+    lets controls.js follow later changes. The field help should state the rule for use without
+    scripts. The form or service still validates the requirement.
     """
     choice = form[controller]
-    form.fields[field].widget.attrs.update(
+    widget = choice.field.widget
+    name = type(form).__name__
+    if (
+        not isinstance(widget, (forms.Select, forms.RadioSelect))
+        or isinstance(widget, forms.NullBooleanSelect)
+        or widget.allow_multiple_selected
+    ):
+        raise ValueError(
+            f"{name}: required marker controller '{controller}' must be a single select or radio"
+            " group."
+        )
+    dependent = form[field]
+    if dependent.use_fieldset or dependent.is_hidden:
+        raise ValueError(
+            f"{name}: required marker dependent field '{field}' must be one visible control."
+        )
+
+    value = choice.value()
+    values = tuple(map(str, values))
+    dependent.field.widget.attrs.update(
         {
             "data-vr-required-when": json.dumps([choice.html_name, values]),
-            "aria-required": "true" if str(choice.value() or "") in values else False,
+            "aria-required": "true" if str(value if value is not None else "") in values else False,
         }
     )
 
