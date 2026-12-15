@@ -4,7 +4,7 @@ urls: worksheets:entry
 views: worksheets.views.entry
 templates: catalog/form.html
 models: analytical.AnalyticalTest, analytical.QCBatch, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, laboratory.Qualification, laboratory.ResourceUse, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Add the next guided step or a free-form note. Free-form notes can include a planned date and a reference to an existing site record.
 ---
 
@@ -80,6 +80,8 @@ The record identifies the worksheet revision, entry number, checklist and step f
 | Expected revision and number (hidden) | `Worksheet.revision`, `Entry.number` | Integers | Yes | Revision shown and position in order |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
 
 - Only free-form notes accept plans and site references. You can give either group, both or neither. The server checks the date and each group before saving. Use one line of plain text for each reference.
 - Enter only information suitable for all readers. A reference saves text. The system does not retrieve a document or check that the cited item exists.

@@ -20,6 +20,7 @@ from .additional_testing import seed_additional_testing
 from .configuration import approve_configuration, draft_changes
 from .context import FIRST_LOT, LAST_FINDING, Context
 from .history import seed_quality_history
+from .instrument_checks import seed_instrument_checks
 from .lots import seed_lots
 from .monitoring import seed_monitoring
 from .reconfirmation import seed_reconfirmation
@@ -61,6 +62,7 @@ def seed_laboratory(ctx):
     seed_quality_history(ctx)
     seed_monitoring(ctx)
     seed_resources(ctx)
+    seed_instrument_checks(ctx)
     seed_reconfirmation(ctx)
     seed_reviews(ctx)
     return lots

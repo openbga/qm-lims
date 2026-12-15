@@ -267,6 +267,10 @@ FORM_SURFACES = {
     "laboratory:equipment_new": ("md", ("analyst", "quality")),
     "laboratory:calibration_new": ("md", ("analyst", "quality")),
     "laboratory:equipment_out_of_service": ("md", ("analyst", "quality", "reviewer")),
+    "laboratory:check_plan_new": ("md", ("quality",)),
+    "laboratory:check_plan_approve": ("md", ("quality",)),
+    "laboratory:check_new": ("md", ("analyst",)),
+    "laboratory:check_correct": ("md", ("analyst",)),
     "laboratory:equipment_return": ("md", ("quality",)),
     "laboratory:equipment_connection_new": ("md", ("quality",)),
     "laboratory:equipment_connection_end": ("sm", ("quality",)),
@@ -341,6 +345,7 @@ FORM_SURFACES = {
 
 # Routes whose view takes a form but whose page is not a form page, with the reason.
 NOT_FORM_PAGES = {
+    "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
     "analytical:instrument_read": "POST-only JSON: the result form's script passes on what a "
     "connected balance or meter sent; it renders no page",
     "login_verify": "a sign-in step: there is no session and no workspace page to open it over",

@@ -1,0 +1,4 @@
+<fieldset class="vr-form-section">
+  <legend>Point {{ number }}{% if row.empty_permitted %} · Leave blank if unused{% endif %}</legend>
+  {% for field in row %}{{ field.as_field_group }}{% endfor %}
+</fieldset>

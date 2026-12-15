@@ -23,7 +23,7 @@ SECTIONS = [
     "Returned for correction",
     "Lots to sample and samples without tests",
     "Holding times",
-    "Scheduled samples",
+    "Scheduled samples and instrument checks",
     "My training and qualifications",
 ]
 
