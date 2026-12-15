@@ -1004,7 +1004,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
-- **Fixed**: Linked identifiers keep their figures, and every table opens with the row's link · Whole application · 2026-12-15
+- **Fixed**: Linked identifiers keep their figures, and every table opens with the row's link · Whole application · 2026-12-15 · [#213](https://github.com/openbga/qm-lims/pull/213)
 
   Clickable test, lot, sample, investigation, certificate and other identifiers in page text, notices, facts and table cells keep the identifier figures (a slashed zero, bold outside tables) in the link colour, and no longer break at a hyphen in a narrow notice. The first column of the remaining tables on the lot record, the specification, certificate, method, test plan and dashboard pages now reads like the lists, and hovering a row with a link highlights the whole row, its first cell included.
 
