@@ -39,6 +39,7 @@ from .eligibility import (
     reagent_status,
     standardization_at,
     with_stock,
+    work_refusal,
 )
 from .forms import (
     CalibrationForm,
@@ -391,6 +392,7 @@ def _equipment_crumbs(item, current):
 @login_required
 def equipment_detail(request, pk):
     from .check_views import check_panels
+    from .work_views import log_context
 
     access(request.user)
     item = get_object_or_404(equipment_queryset().select_related("status_changed_by"), pk=pk)
@@ -540,6 +542,14 @@ def equipment_detail(request, pk):
     own_failure = any(who == user.pk for _, _, who in checks_to_assess)
     actions = [
         *check_actions,
+        action(
+            "Record maintenance or repair", reverse("laboratory:equipment_work_new", args=[item.pk])
+        )
+        if can(user, *services.RECORDERS)
+        else None,
+        action("Edit identity", reverse("laboratory:equipment_identity", args=[item.pk]), more=True)
+        if can(user, "quality")
+        else None,
         action("Record calibration", reverse("laboratory:calibration_new", args=[item.pk]), True)
         if can(user, *services.RECORDERS)
         else None,
@@ -601,10 +611,21 @@ def equipment_detail(request, pk):
             if current_check.blocks_use
             else "The approved version allows use without this check.",
         }
+    if item.pending_work:
+        instruction = work_refusal(item.pending_work)
+        if current_check and current_check.blocks_use and current_check.due_on <= today:
+            instruction += " The scheduled instrument check is also due and required before use."
+        check_notice = {
+            "tone": "warning",
+            "label": f"Check after {item.pending_work}",
+            "text": instruction,
+        }
     return record_page(
         request,
         identifier=item.asset_id,
         title=item.description,
+        template="ops/equipment.html",
+        extra=log_context(request, item),
         crumbs=crumbs(("Equipment", reverse("laboratory:equipment_list")), (item.asset_id, None)),
         state=status(label, tone),
         facts=[
@@ -621,6 +642,11 @@ def equipment_detail(request, pk):
             ),
             ("Category", item.category),
             ("Location", item.location),
+            ("Manufacturer", item.manufacturer),
+            ("Model", item.model),
+            ("Serial number", item.serial_number),
+            ("Device serial number", connection.serial_number if connection else ""),
+            *([("Before use", instruction)] if item.pending_work and out_of_service else []),
             ("Qualification required", "Yes" if item.requires_qualification else "No"),
             (
                 "Data connection",

@@ -2,10 +2,10 @@
 title: Equipment record
 urls: laboratory:equipment_detail
 views: laboratory.views.equipment_detail
-templates: ops/record.html
-models: worksheets.Worksheet, laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature, laboratory.InstrumentCheckPlan, laboratory.InstrumentCheck, laboratory.CheckReading
+templates: ops/equipment.html, ops/record.html
+models: worksheets.Worksheet, laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature, core.AuditEvent, laboratory.EquipmentWork, laboratory.ServiceReport, laboratory.InstrumentCheckPlan, laboratory.InstrumentCheck, laboratory.CheckReading
 reviewed: 2026-12-15
-summary: One instrument's fitness for use: its approved checks, readings, calibrations, qualification evidence, service state, data connection and recorded uses, with the actions that keep it fit or take it out of service.
+summary: Check an instrument's fitness and identity. Review its log of maintenance, repairs, service changes, checks, calibrations and uses.
 ---
 
 ## Common tasks
@@ -23,20 +23,21 @@ summary: One instrument's fitness for use: its approved checks, readings, calibr
 ### Take the equipment out of service or return it
 1. Select [[Take out of service]] and give the reason on that page. It shows while the equipment is in service.
 2. To return it, a quality user selects [[Return to service]] and signs an impact assessment of [[Uses to assess after failure]].
-### Assess what a failure affected
+### Record work and follow a correction
 
-1. Select [[More]] then [[Assess impact]]. Quality users only.
-2. Set the period of concern on the form that opens and select [[Start assessment]].
+1. Select [[Record maintenance or repair]]. Enter the work and who did it. Choose whether a later check or calibration is required.
+2. Under [[Equipment log]], choose [[Repair]] in [[Entry type]] and select [[Filter]].
+3. Open the repair to view the file, follow a correction or select [[Correct work]].
 
-### Record qualification evidence or print a label
+### Check identity and qualification
 1. Select [[Record qualification]] and fill in the form on that page.
 2. A quality user who did not record it approves it on the qualification record.
-3. Select [[Print label]] for the equipment's label: asset number, location, calibration status.
+3. To change the manufacturer, model or serial number, quality selects [[More]] and [[Edit identity]].
 ## Good to know
 - A passing calibration counts only once a different reviewer accepts it. A failed one counts the moment it is recorded.
 - Whoever took the equipment out of service, including by recording a failed calibration, cannot return it to service.
 - A failed check takes the instrument out of service. Review uses since the previous pass. Only a signed return closes the assessment.
-- The lot, test state and result shown for each use are read now, not as they were when the equipment was used.
+- A repair can require a later pass even when the instrument is in service. Check the fitness label before use.
 - Calibrations and qualifications are never edited. A correction is a new record, and the history keeps every change.
 
 ## Purpose
@@ -55,6 +56,7 @@ Review the instrument's checks, calibrations, qualification, service state and r
 
 - **Header**: breadcrumbs, title (the description), asset ID and fitness label, action buttons. While out of service, a red notice: "This equipment cannot be used. Returning it requires an independently accepted passing calibration and a signed impact assessment."
 - **Details**: the facts below, starting with **Calibration due**.
+- **Equipment log** brings together calibrations, checks, maintenance, repairs, service changes and uses, newest first. Columns are Entry, When, Details, Who, Report and Notes. Who identifies the performer for maintenance and repairs, the user for a use, the actor for a service change and the recorder for a calibration or check. Empty messages are “No entries yet” and “No entries of this type”.
 - **Check versions** shows the newest version first, its state, references, limits, interval, whether a missing check blocks use and who drafted it. A notice identifies a check due today or overdue and whether it blocks use.
 - **Instrument checks** shows up to 25 entries by original check time, newest first, with the outcome, reference and readings for each point, who recorded them and any correction link and reason. This and the versions table appear once there is a draft.
 - **Device readings for checks** shows the latest 25 original answers, their point, outcome, analyst, time and check number or **Unused**. Appears only after a connected reading.
@@ -71,6 +73,10 @@ Review the instrument's checks, calibrations, qualification, service state and r
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Record maintenance or repair** | Recorder role | Analyst, Quality | Record work, its performer, an optional service report and any required follow-up |
+| **Edit identity** under **More** | Quality role | Quality | Change the three identity fields with a reason |
+| **Filter**, **Clear all**, pager and **Rows per page** | Filtered or paged log | Any reader | Choose one type or return to all and move through the entries |
+| Maintenance or repair number, correction link, report name | When present in the log | Any reader | Open the linked entry or download the verified report |
 | **New check version** under **More** | Quality role | Quality | Draft the next version, including all its points |
 | **Approve check version** | Newest version is a draft by someone else. The author sees why they cannot approve it | Quality | Sign approval with immediate effect |
 | **Record check** | There is an approved check | Analyst | Enter readings from the instrument or by hand |
@@ -89,21 +95,29 @@ Review the instrument's checks, calibrations, qualification, service state and r
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Fitness label | — | Label | — | As on the list (Out of service, Not calibrated, Calibration failed, Calibration overdue, Not qualified, Check required, Due soon, Ready) |
+| Fitness label | — | Label | — | As on the list (Out of service, Not calibrated, Calibration failed, Calibration overdue, Not qualified, Check after maintenance, Check after repair, Check required, Due soon, Ready) |
 | Calibration due | Due date of the latest counted calibration | Date; when overdue or due soon, the fitness label in its tone (Calibration overdue red, Due soon amber) with the date under it | — | First fact in Details; blank when the equipment has never been calibrated |
 | Next instrument check | `InstrumentCheckPlan.interval_days` and `InstrumentCheck.checked_at` | Calendar date | — | Due on approval, then the day of the last passing check plus the interval |
+| Manufacturer, Model, Serial number | `Equipment.manufacturer`, `model`, `serial_number` | Text | — | Optional equipment identity recorded by Quality |
+| Device serial number | `DeviceConnection.serial_number` | Text | — | Serial number reported through the current connection, when available |
+| Before use | `EquipmentWork.requires_check` | Notice | When needed | Pending check or calibration after work while already out of service |
+| Entry type | — | Choice | No | All by default, Calibration, Instrument check, Maintenance, Repair, Service change or Use |
+| When, Details, Who, Report and Notes | `Calibration`, `InstrumentCheck`, `EquipmentWork`, `ServiceReport`, `AuditEvent`, `ResourceUse` | Time with zone, text and links | — | Work and evidence behind each entry |
 | Category, Location | `Equipment.category`, `.location` | Text | — | Identity |
 | Qualification required | `Equipment.requires_qualification` | Yes/No | — | Whether qualification evidence is part of fitness |
 | Data connection | `DeviceConnection` (current) | Format and serial settings, or "None" | — | How readings are taken from the instrument now |
 | Service state / Last status change / Changed by | `Equipment.state`, `.status_changed_at`, `.status_changed_by` | In service or Out of service; time with zone; user | — | Who last put it out of or into service; blank for equipment never changed |
 | Uses: Work | `ResourceUse.context_type`, `.context_id` | Text or link | — | Work the resource was used for: the sample reference for sample work; for a native analytical test its label, lot number and sample reference (for a test of a stability pull "stability pull <pull>" in place of the sample), linking to the test; for a QC batch "QC batch <number>", linking to the batch; the raw context as recorded otherwise |
-| Revision | `Equipment.revision` | Integer | — | Rises on every state change |
+| Revision | `Equipment.revision` | Integer | — | Rises on service changes, identity edits and each maintenance or repair entry or correction |
 
 ## Rules and hidden logic
 
+- The log uses the time of the work, measurement, service change or use. It includes corrections and original entries. Filter before paging. The default page has 25 rows, with 50 and 100 also available. Entries at the same time are ordered by type and record key. An unknown type shows a filter error.
+- A required check after maintenance or repair blocks use until a later instrument check passes or a passing calibration performed later is independently accepted. The most recent work requiring verification sets the time to beat. Corrected work uses its corrected time. **History** keeps the reason for each correction and identity change.
+
 - Calibration due dates and qualification periods follow the laboratory’s date format. Calibration performance and acceptance times include the time zone.
 - **Uses to assess** covers failures since the last signed return. For checks, the period starts at the last effective pass before the first failure. For calibrations it starts at the prior accepted pass. When both apply, use the earlier start. If a pass is missing, all uses are shown.
-- A failure takes the instrument out of service even if the check is optional. A missing check prevents use only when the approved version requires it. Corrections keep the original date. Only the current approved version can meet the requirement.
+- A failure takes the instrument out of service even if the check is optional. The scheduled check blocks use when the approved version requires it. A check correction keeps the original measurement time. Only the current approved version can meet the requirement.
 - Quality cannot sign a return while one of their own failed checks or device readings needs assessment.
 - **Results named**: the lot, state, result and batch size are read when the page opens, so they show the current state of the test, not its state at the time of use. A test or batch that can no longer be found keeps its raw label.
 - **Buttons**: Record calibration (Analyst, Quality) and Record qualification (Analyst, Reviewer, Quality) always show for those roles; Take out of service only while in service; Return to service only while out of service. The server re-checks role, independence and state when you open or save.
@@ -111,6 +125,10 @@ Review the instrument's checks, calibrations, qualification, service state and r
 - Signatures and history include those of the equipment's calibrations, qualifications, check versions and the checks and device readings shown here. An unknown ID returns 404.
 
 ## Related pages
+
+- Edit identity
+- Record maintenance or repair
+- Maintenance or repair entry and Correct work
 
 - New check version, Approve check version, Record check and Correct check
 - Calibration, out-of-service, return-to-service, qualification and data connection forms (use the action buttons)

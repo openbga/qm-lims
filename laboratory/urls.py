@@ -10,6 +10,7 @@ from . import (
     stock_item_views,
     stock_views,
     views,
+    work_views,
 )
 
 app_name = "laboratory"
@@ -18,6 +19,21 @@ urlpatterns = [
     path("equipment/", views.equipment_list, name="equipment_list"),
     path("equipment/new/", views.equipment_new, name="equipment_new"),
     path("equipment/<int:pk>/", views.equipment_detail, name="equipment_detail"),
+    path("equipment/<int:pk>/identity/", work_views.equipment_identity, name="equipment_identity"),
+    path("equipment/<int:pk>/work/new/", work_views.equipment_work_new, name="equipment_work_new"),
+    path(
+        "equipment-work/<int:pk>/", work_views.equipment_work_detail, name="equipment_work_detail"
+    ),
+    path(
+        "equipment-work/<int:pk>/correct/",
+        work_views.equipment_work_correct,
+        name="equipment_work_correct",
+    ),
+    path(
+        "service-reports/<int:pk>/download/",
+        work_views.service_report_download,
+        name="service_report_download",
+    ),
     path("equipment/<int:pk>/checks/new/", check_views.check_plan_new, name="check_plan_new"),
     path(
         "check-versions/<int:pk>/approve/",

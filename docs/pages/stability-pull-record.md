@@ -55,7 +55,7 @@ Record that a scheduled pull was collected.
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - Messages: "A pull cannot be dated in the future."; "The pull is outside its window (… to …); record the deviation reason."; "This pull is not awaiting collection."; "The study is no longer active."; an unfit chamber is refused as "<asset ID>: <reasons>".
 - Allowed only while the pull is Scheduled and the study is Active. The window is the due date minus and plus the timepoint's window days, inclusive.

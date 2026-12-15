@@ -81,7 +81,7 @@ The record identifies the worksheet revision, entry number, checklist and step f
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - Only free-form notes accept plans and site references. You can give either group, both or neither. The server checks the date and each group before saving. Use one line of plain text for each reference.
 - Enter only information suitable for all readers. A reference saves text. The system does not retrieve a document or check that the cited item exists.

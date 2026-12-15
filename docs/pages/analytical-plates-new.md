@@ -69,7 +69,7 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - **Redirects with a warning** (opening or submitting): "This test is not accepting observations." (test not Open, or its lot no longer in quarantine or its pull not open for testing); the supplier-result refusal when a supplier result stands in place of the test; "This test is not counted on plates."; the contract laboratory message when a contract laboratory reported the result ("This test holds a result reported by a contract laboratory. ..."); "Add this test to a QC batch before recording results." when the method runs in a batch and none is assigned; "Plates are recorded for every replicate of this test." ("Tubes are recorded for every replicate of this test.") when each replicate has its plates or tubes; the bench hold when no bench is configured.
 - **Replicate number**: plate or tube sets recorded so far plus 1, assigned by the server. A replicate whose plates or tubes were set aside or found not countable keeps its number and gives no result.

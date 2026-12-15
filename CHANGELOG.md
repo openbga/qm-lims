@@ -18,6 +18,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Migration `laboratory.0019_instrument_checks` adds check versions, checks and original device readings. The bench records the approved version, entry and due date with equipment use. Instruments without an approved check keep their existing rules.
 
+- **Added**: Record maintenance and repairs in the equipment log · Laboratory · 2026-12-15 · [#223](https://github.com/openbga/qm-lims/pull/223)
+
+  Open an instrument to see its calibrations, checks, maintenance, repairs, service changes and uses in time order. Analysts and quality can record the work and performer, attach a service report and require a later passing check or an independently accepted passing calibration before use. A correction keeps the original entry. Quality can also record the manufacturer, model and serial number separately from the connected device’s serial number.
+
+  In the application: **Equipment**
+
+  > **Technical notes**
+  >
+  > Apply `laboratory.0020_equipment_log`. Service reports count toward the shared file limit. Laboratory archives include the chronological log and original service reports. Use the new checker for `oq.laboratory-archive/3` and for version 4 with `--equipment-uses`. It also reads versions 1 and 2.
+
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 
   An operator can keep a readable copy of these records with their audit trails, signatures and original rehearsal files, even if the laboratory has no lots. Operators can also include every equipment use, including work outside lots. A check runs with Python alone and can compare records from before and after an upgrade.

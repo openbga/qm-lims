@@ -56,7 +56,7 @@ Record the result of one QC check of a batch.
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - **Wrong state**: opening or submitting this page when the record is not in the right state redirects to the batch record with the warning "QC entries for this batch are closed." (batch not Open, or a test in it already submitted; a test superseded before it was ever submitted does not count, one superseded after submission does).
 - **Preconditions**: batch Open ("This batch is closed to QC entries."); no test in the batch submitted ("QC cannot change after test results in this batch are submitted."); check not already recorded ("This QC check is recorded. Correct it instead.").

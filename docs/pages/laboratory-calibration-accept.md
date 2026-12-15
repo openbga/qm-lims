@@ -4,7 +4,7 @@ urls: laboratory:calibration_accept
 views: laboratory.views.calibration_accept
 templates: ops/sign.html
 models: laboratory.Calibration, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-15
 summary: Sign your review of a calibration that someone else recorded. Once accepted, a passing calibration counts toward the equipment's fitness. Reviewer role only.
 ---
 
@@ -57,6 +57,8 @@ Independently review calibration evidence and accept its outcome with meaning **
 | Expected revision (hidden) | `Calibration.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- An accepted passing calibration can satisfy a requirement after maintenance or repair only if the calibration was performed after the work. The time of acceptance alone is insufficient.
 
 - **Preconditions**: still awaiting acceptance ("This calibration has already been accepted."); you did not record it ("You cannot accept a calibration you recorded."), even if you also hold other roles.
 - Accepting a passing calibration makes it count for fitness from the acceptance time; accepting a failure confirms it (a failure already counted when recorded). Accepted calibrations are immutable.

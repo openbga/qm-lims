@@ -1,0 +1,16 @@
+{% extends "ops/record.html" %}
+{% load ui %}
+{% block record_lead %}
+{% panel title="Equipment log" heading_id="log-heading" table=True class="mb-3" %}
+  {% grid_toolbar label="Filter equipment log" no_search=True inline=log_fields active=log_filtered invalid=log_filter.errors submit_label="Filter" %}
+  {% list_results items=log_page noun="entries" filtered=log_filtered invalid=log_filter.errors sizes=True clear_url=request.path empty_title="No entries yet" no_results_title="No entries of this type" error_body="Choose an entry type from the list." %}
+    <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="log-heading">
+      <caption class="visually-hidden">Equipment history, newest work first</caption>
+      <thead><tr><th scope="col">Entry</th><th scope="col">When</th><th scope="col">Details</th><th scope="col">Who</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
+      <tbody>{% for row in log_rows %}<tr>
+      {% for cell in row %}{% if forloop.first %}<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>{% else %}<td{% if cell.wrap %} class="vr-wrap"{% endif %}>{% include "ops/_cell.html" with cell=cell only %}</td>{% endif %}{% endfor %}
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

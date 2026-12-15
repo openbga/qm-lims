@@ -53,6 +53,7 @@
     "tests/test_erp_files.py::test_receipt_and_source_event_roll_back_together",
     "tests/test_erp_files.py::test_the_documented_receipt_and_decision_are_traceable_in_the_lot_record",
     "tests/test_equipment_use_archive.py",
+    "tests/test_equipment_log_archive.py",
     "tests/test_impact_assessment.py",
     "tests/test_laboratory_archive.py",
     "tests/test_lot_inspections.py",
@@ -580,6 +581,9 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "e2e/test_equipment_log.py",
+    "laboratory/tests/test_equipment_log.py",
+    "tests/test_equipment_log_archive.py",
     "e2e/test_instrument_checks.py",
     "laboratory/tests/test_instrument_checks.py",
     "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
