@@ -885,6 +885,7 @@ class SpecificationTest(models.Model):
     expected_result = models.CharField(
         max_length=12, choices=ExpectedResult.choices, blank=True, default=""
     )
+    per_container = models.BooleanField(default=False, db_default=False)
     required = models.BooleanField(
         default=True, help_text="Required tests must be complete before QC disposition."
     )
@@ -931,6 +932,10 @@ class SpecificationTest(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["specification_revision", "code"], name="specification_test_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(per_container=False) | Q(required=True),
+                name="per_container_line_required",
             ),
             models.CheckConstraint(
                 condition=Q(lower_limit__isnull=True)
@@ -1040,6 +1045,8 @@ class SpecificationTest(models.Model):
             "replicate_limits": self.replicate_limits,
             "max_retests": self.max_retests,
         }
+        if self.per_container:
+            content["per_container"] = True
         # Only a line judged in stages carries the key, so the content (and the hash) of every
         # other line stays as it was.
         if self.stages:

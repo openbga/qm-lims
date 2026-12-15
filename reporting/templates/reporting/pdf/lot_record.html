@@ -54,6 +54,7 @@ document's own title, section and record rules. Layout only: every printed word 
 <dl class="vr-facts">
   <div><dt>Material</dt><dd>{{ meta.lot.material }}</dd></div>
   <div><dt>Status</dt><dd>{{ meta.lot.state|capfirst }}</dd></div>
+  {% if container_requirements %}<div><dt>Tests for each sampled container</dt><dd>{{ container_requirements.tests|join:", " }}. {{ container_requirements.exclusions }}</dd></div>{% endif %}
   <div><dt>Record revision</dt><dd>{{ meta.lot.revision }}</dd></div>
   <div><dt>Exported</dt><dd>{{ exported }}</dd></div>
   <div><dt>Exported by</dt><dd>{{ meta.exported_by.name }} ({{ meta.exported_by.username }})</dd></div>

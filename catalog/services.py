@@ -801,6 +801,10 @@ def validate_test_line(line):
     limits, whole-number count limits) are enforced here, on every add and again at approval.
     """
     errors = {}
+    if line.per_container and not line.required:
+        errors["per_container"] = (
+            "A test for each sampled container must be required for QC disposition."
+        )
     low, high = line.lower_limit, line.upper_limit
     if line.result_type in ("numeric", "count"):
         kind = "count" if line.result_type == "count" else "numeric"
@@ -949,6 +953,11 @@ def _validate_stages(line, errors):
             return
         if not line.required:
             errors["required"] = "An inspection by lot size is a required test."
+        if line.per_container:
+            errors["per_container"] = (
+                "Inspection by lot size applies to the whole lot. "
+                'Clear "For each sampled container".'
+            )
         if line.result_type != "count" or line.unit != stage_tests.COUNT_UNIT:
             errors["result_type"] = "An inspection by lot size judges a count in the unit count."
         if line.lower_limit is not None or line.upper_limit is not None or not line.upper_inclusive:
@@ -1161,6 +1170,8 @@ def assay_line_problem(line, lines):
             f"its assay result A comes from {code}, which must be numeric in {line.unit} and "
             "judged on its replicates, not in stages."
         )
+    if line.per_container != assay.per_container:
+        return f"mark both this line and its assay {code} for each sampled container, or neither."
     if line.required and not assay.required:
         return f"it is required for QC disposition, so its assay line {code} must be required too."
     return ""
@@ -1447,6 +1458,8 @@ def requirement_text(line):
     """One requirement line as text: acceptance, rounding, replicates and method version."""
     line = {**LINE_DEFAULTS, **line}
     parts = [describe_limits(line)]
+    if line.get("per_container"):
+        parts.append("for each sampled container")
     if line["result_type"] != "qualitative" and line["reporting_decimals"] is not None:
         parts.append(f"rounded to {line['reporting_decimals']} decimals")
     if line.get("stages"):
@@ -1476,6 +1489,8 @@ def statement_text(line):
 # test requirement (``test_requirement``) that differs. The schema follows from the others.
 DIFFERENCES = {
     "schema": "",
+    "result_schema": "",
+    "per_container": "testing each sampled container",
     "name": "name",
     "result_type": "result type",
     "unit": "unit",
@@ -1808,6 +1823,13 @@ class Applicable:
                     }
                 )
             line = chosen[0][3]
+            if not line.get("per_container") and any(
+                group[0][3].get("per_container") for group in groups
+            ):
+                reasons.append(
+                    f"A specification requires {code} for each sampled container. "
+                    "Choose a statement with that requirement."
+                )
             if line["required"]:
                 required_codes.add(code)
             else:
@@ -1896,6 +1918,7 @@ TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
 TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
 TEST_REQUIREMENT_SCHEMA_V6 = "oq.test-requirement/6"
 TEST_REQUIREMENT_SCHEMA_V7 = "oq.test-requirement/7"
+TEST_REQUIREMENT_SCHEMA_V8 = "oq.test-requirement/8"
 
 
 def method_requirement(method):
@@ -1939,6 +1962,16 @@ def method_requirement(method):
 
 
 def test_requirement(test, source):
+    """A marked line keeps its exact result contract and adds the scope of sampling."""
+    payload = _result_requirement(test, source)
+    if test.get("per_container"):
+        payload.update(
+            schema=TEST_REQUIREMENT_SCHEMA_V8, result_schema=payload["schema"], per_container=True
+        )
+    return payload
+
+
+def _result_requirement(test, source):
     """Translate one frozen catalog test line to the analytical keys without coercion.
 
     A numeric line with both bounds inclusive is emitted as ``oq.test-requirement/1``, byte for

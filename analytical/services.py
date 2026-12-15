@@ -65,6 +65,7 @@ from .contracts import (
     batch_methods,
     bench,
     canonical_hash,
+    container_records,
     contract_source,
     inspection_refusal,
     parse_method,
@@ -76,6 +77,7 @@ from .contracts import (
     resolve_reassessment,
     reviewers,
     sample_refusal,
+    sample_refusals,
     stability_pulls,
     supplier_standing,
 )
@@ -222,102 +224,154 @@ def supplier_refusal(test):
 # Test assignment and observations ----------------------------------------------------------
 
 
-def _lineages(lot, sample):
-    """{test_code: tests, oldest first} of the lineages that start with an original test of
-    ``sample``: the original and every rerun, retest, resample or repeat that answers for it,
-    on whichever sample of the lot it was made."""
-    tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk).order_by("pk"))
+def _lineages(tests):
+    """Ordered tests by original sample and test code, including repeats on replacement samples."""
     by_pk = {test.pk: test for test in tests}
     lineages = {}
     for test in tests:
         root = test
         while root.kind != AnalyticalTest.Kind.ORIGINAL:
             root = by_pk[root.parent_id]
-        if root.sample_id == sample.pk:
-            lineages.setdefault(test.test_code, []).append(test)
+        lineages.setdefault((root.sample_id, test.test_code), []).append(test)
     return lineages
 
 
-def assign_tests(*, actor, sample, reason):
-    """Create the tests a sample still needs for the lot's required codes; return the tests
-    and the hold reasons for codes that cannot be tested.
+def assign_tests(*, actor, sample, reason, supplementary=False):
+    """Assign missing requirements of one sample, respecting its role on a marked lot."""
+    return _assign_tests(actor=actor, reason=reason, sample=sample, supplementary=supplementary)
 
-    A code the sample has no test for gets an original test. A code whose tests were all
-    superseded when the lot's requirements were replaced gets a linked repeat under the
-    current requirement (kind ``revised``), on the sample the superseded test was made on.
-    """
+
+def assign_container_tests(*, actor, lot, expected_revision, reason):
+    """Assign all missing marked tests together. Keep any receipt refusals visible."""
+    return _assign_tests(
+        actor=actor, reason=reason, lot_id=lot.pk, expected_revision=expected_revision
+    )
+
+
+@transaction.atomic
+def _assign_tests(
+    *, actor, reason, lot_id=None, sample=None, expected_revision=None, supplementary=False
+):
     require_role(actor, ANALYST)
     _require_reason(reason)
-    with transaction.atomic():
-        # The account first, the order of signing and of every other lot writer: the new
-        # tests name it, and that reference must not be the last lock taken here.
-        get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-        lot_id = Sample.objects.get(pk=sample.pk).lot_id
-        # Tests before the lot, as everywhere in testing: a repeat is inserted with a link to
-        # the superseded test it follows, and that link locks the superseded row. Taking the
-        # lot's tests first keeps a replacement or a batch rejection that holds them from
-        # meeting this request the other way round.
-        list(
-            AnalyticalTest.objects.select_for_update(no_key=True)
-            .filter(lot_id=lot_id)
-            .order_by("pk")
-            .values_list("pk", flat=True)
-        )
-        (lot,) = _lock_lots(lot_id)
-        # Its receipt in the laboratory, under the same lot lock its receipt and assessment
-        # take: a sample awaiting the assessment of its receipt, rejected on receipt, or
-        # without a receipt its lot's rule set requires, takes no tests.
-        _raise(sample_refusal(sample, AnalyticalTest.objects.filter(sample_id=sample.pk).exists()))
-        # Every rule set version the lot is under must be in force: its own, and the ones
-        # that apply in addition to it.
-        validate_rules(lot.rules)
-        require_additional_rules(lot)
-        lineages = _lineages(lot, sample)
-        accepted, holds = resolve(lot)
-        # A requirement a supplier's result is proposed or accepted for gets no test; one is
-        # assigned here later if that is withdrawn.
-        relied = supplier_standing(lot)
-        created = []
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, ANALYST)  # The role may have changed while waiting for the account.
+    if sample is not None:
+        sample = Sample.objects.get(pk=sample.pk)
+        lot_id = sample.lot_id
+    # Tests before the lot, matching replacement and batch rejection. Read them again
+    # after the lock, as a concurrent assignment may have added tests in the meantime.
+    list(
+        AnalyticalTest.objects.select_for_update(no_key=True)
+        .filter(lot_id=lot_id)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    (lot,) = _lock_lots(lot_id)
+    tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk).order_by("pk"))
+    tested = {test.sample_id for test in tests}
+    if sample is not None:
+        _raise(sample_refusal(sample, sample.pk in tested))
+    elif type(expected_revision) is not int or expected_revision != lot.revision:
+        raise ValidationError(STALE)
+    validate_rules(lot.rules)
+    require_additional_rules(lot)
+    accepted, holds = resolve(lot)
+    if not accepted and holds:
+        # A new hold can supersede a marked assignment without losing its samples.
+        # The lot's own reasons take precedence over a missing-sample message.
+        return [], holds
+    marked = {code for code, payload in accepted.items() if payload.get("per_container")}
+    read = container_records([lot_id]).get(lot_id) if marked else None
+    if marked and (not read or read.codes != marked):
+        raise ValidationError("Individual container sampling evidence is unavailable.")
+    if supplementary and (not read or sample.pk not in read.composites):
+        raise ValidationError("Only a recorded composite can take a supplementary test.")
+    if sample is None:
+        if not read or not read.individuals:
+            raise ValidationError(
+                "Record individual container samples before assigning their tests."
+            )
+        targets = list(Sample.objects.filter(lot=lot, pk__in=read.individuals).order_by("pk"))
+        refused = sample_refusals(lot, targets, tested)
+    else:
+        if read and sample.pk not in read.records:
+            raise ValidationError(
+                "Assign only to a recorded sample. A replacement answers through its original test."
+            )
+        targets = [sample]
+        refused = {}
+    lineages = _lineages(tests)
+    relied = supplier_standing(lot)
+    created = []
+    for target in targets:
+        if reason_held := refused.get(target.pk):
+            holds.append(reason_held)
+            continue
         for code, payload in accepted.items():
             if code in relied:
                 continue
-            lineage = lineages.get(code, [])
-            superseded = [t for t in lineage if t.state == AnalyticalTest.State.SUPERSEDED]
-            if lineage and (
-                not superseded
-                or any(t.state in OPEN_STATES | {AnalyticalTest.State.REVIEWED} for t in lineage)
-            ):
-                # The lineage has a test in progress or reviewed, or was closed by an
-                # investigation or a rejected batch, which decide what follows.
-                continue
-            parent = superseded[-1] if superseded else None
-            test = AnalyticalTest.objects.create(
-                lot=lot,
-                sample_id=parent.sample_id if parent else sample.pk,
-                test_code=code,
-                requirement=payload,
-                requirement_hash=canonical_hash(payload),
-                kind=AnalyticalTest.Kind.REVISED if parent else AnalyticalTest.Kind.ORIGINAL,
-                parent=parent,
-                created_by=actor,
+            if read:
+                wants_marked = target.pk in read.individuals or supplementary
+                if (code in marked) != wants_marked:
+                    continue
+                if code not in marked and any(
+                    other != target.pk and existing == code for other, existing in lineages
+                ):
+                    continue  # one original unmarked lineage for this lot
+            test = _assign_line(
+                lot,
+                target,
+                code,
+                payload,
+                lineages.get((target.pk, code), []),
+                actor,
+                reason,
+                supplementary,
             )
-            created.append(test)
-            record_event(
-                actor=actor,
-                action="test.assigned",
-                obj=test,
-                after={
-                    "sample": test.sample_id,
-                    "test_code": code,
-                    "requirement": payload["source"],
-                    "requirement_hash": test.requirement_hash,
-                    **({"repeats": parent.pk} if parent else {}),
-                },
-                reason=reason,
-            )
-        if created:
-            _bump(lot)
-        return created, holds
+            if test is not None:
+                created.append(test)
+    if created:
+        _bump(lot)
+    return created, holds
+
+
+def _assign_line(lot, sample, code, payload, lineage, actor, reason, supplementary):
+    """An unchanged lineage carries over. A superseded one receives a revised test."""
+    superseded = [t for t in lineage if t.state == AnalyticalTest.State.SUPERSEDED]
+    if lineage and (
+        not superseded
+        or any(t.state in OPEN_STATES | {AnalyticalTest.State.REVIEWED} for t in lineage)
+    ):
+        # The lineage has a test in progress or reviewed, or was closed by an
+        # investigation or a rejected batch, which decide what follows.
+        return None
+    parent = superseded[-1] if superseded else None
+    test = AnalyticalTest.objects.create(
+        lot=lot,
+        sample_id=parent.sample_id if parent else sample.pk,
+        test_code=code,
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        kind=AnalyticalTest.Kind.REVISED if parent else AnalyticalTest.Kind.ORIGINAL,
+        parent=parent,
+        created_by=actor,
+    )
+    record_event(
+        actor=actor,
+        action="test.assigned",
+        obj=test,
+        after={
+            "sample": test.sample_id,
+            **({"supplementary_composite": True} if supplementary else {}),
+            "test_code": code,
+            "requirement": payload["source"],
+            "requirement_hash": test.requirement_hash,
+            **({"repeats": parent.pk} if parent else {}),
+        },
+        reason=reason,
+    )
+    return test
 
 
 def pull_criteria_hash(accepted):
@@ -1524,6 +1578,14 @@ def _oos_trigger(test, readings):
 
 
 def _open_investigation(*, actor, test, trigger):
+    if test.lot_id and test.requirement.get("per_container"):
+        read = container_records([test.lot_id]).get(test.lot_id)
+        if read:
+            root = _root_sample_id(test)
+            if root in read.individuals:
+                trigger = investigation_trigger(f"Container {read.individuals[root]} · {trigger}")
+            elif root in read.composites:
+                trigger = investigation_trigger(f"Composite {test.sample.reference} · {trigger}")
     investigation = Investigation.objects.create(
         lot_id=test.lot_id, test=test, trigger=trigger, opened_by=actor
     )
@@ -2030,6 +2092,19 @@ def _root_sample_id(test):
     return test.sample_id
 
 
+def replacement_sample_ids(test):
+    """A marked result can only follow its own container. A blend cannot replace it."""
+    if not test.lot_id:
+        return None
+    read = container_records([test.lot_id]).get(test.lot_id)
+    if not read:
+        return set() if test.requirement.get("per_container") else None
+    root = _root_sample_id(test)
+    if test.requirement.get("per_container"):
+        return {sample for sample, original in read.resamples.items() if original == root}
+    return read.lot_samples | set(read.composites)
+
+
 def repeat_samples(test):
     """The other samples of the test's lot that a repeat may be made on: a sample recorded
     after the test was assigned (by the server time of its ``sample.collected`` audit event,
@@ -2049,6 +2124,9 @@ def repeat_samples(test):
         occurred_at__gt=test.created_at,
     ).values_list("object_id", flat=True)
     root = _root_sample_id(test)
+    allowed = replacement_sample_ids(test)
+    if allowed is not None:
+        recorded_after = recorded_after.filter(object_id__in=[str(pk) for pk in allowed])
     tests = AnalyticalTest.objects.filter(lot_id=test.lot_id).exclude(sample_id=test.sample_id)
     blocked = set()
     tested = set()
@@ -2781,6 +2859,11 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
                 or AnalyticalTest.objects.filter(sample=fresh).exists()
             ):
                 raise ValidationError("A resample must be a new, untested sample of this lot.")
+            allowed = replacement_sample_ids(original)
+            if allowed is not None and fresh.pk not in allowed:
+                raise ValidationError(
+                    "Use a replacement sample from the same container or lot sample."
+                )
             _raise(sample_refusal(fresh, False))
             target = fresh.pk
         child = AnalyticalTest.objects.create(

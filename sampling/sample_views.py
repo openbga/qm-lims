@@ -58,8 +58,9 @@ def _crumbs(sample, current=None):
     return crumbs_for(*trail, (sample.reference, None))
 
 
-def _amount(record):
-    return f"{plain(record.quantity)} {record.quantity_unit}"
+def _amount(record, sample):
+    source = record.sources.get(sample=sample) if record.linked_samples else None
+    return f"{plain(source.quantity if source else record.quantity)} {record.quantity_unit}"
 
 
 def _location_cell(location):
@@ -190,7 +191,8 @@ def sample_detail(request, pk):
     user = request.user
     lot = sample.lot
     receipt = (
-        SampleReceipt.objects.select_related("location", "received_by", "decided_by")
+        receipts.with_individual_source()
+        .select_related("location", "received_by", "decided_by")
         .filter(sample=sample)
         .first()
     )
@@ -217,9 +219,27 @@ def sample_detail(request, pk):
         ),
         (
             "Amount sampled",
-            _amount(record) if record else "",
+            _amount(record, sample) if record else "",
         ),
     ]
+    if record and record.linked_samples:
+        source = record.sources.get(sample=sample)
+        facts += [
+            ("Sample source", str(source)),
+            ("Stored at collection", source.storage),
+        ]
+        if source.members:
+            facts.append(
+                (
+                    "Container samples",
+                    ", ".join(
+                        s.sample.reference
+                        for s in record.sources.filter(sample_id__in=source.members).select_related(
+                            "sample"
+                        )
+                    ),
+                )
+            )
     if receipt is not None:
         facts += [
             ("Received", cell(when(receipt.received_at), sub=person(receipt.received_by))),
@@ -270,7 +290,7 @@ def sample_detail(request, pk):
             "tone": "danger",
             "label": "Rejected on receipt",
             "text": "This sample takes no tests and answers for nothing in its lot's testing. "
-            "Sample the lot again.",
+            + receipts.rejection_advice(receipt),
         }
     elif key == State.NOT_RECEIVED and lot.state == "quarantine":
         if rules := receipts.receipt_rules(lot):
@@ -419,7 +439,7 @@ def sample_receive(request, pk):
             ("Sample", sample.reference),
             ("Lot", sample.lot.number),
             ("Sampled", f"{when(record.sampled_at)} · {person(record.sampled_by)}"),
-            ("Amount sampled", _amount(record)),
+            ("Amount sampled", _amount(record, sample)),
         ],
     )
 
@@ -431,7 +451,8 @@ def receipt_assess(request, pk):
     sample = _sample(pk)
     detail = reverse("sampling:sample_detail", args=[sample.pk])
     receipt = (
-        SampleReceipt.objects.select_related("location", "received_by")
+        receipts.with_individual_source()
+        .select_related("location", "received_by")
         .filter(sample=sample)
         .first()
     )

@@ -164,6 +164,7 @@
 {% panel title="Supplier certificates" heading_id="certificates-heading" %}
   {% fill actions %}{% if can_record and supplied and lot.state == 'quarantine' and not certificate_blocker %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:certificate_new' lot.pk %}">Record supplier certificate</a>{% endif %}{% endfill %}
   {% if certificates %}
+  {% if marked_codes %}<p>A supplier result cannot answer a test required for each sampled container ({{ marked_codes|join:", " }}). Test the individual samples.</p>{% endif %}
   <p>Results stated by the supplier, compared with this lot's approved requirements. They are not the laboratory's own tests. A stated result counts towards QC disposition only when it is accepted in place of a test; propose one from its certificate.</p>
   <div class="vr-table-wrap">
     <table class="table vr-table mb-0" aria-labelledby="certificates-heading">
@@ -220,8 +221,8 @@
   {% for sample in samples %}
   {% panel_section rule=forloop.counter0 %}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <h3 class="h6 mb-0"><span class="vr-id">{{ sample.reference }}</span> <span class="vr-sub">collected {{ sample.collected_at|when }}</span></h3>
-      {% if can_record and lot.state == 'quarantine' %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:result_new' sample.pk %}">Record result<span class="visually-hidden"> for {{ sample.reference }}</span></a>{% endif %}
+      <h3 class="h6 mb-0"><span class="vr-id">{{ sample.reference }}</span>{% if sample.container %} · Container {{ sample.container }}{% elif sample.composite %} · Composite{% endif %} <span class="vr-sub">collected {{ sample.collected_at|when }}</span></h3>
+      {% if can_sample and lot.state == 'quarantine' and not marked_codes %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:result_new' sample.pk %}">Record result<span class="visually-hidden"> for {{ sample.reference }}</span></a>{% endif %}
     </div>
     {% if sample.native_tests %}
     <div class="vr-table-wrap">
@@ -232,7 +233,7 @@
           {% for t in sample.native_tests %}
           <tr>
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}</th>
-            <td>{% code value=t.test_code %}</td>
+            <td>{% code value=t.test_code %}{% if sample.composite and t.test_code in marked_codes %}<span class="vr-sub d-block">Supplementary. A composite cannot answer a test required for each sampled container.</span>{% endif %}</td>
             <td>{% include "analytical/_test_status.html" with test=t plain=True only %}</td>
             <td class="text-end vr-nowrap">{% if t.reportable_display %}{{ t.reportable_display }}{% if t.spec.unit %} <span class="vr-muted small">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           </tr>

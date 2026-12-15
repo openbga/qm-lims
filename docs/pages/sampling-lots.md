@@ -65,7 +65,7 @@ Lists received lots with their requirement status and sample count, so analysts 
 | Material as received | `Lot.material` | Text | — | Free text recorded when the lot was received. |
 | Lot status | `Lot.state` | Quarantine, Released, Rejected, Cancelled | — | Disposition state. |
 | Awaiting quality assessment | `SamplingRecord.deviation`, `DeviationReview.status` | Label | — | A current (not corrected) sampling record has a deviation with no assessment or one still awaiting quality; the same condition blocks QC disposition. |
-| Samples | `SamplingRecord` | Count | — | Sampling records that are not corrections, that is, one per sample. |
+| Samples | `SamplingRecord` | Count | — | Number of samples from the original records, including each labelled container, composite and separate lot sample. A correction does not count them twice. |
 
 ## Rules and hidden logic
 

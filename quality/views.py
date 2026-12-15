@@ -209,12 +209,14 @@ def closure_offers(user, lot):
 def lot_detail(request, pk):
     access(request.user)
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
+    from sampling.containers import by_assignment
     from sampling.inspections import correction
     from sampling.services import current_assignment, requires_plan_sampling
     from suppliers.comparison_views import lot_comparisons
 
     assignment = current_assignment(lot)
     inspection_hold = correction(assignment) if assignment else ""
+    individual = by_assignment({lot.pk: assignment}).get(lot.pk)
     receipts = list(lot.receipts.select_related("supplier", "recorded_by"))
     corrected = {receipt.corrects_id for receipt in receipts}
     receipt = next((r for r in receipts if r.pk not in corrected), None)
@@ -256,6 +258,10 @@ def lot_detail(request, pk):
         native_by_sample.setdefault(test.sample_id, []).append(test)
     for sample in samples:
         sample.native_tests = native_by_sample.get(sample.pk, [])
+        if individual:
+            origin = individual.resamples.get(sample.pk, sample.pk)
+            sample.container = individual.individuals.get(origin)
+            sample.composite = origin in individual.composites
     acceptances = reliance.lot_acceptances(lot)
     from stability.models import RetentionObligation
 
@@ -305,6 +311,7 @@ def lot_detail(request, pk):
             "receipt": receipt,
             "receipt_history": receipt_history(receipts),
             "certificates": certificates.lot_summary(lot),
+            "marked_codes": sorted(individual.codes) if individual else [],
             "supplied": receipt is not None and receipt.source == ReceiptSource.SUPPLIER,
             "certificate_blocker": certificates.recording_requirements(lot)[1],
             "acceptances": acceptances,
@@ -345,7 +352,7 @@ def lot_detail(request, pk):
             "can_sample": can_record
             and not inspection_hold
             and not (assignment and assignment.status == "hold"),
-            "plan_sampling": requires_plan_sampling(assignment),
+            "plan_sampling": bool(individual) or requires_plan_sampling(assignment),
             "can_review": request.user.groups.filter(name="reviewer").exists(),
             "can_dispose": quality,
             # A disposition author is refused on the signing page; not offered as the next step.
@@ -654,7 +661,10 @@ def sample_new(request, pk):
 
     require_role(request.user, "analyst")
     lot = get_object_or_404(Lot, pk=pk)
-    if requires_plan_sampling(current_assignment(lot)):
+    assignment = current_assignment(lot)
+    if assignment and assignment.status == "hold":
+        return redirect("sampling:lot", pk=lot.pk)
+    if requires_plan_sampling(assignment) or services.needs_individual_sampling(lot):
         return redirect("sampling:sampling_new", pk=lot.pk)
     form = SampleForm(request.POST or None)
     if request.method == "POST" and form.is_valid():

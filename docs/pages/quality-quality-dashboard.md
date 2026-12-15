@@ -130,6 +130,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 ## Rules and hidden logic
 
+- A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
 - A lot whose inspection by lot size needs a receipt check leaves the queue for disposition. Quality must reconcile the inspection first. A person who signed an inspection on a lot cannot sign its disposition.
 
 - **Figures** uses the 90 calendar days through yesterday in the deployment time zone and the 90 days immediately before those. Its links carry those dates. The measures use the same rules as the linked pages and show no targets. The comparison identifies synthetic scenario days, including review dates. The signatures keep their actual signing times.

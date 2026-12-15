@@ -102,6 +102,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 - The queue for lots awaiting your decision excludes lots where you recorded, corrected or withdrew a sample or aliquot preparation.
 - A corrected receipt puts a lot with a signed inspection by lot size back on Applicability hold. Its route shows that hold until the inspection is reconciled.
+- A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
 
 - **Scope**: all lots in every state are listed unless the Status or Queue selector narrows them; there is no per-user restriction.
 - **Search**: matches anywhere in the lot number (`LOT-TEST` finds `LOT-TEST-001`), or anywhere in the supplier lot number or manufacturer lot number of the lot's current receipt details. It also finds current event numbers linked to the lot or to any of its results, including those of stability pulls and reassessments. Replaced receipts, superseded event references and withdrawn links are excluded. Supplier name, material and rule set are not searched. Leading and trailing spaces are ignored.

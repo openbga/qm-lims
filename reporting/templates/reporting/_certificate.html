@@ -1,6 +1,6 @@
 {% load i18n reporting_tags ui %}
 {# Renders a frozen snapshot (or live evidence for a preview). Never reads live records. The cert-* classes are hooks for the PDF stylesheet (reporting/pdf/certificate.html) only. A certificate for one scope of the lot (scope, or the snapshot's report.scope) reports that scope's specification only (reporting.conformity.scope_view) and names no other scope. pdf (the issued PDF) starts its headings at h1, as a tagged document must. #}
-{% firstof scope snapshot.report.scope as cert_scope %}{% certificate_scope snapshot cert_scope as view %}{% certificate_headings pdf as h %}
+{% firstof scope snapshot.report.scope as cert_scope %}{% certificate_scope snapshot cert_scope as view %}{% certificate_rows snapshot view as shown %}{% certificate_headings pdf as h %}
 <article class="card mb-3" aria-labelledby="cert-title">
   <div class="card-header"><h{{ h.title }} class="card-title" id="cert-title">{% translate "Certificate of analysis" noop context "Certificate heading" %}{% if snapshot.report %} · <span class="cert-id vr-data">{{ snapshot.report.number }} version {{ snapshot.report.version }}</span>{% else %} · preview{% endif %}</h{{ h.title }}></div>
   <div class="card-body">
@@ -55,16 +55,16 @@
       <table class="table vr-table">
         <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Method</th><th scope="col">Replicates</th><th scope="col" class="text-end">Reportable result</th><th scope="col">Limits</th><th scope="col">Conformity</th><th scope="col">Independent review</th></tr></thead>
         <tbody>
-        {% for row in view.results %}{% with r=row.result st=row.statement %}
+        {% for row in shown.results %}{% with r=row.result st=row.statement %}
           <tr>
             <th scope="row">{{ r.test_code }}{% if r.name and r.name != r.test_code %}<br><span class="vr-muted">{{ r.name }}</span>{% endif %}</th>
-            <td>{{ r.sample }}</td>
+            <td>{% if r.container_summary %}Individual containers{% else %}{{ r.sample }}{% endif %}</td>
             <td{% if r.contract_laboratory %} class="vr-wrap"{% endif %}>{{ r.method.code }} r{{ r.method.revision }}{% if r.contract_laboratory %}<span class="d-block vr-muted">Tested by contract laboratory {{ r.contract_laboratory.name }}, {{ r.contract_laboratory.location }}. Report {{ r.contract_laboratory.report_number }} dated {{ r.contract_laboratory.report_date }}.</span>{% endif %}</td>
-            <td>{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
-            <td class="text-end">{{ st.result }}{% if r.stage %}<span class="d-block vr-muted">{% if r.stage.quantity == "nonconforming" %}{% if r.stage.counts == "items" %}Nonconforming units{% else %}Nonconformities{% endif %} in {{ r.stage.inspected }} units inspected, sample {{ r.stage.reached }} of {{ r.stage.of }}{% else %}{% if r.stage.quantity == "outcome" %}{{ r.stage.conforming }} of {{ r.stage.units }} units conform{% else %}{% if r.stage.quantity == "acceptance_value" %}Acceptance value{% else %}Mean{% endif %} of {{ r.stage.units }} units{% endif %}, stage {{ r.stage.reached }} of {{ r.stage.of }}{% endif %}</span>{% if r.stage.assay %}<span class="d-block vr-muted cert-note">By mass variation: masses in {{ r.stage.mass_unit }}, assay result A {{ r.stage.assay.value }} {{ r.stage.assay.unit }} ({{ r.stage.assay.test_code }})</span>{% endif %}{% endif %}</td>
+            <td>{% if r.container_summary %}—{% endif %}{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+            <td class="text-end">{{ st.result }}{% if r.container_summary %}{% include "reporting/_container_result.html" with r=r only %}{% endif %}{% if r.stage %}<span class="d-block vr-muted">{% if r.stage.quantity == "nonconforming" %}{% if r.stage.counts == "items" %}Nonconforming units{% else %}Nonconformities{% endif %} in {{ r.stage.inspected }} units inspected, sample {{ r.stage.reached }} of {{ r.stage.of }}{% else %}{% if r.stage.quantity == "outcome" %}{{ r.stage.conforming }} of {{ r.stage.units }} units conform{% else %}{% if r.stage.quantity == "acceptance_value" %}Acceptance value{% else %}Mean{% endif %} of {{ r.stage.units }} units{% endif %}, stage {{ r.stage.reached }} of {{ r.stage.of }}{% endif %}</span>{% if r.stage.assay %}<span class="d-block vr-muted cert-note">By mass variation: masses in {{ r.stage.mass_unit }}, assay result A {{ r.stage.assay.value }} {{ r.stage.assay.unit }} ({{ r.stage.assay.test_code }})</span>{% endif %}{% endif %}</td>
             <td class="vr-wrap">{{ st.requirement }}</td>
             <td>{% status label=st.outcome|outcome_label tone=st.outcome|outcome_tone plain=True print=True %}{% if st.statement %}<span class="d-block vr-muted">{{ st.statement|statement_label }} under the non-binary decision rule</span>{% endif %}{% if st.reason %}<span class="d-block vr-muted">{{ st.reason|capfirst }}.</span>{% endif %}</td>
-            <td>{% if r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
+            <td>{% if r.container_summary %}{{ r.reviews|length }} review{{ r.reviews|pluralize }}. See signatures.{% elif r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
           </tr>
         {% endwith %}{% endfor %}
         </tbody>
@@ -102,17 +102,17 @@
       <table class="table vr-table">
         <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Method</th><th scope="col">Replicates</th><th scope="col" class="text-end">Reportable result</th><th scope="col">Limits</th><th scope="col">Independent review</th></tr></thead>
         <tbody>
-        {% for r in snapshot.native.analytical.results %}
+        {% for row in shown.results %}{% with r=row.result %}
           <tr>
             <th scope="row">{{ r.test_code }}{% if r.name and r.name != r.test_code %}<br><span class="vr-muted">{{ r.name }}</span>{% endif %}</th>
-            <td>{{ r.sample }}</td>
+            <td>{% if r.container_summary %}Individual containers{% else %}{{ r.sample }}{% endif %}</td>
             <td{% if r.contract_laboratory %} class="vr-wrap"{% endif %}>{{ r.method.code }} r{{ r.method.revision }}{% if r.contract_laboratory %}<span class="d-block vr-muted">Tested by contract laboratory {{ r.contract_laboratory.name }}, {{ r.contract_laboratory.location }}. Report {{ r.contract_laboratory.report_number }} dated {{ r.contract_laboratory.report_date }}.</span>{% endif %}</td>
-            <td>{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
-            <td class="text-end">{{ r.reportable }}{% if r.unit %} {{ r.unit }}{% endif %}{% if r.decision_rule.statement %}<span class="d-block vr-muted">{{ r.decision_rule.statement|statement_label }} under the non-binary decision rule</span>{% endif %}{% if r.stage %}<span class="d-block vr-muted">{% if r.stage.quantity == "nonconforming" %}{% if r.stage.counts == "items" %}Nonconforming units{% else %}Nonconformities{% endif %} in {{ r.stage.inspected }} units inspected, sample {{ r.stage.reached }} of {{ r.stage.of }}{% else %}{% if r.stage.quantity == "outcome" %}{{ r.stage.conforming }} of {{ r.stage.units }} units conform{% else %}{% if r.stage.quantity == "acceptance_value" %}Acceptance value{% else %}Mean{% endif %} of {{ r.stage.units }} units{% endif %}, stage {{ r.stage.reached }} of {{ r.stage.of }}{% endif %}</span>{% if r.stage.assay %}<span class="d-block vr-muted cert-note">By mass variation: masses in {{ r.stage.mass_unit }}, assay result A {{ r.stage.assay.value }} {{ r.stage.assay.unit }} ({{ r.stage.assay.test_code }})</span>{% endif %}{% endif %}</td>
+            <td>{% if r.container_summary %}—{% endif %}{% for rep in r.replicates %}{{ rep.value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+            <td class="text-end">{{ r.reportable }}{% if r.container_summary %}{% include "reporting/_container_result.html" with r=r only %}{% elif r.unit %} {{ r.unit }}{% endif %}{% if r.decision_rule.statement %}<span class="d-block vr-muted">{{ r.decision_rule.statement|statement_label }} under the non-binary decision rule</span>{% endif %}{% if r.stage %}<span class="d-block vr-muted">{% if r.stage.quantity == "nonconforming" %}{% if r.stage.counts == "items" %}Nonconforming units{% else %}Nonconformities{% endif %} in {{ r.stage.inspected }} units inspected, sample {{ r.stage.reached }} of {{ r.stage.of }}{% else %}{% if r.stage.quantity == "outcome" %}{{ r.stage.conforming }} of {{ r.stage.units }} units conform{% else %}{% if r.stage.quantity == "acceptance_value" %}Acceptance value{% else %}Mean{% endif %} of {{ r.stage.units }} units{% endif %}, stage {{ r.stage.reached }} of {{ r.stage.of }}{% endif %}</span>{% if r.stage.assay %}<span class="d-block vr-muted cert-note">By mass variation: masses in {{ r.stage.mass_unit }}, assay result A {{ r.stage.assay.value }} {{ r.stage.assay.unit }} ({{ r.stage.assay.test_code }})</span>{% endif %}{% endif %}</td>
             <td{% if r.acceptance %} class="vr-wrap"{% endif %}>{% if r.acceptance %}{{ r.acceptance }}{% else %}{% if r.lower_limit %}{{ r.lower_limit }}{% else %}no lower limit{% endif %} to {% if r.upper_limit %}{{ r.upper_limit }}{% else %}no upper limit{% endif %} {{ r.unit }}{% endif %}</td>
-            <td>{% if r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
+            <td>{% if r.container_summary %}{{ r.reviews|length }} review{{ r.reviews|pluralize }}. See signatures.{% elif r.review %}{{ r.review.signer }}<br><time class="vr-muted">{{ r.review.signed_at|stamp }}</time>{% else %}{% status label="Not reviewed" tone="warning" plain=True print=True %}{% endif %}</td>
           </tr>
-        {% endfor %}
+        {% endwith %}{% endfor %}
         </tbody>
       </table>
     </div>
@@ -145,7 +145,7 @@
       <table class="table vr-table">
         <thead><tr><th scope="col">Test</th><th scope="col">Sample</th><th scope="col">Specification</th><th scope="col">Requirement</th><th scope="col" class="text-end">Result</th><th scope="col">Conformity</th></tr></thead>
         <tbody>
-        {% for row in snapshot.native.conformity %}{% for st in row.statements %}
+        {% for row in shown.conformity %}{% for st in row.statements %}
           <tr>
             <th scope="row">{{ row.test_code }}</th>
             <td>{% if row.origin == "supplier" %}Supplier's result{% elif row.sample %}{{ row.sample }}{% else %}—{% endif %}</td>
@@ -203,7 +203,7 @@
           <tr><td>Result {{ sample.reference }} {{ r.test_code }} reviewed</td><td>{{ r.review.signer_name }}</td><td>{{ r.review.signed_at|stamp }}</td><td>Result revision {{ r.review.revision }}</td></tr>
         {% endif %}{% endfor %}{% endfor %}
         {% for r in snapshot.native.analytical.results %}{% if r.review %}{% if not view or r.test in view.reviewed_tests %}
-          <tr><td>Test {{ r.sample }} {{ r.test_code }} reviewed</td><td>{{ r.review.signer }}</td><td>{{ r.review.signed_at|stamp }}</td><td>Test record revision {{ r.review.revision }}</td></tr>
+          <tr><td>{{ r|review_meaning }}</td><td>{{ r.review.signer }}</td><td>{{ r.review.signed_at|stamp }}</td><td>Test record revision {{ r.review.revision }}</td></tr>
         {% endif %}{% endif %}{% endfor %}
         {% for s in snapshot.native.analytical.supplier_results %}{% if s.signature %}{% if not view or s.acceptance in view.accepted %}
           <tr><td>Supplier result {{ s.test_code }} accepted in place of a test</td><td>{{ s.signature.signer }}</td><td>{{ s.signature.signed_at|stamp }}</td><td>Acceptance {{ s.label }} revision {{ s.signature.revision }}</td></tr>

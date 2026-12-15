@@ -61,6 +61,7 @@ Sign a proposed supplier result with meaning **accepted**. From then on the supp
 ## Rules and hidden logic
 
 - A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file. The page checks before asking for a PIN and again under lock. A comparison that comes due during signing prevents acceptance.
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - Meaning text: "You accept the supplier's stated result in place of the laboratory's own test of this requirement, having checked the record against the supplier's certificate. It stays the supplier's result."
 - **Independence**: the signer did not propose the result, recorded no record of the certificate it comes from (the record a correction replaced included) and recorded or corrected none of the lot's receipt details, which name the supplier and the date received that the acceptance relies on. Recording or signing the supplier qualification is not a bar. Checked when the page opens and again under the lock when signing.

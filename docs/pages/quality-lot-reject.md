@@ -70,9 +70,10 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 
 ## Rules and hidden logic
 
-- Anyone who signed an inspection selection on this lot cannot sign its rejection, even if a later assignment superseded the selection.
-
 - Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
+- Anyone who signed an inspection selection on this lot cannot sign its rejection, even if a later assignment superseded the selection.
+- For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. A rejected separate lot sample supplies no evidence. Its own deviation does not hold up an eligible replacement. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.
+
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):
   - An investigation that is not closed: "<investigation> is open. Conclude it before the lot is rejected: the investigation is completed whatever is decided about the lot."

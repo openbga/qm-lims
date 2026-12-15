@@ -926,6 +926,80 @@ def test_inspections_resolve_in_a_single_queue_read(world, django_assert_num_que
     assert [bool(results[lot.pk]) for lot in lots] == [True, False, True]
 
 
+def _mixed_lot(world):
+    people = world["people"]
+    revision = specification(world, PIN, scope="individual", draft=True)
+    catalog.add_test_line(
+        actor=people["author"],
+        revision=revision,
+        reason="Synthetic identity control",
+        code="identity",
+        name="Identity",
+        method=world["method"],
+        result_type="qualitative",
+        expected_text="Matches drawing",
+        expected_result="conforms",
+        required=True,
+        per_container=True,
+    )
+    revision.refresh_from_db()
+    catalog.approve_revision(
+        actor=people["approver"],
+        pin=PIN,
+        revision=revision,
+        expected_revision=revision.revision,
+        reason="Individual mark",
+    )
+    return receive(world, scopes=["general", "individual"], containers=2)
+
+
+def test_signed_lot_inspection_and_individual_identity_use_distinct_samples(world):
+    from sampling.tests.container_cases import assign, collect, complete, item
+
+    people = world["people"]
+    lot = choose(world, _mixed_lot(world))
+    inputs = sampling.test_requirements(lot)
+    assert inputs["identity"]["per_container"]
+    assert inputs["finish"]["stages"] == stage_tests.attribute_plan(
+        stage_tests.ITEMS, 7, 2, (8, 0, 3)
+    )
+    event = collect(world, lot, "C1", "C2", total=2, extra=[item(lot, "LOT")])
+    (one, two), holds = assign(world, lot)
+    assert not holds
+    for test in (one, two):
+        assert test.test_code == "identity"
+        complete(world, test, pin=PIN)
+    (inspection,), holds = analytical.assign_tests(
+        actor=people["analyst"],
+        sample=event.sources.get(kind="lot").sample,
+        reason="Inspect the lot",
+    )
+    assert not holds and inspection.test_code == "finish"
+    assert quality.disposition_blockers(lot)
+    record(world, inspection, "1")
+    record(world, inspection, "1")
+    submit(world, inspection)
+    review(world, inspection)
+    lot.refresh_from_db()
+    assert not quality.disposition_blockers(lot)
+    with pytest.raises(ValidationError) as refused:
+        dispose({**world, "lot": lot}, people["approver"])
+    assert refused.value.messages == [quality.SELF_DISPOSITION]
+    released = dispose({**world, "lot": lot}, people["independent"])
+    assert released.state == "released"
+    facts = released.disposition_evidence["analytical"]
+    assert sorted(row["test_code"] for row in facts["results"]) == [
+        "finish",
+        "identity",
+        "identity",
+    ]
+    (line,) = facts["container_checks"]
+    assert line["count"] == line["total"] == 2
+    assert list(lot_record.collect(released).records("inspections")) == [
+        InspectionDecision.objects.get()
+    ]
+
+
 @pytest.mark.parametrize("stage", ["pending", "signed", "corrected"])
 def test_add_sample_cannot_leave_an_inspection_without_sampling_provenance(world, client, stage):
     from django.urls import reverse
@@ -1047,3 +1121,78 @@ def test_assignment_action_tracks_the_receipt_hold_and_returns_after_selection(w
     assert assign in client.get(path).content
     assert client.post(path, post).status_code == 302
     assert AnalyticalTest.objects.get(lot=lot).sample_id == collected.sample_id
+
+
+def test_receipt_correction_holds_both_sampling_and_individual_assignment(world, client):
+    from django.urls import reverse
+
+    from analytical.models import AnalyticalTest
+    from sampling.tests.container_cases import collect, item
+
+    people = world["people"]
+    client.force_login(people["analyst"])
+    lot = _mixed_lot(world)
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    record = reverse("sampling:sampling_new", args=[lot.pk])
+    plan = reverse("sampling:lot", args=[lot.pk])
+    detail = reverse("quality:lot_detail", args=[lot.pk])
+    testing = reverse("analytical:lot_testing", args=[lot.pk])
+    assert client.get(direct).url == plan
+    assert record not in client.get(detail).content.decode()
+    with pytest.raises(ValidationError, match="requirements"):
+        quality.add_sample(
+            actor=people["analyst"],
+            lot=lot,
+            reference="SYN-EARLY",
+            collected_at=timezone.now(),
+            reason="Entry opened before selection",
+        )
+    assert not lot.samples.exists()
+    lot = choose(world, lot)
+    assert client.get(direct).url == record
+    assert f'href="{record}"' in client.get(detail).content.decode()
+    event = collect(world, lot, "C1", "C2", total=2, extra=[item(lot, "LOT")])
+    separate = event.sources.get(kind="lot").sample
+    group = {"assign": "containers", "expected_revision": lot.revision, "reason": "Containers"}
+    individual = {"sample": separate.pk, "reason": "Inspection"}
+    active = client.get(testing).content
+    assert b"Assign container tests" in active
+    assert b"Assign required tests" in active
+    correct(world, lot, containers=2, container_description="Corrected case")
+    assert client.get(direct, follow=True).redirect_chain[-1][0] == plan
+    for url in (detail, plan):
+        held = client.get(url).content.decode()
+        assert f'href="{record}"' not in held and f'href="{direct}"' not in held
+        assert inspections.CORRECTED in held
+    for page in (
+        client.get(testing),
+        client.post(testing, group, follow=True),
+        client.post(testing, group | {"expected_revision": lot.revision}, follow=True),
+        client.post(testing, individual, follow=True),
+    ):
+        assert inspections.CORRECTED in page.content.decode()
+        assert b"Assign container tests" not in page.content
+        assert b"Assign required tests" not in page.content
+    assert not AnalyticalTest.objects.filter(lot=lot).exists()
+    assert lot.samples.count() == 3
+    pending = sampling.assign_requirements(
+        actor=people["author"],
+        lot=lot,
+        material=world["material"],
+        stage="incoming",
+        scopes=["general", "individual"],
+        reason="Reconcile container plan and corrected receipt",
+    )
+    assert pending.status == "hold"
+    lot.refresh_from_db()
+    lot = choose(world, lot, who="author")
+    recovered = client.get(testing).content
+    assert b"Assign container tests" in recovered and b"Assign required tests" in recovered
+    assert client.post(testing, group | {"expected_revision": lot.revision}).status_code == 302
+    assert client.post(testing, individual).status_code == 302
+    tests = AnalyticalTest.objects.filter(lot=lot)
+    assert tests.count() == 3
+    assert tests.get(test_code="finish").sample == separate
+    assert set(tests.filter(test_code="identity").values_list("sample_id", flat=True)) == set(
+        lot.samples.exclude(pk=separate.pk).values_list("pk", flat=True)
+    )

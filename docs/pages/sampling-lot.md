@@ -2,8 +2,8 @@
 title: Lot requirements and sampling
 urls: sampling:lot
 views: sampling.views.lot_detail
-templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html
-models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature, catalog.InspectionDecision
+templates: sampling/lot_detail.html, sampling/includes/replacement.html, sampling/includes/decision.html, sampling/includes/decisions.html, sampling/includes/conflicts.html, sampling/includes/sources.html
+models: quality.Lot, sampling.LotAssignment, sampling.SamplingRecord, sampling.SamplingPlanRevision, core.RuleSet, core.AuditEvent, core.ElectronicSignature, catalog.InspectionDecision, sampling.SampleSource
 reviewed: 2026-12-14
 summary: One lot's requirements and sampling: the approved specification, methods and sampling plan frozen for it or its applicability hold, the sampling records, and what sampling still blocks.
 ---
@@ -14,7 +14,9 @@ summary: One lot's requirements and sampling: the approved specification, method
 2. When the hold asks for a signed inspection, choose [[Select inspection]]. Check the receipt, the site record and the previous selection for each test before signing.
 ### Record sampling
 1. Select [[Record sampling]]. Only analysts see it, once requirements are assigned and not on hold.
-2. Enter what was actually sampled on that page.
+2. For a marked line, open [[Container coverage]] to check how many distinct containers are still missing. Record a later visit with [[Record sampling]].
+3. Under [[Individual samples]], open a sample for its label, receipt and storage. Blends list their members. On narrow screens, focus the table and use the arrow keys for more columns.
+4. For unmarked tests you can [[Record a separate lot sample]]. Choose [[Record a resample]] only for an investigation of an existing individual sample.
 ### Decide requirements the specifications state differently
 1. Select [[Decide conflicting requirements]]. Quality sees it while the lot is on hold before testing, if they recorded none of the lot's data.
 ### Correct a record or assess a deviation
@@ -63,6 +65,7 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
   - On hold for conflicting requirements (quarantined lot, before testing): under the reasons, **Requirements the specifications state differently**: "Nothing is merged and neither statement is picked. A quality person who recorded none of this lot's data decides which requirement applies and signs the decision", ending ", once the other reasons above are resolved in the configuration." when other reasons also hold the lot under the versions in force now. A quality user who authored none of the lot's data also sees the link **Decide conflicting requirements** when nothing else holds the lot. Then one group per test, headed by its code and name: "The statements differ in: limits." and a list of the statements, each like "SPEC-TEST-EU v1 (eu-market) · Assay: 99 – 101 % · rounded to 2 decimals · method M-TEST-001 v2" (the specification version is a link; every scope that states it so is named; "· information only" when not required).
   - Assigned: Material, Stage and scope, Specification (link to its version), Sampling plan (link, basis, "at least" amount), Rule set (when present), Frozen (who, when, shortened hash); then a table Test (code and name), Acceptance criterion, Method version (with controlled procedure), Suitability evidence, Required ("Required" or "Information only").
   - Assigned under several scopes, or with an additional rule set: the facts read Stage and scopes, and Specifications (a link to each version with its scope in brackets, for example "SPEC-TEST-EU v1 (eu-market)"); **Additional rule sets** lists each as "code vN · requires <tests>"; the table gains the column **Stated by**, the scopes whose specification states the test.
+- **Container coverage** shows the count the frozen plan requires, the largest total across current records, the shortfall and any validated procedure. **Individual samples** lists sample references, sources, quantities, storage at collection and record numbers. A correction preserves previous entries marked Corrected.
 - **Sampling records**: table Sample (a link to the sample record, with "sampled", the time and the sample's handling under it, for example "sampled 2026-12-04 09:00 · received": not received, awaiting quality assessment, received, rejected on receipt or disposed of), Sampled by (with the location under it), "Containers (sampled / required / total)", Amount, Plan, Deviation, Status ("Current" or "Corrected"), and **Correct** for analysts. A resample shows "Resample of <original sample>" under its reference. A deviation shows its assessment status ("Awaiting quality assessment", "Accepted by quality" or "Rejected by quality"), who decided and when, and an **Assess deviation** button. Empty: "No sampling recorded" ("Record sampling against the assigned plan once requirements are assigned."), with a **Record sampling** button for analysts when requirements are assigned.
 - **Earlier requirement assignments**: shown when more than one assignment exists; each marked "Superseded". An earlier signed replacement is titled "Requirements replaced during testing" and an earlier signed decision "Conflicting requirements decided by quality", each with "Signed by" and the signer. A hold that was decided stays listed as "Applicability hold".
 - **History**: audit events of all assignments, sampling records and deviation assessments.
@@ -73,6 +76,8 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Select inspection** | Held before testing with eligible lot-size plans | Quality who authored none of the lot data | Confirm the whole population and choose each severity. Conflicts between specifications can leave the lot held. |
+| **Record a separate lot sample** | Both marked and unmarked required tests | Analyst allowed to sample | Records an ordinary sample for the other requirements |
+| **Record a resample** | Existing individual samples | Analyst allowed to sample | Records an investigation resample linked to one original container |
 | **Assign requirements** / **Change requirements** | Viewer is analyst or quality and no assignment blocker applies (lot in Quarantine, no analytical test yet); label is Change when an assignment exists. Hidden from an analyst without the quality role once the current requirements came from a signed decision | Analyst, quality; quality only after a signed decision | Opens the Assign requirements form |
 | **Replace requirements**, **Review the replacement** | Viewer has the quality role and made none of the lot's records (otherwise the header says why), the versions in force can be applied to the lot, lot in Quarantine, testing started, current requirements assigned, and the versions in force are not the frozen ones | Quality | Opens Replace lot requirements; refusals are explained there or on return here |
 | **Decide conflicting requirements** (button and link) | Viewer has the quality role and authored none of the lot's data, lot in Quarantine, testing not started, current requirements on hold, the specifications in force state a test differently, and nothing else holds the lot | Quality, independent of the lot's data | Opens Decide conflicting requirements |
@@ -113,6 +118,10 @@ Shows the approved requirements frozen for one lot (the scopes it is assigned un
 
 - Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - A plan by lot size requires a whole item receipt and approved band. Before testing, a corrected receipt requires quality to assign again and confirm the new basis. During testing, a signed replacement can link a corrected receipt only while population and source match. Other changes hold further inspection and release.
+- For a test marked **Required for each sampled container**, check the number of containers required by the plan. Each sampled container needs its own reviewed result.
+- A decision cannot drop another specification’s mark. After sampling begins, a reassignment or replacement that changes the set of marked codes is refused. Individual samples also keep their original plan.
+
+- A marked test needs every container unless the frozen plan names a validated procedure. Accepted deviations leave this count unchanged. A rejected individual still blocks QC. A rejected separate lot sample contributes no results. Its reported lot size still counts. Extra samples, resamples, composites and supplier answers cannot provide a missing container.
 
 - **Frozen content**: an assignment stores the approved specifications, methods, plan and rule set versions as they were; later approvals, including one that retires a frozen version, do not change it until requirements are assigned again or replaced.
 - **Several scopes**: the specification of every scope the lot is assigned under applies in full. A test the specifications state alike is one requirement; nothing is merged. Additional rule sets apply beside the lot's own rule set; they are selected by the material, stage and scopes, never chosen at receipt.

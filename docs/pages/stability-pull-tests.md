@@ -55,6 +55,7 @@ Create the tests of a pulled stability pull in the system, one for each test of 
 ## Rules and hidden logic
 
 - A lot-size inspection scheme needs a signed decision for a whole received lot. It cannot judge a stability pull. Choose a specification that states the time point's tests independently of lot size.
+- A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
 - The page opens only for a pull that is Pulled in an Active study, has no linked sample or external evidence, and whose protocol names a specification. Otherwise you return to the pull record with a warning, for example "Record the pull before testing it.", "Study <id> is closed; its pulls take no more testing.", or "The protocol names no specification, so its acceptance criteria are not in the system. Link a sample or external evidence instead; a new protocol version can name one."
 - A pull linked to a sample or external evidence is refused: "A pull is tested in the system or linked to other evidence, never both."

@@ -10,6 +10,10 @@ default: without a provider every lot is held.
 Tests freeze the validated payload and its hash; later specification revisions never change them.
 
 ``oq.test-requirement/1`` (numeric, inclusive limits) is accepted forever because tests froze it.
+A line marked for each sampled container uses ``oq.test-requirement/8``. ``per_container`` must
+be true and ``result_schema`` names one of the original contracts. All its other fields,
+limits and method checks apply unchanged.
+
 ``oq.test-requirement/2`` adds counts, qualitative results from a controlled outcome pair and
 limits that exclude their boundary. ``oq.test-requirement/3`` has exactly the ``/2`` keys and rules
 with a seven-key method (resource requirements and an optional calculation); ``/1`` and ``/2``
@@ -102,6 +106,7 @@ SCHEMA_V4 = "oq.test-requirement/4"
 SCHEMA_V5 = "oq.test-requirement/5"
 SCHEMA_V6 = "oq.test-requirement/6"
 SCHEMA_V7 = "oq.test-requirement/7"
+SCHEMA_V8 = "oq.test-requirement/8"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -422,6 +427,7 @@ class Requirement:
     # The laboratory's expanded uncertainty with the decision rule it is used with, on a numeric
     # line that states it (``oq.test-requirement/7``); None judges against the limits as stated.
     decision: decision_rules.DecisionRule | None = None
+    per_container: bool = False
     # Mass variation: the assay result A the units are judged with, bound by testing
     # (``with_assay``); never part of the frozen requirement.
     assay: Decimal | None = field(default=None, compare=False)
@@ -1085,6 +1091,16 @@ def _decision(data, shape):
 
 def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
+    per_container = schema == SCHEMA_V8
+    if per_container:
+        # Unwrap once, then validate the entire original result shape with all its exact keys.
+        data = data.copy()
+        if data.pop("per_container", None) is not True:
+            raise ValidationError(
+                "Unsupported test-requirement payload. "
+                "A container requirement must set per_container to true."
+            )
+        schema = data["schema"] = data.pop("result_schema", None)
     stages = None
     if schema == SCHEMA:
         shape = _shape_v1(data)
@@ -1168,6 +1184,7 @@ def parse_requirement(data):
         )
     return Requirement(
         stages=stages,
+        per_container=per_container,
         decision=decision,
         source=_text(data, "source", "Specification source", 160),
         test_code=_text(data, "test_code", "Test code", 80),
@@ -1226,6 +1243,17 @@ def sample_refusal(sample, tested):
     return check(sample, tested) if check is not None else None
 
 
+def marked_assignment():
+    """An optional SQL filter to avoid reading sampling records for ordinary lots."""
+    from django.db.models import Value
+
+    try:
+        indicator = _batch_method(provider(), "marked_assignment")
+    except ImproperlyConfigured:
+        indicator = None
+    return indicator() if indicator else Value(True)
+
+
 def container_records(lot_ids):
     """Current individual sampling records, keyed by lot id. A marked line needs these."""
     try:
@@ -1233,6 +1261,17 @@ def container_records(lot_ids):
     except ImproperlyConfigured:
         return {}
     return read(lot_ids) if read else {}
+
+
+def sample_refusals(lot, samples, tested):
+    """Same checks as sample_refusal, batched by the provider where available."""
+    try:
+        batch = _batch_method(provider(), "sample_refusals")
+    except ImproperlyConfigured:
+        batch = None
+    if batch:
+        return batch(lot, samples, tested)
+    return {s.pk: sample_refusal(s, s.pk in tested) for s in samples}
 
 
 def samples_out_of_testing(lot):
@@ -1296,6 +1335,12 @@ def reassessments():
     return import_string(path)()
 
 
+INDIVIDUAL_ONLY = (
+    "This test requires a result for each sampled container. A single pull or reassessment "
+    "sample cannot supply individual container evidence."
+)
+
+
 def _resolve_detached(source, subject):
     try:
         raw = source().requirements(subject)
@@ -1303,7 +1348,11 @@ def _resolve_detached(source, subject):
         return {}, list(exc.messages)
     except RequirementHold as hold:
         return {}, hold.reasons
-    return _accepted(raw)
+    accepted, problems = _accepted(raw)
+    marked = [code for code, payload in accepted.items() if payload.get("per_container")]
+    if marked:
+        return {}, [*problems, *(f"{code}: {INDIVIDUAL_ONLY}" for code in marked)]
+    return accepted, problems
 
 
 def resolve_pull(pull):
@@ -1328,6 +1377,8 @@ def assay_problem(spec, specs):
     assay = specs.get(code)
     if assay is None:
         return f"its assay result A comes from {code}, which is not among the requirements."
+    if assay.per_container != spec.per_container:
+        return f"this line and its assay {code} must use the same sample."
     if assay.result_type != NUMERIC or assay.is_staged or assay.unit != spec.unit:
         return (
             f"its assay result A comes from {code}, which is not a numeric result in "

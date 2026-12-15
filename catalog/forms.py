@@ -413,6 +413,12 @@ class TestLineForm(GroupedForm):
         "be numeric, judged on its replicates and, when this test is required, required too.",
     )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
+    per_container = forms.BooleanField(
+        label="For each sampled container",
+        required=False,
+        help_text="Require a reviewed result from each individual container sample. "
+        "A composite or supplier result cannot stand in for it.",
+    )
     replicates = forms.IntegerField(
         min_value=1,
         max_value=10,
@@ -479,7 +485,7 @@ class TestLineForm(GroupedForm):
     )
     reason = reason_field()
     groups = [
-        ("Test", ["code", "name", "method", "position", "required"]),
+        ("Test", ["code", "name", "method", "position", "required", "per_container"]),
         ("Replication", ["replicates", "replicate_limits", "max_retests"]),
         (
             "Acceptance criterion",

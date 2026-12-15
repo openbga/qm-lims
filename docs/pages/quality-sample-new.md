@@ -5,7 +5,7 @@ views: quality.views.sample_new
 templates: quality/form.html
 models: quality.Sample, quality.Lot, sampling.LotAssignment
 reviewed: 2026-12-14
-summary: Analysts record the reference and collection time of a sample from a quarantined lot. A lot-size inspection uses the sampling plan instead.
+summary: Analysts record the reference and collection time of a sample from a quarantined lot. Lot-size inspections and individual container requirements use the sampling plan instead.
 ---
 
 ## Common tasks
@@ -28,7 +28,7 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 
 ## Who can use it
 
-- Signed-in analysts only. Others receive 403. The lot record offers **Add sample** in quarantine when no requirements are assigned or when the ready assignment has no lot-size inspection.
+- Signed-in analysts only. Others receive 403. The lot record offers **Add sample** in quarantine when no requirements are assigned or when the ready assignment requires neither a lot-size inspection nor individual container samples.
 
 ## Layout
 
@@ -51,8 +51,9 @@ Record a sample taken from a quarantined lot so results can be recorded against 
 
 ## Rules and hidden logic
 
+- The system checks that your account is active and still has the analyst role when saving.
 - This form records only the sample reference and time. Native disposition requires a sampling record for each sample against the assigned plan and an accepted independent assessment of any deviation. **Record sampling** creates its own sample.
-- When requirements are on hold, including while an inspection awaits selection, an old link or submission returns to the lot’s requirements with the reason. A signed lot-size inspection opens **Record sampling** instead. If the receipt has changed, the lot’s requirements explain the hold.
+- When requirements are on hold, including while an inspection awaits selection, an old link or submission returns to the lot’s requirements with the reason. A signed lot-size inspection or individual container requirement opens **Record sampling** instead. If the receipt has changed, the lot’s requirements explain the hold.
 - Saving checks the current assignment again under the lot lock. A hold or inspection introduced since the page opened prevents the identity-only entry. No sample, revision or audit event is added.
 - **Lot state**: only a Quarantine lot accepts samples ("Only quarantined lots accept new samples."). The lot is locked while saving.
 - **Uniqueness**: "This sample reference already exists."

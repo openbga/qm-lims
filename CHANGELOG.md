@@ -38,6 +38,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Period reports now look up evidence for records with a matching signature, failing submission or labelled day in the requested dates. Core migrations `0009` and `0010` build `core_signature_signed_idx` for signature dates and `core_audit_scenario_idx` for demo markers. Each builds one index concurrently in a separate non-atomic migration. If interrupted, check the migration history and index validity. Ask the database administrator to remove an invalid index from the failed build or reconcile a valid but unrecorded build before retrying `migrate`.
 
+- **Added**: Check the identity of each sampled container before QC release · Sampling · 2026-12-14
+
+  Resolve a hold on the requirements before collecting samples or assigning tests. Individual samples already recorded keep their sources. Mark a specification test **For each sampled container** and use **Record sampling** to give each individual its own label, quantity and storage. On narrow screens, long lot, sample and container identifiers wrap within the testing page. **Assign container tests** adds missing tests, and QC release waits for the required containers and all their reviewed conforming results. The certificate shows one result with the count and any validated procedure reference.
+
+  In the application: **Sampling: Lots**
+
+  > **Technical notes**
+  >
+  > - Test assignment checks the analyst role again after locking the account. If the role changed while the request waited, neither individual nor lot tests are created.
+  > - Apply `catalog.0019_container_identity` and `sampling.0009_container_identity` with their merge migrations `catalog.0020_merge_container_identity` and `sampling.0010_merge_container_identity`. Existing approvals and assignments keep their original hashes. Plan versions allowing composites need a maximum size before they can record a blend.
+  > - Marked test requirements use `oq.test-requirement/8` with `per_container: true` and the underlying `result_schema`. Payloads missing either field are unsupported. The signed disposition records the counted containers and any supplementary composite results separately. The lot export includes the sample sources.
+  > - In `oq.certificate-data/1`, marked lines carry a `container_summary` and the individual `reviews`. An information-only scope shows the count without claiming conformity. A supplier statement or composite cannot replace an individual result. A single stability pull or reassessment cannot provide the required individual evidence.
+
 - **Added**: Exchange lot receipts and signed QC decisions through local files · Lots · 2026-12-14
 
   An analyst with command access can receive a lot from a goods receipt or production order file. The lot appears in **Lots** in quarantine, with the same checks and correction history as a receipt entered there. Quality staff can export its signed release or rejection with the original document reference.
@@ -59,6 +72,14 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > Run migrations and schedule `python manage.py refresh_lab_ops_statuses` alongside delivery. The connection token needs `nc.read` as well as `nc.open`. Status changes and outages are audited separately. The signed record, lot export and product review stay unchanged.
+
+- **Fixed**: Keep whole-lot inspections separate from container tests · Specifications · 2026-12-14 · [#210](https://github.com/openbga/qm-lims/pull/210)
+
+  **Add test** and specification approval now refuse a lot-size inspection marked **For each sampled container**.
+  Use separate lines to avoid repeating the whole lot’s sample count for every container.
+  Fixed single and double sampling plans can still apply to each container.
+
+  In the application: **Specifications and methods: Specifications**
 
 - **Added**: Link lots and test results to events in the quality system · Lots · 2026-12-14
 

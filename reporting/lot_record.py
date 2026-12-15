@@ -177,6 +177,12 @@ LOT_SECTIONS = (
     Section("samples", "Samples", "quality.Sample", _lot),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
     Section(
+        "sample_sources",
+        "Sources of individual samples",
+        "sampling.SampleSource",
+        _in("record", "sampling_records"),
+    ),
+    Section(
         "deviation_reviews",
         "Sampling deviation reviews",
         "sampling.DeviationReview",
@@ -1145,6 +1151,23 @@ def _build(actor, lot_pk, purpose, archive):
         "checks": checks,
     }
     printed = _printed(c, sections, signatures, events, reviews, people, checks, meta)
+    assignments = c.records("assignments")
+    superseded = {row.supersedes_id for row in assignments}
+    marked = sorted(
+        line["code"]
+        for row in assignments
+        if row.pk not in superseded
+        for line in (row.payload or {}).get("tests", [])
+        if line.get("per_container")
+    )
+    if marked:
+        record["container_requirements"] = printed["container_requirements"] = {
+            "tests": marked,
+            "exclusions": (
+                "Each sampled container needs its own reviewed, conforming result. "
+                "A composite or a supplier certificate result cannot answer these tests."
+            ),
+        }
     pdf = render_record_pdf(
         printed, synthetic_notice=getattr(settings, "REPORT_SYNTHETIC_DATA_NOTICE", True)
     )

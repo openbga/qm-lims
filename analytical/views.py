@@ -47,10 +47,11 @@ from .contracts import (
     WorkRefused,
     batch_methods,
     bench,
+    container_records,
     plain,
     reported_source,
     reviewers,
-    sample_refusal,
+    sample_refusals,
     supplier_results,
     supplier_standing,
     supplier_standing_by_lot,
@@ -614,10 +615,17 @@ def lot_testing(request, pk):
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
     can_assign = has_requirements and "analyst" in roles(request.user) and lot.state == "quarantine"
+    read = container_records([lot.pk]).get(lot.pk)
+    refused = sample_refusals(lot, samples, set(by_sample)) if can_assign else {}
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
-        # Why the sample takes no tests now (its receipt), shown in place of the button.
-        sample.refusal = sample_refusal(sample, bool(sample.tests)) if can_assign else None
+        sample.refusal = refused.get(sample.pk)
+        if read:
+            sample.container = read.individuals.get(sample.pk)
+            sample.composite = sample.pk in read.composites
+            sample.no_ordinary = not sample.container and not read.ordinary
+            if sample.pk not in read.records and not sample.refusal:
+                sample.refusal = "A replacement sample answers through its original test."
     return render(
         request,
         "analytical/lot_testing.html",
@@ -627,6 +635,8 @@ def lot_testing(request, pk):
             "blockers": blockers,
             "supplier_results": [relied["accepted"][code] for code in sorted(relied["accepted"])],
             "samples": samples,
+            "coverage": read,
+            "marked_codes": sorted(read.codes) if read else [],
             "investigations": sorted(investigations.values(), key=lambda i: -i.pk),
             "isolate_rows": isolate_views.lot_isolate_rows(lot),
             "isolate_columns": isolate_views.LOT_ISOLATE_COLUMNS,
@@ -638,6 +648,33 @@ def lot_testing(request, pk):
 def assign_tests(request, lot):
     """POST on the lot testing page: assign the lot's required tests to one of its samples."""
     require_role(request.user, "analyst")  # read roles (admin, auditor) may view, not assign
+    action = request.POST.get("assign", "")
+    if action == "containers":
+        revision = request.POST.get("expected_revision", "")
+        if not (revision.isascii() and revision.isdigit() and len(revision) <= 19):
+            raise Http404("Unknown lot revision")
+        form = ReasonForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Enter a reason to assign tests.")
+        else:
+            try:
+                created, holds = services.assign_container_tests(
+                    actor=request.user,
+                    lot=lot,
+                    expected_revision=int(revision),
+                    reason=form.cleaned_data["reason"],
+                )
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                if created:
+                    noun = "test" if len(created) == 1 else "tests"
+                    messages.success(request, f"Assigned {len(created)} individual {noun}.")
+                for hold in holds:
+                    messages.warning(request, f"Held: {hold}")
+                if not created and not holds:
+                    messages.info(request, "Every individual test is already assigned.")
+        return redirect("analytical:lot_testing", pk=lot.pk)
     sample_id = request.POST.get("sample", "")
     if not (sample_id.isascii() and sample_id.isdigit() and len(sample_id) <= 19):
         raise Http404("Unknown sample")
@@ -648,7 +685,10 @@ def assign_tests(request, lot):
         return redirect("analytical:lot_testing", pk=sample.lot_id)
     try:
         created, holds = services.assign_tests(
-            actor=request.user, sample=sample, reason=form.cleaned_data["reason"]
+            actor=request.user,
+            sample=sample,
+            reason=form.cleaned_data["reason"],
+            supplementary=action == "supplementary",
         )
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
@@ -2311,7 +2351,11 @@ def authorize(request, pk):
         used = AnalyticalTest.objects.filter(sample__lot=inv.lot_id).values("sample_id")
         fresh = Sample.objects.filter(lot_id=inv.lot_id).exclude(pk__in=used)
         # A sample whose receipt holds its tests is not offered: the signature would refuse it.
-        held = [sample.pk for sample in fresh if sample_refusal(sample, False)]
+        allowed = services.replacement_sample_ids(inv.test)
+        if allowed is not None:
+            fresh = fresh.filter(pk__in=allowed)
+        refusals = sample_refusals(inv.lot, list(fresh), set())
+        held = [pk for pk, reason in refusals.items() if reason]
         samples = fresh.exclude(pk__in=held).order_by("-pk")
     form = RetestForm(
         request.POST or None,

@@ -72,6 +72,9 @@ One issued version of a certificate, shown exactly as stored, with its signature
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 
+- For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.
+- Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
+
 - **Scope**: the content of a certificate for one scope follows the scope stored with the certificate (`Report.scope`); it never names the lot's other scopes, additional rule sets or decided requirements. Signature rows are limited to the results shown.
 - **Stored, not regenerated**: both the page and the PDF come from stored data and bytes; later changes to other records cannot alter them.
 - **Product name**: newly issued PDFs display OpenBGA QM LIMS. PDFs issued before the rebrand keep their original name and bytes.

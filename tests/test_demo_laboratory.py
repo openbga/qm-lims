@@ -95,7 +95,14 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     # plus a separate device rule for the supplier comparison.
     scoped = RuleSet.objects.get(code="device-supplier", status="approved")
     assert approvals.filter(object_type="core.ruleset", object_id=str(scoped.pk)).count() == 1
-    assert approvals.count() == 5 + 13 + 5 + 5 + 1
+    # Five starter profiles plus the demonstration of individual container identity.
+    assert {kind: approvals.filter(object_type=kind).count() for kind in configuration} == {
+        "core.ruleset": 5 + 1,
+        "catalog.methodrevision": 13,
+        "catalog.specificationrevision": 5 + 1,
+        "sampling.samplingplanrevision": 5 + 2,
+    }
+    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -122,7 +129,8 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     }
     assert lanes["Tests open"] == 7  # three of 0003, the returned one, three of 0005
     assert lanes["Out of specification, investigation open"] == 2
-    assert lanes["Awaiting review"] == 5
+    assert lanes["Awaiting review"] == 5 + 1  # the five earlier tests and resin A's C6
+    check_container_lots()
     assert lanes["All results reviewed"] == 1 + 1
     assert set(dashboard.lot_queue("results-reviewed").values_list("number", flat=True)) == {
         "SYNTHETIC-LOT-0007",
@@ -339,3 +347,35 @@ def seed_demo_first_lot():
     from core.demo_laboratory import FIRST_LOT
 
     return FIRST_LOT
+
+
+def check_container_lots():
+    from analytical import gates
+    from quality import certificates, reliance
+    from sampling import containers
+
+    resin_a = Lot.objects.get(number="SYNTHETIC-LOT-RESIN-A")
+    resin_b = Lot.objects.get(number="SYNTHETIC-LOT-RESIN-B")
+    a, b = containers.coverage(resin_a), containers.coverage(resin_b)
+    for lot, samples in [(resin_a, 7), (resin_b, 5)]:
+        assert (
+            lot.samples.filter(
+                receipt__status="accepted", receipt__location__code="SYNTHETIC-RESIN-STORE"
+            ).count()
+            == samples
+        )
+    assert len(a.individuals) == 6 and len(b.individuals) == 5
+    assert len(a.composites) == 1 and len(next(iter(a.composites.values()))) == 3
+    report = gates.lot_evidence(resin_a)
+    assert report["container_checks"][0]["count"] == 5
+    assert len(report["supplementary_results"]) == 1
+    assert any("Container C6" in hold for hold in report["blockers"])
+    (statement,) = certificates.lot_summary(resin_a)
+    line = statement["certificate"].results.get()
+    assert line.test_code == "identity" and line.conforms
+    assert "each sampled container" in reliance.proposal_refusal(resin_a, line)
+    assert resin_b.sampling_records.get().deviation_review.status == "accepted"
+    assert any("1 more container" in hold for hold in gates.lot_blockers(resin_b))
+    assert not dashboard.lots_with_results_reviewed(
+        Lot.objects.filter(pk__in=[resin_a.pk, resin_b.pk])
+    ).exists()

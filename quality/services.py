@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -221,12 +222,25 @@ def correct_receipt(*, actor, receipt, reason, **values):
     return corrected
 
 
+def needs_individual_sampling(lot):
+    """A hold can supersede the assignment but cannot erase a sampled lot's sources."""
+    return lot.qc_assignments.filter(
+        Q(superseded_by__isnull=True) | Q(pk__in=lot.sampling_records.values("assignment_id")),
+        payload__tests__contains=[{"per_container": True}],
+    ).exists()
+
+
 @transaction.atomic
 def add_sample(*, actor, lot, reference, collected_at, reason):
     from sampling.services import current_assignment, requires_plan_sampling
 
     require_role(actor, "analyst")
     lot = lock_quarantined(actor, lot, "Only quarantined lots accept new samples.")
+    require_role(actor, "analyst")  # Check again if a role change held the account lock.
+    if needs_individual_sampling(lot):
+        raise ValidationError(
+            "This lot needs individual container samples. Use Record sampling on its sampling page."
+        )
     if requires_plan_sampling(current_assignment(lot)):
         raise ValidationError(
             "Check Requirements and sampling. Use Record sampling once the requirements are ready."
@@ -242,8 +256,6 @@ def _collect_locked_sample(*, actor, lot, reference, collected_at, reason):
     Call after authorization with the account and quarantined lot locked in that order.
     Each linked sample advances the revision of the same locked lot.
     """
-    # Access may have changed while waiting for the account lock.
-    require_role(actor, "analyst")
     sample = Sample.objects.create(
         lot=lot, reference=reference, collected_at=collected_at, created_by=actor
     )
@@ -470,7 +482,8 @@ def disposition_blockers(lot):
     problems = hold_blockers(lot)
     native = current_assignment(lot) is not None or AnalyticalTest.objects.filter(lot=lot).exists()
     if native or not settings.DEBUG:
-        problems += sampling_blockers(lot) + lot_blockers(lot)
+        # Both gates report an insufficient or rejected individual container sample.
+        problems += list(dict.fromkeys([*sampling_blockers(lot), *lot_blockers(lot)]))
     return problems + dates_blockers(lot)
 
 

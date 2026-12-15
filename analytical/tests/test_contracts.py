@@ -77,6 +77,33 @@ def test_v1_unsupported_shapes_still_hold(change, message):
         spec("assay", **change)
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"per_container": False},
+        {"per_container": 1},
+        {"per_container": "true"},
+        {"per_container": True, "result_schema": None},
+        {"per_container": True, "result_schema": "oq.test-requirement/8"},
+        {"per_container": True, "result_schema": "unknown"},
+    ],
+)
+def test_invalid_container_wrapper_stays_unsupported_without_mutating_evidence(fields):
+    original = requirement_payload("assay")
+    wrapped = {
+        **original,
+        "schema": "oq.test-requirement/8",
+        "result_schema": original["schema"],
+        **fields,
+    }
+    frozen = copy.deepcopy(wrapped)
+    with pytest.raises(ValidationError, match="Unsupported test-requirement payload"):
+        parse_requirement(wrapped)
+    assert wrapped == frozen
+    assert canonical_hash(wrapped) == canonical_hash(frozen)
+
+
 # v2 acceptance and holds --------------------------------------------------------------------
 
 

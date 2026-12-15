@@ -209,7 +209,7 @@ def _outstanding(lot):
     from analytical.gates import lot_blockers as analytical_blockers
     from sampling.services import lot_blockers as sampling_blockers
 
-    return [*sampling_blockers(lot), *analytical_blockers(lot)]
+    return list(dict.fromkeys([*sampling_blockers(lot), *analytical_blockers(lot)]))
 
 
 def _closure(lot, decision, schema, reasons, evidence):

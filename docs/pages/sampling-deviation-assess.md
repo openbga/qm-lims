@@ -2,7 +2,7 @@
 title: Assess sampling deviation
 urls: sampling:deviation_assess
 views: sampling.views.deviation_assess
-templates: sampling/deviation_assess.html
+templates: sampling/deviation_assess.html, sampling/includes/sources.html
 models: sampling.DeviationReview, sampling.SamplingRecord, core.ElectronicSignature, core.PINCredential
 reviewed: 2026-12-14
 summary: Quality's signed assessment of a sampling deviation: accept the sample as still acceptable evidence, or reject it. Until it is accepted, the deviation blocks QC disposition.
@@ -16,6 +16,7 @@ summary: Quality's signed assessment of a sampling deviation: accept the sample 
 ### Resolve a rejected deviation
 1. On the lot's page, an analyst selects [[Correct]] on the record or records a resample with [[Record sampling]].
 ## Good to know
+- For a grouped record, check the individual samples and composite members. Acceptance addresses the deviation only. The lot still needs any missing containers and all their reviewed results.
 - You cannot assess a sample you sampled, recorded or corrected, whatever roles you hold.
 - Accepting clears the sampling block for this sample. Rejecting keeps the lot blocked until the record is corrected or the material is resampled.
 - A decided assessment cannot be changed. A correction that still has a deviation gets a new assessment.
@@ -62,6 +63,8 @@ Independent, signed quality assessment of a deviation recorded with a sampling r
 | Status | `DeviationReview.status` | Awaiting quality assessment, Accepted by quality, Rejected by quality | — | Shown in the header line. |
 
 ## Rules and hidden logic
+
+- The decision applies to the current sampling record and all samples on it. A correction creates a separate assessment if a deviation remains.
 
 - **Pending only**: only a pending assessment can be decided. Shown as a redirect when opening the page ("This deviation has already been assessed.") and refused by the server.
 - **Latest record only**: "This record was corrected; assess the latest record instead." A corrected (superseded) record cannot be assessed.

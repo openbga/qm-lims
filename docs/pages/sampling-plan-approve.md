@@ -65,6 +65,9 @@ Independent review and electronic signature that approves a draft sampling plan 
 
 ## Rules and hidden logic
 
+- Check **For each sampled container** before signing. A reduced count on a marked test applies only when the plan names a validated procedure. The site validates that procedure separately. Your signature covers the reference and any composite limit.
+- A plan allowing composites needs a maximum of at least two containers per composite. A plan that prohibits them must leave the limit blank.
+
 - **Draft only**: "Only draft revisions can be approved." (shown on the page as "Not permitted", and by the server).
 - **Independence**: "You authored this revision; another quality approver must sign." or "You edited this draft; another quality approver must sign." The server rechecks at signing.
 - **Stale record**: "Record changed. Reload and review before signing." if the record revision differs from the one shown.

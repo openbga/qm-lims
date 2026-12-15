@@ -76,6 +76,10 @@ DOES_NOT_MEET = (
     "The supplier's stated result does not meet the specification, so it cannot stand in for a "
     "test. Test the requirement in the laboratory."
 )
+CONTAINER_ONLY = (
+    "A supplier result cannot answer a test required for each sampled container. "
+    "Test the individual samples."
+)
 STAGED = (
     "This test is judged in stages by an acceptance table, on units tested in the laboratory. A "
     "supplier's stated result cannot stand in for it. Test the requirement in the laboratory."
@@ -286,7 +290,10 @@ def _record_checks(lot, result):
     for rules in _applied_rules(lot):
         check_rules(rules)
         if refusal := supplier_reliance_refusal(rules, result.test_code):
-            raise RelianceRefused(str(rules), [refusal])
+            reasons = [refusal]
+            if result.requirement.get("per_container"):
+                reasons.append(CONTAINER_ONLY)
+            raise RelianceRefused(str(rules), reasons)
     if certificates.change_blocker(certificate):
         raise ValidationError(NOT_CURRENT)
     receipt = current_receipt(lot)
@@ -294,6 +301,10 @@ def _record_checks(lot, result):
         raise ValidationError(NOT_SUPPLIED)
     required, _ = certificates.lot_requirements(lot)
     code = result.test_code
+    if result.requirement.get("per_container") or (
+        code in required and required[code][1].per_container
+    ):
+        raise RelianceRefused(f"Individual samples for {code}", [CONTAINER_ONLY])
     if code not in required or canonical_hash(required[code][0]) != result.requirement_hash:
         raise ValidationError(REQUIREMENT_CHANGED)
     if required[code][1].is_staged:
@@ -708,6 +719,10 @@ def standing_problems(acceptance, lot=None, required=None, *, read=None):
     else:
         current_hash = read.requirement_hashes.get(code)
         started = read.testing_started.get(code, "")
+    if acceptance.result.requirement.get("per_container") or (
+        required and code in required and required[code][1].per_container
+    ):
+        problems.append(CONTAINER_ONLY.rstrip("."))
     if current_hash != acceptance.requirement_hash:
         problems.append("the lot's requirement for this test has changed")
     if started:

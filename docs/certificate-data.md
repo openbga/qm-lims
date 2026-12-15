@@ -50,6 +50,12 @@ A version issued before certificate data existed has no data. Its PDF is the iss
 
 On a certificate for one scope, each laboratory result and each supplier result carries `conformity`: the result as judged against that scope's specification, with its requirement and outcome. Its `reportable` and `limits` are null there, because the values the lot was released against may be another specification's, which that certificate does not name; for the same reason its `conformity` does not say whether that specification was the one applied to the lot. On the certificate of all of the lot's requirements, `conformity` lists every specification's statement and says which one was `applied`, as the printed table does.
 
+## Results for individual containers
+
+For a line marked **For each sampled container**, one result carries a `container_summary`. Its integer fields `count`, `total` and `required` give the distinct containers with qualifying reviewed results, the largest current lot total and the plan minimum at QC disposition. A plan naming a validated procedure adds `validated_procedure`. Each contributing review in `reviews` identifies its `container`, signer, signing time and revision. A test with contract laboratory reports adds `contract_reports`.
+
+No one sample or reading represents the group. `sample` and `review` are null, `replicates` is empty, and the lot record retains the individual results. For example, `reportable` can read “Conforms, 3 of 6 containers”. On a certificate of one scope this appears in `conformity.result` after every individual result has been checked against that scope. For a scope that states the test for information only, `conformity.outcome` is `information` and `conformity.result` gives the count alone, for example “3 of 6 containers”. A non-binary statement retains the least favourable individual decision.
+
 ## Changes to the format
 
 A change that removes or renames a key or changes what a value means gets a new schema name (`oq.certificate-data/2`); versions already issued keep theirs. A key may be added without a new name, so a reader checks `schema` first and ignores keys it does not know.

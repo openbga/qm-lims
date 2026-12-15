@@ -8,7 +8,7 @@ Published contract for other apps:
 - ``lot_blockers(lot)`` -> sampling reasons blocking QC disposition (call under the lot lock).
 - ``lot_author_ids(lot)`` -> IDs of inspection signers, samplers and recorders of sampling,
   receipt or preparation evidence, including corrections. None may sign QC disposition.
-- ``test_requirements(lot)`` -> {code: oq.test-requirement/1 or /2 payload} for analytical, or hold.
+- ``test_requirements(lot)`` -> {code: oq.test-requirement payload} for analytical, or hold.
 - ``catalog.services.batch_method_requirements()`` -> analytical method payloads for batches.
 
 - ``applied_rules(lot)`` -> the rule set versions the lot is under: its own, then the additional
@@ -75,7 +75,7 @@ from core.services import (
 from quality.models import Lot, Sample
 from quality.services import _collect_locked_sample, disposition_authors
 
-from . import inspections
+from . import containers, inspections
 from .models import (
     PARAMETER_BASES,
     AssignmentOrigin,
@@ -94,8 +94,7 @@ from .models import (
 
 def containers_required(basis, parameter, total):
     """Containers the approved plan requires for a lot of ``total`` containers (exact integers)."""
-    if total < 1:
-        raise ValidationError("A lot has at least one container.")
+    containers.check_count(total)
     if basis == SamplingBasis.ALL:
         needed = total
     elif basis == SamplingBasis.FIXED:
@@ -108,6 +107,13 @@ def containers_required(basis, parameter, total):
     else:
         raise ValidationError("Unknown sampling basis.")
     return max(1, min(total, needed))
+
+
+def marked_count(plan, total):
+    """The approved count can be reduced only by a plan naming the site's validation."""
+    if not plan.get("validated_procedure", "").strip():
+        return containers_required(SamplingBasis.ALL, None, total)
+    return containers_required(plan["basis"], plan["parameter"], total)
 
 
 def validate_plan_shape(basis, parameter):
@@ -124,6 +130,22 @@ def validate_plan_shape(basis, parameter):
 
 def _check_plan_revision(revision):
     validate_plan_shape(revision.basis, revision.parameter)
+    if (
+        not isinstance(revision.validated_procedure, str)
+        or revision.validated_procedure
+        and not revision.validated_procedure.strip()
+    ):
+        raise ValidationError(
+            {"validated_procedure": "Enter the validated procedure reference or leave it blank."}
+        )
+    limit = revision.max_composite
+    if revision.composite_allowed:
+        if type(limit) is not int or not 2 <= limit <= 2147483647:
+            raise ValidationError(
+                {"max_composite": "Enter a limit of at least two containers per composite."}
+            )
+    elif limit is not None:
+        raise ValidationError({"max_composite": "A plan without composites has no composite size."})
     if not revision.rationale.strip() or not revision.instructions.strip():
         raise ValidationError("Sampling instructions and rationale are required.")
 
@@ -160,6 +182,8 @@ def new_plan_revision(
     reason,
     parameter=None,
     composite_allowed=False,
+    validated_procedure="",
+    max_composite=None,
 ):
     require_role(actor, AUTHOR_ROLE)
     _require_reason(reason)
@@ -174,6 +198,8 @@ def new_plan_revision(
         minimum_quantity=minimum_quantity,
         quantity_unit=quantity_unit,
         composite_allowed=composite_allowed,
+        validated_procedure=validated_procedure,
+        max_composite=max_composite,
         instructions=instructions,
         rationale=rationale,
         effective_from=effective_from,
@@ -181,6 +207,7 @@ def new_plan_revision(
         change_reason=reason,
         author=actor,
     )
+    _check_plan_revision(revision)
     revision.full_clean()
     revision.save()
     record_event(
@@ -462,7 +489,10 @@ def _plan_fields(revision):
                 "quantity_unit",
                 "composite_allowed",
                 "instructions",
+                "validated_procedure",
+                "max_composite",
             )
+            if key in revision.approved_content
         },
     }
 
@@ -693,6 +723,15 @@ def _frozen(lot, resolution, payload=None):
     """The requirement payload as it is frozen for the lot."""
     payload = {**(payload or resolution.payload), "lot": {"id": lot.pk, "number": lot.number}}
     payload["sampling_plan"] = resolution.plan_payload
+    initial = (
+        SamplingRecord.objects.filter(lot=lot).values_list("assignment__payload", flat=True).first()
+    )
+    if initial:
+        marked = containers.marked(initial)
+        if marked != containers.marked(payload):
+            raise ValidationError(containers.CHANGED)
+        if marked and initial["sampling_plan"]["revision_id"] != resolution.plan_revision.pk:
+            raise ValidationError(containers.PLAN_CHANGED)
     return payload
 
 
@@ -1330,6 +1369,9 @@ def replacement_preview(lot, at=None, choices=None):
         return preview
     payload = {**resolved, "lot": {"id": lot.pk, "number": lot.number}}
     payload["sampling_plan"] = current.payload["sampling_plan"]
+    if containers.marked(current.payload) != containers.marked(payload):
+        preview.reasons = [containers.CHANGED]
+        return preview
     preview.payload, preview.payload_hash = payload, digest(payload)
     preview.lines = _line_changes(current.payload, payload)
     preview.versions = _version_changes(current.payload, payload)
@@ -1722,6 +1764,7 @@ def _check_observation(
             }
         )
     required = containers_required(plan_revision.basis, plan_revision.parameter, containers_total)
+    containers.check_count(containers_sampled)
     if containers_sampled > containers_total:
         errors["containers_sampled"] = "More containers sampled than the lot contains."
     if sampled_at > timezone.now():
@@ -1747,6 +1790,12 @@ def _check_observation(
     return required
 
 
+def _lock_sampler(actor):
+    """Serialize with account changes before the lot lock. Recheck after any wait."""
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, "analyst")
+
+
 @transaction.atomic
 def record_sampling(
     *,
@@ -1764,6 +1813,7 @@ def record_sampling(
     deviation="",
     purpose=SamplingPurpose.ROUTINE,
     resample_of=None,
+    expected_assignment=None,
 ):
     """Record actual sampling against the lot's approved plan and create the foundation sample.
 
@@ -1772,8 +1822,7 @@ def record_sampling(
     """
     require_role(actor, "analyst")
     _require_reason(reason)
-    # Lock the account and then the lot before creating the sample, in the order of signing.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    _lock_sampler(actor)
     locked = Lot.objects.select_for_update().get(pk=lot.pk)
     assignment = current_assignment(locked)
     if locked.state == "quarantine" and (
@@ -1783,18 +1832,36 @@ def record_sampling(
     if blocker := sampling_blocker(locked):
         raise ValidationError(blocker)
     plan_revision = assignment.plan_revision
+    individual = containers.marked(assignment.payload)
+    if expected_assignment is not None and expected_assignment != assignment.pk:
+        raise ValidationError(containers.STALE)
+    if purpose == SamplingPurpose.LOT and not (
+        individual
+        and any(t["required"] and not t.get("per_container") for t in assignment.payload["tests"])
+    ):
+        raise ValidationError("A separate lot sample needs an unmarked test on a marked lot.")
+    if individual and purpose == SamplingPurpose.ROUTINE:
+        raise ValidationError(containers.INDIVIDUAL)
     if Sample.objects.filter(reference=reference).exists():
         raise ValidationError({"reference": "This sample reference already exists."})
     if purpose == SamplingPurpose.RESAMPLE:
         if (
             resample_of is None
             or resample_of.lot_id != locked.pk
-            or not SamplingRecord.objects.filter(sample=resample_of).exists()
+            or resample_of.pk not in current_records(locked)
         ):
             raise ValidationError(
                 {"resample_of": "Choose a sampled original sample of this lot to resample."}
             )
-    elif purpose == SamplingPurpose.ROUTINE:
+        if individual:
+            source = containers.current_source(resample_of)
+            if (
+                source is None
+                or source.kind != containers.Kind.CONTAINER
+                or (containers_sampled != 1 or container_ids != source.identifier)
+            ):
+                raise ValidationError("A resample must name its original individual container.")
+    elif purpose in (SamplingPurpose.ROUTINE, SamplingPurpose.LOT):
         if resample_of is not None:
             raise ValidationError({"resample_of": "Only a resample names an original sample."})
     else:
@@ -1859,10 +1926,21 @@ def correct_sampling(
     """Add a linked correction; the original sampling record is preserved unchanged."""
     require_role(actor, "analyst")
     _require_reason(reason)
+    _lock_sampler(actor)
     locked_lot = Lot.objects.select_for_update().get(pk=record.lot_id)
     original = SamplingRecord.objects.select_for_update().get(pk=record.pk)
     if blocker := correction_blocker(original):
         raise ValidationError(blocker)
+    if original.linked_samples:
+        raise ValidationError("Correct this record with its individual container samples.")
+    if containers.marked(original.assignment.payload):
+        containers.check_count(containers_total)
+        if original.containers_total > containers_total:
+            raise ValidationError("A correction cannot reduce a recorded container count.")
+        if original.purpose == SamplingPurpose.RESAMPLE and (
+            original.container_ids != container_ids or containers_sampled != 1
+        ):
+            raise ValidationError("Keep the original container of a resample.")
     required = _check_observation(
         plan_revision=original.plan_revision,
         containers_total=containers_total,
@@ -1949,7 +2027,14 @@ def current_records(lot):
         )
     )
     corrected = {r.corrects_id for r in records if r.corrects_id}
-    return {r.sample_id: r for r in records if r.pk not in corrected}
+    result = {r.sample_id: r for r in records if r.pk not in corrected}
+    groups = {r.pk: r for r in result.values() if r.linked_samples}
+    if groups:
+        for sample_id, record_id in containers.SampleSource.objects.filter(
+            record_id__in=groups
+        ).values_list("sample_id", "record_id"):
+            result[sample_id] = groups[record_id]
+    return result
 
 
 def lot_blockers(lot):
@@ -1958,8 +2043,8 @@ def lot_blockers(lot):
     Read-only; call under the caller's lock on the lot row. Every sample of the lot needs current
     sampling provenance against the plan of the current requirement assignment; deviations need
     an accepted independent assessment. An approved plan alone is not evidence of sampling. A
-    sample rejected on receipt is left out; a receipt awaiting assessment, or every sample
-    rejected, holds the lot (``receipts.lot_blockers``).
+    rejected individual container sample keeps release blocked. Other rejected samples
+    are left out. A receipt awaiting assessment or rejection of every sample holds the lot.
     """
     assignment = current_assignment(lot)
     if assignment is None:
@@ -1975,9 +2060,11 @@ def lot_blockers(lot):
     from .receipts import lot_blockers as receipt_blockers
     from .receipts import rejected_samples
 
-    # A sample rejected on receipt answers for nothing: its sampling holds nothing either.
+    # Coverage below retains rejected individuals. No rejected sample can supply evidence.
     rejected = rejected_samples(lot)
-    reasons = []
+    read = containers.by_assignment({lot.pk: assignment}).get(lot.pk)
+    reasons = read.blockers if read else []
+    checked = set()
     for sample in samples:
         if sample.pk in rejected:
             continue
@@ -1987,6 +2074,9 @@ def lot_blockers(lot):
                 f"Sample {sample.reference} has no sampling record against the approved plan."
             )
             continue
+        if record.pk in checked:
+            continue
+        checked.add(record.pk)
         if record.plan_revision_id != assignment.plan_revision_id:
             reasons.append(
                 f"Sample {sample.reference} was sampled under {record.plan_revision}; the current "

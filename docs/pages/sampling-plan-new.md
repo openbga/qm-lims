@@ -17,10 +17,10 @@ summary: Create a sampling plan for one material at one stage, with its draft ve
 ### Have version 1 approved
 1. Another quality user selects [[Review and approve]] on the plan's page and signs.
 ## Good to know
+- Marked tests require every container unless the plan names a [[Validated procedure reference]]. A composite cannot provide individual results.
 - A second plan for the same material and stage is refused. Create a new version of the existing plan instead.
 - The draft's content is fixed once created. To change it, create a new version.
 - The effective end is exclusive. Approving a later version that overlaps ends this one earlier.
-- Compositing allowed is shown on the plan but is not checked when sampling is recorded.
 
 ## Purpose
 
@@ -35,7 +35,7 @@ Creates a sampling plan for one material at one stage together with its draft ve
 
 - **Breadcrumbs**: Sampling, Sampling plans, New sampling plan.
 - **Intro**: "One plan covers one material at one stage. Another quality approver signs each version before lots can be sampled against it."
-- **Form sections**: Plan, Containers to sample, Amount, Procedure, Effective period, Change control.
+- **Form sections**: Plan, Containers to sample, Composites, Amount, Procedure, Effective period, Change control.
 - **Buttons**: **Cancel** (to Sampling plans) and **Create draft**.
 
 ## Actions
@@ -55,7 +55,9 @@ Creates a sampling plan for one material at one stage together with its draft ve
 | Stage | `SamplingPlan.stage` | Incoming material, In-process, Finished product, Stability | Yes | Stage covered. |
 | Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. Defaults to Fixed number of containers. |
 | Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | An asterisk appears for those two bases. Enter a positive whole number for a fixed plan, or a percentage above 0 and up to 100. Leave blank for the other bases. |
-| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Whether samples may be composited. Shown on the plan; not checked by the sampling record. |
+| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Allow a blend of individual container samples from one record. |
+| Maximum containers per composite | `SamplingPlanRevision.max_composite` | Integer from 2 | When compositing is allowed | Most containers permitted in a blend. Leave blank when composites are prohibited. |
+| Validated procedure reference | `SamplingPlanRevision.validated_procedure` | Text, max 200 | No | Identifies the separately validated procedure supporting a reduced count on marked lines. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity` | Decimal, up to 14 digits, 4 decimals, above 0 | Yes | Minimum total amount to collect. |
 | Amount unit | `SamplingPlanRevision.quantity_unit` | mg, g, kg, mL, L, units (items) | Yes | Unit of the amounts. |
 | Instructions | `SamplingPlanRevision.instructions` | Text | Yes | Sampling tools, location, precautions, labelling. |
