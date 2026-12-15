@@ -64,7 +64,9 @@ def state_cell(item):
 
 
 def _item(pk):
-    return get_object_or_404(Reassessment.objects.select_related("lot__rules", "started_by"), pk=pk)
+    return get_object_or_404(
+        Reassessment.objects.select_related("lot__rules", "started_by"), pk=pk, event=""
+    )
 
 
 @login_required

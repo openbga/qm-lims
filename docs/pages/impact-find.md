@@ -4,7 +4,7 @@ urls: impact:find
 views: impact.views.assessment_find
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Add the records the cause finds now that are not in the assessment yet, for example a test recorded since it started. They are added without a decision. Quality only.
 ---
 
@@ -56,6 +56,8 @@ Brings an open assessment up to date with the cause. Work recorded after the ass
 | Expected revision (hidden) | `Assessment.revision` | Integer | Yes | The revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- A test belonging to additional testing identifies the AT-n record when the search follows it to the released lot. The search leaves the signed release and comparison intact.
 
 - Found records are those of the New impact assessment page's rules for the cause, then their follow-through to lots, studies and certificates, including those of records quality added.
 - The assessment is locked, the revision is checked, and records are added under that lock. A stale page is refused with "The assessment changed since you opened it. Reload and review."

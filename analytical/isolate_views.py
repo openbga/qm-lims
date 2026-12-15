@@ -72,6 +72,7 @@ TESTED_FOR = [
     (LOT_TEST, "Lot testing"),
     (STABILITY, "Stability pulls"),
     (REASSESSMENT, "Reassessments"),
+    ("additional", "Additional testing"),
 ]
 LOT_NUMBER = Coalesce(
     "test__lot__number", "test__pull__study__lot__number", "test__reassessment__lot__number"
@@ -83,7 +84,7 @@ LOT_STATE = Coalesce(
     "test__lot__state", "test__pull__study__lot__state", "test__reassessment__lot__state"
 )
 PULL_LABEL = re.compile(r"-P(\d+)$", re.IGNORECASE)
-REASSESSMENT_LABEL = re.compile(r"^RA-(\d+)$", re.IGNORECASE)
+REASSESSMENT_LABEL = re.compile(r"^(RA|AT)-(\d+)$", re.IGNORECASE)
 SUBJECT_RELATED = (
     "test__lot",
     "test__sample",
@@ -163,16 +164,16 @@ def tested_for(test):
     item = test.reassessment
     return TestedFor(
         REASSESSMENT,
-        "Reassessment",
+        item.subject_name,
         item.label,
-        reverse("quality:reassessment_detail", args=[item.pk]),
+        reverse(item.detail_name, args=[item.pk]),
         item.lot,
         reverse("quality:lot_detail", args=[item.lot_id]),
         f"Sample {item.sample_reference}",
         f"Sampled {day(item.sampled_on)}",
-        f"Reassessment {item.label}, sample {item.sample_reference}",
-        "The reassessment is not concluded until every isolate of its tests has a reviewed "
-        "identification.",
+        f"{item.subject_name} {item.label}, sample {item.sample_reference}",
+        f"The {item.subject_name.lower()} is not concluded until every isolate of its "
+        "tests has a reviewed identification.",
         item.state == "open",
     )
 
@@ -383,7 +384,9 @@ def isolate_list(request):
         if found := PULL_LABEL.search(q.strip()):
             query |= Q(test__pull_id=int(found[1]))
         if found := REASSESSMENT_LABEL.match(q.strip()):
-            query |= Q(test__reassessment_id=int(found[1]))
+            reference = Q(test__reassessment_id=int(found[2]))
+            classic = Q(test__reassessment__event="")
+            query |= reference & (classic if found[1].upper() == "RA" else ~classic)
         words = q.split()
         if len(words) == 2:
             query |= Q(genus__iexact=words[0], species__iexact=words[1])
@@ -412,7 +415,11 @@ def isolate_list(request):
         case "stability":
             queryset = queryset.filter(test__pull__isnull=False)
         case "reassessment":
-            queryset = queryset.filter(test__reassessment__isnull=False)
+            queryset = queryset.filter(test__reassessment__event="")
+        case "additional":
+            queryset = queryset.filter(test__reassessment__isnull=False).exclude(
+                test__reassessment__event=""
+            )
     if data.get("lot_state"):
         queryset = queryset.filter(lot_state=data["lot_state"])
     page, sort, descending = paginate(
@@ -455,9 +462,9 @@ def isolate_list(request):
         request,
         title="Isolates",
         intro="Microorganisms picked from the counts and the presence or absence tests of lots, "
-        "stability pulls and reassessments, and what each was identified as. A lot is "
-        "released, a pull accepted and a reassessment concluded only once every isolate of its "
-        "tests has a reviewed identification.",
+        "stability pulls, reassessments and additional testing, and what each was identified as. "
+        "Each isolate needs a reviewed identification before release, acceptance of a pull "
+        "or a conclusion after release.",
         noun="isolates",
         columns=[
             ("Isolate", "isolate", False),
@@ -540,6 +547,8 @@ def _notice(isolate, current):
         if not decided:
             return {"tone": "info", "label": "No longer changes", "text": refusal}
         label, text = DECIDED[subject.key]
+        if subject.key == REASSESSMENT and test.reassessment.event:
+            label = "Additional testing concluded"
         return {
             "tone": "info",
             "label": label,
@@ -547,6 +556,8 @@ def _notice(isolate, current):
             "isolates and their identifications no longer change.",
         }
     waits = WAITS[subject.key] if subject.is_open else ""
+    if waits and subject.key == REASSESSMENT and test.reassessment.event:
+        waits = " The additional testing cannot be concluded until then."
     if current is None:
         return {
             "tone": "warning",

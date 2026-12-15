@@ -304,7 +304,7 @@ def test_requirements(lot):
 def assignment_test_requirements(assignment):
     """Translate a ready assignment into the test requirement payloads."""
     assignment = _ready_assignment(assignment)
-    return _test_requirements(assignment.payload, assignment.payload_hash)
+    return frozen_test_requirements(assignment.payload, assignment.payload_hash)
 
 
 def payload_scopes(payload):
@@ -324,7 +324,7 @@ def payload_additional_rules(payload):
     return list(payload.get("additional_rules") or [])
 
 
-def _test_requirements(payload, payload_hash, tag="lot-req"):
+def frozen_test_requirements(payload, payload_hash, tag="lot-req"):
     """Each required line with its source: the specification version that states it (the
     first of them when several state it alike) and the lot's requirement payload hash (or,
     tagged ``reassess``, the hash of the requirements a reassessment resolved)."""
@@ -375,7 +375,7 @@ def requirements_in_force(lot, at=None):
     # give the same requirements: a page's token then changes only when what applies does.
     stable = {key: value for key, value in payload.items() if key != "resolved_at"}
     stable["lot"] = {"id": lot.pk, "number": lot.number}
-    return _test_requirements(stable, digest(stable), tag="reassess")
+    return frozen_test_requirements(stable, digest(stable), tag="reassess")
 
 
 def rules_in_force(rules, at):
@@ -1382,7 +1382,7 @@ def replacement_preview(lot, at=None, choices=None):
     ):
         preview.blocker = NOTHING_TO_REPLACE
         return preview
-    preview.requirements = _test_requirements(payload, preview.payload_hash)
+    preview.requirements = frozen_test_requirements(payload, preview.payload_hash)
     testing = _testing().effects(lot, preview.requirements)
     preview.reasons = list(testing["refusals"])
     preview.tests = testing["tests"]

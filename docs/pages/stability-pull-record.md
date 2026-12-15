@@ -4,7 +4,7 @@ urls: stability:pull_record
 views: stability.views.pull_record
 templates: ops/form.html
 models: stability.Pull, stability.ProtocolTimepoint, laboratory.ResourceUse, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-15
 summary: Record that a scheduled stability pull was taken: when, how much, where it is held and in which chamber. Analysts only.
 ---
 
@@ -54,6 +54,8 @@ Record that a scheduled pull was collected.
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the event |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
 
 - Messages: "A pull cannot be dated in the future."; "The pull is outside its window (… to …); record the deviation reason."; "This pull is not awaiting collection."; "The study is no longer active."; an unfit chamber is refused as "<asset ID>: <reasons>".
 - Allowed only while the pull is Scheduled and the study is Active. The window is the due date minus and plus the timepoint's window days, inclusive.

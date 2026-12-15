@@ -137,6 +137,30 @@
   <p class="{% if reassessments %}mt-3 {% endif %}mb-0">A released lot with a retest date is examined again on a sample taken for the purpose; its tests belong to the reassessment and this record does not change. Quality concludes it: the material is suitable until a later retest date, never after the expiry date, or its use ends.{% if reassess_refusal %} {{ reassess_refusal }}{% endif %}</p>
 {% endpanel %}
 {% endif %}
+{% if lot.state == "released" %}
+{% panel title="Additional testing" heading_id="additional-testing-heading" count=additional_testing|length table=True %}
+  {% fill actions %}{% if can_open_testing %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'quality:additional_testing_new' lot.pk %}">Open additional testing</a>{% endif %}{% endfill %}
+  {% if additional_testing %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="additional-testing-heading">
+      <thead><tr><th scope="col">Record</th><th scope="col">Status</th><th scope="col">Event</th><th scope="col">Sample</th><th scope="col">Conclusion</th></tr></thead>
+      <tbody>
+        {% for item in additional_testing %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:additional_testing_detail' item.pk %}">{{ item.label }}</a></th>
+          <td>{% status label=item.status_label tone=item.status_tone plain=True %}</td>
+          <td>{{ item.get_event_display }} · {{ item.event_number }}</td>
+          <td>{{ item.sample_reference }}<small class="d-block vr-muted">{{ item.get_origin_display }}</small></td>
+          <td>{% if item.decided_at %}{{ item.decision_reason }}<small class="d-block vr-muted">{{ item.decided_at|when }}</small>{% else %}Pending{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% fill footer %}Quality can compare results for a complaint, return or other event with those at release. These tests leave the QC disposition and certificates unchanged.{% endfill %}
+{% endpanel %}
+{% endif %}
 {% if impact_assessments %}
 {% panel title="Impact assessments" heading_id="impact-heading" count=impact_assessments|length table=True %}
   <div class="vr-table-wrap">

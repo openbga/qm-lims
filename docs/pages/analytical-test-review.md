@@ -4,7 +4,7 @@ urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
 
@@ -55,6 +55,8 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- For additional testing, check the test on the AT-n record against its release specification. Your review advances the testing revision and excludes you from signing the comparison, even if you also hold the quality role.
 
 - If the page says **Inspection held**, review the submitted result against its original plan. Your signature leaves the hold in place. Quality must reconcile the lot separately before release.
 

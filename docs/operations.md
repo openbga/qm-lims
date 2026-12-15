@@ -400,6 +400,7 @@ So that the queues and lists have something in them after a reset, `seed_demo --
 | Lot 0005 (supplement profile): a total aerobic count whose 24-hour sample holding time runs from the seed | Work list holding times |
 | Lot 0006: three tests awaiting review, one out of specification with its investigation open | Awaiting review, investigations, Blocked by an investigation |
 | Lot 0007 with every result reviewed; lot 0008 released with an issued certificate; lot 0009 released without one; lot 0010 rejected on receipt | All results reviewed; Certificates to issue |
+| A reserve withdrawal on lot 0008 for complaint `SYNTHETIC-COMPLAINT-216` | Open additional testing from the released lot. Compare the original certificate with its download after conclusion. |
 | Six months of synthetic lot decisions and submitted tensile-force failures, including invalidated, confirmed and open investigations | Planning, Lots and investigations |
 | Supplier `sup-syn-002` and device lots RC-1 through RC-4 under a separate signed rule that keeps identity in-house | `demo_reviewer` can accept results on RC-1 and RC-2. On RC-3, `demo_quality` can confirm the comparison to let `demo_analyst` propose a result on RC-4. The older qualification cannot bypass this hold. |
 | A separate solvent qualification of `sup-syn-002` with an elapsed two-month interval | Reminders, Supplier reconfirmation |

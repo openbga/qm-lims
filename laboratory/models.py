@@ -1513,3 +1513,103 @@ class ContractUse(models.Model):
                 name="contract_use_report_stated",
             ),
         ]
+
+
+class InstrumentCheckPlan(models.Model):
+    """The ordered points and use rule signed together for one instrument.
+
+    Each draft is a new version. Approval is the only change permitted on a row.
+    The latest approved version takes effect immediately.
+    """
+
+    equipment = models.ForeignKey(Equipment, on_delete=models.PROTECT, related_name="check_plans")
+    version = models.PositiveIntegerField()
+    interval_days = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    blocks_use = models.BooleanField()
+    points = models.JSONField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["equipment", "version"], name="instrument_plan_version"
+            ),
+            models.CheckConstraint(condition=Q(interval_days__gte=1), name="instrument_plan_days"),
+        ]
+
+    @property
+    def interval(self):
+        return "Each day of use" if self.interval_days == 1 else f"Every {self.interval_days} days"
+
+    def __str__(self):
+        return f"{self.equipment} v{self.version}"
+
+
+class InstrumentCheck(models.Model):
+    """One complete set of readings. A correction retains the original check time."""
+
+    plan = models.ForeignKey(InstrumentCheckPlan, on_delete=models.PROTECT, related_name="checks")
+    checked_at = models.DateTimeField()
+    readings = models.JSONField()
+    passed = models.BooleanField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correction"
+    )
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=True) | ~Q(reason__regex=r"^\s*$"),
+                name="instrument_check_correction_reason",
+            )
+        ]
+
+    def __str__(self):
+        return f"Check {self.pk}"
+
+
+class CheckReading(models.Model):
+    """One original device answer, retained even if the check form is abandoned."""
+
+    plan = models.ForeignKey(InstrumentCheckPlan, on_delete=models.PROTECT, related_name="captures")
+    position = models.PositiveSmallIntegerField()
+    connection = models.JSONField()
+    request = models.CharField(max_length=200)
+    response = models.TextField()
+    value_text = models.CharField(max_length=40)
+    unit = models.CharField(max_length=40)
+    serial_number = models.CharField(max_length=device_formats.MAX_SERIAL, blank=True)
+    passed = models.BooleanField()
+    read_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    read_at = models.DateTimeField(default=timezone.now)
+    entry = models.ForeignKey(
+        InstrumentCheck, on_delete=models.PROTECT, related_name="captures", null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["-read_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "position"], name="instrument_point_reading")
+        ]
+
+    @property
+    def asset_id(self):
+        return self.connection["asset_id"]
+
+    @property
+    def response_text(self):
+        return device_formats.visible(self.response)

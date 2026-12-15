@@ -224,6 +224,7 @@ class ReminderFilterForm(forms.Form):
         required=False,
         choices=[
             ("", pgettext_lazy("Reminder filter", "All reminders")),
+            ("instrument_check", pgettext_lazy("Reminder filter", "Instrument checks")),
             ("calibration", pgettext_lazy("Reminder filter", "Calibrations")),
             ("pull", pgettext_lazy("Reminder filter", "Stability pulls")),
             ("enrolment", pgettext_lazy("Reminder filter", "Yearly stability enrolment")),

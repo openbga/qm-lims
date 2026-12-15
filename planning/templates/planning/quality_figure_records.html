@@ -36,7 +36,7 @@
             <td class="text-end">{{ row.qc_days|display_number }}</td>
           {% else %}
             <td>{{ row.source_lot.number }}</td>
-            <td>{% if row.pull_id %}Stability pull{% elif row.reassessment_id %}Reassessment{% else %}Lot{% endif %}</td>
+            <td>{% if row.pull_id %}Stability pull{% elif row.reassessment_id %}{{ row.reassessment.subject_name }}{% else %}Lot{% endif %}</td>
           {% endif %}
           {% endif %}
         </tr>

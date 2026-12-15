@@ -4,7 +4,7 @@ urls: catalog:method
 views: catalog.views.method_detail
 templates: catalog/method_detail.html
 models: catalog.ProficiencyParticipation, catalog.Method, catalog.MethodRevision, catalog.MethodEvidence, catalog.MethodQCCheck, catalog.MethodResource, catalog.MethodCalculationInput, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One method and its versions, newest first: procedure, evidence, QC checks, suitable resources, calculation, file import, plate count, signatures and history, then evidence records and proficiency testing. Quality users manage drafts.
 ---
 
@@ -117,6 +117,8 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 | Results due | `ProficiencyParticipation.results_due` | Calendar date | — | When the laboratory’s results are due to the provider. |
 
 ## Rules and hidden logic
+
+- Under **In the register now**, **Check required** means the instrument lacks a passing check for its current interval. Open the equipment record to see the approved points. A method listing cannot override this restriction.
 
 - The completion and due dates use the same laboratory format as the linked records. The total in **Proficiency testing** uses the laboratory’s number format.
 - **Order**: versions newest first; history oldest first.
