@@ -4,9 +4,9 @@
 {% block page_heading %}<span class="vr-id">{{ inv.label }}</span> out-of-specification investigation{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% include "analytical/_investigation_status.html" with inv=inv plain=True only %}</li>
-  {% if inv.lot_id %}<li>Lot <a href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
-  {% elif inv.test.reassessment_id %}<li>{{ inv.test.reassessment.subject_name }} <a href="{{ inv.test.subject_url }}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
-  {% else %}<li>Stability pull <a href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
+  {% if inv.lot_id %}<li>Lot <a class="vr-id-link" href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
+  {% elif inv.test.reassessment_id %}<li>{{ inv.test.reassessment.subject_name }} <a class="vr-id-link" href="{{ inv.test.subject_url }}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
+  {% else %}<li>Stability pull <a class="vr-id-link" href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
   <li>Opened {{ inv.opened_at|when:"record" }}</li>
   <li>Revision {{ inv.revision }}</li>
 {% endpage_meta %}{% endblock %}
@@ -37,14 +37,14 @@
   {% fill actions %}{% if can_cancel_handoff %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">Cancel Lab Ops request</a>{% elif can_record_nonconformance %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">{% if nonconformance %}Correct nonconformance{% else %}Record nonconformance{% endif %}</a>{% endif %}{% endfill %}
   {% if lab_ops_request.active %}<dl class="vr-facts">
     {% fact label="Quality system" value="OpenBGA Lab Ops" %}
-    {% fact label="Lab Ops request" wide=True %}{% if lab_ops_request.number %}<a href="{{ lab_ops_request.link }}" rel="noopener noreferrer">{{ lab_ops_request.number }}</a>{% else %}{{ lab_ops_request.summary }}{% endif %}{% endfact %}
+    {% fact label="Lab Ops request" wide=True %}{% if lab_ops_request.number %}<a class="vr-id-link" href="{{ lab_ops_request.link }}" rel="noopener noreferrer">{{ lab_ops_request.number }}</a>{% else %}{{ lab_ops_request.summary }}{% endif %}{% endfact %}
     {% if lab_ops_status %}{% fact label="Lab Ops status" %}{% include "ops/_cell.html" with cell=lab_ops_status only %}{% endfact %}{% endif %}
     {% fact label="Requested by" %}{{ lab_ops_request.requested_by|person }}{% endfact %}
     {% if inv.nonconformance.kind == "lab_ops_request" %}{% fact label="Conclusion" value="The signed conclusion kept the waiting request" %}{% elif inv.nonconformance.kind == "reference" %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
   </dl>
   {% elif nonconformance %}<dl class="vr-facts">
     {% fact label="Quality system" value=nonconformance.system %}
-    {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
+    {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a class="vr-id-link" href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
     {% fact label="Recorded" %}{{ nonconformance.row.recorded_by|person }} · {{ nonconformance.row.recorded_at|when:"record" }} · {{ nonconformance.row.get_step_display|lower }}{% endfact %}
     {% if nonconformance.row.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.row.corrected_by|person }} · {{ nonconformance.row.corrected_at|when:"record" }} · revision {{ nonconformance.row.revision }}{% endfact %}{% endif %}
     {% if nonconformance.kept %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}

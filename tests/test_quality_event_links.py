@@ -387,7 +387,7 @@ def test_link_forms_show_errors_keep_history_and_find_only_current_numbers(clien
     assert client.post(create, data).url == lot_url
     first = QualityEventLink.objects.get()
     body = client.get(lot_url).content.decode()
-    assert f'href="{first.link}" rel="noopener noreferrer"' in body
+    assert f'class="vr-id-link" href="{first.link}" rel="noopener noreferrer"' in body
     correction = url("event_correct", first)
     assert correction in body
     submitted = client.get(correction).context["form"]

@@ -102,7 +102,9 @@ def next_text(found):
 def period_row(period, user=None, schedule=None):
     if period.sample_id:
         outcome = cell(
-            f"MS-{period.sample_id}", reverse("monitoring:sample_detail", args=[period.sample_id])
+            f"MS-{period.sample_id}",
+            reverse("monitoring:sample_detail", args=[period.sample_id]),
+            identifier=True,
         )
     elif period.missed:
         # Who recorded it and when are in the history; the reference leads to the QMS record.
@@ -200,8 +202,13 @@ def schedule_list(request):
         standing = found[schedule.pk]
         rows.append(
             [
-                cell(schedule.identifier, schedule_url(schedule)),
-                cell(schedule.point.code, point_url(schedule.point), sub=schedule.point.area),
+                cell(schedule.identifier, schedule_url(schedule), identifier=True),
+                cell(
+                    schedule.point.code,
+                    point_url(schedule.point),
+                    sub=schedule.point.area,
+                    identifier=True,
+                ),
                 schedule.get_occupancy_display(),
                 plan.frequency_text(schedule),
                 next_text(standing),
@@ -358,7 +365,7 @@ def schedule_detail(request, pk):
     periods = plan.history(schedule, today)
     point = schedule.point
     facts = [
-        ("Point", cell(point.code, point_url(point), sub=point.name)),
+        ("Point", cell(point.code, point_url(point), sub=point.name, identifier=True)),
         ("Area", point.area),
         ("Samples", schedule.get_occupancy_display()),
         ("Frequency", plan.frequency_text(schedule)),
@@ -510,7 +517,7 @@ def point_schedules_section(user, point, today):
     found = plan.standings(schedules, today)
     rows = [
         [
-            cell(s.identifier, schedule_url(s)),
+            cell(s.identifier, schedule_url(s), identifier=True),
             s.get_occupancy_display(),
             plan.frequency_text(s),
             next_text(found[s.pk]),
@@ -597,7 +604,7 @@ def route_list(request):
             due[stop.route_id] += 1
     rows = [
         [
-            cell(route.code, route_url(route), sub=route.name),
+            cell(route.code, route_url(route), sub=route.name, identifier=True),
             cell(str(route.points), numeric=True),
             cell(str(due[route.pk]) if due[route.pk] else "", numeric=True),
             route_state(route),
@@ -697,7 +704,7 @@ def route_detail(request, pk):
         point = stop.point
         row = [
             cell(str(stop.position), numeric=True),
-            cell(point.code, point_url(point), sub=point.name),
+            cell(point.code, point_url(point), sub=point.name, identifier=True),
             point.area,
             _due_text(by_point.get(point.pk, []), date_text=display_day)
             or ("Retired" if point.retired_at else ""),

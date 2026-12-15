@@ -19,8 +19,8 @@
 {% endblock %}
 {% block content %}
 {% panel title="Where the lot is" heading_id="route-heading" hidden_title=True %}{% route stages=route label="Where the lot is" %}{% endpanel %}
-{% if open_investigations %}{% with inv=open_investigations.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> · {{ inv.get_phase_display }}{% if inv.held_test %} · {{ inv.held_test.label }} {{ inv.held_test.test_code }}{% if inv.held_test.sample %}, sample {{ inv.held_test.sample.reference }}{% endif %}{% endif %}. An open investigation holds its lot, or its stability pull, until quality signs a conclusion.{% endnotice %}{% endwith %}
-{% elif holds %}{% with hold=holds.0 %}{% notice tone="hold" label="On hold" %}<a href="{% url 'stability:hold_detail' hold.pk %}">{{ hold.identifier }}</a> ({{ hold.get_kind_display|lower }} hold) is active: {{ hold.reason }}{% endnotice %}{% endwith %}
+{% if open_investigations %}{% with inv=open_investigations.0 %}{% notice tone="hold" label="On hold" %}<a class="vr-id-link" href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> · {{ inv.get_phase_display }}{% if inv.held_test %} · {{ inv.held_test.label }} {{ inv.held_test.test_code }}{% if inv.held_test.sample %}, sample {{ inv.held_test.sample.reference }}{% endif %}{% endif %}. An open investigation holds its lot, or its stability pull, until quality signs a conclusion.{% endnotice %}{% endwith %}
+{% elif holds %}{% with hold=holds.0 %}{% notice tone="hold" label="On hold" %}<a class="vr-id-link" href="{% url 'stability:hold_detail' hold.pk %}">{{ hold.identifier }}</a> ({{ hold.get_kind_display|lower }} hold) is active: {{ hold.reason }}{% endnotice %}{% endwith %}
 {% elif assignment.status == "hold" %}{% notice tone="warning" label="Applicability hold" %}{% for reason in assignment.hold_reasons %}{{ reason }} {% endfor %}<a href="{% url 'sampling:lot' lot.pk %}">Requirements and sampling</a>{% endnotice %}{% endif %}
 {% if inspection_hold %}{% notice tone="hold" label="Inspection held" blocking=True %}{{ inspection_hold }} <a href="{% url 'sampling:lot' lot.pk %}">Requirements and sampling</a>{% endnotice %}{% endif %}
 {% if supplier_comparisons.0.hold %}{% notice tone="warning" label="Supplier results on hold" %}<a href="#supplier-comparisons-heading">Review supplier comparisons</a> before relying on the covered results. The laboratory can still perform the tests.{% endnotice %}{% endif %}
@@ -64,8 +64,8 @@
 {% elif lot.state == 'released' %}
 {% panel title="Certificates of analysis" heading_id="reports-heading" count=reports|length %}
   <p>{% if issued %}{% status label="Issued" tone="success" %}{% else %}{% status label="Not issued" tone="neutral" %}{% endif %}</p>
-  {% if reports %}<ul class="mb-0 ps-3">{% for report in reports %}<li><a href="{% url 'reporting:detail' report.pk %}">{{ report.number }}</a> {% status label=report.status_label tone=report.tone plain=True %}</li>{% endfor %}</ul>{% else %}{% empty_state title="No certificate issued yet" %}{% endif %}
-  {% if release_relied_on or certificate_reserved %}<dl class="vr-facts mt-3 mb-0">{% if certificate_reserved %}{% fact label="Who may issue" wide=True %}{{ certificate_reserved|join:" " }}{% endfact %}{% endif %}{% if release_relied_on %}{% fact label="Released under" wide=True %}{% for item in release_relied_on %}<a href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}</dl>{% endif %}
+  {% if reports %}<ul class="mb-0 ps-3">{% for report in reports %}<li><a class="vr-id-link" href="{% url 'reporting:detail' report.pk %}">{{ report.number }}</a> {% status label=report.status_label tone=report.tone plain=True %}</li>{% endfor %}</ul>{% else %}{% empty_state title="No certificate issued yet" %}{% endif %}
+  {% if release_relied_on or certificate_reserved %}<dl class="vr-facts mt-3 mb-0">{% if certificate_reserved %}{% fact label="Who may issue" wide=True %}{{ certificate_reserved|join:" " }}{% endfact %}{% endif %}{% if release_relied_on %}{% fact label="Released under" wide=True %}{% for item in release_relied_on %}<a class="vr-id-link" href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}</dl>{% endif %}
 {% endpanel %}
 {% endif %}
 {% endfill %}
@@ -74,7 +74,7 @@
   {% if receipt %}
   <dl class="vr-facts">
     {% fact label="Source" value=receipt.get_source_display %}
-    {% if receipt.supplier %}{% fact label="Supplier" %}<a href="{% url 'suppliers:detail' receipt.supplier_id %}">{{ receipt.supplier.code }}</a> · {{ receipt.supplier.name }}, {{ receipt.supplier.location }}{% endfact %}
+    {% if receipt.supplier %}{% fact label="Supplier" %}<a class="vr-id-link" href="{% url 'suppliers:detail' receipt.supplier_id %}">{{ receipt.supplier.code }}</a> · {{ receipt.supplier.name }}, {{ receipt.supplier.location }}{% endfact %}
     {% fact label="Supplier lot number" value=receipt.supplier_lot|default:"Not known" %}
     {% fact label="Manufacturer" %}{% if receipt.manufacturer %}{{ receipt.manufacturer }}{% if receipt.manufacturer_location %}, {{ receipt.manufacturer_location }}{% endif %}{% else %}Not stated{% endif %}{% endfact %}
     {% if receipt.manufacturer_lot %}{% fact label="Manufacturer lot number" value=receipt.manufacturer_lot %}{% endif %}{% endif %}
@@ -98,7 +98,7 @@
   {% if dates %}
   <dl class="vr-facts">
     {% fact label="Expiry date" %}{% if dates.expiry_on %}{{ dates.expiry_on|calendar_day }}{% if dates_status.0 == "Expired" %} {% status label="Expired" tone="danger" plain=True %}{% endif %}{% else %}None{% endif %}{% endfact %}
-    {% fact label="Retest date" %}{% if retest_on %}{{ retest_on|calendar_day }}{% if dates_status.0 == "Retest due" %} {% status label="Retest due" tone="warning" plain=True %}{% endif %}{% if reassessed %}<small>set by <a href="{% url 'quality:reassessment_detail' reassessed.pk %}">{{ reassessed.label }}</a> on {{ reassessed.decided_at|when:"date" }}; the release froze {% if dates.retest_on %}{{ dates.retest_on|when:"date" }}{% else %}none{% endif %}</small>{% endif %}{% else %}None{% endif %}{% endfact %}
+    {% fact label="Retest date" %}{% if retest_on %}{{ retest_on|calendar_day }}{% if dates_status.0 == "Retest due" %} {% status label="Retest due" tone="warning" plain=True %}{% endif %}{% if reassessed %}<small>set by <a class="vr-id-link" href="{% url 'quality:reassessment_detail' reassessed.pk %}">{{ reassessed.label }}</a> on {{ reassessed.decided_at|when:"date" }}; the release froze {% if dates.retest_on %}{{ dates.retest_on|when:"date" }}{% else %}none{% endif %}</small>{% endif %}{% else %}None{% endif %}{% endfact %}
     {% fact label="Basis" wide=True %}{{ dates.basis|linebreaksbr }}{% endfact %}
     {% fact label="Recorded" %}{{ dates.recorded_at|when }}<small>by {{ dates.recorded_by|person }}</small>{% endfact %}
   </dl>
@@ -123,7 +123,7 @@
       <tbody>
         {% for item in reassessments %}
         <tr>
-          <th scope="row"><a href="{% url 'quality:reassessment_detail' item.pk %}">{{ item.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:reassessment_detail' item.pk %}">{{ item.label }}</a></th>
           <td>{% status label=item.status_label tone=item.status_tone plain=True %}</td>
           <td>{{ item.sample_reference }}<small class="d-block vr-muted">sampled {{ item.sampled_on|calendar_day }}</small></td>
           <td>{{ item.started_at|when }}<small class="d-block">by {{ item.started_by|person }}</small></td>
@@ -169,10 +169,10 @@
       <tbody>
         {% for entry in impact_assessments %}
         <tr>
-          <th scope="row"><a href="{% url 'impact:detail' entry.assessment.pk %}">{{ entry.assessment.label }}</a><small class="d-block vr-muted">{{ entry.assessment.title }}</small></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'impact:detail' entry.assessment.pk %}">{{ entry.assessment.label }}</a><small class="d-block vr-muted">{{ entry.assessment.title }}</small></th>
           <td>{% status label=entry.status_label tone=entry.status_tone plain=True %}</td>
           <td>{% status label=entry.decision tone=entry.decision_tone plain=True %}</td>
-          <td>{% if entry.hold %}<a href="{% url 'stability:hold_detail' entry.hold.pk %}">{{ entry.hold.identifier }}</a> <span class="vr-muted">{{ entry.hold.get_state_display }}</span>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+          <td>{% if entry.hold %}<a class="vr-id-link" href="{% url 'stability:hold_detail' entry.hold.pk %}">{{ entry.hold.identifier }}</a> <span class="vr-muted">{{ entry.hold.get_state_display }}</span>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -196,7 +196,7 @@
       <tbody>
         {% for item in certificates %}
         <tr>
-          <th scope="row"><a href="{% url 'quality:certificate_detail' item.certificate.pk %}">{{ item.certificate.number }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:certificate_detail' item.certificate.pk %}">{{ item.certificate.number }}</a></th>
           <td>{{ item.certificate.issued_by }}</td>
           <td>{{ item.certificate.issued_on|calendar_day }}</td>
           <td>{{ item.certificate.stated_lot }}{% if item.lot_check == "differs" %} {% status label="Differs from the receipt" tone="warning" plain=True %}{% endif %}</td>
@@ -226,7 +226,7 @@
       <tbody>
         {% for item in acceptances %}
         <tr>
-          <th scope="row"><a href="{% url 'quality:acceptance_detail' item.pk %}">{{ item.label }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:acceptance_detail' item.pk %}">{{ item.label }}</a></th>
           <td>{{ item.evidence.name }}<div class="vr-muted small">{{ item.test_code }}</div></td>
           <td>{{ item.evidence.stated.result }}{% if item.evidence.unit %} {{ item.evidence.unit }}{% endif %}{% if item.evidence.stated.wording %}<div class="vr-muted small">Stated as: {{ item.evidence.stated.wording }}</div>{% endif %}</td>
           <td>{{ item.evidence.certificate.number }}</td>
@@ -300,7 +300,7 @@
         <th scope="row">{{ o.basis }}</th>
         <td>{% if o.anchor_date %}{{ o.get_anchor_kind_display }} <span class="vr-data">{{ o.anchor_date|calendar_day }}</span>{% else %}{{ o.get_anchor_kind_display }}<br>{% status label="Anchor not yet known" tone="warning" plain=True %}{% endif %}</td>
         <td>{% if o.retain_until %}<span class="vr-data">{{ o.retain_until|calendar_day }}</span>{% else %}<span class="vr-muted">{{ o.offset_months }} months after the anchor</span>{% endif %}</td>
-        <td>{% if o.reserve %}<a href="{% url 'stability:reserve_detail' o.reserve_id %}">{{ o.reserve.identifier }}</a>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+        <td>{% if o.reserve %}<a class="vr-id-link" href="{% url 'stability:reserve_detail' o.reserve_id %}">{{ o.reserve.identifier }}</a>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
         <td class="text-end">{% if can_set_anchor and not o.anchor_date %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'stability:anchor_set' o.pk %}">Set anchor</a>{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table>

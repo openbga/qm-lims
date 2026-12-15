@@ -94,6 +94,12 @@ def test_an_analyst_starts_a_reassessment_from_the_lot_record(client, world):
     # The lot record lists it, and a second one cannot start while it is open.
     body = lot_page(client, world)
     assert item.label in body and "Start reassessment" not in body
+    # Its row in the lot's Reassessments table opens with the row's identifier link.
+    row_link = f'<a class="vr-row-link vr-id" href="{response.url}">{item.label}</a>'
+    assert (
+        f'<th scope="row">{row_link}'
+        in client.get(reverse("quality:lot_detail", args=[lot.pk])).content.decode()
+    )
     response = client.get(start)
     assert response.status_code == 302
 

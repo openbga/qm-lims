@@ -174,13 +174,19 @@ def cell(
     critical=False,
     muted=False,
     wrap=False,
+    identifier=False,
 ):
     """One table/fact value. `tone` renders `text` as a status label (text plus glyph; filled for
     the states that must not hide: danger, hold, warning); `pill` (label, tone) adds a status
     label after plain `text` (a clock fact: date, then its state); `code` renders `text` as a code
     chip; `sub` is a muted second line (an attribute of the value, e.g. a name under a code).
     `critical` (a record fact only): the fact that must not hide in its region, shown as a filled
-    status label in its tone with `sub` as the detail line; at most one per region."""
+    status label in its tone with `sub` as the detail line; at most one per region.
+    `identifier`: the linked text is wholly an identifier (a record number, code, version or
+    revision such as `T-12`, `LOT-0001`, `v2`, `SPEC-1 v3`), shown as `a.vr-id-link` in the data
+    voice and link colour, on one line unless `wrap` (a label of an identifier and words, such as a
+    stability pull); in a row header it is the row's link (`a.vr-row-link.vr-id`) anyway.
+    Leave it off for actions, names and sentences."""
     return {
         "text": text,
         "href": href,
@@ -193,6 +199,7 @@ def cell(
         "critical": critical,
         "muted": muted,
         "wrap": wrap,
+        "identifier": identifier,
     }
 
 
@@ -286,7 +293,11 @@ def work_labels(pairs):
 def work_cell(use, resolved):
     labels, links = resolved[:2]
     key = (use.context_type, str(use.context_id))
-    return cell(labels.get(key, f"{use.context_type} {use.context_id}"), links.get(key))
+    return cell(
+        labels.get(key, f"{use.context_type} {use.context_id}"),
+        links.get(key),
+        identifier=use.context_type == "quality.sample",
+    )
 
 
 def when(moment):

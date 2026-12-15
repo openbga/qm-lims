@@ -10,7 +10,7 @@
   {% endif %}
   <dl class="vr-facts mb-0">
     {% if production.protocol %}
-      {% fact label="Ongoing stability" %}<a href="{% url 'stability:protocol_detail' production.protocol.pk %}">{{ production.protocol.identifier }}</a>{% endfact %}
+      {% fact label="Ongoing stability" %}<a class="vr-id-link" href="{% url 'stability:protocol_detail' production.protocol.pk %}">{{ production.protocol.identifier }}</a>{% endfact %}
     {% endif %}
     {% with facts=production.current %}
       {% if facts %}

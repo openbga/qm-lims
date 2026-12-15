@@ -249,7 +249,7 @@ def _tests_section(found, originals):
 
 def _facts(item):
     lot = item.lot
-    yield "Lot", cell(lot.number, _lot_url(lot), sub=lot.material)
+    yield "Lot", cell(lot.number, _lot_url(lot), sub=lot.material, identifier=True)
     yield "Reason for testing", item.get_event_display()
     yield "Event number", item.event_number
     for link in extra.linked_events(item):
@@ -265,6 +265,7 @@ def _facts(item):
                 step.identifier,
                 reverse("stability:reserve_detail", args=[step.reserve_id]),
                 sub=step.reserve.identifier,
+                identifier=True,
             ),
         )
     else:

@@ -53,6 +53,7 @@ def study_trends(study):
                     chart.identifier,
                     reverse("trending:chart_detail", args=[chart.pk]),
                     sub=chart.name,
+                    identifier=True,
                 ),
                 chart.condition,
                 chart.test_code,
@@ -123,7 +124,11 @@ def medium_trends(lot):
             state = status("No open alert", "success")
         rows.append(
             [
-                cell(chart.identifier, reverse("trending:chart_detail", args=[chart.pk])),
+                cell(
+                    chart.identifier,
+                    reverse("trending:chart_detail", args=[chart.pk]),
+                    identifier=True,
+                ),
                 chart.strain_text,
                 chart.name,
                 state,

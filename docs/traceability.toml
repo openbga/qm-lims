@@ -852,6 +852,7 @@
 "Shared interface components, form controls and per-user preferences" = [
     "e2e/test_alignment.py",
     "e2e/test_controls.py",
+    "e2e/test_identifier_links.py",
     "e2e/test_list_columns.py",
     "e2e/test_manufacturing_grids.py",
     "e2e/test_panel_spacing.py",

@@ -181,10 +181,16 @@ def tested_for(test):
 def subject_fact(subject):
     """The fact that names what the test belongs to, linked to it."""
     if subject.key == LOT_TEST:
-        return ("Lot", cell(subject.label, subject.url, sub=subject.lot.material))
+        return ("Lot", cell(subject.label, subject.url, sub=subject.lot.material, identifier=True))
     return (
         subject.kind,
-        cell(subject.label, subject.url, sub=f"Lot {subject.lot.number} · {subject.lot.material}"),
+        cell(
+            subject.label,
+            subject.url,
+            sub=f"Lot {subject.lot.number} · {subject.lot.material}",
+            identifier=True,
+            wrap=True,  # a stability pull: study · time point
+        ),
     )
 
 
@@ -245,7 +251,7 @@ def test_isolate_rows(test):
     current = current_map(IsolateIdentification, [i.pk for i in found])
     return [
         [
-            cell(isolate.identifier, isolate_url(isolate)),
+            cell(isolate.identifier, isolate_url(isolate), identifier=True),
             cell(isolate.colony, wrap=True),
             organism_cell(current.get(isolate.pk)),
             isolate_state(current.get(isolate.pk)),
@@ -263,10 +269,12 @@ def isolate_rows(found):
     """The isolates ``found`` (``isolates.isolates_of``) as the rows of LOT_ISOLATE_COLUMNS."""
     return [
         [
-            cell(isolate.identifier, isolate_url(isolate)),
+            cell(isolate.identifier, isolate_url(isolate), identifier=True),
             cell(
                 f"{isolate.test.label} {isolate.test.test_code}",
                 test_url(isolate.test),
+                identifier=True,
+                wrap=True,
                 sub=f"Sample {isolate.test.sample.reference}"
                 if isolate.test.sample_id
                 else isolate.test.spec.name,
@@ -433,10 +441,18 @@ def isolate_list(request):
         subject = tested_for(test)
         rows.append(
             [
-                cell(isolate.identifier, isolate_url(isolate)),
+                cell(isolate.identifier, isolate_url(isolate), identifier=True),
                 organism_cell(identification),
-                cell(subject.lot.number, subject.lot_url, sub=subject.lot.material),
-                cell(f"{test.label} {test.test_code}", test_url(test), sub=subject.source),
+                cell(
+                    subject.lot.number, subject.lot_url, sub=subject.lot.material, identifier=True
+                ),
+                cell(
+                    f"{test.label} {test.test_code}",
+                    test_url(test),
+                    identifier=True,
+                    wrap=True,
+                    sub=subject.source,
+                ),
                 stamp(isolate.recorded_at),
                 identification.get_method_display() if identification else "",
                 isolate_state(identification),
