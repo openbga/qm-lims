@@ -57,16 +57,16 @@ Find equipment and see at a glance whether it is fit for use today.
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Search | — | Text, max 100 | No | Matches asset ID, description or category |
-| Status | — | Choice | No | Ready (due in more than 30 days), Calibration due soon (0 to 30 days), Calibration overdue, Not calibrated or qualified (no counted calibration, latest failed, or passing and current but unqualified), Check required, Out of service. Overdue, due soon and ready apply to in-service equipment with a passing latest calibration; due soon and ready also need qualification when it is required |
+| Status | — | Choice | No | Ready (due in more than 30 days), Calibration due soon (0 to 30 days), Calibration overdue, Not calibrated or qualified (no counted calibration, latest failed, or passing and current but unqualified), Check required (including checks after work), Out of service. Overdue, due soon and ready apply to in-service equipment with a passing latest calibration; due soon and ready also need qualification when it is required |
 | Asset / Description / Category / Location | `Equipment.asset_id`, `.description`, `.category`, `.location` | Text | — | Identity; the asset links to the record |
 | Calibration due | `Calibration.due_date` | Date (inclusive last day) | — | Due date of the latest deciding calibration; blank when none. Shows the failed calibration's due date when the latest one failed |
-| Fitness | `Equipment.state` and calibration, qualification and check evidence | Label | — | Out of service, Not calibrated, Calibration failed, Calibration overdue, Not qualified, Check required, Due soon (due within 30 days) or Ready, checked in that order |
+| Fitness | `Equipment.state` and calibration, qualification and check evidence | Label | — | Out of service, Not calibrated, Calibration failed, Calibration overdue, Not qualified, Check after maintenance, Check after repair, Check required, Due soon (due within 30 days) or Ready, checked in that order |
 
 ## Rules and hidden logic
 
 - The calibration due date uses the laboratory’s date format, as on the equipment record and in Reminders.
 - **Order**: asset ID by default; ties break on record number. Unknown sort keys fall back to the default.
-- **Check required** means an otherwise fit instrument lacks a passing check for the current approved interval and its version requires one. A failure takes the instrument out of service. Ready and Calibration due soon exclude blocked instruments.
+- **Check required** finds otherwise fit equipment missing a required interval check or a pass after work. The labels **Check after maintenance** and **Check after repair** explain why a later passing check or accepted passing calibration is needed. A failure takes the instrument out of service. Ready and Calibration due soon exclude blocked instruments.
 - **Fitness** is derived from the latest calibration that counts (any failure, or a passing one that was independently accepted), the due date, qualification evidence when the equipment requires it, any required check and the service state. A passing calibration awaiting acceptance does not count.
 - Filters run over the whole list, not the current page. Search is a case-insensitive "contains" match.
 - Equipment with a passing calibration that is overdue and also unqualified is labelled and filtered as Calibration overdue.

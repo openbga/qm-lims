@@ -42,7 +42,7 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 | Queue | Counts | Opens |
 |---|---|---|
 | Calibration overdue | In-service equipment whose latest counting calibration passed and is past its due date | Equipment, Calibration overdue |
-| Calibration due within 30 days | In-service, qualified-if-required equipment with a passing calibration due today to 30 days ahead and no missing required check | Equipment, Calibration due soon |
+| Calibration due within 30 days | In-service, qualified-if-required equipment with a passing calibration due today to 30 days ahead and no outstanding required check for the interval or after maintenance or repair | Equipment, Calibration due soon |
 | Equipment out of service | Equipment not in service | Equipment, Out of service |
 | Calibrations awaiting acceptance | Calibrations in state Awaiting acceptance | Calibrations, Awaiting acceptance |
 | Reagent lots awaiting release | Lots in state Awaiting release | Reagents, Awaiting release |

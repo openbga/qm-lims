@@ -56,6 +56,8 @@ A notice shows the asset, version, check number and time. Each point shows the a
 
 ## Rules and hidden logic
 
+- A correction keeps the original check time. Correcting an earlier measurement after maintenance or repair cannot turn it into a new measurement after the work.
+
 - If another person has corrected this entry, reload the equipment record and start from the new entry.
 - Corrected values are typed. Use **Record check** for new measurements. Every point must be within its inclusive tolerance, compared exactly.
 - A correction records your identity, the time, reason, original link and new outcome with `instrument_check.corrected`. No signature is required. A failure also records `equipment.out_of_service` if the instrument was in service. Earlier failures still need a signed assessment.

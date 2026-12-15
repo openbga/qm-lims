@@ -329,23 +329,12 @@ def _verdict(passed):
     return status("Pass", "success") if passed else status("Fail", "danger")
 
 
-def _readings(entry):
-    from django.utils.html import format_html_join
-
-    return format_html_join(
-        "",
-        "<div>{} · {} {} · {}{}</div>",
-        (
-            (
-                row["reference"],
-                row["value"],
-                point["unit"],
-                "Pass" if row["passed"] else "Fail",
-                f" · Device reading {row['capture']}" if row.get("capture") else "",
-            )
-            for point, row in zip(entry.plan.points, entry.readings, strict=True)
-        ),
-    )
+def reading_lines(entry):
+    """Use the same point values and verdicts in the full checks and the equipment log."""
+    for point, row in zip(entry.plan.points, entry.readings, strict=True):
+        verdict = "Pass" if row["passed"] else "Fail"
+        source = f" · Device reading {row['capture']}" if row.get("capture") else ""
+        yield f"{row['reference']} · {row['value']} {point['unit']} · {verdict}{source}"
 
 
 def check_panels(item, user):
@@ -427,7 +416,12 @@ def check_panels(item, user):
             [
                 cell(str(entry), sub=f"Version {entry.plan.version}"),
                 _verdict(entry.passed),
-                cell(_readings(entry), wrap=True),
+                cell(
+                    format_html_join(
+                        "", "<div>{}</div>", ((line,) for line in reading_lines(entry))
+                    ),
+                    wrap=True,
+                ),
                 cell(when(entry.checked_at), sub=person(entry.recorded_by)),
                 cell(f"Corrects check {entry.corrects_id}", sub=entry.reason, wrap=True)
                 if entry.corrects_id

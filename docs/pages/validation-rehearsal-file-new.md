@@ -4,7 +4,7 @@ urls: validation:rehearsal_file_new, validation:rehearsal_file
 views: validation.views.rehearsal_file_new, validation.views.rehearsal_file
 templates: analytical/raw_file_form.html
 models: validation.RehearsalFile, validation.Rehearsal, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-15
 summary: Attach a file of evidence to a rehearsal, such as a restore check report or a reconciliation record. The file is kept exactly as received, with its SHA-256.
 ---
 
@@ -56,7 +56,7 @@ Attach a file of evidence to a rehearsal, such as a restore check report, a back
 
 ## Rules and hidden logic
 
-- **Refusals** (form error, status 422, nothing stored): "The file is empty."; "The file is larger than the limit of ..."; "A rehearsal holds at most 20 files."; "This file content is already attached to this rehearsal." (same checksum); "This deployment has reached its storage limit for files. The file was not stored." (only where the deployment sets a total ceiling, counted over raw-data and rehearsal files together); "Describe what the file is."
+- **Refusals** (form error, status 422, nothing stored): "The file is empty."; "The file is larger than the limit of ..."; "A rehearsal holds at most 20 files."; "This file content is already attached to this rehearsal." (same checksum); "This deployment has reached its storage limit for files. The file was not stored." (only where the deployment sets a total ceiling, shared by raw data, rehearsal files, reagent certificates and equipment service reports); "Describe what the file is."
 - **File name**: only the base name is kept, control characters removed; an empty or over-long name is refused.
 - **Far oversized upload**: an upload that declares much more than the size limit is refused before it is received with the "Upload too large" page (status 413); role and record checks do not run for such a request.
 - **Oversized upload**: a file over the limit that is stopped while arriving returns you to this page with "The file is larger than the limit of ... Nothing was stored." and the description to enter again. The browser also refuses a larger file when chosen (needs JavaScript); the server applies the limit in every case.

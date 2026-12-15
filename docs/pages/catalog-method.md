@@ -118,7 +118,7 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 
 ## Rules and hidden logic
 
-- Under **In the register now**, **Check required** means the instrument lacks a passing check for its current interval. Open the equipment record to see the approved points. A method listing cannot override this restriction.
+- Under **In the register now**, **Check required** means a required periodic check is missing. **Check after maintenance** or **Check after repair** means the work needs a later passing check or an independently accepted passing calibration. Open the equipment record to see what is due. A method listing cannot override this restriction.
 
 - The completion and due dates use the same laboratory format as the linked records. The total in **Proficiency testing** uses the laboratory’s number format.
 - **Order**: versions newest first; history oldest first.

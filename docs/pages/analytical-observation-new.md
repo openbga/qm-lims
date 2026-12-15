@@ -101,7 +101,7 @@ Record the next replicate observation of a test, with the location of its origin
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - A sample-unit entry is tied to the test revision shown. If another entry changes the next unit, reopen the test and check the number before entering the result.
 

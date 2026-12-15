@@ -4,7 +4,7 @@ urls: laboratory:reagent_certificate_new, laboratory:reagent_certificate_downloa
 views: laboratory.reagent_files.certificate_new, laboratory.reagent_files.certificate_download
 templates: ops/upload.html, 413.html
 models: laboratory.ReagentCertificate, laboratory.ReagentLot, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-15
 summary: Attach a certificate file, such as the supplier's certificate of analysis, to a reagent, standard or prepared solution lot. The file is kept unchanged with its checksum.
 ---
 
@@ -59,6 +59,8 @@ Keep the document that supports a lot (supplier's certificate of analysis, safet
 | Record revision (card) | `ReagentLot.revision` | Integer | — | Attaching raises it by 1 |
 
 ## Rules and hidden logic
+
+- The shared storage limit also counts equipment service reports, test raw data and rehearsal evidence.
 
 - **Never changed**: the file is stored, checksummed and returned. It is not displayed, converted or run. The database refuses any update or delete of a stored file.
 - **Refusals** (form error with status 422, nothing stored): "Describe what the file is."; "The file is empty."; "The file is larger than the limit of ..."; "This lot changed since you opened it. Review it and try again."; "A rejected or used-up lot takes no further files."; "A lot holds at most 10 certificate files."; "This file content is already attached to this lot." (same checksum); "This deployment has reached its storage limit for files. The file was not stored." (only where the deployment sets a ceiling for all files together). A file name that is empty after cleaning, or longer than 200 characters, is refused; only the base name is kept.
