@@ -272,6 +272,8 @@ def isolate_rows(found):
             cell(
                 f"{isolate.test.label} {isolate.test.test_code}",
                 test_url(isolate.test),
+                identifier=True,
+                wrap=True,
                 sub=f"Sample {isolate.test.sample.reference}"
                 if isolate.test.sample_id
                 else isolate.test.spec.name,
@@ -437,7 +439,13 @@ def isolate_list(request):
                 cell(
                     subject.lot.number, subject.lot_url, sub=subject.lot.material, identifier=True
                 ),
-                cell(f"{test.label} {test.test_code}", test_url(test), sub=subject.source),
+                cell(
+                    f"{test.label} {test.test_code}",
+                    test_url(test),
+                    identifier=True,
+                    wrap=True,
+                    sub=subject.source,
+                ),
                 stamp(isolate.recorded_at),
                 identification.get_method_display() if identification else "",
                 isolate_state(identification),

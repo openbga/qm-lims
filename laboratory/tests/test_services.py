@@ -797,6 +797,8 @@ def test_use_pages_show_the_sample_reference_and_keep_raw_context_as_fallback(cl
     detail = client.get(
         reverse("laboratory:equipment_detail", args=[equipment.pk])
     ).content.decode()
+    url = reverse("quality:lot_detail", args=[sample.lot_id])
+    assert f'<a class="vr-id-link" href="{url}">SYN-WORK-77</a>' in detail
     assert "SYN-WORK-77" in detail and "external.batch EXT-9" in detail
     assert f'href="{reverse("quality:lot_detail", args=[sample.lot_id])}"' in listing
 

@@ -379,7 +379,11 @@ def _checklist_facts(item):
     return [
         (
             "Method version",
-            ui.cell(str(item.method), reverse("catalog:method", args=[item.method.method_id])),
+            ui.cell(
+                str(item.method),
+                reverse("catalog:method", args=[item.method.method_id]),
+                identifier=True,
+            ),
         ),
         ("Document", item.method.document_ref),
         ("Checklist version", item.version),
@@ -495,7 +499,15 @@ def _facts(sheet):
     ]
     if sheet.checklist_id:
         facts += [
-            ("Checklist", ui.cell(str(sheet.checklist), _url("checklist", sheet.checklist_id))),
+            (
+                "Checklist",
+                ui.cell(
+                    str(sheet.checklist),
+                    _url("checklist", sheet.checklist_id),
+                    identifier=True,
+                    wrap=True,
+                ),
+            ),
             ("Document", sheet.checklist.method.document_ref),
         ]
     if sheet.test_id:

@@ -1256,7 +1256,10 @@ def decisions_section(q):
     return section(
         "Decisions relying on it",
         [("Decision", False), ("Record", False)],
-        [[kind, cell(label, href)] for kind, label, href in relied_on(q)],
+        [
+            [kind, cell(label, href, identifier=True, wrap=kind != "Release")]
+            for kind, label, href in relied_on(q)
+        ],
         "No decision has relied on this qualification yet.",
     )
 

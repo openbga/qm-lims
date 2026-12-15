@@ -440,6 +440,8 @@ def _organism_rows(found):
                 f"{test.label} {test.test_code}",
                 reverse("analytical:test_detail", args=[test.pk]),
                 sub=subject.source,
+                identifier=True,
+                wrap=True,
             )
         rows.append(
             [

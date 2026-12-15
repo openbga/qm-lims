@@ -434,6 +434,7 @@ def isolate_detail(request, pk):
                 cell(
                     ", ".join(i.identifier for i in covering),
                     investigation_url(covering[0]) if len(covering) == 1 else None,
+                    identifier=len(covering) == 1,
                 ),
             )
         )

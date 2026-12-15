@@ -293,7 +293,11 @@ def work_labels(pairs):
 def work_cell(use, resolved):
     labels, links = resolved[:2]
     key = (use.context_type, str(use.context_id))
-    return cell(labels.get(key, f"{use.context_type} {use.context_id}"), links.get(key))
+    return cell(
+        labels.get(key, f"{use.context_type} {use.context_id}"),
+        links.get(key),
+        identifier=use.context_type == "quality.sample",
+    )
 
 
 def when(moment):
