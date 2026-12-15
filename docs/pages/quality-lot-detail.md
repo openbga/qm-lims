@@ -3,7 +3,7 @@ title: Lot record
 urls: quality:lot_detail
 views: quality.views.lot_detail
 templates: quality/lot_detail.html, quality/includes/quality_events.html
-models: impact.Assessment, impact.Item, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Sample, quality.Result, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, sampling.LotAssignment, reporting.Report, stability.RetentionObligation, quality.QualityEventLink, quality.QualityEventDeadline, manufacturing.Link
+models: impact.Assessment, impact.Item, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Sample, quality.Result, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, sampling.LotAssignment, reporting.Report, stability.RetentionObligation, suppliers.Reconfirmation, quality.QualityEventLink, quality.QualityEventDeadline, manufacturing.Link
 reviewed: 2026-12-14
 summary: Everything about one material lot: its receipt, supplier certificates, samples and signatures, and the actions that take it out of quarantine.
 ---
@@ -52,6 +52,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - Sign-in required. Viewing requires one of **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
 - Only analysts see **Add sample**, **Record sampling** and **Record result**.
 - **Record receipt details** and **Correct receipt details**: analysts only, while the lot is Quarantine. Other roles do not see them and receive 403 if they open those pages directly.
+- **Confirm certificate** and **Do not confirm certificate** appear only for independent Quality staff when all required comparison evidence is ready.
 - **Record supplier certificate**: analysts only, while the lot is Quarantine, was received from a supplier and has approved requirements. Other roles do not see it and receive 403 if they open that page directly. Every viewer can open a supplier certificate record from its number.
 - **Supplier results in place of tests**: every viewer can open a record from its number. Nothing is proposed, accepted or withdrawn on this page: analysts propose from the supplier certificate record, and reviewers accept on the acceptance record.
 - **Review result**: reviewers only, and never the analyst who recorded that result.
@@ -82,6 +83,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - **Reassessments** card (a Released lot, or any lot that has one; after the Dates history card): a table with Reassessment (RA-n, a link), Status (Open, Suitable, "Use ended" or Withdrawn), Sample (the reference, with "sampled" and the date), Started (time and "by" the user) and New retest date ("None" unless it gave one), with the note "A released lot with a retest date is examined again on a sample taken for the purpose; its tests belong to the reassessment and this record does not change. Quality concludes it: the material is suitable until a later retest date, never after the expiry date, or its use ends." and, when a reassessment cannot start and the table does not already say why (none is open and none ended the lot's use), the reason, for example "The lot has no retest date. A reassessment gives a released lot a later retest date." Header of the card: **Start reassessment** for analyst or quality users when one can start.
 - **Impact assessments** card (only when an impact assessment names the lot, one of its tests, a stability study of it or one of its certificates; after the Reassessments card): Assessment (IA-n, a link, with the problem beneath), Status (Open, Concluded or Withdrawn), This lot (the decision on the lot's own record, "No decision", or "Named through its records" when only its tests, studies or certificates are named) and Hold (the hold placed through the assessment, a link with its state, or a dash). A note says an impact assessment records what a failure affected and the decision on each record, changes nothing on this lot, and a hold placed through it is this lot's quality hold. Newest assessment first.
 - **Dates history** card (when the lot has any dates record; closed until opened): every record oldest first, "Dates recorded" or "Dates corrected", the time, the reason and "Recorded by" with the user. A correction lists each of Expiry date, Retest date and Basis that changed as old value → new value; a missing date reads "None".
+- **Review supplier comparisons** under **Supplier results on hold** jumps to the affected tests. The hold limits new reliance. Laboratory testing remains available.
+- **Supplier comparisons** shows a hold and any comparison due or signed. Links open the qualification, due lot, certificate and test. The signed view keeps its original evidence.
 - **Quality events** lists current links on the lot and on its test results, including those of stability pulls and reassessments. Select the test number to work with a result link. The card appears for quality or when links have been recorded. It shows the current count, the event type, system, number, external revision when given, the original revision, the submitted result and time for a test, who recorded the link, when and why. **Quality event link history** opens the full sequence, oldest first. Each correction or withdrawal identifies the link it replaces.
 - **Due date** shows the current reminder for a linked deviation or corrective action, its source revision if supplied, who recorded it and when. An unknown or cleared date is marked. **Quality event due date history** shows all dates that applied here, with reasons and changes.
 - **Supplier certificates** card, header: **Record supplier certificate** for analysts, when the lot is Quarantine, its current receipt details say "Received from a supplier" and it has approved requirements.
@@ -108,6 +111,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | **Correct receipt details** | Analyst role, lot is Quarantine and has receipt details | Analyst | Opens Correct receipt details, prefilled with the current details |
 | **Trace shipments** | Always | Any viewer | Opens Manufacturing batches with the exact lot number selected. Open each batch to see its current shipments and link history |
 | Supplier code link | Receipt details name a supplier | Any viewer | Opens the supplier record |
+| **Confirm certificate** / **Do not confirm certificate** | Comparison ready and signer independent | Quality | Opens the decision for a reason and signature |
 | **Record supplier certificate** | Analyst role, lot is Quarantine, current receipt details say "Received from a supplier" and the lot has approved requirements | Analyst | Opens Record supplier certificate for this lot |
 | Certificate number link | One per supplier certificate | Any viewer | Opens the supplier certificate record |
 | Record link (SRA-n) | One per supplier result proposed or accepted in place of a test | Any viewer | Opens the supplier result acceptance record, where a reviewer accepts it and it can be withdrawn |
@@ -177,8 +181,15 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Test, Result, Limits, Analyst, Review | `Result.test_code`, `value`, `unit`, `lower_limit`, `upper_limit`, `analyst`, `state` | Text, decimal with unit | — | Foundation manual results only; "Out of specification" when outside the inclusive limits |
 | Report link | `Report.number` | Text | — | Issued certificates for this lot |
 | Signature lines | `ElectronicSignature.object_id`, `revision`, `signer_name`, `meaning`, `signed_at` | Text, integer, date-time | — | Who signed which meaning, when, bound to which revision |
+| Supplier comparisons / Due for testing in full / Supplier results on hold | `Reconfirmation.trigger`, `.basis` | Label and text | — | Reason for comparison, tests affected and first lot held |
+| Test / Specification / Supplier / Laboratory / Lab minus supplier | `Reconfirmation.evidence` | Result, unit and difference | — | One row per compared laboratory result, both specification outcomes, sample, certificate and reviewer. The difference needs two exact numbers in the same unit. An estimate shows "Not comparable numerically". |
+| Confirmed / Not confirmed | `Reconfirmation.state`, `.reason`, `.signed_at` | Decision and signature | — | Quality's judgement and reason at signing |
 
 ## Rules and hidden logic
+
+- **Supplier comparison.** The qualifying receipt and later lots in receipt order cannot rely on supplier results for the held tests under any qualification. The supplier certificate can still be recorded. A comparison alone does not block disposition or change earlier signed acceptances.
+- Review every covered test in the laboratory before comparing. Each needs one current matching certificate result. If the lot calls for individual container evidence, each covered marked line needs its individual results. Other covered lines use the eligible lot results. An independent quality signer judges agreement without a preset tolerance. A failed comparison revokes the qualification and keeps the hold until a later fully tested lot is confirmed.
+- A changed count replaces the pending comparison. New or corrected results affect an unsigned comparison only. Open signed comparisons here to see the evidence as it stood.
 
 - Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
 - An inspection by lot size requires quality to sign the severity on the lot's requirements and sampling page before testing. Anyone who signed an inspection selection for the lot cannot release or reject it, even if a later assignment replaced that selection. A receipt correction holds sampling and release until quality reconciles the inspection. The lot shows neither sample action while its requirements are on hold, including while quality selects an inspection.
@@ -233,3 +244,4 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - [Holds](/stability/holds/)
 - Export record (the lot's complete record as one file).
 - [Audit trail](/audit/)
+- Confirm certificate and Do not confirm certificate.

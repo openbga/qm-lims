@@ -3,8 +3,8 @@ title: Reminders
 urls: planning:reminders
 views: planning.views.reminders
 templates: planning/reminders.html
-models: laboratory.StockEntry, laboratory.StockItem, laboratory.ConsumableLot, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, laboratory.GrowthPromotionCheck, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study
-reviewed: 2026-12-13
+models: laboratory.StockEntry, laboratory.StockItem, laboratory.ConsumableLot, validation.PeriodicReview, validation.ReviewFinding, monitoring.Schedule, monitoring.Missed, trending.Limits, trending.EvaluationAlert, laboratory.GrowthPromotionCheck, monitoring.Reading, monitoring.Sample, monitoring.Covered, analytical.AnalyticalTest, catalog.ProficiencyParticipation, laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.Qualification, stability.Pull, stability.Study, suppliers.SupplierQualification, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: What falls due soon: calibrations, pulls, reagent lots, stock to reorder, consumable expiry, qualifications, proficiency testing, monitoring samples and alerts, and periodic reviews for some roles. Each row opens the record.
 ---
 
@@ -61,11 +61,15 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Within | — | Today, 7, 14, 30, 60 or 90 days | No | How far ahead to look; default 30 days. "Today" shows what is due today or overdue |
-| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Proficiency testing; Sample holding times; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin); Low stock; Stock to reorder; Consumables |
+| Kind | — | Choice | No | All reminders; Calibrations; Stability pulls; Reagents and standards; Qualifications; Supplier reconfirmation; Proficiency testing; Sample holding times; Out-of-trend alerts; Monitoring excursions; Monitoring trend alerts; Monitoring samples; Periodic reviews (only offered to quality, auditor and admin); Low stock; Stock to reorder; Consumables |
 | Date | `Calibration.due_date`, `Pull.due_date`, `ReagentLot.last_use_on`, `Qualification.valid_until`, `ProficiencyParticipation.results_due` | Date | — | Calibration valid until, the pull's due date, the lot's last day of use, the qualification's last valid day, the day proficiency testing results are due, the day a sample holding time ends, the day the review of an out-of-trend result was signed (for media performance, the day its check was recorded), the day a monitoring sample with an excursion or trend alert was taken, or the first day of a scheduled sample's period; the list is sorted by it |
 | Status | — | Status | — | Calibration: "Overdue by N days", "Due today", "Due in N days". Pull: "Overdue: window closed …", "Due now, until …", "Window opens in N days". Lot: "Expires today", "Expires in N days". Qualification: "Last valid day today", "Expires in N days". Out-of-trend alert: "Not evaluated" (red). Monitoring excursion: "Not investigated" (red beyond an action limit, amber beyond an alert level). Monitoring trend alert: "Not investigated" (amber). Monitoring sample: "Missed, no reason recorded" (red), "Due today" or "Due now, until DATE" (amber), "Due from DATE" (neutral). Periodic review and review finding: "Overdue by N days" (red), "Due today" (amber), "Due in N days" (amber within 7 days, otherwise neutral); "In progress: PR-n" (neutral) when a review of that kind is open. Low stock: "Low in stock" (amber). Stock to reorder: "Reorder" (amber). Consumable: "Expires today" or "Expires in N days" (amber within 7 days, otherwise neutral) |
+| Supplier reconfirmation | `SupplierQualification.every_months`, `Reconfirmation.signed_at` | Date and link | — | Month anniversary, supplier, qualification, material and tests to compare |
 
 ## Rules and hidden logic
+
+- **Supplier reconfirmation** appears on the local day the approved month interval elapses, even if no lot arrives that day. The look-ahead window never shows it early. Open the qualification to see the current count and lot due.
+- The first anniversary runs from the first day covered, or confirmation of the last required initial lot. Later anniversaries run from the local day of confirmation. A shorter month uses its last day. Dates beyond the qualification's last day, revoked qualifications and lot-only intervals produce no reminder.
 
 - Calibrations: equipment in service whose latest counting calibration passed and was accepted, valid until today plus the window or earlier (overdue included).
 - Stability pulls: scheduled pulls of active studies whose window (due date ± the time point's window days) opens by the last day shown, including pulls due now and overdue ones, as on the Stability pulls list.
@@ -92,3 +96,4 @@ A dated list of laboratory work that falls due: calibrations of equipment in ser
 - [Excursions](/monitoring/excursions/) and [Trend alerts](/monitoring/trend-alerts/): the monitoring excursions and trend alerts and their investigations.
 - [Periodic reviews](/validation/reviews/): the reviews and findings behind the periodic review reminders.
 - [Work list](/planning/) and [Workload](/planning/workload/).
+- Supplier qualification record.

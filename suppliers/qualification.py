@@ -6,8 +6,8 @@ person records its evidence and another signs it. It decides nothing about a lot
 lot's rule set must allow reliance, and each result is accepted on the lot's own record.
 
 Lock order: the actor's account first, then the caller's own records (the lot), then the
-qualification rows. Signing a qualification locks the signer's account and that row only, so the
-two never wait on each other in a cycle.
+supplier row and then qualification rows. Signing a qualification takes the same supplier lock
+before the qualification. A count never waits on another lot.
 
 Published for the lot record:
 - ``reliance_finding(...)`` -> whether a qualification covers the supplier, material, test and
@@ -26,6 +26,7 @@ from django.utils import timezone
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
+from . import intervals
 from .models import SupplierQualification
 
 KEEPER_ROLE = "quality"
@@ -115,12 +116,19 @@ def record_qualification(
     valid_until,
     reason,
     evidence_url="",
+    initial_lots=None,
+    every_lots=None,
+    every_months=None,
 ):
     """Record the evidence for relying on a supplier's results for a material. It qualifies
     nothing until a different quality person signs it."""
-    require_role(actor, KEEPER_ROLE)
     _require_reason(reason)
     lock_account(actor)
+    require_role(actor, KEEPER_ROLE)
+    counts = {"initial_lots": initial_lots, "every_lots": every_lots, "every_months": every_months}
+    for name, count in counts.items():
+        if count is not None and (type(count) is not int or count <= 0):
+            raise ValidationError({name: "Enter a positive whole number or leave this blank."})
     qualification = SupplierQualification(
         supplier=supplier,
         material=material,
@@ -131,6 +139,7 @@ def record_qualification(
         valid_from=valid_from,
         valid_until=valid_until,
         recorded_by=actor,
+        **counts,
     )
     qualification.full_clean()
     qualification.save()
@@ -170,7 +179,8 @@ def approve_qualification(*, actor, pin, qualification, expected_revision, reaso
         if locked.recorded_by_id == actor.pk:
             raise PermissionDenied(SELF_APPROVAL)
         locked.state = STATE.APPROVED
-        locked.approved_at = timezone.now()
+        locked.approved_at = locked._signing_timestamp
+        intervals.reconcile(actor, locked.supplier, changing=locked)
 
     return sign_transition(
         actor=actor,
@@ -178,6 +188,7 @@ def approve_qualification(*, actor, pin, qualification, expected_revision, reaso
         obj=qualification,
         expected_revision=expected_revision,
         meaning="approved",
+        prepare=lambda: intervals.lock_for_qualification(qualification.pk),
         reason=reason,
         permission=KEEPER_ROLE,
         apply=apply,
@@ -191,7 +202,8 @@ def revoke_qualification(*, actor, pin, qualification, expected_revision, reason
         if locked.state != STATE.APPROVED:
             raise ValidationError("Only approved qualifications can be revoked.")
         locked.state = STATE.REVOKED
-        locked.revoked_at = timezone.now()
+        locked.revoked_at = locked._signing_timestamp
+        intervals.reconcile(actor, locked.supplier, changing=locked)
 
     return sign_transition(
         actor=actor,
@@ -199,6 +211,7 @@ def revoke_qualification(*, actor, pin, qualification, expected_revision, reason
         obj=qualification,
         expected_revision=expected_revision,
         meaning="revoked",
+        prepare=lambda: intervals.lock_for_qualification(qualification.pk),
         reason=reason,
         permission=KEEPER_ROLE,
         apply=apply,
@@ -257,10 +270,23 @@ def qualification_evidence(qualification):
         "evidence_ref": qualification.evidence_ref,
         "basis": qualification.basis,
         "approved_at": qualification.approved_at.isoformat(),
+        **(
+            {
+                "reconfirmation": {
+                    "initial_lots": qualification.initial_lots,
+                    "every_lots": qualification.every_lots,
+                    "every_months": qualification.every_months,
+                }
+            }
+            if qualification.has_interval
+            else {}
+        ),
     }
 
 
-def reliance_finding(supplier, material, test_code, received_on, qualifications=None):
+def reliance_finding(
+    supplier, material, test_code, received_on, qualifications=None, *, lock=False, receipt=None
+):
     """Whether the supplier's result for the test may be relied on for a lot of the material
     received on ``received_on``.
 
@@ -270,6 +296,14 @@ def reliance_finding(supplier, material, test_code, received_on, qualifications=
     subject = f"{supplier.code} · {material.code}"
     if not isinstance(received_on, datetime.date) or isinstance(received_on, datetime.datetime):
         return RelianceFinding(subject, False, ("The date the lot was received is not known.",))
+    if lock:
+        intervals.lock_suppliers(supplier.pk)
+    if refusal := intervals.hold_reason(
+        supplier, material, test_code, received_on, receipt=receipt
+    ):
+        return RelianceFinding(subject, False, (refusal,))
+    if lock:
+        qualifications = lock_qualifications(supplier, material)
     if qualifications is None:
         qualifications = list(
             SupplierQualification.objects.filter(supplier=supplier, material=material)

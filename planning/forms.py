@@ -223,6 +223,7 @@ class ReminderFilterForm(forms.Form):
             ("pull", "Stability pulls"),
             ("reagent", "Reagents and standards"),
             ("qualification", "Qualifications"),
+            ("supplier_reconfirmation", "Supplier reconfirmation"),
             ("proficiency", "Proficiency testing"),
             ("trend", "Out-of-trend alerts"),
             ("monitoring", "Monitoring excursions"),

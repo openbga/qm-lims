@@ -210,6 +210,7 @@ def lot_detail(request, pk):
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
     from sampling.inspections import correction
     from sampling.services import current_assignment, requires_plan_sampling
+    from suppliers.comparison_views import lot_comparisons
 
     assignment = current_assignment(lot)
     inspection_hold = correction(assignment) if assignment else ""
@@ -335,6 +336,7 @@ def lot_detail(request, pk):
             "can_record_dates": quarantine
             and request.user.groups.filter(name__in=dates.RECORD_ROLES).exists(),
             "supplier_accepted": any(item.state == "accepted" for item in acceptances),
+            "supplier_comparisons": lot_comparisons(request.user, lot, receipt, assignment),
             "can_record": can_record,
             "can_sample": can_record
             and not inspection_hold

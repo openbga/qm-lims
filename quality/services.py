@@ -156,6 +156,10 @@ def _add_receipt(*, actor, lot, reason, values, corrects=None):
         raise ValidationError("The correction changes nothing.")
     receipt.full_clean()
     receipt.save()
+    if receipt.supplier_id or (corrects and corrects.supplier_id):
+        from suppliers.intervals import receipt_changed
+
+        receipt_changed(actor, receipt.supplier_id, corrects.supplier_id if corrects else None)
     record_event(
         actor=actor,
         action="lot.receipt_corrected" if corrects else "lot.receipt_recorded",
@@ -170,6 +174,10 @@ def _add_receipt(*, actor, lot, reason, values, corrects=None):
 @transaction.atomic
 def receive_lot(*, actor, number, material, rules, reason, receipt):
     """Receive a lot into quarantine together with its receipt details, or not at all."""
+    if isinstance(receipt, dict) and receipt.get("supplier"):
+        # A supplied receipt can move a comparison. Lock the actor before the supplier
+        # just as for a receipt correction or signature.
+        get_user_model().objects.select_for_update(no_key=True).filter(pk=actor.pk).first()
     require_role(actor, "analyst")
     effective_rules(rules)
     if is_additional(rules):

@@ -91,8 +91,11 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         "sampling.samplingplanrevision",
     )
     approvals = ElectronicSignature.objects.filter(object_type__in=configuration)
-    # Five rule sets, thirteen methods, five specifications and five sampling plans.
-    assert approvals.count() == 5 + 13 + 5 + 5
+    # Five presets, thirteen methods, five specifications and five sampling plans,
+    # plus a separate device rule for the supplier comparison.
+    scoped = RuleSet.objects.get(code="device-supplier", status="approved")
+    assert approvals.filter(object_type="core.ruleset", object_id=str(scoped.pk)).count() == 1
+    assert approvals.count() == 5 + 13 + 5 + 5 + 1
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -105,11 +108,26 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     for lane in dashboard.lanes():
         lanes |= counts(lane.queues)
     assert lanes["Requirements not assigned"] == 1
-    assert lanes["Awaiting sampling"] == 1
+    assert lanes["Awaiting sampling"] == 1 + 3
+    assert set(dashboard.lot_queue("awaiting-sampling").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-0002",
+        "SYNTHETIC-LOT-RC-1",
+        "SYNTHETIC-LOT-RC-2",
+        "SYNTHETIC-LOT-RC-4",
+    }
+    assert lanes["Supplier results awaiting acceptance"] == 2
+    assert set(dashboard.lot_queue("supplier-results").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-RC-1",
+        "SYNTHETIC-LOT-RC-2",
+    }
     assert lanes["Tests open"] == 7  # three of 0003, the returned one, three of 0005
     assert lanes["Out of specification, investigation open"] == 2
     assert lanes["Awaiting review"] == 5
-    assert lanes["All results reviewed"] == 1
+    assert lanes["All results reviewed"] == 1 + 1
+    assert set(dashboard.lot_queue("results-reviewed").values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-0007",
+        "SYNTHETIC-LOT-RC-3",
+    }
     assert lanes["Blocked by an investigation"] == 2
     assert lanes["Certificates to issue"] == 7  # 0009 and six historical releases
     gates = counts(dashboard.gates())

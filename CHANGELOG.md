@@ -76,6 +76,22 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Material lots**
 
+- **Added**: Reconfirm a supplier’s certificate against reviewed laboratory results · Suppliers · 2026-12-14
+
+  Quality can set initial comparisons and lot or month intervals when recording a supplier qualification.
+  **Supplier comparisons** on the lot shows the stated and reviewed results side by side.
+  A due comparison blocks new reliance on the covered tests for that lot and later receipts until independent quality confirmation.
+
+  In the application: **Suppliers**
+
+  > **Technical notes**
+  >
+  > - Apply supplier migrations 0005 and 0006. Existing qualifications have no interval. Both acceptance and proposal check all active comparisons for the supplier, material and test. A cancellation, correction or earlier receipt updates all affected counts together, even across overlapping qualifications.
+  > - A failed comparison revokes the qualification in the same signature. Previous acceptances remain on file. A later fully tested lot must be confirmed before the hold lifts.
+  > - When a requirement provider marks lines for individual containers, the comparison checks its sampling coverage and excludes supplementary composite tests on those lines. Without that evidence, the comparison stays on hold.
+  > - Signed comparisons use `suppliers.comparison/1` evidence in the lot record. Product review adds `supplier-comparisons.csv` by signing date. **Reminders** lists elapsed month intervals.
+  > - The demonstration adds lots RC-1 through RC-4 and a separate elapsed month interval for the second synthetic supplier.
+
 - **Added**: Record preparations on received samples and aliquots · Sampling · 2026-12-14
 
   While a lot is in quarantine, analysts can open a received sample or aliquot and choose **More** then **Record preparation** to describe their work and the procedure version they used. **Preparations** keeps the original entry, corrections and withdrawals, including who recorded each one. A preparation leaves the quantity unchanged, and a current preparation prevents withdrawing its aliquot.
@@ -866,6 +882,13 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Close Columns on the first click · Lists · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
 
   Select **Done** as soon as **Columns** opens to return to the table. On a manufacturing batch you can switch between the material and shipment layouts without having to select **Done** twice.
+
+- **Fixed**: Keep estimates out of supplier result differences · Suppliers · 2026-12-14 · [#206](https://github.com/openbga/qm-lims/pull/206)
+
+  In **Supplier comparisons**, **Lab minus supplier** shows **Not comparable numerically** when the laboratory result is an estimate.
+  The estimate remains visible and earlier signed comparisons stay unchanged.
+
+  In the application: **Material lots**
 
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 

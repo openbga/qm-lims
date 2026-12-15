@@ -397,6 +397,8 @@ So that the queues and lists have something in them after a reset, `seed_demo --
 | Lot 0006: three tests awaiting review, one out of specification with its investigation open | Awaiting review, investigations, Blocked by an investigation |
 | Lot 0007 with every result reviewed; lot 0008 released with an issued certificate; lot 0009 released without one; lot 0010 rejected on receipt | All results reviewed; Certificates to issue |
 | Six months of synthetic lot decisions and submitted tensile-force failures, including invalidated, confirmed and open investigations | Planning, Lots and investigations |
+| Supplier `sup-syn-002` and device lots RC-1 through RC-4 under a separate signed rule that keeps identity in-house | `demo_reviewer` can accept results on RC-1 and RC-2. On RC-3, `demo_quality` can confirm the comparison to let `demo_analyst` propose a result on RC-4. The older qualification cannot bypass this hold. |
+| A separate solvent qualification of `sup-syn-002` with an elapsed two-month interval | Reminders, Supplier reconfirmation |
 | A stability study on lot 0009: a pull due now and a pull tested and reviewed, awaiting acceptance | Pulls due now, Pulls awaiting acceptance |
 | A monitoring point with approved limits, a weekly schedule, a sample awaiting review with a reading beyond its alert level | Monitoring samples, excursions |
 | A balance whose calibration runs out in 20 days, a pH meter calibration awaiting acceptance, a reagent lot awaiting release, a released lot that expires in 20 days, a training record awaiting `demo_analyst`'s acknowledgement and `demo_analyst`'s qualification for tensile testing that runs out in 25 days | Equipment, Reagents and standards, Training, Qualifications, Reminders |

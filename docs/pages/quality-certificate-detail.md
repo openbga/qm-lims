@@ -3,7 +3,7 @@ title: Supplier certificate record
 urls: quality:certificate_detail
 views: quality.certificate_views.certificate_detail
 templates: quality/certificate_detail.html
-models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier
+models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: One supplier certificate of a lot: what it states, each result compared with the lot's requirement, and its history. Analysts can correct it, withdraw it or propose a result in place of a test.
 ---
@@ -84,6 +84,8 @@ Shows one supplier certificate of a lot: the current record of what the certific
 | History entry | `SupplierCertificate.recorded_at`, `recorded_by`, `reason`, `corrects`; `SupplierCertificateWithdrawal.withdrawn_at`, `withdrawn_by`, `reason` | Date and time, user, text | — | One entry per record and one for the withdrawal. |
 
 ## Rules and hidden logic
+
+- A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file.
 
 - **Current record**: the page shows the record that no correction has replaced. Opening the address of a replaced record redirects to the current record of the same certificate. The buttons therefore always act on the current record.
 - **Comparison stands as recorded**: each result was compared with the lot's requirement when it was recorded, and that requirement is stored with it. The comparison is never recalculated.

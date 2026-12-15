@@ -3,7 +3,7 @@ title: Cancel lot received in error
 urls: quality:lot_cancel
 views: quality.rejection_views.lot_cancel
 templates: quality/closure.html
-models: quality.Lot, quality.LotDates, manufacturing.Batch, manufacturing.Link, core.ElectronicSignature, core.AuditEvent, core.PINCredential
+models: quality.Lot, quality.LotDates, core.ElectronicSignature, core.AuditEvent, core.PINCredential, suppliers.Reconfirmation, manufacturing.Batch, manufacturing.Link
 reviewed: 2026-12-14
 summary: Sign the cancellation of a lot recorded in error, such as a delivery recorded twice, before its material was used. Quality role only. Records are kept and the number is not reused.
 ---
@@ -63,6 +63,8 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 ## Rules and hidden logic
 
 - A quality person who signed the inspection for this lot cannot cancel it.
+
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with an error such as "Lot LOT-TEST-001 was released; its decision cannot change."
 - **Refused once the material was used** (listed on the page, nothing signed):

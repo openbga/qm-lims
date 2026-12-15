@@ -244,6 +244,8 @@ FORM_SURFACES = {
     "monitoring:investigation_conclude": ("lg", ("quality",)),
     # Suppliers
     "suppliers:new": ("md", ("quality",)),
+    "suppliers:confirm": ("lg", ("quality",)),
+    "suppliers:do_not_confirm": ("lg", ("quality",)),
     "suppliers:qualification_approve": ("md", ("quality",)),
     "suppliers:qualification_revoke": ("md", ("quality",)),
     "suppliers:qualification_new": ("md", ("quality",)),

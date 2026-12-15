@@ -3,7 +3,7 @@ title: Replace lot requirements
 urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
-models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent
+models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
@@ -88,6 +88,8 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 
 - Recording, correcting or withdrawing a preparation on this lot’s samples or aliquots counts as authoring lot data. You cannot sign a decision on conflicting requirements or a replacement of this lot’s requirements.
 - A person who selected an inspection cannot sign the replacement. The **receipt and its corrections** link opens the lot record. For a corrected receipt, check the original and new receipt references and the population under **Inspection evidence** or the versions in force. A replacement can link unchanged facts to the new receipt. A new inspection scheme, changed source or changed population cannot be approved after testing starts.
+
+- The material and required tests in force determine which supplier qualifications count the receipt. A changed count can replace a pending supplier comparison. It leaves previous signed comparisons and acceptances intact.
 
 - **What is resolved**: at the moment of signing, the approved version in force of the lot's own rule set (the highest version that applies now), the specification of every scope of the current requirements and their method versions in force for the same material and stage, and the additional rule sets in force that name the material, stage or scopes. An additional rule set approved since applies from the replacement; one that ended or no longer names the lot stops applying. The scopes cannot be changed here and the sampling plan version is kept. Nothing is merged or guessed.
 - **Nothing to replace**: the page does not open ("The versions frozen for this lot are the ones in force now. There is nothing to replace.") when the lot's rule set version, every additional rule set and specification version and every requirement line are the same as frozen.

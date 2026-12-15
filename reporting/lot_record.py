@@ -170,6 +170,7 @@ LOT_SECTIONS = (
         "quality.SupplierResultAcceptance",
         _lot,
     ),
+    Section("supplier_comparisons", "Supplier comparisons", "suppliers.Reconfirmation", _lot),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
     Section("inspections", "Inspection decisions", "catalog.InspectionDecision", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
