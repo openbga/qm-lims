@@ -137,7 +137,7 @@ def review_list(request):
         label, tone = services.review_status(item, item.open_findings, count_text=display_number)
         rows.append(
             [
-                cell(item.label, review_url(item), sub=item.procedure_ref),
+                cell(item.label, review_url(item), sub=item.procedure_ref, identifier=True),
                 item.get_kind_display(),
                 calendar_period(item.period_start, item.period_end),
                 person(item.reviewer),
@@ -201,6 +201,7 @@ def finding_list(request):
             cell(
                 finding.label,
                 reverse("validation:review_detail", args=[finding.review_id]) + "#findings-heading",
+                identifier=True,
             ),
             status(*services.finding_status(finding, today=today)),
             cell(finding.description, wrap=True),
@@ -479,6 +480,7 @@ def _system_sections(evidence):
                         item["label"],
                         reverse("validation:rehearsal_detail", args=[item["id"]]),
                         sub=item["title"],
+                        identifier=True,
                     ),
                     kinds[item["kind"]],
                     item["performed_on"],
@@ -508,7 +510,11 @@ def _system_sections(evidence):
             ],
             [
                 [
-                    cell(item["label"], reverse("validation:review_detail", args=[item["id"]])),
+                    cell(
+                        item["label"],
+                        reverse("validation:review_detail", args=[item["id"]]),
+                        identifier=True,
+                    ),
                     review_kinds[item["kind"]],
                     f"{item['period'][0]} to {item['period'][1]}",
                     review_outcomes[item["outcome"]],
@@ -529,7 +535,11 @@ def _system_sections(evidence):
             ],
             [
                 [
-                    cell(item["label"], reverse("validation:review_detail", args=[item["review"]])),
+                    cell(
+                        item["label"],
+                        reverse("validation:review_detail", args=[item["review"]]),
+                        identifier=True,
+                    ),
                     cell(item["description"], wrap=True),
                     cell(item["action"], wrap=True),
                     item["due_on"] or "",

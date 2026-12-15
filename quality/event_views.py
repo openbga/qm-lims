@@ -265,11 +265,17 @@ def events_due(request):
                     row.number,
                     reverse("quality:event_deadline", args=[row.current_link]),
                     sub=row.system,
+                    identifier=True,
                 ),
                 calendar_day(row.due_on),
                 row.get_kind_display(),
                 row.external_revision,
-                cell(str(link.subject), _source_url(link) + "#quality-events-heading"),
+                cell(
+                    str(link.subject),
+                    _source_url(link) + "#quality-events-heading",
+                    identifier=True,
+                    wrap=bool(link.test_id),
+                ),
             ]
         )
     return list_page(

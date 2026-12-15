@@ -323,6 +323,7 @@ def equipment_list(request):
                     item.asset_id,
                     reverse("laboratory:equipment_detail", args=[item.pk]),
                     sub=item.description,
+                    identifier=True,
                 ),
                 item.category,
                 item.location,
@@ -912,7 +913,9 @@ def calibration_list(request):
     rows = [
         [
             cell(
-                c.equipment.asset_id, reverse("laboratory:equipment_detail", args=[c.equipment_id])
+                c.equipment.asset_id,
+                reverse("laboratory:equipment_detail", args=[c.equipment_id]),
+                identifier=True,
             ),
             when(c.performed_at),
             calendar_day(c.due_date),
@@ -1282,7 +1285,10 @@ def decisions_section(q):
     return section(
         "Decisions relying on it",
         [("Decision", False), ("Record", False)],
-        [[kind, cell(label, href)] for kind, label, href in relied_on(q)],
+        [
+            [kind, cell(label, href, identifier=True, wrap=kind != "Release")]
+            for kind, label, href in relied_on(q)
+        ],
         "No decision has relied on this qualification yet.",
     )
 
@@ -1310,6 +1316,7 @@ def training_section(q):
                     t.identifier,
                     reverse("laboratory:training_detail", args=[t.pk]),
                     sub=t.document_ref,
+                    identifier=True,
                 ),
                 t.get_kind_display(),
                 t.get_outcome_display(),
@@ -1468,6 +1475,7 @@ def training_list(request):
                     t.identifier,
                     reverse("laboratory:training_detail", args=[t.pk]),
                     sub=t.document_ref,
+                    identifier=True,
                 ),
                 person(t.trainee),
                 t.activity,
@@ -1596,6 +1604,7 @@ def training_detail(request, pk):
                             f"QUAL-{q.pk}",
                             reverse("laboratory:qualification_detail", args=[q.pk]),
                             sub=q.activity,
+                            identifier=True,
                         ),
                         qualified_for(q),
                         calendar_day(q.valid_until),
@@ -1755,6 +1764,7 @@ def reagent_list(request):
                     lot.identifier,
                     reverse("laboratory:reagent_detail", args=[lot.pk]),
                     sub=lot.name,
+                    identifier=True,
                 ),
                 lot.get_kind_display(),
                 lot.lot_number,
@@ -2191,6 +2201,7 @@ def reagent_detail(request, pk):
                         lot.item.code,
                         reverse("laboratory:stock_item_detail", args=[lot.item_id]),
                         sub=lot.item.name,
+                        identifier=True,
                     )
                     if lot.item_id
                     else "",
@@ -2261,6 +2272,7 @@ def reagent_detail(request, pk):
                                     c.source.identifier,
                                     reverse("laboratory:reagent_detail", args=[c.source_id]),
                                     sub=c.source.name,
+                                    identifier=True,
                                 ),
                                 _quantity(c),
                                 day(c.source_last_use_on) if c.source_last_use_on else "",
@@ -2387,6 +2399,7 @@ def reagent_detail(request, pk):
                             c.solution.identifier,
                             reverse("laboratory:reagent_detail", args=[c.solution_id]),
                             sub=c.solution.name,
+                            identifier=True,
                         ),
                         _quantity(c),
                         calendar_day(c.solution.received_on),
@@ -2410,7 +2423,12 @@ def reagent_detail(request, pk):
                 [("Assessment", False), ("Period of concern", False), ("Status", False)],
                 [
                     [
-                        cell(a.label, reverse("impact:detail", args=[a.pk]), sub=a.title),
+                        cell(
+                            a.label,
+                            reverse("impact:detail", args=[a.pk]),
+                            sub=a.title,
+                            identifier=True,
+                        ),
                         calendar_period(a.period_from, a.period_until),
                         status(*_assessment_status(a)),
                     ]
@@ -2561,6 +2579,7 @@ def _growth_sections(checks):
                         c.compared_with.identifier,
                         reverse("laboratory:reagent_detail", args=[c.compared_with_id]),
                         sub=c.compared_with.name,
+                        identifier=True,
                     )
                     if c.compared_with_id
                     else "",
@@ -2568,6 +2587,7 @@ def _growth_sections(checks):
                         c.reference_medium.identifier,
                         reverse("laboratory:reagent_detail", args=[c.reference_medium_id]),
                         sub=c.reference_medium.name,
+                        identifier=True,
                     )
                     if c.reference_medium_id
                     else "",
@@ -3158,12 +3178,15 @@ def use_list(request):
     for u in page:
         if u.equipment_id:
             resource = cell(
-                u.equipment.asset_id, reverse("laboratory:equipment_detail", args=[u.equipment_id])
+                u.equipment.asset_id,
+                reverse("laboratory:equipment_detail", args=[u.equipment_id]),
+                identifier=True,
             )
         else:
             resource = cell(
                 u.reagent_lot.identifier,
                 reverse("laboratory:reagent_detail", args=[u.reagent_lot_id]),
+                identifier=True,
             )
         rows.append(
             [

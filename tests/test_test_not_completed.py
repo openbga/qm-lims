@@ -653,7 +653,11 @@ def test_the_pages_offer_the_record_to_quality_and_show_what_follows(world, clie
     assert "signed that this test cannot be completed" in text
     assert "the sample was lost, damaged or used up" in text
     repeat = AnalyticalTest.objects.get(parent=assay)
-    assert reverse("analytical:test_detail", args=[repeat.pk]) in text
+    repeat_url = reverse("analytical:test_detail", args=[repeat.pk])
+    # A linked identifier keeps the identifier figures in the link colour (a.vr-id-link).
+    assert f'<a class="vr-id-link" href="{repeat_url}">{repeat.label}</a>' in text
+    lot_url = reverse("analytical:lot_testing", args=[assay.lot_id])
+    assert f'Lot <a class="vr-id-link" href="{lot_url}">{assay.lot.number}</a>' in text
     assert page not in text
     listing = client.get(reverse("analytical:test_list"), {"state": "not_completed"})
     assert assay.label in listing.content.decode()
@@ -814,3 +818,23 @@ def test_a_pull_failure_found_on_an_unfinished_test_is_accepted_and_shown(people
     client.force_login(people["quality"])
     page = client.get(reverse("stability:study_detail", args=[study.pk])).content.decode()
     assert "Fails · test not completed" in page
+    # The generic record page: a linked first cell is the row's link, as on the lists, and a
+    # linked identifier in a fact keeps the identifier figures (a.vr-id-link).
+    pull_url = reverse("stability:pull_detail", args=[pull.pk])
+    assert f'<th scope="row"><a class="vr-row-link vr-id" href="{pull_url}">' in page
+    lot_url = reverse("quality:lot_detail", args=[study.lot_id])
+    assert f'<a class="vr-id-link" href="{lot_url}">{study.lot.number}</a>' in page
+    detail = client.get(reverse("analytical:test_detail", args=[test.pk])).content.decode()
+    # The header names the pull as a linked identifier that may wrap at the label's spaces but
+    # not inside the study's identifier, and the notice names the investigation the readings
+    # opened as one.
+    pull_link = (
+        f'<a class="vr-id-link text-wrap" href="{pull_url}">'
+        f'<span class="vr-nowrap">{study.identifier}</span> · {pull.timepoint}</a>'
+    )
+    assert f"Stability pull {pull_link}" in detail
+    investigation_url = reverse("analytical:investigation_detail", args=[investigation.pk])
+    assert (
+        f'(91.0) opened <a class="vr-id-link" href="{investigation_url}">{investigation.label}</a>'
+        in detail
+    )

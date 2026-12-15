@@ -115,7 +115,7 @@ def stock_item_list(request):
     held = stock_items.item_stock(list(page))
     rows = [
         [
-            cell(item.code, _item_url(item), sub=item.name),
+            cell(item.code, _item_url(item), sub=item.name, identifier=True),
             item.get_kind_display(),
             _stock_cell(item, held[item.pk], parts=False),
             stock_items.level_text(item),
@@ -271,6 +271,7 @@ def _consumable_lots(item, held, today):
                     lot.identifier,
                     reverse("laboratory:consumable_detail", args=[lot.pk]),
                     sub=lot.lot_number,
+                    identifier=True,
                 ),
                 calendar_day(lot.expiry_date) if lot.expiry_date else "",
                 cell(
@@ -310,6 +311,7 @@ def _reagent_lots(item, held, today):
                     lot.identifier,
                     reverse("laboratory:reagent_detail", args=[lot.pk]),
                     sub=lot.lot_number,
+                    identifier=True,
                 ),
                 calendar_day(lot.last_use_on),
                 cell(left, numeric=True),

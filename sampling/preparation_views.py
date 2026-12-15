@@ -67,7 +67,7 @@ def panels(sample, aliquot=None):
         records = records.filter(aliquot=aliquot)
     rows = [
         [
-            cell(item.identifier, _detail(item)),
+            cell(item.identifier, _detail(item), identifier=True),
             _status(item),
             item.aliquot.identifier if item.aliquot else sample.reference,
             cell(item.procedure, sub=item.procedure_version, wrap=True),
@@ -101,7 +101,10 @@ def preparation_detail(request, pk):
     sample, aliquot = item.sample, item.aliquot
     trail = _trail(sample, aliquot)
     facts = [
-        ("Lot", cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id]))),
+        (
+            "Lot",
+            cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id]), identifier=True),
+        ),
         ("Sample", cell(*trail[1])),
     ]
     if aliquot:
@@ -118,14 +121,14 @@ def preparation_detail(request, pk):
         facts.append(
             (
                 "Withdraws" if item.withdrawn else "Corrects",
-                cell(item.corrects.identifier, _detail(item.corrects)),
+                cell(item.corrects.identifier, _detail(item.corrects), identifier=True),
             )
         )
     if following := getattr(item, "corrected_by", None):
         facts.append(
             (
                 "Withdrawn by" if following.withdrawn else "Corrected by",
-                cell(following.identifier, _detail(following)),
+                cell(following.identifier, _detail(following), identifier=True),
             )
         )
     actions = []

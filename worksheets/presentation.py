@@ -68,6 +68,7 @@ def _facts(record, exceptions, when=""):
                 f"T-{test_id}",
                 test_url(test_id),
                 sub=f"{record['code']} · {state} · revision {record['revision']}",
+                identifier=True,
             ),
         ),
         (label("result"), _result(record)),
@@ -86,6 +87,7 @@ def _facts(record, exceptions, when=""):
                     f"INV-{inv['id']}",
                     reverse("analytical:investigation_detail", args=[inv["id"]]),
                     sub=status,
+                    identifier=True,
                 ),
             )
         )
@@ -106,6 +108,7 @@ def _facts(record, exceptions, when=""):
                         f"{batch['state'].capitalize()} · QC {batch['status']}"
                         f" · revision {batch['revision']}"
                     ),
+                    identifier=True,
                 ),
             )
         )

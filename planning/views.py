@@ -448,6 +448,7 @@ def workload(request):
                     item.asset_id,
                     reverse("laboratory:equipment_detail", args=[item.pk]),
                     sub=item.description,
+                    identifier=True,
                 ),
                 "fitness": status(label, tone),
                 "calibration_due": item.last_due,

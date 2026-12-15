@@ -105,7 +105,7 @@ def consumable_list(request):
         state = consumables.standing(lot, today)
         rows.append(
             [
-                cell(lot.identifier, _lot_url(lot), sub=lot.item.name),
+                cell(lot.identifier, _lot_url(lot), sub=lot.item.name, identifier=True),
                 lot.lot_number,
                 calendar_day(lot.received_on),
                 calendar_day(lot.expiry_date) if lot.expiry_date else "",
@@ -250,6 +250,7 @@ def consumable_detail(request, pk):
                         lot.item.code,
                         reverse("laboratory:stock_item_detail", args=[lot.item_id]),
                         sub=lot.item.name,
+                        identifier=True,
                     ),
                 ),
                 ("Supplier lot", lot.lot_number),

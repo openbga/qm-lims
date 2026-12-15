@@ -141,11 +141,12 @@ def evidence_list(request):
     for item in page:
         rows.append(
             [
-                cell(item.identifier, _detail_url(item), sub=item.title),
+                cell(item.identifier, _detail_url(item), sub=item.title, identifier=True),
                 cell(
                     item.method.code,
                     reverse("catalog:method", args=[item.method_id]),
                     sub=item.method.title,
+                    identifier=True,
                 ),
                 item.get_kind_display(),
                 cell(item.report_ref, wrap=True),
@@ -489,6 +490,7 @@ def evidence_detail(request, pk):
                             f"{revision.method.code} v{revision.version}",
                             reverse("catalog:method", args=[revision.method_id])
                             + f"#version-{revision.pk}",
+                            identifier=True,
                         ),
                         revision.get_status_display(),
                         "Yes" if revision.pk in in_force else "No",

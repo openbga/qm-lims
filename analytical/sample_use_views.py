@@ -51,17 +51,24 @@ def _source_cell(use):
             use.aliquot.identifier,
             reverse("sampling:aliquot_detail", args=[use.aliquot_id]),
             sub="Aliquot",
+            identifier=True,
         )
     if use.sample_id:
         return cell(
             use.sample.reference,
             reverse("sampling:sample_detail", args=[use.sample_id]),
             sub="Sample",
+            identifier=True,
         )
     test = use.test
     if test.pull_id is not None:
         return cell(test.pull.label, test.subject_url, sub="Stability pull")
-    return cell(test.reassessment.sample_reference, test.subject_url, sub="Reassessment sample")
+    return cell(
+        test.reassessment.sample_reference,
+        test.subject_url,
+        sub="Reassessment sample",
+        identifier=True,
+    )
 
 
 def _subject_facts(test):
@@ -144,6 +151,7 @@ def subject_section(uses, held, *, what):
                     use.test.label,
                     reverse("analytical:test_detail", args=[use.test_id]),
                     sub=use.test.test_code,
+                    identifier=True,
                 ),
                 cell(quantity_text(use.quantity, use.quantity_unit), numeric=True),
                 cell(when(use.used_at), sub=person(use.recorded_by)),
