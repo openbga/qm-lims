@@ -35,6 +35,7 @@ from .ui import (
     action,
     cell,
     form_page,
+    grid_columns,
     person,
     record_page,
     run_form,
@@ -329,7 +330,7 @@ def _log_row(kind, obj, uses):
     if kind == "service":
         return [
             "Returned to service" if obj.action == "signed.approved" else "Out of service",
-            cell(format_html('<span class="vr-recorded-text">{}</span>', obj.reason), wrap=True),
+            cell(obj.reason, wrap=True) | {"recorded": True},
             person(obj.actor),
             "",
             "",
@@ -337,14 +338,14 @@ def _log_row(kind, obj, uses):
     if kind == "use":
         return [
             "Use",
-            work_cell(obj, uses),
+            work_cell(obj, uses) | {"wrap": True},
             person(obj.used_by),
             "",
             cell(obj.activity, sub=obj.test_code),
         ]
     next_entry = getattr(obj, "correction", None)
     if kind == "check":
-        from .check_views import _readings
+        from .check_views import reading_lines
 
         link = []
         if obj.corrects_id:
@@ -352,24 +353,23 @@ def _log_row(kind, obj, uses):
         if next_entry:
             link.append(f"Corrected by check {next_entry.pk}")
         return [
-            cell(str(obj), sub="Pass" if obj.passed else "Fail"),
-            cell(_readings(obj), wrap=True),
+            cell(
+                str(obj),
+                sub=("Pass" if obj.passed else "Fail") + (" · Corrected" if next_entry else ""),
+            ),
+            cell("\n".join(reading_lines(obj)), wrap=True) | {"recorded": True},
             person(obj.recorded_by),
             "",
             cell(" · ".join(link), sub=obj.reason, wrap=True),
         ]
+    # Keep correction links with the entry even when optional columns are hidden.
     link = ""
-    if next_entry:
-        link = cell(f"Corrected by {next_entry.label}", _detail(next_entry), wrap=True)
-    elif obj.corrects_id:
-        link = cell(
-            f"Corrects {obj.corrects.label}",
-            _detail(obj.corrects),
-            sub=obj.correction_reason,
-            wrap=True,
-        )
+    related = next_entry or obj.corrects
+    if related:
+        label = f"{'Corrected by' if next_entry else 'Corrects'} {related.label}"
+        link = format_html('<a href="{}" title="{}">{}</a>', _detail(related), label, label)
     return [
-        cell(obj.label, _detail(obj), identifier=True),
+        cell(obj.label, _detail(obj), identifier=True, sub=link),
         cell(
             obj.description,
             sub="Required a pass" if obj.requires_check else "",
@@ -377,7 +377,7 @@ def _log_row(kind, obj, uses):
         ),
         person(obj.performed_by) if obj.performed_by else obj.provider,
         _file(obj.report),
-        link,
+        cell(obj.correction_reason, wrap=True) if obj.correction_reason else "",
     ]
 
 
@@ -418,6 +418,16 @@ def log_context(request, item):
         rows.append([wrap(v) for v in (label, moment, detail, actor, report, notes)])
     return {
         "log_page": page,
+        "log_columns": grid_columns(
+            [
+                ("Entry", None, False),
+                ("When", None, False),
+                ("Details", None, False),
+                ("Who", None, False, "medium"),
+                ("Report", None, False, "medium"),
+                ("Notes", None, False, "low"),
+            ]
+        ),
         "log_rows": rows,
         "log_filter": form,
         "log_fields": [form["kind"]],

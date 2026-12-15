@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import AuditEvent
-from laboratory import instrument_checks, services, urls
+from laboratory import equipment_work, instrument_checks, services, urls
 from laboratory.consumables import receive_consumable
 from laboratory.models import (
     Calibration,
@@ -21,6 +21,7 @@ from laboratory.models import (
     ContractUse,
     DeviceConnection,
     Equipment,
+    EquipmentWork,
     GrowthPromotionCheck,
     InstrumentCheck,
     InstrumentCheckPlan,
@@ -30,6 +31,7 @@ from laboratory.models import (
     ReagentLot,
     Requalification,
     ResourceUse,
+    ServiceReport,
     Standardization,
     StockEntry,
     StockItem,
@@ -59,6 +61,8 @@ READ_ROUTES = {
     "laboratory:overview",
     "laboratory:equipment_list",
     "laboratory:equipment_detail",
+    "laboratory:equipment_work_detail",
+    "laboratory:service_report_download",
     "laboratory:calibration_list",
     "laboratory:qualification_list",
     "laboratory:qualification_detail",
@@ -82,6 +86,9 @@ MUTATION_ROUTES = {
     "laboratory:check_new",
     "laboratory:check_correct",
     "laboratory:equipment_new",
+    "laboratory:equipment_identity",
+    "laboratory:equipment_work_new",
+    "laboratory:equipment_work_correct",
     "laboratory:calibration_new",
     "laboratory:equipment_out_of_service",
     "laboratory:equipment_return",
@@ -125,6 +132,8 @@ MUTATION_ROUTES = {
 }
 TRACKED = [
     Equipment,
+    EquipmentWork,
+    ServiceReport,
     DeviceConnection,
     Calibration,
     CheckReading,
@@ -195,6 +204,17 @@ def world(people, django_user_model):
         readings=[{"reference": "Weight 1", "value": "10.00"}],
     )
     stopped = make_equipment(people, "E-OOS")
+    work = equipment_work.record_work(
+        actor=people["analyst"],
+        equipment=stopped,
+        expected_revision=stopped.revision,
+        kind=EquipmentWork.Kind.MAINTENANCE,
+        performed_at=timezone.now(),
+        description="Cleaned weighing pan",
+        requires_check=False,
+        performed_by=people["analyst"],
+        report=SimpleUploadedFile("service.txt", b"Synthetic service report"),
+    )
     services.take_out_of_service(actor=people["analyst"], equipment=stopped, reason="Drift")
     awaiting = make_equipment(people, "E-CAL", ready=False)
     calibration = accept_new_calibration(people, awaiting, accept=False)
@@ -274,6 +294,7 @@ def world(people, django_user_model):
         "plan": plan,
         "draft": proposal(1),
         "entry": entry,
+        "work": work,
         "stopped": stopped,
         "awaiting": awaiting,
         "calibration": calibration,
@@ -302,6 +323,8 @@ def routes(world):
         ("laboratory:equipment_list", [], None),
         ("laboratory:equipment_detail", [world["awaiting"].pk], None),
         ("laboratory:equipment_detail", [stopped.pk], None),
+        ("laboratory:equipment_work_detail", [world["work"].pk], None),
+        ("laboratory:service_report_download", [world["work"].report_id], None),
         ("laboratory:calibration_list", [], None),
         ("laboratory:qualification_list", [], None),
         ("laboratory:qualification_detail", [world["pending"].pk], None),
@@ -329,6 +352,9 @@ def routes(world):
         ("laboratory:check_new", [world["plan"].pk], "analyst"),
         ("laboratory:check_correct", [world["entry"].pk], "analyst"),
         ("laboratory:equipment_new", [], "analyst"),
+        ("laboratory:equipment_identity", [stopped.pk], "quality"),
+        ("laboratory:equipment_work_new", [stopped.pk], "analyst"),
+        ("laboratory:equipment_work_correct", [world["work"].pk], "analyst"),
         ("laboratory:calibration_new", [ready.pk], "analyst"),
         ("laboratory:equipment_out_of_service", [ready.pk], "reviewer"),
         ("laboratory:equipment_return", [stopped.pk], "quality"),

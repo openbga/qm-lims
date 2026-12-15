@@ -76,6 +76,7 @@ Review the instrument's checks, calibrations, qualification, service state and r
 | **Record maintenance or repair** | Recorder role | Analyst, Quality | Record work, its performer, an optional service report and any required follow-up |
 | **Edit identity** under **More** | Quality role | Quality | Change the three identity fields with a reason |
 | **Filter**, **Clear all**, pager and **Rows per page** | Filtered or paged log | Any reader | Choose one type or return to all and move through the entries |
+| **Columns** | The log has entries | Any reader | Show, hide or move columns for your account across all instruments. **Entry** and its correction links stay visible. On narrow screens, use **Columns** to reveal a hidden report or notes |
 | Maintenance or repair number, correction link, report name | When present in the log | Any reader | Open the linked entry or download the verified report |
 | **New check version** under **More** | Quality role | Quality | Draft the next version, including all its points |
 | **Approve check version** | Newest version is a draft by someone else. The author sees why they cannot approve it | Quality | Sign approval with immediate effect |
