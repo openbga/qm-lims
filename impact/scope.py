@@ -300,8 +300,7 @@ def candidates(assessment, items=None):
                 Candidate(
                     KIND.LOT,
                     test.reassessment.lot_id,
-                    f"Its reassessment {test.reassessment.label} has test {test.label} in the "
-                    "assessment.",
+                    f"Its {test.material_text} has test {test.label} in the assessment.",
                 )
             )
         elif test.pull_id:

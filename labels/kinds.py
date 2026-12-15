@@ -53,7 +53,7 @@ class Kind:
         return apps.get_model(self.model).objects.select_related(*self.related)
 
     def record_url(self, obj):
-        return reverse(self.url, args=[obj.pk])
+        return reverse(getattr(obj, "detail_name", self.url), args=[obj.pk])
 
 
 @dataclass(frozen=True)
@@ -300,7 +300,7 @@ KINDS = (
     ),
     Kind(
         "reassessment",
-        "Reassessment sample",
+        "Reassessment or additional testing sample",
         "quality.Reassessment",
         "sample_reference",
         "quality:reassessment_detail",

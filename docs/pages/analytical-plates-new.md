@@ -69,6 +69,8 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 
 ## Rules and hidden logic
 
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+
 - If the test changes while a form for a sample unit is open, entry is refused. Check the next unit on the test and open a fresh form.
 
 - A sample-unit test keeps a separate set for each numbered unit.

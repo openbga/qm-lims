@@ -161,6 +161,10 @@
           input.focus();
         });
         status.append(text, raw, clear);
+        if (reading.failed) {
+          status.classList.add('vr-reading-error');
+          status.append(element('div', {}, 'Outside tolerance. The instrument is out of service.'));
+        }
       };
 
       const showError = (message) => {

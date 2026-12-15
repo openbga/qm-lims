@@ -10,12 +10,14 @@
     <p>Reason for amendment: {{ snapshot.report.reason }}</p>
     </div>
     {% endif %}
+    {% include "reporting/_issuer.html" with laboratory=snapshot.issuing_laboratory only %}
     <h{{ h.section }} class="h6 fw-bold mt-4">{% translate "Material and lot" noop context "Certificate heading" %}</h{{ h.section }}>
     <dl class="vr-facts cert-key">
       <div><dt>Lot number</dt><dd>{{ snapshot.lot.number }}</dd></div>
       <div><dt>Material</dt><dd>{{ snapshot.lot.material }}</dd></div>
       {% if snapshot.report %}<div><dt>Issued to</dt><dd>{{ snapshot.report.recipient|default:"General certificate (no named recipient)" }}</dd></div>{% endif %}
       {% if view %}<div><dt>Certificate for</dt><dd>Scope {{ view.scope }}</dd></div>{% endif %}
+      {% include "reporting/_manufacturer.html" with details=snapshot.provenance only %}
       <div><dt>Lot received</dt><dd><time datetime="{{ snapshot.lot.received_at }}">{{ snapshot.lot.received_at|stamp }}</time> by {{ snapshot.lot.received_by }}</dd></div>
       {% if snapshot.dates.expiry_on %}<div><dt>Expiry date</dt><dd><time datetime="{{ snapshot.dates.expiry_on }}">{{ snapshot.dates.expiry_on }}</time></dd></div>{% endif %}
       {% if snapshot.dates.retest_on %}<div><dt>Retest date</dt><dd><time datetime="{{ snapshot.dates.retest_on }}">{{ snapshot.dates.retest_on }}</time></dd></div>{% endif %}

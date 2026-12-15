@@ -39,7 +39,7 @@ from tests.test_supplier_certificates import (
     withdraw,
 )
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 RELIED = ["assay", "impurity", "salmonella", "tamc"]
 POLICY = {"review_meaning": "reviewed", "disposition_meaning": "approved"}

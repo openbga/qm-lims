@@ -432,6 +432,8 @@ class AcceptanceRun:
                 )
             )
 
+        from reporting.issuer import seed_synthetic
+
         author = self.people["author"]
         start = timezone.now() - timedelta(days=1)
         end = timezone.now() + timedelta(days=365)
@@ -469,9 +471,9 @@ class AcceptanceRun:
         )
         with self.step(
             "Approve the rule set, method, specification and sampling plan, and the analyst's "
-            "qualification for the method",
+            "qualification for the method and the issuing laboratory details",
             expected="Each is approved with a signature by someone other than its author",
-            requirements=("OQ-001", "OQ-005", "OQ-011", "OQ-003"),
+            requirements=("OQ-001", "OQ-005", "OQ-011", "OQ-003", "OQ-010"),
         ) as record:
             approver = self.people["approver"]
             rules.refresh_from_db()
@@ -567,7 +569,9 @@ class AcceptanceRun:
                 expected_revision=qualification.revision,
                 reason=f"{REASON}: independent training evidence review",
             )
+            laboratory_details = seed_synthetic(author, approver, self.pin("approver"))
             approved = [
+                f"issuing laboratory v{laboratory_details.version}",
                 f"rule set {self.rules.code} v{self.rules.version}",
                 f"method {self.method.code} v{method_revision.version}",
                 f"specification acceptance-spec v{spec_revision.version} "
@@ -578,8 +582,11 @@ class AcceptanceRun:
             signed = list(
                 ElectronicSignature.objects.values_list("object_type", "object_id", "signer_id")
             )
-            expect(len(signed) == 5, f"{len(signed)} signatures for the five approvals.")
-            expect(len(set(signed)) == 5, "An approval was signed twice.")
+            expect(
+                len(signed) == len(approved),
+                f"{len(signed)} signatures for {len(approved)} approvals.",
+            )
+            expect(len(set(signed)) == len(approved), "An approval was signed twice.")
             expect(
                 {signer for _, _, signer in signed} == {approver.pk},
                 "The approvals were not all signed by the approver.",

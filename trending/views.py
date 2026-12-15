@@ -17,6 +17,7 @@ from django.views.decorators.http import require_http_methods
 from catalog.units import plain
 from catalog.views import form_page
 from catalog.web import can, run
+from core import grids
 from core.models import AuditEvent
 from core.people import person
 from core.services import require_role
@@ -1842,6 +1843,9 @@ def product_review(request):
             "start": start,
             "end": end,
             "review": data,
+            "additional_testing": grids.paginate(request, data.table("additional_testing").rows)
+            if data
+            else None,
             "not_held": review.NOT_HELD,
             "export_url": _export_url(material, start, end) if data and not data.empty else "",
         },

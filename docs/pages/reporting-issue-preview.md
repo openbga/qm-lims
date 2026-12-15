@@ -80,6 +80,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued. Anyone who recorded or corrected the receipt, or the production record behind a printed date of manufacture, cannot sign this certificate.
+
 - For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
@@ -101,6 +103,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 - **No mutation**: viewing writes no audit event; a scope in the address is only read. The page works for any lot, so an unreleased lot simply lists its blockers. Unknown lot: 404. GET only.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [New certificate of analysis](/reports/new/)
 - Sign and issue certificate (follows from this page), the certificate record, [Material lots](/lots/).

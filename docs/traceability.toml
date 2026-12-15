@@ -434,6 +434,9 @@
     "worksheets/tests/test_reading_upgrade.py",
 ]
 "OQ-008" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
@@ -549,6 +552,9 @@
     "worksheets/tests/test_links.py::test_decision_stops_review_and_open_work_but_preserves_return_and_cancellation",
 ]
 "OQ-010" = [
+    "tests/test_ongoing_stability.py",
+    "e2e/test_issuer_journey.py",
+    "reporting/tests/test_issuer.py",
     "tests/test_decision_boundary.py",
     "e2e/test_certificate_check_journey.py",
     "e2e/test_certificate_withdrawal_journey.py",
@@ -583,6 +589,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "e2e/test_instrument_checks.py",
+    "laboratory/tests/test_instrument_checks.py",
     "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
     "planning/tests/test_period_measures.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",
@@ -652,6 +660,9 @@
     "worksheets/tests/test_readings.py::test_no_use_of_steps_that_already_record_equipment_or_stock",
 ]
 "OQ-012" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "catalog/tests/test_attribute_schemes.py",
     "e2e/test_ongoing_stability_journey.py",
     "e2e/test_reserve_custody_journey.py",
@@ -699,6 +710,9 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "analytical/tests/test_lab_ops_handoff.py",
     "analytical/tests/test_lab_ops_status.py",
     "analytical/tests/test_nonconformance.py",

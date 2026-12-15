@@ -18,7 +18,7 @@ from core.services import require_role
 from core.uploads import size_text
 from quality.models import Sample
 
-from . import consumables, growth, services
+from . import check_status, consumables, growth, services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
@@ -286,6 +286,7 @@ EQUIPMENT_STATUS = [
     ("due_soon", "Calibration due soon"),
     ("overdue", "Calibration overdue"),
     ("unfit", "Not calibrated or qualified"),
+    ("check_required", "Check required"),
     ("out_of_service", "Out of service"),
 ]
 
@@ -333,7 +334,7 @@ def equipment_list(request):
     return list_page(
         request,
         title="Equipment",
-        intro="Fitness for use from accepted calibration, qualification and service state.",
+        intro="Fitness from calibration, qualification, required checks and service state.",
         noun="equipment",
         columns=[
             ("Asset", "asset", False),
@@ -389,10 +390,13 @@ def _equipment_crumbs(item, current):
 
 @login_required
 def equipment_detail(request, pk):
+    from .check_views import check_panels
+
     access(request.user)
     item = get_object_or_404(equipment_queryset().select_related("status_changed_by"), pk=pk)
     label, tone, fitness = equipment_status(item)
     user = request.user
+    current_check, check_actions, check_sections, check_records = check_panels(item, user)
     calibrations = list(item.calibrations.select_related("recorded_by"))
     qualifications = list(item.qualifications.select_related("recorded_by"))
     connections = list(item.connections.select_related("recorded_by", "ended_by"))
@@ -424,6 +428,7 @@ def equipment_detail(request, pk):
             ]
         )
     sections = [
+        *check_sections,
         section(
             "Calibrations",
             [
@@ -495,16 +500,16 @@ def equipment_detail(request, pk):
         )
     )
     if out_of_service:
-        impacted = list(affected_uses(item).select_related("used_by")[:IMPACT_SHOWN])
+        impacted = list(affected_uses(item).select_related("used_by"))
         impacted_work = work_labels([(u.context_type, u.context_id) for u in impacted])
         sections.append(
             section(
                 "Uses to assess after failure",
                 impact_columns(),
                 [impact_row(u, impacted_work) for u in impacted],
-                "No recorded uses since the last accepted passing calibration.",
-                note="Uses since the last independently accepted passing calibration before "
-                "the failure. The return-to-service signature records this assessment.",
+                "No recorded uses to assess.",
+                note="Uses since the last passing check or accepted passing calibration before "
+                "a failure. The return-to-service signature records this assessment.",
             )
         )
     recent_work = work_labels([(u.context_type, u.context_id) for u in uses])
@@ -531,15 +536,12 @@ def equipment_detail(request, pk):
             "No use recorded.",
         )
     )
+    checks_to_assess = check_status.failed_checks(item) if out_of_service else []
+    own_failure = any(who == user.pk for _, _, who in checks_to_assess)
     actions = [
+        *check_actions,
         action("Record calibration", reverse("laboratory:calibration_new", args=[item.pk]), True)
         if can(user, *services.RECORDERS)
-        else None,
-        action(
-            "Record qualification",
-            reverse("laboratory:equipment_qualification_new", args=[item.pk]),
-        )
-        if can(user, "analyst", "reviewer", "quality")
         else None,
         action(
             "Take out of service",
@@ -553,9 +555,17 @@ def equipment_detail(request, pk):
             # The person who removed it from service cannot return it (equipment_return).
             refused(RETURN_BY_REMOVER)
             if item.status_changed_by_id == user.pk
+            else refused("You cannot assess your own failed instrument check.")
+            if own_failure
             else action("Return to service", reverse("laboratory:equipment_return", args=[item.pk]))
         )
         if out_of_service and can(user, "quality")
+        else None,
+        action(
+            "Record qualification",
+            reverse("laboratory:equipment_qualification_new", args=[item.pk]),
+        )
+        if can(user, "analyst", "reviewer", "quality")
         else None,
         action(
             "Set data connection",
@@ -582,6 +592,15 @@ def equipment_detail(request, pk):
         else None,
         label_action("equipment", item.pk),
     ]
+    check_notice = None
+    if current_check and current_check.due_on <= today:
+        check_notice = {
+            "tone": "warning" if current_check.blocks_use else "info",
+            "label": "Instrument check due",
+            "text": "A passing check is required before use."
+            if current_check.blocks_use
+            else "The approved version allows use without this check.",
+        }
     return record_page(
         request,
         identifier=item.asset_id,
@@ -595,6 +614,10 @@ def equipment_detail(request, pk):
                 critical(label, tone, calendar_day(item.last_due))
                 if fitness in ("overdue", "due_soon")
                 else calendar_day(item.last_due),
+            ),
+            (
+                "Next instrument check",
+                calendar_day(current_check.due_on) if current_check else "No approved check",
             ),
             ("Category", item.category),
             ("Location", item.location),
@@ -610,7 +633,7 @@ def equipment_detail(request, pk):
         ],
         actions=actions,
         sections=sections,
-        related=[item, *calibrations, *qualifications],
+        related=[item, *calibrations, *qualifications, *check_records],
         notice={
             "tone": "danger",
             "label": "Out of service",
@@ -618,7 +641,7 @@ def equipment_detail(request, pk):
             "accepted passing calibration and a signed impact assessment.",
         }
         if out_of_service
-        else None,
+        else check_notice,
     )
 
 
@@ -780,6 +803,9 @@ def equipment_return(request, pk):
         denial = RETURN_BY_REMOVER
     elif item.state != Equipment.State.OUT_OF_SERVICE:
         denial = "Equipment is already in service."
+    checks = check_status.failed_checks(item)
+    if not denial and any(who == request.user.pk for _, _, who in checks):
+        denial = "You cannot assess your own failed instrument check."
     uses, failures = scope = services.impact_scope(item)
     shown = list(ResourceUse.objects.filter(pk__in=uses[:IMPACT_SHOWN]).order_by("used_at", "pk"))
     resolved = work_labels([(u.context_type, u.context_id) for u in shown])
@@ -794,6 +820,7 @@ def equipment_return(request, pk):
         initial={
             "expected_revision": item.revision,
             "assessed": ImpactSigningForm.scope_token(scope),
+            "assessed_checks": "|".join(name for name, _, _ in checks),
         },
     )
     return sign_page(
@@ -803,7 +830,7 @@ def equipment_return(request, pk):
         identifier=item.asset_id,
         meaning="approved",
         meaning_text="You approve returning this equipment to service after assessing the "
-        "impact on results produced since its last accepted passing calibration.",
+        "impact on results since the last passing check or accepted passing calibration.",
         button="Sign and approve",
         facts=[
             ("Description", item.description),
@@ -812,6 +839,7 @@ def equipment_return(request, pk):
                 "Impact scope",
                 f"{len(failures)} failed calibration(s) and {len(uses)} use(s) to assess",
             ),
+            *((name, when(at)) for name, at, _ in checks),
             *affected,
         ],
         revision=item.revision,
@@ -823,6 +851,7 @@ def equipment_return(request, pk):
             expected_revision=d["expected_revision"],
             impact_assessment=d["reason"],
             assessed=d["assessed"],
+            assessed_checks=d["assessed_checks"],
         ),
         success="Equipment returned to service.",
         success_url=reverse("laboratory:equipment_detail", args=[item.pk]),

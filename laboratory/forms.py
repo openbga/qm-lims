@@ -67,6 +67,11 @@ class ImpactSigningForm(SigningForm):
     reason = reason_field("Impact assessment", max_length=2000)
     # The affected uses and failed calibrations shown when the page opened ("1,2|3").
     assessed = forms.CharField(widget=forms.HiddenInput, required=False, strip=False)
+    assessed_checks = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def clean_assessed_checks(self):
+        raw = self.cleaned_data["assessed_checks"]
+        return raw.split("|") if raw else []
 
     @staticmethod
     def scope_token(scope):

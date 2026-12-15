@@ -32,7 +32,8 @@ summary: Everything about one material lot: its receipt, supplier certificates, 
 ### Examine a released lot again
 
 1. When the retest date is near or reached, select [[Start reassessment]] in the Reassessments card.
-2. Open the reassessment from its number to assign tests; quality concludes it there.
+2. For a complaint, return or other event, quality selects [[Open additional testing]] and chooses tests from the release specification.
+3. Open the RA or AT number to see the tests and conclusion.
 
 ## Good to know
 
@@ -47,6 +48,8 @@ summary: Everything about one material lot: its receipt, supplier certificates, 
 The hub for one material lot: its facts, receipt details, supplier certificates, supplier results proposed or accepted in place of tests, and samples, links to its requirements, sampling and native testing, the signed QC disposition that releases it, and its certificates of analysis.
 
 ## Who can use it
+
+- Quality can **Open additional testing** on a released lot. All viewers can open an AT-n record.
 
 - **Quality events** are visible to everyone who can open this record. Only quality can link, correct or withdraw a reference, or record or clear a due date. Other roles receive 403 on those forms.
 - Sign-in required. Viewing requires one of **analyst**, **reviewer**, **quality**, **admin** or **auditor**; others receive 403.
@@ -83,9 +86,10 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - **Production facts** appears for a material with an approved stability programme or recorded facts. Follow the programme link, read the current entry and expand **Production history** for earlier entries. A warning identifies a material mismatch.
 - **Expiry and retest dates** card (after any receipt and production history): Expiry date and Retest date ("None" when not stated, with the label "Expired" or "Retest due" beside the date that was reached). The Retest date is the date in force: when a reassessment concluded as suitable gave a later one, it shows that date with "set by RA-n on <date>; the release froze <date>" (or "none"), RA-n linking to the reassessment. Basis, and Recorded (time and "by" the user). Without dates: "No expiry or retest date is recorded."; after a correction to none: "The dates recorded earlier were corrected to none: this lot has no expiry or retest date." When a rule set requires dates: "Required before release: <rule set> requires <what>." On a Quarantine lot: "An analyst or quality person records and corrects the dates while the lot is in quarantine; whoever does cannot sign its disposition. The release is refused after the expiry date and from the retest date on, and freezes the dates in force." On a Released lot with dates: "The release froze these dates" (only when the release froze them; with "; the retest date in force is the one its latest reassessment gave" when a reassessment gave one) and then, as the case is, that a reassessment ended the use of this lot and no certificate is issued for it, that the material is past its expiry date and no certificate is issued for it, that the retest date has been reached, the material must be examined again before further use and no certificate is issued for it until a reassessment gives a later retest date, or "The lot shows when its retest is due or it has expired." Header: **Record dates**, or **Correct dates** when a dates record exists, for analyst or quality users on a Quarantine lot.
 - **Reassessments** card (a Released lot, or any lot that has one; after the Dates history card): a table with Reassessment (RA-n, a link), Status (Open, Suitable, "Use ended" or Withdrawn), Sample (the reference, with "sampled" and the date), Started (time and "by" the user) and New retest date ("None" unless it gave one), with the note "A released lot with a retest date is examined again on a sample taken for the purpose; its tests belong to the reassessment and this record does not change. Quality concludes it: the material is suitable until a later retest date, never after the expiry date, or its use ends." and, when a reassessment cannot start and the table does not already say why (none is open and none ended the lot's use), the reason, for example "The lot has no retest date. A reassessment gives a released lot a later retest date." Header of the card: **Start reassessment** for analyst or quality users when one can start.
-- **Impact assessments** card (only when an impact assessment names the lot, one of its tests, a stability study of it or one of its certificates; after the Reassessments card): Assessment (IA-n, a link, with the problem beneath), Status (Open, Concluded or Withdrawn), This lot (the decision on the lot's own record, "No decision", or "Named through its records" when only its tests, studies or certificates are named) and Hold (the hold placed through the assessment, a link with its state, or a dash). A note says an impact assessment records what a failure affected and the decision on each record, changes nothing on this lot, and a hold placed through it is this lot's quality hold. Newest assessment first.
+- **Additional testing** appears on a released lot. The table lists the record number, open state or signed comparison, event and sample with origin, and the reason and time of the conclusion or Pending. The count includes all events.
+- **Impact assessments** card (only when an impact assessment names the lot, one of its tests, a stability study of it or one of its certificates; after any Additional testing card): Assessment (IA-n, a link, with the problem beneath), Status (Open, Concluded or Withdrawn), This lot (the decision on the lot's own record, "No decision", or "Named through its records" when only its tests, studies or certificates are named) and Hold (the hold placed through the assessment, a link with its state, or a dash). A note says an impact assessment records what a failure affected and the decision on each record, changes nothing on this lot, and a hold placed through it is this lot's quality hold. Newest assessment first.
 - **Dates history** card (when the lot has any dates record; closed until opened): every record oldest first, "Dates recorded" or "Dates corrected", the time, the reason and "Recorded by" with the user. A correction lists each of Expiry date, Retest date and Basis that changed as old value → new value; a missing date reads "None".
-- **Quality events** lists current links on the lot and on its test results, including those of stability pulls and reassessments. Select the test number to work with a result link. The card appears for quality or when links have been recorded. It shows the current count, the event type, system, number, external revision when given, the original revision, the submitted result and time for a test, who recorded the link, when and why. **Quality event link history** opens the full sequence, oldest first. Each correction or withdrawal identifies the link it replaces.
+- **Quality events** lists current links on the lot and on its test results, including those of stability pulls, reassessments and additional testing. Select the test number to work with a result link. The card appears for quality or when links have been recorded. It shows the current count, the event type, system, number, external revision when given, the original revision, the submitted result and time for a test, who recorded the link, when and why. **Quality event link history** opens the full sequence, oldest first. Each correction or withdrawal identifies the link it replaces.
 - **Due date** shows the current reminder for a linked deviation or corrective action, its source revision if supplied, who recorded it and when. The current date follows the laboratory’s chosen format. An unknown or cleared date is marked. **Quality event due date history** shows all dates that applied here, with reasons and changes.
 - **Review supplier comparisons** under **Supplier results on hold** jumps to the affected tests. The hold limits new reliance. Laboratory testing remains available.
 - **Supplier comparisons** shows a hold and any comparison due or signed. Links open the qualification, due lot, certificate and test. The signed view keeps its original evidence.
@@ -105,6 +109,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Open additional testing** | Released lot | Quality | Choose tests at release and record the event and sample |
+| AT-n number | An event is recorded | Any viewer | Open the additional testing and comparison |
 | **Add sample** | Lot in quarantine with no assignment, or with ready requirements that need neither a lot-size inspection nor individual container samples | Analyst | Opens the form for the reference and collection time |
 | **Record sampling** | Lot in quarantine with a signed lot-size inspection or individual container requirements, once any hold on the requirements or inspection is resolved | Analyst | Opens the sampling form for the current plan |
 | **Review disposition** | Quality role and lot is Quarantine, and you made none of the lot's records (otherwise the header explains why you cannot sign) | Quality, independent of the lot's data | Opens Sign lot disposition |
@@ -147,6 +153,7 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Additional testing | `Reassessment.event`, `event_number`, `sample_reference`, `origin`, `outcome`, `decision_reason`, `decided_at` | Link, status, text, time | — | One row per event, oldest first |
 | Lot number (heading) | `Lot.number` | Text | — | Lot identifier |
 | Material | `Lot.material` | Text | — | Material received |
 | Status | `Lot.state` | Quarantine, Released, Rejected, Cancelled | — | Released only by signed disposition; Rejected and Cancelled only by their signed decisions. Cancelled shows the tooltip "Received in error" |
@@ -196,6 +203,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Confirmed / Not confirmed | `Reconfirmation.state`, `.reason`, `.signed_at` | Decision and signature | — | Quality's judgement and reason at signing |
 
 ## Rules and hidden logic
+
+- **Additional testing** is available even when a released lot has expired or reached its retest date. Opening first verifies the signed requirements and eligible tests. An investigation holds the comparison only. Signing agreement or a difference leaves release results, dates and certificates intact. For a difference the signer links an impact assessment or explains why none is needed.
 
 - For a sample-unit criterion, read the numbered results with the plan and the overall outcome. Satisfactory and Acceptable pass. Unsatisfactory opens an investigation and blocks QC release.
 
@@ -247,6 +256,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - **Certificates of analysis**: the section appears only after release; issuing is a separate signed step on the certificate pages. It is unrelated to the Supplier certificates card.
 
 ## Related pages
+
+- Open additional testing and Additional testing record
 
 - [Manufacturing batches](/manufacturing/)
 - Link quality event, Correct quality event link and Withdraw quality event link

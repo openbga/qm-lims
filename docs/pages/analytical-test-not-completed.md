@@ -74,6 +74,8 @@ A quality person signs that an open test cannot be completed (the sample was los
 
 ## Rules and hidden logic
 
+- An additional test after release belongs to the AT-n record. A repeat must use its recorded sample. Any investigation blocks the comparison until resolved. The lot's disposition stays unchanged.
+
 - A corrected receipt can put a lot-size inspection on hold. You can still close an unfinished failure into an investigation, or close a test already under investigation. You cannot start a repeat while the hold remains.
 - A marked test answers for its original container only. A repeat uses that sample or an eligible replacement linked to the same container, subject to the usual authorization. A composite result remains supplementary across repeats.
 

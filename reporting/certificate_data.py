@@ -541,6 +541,19 @@ def build(snapshot, *, synthetic=False):
         "assignment_sha256": native.get("assignment_hash") or None,
         "requirement_sources": [] if view else _requirement_sources(analytical),
     }
+    if laboratory := snapshot.get("issuing_laboratory"):
+        data["issuing_laboratory"] = _pick(laboratory, "name", "address", "telephone")
+    if provenance := snapshot.get("provenance"):
+        data["lot"].update(
+            _pick(
+                provenance,
+                "manufacturer",
+                "manufacturer_location",
+                "manufacturer_batch",
+                "supplier",
+                "manufactured_on",
+            )
+        )
     return data
 
 

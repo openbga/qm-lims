@@ -4,7 +4,7 @@ urls: analytical:test_return
 views: analytical.views.test_return
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, quality.Lot
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: A reviewer sends a conforming submitted test back to the analyst for correction. No signature is made, and the observations stay as recorded.
 ---
 
@@ -51,6 +51,8 @@ A reviewer sends a conforming submitted test back to the analyst for correction.
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- For additional testing, returning the result is part of the review. You cannot later sign the comparison for its AT-n record.
 
 - The system checks your current role again before you return a test. If your role changed while you were waiting, the action can be refused.
 - Returning the test leaves its linked worksheets and their signed submissions intact. Reload an open worksheet signing page to compare the current test with the submitted notes.

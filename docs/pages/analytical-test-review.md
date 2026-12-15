@@ -56,6 +56,8 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 ## Rules and hidden logic
 
+- For additional testing, check the test on the AT-n record against its release specification. Your review advances the testing revision and excludes you from signing the comparison, even if you also hold the quality role.
+
 - Check each numbered sample unit against its original record and the plan. With three outcomes, Acceptable means that between one and c units exceeded m and none exceeded M. With two outcomes the same set is Satisfactory. Both pass.
 
 - If the page says **Inspection held**, review the submitted result against its original plan. Your signature leaves the hold in place. Quality must reconcile the lot separately before release.

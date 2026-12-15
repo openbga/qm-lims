@@ -335,7 +335,7 @@ def _decision(lot):
             raise ValidationError("The signed release needs its verified requirement assignment.")
         if source and (assignment.get("material") or {}).get("code") != source["material_code"]:
             raise ValidationError("The release and the import identify different materials.")
-        if lot_blockers(lot) or evidence.blockers(evidence.collect_evidence(lot)):
+        if lot_blockers(lot) or evidence.release_blockers(evidence.collect_release_evidence(lot)):
             raise ValidationError(
                 "The release is held, its dates prevent use or its evidence is incomplete. "
                 "Check the lot."

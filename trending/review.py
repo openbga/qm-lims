@@ -390,7 +390,7 @@ def read(material, start, end):
         .order_by("lot__created_at", "lot_id", "id")
     )
 
-    # Reassessments, read first: their tests are results of the material's lots too.
+    # Both kinds of testing after release count by their own dates.
     reassessment_list = list(
         Reassessment.objects.filter(lot__in=lots_of(material).values("pk"))
         .filter(
@@ -398,7 +398,7 @@ def read(material, start, end):
             | Q(decided_at__gte=since, decided_at__lt=until)
         )
         .annotate(lot_stage=_stage_of())
-        .select_related("lot")
+        .select_related("lot", "impact_assessment")
         .order_by("started_at", "id")
     )
     reassessment_tests = list(
@@ -525,7 +525,7 @@ def read(material, start, end):
         "results",
         "results.csv",
         "Results",
-        "Every test of the lots in the review, and of the reassessments listed, in every state, "
+        "Tests of these lots and the work after release listed, in all states, "
         "with its result as reported, the acceptance criterion it was judged against and who "
         "submitted and reviewed it.",
         [("lot", "Lot"), ("stage", "Stage"), ("work", "Work"), *RESULT_COLUMNS],
@@ -551,7 +551,7 @@ def read(material, start, end):
             {
                 "lot": test.reassessment.lot.number,
                 "stage": reassessment_stage.get(test.reassessment_id, ""),
-                "work": f"Reassessment {test.reassessment.label}",
+                "work": f"{test.reassessment.subject_name} {test.reassessment.label}",
                 **_result_row(test, reviews.get(test.pk), _spec(test)),
             }
         )
@@ -563,7 +563,7 @@ def read(material, start, end):
         "results-by-test.csv",
         "Results by test",
         "For each test and stage, the reviewed results of the lots in the review (lot testing, "
-        "not reassessments): how many, how many conform, and the minimum, maximum, mean and "
+        "excluding later tests): how many, how many conform, and the minimum, maximum, mean and "
         "standard deviation of the numeric values.",
         BY_TEST_COLUMNS,
         by_test,
@@ -740,11 +740,11 @@ def read(material, start, end):
         "investigations.csv",
         "Investigations",
         "The out-of-specification investigations of the lots in the review and of the "
-        "reassessments listed, and those of the material's stability results opened or closed "
+        "listed tests after release, plus stability investigations opened or closed "
         "in the period, with their outcome.",
         [
             ("investigation", "Investigation"),
-            ("subject", "Lot, reassessment or study"),
+            ("subject", "Lot, reassessment, additional testing or study"),
             ("test", "Test"),
             ("test_code", "Test code"),
             ("trigger", "Trigger"),
@@ -956,7 +956,51 @@ def read(material, start, end):
             ("decided_at", "Decided"),
         ],
     )
+    additional = Table(
+        "additional_testing",
+        "additional-testing.csv",
+        "Additional testing",
+        "Additional testing opened or concluded in the period, with its comparison to release. "
+        "The results file lists the tests.",
+        [
+            ("record", "Record"),
+            ("lot", "Lot"),
+            ("event", "Reason for testing"),
+            ("event_number", "Event number"),
+            ("sample", "Sample"),
+            ("origin", "Origin"),
+            ("started_at", "Opened"),
+            ("state", "State"),
+            ("outcome", "Conclusion"),
+            ("reason", "Reason for signing"),
+            ("assessment", "Impact assessment"),
+            ("no_assessment", "Why no assessment is needed"),
+            ("decided_at", "Concluded"),
+        ],
+    )
     for reassessment in reassessment_list:
+        if reassessment.event:
+            item = reassessment
+            additional.rows.append(
+                {
+                    "record_id": item.pk,
+                    "lot_id": item.lot_id,
+                    "record": item.label,
+                    "lot": item.lot.number,
+                    "event": item.get_event_display(),
+                    "event_number": item.event_number,
+                    "sample": item.sample_reference,
+                    "origin": item.get_origin_display(),
+                    "started_at": moment(item.started_at),
+                    "state": item.get_state_display(),
+                    "outcome": item.get_outcome_display() if item.outcome else "",
+                    "reason": item.decision_reason,
+                    "assessment": item.impact_assessment.label if item.impact_assessment_id else "",
+                    "no_assessment": item.no_assessment_reason,
+                    "decided_at": moment(item.decided_at),
+                }
+            )
+            continue
         reassessments.rows.append(
             {
                 "reassessment": reassessment.label,
@@ -970,6 +1014,7 @@ def read(material, start, end):
             }
         )
     tables["reassessments"] = reassessments
+    tables["additional_testing"] = additional
 
     ordered = {key: tables[key] for key in TABLE_ORDER}
     return Review(
@@ -997,6 +1042,7 @@ TABLE_ORDER = (
     "certificates",
     "impact",
     "reassessments",
+    "additional_testing",
 )
 
 
@@ -1465,8 +1511,9 @@ def _readme(review, meta):
         "decided (released, rejected or cancelled) in the period; all its tests are listed. "
         "Stability results and alerts count by the day their review was signed, shelf-life "
         "evaluations by their conclusion, versions by their approval, start or end, and "
-        "reassessments by their start or decision. Certificates and impact assessments are "
-        "listed when they name a lot or a result of the review.",
+        "reassessments and additional testing by their start or decision. "
+        "Certificates and impact assessments are listed when they name a lot or a result "
+        "of the review.",
         "- Yearly stability enrolment is grouped by manufacture year, independent of lot "
         "receipt and decision dates. It includes later starts. Read the count once per "
         "protocol code, year and packaging type.",

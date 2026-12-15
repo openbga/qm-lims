@@ -843,8 +843,8 @@ class SampleUseForm(GroupedForm):
         )
         if usable and usable[0].key == "material":  # a test of a pull or a reassessment
             self.fields["source"].help_text = (
-                "What the test belongs to: the material pulled or the sample taken for the "
-                "reassessment."
+                "Use the material pulled or the sample recorded for the reassessment "
+                "or additional testing."
             )
 
     def clean_quantity(self):

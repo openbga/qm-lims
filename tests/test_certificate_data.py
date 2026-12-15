@@ -35,7 +35,7 @@ from tests.test_customer_certificates import MARKET, TIGHT, issue, released
 from tests.test_integrated_journey import PIN
 from tests.test_result_types_journey import build_world
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 # Internal record numbers and working fields of the snapshot that the certificate does not print.
 INTERNAL_KEYS = {

@@ -26,6 +26,7 @@ def pdf_file(content, name="certificate.pdf"):
     return {"name": name, "mimeType": "application/pdf", "buffer": content}
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_staff_and_a_recipient_check_a_certificate(live_server, world, artifacts, settings):
     settings.CERTIFICATE_CHECK = True

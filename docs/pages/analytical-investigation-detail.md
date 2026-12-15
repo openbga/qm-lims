@@ -4,7 +4,7 @@ urls: analytical:investigation_detail
 views: analytical.views.investigation_detail
 templates: analytical/investigation_detail.html, includes/signature_list.html, includes/history_panel.html, analytical/_investigation_status.html, analytical/_test_status.html
 models: analytical.Investigation, analytical.InvestigationEntry, analytical.AnalyticalTest, core.ElectronicSignature, core.AuditEvent, nonconformances.LabOpsRequest, nonconformances.LabOpsStatus
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One out-of-specification investigation: the original result and any retests, the written record, and quality's signed conclusion. Its lot, pull or reassessment stays held while it is open.
 ---
 
@@ -27,7 +27,7 @@ summary: One out-of-specification investigation: the original result and any ret
 - A laboratory assessment entry is needed before a retest is authorized or a conclusion is signed.
 - Quality cannot conclude if they opened it, wrote its entries or generated its test data. Escalation and retest authorizations do not count.
 - Retests used counts the linked tests that were not invalidated, against the specification's allowance.
-- For a stability test the pull is held, and for a reassessment test the reassessment, not the lot. The lot's record is not changed.
+- A stability pull, reassessment or additional testing investigation holds just that work. The lot's record is not changed.
 
 ## Purpose
 
@@ -43,6 +43,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 - **Admin** alone is a read role: no entry, escalation, authorization or conclusion buttons. Admin together with a lab role gets that role's buttons and its independence rules.
 
 ## Layout
+
+- For a test belonging to AT-n the header links to that record. **Additional testing held** shows the trigger and explains the effect of a confirmed failure.
 
 - **Header**: "INV-n out-of-specification investigation"; status, Lot link (for a stability test: "Stability pull <pull> · lot <number>", the pull linking to the pull record; for a reassessment test: "Reassessment RA-n · lot <number>", linking to the reassessment record), Opened, Revision; action buttons.
 - **Open**: alert "Lot held" with the trigger. For a stability test the alert is "Pull held": the trigger, "Stability pull <pull> cannot be accepted until quality signs a conclusion.", the retest rule, and that the record of the lot is not changed by the investigation (whether the lot needs a hold or other action is for quality to decide). For a reassessment test the alert is "Reassessment held": the trigger, "Reassessment RA-n cannot be concluded until quality signs a conclusion of this investigation.", the retest rule, "A confirmed failure is concluded on the reassessment as the end of the lot's use." and that the record of the lot is not changed by the investigation. **Closed**: **Conclusion** card (Outcome, Assignable cause, Conclusion, Closed).
@@ -68,7 +70,7 @@ One out-of-specification investigation: phase, lineage of the original result an
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Status | `Investigation.phase`, `outcome` | Text | — | Phase I open · lot held, Phase II open · lot held ("pull held" instead of "lot held" for a stability test), Closed · OOS confirmed, Closed · original invalidated |
+| Status | `Investigation.phase`, `outcome` | Text | — | Phase I open · lot held, Phase II open · lot held ("pull held" instead of "lot held" for a stability test, “reassessment held” or “additional testing held” for work after release), Closed · OOS confirmed, Closed · original invalidated |
 | Trigger | `Investigation.trigger` | Text, max 200 | — | Why it opened, worded for the result type: "Out-of-specification CODE: reportable 0.10 %"; for a less-than result "…: <2000 CFU/g cannot be shown to meet at most 1000 CFU/g"; for a qualitative result "…: observed Present, expected Absent". Longer text is shortened with "…" |
 | Replicates | `Observation.value_text`, `observed_text` | Text as recorded, separated by "; ", with unit | — | Current readings of each test; qualitative readings show what was observed in brackets |
 | Reportable | `AnalyticalTest.reportable_text` | Text | — | As frozen at submission, e.g. "99.8", "<10" or "Present"; "—" before |
@@ -81,6 +83,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 | Entry type | `InvestigationEntry.kind` | Text | — | Laboratory assessment, Hypothesis or test plan, Evidence, Escalation, Authorized retest or resample, Impact on other lots or products |
 
 ## Rules and hidden logic
+
+- An investigation on AT-n prevents signing the comparison. Any authorised retest uses the same sample. A confirmed failure requires a signed difference with an impact assessment or the reason none is needed. This investigation never changes the lot's signed release or its dates.
 
 - After a receipt correction puts lot-size inspection on hold, existing evidence still needs investigation. Quality can conclude independently against the original requirements. A retest or resample stays blocked.
 

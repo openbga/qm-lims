@@ -28,7 +28,7 @@ from tests.test_decision_authorization import reassessed as reassessed  # noqa: 
 from tests.test_decision_authorization import world as world  # noqa: F401
 from tests.test_reassessment import conclude as conclude_reassessment
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def text(response):

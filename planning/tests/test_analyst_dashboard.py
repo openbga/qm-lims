@@ -273,7 +273,7 @@ def test_sections_come_in_order_and_a_queue_at_zero_says_so(client, people):
         "Returned for correction",
         "Lots to sample and samples without tests",
         "Holding times",
-        "Scheduled samples",
+        "Scheduled samples and instrument checks",
         "My training and qualifications",
     ]
     assert body.count("Calculated <time") == 7
@@ -418,7 +418,7 @@ def test_a_section_of_a_module_not_installed_is_left_out(client, people, monkeyp
     monkeypatch.setattr(apps, "is_installed", lambda name: name != "stability" and installed(name))
     client.force_login(people["analyst"])
     titles = [title for title, _ in sections(client.get(ANALYST))]
-    assert "Scheduled samples" not in titles and len(titles) == 6
+    assert "Scheduled samples and instrument checks" not in titles and len(titles) == 6
 
 
 def test_the_cost_does_not_grow_with_the_number_of_records(client, people):

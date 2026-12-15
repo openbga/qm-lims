@@ -41,7 +41,7 @@ from tests.test_integrated_journey import (
     observed_test,
 )
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def lot_record(lot):

@@ -33,6 +33,7 @@ from core.demo_laboratory import Context
 from core.demo_laboratory.sample_units import MATERIAL, METHOD, seed_sample_units
 from core.models import RuleSet
 from core.services import approve_rule
+from quality.additional_testing import release_results
 from quality.models import Lot
 from tests.test_demo_laboratory import PASSWORD, PIN
 from tests.test_demo_laboratory import demo_env as demo_env  # noqa: F401
@@ -203,7 +204,7 @@ def _disposition(page, base, first, second):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_sample_unit_decisions(demo_env, live_server, django_user_model):
+def test_sample_unit_decisions(demo_env, live_server, django_user_model, approved_issuer):
     _seed(django_user_model)
     spec = Specification.objects.get(material__code=MATERIAL).pk
     method = str(Method.objects.get(code=METHOD))
@@ -256,6 +257,10 @@ def test_sample_unit_decisions(demo_env, live_server, django_user_model):
     first.refresh_from_db()
     second.refresh_from_db()
     assert (first.state, second.state) == ("released", "quarantine")
+    assert release_results(first, ("count-three", "count-two")) == {
+        "count-three": [f"{first.number}-S1 · Acceptable"],
+        "count-two": [f"{first.number}-S1 · Satisfactory"],
+    }
     assert set(
         Investigation.objects.filter(lot=second, phase="laboratory").values_list(
             "test_id", flat=True

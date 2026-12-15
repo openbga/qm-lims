@@ -94,6 +94,8 @@ One certificate of analysis series: its status, every issued version with who si
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
+
 - For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - Totals for recipient notifications, checks and electronic signatures use the laboratory’s number format. Version numbers and the issued certificate stay unchanged.
@@ -108,6 +110,8 @@ One certificate of analysis series: its status, every issued version with who si
 - **Audit events** shown include `report.opened`, `signed.issued`, `signed.amended`, `signed.withdrawn`, `report.recipient_notified`, `report.downloaded` and `report.data_downloaded`.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [Certificates of analysis](/reports/)
 - Certificate version, Amend certificate, Withdraw certificate, Record notification, Check a certificate, the lot record ([Material lots](/lots/)).

@@ -28,6 +28,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 KIND = Item.Kind
 
 
+@pytest.mark.usefixtures("approved_issuer")
 def test_equipment_finds_the_worksheet_test_and_its_lot(integrated):
     data = integrated
     test = assign(data)

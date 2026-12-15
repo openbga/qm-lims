@@ -119,7 +119,7 @@ def test_printed_record_ignores_the_review_catalog(review_language):
 
 @pytest.mark.django_db(transaction=True)
 def test_a_review_catalog_cannot_change_the_downloaded_version(
-    people, lot, client, review_language
+    people, lot, client, review_language, approved_issuer
 ):
     report = issue(people, lot)
     version = report.versions.get()
