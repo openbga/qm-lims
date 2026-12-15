@@ -76,6 +76,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Material lots**
 
+- **Security**: Recheck permission before saving a stability protocol or starting a study · Stability · 2026-12-14 · [#207](https://github.com/openbga/qm-lims/pull/207)
+
+  **Create draft** and **Start study** now check your current role again before saving. If you lose permission while a request is waiting, the request creates no draft, study or scheduled pulls.
+
+  In the application: **Stability and retention**
+
 - **Added**: Reconfirm a supplier’s certificate against reviewed laboratory results · Suppliers · 2026-12-14
 
   Quality can set initial comparisons and lot or month intervals when recording a supplier qualification.
@@ -154,6 +160,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > Migration `quality.0016_quality_event_deadlines` adds append-only dates and associations with the links they cover. The audit trail records `quality_event.deadline_recorded`, `quality_event.deadline_updated` and `quality_event.deadline_cleared`. Each lot export includes the dates that applied to its links in `quality_event_deadlines`. Existing references start without dates. No external system is contacted.
+
+- **Added**: Track yearly stability enrolment by packaging type · Stability · 2026-12-14
+
+  A protocol can set yearly lot counts for each primary packaging type, approved by a different quality person. **New study** offers the selected protocol’s packaging types. **Stability studies** shows each type and any reason for an additional study under the container closure. Quality records **Production facts** on each lot, including after release. A study that started before the recorded manufacture date or year stays visible with a reason and does not count. Open **Yearly enrolment due** in **Stability** to find candidate lots and start a study, or check the yearly summary in **Product review**.
+
+  In the application: **Stability and retention**
+
+  > **Technical notes**
+  >
+  > - Apply `stability.0010_ongoing_stability` and `stability.0011_year_bounds`. The second keeps both year constraints identical after a PostgreSQL backup and restore. Existing protocols retain their original content digests and have no yearly rule. A new protocol version can add a rule. Ordinary studies retain the existing uniqueness check. Yearly programmes allow repeated studies of a lot in the same closure, so restoring the old constraint after those starts can fail.
+  > - Production records and confirmations are append-only. Unsigned audit actions are `stability.production_recorded`, `stability.production_corrected` and `stability.no_production_confirmed`. The synthetic demonstration uses `demo.stability_year` to label a prior year while keeping real approval and signing times.
+  > - Lot record exports include the production history. Product review packages add `stability-enrolment.csv`. It shows whole manufacture years touched by the period and repeats each line's distinct lot count on its study rows.
 
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 

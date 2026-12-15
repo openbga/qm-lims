@@ -3,7 +3,7 @@ title: Export review data
 urls: trending:product_review_export
 views: trending.views.product_review_export
 templates: trending/product_review_export.html
-models: catalog.Material, core.AuditEvent, suppliers.Reconfirmation
+models: catalog.Material, core.AuditEvent, stability.Protocol, stability.Study, stability.ProductionFacts, stability.NoProduction, suppliers.Reconfirmation
 reviewed: 2026-12-14
 summary: Download the data of a product review of one material and period as one ZIP package of CSV files, to take into the laboratory's periodic review. Exporting changes nothing and is recorded in the material's audit trail.
 ---
@@ -63,9 +63,10 @@ Downloads the data of the product review for one material and period as a single
 
 ## Rules and hidden logic
 
+- **stability-enrolment.csv** gives the current position for every manufacture year touched by the period. A study that started before recorded manufacture appears with an explanation and does not count. Each row identifies the protocol, packaging and yearly count, the study and lot states, time zero, any late start or additional reason and whether the study counts. A line without studies gets one row. Repeated counts refer to the entire line. The synthetic demonstration year is labelled separately. Confirmations include the reason for no production.
 - **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, signer, time and reason. **Lab minus supplier** holds the signed difference when available. New comparisons keep an estimated result as shown and leave the difference blank.
 
-- **Package**: a ZIP with one folder holding lots.csv, results.csv, results-by-test.csv, supplier-results.csv, supplier-comparisons.csv, investigations.csv, stability-results.csv, trend-alerts.csv, shelf-life.csv, changes.csv, certificates.csv, impact-assessments.csv and reassessments.csv, then README.txt, manifest.json and SHA256SUMS. The folder is named from the material code and the period.
+- **Package**: a ZIP with one folder holding lots.csv, results.csv, results-by-test.csv, supplier-results.csv, supplier-comparisons.csv, investigations.csv, stability-results.csv, stability-enrolment.csv, trend-alerts.csv, shelf-life.csv, changes.csv, certificates.csv, impact-assessments.csv and reassessments.csv, then README.txt, manifest.json and SHA256SUMS. The folder is named from the material code and the period.
 - **Nonconformance columns**: investigations.csv and impact-assessments.csv end with Nonconformance (quality system and number), Nonconformance link and Why no nonconformance is needed (the reason the signed conclusion gives). A reference typed by hand reads as its quality system and number. A nonconformance requested in OpenBGA Lab Ops reads "OpenBGA Lab Ops" with the number returned and its link, or with the state of the request while there is no number: "waiting for delivery", "delivery stopped" or "request cancelled". Once concluded, the columns give what the signed conclusion kept; where it kept a waiting request, the text ends "kept by the signed conclusion", or "delivered after the signed conclusion" once the number has come back. Empty when there is none.
 - **Contents and counts**: the lots, periods and statistics are those of Product review. CSV is UTF-8 with a byte order mark, comma separated with one header row, dates and times local to the deployment time zone (times to the minute), results, limits and values with every digit, and less-than results keeping their sign (for example <10).
 - **Read once**: the data is read in one read-only snapshot. A change saved while the package is built is not in it.

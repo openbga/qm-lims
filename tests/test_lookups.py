@@ -207,6 +207,7 @@ REMOTE_FIELDS = [
     (lambda: UseAcceptanceForm(methods={}), "process_owner"),
     (lambda: UseAcceptanceForm(methods={}), "system_owner"),
     (lambda: ProtocolForm(), "specification"),
+    (lambda: ProtocolForm(), "material"),
     (lambda: StudyForm(), "lot"),
     (lambda: ReserveForm(), "lot"),
     (lambda: ObligationForm(with_lot=True), "lot"),

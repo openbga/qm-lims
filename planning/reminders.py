@@ -27,6 +27,7 @@ from stability.views import _with_windows
 KINDS = {
     "calibration": "Calibration",
     "pull": "Stability pull",
+    "enrolment": "Yearly stability enrolment",
     "reagent": "Reagent or standard",
     "qualification": "Qualification",
     "supplier_reconfirmation": "Supplier reconfirmation",
@@ -558,9 +559,29 @@ def _periodic_reviews(today, until):
         )
 
 
+def _enrolment(today, until):
+    """Short lines are actionable throughout their year, then overdue until covered."""
+    from stability.programme import programme
+
+    for line in programme(today).lines:
+        if line.outstanding:
+            yield Reminder(
+                "enrolment",
+                date(line.year, 12, 31) if line.year < today.year else today,
+                f"{line.protocol.code} · {line.year} · {line.packaging}",
+                (
+                    f"{line.protocol.material} · {line.total} of {line.required} lots. {line.note}"
+                ).strip(),
+                reverse("stability:enrolment", args=[line.protocol.pk, line.year, line.position]),
+                line.status,
+                line.tone,
+            )
+
+
 SOURCES = {
     "calibration": _calibrations,
     "pull": _pulls,
+    "enrolment": _enrolment,
     "reagent": _reagents,
     "qualification": _qualifications,
     "supplier_reconfirmation": _supplier_reconfirmations,

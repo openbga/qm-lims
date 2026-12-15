@@ -151,6 +151,7 @@ LOT_SECTIONS = (
         _batch_shipments,
     ),
     Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
+    Section("production", "Production facts", "stability.ProductionFacts", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
     Section(
         "supplier_certificate_results",

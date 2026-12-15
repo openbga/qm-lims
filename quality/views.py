@@ -12,6 +12,7 @@ from catalog.web import form_status, run
 from core.grids import Column, paginate
 from core.models import ElectronicSignature
 from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
+from stability import enrolment
 
 from . import (
     authority,
@@ -294,6 +295,7 @@ def lot_detail(request, pk):
         .select_related("audit_event")
         .order_by("signed_at")
     )
+    quality = request.user.groups.filter(name="quality").exists()
     return render(
         request,
         "quality/lot_detail.html",
@@ -310,6 +312,8 @@ def lot_detail(request, pk):
             "can_set_anchor": request.user.groups.filter(name__in=("analyst", "quality")).exists(),
             "dates": in_force if in_force and in_force.stated else None,
             "dates_record": in_force,
+            "production": enrolment.on_lot(lot),
+            "can_record_production": quality,
             "dates_history": dates.history(lot),
             "dates_status": dates.status_label(
                 lot.state,
@@ -343,7 +347,7 @@ def lot_detail(request, pk):
             and not (assignment and assignment.status == "hold"),
             "plan_sampling": requires_plan_sampling(assignment),
             "can_review": request.user.groups.filter(name="reviewer").exists(),
-            "can_dispose": request.user.groups.filter(name="quality").exists(),
+            "can_dispose": quality,
             # A disposition author is refused on the signing page; not offered as the next step.
             "disposition_denied": services.disposition_denial(request.user, lot)
             if lot.state == "quarantine"

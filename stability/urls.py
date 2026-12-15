@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import excursion_views, shelf_life_views, storage_views, views
+from . import excursion_views, programme_views, shelf_life_views, storage_views, views
 
 app_name = "stability"
 urlpatterns = [
@@ -8,6 +8,17 @@ urlpatterns = [
     path("protocols/", views.protocol_list, name="protocol_list"),
     path("protocols/new/", views.protocol_new, name="protocol_new"),
     path("protocols/<int:pk>/", views.protocol_detail, name="protocol_detail"),
+    path(
+        "protocols/<int:pk>/enrolment/<int:year>/<int:position>/",
+        programme_views.line_detail,
+        name="enrolment",
+    ),
+    path(
+        "protocols/<int:pk>/enrolment/<int:year>/<int:position>/none/",
+        programme_views.no_production,
+        name="no_production",
+    ),
+    path("lots/<int:pk>/production/", programme_views.production, name="production"),
     path("protocols/<int:pk>/conditions/new/", views.condition_new, name="condition_new"),
     path("protocols/<int:pk>/timepoints/new/", views.timepoint_new, name="timepoint_new"),
     path("protocols/<int:pk>/approve/", views.protocol_approve, name="protocol_approve"),

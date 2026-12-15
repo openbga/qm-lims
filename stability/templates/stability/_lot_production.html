@@ -1,0 +1,35 @@
+{% load ui %}
+{% panel title="Production facts" heading_id="production-heading" %}
+  {% fill actions %}
+    {% if can_record and production.protocol %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'stability:production' lot.pk %}">{% if production.current %}Correct production facts{% else %}Record production facts{% endif %}</a>
+    {% endif %}
+  {% endfill %}
+  {% if production.mismatch %}
+    {% notice label="Material changed" tone="warning" %}These facts no longer match an approved programme for the lot's current material. Check the assignment and correct the facts if needed.{% endnotice %}
+  {% endif %}
+  <dl class="vr-facts mb-0">
+    {% if production.protocol %}
+      {% fact label="Ongoing stability" %}<a href="{% url 'stability:protocol_detail' production.protocol.pk %}">{{ production.protocol.identifier }}</a>{% endfact %}
+    {% endif %}
+    {% with facts=production.current %}
+      {% if facts %}
+        {% fact label="Recorded material" value=facts.material %}
+        {% fact label="Manufacture" value=facts.manufactured %}
+        {% fact label="Primary packaging" %}{{ facts.packaging|join:", " }}{% endfact %}
+        {% fact label="Basis" value=facts.basis wide=True %}
+        {% fact label="Reason" value=facts.reason wide=True %}
+        {% fact label="Recorded" %}{{ facts.recorded_at|when }} · {{ facts.recorded_by|person }}{% endfact %}
+      {% else %}
+        {% fact label="Manufacture" %}No production facts recorded.{% endfact %}
+      {% endif %}
+    {% endwith %}
+  </dl>
+{% endpanel %}
+{% if production.history %}
+  {% history_panel events=production.history title="Production history" heading_id="production-history-heading" collapsible=True %}
+    {% for row in production.history reversed %}
+      {% history_item title=row.history_title at=row.recorded_at actor=row.recorded_by by="Recorded by" reason=row.reason detail=row.history_detail %}
+    {% endfor %}
+  {% endhistory_panel %}
+{% endif %}

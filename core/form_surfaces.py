@@ -110,6 +110,8 @@ FORM_SURFACES = {
     "stability:protocol_approve": ("lg", ("quality",)),
     "stability:protocol_withdraw": ("sm", ("analyst", "quality")),
     "stability:study_new": ("md", ("analyst", "quality")),
+    "stability:production": ("md", ("quality",)),
+    "stability:no_production": ("sm", ("quality",)),
     "stability:study_close": ("md", ("quality",)),
     "stability:pull_record": ("md", ("analyst",)),
     "stability:pull_tests": ("lg", ("analyst",)),
