@@ -704,7 +704,14 @@ def reminders(today, within, kind="", user=None):
     """Every reminder due by ``today + within`` days, earliest first, of the kinds ``user`` sees;
     without a user, only the kinds anyone who reads planning sees."""
     until = today + timedelta(days=within)
-    allowed = shown_kinds(user) if user is not None else [k for k in SOURCES if k not in RESTRICTED]
+    # A dashboard queue asks for a single kind. Only a restricted kind needs
+    # the reader's roles. A request for all kinds still checks every restriction.
+    if kind and kind not in RESTRICTED:
+        allowed = [kind]
+    elif user is not None:
+        allowed = shown_kinds(user)
+    else:
+        allowed = [k for k in SOURCES if k not in RESTRICTED]
     found = []
     for key, source in SOURCES.items():
         if key in allowed and (not kind or kind == key):

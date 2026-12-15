@@ -350,6 +350,7 @@ def test_demo_balances_have_a_passing_check_and_a_signed_return_with_a_check_due
     settings,
     monkeypatch,
     client,
+    django_assert_num_queries,
 ):
     from core.demo_laboratory.instrument_checks import seed_instrument_checks
     from planning.reminders import reminders
@@ -370,7 +371,11 @@ def test_demo_balances_have_a_passing_check_and_a_signed_return_with_a_check_due
     [reminder] = response.context["page_obj"]
     assert reminder.href == reverse("laboratory:equipment_detail", args=[second.pk])
     assert reminder.status == "Due today"
-    tomorrow = reminders(ctx.day(1), 0, "instrument_check")
+    # The dashboard requests this one unrestricted kind. The two instruments,
+    # approvals and due dates all come from one query, with no role lookup.
+    with django_assert_num_queries(1):
+        tomorrow = reminders(ctx.day(1), 0, "instrument_check", user=ctx.people["analyst"])
+    assert tomorrow == reminders(ctx.day(1), 0, "instrument_check")
     assert {r.label.split(" · ")[0] for r in tomorrow} == {first.asset_id, second.asset_id}
     assert tomorrow[0].status == "Overdue by 1 day"
 
