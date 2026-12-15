@@ -42,11 +42,11 @@
 {% panel title="Certificate reconfirmation" class="mb-3" flush=True %}
   {% for row in intervals %}
     {% panel_section rule=forloop.counter0 %}
-      <h3 class="h6"><a href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a> · {{ row.qualification.material }}</h3>
+      <h3 class="h6"><a class="vr-id-link" href="{% url 'suppliers:qualification_detail' row.qualification.pk %}">{{ row.qualification.label }}</a> · {{ row.qualification.material }}</h3>
       <dl class="vr-facts mb-0">
         {% fact label="Next comparison" value=row.next %}
         {% fact label="Last comparison" %}{% if row.plan.latest %}<a href="{% url 'quality:lot_detail' row.plan.latest.lot_id %}">{{ row.plan.latest.evidence.lot_number }}</a> · {{ row.plan.latest.get_state_display }}<span class="vr-sub">{{ row.plan.latest.signed_at|when }}</span>{% else %}None signed{% endif %}{% endfact %}
-        {% fact label="Lots counted" wide=True %}{% for receipt in row.plan.counted %}<a href="{% url 'quality:lot_detail' receipt.pk %}">{{ receipt.number }}</a>{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
+        {% fact label="Lots counted" wide=True %}{% for receipt in row.plan.counted %}<a class="vr-id-link" href="{% url 'quality:lot_detail' receipt.pk %}">{{ receipt.number }}</a>{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
         {% if row.hold %}{% fact label="Supplier results on hold" wide=True value=row.hold %}{% endif %}
       </dl>
     {% endpanel_section %}

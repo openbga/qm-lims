@@ -35,7 +35,7 @@
   <dl class="vr-facts">
 {% if report.status_label == "Amended" %}    {% fact label="Status" critical="info" %}{% status label="Amended" tone="info" %}<small>Current version {{ latest.number }}; earlier versions stay on record unchanged</small>{% endfact %}
 {% endif %}    {% fact label="Certificate" value=report.number class="vr-id text-wrap text-break" %}
-    {% fact label="Lot" %}<a href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a> · {{ report.lot.material }}{% endfact %}
+    {% fact label="Lot" %}<a class="vr-id-link" href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a> · {{ report.lot.material }}{% endfact %}
     {% fact label="Issued to" value=report.recipient|default:"General certificate (no named recipient)" %}
     {% if report.scope %}{% fact label="Certificate for" %}Scope {{ report.scope }}: the tests its specification states, with its limits{% endfact %}{% else %}{% fact label="Certificate for" value="All of the lot's requirements" %}{% endif %}
     {% fact label="Opened" %}{{ report.created_at|when }} by {{ report.created_by|person }}{% endfact %}
@@ -83,7 +83,7 @@
       <tbody>
       {% for v in versions %}
         <tr>
-          <th scope="row"><a href="{% url 'reporting:version' report.pk v.number %}">Version {{ v.number }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'reporting:version' report.pk v.number %}">Version {{ v.number }}</a></th>
           <td>{% if v.kind == "issue" %}Issue{% else %}Amendment{% endif %}</td>
           <td>{% if not v.is_current %}{% status label="Superseded" tone="neutral" plain=True %}{% elif report.state == "withdrawn" %}{% status label="Withdrawn" tone="danger" plain=True %}{% else %}{% status label="Current" tone="success" plain=True %}{% endif %}</td>
           <td>{{ v.issued_at|when:"seconds" }}</td>

@@ -89,15 +89,80 @@ def too_many_primaries(source):
     return most_primaries(page_actions(source)) > 1
 
 
-ANCHOR_VR_ID = re.compile(r"""<a\b[^>]*\bclass=["']([^"']*)["']""", re.I)
+# A template tag or variable is read whole, so a ">" or a quote inside it does not end the HTML
+# tag or attribute around it.
+TEMPLATE_TAG = r"\{%.*?%\}|\{\{.*?\}\}"
+TEMPLATE_PART = re.compile(rf"({TEMPLATE_TAG})", re.S)
+ATTRIBUTES = (
+    rf"""(?:{TEMPLATE_TAG}|"(?:{TEMPLATE_TAG}|[^"])*+"|'(?:{TEMPLATE_TAG}|[^'])*+'|[^>])*+"""
+)
+ANCHOR_START = re.compile(rf"<a(?![\w-]){ATTRIBUTES}>", re.I | re.S)
+ROW_HEADER = re.compile(rf"<th(?![\w-])({ATTRIBUTES})>(.*?)</th>", re.I | re.S)
+# One attribute of a rendered start tag: its name, then a quoted or unquoted value if it has one.
+ATTRIBUTE = re.compile(r"""([^\s"'=<>/`]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+
+
+def renderings(text):
+    """Every way the {% if %} branches in text can render; other template tags become a space."""
+    parts = TEMPLATE_PART.split(text)  # literal text at even indexes, template tags at odd ones
+
+    def sequence(i, ends=()):
+        rendered = [""]
+        while i < len(parts):
+            part, is_tag = parts[i], i % 2
+            word = re.match(r"\{%-?\s*(\w+)", part) if is_tag else None
+            word = word and word.group(1)
+            i += 1
+            if word in ends:
+                return rendered, i, word
+            if word == "if":
+                options, has_else = [], False
+                while True:
+                    branch, i, end = sequence(i, ("elif", "else", "endif"))
+                    options += branch
+                    has_else = has_else or end == "else"
+                    if end not in ("elif", "else"):
+                        break
+                if not has_else:
+                    options.append("")
+                rendered = list(dict.fromkeys(r + o for r in rendered for o in options))
+                continue
+            rendered = [r + (" " if is_tag else part) for r in rendered]
+        return rendered, i, None
+
+    return sequence(0)[0]
+
+
+def attribute(rendered, name):
+    """The value of the first attribute called name in a rendered start tag; None if absent."""
+    for match in ATTRIBUTE.finditer(re.sub(r"^<\w+|/?>$", "", rendered)):
+        if match.group(1).lower() == name:
+            return next((value for value in match.groups()[1:] if value is not None), "")
+    return None
+
+
+def class_sets(start_tag):
+    """The class list of a start tag in each way it can render."""
+    for rendered in renderings(start_tag):
+        yield set((attribute(rendered, "class") or "").split())
 
 
 def plain_id_link(source):
     """An anchor carrying .vr-id without .vr-row-link paints in text colour, not link colour."""
-    for match in ANCHOR_VR_ID.finditer(source):
-        classes = match.group(1).split()
-        if "vr-id" in classes and "vr-row-link" not in classes:
-            return True
+    return any(
+        "vr-id" in classes and "vr-row-link" not in classes
+        for tag in ANCHOR_START.finditer(source)
+        for classes in class_sets(tag.group())
+    )
+
+
+def row_header_link(source):
+    """A link in a row header (<th scope="row">) that is not the row's link, a.vr-row-link."""
+    for cell in ROW_HEADER.finditer(source):
+        anchor = ANCHOR_START.search(cell.group(2))
+        if anchor and any(attribute(r, "scope") == "row" for r in renderings(cell.group(1))):
+            if any("vr-row-link" not in classes for classes in class_sets(anchor.group())):
+                return True
     return False
 
 
@@ -232,9 +297,15 @@ RULES = {
         (),
     ),
     "plain-id-link": (
-        "Identifier links use a.vr-row-link in a table's first column or an ordinary <a> "
-        "elsewhere; .vr-id alone paints in body text colour",
+        "An identifier link is a.vr-row-link.vr-id in a table's first column and a.vr-id-link "
+        "elsewhere; .vr-id on an anchor without .vr-row-link paints in body text colour",
         plain_id_link,
+        (),
+    ),
+    "row-header-link": (
+        'A link in a row header (<th scope="row">) is a.vr-row-link, with .vr-id when it holds '
+        "an identifier, so every first column reads the same and highlights its row",
+        row_header_link,
         (),
     ),
 }
@@ -330,5 +401,58 @@ def test_plain_id_links_are_caught_and_row_links_allowed():
     assert plain_id_link('<a class="vr-id" href="/t/1/">T-1</a>')
     assert plain_id_link('<a href="/t/1/" class="vr-id text-break">T-1</a>')
     assert not plain_id_link('<a class="vr-row-link vr-id" href="/t/1/">T-1</a>')
+    assert not plain_id_link('<a class="vr-id-link" href="/t/1/">T-1</a>')
     assert not plain_id_link('<a href="/t/1/">T-1</a>')
     assert not plain_id_link('<span class="vr-id">T-1</span>')
+    assert not plain_id_link('<abbr class="vr-id">T</abbr>')
+
+
+def test_plain_id_links_inside_template_tags_are_caught():
+    # The class written only inside a template tag, in the value or as the whole attribute.
+    assert plain_id_link('<a href="/t/" class="{% if x %}vr-id{% endif %}">T-1</a>')
+    assert plain_id_link(
+        '<a{% if x %} class="vr-row-link vr-id"{% else %} class="vr-id"{% endif %} href="/t/">'
+    )
+    assert plain_id_link('<a class="{% if first %}vr-row-link {% endif %}vr-id" href="/t/">T-1</a>')
+    assert plain_id_link('<a class="{% if x == "y" %}vr-id{% elif z %}vr-row-link{% endif %}">')
+    assert not plain_id_link(
+        '<a{% if first %} class="vr-row-link vr-id"{% endif %} href="/t/">T-1</a>'
+    )
+    assert not plain_id_link('<a class="vr-row-link {% if x %}vr-id{% endif %}" href="/t/">T-1</a>')
+    assert not plain_id_link('<a class="{{ extra }} vr-row-link vr-id" href="/t/">T-1</a>')
+
+
+def test_plain_id_links_unquoted_and_after_a_tag_holding_a_bracket_are_caught():
+    assert plain_id_link("<a class=vr-id href=/t/1/>T-1</a>")
+    assert plain_id_link("<a href='/t/1/' class='vr-id'>T-1</a>")
+    assert plain_id_link(
+        '<a href="{% if n > 1 %}/t/{% else %}/u/{% endif %}" class="vr-id">T-1</a>'
+    )
+    assert plain_id_link('<a href="{{ url|default:">" }}" class="vr-id">T-1</a>')
+    assert plain_id_link('<a title="a > b" class="vr-id" href="/t/">T-1</a>')
+
+
+def test_plain_id_link_ignores_other_attributes_naming_the_class():
+    assert not plain_id_link('<a data-class="vr-id" href="/t/1/">T-1</a>')
+    assert not plain_id_link('<a :class="vr-id" href="/t/1/">T-1</a>')
+    assert not plain_id_link('<a href="/t/1/" title="class=vr-id">T-1</a>')
+
+
+def test_row_header_links_must_be_row_links():
+    assert row_header_link('<th scope="row"><a href="/t/1/">T-1</a></th>')
+    assert row_header_link(
+        '<th class="vr-wrap" scope=row><a class="vr-id-link" href="/t/">T</a></th>'
+    )
+    assert row_header_link(
+        '<th scope="row">{% if u %}<a href="{{ u }}">{{ l }}</a>{% else %}{{ l }}{% endif %}</th>'
+    )
+    assert row_header_link(
+        '<th scope="row"><a{% if f %} class="vr-row-link"{% endif %} href="/t/">T</a></th>'
+    )
+    assert not row_header_link(
+        '<th scope="row"><a class="vr-row-link vr-id" href="/t/1/">T-1</a></th>'
+    )
+    assert not row_header_link('<th scope="row"><a class="vr-row-link" href="/q/">Queue</a></th>')
+    assert not row_header_link('<th scope="row">{{ row.label }}</th>')
+    assert not row_header_link('<th scope="col"><a href="/sort/">Lot</a></th>')
+    assert not row_header_link('<th data-scope="row"><a href="/t/">T</a></th>')

@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-14)
+## December 2026 (2026-12-01 to 2026-12-15)
 
 ### High impact
 
@@ -1003,6 +1003,15 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Linked identifiers keep their figures, and every table opens with the row's link · Whole application · 2026-12-15 · [#213](https://github.com/openbga/qm-lims/pull/213)
+
+  Clickable test, lot, sample, investigation, certificate and other identifiers in page text, notices, facts and table cells keep the identifier figures (a slashed zero, bold outside tables) in the link colour, and no longer break at a hyphen in a narrow notice. The first column of the remaining tables on the lot record, the specification, certificate, method, test plan and dashboard pages now reads like the lists, and hovering a row with a link highlights the whole row, its first cell included.
+
+  > **Technical notes**
+  >
+  > - New class `a.vr-id-link` in `static/css/app.css` for a linked identifier outside a table's first column; a first-column link is `a.vr-row-link`, with `.vr-id` when it holds an identifier.
+  > - `tests/test_ui_standards.py`: the `plain-id-link` rule now reads every `{% if %}` branch of a start tag, unquoted values and template tags holding `>`, and ignores attributes such as `data-class`; a new `row-header-link` rule refuses a `<th scope="row">` link without `.vr-row-link`.
 
 - **Fixed**: Clear the focused link’s tooltip when you expand the sidebar · Whole application · 2026-12-14
 

@@ -6,7 +6,7 @@
   {% for row in links.current %}
     {% panel_section rule=forloop.counter0 %}
     <dl class="vr-facts">
-      {% fact label=row.get_kind_display %}{{ row.system }} · {% if row.link %}<a href="{{ row.link }}" rel="noopener noreferrer">{{ row.number }}</a>{% else %}{{ row.number }}{% endif %}{% if row.external_revision %} · revision {{ row.external_revision }}{% endif %}{% endfact %}
+      {% fact label=row.get_kind_display %}{{ row.system }} · {% if row.link %}<a class="vr-id-link" href="{{ row.link }}" rel="noopener noreferrer">{{ row.number }}</a>{% else %}{{ row.number }}{% endif %}{% if row.external_revision %} · revision {{ row.external_revision }}{% endif %}{% endfact %}
       {% if row.test_id %}{% fact label="Result at linking" %}{% if lot %}<a href="{% url 'analytical:test_detail' row.test_id %}">{{ row.test }}</a> · {% endif %}{{ row.result }} · test revision {{ row.subject_revision }}<small>Submitted {{ row.evaluated_at|when }}</small>{% endfact %}
       {% else %}{% fact label="Lot revision at linking" value=row.subject_revision %}{% endif %}
       {% if row.allows_deadline and row.type_conflict %}
