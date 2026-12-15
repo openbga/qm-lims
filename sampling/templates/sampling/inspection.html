@@ -17,7 +17,7 @@
 {% for item in preview.requests %}
 {% panel title=item.line.name class="mb-3" %}
   <dl class="vr-facts">
-    {% fact label="Test" %}{{ item.line.code }} · <a href="{% url 'catalog:specification_revision' item.revision.pk %}">{{ item.revision }}</a> ({{ item.revision.specification.scope }}){% endfact %}
+    {% fact label="Test" %}{{ item.line.code }} · <a class="vr-id-link" href="{% url 'catalog:specification_revision' item.revision.pk %}">{{ item.revision }}</a> ({{ item.revision.specification.scope }}){% endfact %}
     {% fact label="Procedure" %}{{ item.line.stages.procedure }} · {{ item.line.stages.level }}{% endfact %}
     {% fact label="Count" %}{{ item.counted|capfirst }}{% endfact %}
     {% fact label="Lot size" %}{{ item.band.minimum }} to {{ item.band.maximum }} items{% endfact %}

@@ -119,8 +119,12 @@ def sample_list(request):
     )
     rows = [
         [
-            cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
-            cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id])),
+            cell(
+                sample.reference,
+                reverse("sampling:sample_detail", args=[sample.pk]),
+                identifier=True,
+            ),
+            cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id]), identifier=True),
             _state_cell(sample.handling),
             _location_cell(places.get(sample.location_now_id)),
             when(sample.collected_at),
@@ -207,7 +211,7 @@ def sample_detail(request, pk):
     disposal = next((s for s in steps if s.kind == SampleCustody.Kind.DISPOSED), None)
     used = aliquots.uses(sample)
     facts = [
-        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
+        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]), identifier=True)),
         (
             "Sampled",
             cell(

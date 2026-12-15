@@ -265,6 +265,7 @@ def events_due(request):
                     row.number,
                     reverse("quality:event_deadline", args=[row.current_link]),
                     sub=row.system,
+                    identifier=True,
                 ),
                 calendar_day(row.due_on),
                 row.get_kind_display(),

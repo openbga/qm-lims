@@ -110,10 +110,12 @@ def worksheet_list(request):
         ],
         rows=[
             [
-                ui.cell(sheet.identifier, _url("detail", sheet.pk), sub=sheet.title),
+                ui.cell(
+                    sheet.identifier, _url("detail", sheet.pk), sub=sheet.title, identifier=True
+                ),
                 ui.cell(sheet.mode, sub=str(sheet.checklist) if sheet.checklist_id else ""),
                 _sample(sheet),
-                ui.cell(f"T-{sheet.test_id}", presentation.test_url(sheet.test_id))
+                ui.cell(f"T-{sheet.test_id}", presentation.test_url(sheet.test_id), identifier=True)
                 if sheet.test_id
                 else "",
                 ui.person(sheet.created_by),
@@ -249,7 +251,12 @@ def checklist_list(request):
         ],
         rows=[
             [
-                ui.cell(item.identifier, _url("checklist", item.pk), sub=f"Version {item.version}"),
+                ui.cell(
+                    item.identifier,
+                    _url("checklist", item.pk),
+                    sub=f"Version {item.version}",
+                    identifier=True,
+                ),
                 ui.cell(str(item.method), sub=item.method.document_ref),
                 ui.cell(len(item.steps), numeric=True),
                 ui.person(item.created_by),
@@ -473,7 +480,10 @@ def _sample(sheet):
         return ""
     sample = sheet.sample
     return ui.cell(
-        sample.reference, reverse("quality:lot_detail", args=[sample.lot_id]), sub=sample.lot.number
+        sample.reference,
+        reverse("quality:lot_detail", args=[sample.lot_id]),
+        sub=sample.lot.number,
+        identifier=True,
     )
 
 
@@ -499,6 +509,7 @@ def _facts(sheet):
                 ui.cell(
                     f"QUAL-{qualification}",
                     reverse("laboratory:qualification_detail", args=[qualification]),
+                    identifier=True,
                 ),
             )
         )

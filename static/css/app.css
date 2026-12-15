@@ -674,18 +674,12 @@ time,
 }
 
 /* A linked identifier outside a table's first column (there it is a.vr-row-link.vr-id): the
-   figures and weight of .vr-id in the link colour of both themes, underlined on hover like any
-   link. It is kept whole: it moves to the next line in one piece and breaks inside only when it
-   alone is wider than its box (a narrow notice or fact). In a table it is a regular-weight link
-   on the row's line. */
+   figures, weight and single line of .vr-id in the link colour of both themes, underlined on
+   hover like any link. It stays an inline box, so the punctuation after it never starts a line.
+   A label made of an identifier and words (a stability pull: study · time point) adds .text-wrap
+   to break at its spaces. In a table it is a regular-weight link. */
 .vr-id-link {
-  display: inline-block;
-  max-width: 100%;
   font-weight: var(--vr-font-weight-bold);
-  overflow-wrap: break-word;
-}
-
-.vr-table .vr-id-link {
   white-space: nowrap;
 }
 

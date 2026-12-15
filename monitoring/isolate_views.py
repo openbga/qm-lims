@@ -96,7 +96,7 @@ def sample_isolate_rows(sample):
     current = current_map(Identification, [i.pk for i in found])
     return [
         [
-            cell(isolate.identifier, isolate_url(isolate)),
+            cell(isolate.identifier, isolate_url(isolate), identifier=True),
             cell(line_title(isolate.line), wrap=True),
             cell(isolate.colony, wrap=True),
             organism_cell(current.get(isolate.pk)),
@@ -118,9 +118,9 @@ INVESTIGATION_ISOLATE_COLUMNS = [
 
 def _investigation_row(isolate, organism, state):
     return [
-        cell(isolate.identifier, isolate_url(isolate)),
-        cell(isolate.sample.identifier, sample_url(isolate.sample)),
-        cell(isolate.sample.point.code, point_url(isolate.sample.point)),
+        cell(isolate.identifier, isolate_url(isolate), identifier=True),
+        cell(isolate.sample.identifier, sample_url(isolate.sample), identifier=True),
+        cell(isolate.sample.point.code, point_url(isolate.sample.point), identifier=True),
         cell(line_title(isolate.line), wrap=True),
         organism,
         state,
@@ -280,10 +280,15 @@ def isolate_list(request):
         sample = isolate.sample
         rows.append(
             [
-                cell(isolate.identifier, isolate_url(isolate)),
+                cell(isolate.identifier, isolate_url(isolate), identifier=True),
                 organism_cell(identification),
-                cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
-                cell(sample.identifier, sample_url(sample)),
+                cell(
+                    sample.point.code,
+                    point_url(sample.point),
+                    sub=sample.point.area,
+                    identifier=True,
+                ),
+                cell(sample.identifier, sample_url(sample), identifier=True),
                 stamp(sample.taken_at),
                 cell(line_title(isolate.line), wrap=True),
                 identification.get_method_display() if identification else "",
@@ -402,9 +407,16 @@ def isolate_detail(request, pk):
         *filter(None, [same_organism_fact(MONITORING, isolate, current)]),
         (
             "Sample",
-            cell(sample.identifier, sample_url(sample), sub=stamp(sample.taken_at)),
+            cell(
+                sample.identifier, sample_url(sample), sub=stamp(sample.taken_at), identifier=True
+            ),
         ),
-        ("Point", cell(sample.point.code, point_url(sample.point), sub=sample.point.name)),
+        (
+            "Point",
+            cell(
+                sample.point.code, point_url(sample.point), sub=sample.point.name, identifier=True
+            ),
+        ),
         ("Area", sample.point.area),
         ("Classification", sample.limits.classification),
         (

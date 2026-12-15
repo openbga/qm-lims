@@ -105,7 +105,7 @@
       {% for c in checks %}
         <tr>
           <th scope="row" class="vr-nowrap">{{ c.checked_at|when:"seconds" }}</th>
-          <td><a href="{% url 'reporting:version' report.pk c.version.number %}">Version {{ c.version.number }}</a></td>
+          <td><a class="vr-id-link" href="{% url 'reporting:version' report.pk c.version.number %}">Version {{ c.version.number }}</a></td>
           <td>{{ c.get_matched_display }}</td>
           <td>{% if c.answer == "current" %}{% status label="Current" tone="success" plain=True %}{% elif c.answer == "superseded" %}{% status label="Superseded" tone="neutral" plain=True %}{% else %}{% status label="Withdrawn" tone="danger" plain=True %}{% endif %}</td>
           <td>{% if c.without_account %}A recipient, without an account{% else %}{{ c.checked_by|person }}{% endif %}</td>

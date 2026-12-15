@@ -7,6 +7,7 @@ until then they run as expected failures, and the failure message lists the temp
 Remove a rule from PENDING once its list is empty; from then on it guards every template.
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -156,11 +157,25 @@ def plain_id_link(source):
     )
 
 
+# The generic value include; in a row header it is given first=True, which renders its link as
+# the row's link.
+CELL_INCLUDE = re.compile(r"""\{%-?\s*include\s+["']ops/_cell\.html["'](.*?)-?%\}""", re.S)
+
+
 def row_header_link(source):
-    """A link in a row header (<th scope="row">) that is not the row's link, a.vr-row-link."""
+    """A link in a row header (<th scope="row">) that is not the row's link, a.vr-row-link: an
+    anchor written there without the class, or the generic value (ops/_cell.html) included there
+    without first=True."""
     for cell in ROW_HEADER.finditer(source):
-        anchor = ANCHOR_START.search(cell.group(2))
-        if anchor and any(attribute(r, "scope") == "row" for r in renderings(cell.group(1))):
+        scopes = (attribute(r, "scope") for r in renderings(cell.group(1)))
+        if not any((scope or "").lower() == "row" for scope in scopes):
+            continue
+        content = cell.group(2)
+        if any(
+            not re.search(r"\bfirst=True\b", i.group(1)) for i in CELL_INCLUDE.finditer(content)
+        ):
+            return True
+        for anchor in ANCHOR_START.finditer(content):
             if any("vr-row-link" not in classes for classes in class_sets(anchor.group())):
                 return True
     return False
@@ -456,3 +471,110 @@ def test_row_header_links_must_be_row_links():
     assert not row_header_link('<th scope="row">{{ row.label }}</th>')
     assert not row_header_link('<th scope="col"><a href="/sort/">Lot</a></th>')
     assert not row_header_link('<th data-scope="row"><a href="/t/">T</a></th>')
+
+
+def test_row_header_cell_includes_must_render_the_row_link():
+    include = '{% include "ops/_cell.html" with cell=cell only %}'
+    assert row_header_link(
+        f'<th scope="row"{{% if cell.wrap %}} class="vr-wrap"{{% endif %}}>{include}</th>'
+    )
+    assert not row_header_link(f"<td>{include}</td>")
+    assert not row_header_link(
+        '<th scope="row">{% include "ops/_cell.html" with cell=cell first=True only %}</th>'
+    )
+
+
+def test_row_header_links_read_every_anchor_and_any_case_of_scope():
+    assert row_header_link(
+        '<th scope="row"><a class="vr-row-link vr-id" href="/t/">T</a> <a href="/u/">U</a></th>'
+    )
+    assert row_header_link('<th scope="ROW"><a href="/t/1/">T-1</a></th>')
+
+
+# Linked values built with laboratory.ui.cell: text that is wholly an identifier (a record number,
+# code, reference, asset or version) is marked identifier=True so it renders as a.vr-id-link.
+IDENTIFIER_ATTRIBUTES = {"identifier", "number", "code", "reference", "asset_id"}
+IDENTIFIER_KEYS = {"lot", "number", "test"}
+
+
+def identifier_shaped(node):
+    """Whether a cell's text expression is plainly an identifier: obj.identifier/number/code/
+    reference/asset_id, row["lot"|"number"|"test"], or f"v{n}" / f"T-{n}" (one prefix, one value).
+    """
+    if isinstance(node, ast.Attribute):
+        return node.attr in IDENTIFIER_ATTRIBUTES
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+        return node.slice.value in IDENTIFIER_KEYS
+    if isinstance(node, ast.JoinedStr) and len(node.values) == 2:
+        prefix, value = node.values
+        return (
+            isinstance(prefix, ast.Constant)
+            and re.fullmatch(r"v|[A-Z]+-", prefix.value) is not None
+            and isinstance(value, ast.FormattedValue)
+        )
+    return False
+
+
+def unmarked_identifier_cells(source):
+    """Lines of cell(...) calls whose linked text is identifier-shaped without identifier=True."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+        if name != "cell":
+            continue
+        keywords = {k.arg: k.value for k in node.keywords if k.arg}
+        href = keywords.get("href", node.args[1] if len(node.args) > 1 else None)
+        if href is None or (isinstance(href, ast.Constant) and href.value is None):
+            continue
+        if "code" in keywords:  # a code chip, a component of its own
+            continue
+        marked = keywords.get("identifier")
+        if identifier_shaped(node.args[0]) and not (
+            isinstance(marked, ast.Constant) and marked.value is True
+        ):
+            found.append(node.lineno)
+    return found
+
+
+def test_unmarked_identifier_cells_are_caught():
+    assert unmarked_identifier_cells("cell(lot.number, url)")
+    assert unmarked_identifier_cells('ui.cell(f"v{limits.version}", href=url, sub="x")')
+    assert unmarked_identifier_cells('cell(row["lot"], url, identifier=False)')
+    assert not unmarked_identifier_cells("cell(lot.number, url, identifier=True)")
+    assert not unmarked_identifier_cells("cell(lot.number)")
+    assert not unmarked_identifier_cells("cell(lot.number, None)")
+    assert not unmarked_identifier_cells('cell("Remove", url)')
+    assert not unmarked_identifier_cells("cell(s.protocol.identifier, url, code=True)")
+
+
+def test_linked_identifier_cells_are_marked():
+    found = []
+    for app in apps.get_app_configs():
+        path = Path(app.path)
+        if ROOT not in path.parents or ".venv" in path.parts:
+            continue
+        for module in sorted(path.rglob("*.py")):
+            if "tests" in module.relative_to(path).parts or module.name.startswith("test_"):
+                continue
+            for line in unmarked_identifier_cells(module.read_text()):
+                found.append(f"{module.relative_to(ROOT).as_posix()}:{line}")
+    assert not found, "Linked identifier cells without identifier=True: " + ", ".join(found)
+
+
+def test_a_linked_identifier_cell_renders_as_an_identifier_link():
+    from django.template.loader import render_to_string
+
+    from laboratory.ui import cell
+
+    def shown(value, **context):
+        return render_to_string("ops/_cell.html", {"cell": value, **context}).strip()
+
+    marked = cell("LOT-0001", "/lots/1/", identifier=True)
+    assert shown(marked) == '<a class="vr-id-link" href="/lots/1/">LOT-0001</a>'
+    assert shown(marked, first=True) == '<a class="vr-row-link vr-id" href="/lots/1/">LOT-0001</a>'
+    label = cell("STAB-1 · Long-term 14 days", "/pulls/1/", identifier=True, wrap=True)
+    assert 'class="vr-id-link text-wrap"' in shown(label)
+    assert shown(cell("Remove", "/remove/")) == '<a href="/remove/">Remove</a>'
