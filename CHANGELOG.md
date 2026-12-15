@@ -4,9 +4,19 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-14)
+## December 2026 (2026-12-01 to 2026-12-15)
 
 ### High impact
+
+- **Added**: Check instruments between calibrations · Laboratory · 2026-12-15
+
+  On an equipment record, quality can set check points, an interval and whether a missing check prevents use. A second quality person approves each version, and analysts see checks due in **Reminders** and on their dashboard. **Record check** accepts typed and connected readings, takes the instrument out of service on failure and keeps the original when a reading is corrected.
+
+  In the application: **Equipment**
+
+  > **Technical notes**
+  >
+  > Migration `laboratory.0019_instrument_checks` adds check versions, checks and original device readings. The bench records the approved version, entry and due date with equipment use. Instruments without an approved check keep their existing rules.
 
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 

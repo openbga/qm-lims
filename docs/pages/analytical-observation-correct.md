@@ -4,7 +4,7 @@ urls: analytical:observation_correct
 views: analytical.views.observation_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.Observation, analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Correct one replicate of an open test by adding a linked correction with your reason. The original result stays visible in the record.
 ---
 
@@ -78,6 +78,8 @@ Correct one replicate result by adding a linked correction. The original result 
 | Replicate number (title) | `Observation.replicate` | Integer | — | "Correct replicate N": the correction keeps this replicate number |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
 
 - **Wrong state**: opening or submitting this page when the record is not in the right state redirects to the test record with the warning "Only current observations of open tests can be corrected.". A replicate reported by a contract laboratory is refused the same way: "This replicate was reported by a contract laboratory. Correct the contract laboratory result as a whole."
 - **Preconditions**: test must be Open ("Only open tests can be corrected. A reviewer must return a submitted test first."); lot in quarantine (or, for a stability test, the pull pulled and not yet accepted and its study active; once the study is closed its pulls' tests take no more work); the observation must not already be corrected ("This observation has already been corrected."); it was made in this laboratory, not reported by a contract laboratory (the message above; the server repeats the check).

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import (
+    check_views,
     consumable_views,
     contract_views,
     growth_views,
@@ -17,6 +18,15 @@ urlpatterns = [
     path("equipment/", views.equipment_list, name="equipment_list"),
     path("equipment/new/", views.equipment_new, name="equipment_new"),
     path("equipment/<int:pk>/", views.equipment_detail, name="equipment_detail"),
+    path("equipment/<int:pk>/checks/new/", check_views.check_plan_new, name="check_plan_new"),
+    path(
+        "check-versions/<int:pk>/approve/",
+        check_views.check_plan_approve,
+        name="check_plan_approve",
+    ),
+    path("check-versions/<int:pk>/record/", check_views.check_new, name="check_new"),
+    path("check-versions/<int:pk>/read/", check_views.check_read, name="check_read"),
+    path("checks/<int:pk>/correct/", check_views.check_correct, name="check_correct"),
     path("equipment/<int:pk>/calibrations/new/", views.calibration_new, name="calibration_new"),
     path(
         "equipment/<int:pk>/out-of-service/",

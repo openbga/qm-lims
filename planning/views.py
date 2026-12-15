@@ -438,7 +438,7 @@ def workload(request):
         label, tone, key = equipment_status(item, today)
         latest = counts["latest"]
         check = ""
-        if key in ("out_of_service", "unfit", "overdue"):
+        if key in ("out_of_service", "unfit", "overdue", "check_required"):
             check = (label, "danger" if key != "unfit" else "warning")
         elif latest and item.last_due and item.last_due < latest:
             check = ("Calibration runs out before planned work", "warning")

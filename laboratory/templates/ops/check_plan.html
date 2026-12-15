@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block content %}
+{% form_page form=form formset=formset formset_label="check points" cancel_url=cancel_url submit_label="Save draft" note="A second quality person approves each version." %}
+  <fieldset class="vr-form-section">
+    <legend>{{ equipment.asset_id }} · {{ equipment.description }}</legend>
+    {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  </fieldset>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}{% notice tone="danger" label="Check points" %}{{ formset.non_form_errors|join:" " }}{% endnotice %}{% endif %}
+  <div id="points-rows">{% for row in formset %}{% include "ops/_check_point.html" with row=row number=forloop.counter only %}{% endfor %}</div>
+  <template id="points-empty">{% include "ops/_check_point.html" with row=formset.empty_form number="__num__" only %}</template>
+  <p><button type="button" class="btn btn-outline-secondary" data-formset-add="points" hidden>{% icon name="plus-lg" %}Add a point</button></p>
+{% endform_page %}
+{% endblock %}

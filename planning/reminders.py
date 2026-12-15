@@ -21,12 +21,14 @@ from django.utils.translation import npgettext, pgettext, pgettext_lazy
 from catalog.models import ProficiencyParticipation
 from catalog.units import plain
 from core.display import display_day, display_number
+from laboratory.check_status import current_plans
 from laboratory.eligibility import equipment_queryset
 from laboratory.models import Calibration, Equipment, Qualification, ReagentLot
 from stability.models import Pull, Study
 from stability.views import _with_windows
 
 KINDS = {
+    "instrument_check": pgettext_lazy("Planning reminder kind", "Instrument check"),
     "calibration": pgettext_lazy("Planning reminder kind", "Calibration"),
     "pull": pgettext_lazy("Planning reminder kind", "Stability pull"),
     "enrolment": pgettext_lazy("Planning reminder kind", "Yearly stability enrolment"),
@@ -94,6 +96,24 @@ def _period(period):
         "start": display_day(period.start),
         "end": display_day(period.last),
     }
+
+
+def _instrument_checks(today, until):
+    plans = current_plans().filter(equipment__state=Equipment.State.IN_SERVICE, due_on__lte=today)
+    for plan in plans.select_related("equipment"):
+        item = plan.equipment
+        status, tone = _status(plan.due_on, today)
+        yield Reminder(
+            "instrument_check",
+            plan.due_on,
+            f"{item.asset_id} · {item.description}",
+            pgettext("Planning reminder", "Check required before use")
+            if plan.blocks_use
+            else pgettext("Planning reminder", "Check due, use allowed by the check plan"),
+            reverse("laboratory:equipment_detail", args=[item.pk]),
+            status,
+            tone,
+        )
 
 
 def _calibrations(today, until):
@@ -654,6 +674,7 @@ def _enrolment(today, until):
 
 
 SOURCES = {
+    "instrument_check": _instrument_checks,
     "calibration": _calibrations,
     "pull": _pulls,
     "enrolment": _enrolment,

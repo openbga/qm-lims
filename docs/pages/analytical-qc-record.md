@@ -4,7 +4,7 @@ urls: analytical:qc_record
 views: analytical.views.qc_record
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.QCBatch, analytical.QCResult
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Record the result of one QC check of a batch, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -55,6 +55,8 @@ Record the result of one QC check of a batch.
 | Original record | `QCResult.raw_reference` | Text, max 200 | Yes | Notebook page, instrument file or worksheet |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
 
 - **Wrong state**: opening or submitting this page when the record is not in the right state redirects to the batch record with the warning "QC entries for this batch are closed." (batch not Open, or a test in it already submitted; a test superseded before it was ever submitted does not count, one superseded after submission does).
 - **Preconditions**: batch Open ("This batch is closed to QC entries."); no test in the batch submitted ("QC cannot change after test results in this batch are submitted."); check not already recorded ("This QC check is recorded. Correct it instead.").

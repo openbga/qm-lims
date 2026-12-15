@@ -30,6 +30,7 @@ EXEMPT_NAMES = {
     "work list (planning-work-list.md).",
     "analytical:test_start": "POST-only: the Record testing started button of the test page; "
     "redirects back to the test; documented with the test record (analytical-test-detail.md).",
+    "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
     "analytical:instrument_read": "POST-only JSON: keeps a reading a connected balance or meter "
     "sent (analytical/readings.py); documented with the result pages that take readings.",
 }
