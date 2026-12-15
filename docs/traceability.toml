@@ -580,6 +580,8 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-011" = [
+    "e2e/test_instrument_checks.py",
+    "laboratory/tests/test_instrument_checks.py",
     "planning/tests/test_quality_dashboard_figures.py::test_review_scenario_alone_labels_the_dashboard_and_matches_the_linked_period",
     "planning/tests/test_period_measures.py",
     "planning/tests/test_quality_dashboard_figures.py::test_figures_equal_linked_pages_at_local_midnights_across_dst",

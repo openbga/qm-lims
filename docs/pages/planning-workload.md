@@ -3,8 +3,8 @@ title: Workload
 urls: planning:workload
 views: planning.views.workload
 templates: planning/workload.html, ops/_cell.html
-models: analytical.AnalyticalTest, planning.Plan, laboratory.Equipment, laboratory.Calibration
-reviewed: 2026-12-14
+models: analytical.AnalyticalTest, planning.Plan, laboratory.Equipment, laboratory.Calibration, laboratory.InstrumentCheckPlan, laboratory.InstrumentCheck
+reviewed: 2026-12-15
 summary: Open work at a glance: tests overdue and due soon, each analyst's open tests and the tests planned on each instrument beside its calibration. Every count opens the work list.
 ---
 
@@ -28,7 +28,7 @@ summary: Open work at a glance: tests overdue and due soon, each analyst's open 
 
 - Every count is the number of tests the work list shows when you select it.
 - By analyst and By instrument count open tests only; tests awaiting review are the reviewers' work and are counted under Awaiting review.
-- The instrument check compares the calibration with the latest due date planned on it; recording a result still checks the calibration on the day.
+- A missing required check shows as Check required. The result page checks fitness again when you record work.
 - Counts cover the whole laboratory for every reader.
 
 ## Purpose
@@ -62,10 +62,10 @@ An overview of the laboratory's open work: how much is overdue or due soon, how 
 | Open, no analyst assigned | `Plan.analyst` | Count | — | Open tests with no analyst |
 | Awaiting review | `AnalyticalTest.state` | Count | — | Tests submitted and not yet reviewed |
 | Open tests (By analyst, By instrument) | `AnalyticalTest.state` | Count | — | Open tests assigned to the analyst, or planned on the instrument |
-| Fitness | `Equipment.state`, `Calibration` | Status | — | As on the Equipment list: Ready, Due soon, Calibration overdue, Calibration failed, Not calibrated, Not qualified, Out of service |
+| Fitness | `Equipment.state`, `Calibration` | Status | — | As on the Equipment list: Ready, Due soon, Calibration overdue, Calibration failed, Not calibrated, Not qualified, Check required, Out of service |
 | Calibration valid until | `Calibration.due_date` | Date | — | Last day of the latest counting calibration |
 | Latest due date | — | Date | — | The latest due date among the open tests planned on the instrument |
-| Check | — | Status | — | The instrument's fitness problem when it is out of service, unfit or overdue; otherwise "Calibration runs out before planned work" when the calibration ends before the latest due date; otherwise "No conflict found" |
+| Check | — | Status | — | The instrument's fitness problem when it is out of service, unfit, overdue or missing a required instrument check; otherwise "Calibration runs out before planned work" when the calibration ends before the latest due date; otherwise "No conflict found" |
 
 ## Rules and hidden logic
 
@@ -78,4 +78,4 @@ An overview of the laboratory's open work: how much is overdue or due soon, how 
 
 - [Work list](/planning/): the tests behind every count.
 - [Equipment](/laboratory/equipment/): fitness and calibration of each instrument.
-- [Reminders](/planning/reminders/): calibrations, pulls and reagent lots falling due.
+- [Reminders](/planning/reminders/): calibrations, instrument checks, pulls and reagent lots falling due.

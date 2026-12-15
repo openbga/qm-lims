@@ -9,10 +9,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import AuditEvent
-from laboratory import services, urls
+from laboratory import instrument_checks, services, urls
 from laboratory.consumables import receive_consumable
 from laboratory.models import (
     Calibration,
+    CheckReading,
     ConsumableLot,
     ConsumableStockEntry,
     ContractApproval,
@@ -21,6 +22,8 @@ from laboratory.models import (
     DeviceConnection,
     Equipment,
     GrowthPromotionCheck,
+    InstrumentCheck,
+    InstrumentCheckPlan,
     PreparationComponent,
     Qualification,
     ReagentCertificate,
@@ -37,6 +40,7 @@ from laboratory.stock_items import add_stock_item
 
 from .access import check_boundary, make_user, route_names
 from .helpers import (
+    PIN,
     accept_new_calibration,
     approve_contract_laboratory,
     make_contract_laboratory,
@@ -73,6 +77,10 @@ READ_ROUTES = {
     "laboratory:contract_approval_detail",
 }
 MUTATION_ROUTES = {
+    "laboratory:check_plan_new",
+    "laboratory:check_plan_approve",
+    "laboratory:check_new",
+    "laboratory:check_correct",
     "laboratory:equipment_new",
     "laboratory:calibration_new",
     "laboratory:equipment_out_of_service",
@@ -119,6 +127,9 @@ TRACKED = [
     Equipment,
     DeviceConnection,
     Calibration,
+    CheckReading,
+    InstrumentCheck,
+    InstrumentCheckPlan,
     Qualification,
     ReagentLot,
     ReagentCertificate,
@@ -140,7 +151,7 @@ TRACKED = [
 
 def test_every_laboratory_route_is_classified_exactly_once():
     names = route_names(urls)
-    assert READ_ROUTES | MUTATION_ROUTES == names
+    assert READ_ROUTES | MUTATION_ROUTES | {"laboratory:check_read"} == names
     assert not READ_ROUTES & MUTATION_ROUTES
 
 
@@ -159,6 +170,29 @@ def world(people, django_user_model):
         parity="even",
         stop_bits=1,
         verification_ref="VER-E-READY",
+    )
+
+    def proposal(version):
+        return instrument_checks.draft_plan(
+            actor=people["quality"],
+            equipment=ready,
+            expected_version=version,
+            interval_days=7,
+            blocks_use=True,
+            reason="Synthetic plan",
+            points=[
+                {"reference": "Weight set", "unit": "g", "tolerance": "0.01", "expected": "10"}
+            ],
+        )
+
+    plan = instrument_checks.approve_plan(
+        actor=people["quality2"], pin=PIN, plan=proposal(0), expected_revision=1, reason="Approved"
+    )
+    entry = instrument_checks.record_check(
+        actor=people["analyst"],
+        plan=plan,
+        expected_latest=None,
+        readings=[{"reference": "Weight 1", "value": "10.00"}],
     )
     stopped = make_equipment(people, "E-OOS")
     services.take_out_of_service(actor=people["analyst"], equipment=stopped, reason="Drift")
@@ -237,6 +271,9 @@ def world(people, django_user_model):
     return {
         "users": users,
         "ready": ready,
+        "plan": plan,
+        "draft": proposal(1),
+        "entry": entry,
         "stopped": stopped,
         "awaiting": awaiting,
         "calibration": calibration,
@@ -287,6 +324,10 @@ def routes(world):
         ("laboratory:contract_approval_detail", [world["signed"].pk], None),
     ]
     mutations = [
+        ("laboratory:check_plan_new", [ready.pk], "quality"),
+        ("laboratory:check_plan_approve", [world["draft"].pk], "quality2"),
+        ("laboratory:check_new", [world["plan"].pk], "analyst"),
+        ("laboratory:check_correct", [world["entry"].pk], "analyst"),
         ("laboratory:equipment_new", [], "analyst"),
         ("laboratory:calibration_new", [ready.pk], "analyst"),
         ("laboratory:equipment_out_of_service", [ready.pk], "reviewer"),
@@ -341,6 +382,10 @@ def routes(world):
 def test_admin_reads_every_page_and_cannot_reach_any_mutation(client, world):
     reads, mutations = routes(world)
     # Read routes with identifiers also resolve for Admin through a real record, not a 404.
+    read_url = reverse("laboratory:check_read", args=[world["plan"].pk])
+    client.force_login(world["users"]["admin"])
+    assert client.post(read_url, {"target": 1}).status_code == 403
+    assert client.get(read_url).status_code == 405
     check_boundary(
         client,
         reads=reads,

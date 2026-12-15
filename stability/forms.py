@@ -7,7 +7,7 @@ from django.utils import timezone
 from catalog.models import Material, Specification
 from core.forms import LocalDateTimeInput, mark_required_when
 from core.lookups import LOOKUPS, RemoteSelect
-from laboratory.eligibility import equipment_eligibility
+from laboratory.eligibility import equipment_findings
 from laboratory.forms import (
     DATE,
     ReasonForm,
@@ -270,10 +270,11 @@ class PullForm(forms.Form):
         super().__init__(*args, **kwargs)
         # Same fitness predicate as the locked check when the pull is saved; the save still
         # rechecks, because fitness can change between opening the form and submitting it.
+        items = list(Equipment.objects.prefetch_related("calibrations", "qualifications"))
         fit = [
             item.pk
-            for item in Equipment.objects.prefetch_related("calibrations", "qualifications")
-            if equipment_eligibility(item).ok
+            for item, finding in zip(items, equipment_findings(items), strict=True)
+            if finding.ok
         ]
         self.fields["chamber"].queryset = Equipment.objects.filter(pk__in=fit)
 
