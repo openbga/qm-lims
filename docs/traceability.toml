@@ -343,6 +343,7 @@
     "analytical/tests/test_large_unit_disintegration.py",
     "tests/test_decision_boundary.py",
     "planning/tests/test_quality_dashboard_figures.py",
+    "analytical/tests/test_lab_ops_status.py",
     "planning/tests/test_quality_figures.py",
     "e2e/test_figures_journey.py",
     "analytical/tests/test_attribute_sampling.py",
@@ -388,6 +389,7 @@
     "tests/test_sample_receipt_repeats.py",
     "tests/test_stability_testing.py",
     "tests/test_test_not_completed.py",
+    "trending/tests/test_lab_ops_status_exports.py",
     "trending/tests/test_chart_kinds.py",
     "trending/tests/test_media_charts.py",
     "trending/tests/test_product_review.py",
@@ -575,6 +577,7 @@
 ]
 "OQ-014" = [
     "analytical/tests/test_lab_ops_handoff.py",
+    "analytical/tests/test_lab_ops_status.py",
     "analytical/tests/test_nonconformance.py",
     "analytical/tests/test_nonconformance_views.py",
     "e2e/test_manufacturing_journey.py",
@@ -591,6 +594,7 @@
     "tests/test_erp_files.py",
     "tests/test_impact_assessment.py",
     "tests/test_impact_assessment_views.py",
+    "trending/tests/test_lab_ops_status_exports.py",
     "tests/test_quality_event_deadlines.py",
     "tests/test_quality_event_links.py",
 ]

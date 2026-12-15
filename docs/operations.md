@@ -48,16 +48,16 @@ Every administrative web change signs the account revision with meaning `account
 
 Apply the application migrations before enabling the connection. In Lab Ops, register this
 deployment as an external system and set its HTTPS origin. Enable the nonconformance module and
-issue a scoped token with `nc.open`. Store the token through the deployment's secret settings.
+issue a scoped token with `nc.open` and `nc.read`. Store the token through the deployment's secret settings.
 
 | Setting | Value |
 |---|---|
 | `LAB_OPS_BASE_URL` | HTTPS origin of the Lab Ops deployment that issued the token |
-| `LAB_OPS_TOKEN` | Full bearer token with `nc.open` |
+| `LAB_OPS_TOKEN` | Full bearer token with `nc.open` for requests and `nc.read` for checks |
 | `LAB_OPS_QM_BASE_URL` | This deployment's HTTPS origin as registered in Lab Ops, including any non-default port |
 
 Use origins without a path prefix, query or fragment. Set the same connection values on the
-web service and the scheduled delivery process. At the request steps, QM LIMS checks the
+web service and both scheduled processes. At the request steps, QM LIMS checks the
 connection's capabilities and offers the request when the module and scope are available. Pages
 reuse the last answer for one minute in each web process, so after the module, the scope or the
 connection changes, the offer follows within a minute. Saving a request always asks Lab Ops
@@ -115,14 +115,45 @@ does not deliver it.
 To find stopped requests, filter the audit trail by the action `nonconformance.lab_ops_delivery`:
 the event of a stopped request records the outcome `stopped` and the reason.
 
+### Check Lab Ops status
+
+After migrating, schedule the following command alongside delivery. A token previously issued
+with only `nc.open` needs replacement on the same connection to add `nc.read`. Delivery can
+continue while reads are unavailable.
+
+```sh
+python manage.py refresh_lab_ops_statuses
+```
+
+Start with one run a minute. Each run checks up to five delivered references from the configured
+Lab Ops address, rotating from the least recently attempted. A round over 100 references
+therefore takes about 20 minutes at that cadence. Choose a schedule that leaves room for
+delivery and capability checks within the shared 60 requests per token per UTC minute. Check
+the command's success and failure counts. If failures persist, check the token, scope, module,
+connectivity and request volume. The next round retries failed checks.
+
+Only a successful read of the matching number updates the displayed status and check time.
+Until then the record shows that no check has succeeded. After a failure, an earlier status
+stays visible with its original time and a warning. The quality dashboard and follow-up list
+include concluded records with a last known open status. Manual references and requests without
+a successful check stay off the list. With the connection removed, the status and queue are
+hidden. Opening a record or queue sends no status request.
+
+The delivery account records the first observation, status changes, failures and recoveries as
+`nonconformance.lab_ops_status` events on the status record. Repeated checks with the same
+outcome update the check times without adding events. These observations never change a signed
+conclusion and stay out of lot exports and product reviews.
+
 ### Rolling back
 
 Do not migrate `nonconformances` back past `0003_labopsrequest` once requests exist. Reversing it
 drops the table with every saved request, including requests that signed conclusions kept.
 
-Source for the connection, retries and refusals:
-[OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md),
-accessed 2026-12-14.
+Reversing `0005_lab_ops_status` loses the cached observations and check times. It leaves the
+requests and signed evidence intact.
+
+The [OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md)
+describes the connection, retries, refusals and status checks (accessed 2026-12-14).
 
 ## Responsibilities and recovery decisions
 

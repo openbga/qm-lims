@@ -236,3 +236,39 @@ class LabOpsRequest(models.Model):
                 "link": self.link,
             }
         return evidence
+
+
+class LabOpsState(models.TextChoices):
+    OPEN = "open", "Open"
+    INVESTIGATING = "investigating", "Investigating"
+    CORRECTIVE_ACTION = "corrective_action", "Corrective action"
+    VERIFICATION = "verification", "Verification"
+    CLOSED = "closed", "Closed"
+
+
+class LabOpsStatus(models.Model):
+    """A replaceable observation, separate from the immutable request and signed reference."""
+
+    request = models.OneToOneField(
+        LabOpsRequest, primary_key=True, on_delete=models.PROTECT, related_name="reading"
+    )
+    status = models.CharField(max_length=17, blank=True, choices=LabOpsState)
+    checked_at = models.DateTimeField(null=True)
+    attempted_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status="", checked_at__isnull=True)
+                | Q(
+                    status__in=LabOpsState.values,
+                    checked_at__isnull=False,
+                    checked_at__lte=models.F("attempted_at"),
+                ),
+                name="lab_ops_status_valid_check",
+            ),
+        ]
+
+    @property
+    def failed(self):
+        return self.attempted_at != self.checked_at

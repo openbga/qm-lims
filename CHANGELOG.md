@@ -50,6 +50,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
   > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
 
+- **Added**: Follow up on open Lab Ops nonconformances after signing a conclusion · Impact assessments · 2026-12-14
+
+  Investigations and impact assessments show the last successful **Lab Ops status** check and its time. Quality and reviewers can use **Open Lab Ops nonconformances** to find concluded records that still need attention. The quality dashboard links to the same list under **Open investigations**.
+
+  In the application: **Impact assessments**
+
+  > **Technical notes**
+  >
+  > Run migrations and schedule `python manage.py refresh_lab_ops_statuses` alongside delivery. The connection token needs `nc.read` as well as `nc.open`. Status changes and outages are audited separately. The signed record, lot export and product review stay unchanged.
+
 - **Added**: Link lots and test results to events in the quality system · Lots · 2026-12-14
 
   Quality staff can use **Link quality event** on a lot or a submitted test result to reference an external deviation, corrective or preventive action, change or complaint. Enter the event number in **Find lot** to see the affected lots. The lot export keeps corrections and withdrawals, and a link changes no signed decision or hold.

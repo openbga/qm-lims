@@ -3,7 +3,7 @@ title: Impact assessment record
 urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
-models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, nonconformances.LabOpsRequest, core.ElectronicSignature, core.AuditEvent
+models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent, nonconformances.LabOpsRequest, nonconformances.LabOpsStatus
 reviewed: 2026-12-14
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
@@ -29,7 +29,7 @@ summary: One impact assessment: the problem, the records it names (tests, lots, 
 
 1. Select [[Record nonconformance]]. Once one is recorded, the action is [[Correct nonconformance]] under More.
 2. Enter the system and number. On a connected deployment, you can instead select [[Request Lab Ops nonconformance]].
-3. If a record is affected, the conclusion needs a reference, a waiting request or a reason why no nonconformance is needed.
+3. If a record is affected, the conclusion needs a reference, a waiting request or a reason none is needed. After delivery, check [[Lab Ops status]] and its time beside the returned number.
 4. Before withdrawing an assessment started in error, use [[Cancel Lab Ops request]] under [[More]] if delivery is still outstanding.
 
 ### Add records the system did not find
@@ -79,6 +79,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | **Withdraw** (under More, red) | Open with no active hold placed through it and no outstanding Lab Ops request | Quality | Opens Withdraw impact assessment |
 | **Record decision** / **Change decision** | Open; a row without or with a decision | Quality | Opens the decision form for that record |
 | **Place hold** | Open, a lot row with no hold and a lot that is not cancelled | Quality | Opens Place hold |
+| Lab Ops number | Delivered request | Any reader | Opens the nonconformance in Lab Ops, which checks access separately |
 | **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
@@ -89,6 +90,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | What happened | `Assessment.description` | Text | — | As written when started |
 | Date found, Period of concern | `found_on`, `period_from`, `period_until` | Dates | — | The period decides which records are found |
 | Quality-system reference | `Assessment.quality_reference` | Text | — | The deviation, CAPA or change record |
+| Lab Ops status | `LabOpsStatus.status`, `checked_at`, `attempted_at` | Label, date and time | — | Open, Investigating, Corrective action, Verification or Closed with the last successful check time |
 | Nonconformance | `Nonconformance.system`, `number`, `link`; `Assessment.evidence` | Text and link | — | The reference recorded, or after the conclusion what it kept: the reference or the reason none is needed |
 | Started by, Started | `started_by`, `started_at` | Person, date and time | — | Who started it and when |
 | Decided, Reason for the decision | `decided_at`, `decision_reason` | Date and time, text | — | When and why it was concluded or withdrawn |
@@ -113,6 +115,8 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
 - **Delivery stopped**: when Lab Ops refuses a request for good the record shows "Lab Ops delivery stopped." with the reason. That request does not count at the conclusion. Quality cancels it, then a reference is entered by hand.
 - **Cancelled request**: until a reference is entered by hand, the Nonconformance fact reads "Lab Ops request cancelled" with "Cancelled by" the person and the time, followed by "Why the request was cancelled". It stays in History afterwards. A cancelled request does not count at the conclusion, and a new request cannot be made for the same record.
+- **Lab Ops status** appears for a delivered request while its connection is configured. Before a successful check it says “Awaiting first check” or “No successful check yet”. A later failure leaves the last status and time visible with “Latest check failed”.
+- The scheduled check leaves the record revision, signed conclusion, lot export and product review unchanged. Status changes, failures and recovery are audited separately from this record's history.
 
 ## Related pages
 
