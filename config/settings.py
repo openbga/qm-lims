@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "planning",
     "trending",
     "monitoring",
+    "worksheets",
     "validation",
     "whatsnew",
     "labels",

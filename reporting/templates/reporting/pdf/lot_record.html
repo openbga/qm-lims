@@ -1,4 +1,4 @@
-{% load i18n %}<!doctype html>
+{% load i18n ui %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -42,7 +42,7 @@ document's own title, section and record rules. Layout only: every printed word 
   .w22 { width: 22%; }
   .w38 { width: 38%; }
   pre { font-family: "DejaVu Sans Mono", monospace; font-size: 6.5pt; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-  .text { white-space: pre-wrap; }
+  .text, .vr-recorded-text { white-space: pre-wrap; }
   .record { margin-bottom: 3mm; }
 </style>
 </head>
@@ -121,7 +121,7 @@ document's own title, section and record rules. Layout only: every printed word 
       <td>{{ event.action }}</td>
       <td>{{ event.record|default:"—" }}<br><span class="vr-id">{{ event.record_ref }}</span></td>
       <td class="text">{{ event.reason|default:"—" }}</td>
-      <td>{% if event.entered %}Entered{% elif event.changes %}{% for change in event.changes %}<div><strong>{{ change.field }}</strong>: {{ change.before }} → {{ change.after }}</div>{% endfor %}{% elif event.recorded %}Recorded:{% for item in event.recorded %}<div><strong>{{ item.field }}</strong>: {{ item.value }}</div>{% endfor %}{% else %}No field changed{% endif %}</td>
+      <td>{% if event.entered %}Entered{% elif event.changes %}{% for change in event.changes %}<div><strong>{{ change.field }}</strong>: {{ change.before|preserve_spaces }} → {{ change.after|preserve_spaces }}</div>{% endfor %}{% elif event.recorded %}Recorded:{% for item in event.recorded %}<div><strong>{{ item.field }}</strong>: {{ item.value|preserve_spaces }}</div>{% endfor %}{% else %}No field changed{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

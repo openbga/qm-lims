@@ -73,6 +73,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Run migrations and schedule `python manage.py refresh_lab_ops_statuses` alongside delivery. The connection token needs `nc.read` as well as `nc.open`. Status changes and outages are audited separately. The signed record, lot export and product review stay unchanged.
 
+- **Added**: Keep guided worksheets and free-form notes · Worksheets · 2026-12-14
+
+  In **Worksheets**, analysts can keep free-form notes with a planned date, a plan reference and an ID for an existing structure or archive record. From an assigned lot test, **Open guided worksheet** uses an independently approved checklist and shows the test result and batch checks before the notes. With Quality approval for one manual number, the analyst can choose **Record reading in Testing** after independent worksheet review and follow the link to the original observation even after a correction.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > Apply the new worksheets migrations. They add versioned checklists, worksheets and append-only entries. Guided steps use the existing bench qualification and resource checks. A linked worksheet stores the test reference and freezes its evidence at each signature. Required batch checks must pass for submission and review. Worksheet records and their history are additional evidence in the lot export under `worksheets` and `worksheet_entries`. Blank plan and site reference fields are omitted from the signed entry history so older submissions can still be reviewed. Update all application workers before recording references or enabling the reading option.
+  >
+  > Migration `worksheets.0005` leaves the option off on existing checklists. Testing checks the signed worksheet, current test evidence and bench eligibility. It records the observation and its immutable origin together. The audit trail includes `worksheet.reading_recorded` and the lot export includes `worksheet_readings`. Submission, evaluation and independent result review still happen in Testing.
+  >
+  > If a test submission, return or batch assignment finishes while the same person is signing a linked worksheet, the worksheet asks for a fresh review of the changed evidence. The test action rechecks the current role after waiting. Every submitter of the linked test remains excluded from reviewing or returning the worksheet.
+
 - **Fixed**: Keep whole-lot inspections separate from container tests · Specifications · 2026-12-14 · [#210](https://github.com/openbga/qm-lims/pull/210)
 
   **Add test** and specification approval now refuse a lot-size inspection marked **For each sampled container**.
@@ -761,6 +775,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Check earlier readings and corrections before reviewing worksheet notes · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  On a worksheet linked to a test, you can see individual readings outside the limits even before Testing has a decision. A correction shows the earlier reading, replacement and reason. If a failed batch check was corrected, you can see the earlier failure beside the current QC status.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > New signatures include any reading exceptions and correction history shown for the linked test and batch revision. Existing signatures and reading permissions stay unchanged. Testing still owns evaluation, investigation and result review.
+
 - **Added**: Choose how dates and numbers appear in Planning · Planning · 2026-12-14
 
   The laboratory can choose dates with a named month and numbers with a decimal point or comma in the **Planning** figures, their records and the work tables. Printed figures keep all ten breakdown columns and phones show each due date above its status. Date entry and CSV files keep their existing formats.
@@ -820,13 +844,23 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Changed**: Follow due dates from dashboards and reminders to the same dates on records · Whole application · 2026-12-14
 
-  The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Current quality event deadlines and full dates of manufacture follow the same setting. Times, signing summaries and date entry keep their existing formats.
+  The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Current quality event deadlines, worksheet plans and full dates of manufacture follow the same setting. Times, signing summaries and date entry keep their existing formats.
 
   In the application: **Findings**
 
   > **Technical notes**
   >
   > The existing `DISPLAY_DATE_FORMAT` setting controls read-only calendar dates. The default stays ISO. Sort order, links, recorded values, signatures and exports are unchanged. No migration is needed.
+
+- **Added**: Keep notation and checksums with cited worksheet records · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  On a free-form entry, cite a structure record and copy its notation with the name of the format. You can add your site’s SHA-256 checksum to a structure or archive reference. Check the details against the original at your site. Each correction stays visible for review.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > Apply `worksheets.0006_cited_copies` and update all workers before entering these details. Empty fields stay outside the signed submission so earlier entries remain reviewable. The system saves the supplied text without parsing the notation, retrieving a file or comparing its contents.
 
 - **Changed**: Read dates and counts consistently across dashboards and reminders · Dashboards and Planning · 2026-12-14
 
@@ -855,6 +889,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - A correction that changes the reviewed assay requires a new approval check, even if the value stays the same.
   > - No migration or change to certificate wording.
 
+- **Fixed**: Show the recorded mass unit on both sides of a worksheet correction · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  On a worksheet linked to a mass variation test, the earlier and corrected readings now show their mass unit. **Current result** keeps the percentage unit. You can compare the readings on the worksheet and each signing page.
+
+  In the application: **Worksheets**
+
+  > **Technical notes**
+  >
+  > New signatures retain `linked_exceptions.reading_unit` when a reading and its reported result have different units. Earlier signatures stay unchanged. The worksheet can display an earlier reading unit from the original test when the signed test identifier and requirement hash match.
+
 - **Fixed**: Tell signatures and audit events apart when the clocks go back · Whole application · 2026-12-14
 
   Signatures, record histories and the **Audit trail** show the laboratory time zone and, outside UTC, the offset that distinguishes repeated hours. Sampling, testing, batch checks, investigations and supplier certificates show the offset beside the recorded times. Account activity, dashboard cards and their queues, and notices that retire earlier versions use the abbreviation for each instant. On specifications, methods and sampling plans, **Effective from** and **Effective until** show the same time zone as the picker. The **Rule sets** table also shows the full approval signature on narrow screens.
@@ -864,6 +908,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > The display uses the existing `TIME_ZONE` setting, which defaults to UTC. Stored timestamps, the audit CSV and issued certificates are unchanged.
+
+- **Changed**: Trace equipment and reagent use on guided worksheets · Impact assessments · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  Search **Resource use** by worksheet number or title, sample reference or lot number. For a use in the period of concern, an impact assessment now includes the linked test or, when the worksheet names only a sample, its lot. On an open assessment, use **Find affected records** to add newly found records for a decision.
+
+  In the application: **Resource use**
 
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 
@@ -961,6 +1011,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 - **Fixed**: Close Columns on the first click · Lists · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
 
   Select **Done** as soon as **Columns** opens to return to the table. On a manufacturing batch you can switch between the material and shipment layouts without having to select **Done** twice.
+
+- **Fixed**: Distinguish identifiers that differ only in spacing · Worksheets · 2026-12-14
+
+  Repeated spaces inside a plan or site record ID now stay visible on the worksheet, when signing, in the audit trail and in the printed lot record. You can compare a correction with the original even when only the spacing changed.
+
+  In the application: **Worksheets**
+
+- **Added**: Find planned work across notebook entries · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
+
+  In **Worksheets**, open **Planned entries** to find a plan by date, reference, worksheet, lot or site register. Follow the entry number to the note and its earlier versions. A cancelled worksheet stays labelled **Cancelled**.
+
+  In the application: **Planned entries**
 
 - **Fixed**: Keep estimates out of supplier result differences · Suppliers · 2026-12-14 · [#206](https://github.com/openbga/qm-lims/pull/206)
 

@@ -19,7 +19,7 @@ from core import holding as core_holding
 from core.grids import Column, paginate
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role
-from laboratory.ui import SECTION_TABS
+from laboratory.ui import CANONICAL_ID, SECTION_TABS
 from nonconformances import forms as nc_forms
 from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
@@ -28,6 +28,9 @@ from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
 from quality import events as quality_events
 from quality.models import Lot, Sample
+from worksheets import readings as worksheet_readings
+from worksheets import services as worksheets
+from worksheets.forms import WorksheetReadingForm
 
 from . import (
     gates,
@@ -912,9 +915,9 @@ def test_detail(request, pk):
         return test_submit(request, test)
     spec = test.spec
     observations = list(
-        test.observations.select_related("recorded_by", "supersedes", "source_file").defer(
-            "source_file__content"
-        )
+        test.observations.select_related(
+            "recorded_by", "supersedes", "source_file", "worksheet_origin"
+        ).defer("source_file__content")
     )
     superseded = {o.supersedes_id for o in observations if o.supersedes_id}
     mapping = spec.method.file_import
@@ -1074,6 +1077,12 @@ def test_detail(request, pk):
                 + "?"
                 + urlencode({"method": spec.method.code, "revision": spec.method.revision})
             )
+    linked_worksheets = []
+    checklist = worksheet_note = worksheet_source = None
+    if test.lot_id:
+        linked_worksheets = worksheets.linked_worksheets(test)
+        if "analyst" in user_roles and is_open and not contract:
+            checklist, worksheet_source, worksheet_note = worksheets.for_test(request.user, test)
     return render(
         request,
         "analytical/test_detail.html",
@@ -1081,6 +1090,12 @@ def test_detail(request, pk):
             "page_title": test.label,
             "test": test,
             "spec": spec,
+            "linked_worksheets": linked_worksheets,
+            "worksheet_checklist": checklist,
+            "worksheet_note": worksheet_note,
+            "worksheet_preparation": worksheet_source.record["preparation"]
+            if worksheet_source
+            else "",
             "mass": mass,
             # The guard band of a non-binary decision rule, beside the result's statement.
             "statement_band": (
@@ -1505,12 +1520,39 @@ def observation_new(request, pk):
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
-    form = ReadingForm(
-        request.POST or None,
-        spec=spec,
-        choices=choices,
-        expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
-    )
+    worksheet_facts = []
+    linked = "worksheet" in request.GET
+    if linked:
+        key = request.GET["worksheet"]
+        if not CANONICAL_ID.fullmatch(key) or len(request.GET.getlist("worksheet")) != 1:
+            return unavailable(request, worksheet_readings.REVIEW, back)
+        sheet = get_object_or_404(worksheets.worksheets(), pk=key, test=test)
+        source = worksheets.linked_source(sheet)
+        if refusal := worksheet_readings.refusal(request.user, sheet, source):
+            return unavailable(request, refusal, back)
+        worksheet_facts = [
+            (
+                "Reviewed worksheet",
+                f"{sheet.identifier} · revision {sheet.revision} · {sheet.title}",
+            ),
+            ("Checklist", str(sheet.checklist)),
+        ]
+        form = WorksheetReadingForm(
+            request.POST if request.method == "POST" else None,
+            sheet=sheet,
+            source=source,
+            spec=test.spec,
+            choices=choices,
+        )
+    else:
+        if "worksheet_token" in request.POST or "worksheet" in request.POST:
+            return unavailable(request, worksheet_readings.REVIEW, back)
+        form = ReadingForm(
+            request.POST or None,
+            spec=spec,
+            choices=choices,
+            expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+        )
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
             return unavailable(request, services.STALE, back)
@@ -1520,14 +1562,17 @@ def observation_new(request, pk):
         ):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
-        readings.drop_refused(form, test.spec)
+        if not linked:
+            readings.drop_refused(form, test.spec)
     stage = (
         next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
         if spec.is_staged
         else None
     )
     plan = stage and spec.stages.by_count
-    if plan:
+    if linked:
+        title = f"Record reading in Testing · {test.label}"
+    elif plan:
         title = f"Record the count of sample {replicate} · {test.label}"
     else:
         title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
@@ -1540,6 +1585,7 @@ def observation_new(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *worksheet_facts,
             *([("Unit", spec.reading_unit)] if spec.reading_unit else []),
             *(
                 [
@@ -1556,7 +1602,7 @@ def observation_new(request, pk):
             *recording_group_summary(spec, replicate),
             *calculation_summary(spec),
         ],
-        reading_options=readings.form_options(test, form),
+        reading_options=None if linked else readings.form_options(test, form),
     )
 
 

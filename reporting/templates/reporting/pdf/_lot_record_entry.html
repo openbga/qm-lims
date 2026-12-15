@@ -2,7 +2,7 @@
 <h3>{{ record.title }} <span class="vr-id vr-muted">{{ record.ref }}</span></h3>
 <table class="fields">
   <tbody>
-    {% for row in record.rows %}<tr><th scope="row">{{ row.label|capfirst }}</th><td>{% if row.block %}<pre>{{ row.text }}</pre>{% else %}{{ row.text }}{% endif %}</td></tr>{% endfor %}
+    {% for row in record.rows %}<tr><th scope="row">{{ row.label|capfirst }}</th><td>{% if row.block %}<pre>{{ row.text }}</pre>{% else %}{{ row.text|preserve_spaces }}{% endif %}</td></tr>{% endfor %}
   </tbody>
 </table>
 {% if record.part == "lot" %}<p class="vr-muted">{% if not record.events %}No audit trail event names this record.{% elif record.entered %}Audit trail: entered, {% if record.later %}then {{ record.later }} later event{{ record.later|pluralize }}.{% else %}no later event.{% endif %}{% else %}Audit trail: {{ record.events }} event{{ record.events|pluralize }}.{% endif %}</p>{% endif %}

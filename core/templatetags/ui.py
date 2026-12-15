@@ -619,6 +619,14 @@ def action_label(code):
 
 
 @register.filter
+def preserve_spaces(value):
+    """Keep a spacing-only correction visible in a reference or audit value."""
+    if isinstance(value, str) and "  " in value:
+        return format_html('<span class="vr-recorded-text">{}</span>', value)
+    return value
+
+
+@register.filter
 def when(value, style=""):
     """A local date or time with its precise ISO value. For staff records, "record"
     (minutes) and "seconds" also show the laboratory zone and offset at that instant.

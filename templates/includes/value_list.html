@@ -12,6 +12,6 @@ Parameters:
   nested   set by the component itself for an inner mapping
 Usage: {% value_list data=record.policy exclude="applies_to" %}  {% value_list data=event.after %}
 {% endcomment %}{% if rows %}<dl class="vr-kv{% if nested %} is-nested{% endif %}{% if compact %} is-compact{% endif %}">
-  {% for label, kind, value in rows %}<div>{% if label %}<dt>{{ label }}</dt>{% endif %}<dd>{% if kind == "empty" %}—{% elif kind == "codes" %}{% for item in value %}{% code value=item %}{% if not forloop.last %} {% endif %}{% endfor %}{% elif kind == "dict" %}{% value_list data=value compact=compact nested=True labels=labels %}{% elif kind == "moment" %}{{ value|when:"seconds" }}{% else %}{{ value }}{% endif %}</dd></div>
+  {% for label, kind, value in rows %}<div>{% if label %}<dt>{{ label }}</dt>{% endif %}<dd>{% if kind == "empty" %}—{% elif kind == "codes" %}{% for item in value %}{% code value=item %}{% if not forloop.last %} {% endif %}{% endfor %}{% elif kind == "dict" %}{% value_list data=value compact=compact nested=True labels=labels %}{% elif kind == "moment" %}{{ value|when:"seconds"|preserve_spaces }}{% else %}{{ value|preserve_spaces }}{% endif %}</dd></div>
   {% endfor %}
 </dl>{% else %}—{% endif %}

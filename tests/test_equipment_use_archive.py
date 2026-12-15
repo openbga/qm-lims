@@ -25,6 +25,7 @@ from reporting import archive_check, laboratory_archive, lot_record
 from stability.tests.helpers import started_study
 from stability.tests.test_services import pull_for, record
 from tests.test_calculation_bench_journey import calibrate
+from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 from tests.test_laboratory_archive import PURPOSE, rewrite_table, rows, standalone, write
 from tests.test_record_archive import index_of, problems, reseal, statuses
 from tests.test_revised_versions_in_progress import batched as batched  # noqa: F401
@@ -325,3 +326,72 @@ def test_equipment_comparison_rejects_changes_and_loss_across_reader_batches(peo
     assert standalone(changed).returncode == 0
     result = standalone(changed, "--earlier", str(later))
     assert result.returncode == 1 and "profile_ref changed" in result.stdout
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_worksheet_use_in_laboratory_archive(integrated, linked, tmp_path):
+    from hashlib import sha256
+
+    from worksheets.tests.test_links import assign, checklist, open_sheet, record, signed
+    from worksheets.tests.test_services import add, ready_equipment, sign, start
+
+    people = integrated["people"]
+    operator = people["approver"]
+    instrument = ready_equipment(people)
+    guide = checklist(integrated)
+    title = "SYN-NOTEBOOK-TITLE-237"
+    if linked:
+        sheet = open_sheet(integrated, assign(integrated), guide, title=title)
+        assert sheet.sample.lot == integrated["lot"]
+    else:
+        sheet = start(integrated, guide, title=title)
+        assert not sheet.sample_id and not sheet.test_id
+    kwargs = {"note": "SYN-ENTRY-PRIVATE-301", "equipment_ids": [instrument.pk]}
+    first = record(sheet, **kwargs) if linked else add(sheet, 1, **kwargs)
+    sheet.refresh_from_db()
+    use = ResourceUse.objects.get(pk=first.eligibility["equipment"][0]["use"])
+    assert use.equipment == instrument
+    assert use.context_type == "worksheets.worksheet" and use.context_id == str(sheet.pk)
+
+    original, before, after = (tmp_path / name for name in ("base", "open", "reviewed"))
+    write(original, operator)
+    write(before, operator, OPTION)
+    assert not (original / "records" / f"{USES}.jsonl").exists()
+    assert standalone(original).returncode == 0
+    correction = {
+        "replaces": first.pk,
+        "note": "SYN-ENTRY-PRIVATE-302",
+        "correction_reason": "Synthetic correction",
+    }
+    replacement = record(sheet, **correction) if linked else add(sheet, 1, **correction)
+    assert replacement.eligibility == first.eligibility
+    sheet.refresh_from_db()
+    transition = signed if linked else sign
+    reviewed = transition(transition(sheet, "submit"), "review", people["reviewer"])
+    signed_submission = reviewed.submission
+    write(after, operator, OPTION)
+    assert standalone(after, "--earlier", str(before)).returncode == 0
+    assert rows(before, USES) == rows(after, USES)
+    (saved,) = rows(after, USES)
+    assert saved["id"] == use.pk
+    assert saved["equipment"] == instrument.pk and saved["eligibility"] == use.eligibility
+    assert saved["used_by"] == people["analyst"].pk
+    assert saved["context_type"] == use.context_type and saved["context_id"] == str(sheet.pk)
+    (usage,) = [row for row in rows(after, "core.auditevent") if row["object_type"] == USES]
+    assert usage["after"]["uses"] == [use.pk]
+    assert usage["after"]["context"] == f"worksheets.worksheet:{sheet.pk}"
+    assert usage["actor"] == use.used_by_id
+    index = index_of(after)
+    exported = AuditEvent.objects.get(
+        action=laboratory_archive.EXPORT_ACTION, after__archive_id=index["archive"]["id"]
+    )
+    assert exported.actor == operator and exported.after["counts"][USES] == 1
+    assert (
+        exported.after["index_sha256"] == sha256((after / "archive.json").read_bytes()).hexdigest()
+    )
+    for blob in [after / "records.txt", *(after / "records").glob("*.jsonl")]:
+        text = blob.read_text()
+        assert title not in text and "SYN-ENTRY-PRIVATE" not in text
+        assert integrated["lot"].number not in text
+    reviewed.refresh_from_db()
+    assert reviewed.submission == signed_submission

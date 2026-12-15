@@ -775,6 +775,7 @@ The date setting also applies to these calendar dates on staff lists and records
 | **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
 | **Monitoring** | Schedule periods, including start and due dates on schedule, point and route records |
 | **Quality events** | The cutoff and dates in the due list, and the current due date on lot and test records |
+| **Worksheets** | Planned dates on entries and the list of plans |
 | **Stability** | Full dates of manufacture, study starts and approval days on the protocol list, study start and pull calendars, retention and examination dates |
 
 Browser printing uses the same values. Month names are in English. A change of number format

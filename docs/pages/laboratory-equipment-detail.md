@@ -3,7 +3,7 @@ title: Equipment record
 urls: laboratory:equipment_detail
 views: laboratory.views.equipment_detail
 templates: ops/record.html
-models: laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature
+models: worksheets.Worksheet, laboratory.Equipment, laboratory.Calibration, laboratory.Qualification, laboratory.DeviceConnection, laboratory.ResourceUse, core.ElectronicSignature
 reviewed: 2026-12-14
 summary: One instrument's fitness for use: its calibrations, qualification evidence, service state, data connection and recorded uses, with the actions that keep it fit or take it out of service.
 ---
@@ -45,6 +45,8 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 - Admin is read-only here: an account holding only the Admin role can read this page but sees no action buttons, and the server refuses every action (403). Admin plus a laboratory role keeps that role's actions; independence rules (no self-review) apply to everyone.
 
 ## Layout
+
+- A guided step that records a resource identifies the worksheet by its number and title. Select the work reference to open the worksheet.
 
 - **Header**: breadcrumbs, title (the description), asset ID and fitness label, action buttons. While out of service, a red notice: "This equipment cannot be used. Returning it requires an independently accepted passing calibration and a signed impact assessment."
 - **Details**: the facts below, starting with **Calibration due**.
@@ -100,3 +102,4 @@ One instrument's fitness evidence: calibrations, qualification, service state an
 - [Equipment](/laboratory/equipment/)
 - [Calibrations](/laboratory/calibrations/)
 - [Qualifications](/laboratory/qualifications/)
+- [Worksheets](/worksheets/)

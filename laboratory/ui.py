@@ -28,6 +28,11 @@ READERS = ("analyst", "reviewer", "quality", "admin", "auditor")
 
 # Sibling lists under one sidebar item, shown as tabs on the overview and every list.
 SECTION_TABS = {
+    "worksheets": [
+        ("Worksheets", "list"),
+        ("Planned entries", "plans"),
+        ("Checklists", "checklists"),
+    ],
     "laboratory": [
         ("Overview", "overview"),
         ("Equipment", "equipment_list"),
@@ -211,8 +216,8 @@ def work_labels(pairs):
     """Readable labels for recorded work contexts, keyed by (context_type, context_id).
 
     Known contexts resolve to the sample reference, the test label with its lot number and sample
-    reference (or its stability pull), or the QC batch number; anything unknown or no longer
-    resolvable keeps its raw identifier as the fallback. Returns (labels, links, details):
+    reference (or its stability pull), the QC batch number or the worksheet number and title.
+    Unresolvable records keep their raw identifiers. Returns (labels, links, details):
     `details` holds, per resolved test or QC batch, the facts the impact lists show."""
     from django.apps import apps
     from django.db.models import Count
@@ -232,6 +237,13 @@ def work_labels(pairs):
     sample_ids = canonical("quality.sample")
     test_ids = canonical("analytical.analyticaltest")
     batch_ids = canonical("analytical.qcbatch")
+    worksheet_ids = canonical("worksheets.worksheet")
+    if worksheet_ids and apps.is_installed("worksheets"):
+        worksheets = apps.get_model("worksheets", "Worksheet").objects.filter(pk__in=worksheet_ids)
+        for sheet in worksheets.only("title"):
+            key = ("worksheets.worksheet", str(sheet.pk))
+            labels[key] = f"{sheet.identifier} · {sheet.title}"
+            links[key] = reverse("worksheets:detail", args=[sheet.pk])
     if test_ids and apps.is_installed("analytical"):
         tests = apps.get_model("analytical", "AnalyticalTest").objects.filter(pk__in=test_ids)
         related = (

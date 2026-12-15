@@ -75,6 +75,12 @@ SECTIONS = (
                 ("analytical",),
             ),
             NavItem(
+                pgettext_lazy("Sidebar item", "Worksheets"),
+                "worksheets:list",
+                "journal-text",
+                ("worksheets",),
+            ),
+            NavItem(
                 pgettext_lazy("Sidebar item", "Planning"),
                 "planning:work_list",
                 "calendar3",

@@ -107,6 +107,17 @@ def _require_reason(reason):
         raise ValidationError("A reason is required.")
 
 
+def _lock_test_writer(actor, role):
+    """Serialize unsigned work with the same person's linked worksheet signature.
+
+    A signer locks the account before the batch and test. Take it in the same
+    order here, before the deferred references at commit, and check the role
+    again in case it changed while this transaction was waiting.
+    """
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, role)
+
+
 def _raise(refusal):
     if refusal:
         raise ValidationError(refusal)
@@ -254,8 +265,7 @@ def _assign_tests(
 ):
     require_role(actor, ANALYST)
     _require_reason(reason)
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-    require_role(actor, ANALYST)  # The role may have changed while waiting for the account.
+    _lock_test_writer(actor, ANALYST)
     if sample is not None:
         sample = Sample.objects.get(pk=sample.pk)
         lot_id = sample.lot_id
@@ -732,12 +742,14 @@ def record_observation(
     reason="",
     readings=None,
     expected_revision=None,
+    worksheet=None,
 ):
     """Record the next replicate: a number (optionally reported as less than it), an outcome,
     or, when the method has a calculation, the inputs the value is calculated from.
 
     ``readings`` maps a value (``value`` or an input code) to the instrument reading it was read
-    from (``analytical.readings``); every other value was typed."""
+    from (``analytical.readings``); every other value was typed. A reviewed worksheet
+    can identify the preparation for one manual observation, never its value."""
     require_role(actor, ANALYST)
     if not raw_reference.strip():
         raise ValidationError("Record where the original observation is kept.")
@@ -745,7 +757,20 @@ def record_observation(
     reagent_ids = _resource_ids(reagent_ids, "reagent or standard lot")
 
     def work(desk, attempt):
-        locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        if worksheet is None:
+            locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        else:
+            from worksheets import readings as worksheet_readings
+
+            if readings or qualifier or inputs or outcome or observed_text:
+                raise ValidationError(worksheet_readings.MANUAL)
+            sheet, locked = worksheet_readings.locked(
+                actor=actor,
+                test_id=test.pk,
+                reference=worksheet,
+                equipment_ids=equipment_ids,
+                reagent_ids=reagent_ids,
+            )
         subjects = _lock_subjects(locked)
         if locked.state != AnalyticalTest.State.OPEN:
             raise ValidationError("This test is not accepting observations.")
@@ -810,6 +835,8 @@ def record_observation(
         read = _link_readings(claimed, observation)
         _touch(locked)
         _bump(*subjects)
+        if worksheet is not None:
+            read["worksheet"] = {"id": sheet.pk, "revision": sheet.revision}
         record_event(
             actor=actor,
             action="observation.recorded",
@@ -825,6 +852,8 @@ def record_observation(
             },
             reason=reason or "Observation recorded.",
         )
+        if worksheet is not None:
+            worksheet_readings.record_origin(sheet, observation)
         return observation
 
     return _with_bench(actor, work)
@@ -1604,6 +1633,7 @@ def submit_test(*, actor, test, expected_revision, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch_id = AnalyticalTest.objects.get(pk=test.pk).batch_id
         batch = QCBatch.objects.select_for_update().get(pk=batch_id) if batch_id else None
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
@@ -1825,6 +1855,7 @@ def return_test(*, actor, test, expected_revision, reason):
     require_role(actor, REVIEWER)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, REVIEWER)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         _check_revision(test, expected_revision)
         subjects = _lock_subjects(test)
@@ -2393,6 +2424,7 @@ def assign_to_batch(*, actor, test, batch, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch = QCBatch.objects.select_for_update().get(pk=batch.pk)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         subjects = _lock_subjects(test)

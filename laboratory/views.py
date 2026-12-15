@@ -78,6 +78,7 @@ from .services import ANY_SCIENTIFIC, UseBlocked
 from .stock import quantity_text
 from .stock_items import items_to_reorder
 from .ui import (
+    CANONICAL_ID,
     access,
     action,
     calendar_day,
@@ -3106,6 +3107,17 @@ def use_list(request):
             batches = apps.get_model("analytical", "QCBatch").objects
             by_batch = batches.filter(number__icontains=q).annotate(key=Cast("pk", CharField()))
             match |= Q(context_type="analytical.qcbatch", context_id__in=by_batch.values("key"))
+        if apps.is_installed("worksheets"):
+            sheets = apps.get_model("worksheets", "Worksheet").objects
+            matches = (
+                Q(title__icontains=q)
+                | Q(sample__reference__icontains=q)
+                | Q(sample__lot__number__icontains=q)
+            )
+            if q.upper().startswith("WS-") and CANONICAL_ID.fullmatch(q[3:]):
+                matches |= Q(pk=int(q[3:]))
+            by_sheet = sheets.filter(matches).annotate(key=Cast("pk", CharField()))
+            match |= Q(context_type="worksheets.worksheet", context_id__in=by_sheet.values("key"))
         by_lot = Sample.objects.filter(lot__number__icontains=q).annotate(
             key=Cast("pk", CharField())
         )

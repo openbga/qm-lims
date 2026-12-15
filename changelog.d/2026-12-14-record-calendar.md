@@ -6,7 +6,7 @@ title: Follow due dates from dashboards and reminders to the same dates on recor
 area: Whole application
 link: validation:finding_list
 ---
-The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Current quality event deadlines and full dates of manufacture follow the same setting. Times, signing summaries and date entry keep their existing formats.
+The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Current quality event deadlines, worksheet plans and full dates of manufacture follow the same setting. Times, signing summaries and date entry keep their existing formats.
 
 ## Technical notes
 

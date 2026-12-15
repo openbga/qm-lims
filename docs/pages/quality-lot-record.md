@@ -3,7 +3,7 @@ title: Export record
 urls: quality:lot_record
 views: reporting.views.lot_record_export
 templates: reporting/lot_record.html, reporting/pdf/lot_record.html, reporting/pdf/_lot_record_entry.html
-models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, manufacturing.Batch, manufacturing.Link, sampling.SamplePreparation, catalog.InspectionDecision, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.ProductionFacts
+models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, manufacturing.Batch, manufacturing.Link, sampling.SamplePreparation, catalog.InspectionDecision, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.ProductionFacts, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, worksheets.ReadingOrigin, analytical.Observation
 reviewed: 2026-12-14
 summary: Download one lot's complete record as a single ZIP file, to keep or hand over for an inspection or review. Exporting changes nothing and is recorded in the lot's audit trail.
 ---
@@ -16,11 +16,12 @@ summary: Download one lot's complete record as a single ZIP file, to keep or han
 ### Check a downloaded copy
 1. Open record.pdf. Its first page says whether every stored checksum and hash matched.
 2. To check the files, compare them with SHA256SUMS in the same folder.
+3. Compare plan and site references in the printed entries and audit trail. For an exact copy of an ID, use record.json because copying from a PDF can change the spacing.
 ## Good to know
 - Only admin, quality and auditor can export, because the package includes the audit trail.
 - Each export is recorded on the lot with your name and the purpose. The lot's record revision does not change.
 - The package is read at one instant. A change saved while it is built is not in it.
-- Configuration such as rule sets and specifications is included as it stands at the export.
+- The export includes current configuration and all notes and references on worksheets for this lot’s samples. Standalone worksheets stay outside this package.
 - A checksum that does not match is reported on the first page, not hidden, and the download still proceeds.
 
 ## Purpose
@@ -36,7 +37,7 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 ## Layout
 
 - **Header**: breadcrumbs "Material lots › lot number › Export record", the title "Export record · lot number" and the line "One file holding the lot's complete record, to keep or hand over for an inspection or a review. Exporting changes nothing in the record."
-- **What the record holds now** card: Lot (a link to the lot, with the material), Status and Record revision, then a table of what an export would hold now: one row per kind of the lot's own records that has at least one record (for example Receipt details, Expiry and retest dates, Samples, Aliquots of samples, Preparations of samples and aliquots, Tests, Observations, Raw-data files, Investigations, Certificates of analysis, Holds, Reassessments, Tests of reassessments, Records in impact assessments, Nonconformances, Quality event links, Quality event due dates), then Configuration these records name, Audit trail events, Electronic signatures, and Files (raw data and issued certificates).
+- **What the record holds now** card: Lot (a link to the lot, with the material), Status and Record revision, then a table of what an export would hold now: one row per kind of the lot's own records that has at least one record (for example Receipt details, Expiry and retest dates, Samples, Worksheets, Worksheet entries, Worksheet reading origins, Aliquots of samples, Preparations of samples and aliquots, Tests, Observations, Raw-data files, Investigations, Certificates of analysis, Holds, Reassessments, Tests of reassessments, Records in impact assessments, Nonconformances, Quality event links, Quality event due dates), then Configuration these records name, Audit trail events, Electronic signatures, and Files (raw data and issued certificates).
 - **The package** card: what the ZIP file contains (record.pdf, record.json, files, manifest.json and SHA256SUMS), that the stored checksums are recomputed and the first page of the printed copy says whether each matched, and that configuration is included as it stands at the export.
 - **Form**: the note "Fields marked * are required. The export is recorded in the lot's audit trail with your name, the purpose and the package's SHA-256.", Purpose of the export (help: "For example an inspection request, an annual product review or a customer complaint. It is printed in the record and kept with the export in the audit trail."), then **Cancel** and **Download the record**. Errors appear above the form.
 
@@ -57,6 +58,9 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 | Record counts | — | Integers | — | What an export would hold if it were made now; the package counts what it read at its own instant |
 
 ## Rules and hidden logic
+
+- **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
+- When a worksheet names a lot sample, the package includes the worksheet, every version of its entries, any checklist and method it names, resource uses, signatures and worksheet audit history. A free-form entry includes any plan, cited record ID, revision, register, structure notation with its format and site checksum. The original site file stays outside the export. Standalone worksheets stay outside the package. Notes added after issue leave signed decisions and certificates unchanged.
 
 - **Production facts** includes the lot's manufacture year or date, primary packaging, recorded material, basis, attribution, reasons and earlier entries. The audit trail includes their recording and correction. This lot export does not include the yearly counts or other lots in its stability programmes.
 - For inspection by lot size the export includes each signed selection with its receipt, preceding decision, supporting site record and lot revision. The frozen requirement assignment retains the selected plan for each source, including alternatives.
@@ -88,3 +92,4 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 - Lot record (the lot page, which opens this page from **Export record**).
 - [Audit trail](/audit/)
 - Certificate version (each issued version included in the package).
+- [Worksheets](/worksheets/)

@@ -4,7 +4,7 @@ urls: impact:find
 views: impact.views.assessment_find
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Add the records the cause finds now that are not in the assessment yet, for example a test recorded since it started. They are added without a decision. Quality only.
 ---
 
@@ -18,7 +18,8 @@ summary: Add the records the cause finds now that are not in the assessment yet,
 ### Check why a record is proposed
 
 1. Read the line for each record: it names the kind of record and why it is found.
-2. Select [[Cancel]] if a record should not be added; none is added until you select the button.
+2. If a reason names a worksheet, search its number in [[Resource use]] to check the original use.
+3. Select [[Cancel]] to leave the assessment unchanged.
 
 ## Good to know
 
@@ -59,9 +60,11 @@ Brings an open assessment up to date with the cause. Work recorded after the ass
 - Found records are those of the New impact assessment page's rules for the cause, then their follow-through to lots, studies and certificates, including those of records quality added.
 - The assessment is locked, the revision is checked, and records are added under that lock. A stale page is refused with "The assessment changed since you opened it. Reload and review."
 - Effect: the records are added with origin "Found from the cause" and no decision; the audit event `impact.records_found` is written and the revision rises. When nothing is added, nothing changes.
+- A guided worksheet can add its linked test, or the sample’s lot when no test is linked. A correction keeps the original use date. A worksheet without either link adds no records.
 - The assessment changes none of the records it names.
 
 ## Related pages
 
+- [Resource use](/laboratory/uses/)
 - Impact assessment record
 - New impact assessment (the rules for what is found)

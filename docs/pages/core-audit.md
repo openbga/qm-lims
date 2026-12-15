@@ -12,6 +12,7 @@ summary: Inspect, filter and export recorded changes, and record an independent 
 ### Find events
 1. Fill in any of [[Record type]], [[Record ID]], [[Actor]], [[Action]], [[From date]] and [[Through date]].
 2. Select [[Apply]]. Select [[Clear all]] to see every event again.
+3. Open [[Inspect values]] to compare the original and new values. Check the spacing inside record IDs, which can be the only difference.
 ### Export events to a spreadsheet
 1. Set the filters, then select [[Export filtered CSV]]. The file holds every matching event, not only this page.
 ### Record an independent review

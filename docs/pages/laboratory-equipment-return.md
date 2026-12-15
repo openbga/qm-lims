@@ -3,8 +3,8 @@ title: Return equipment to service
 urls: laboratory:equipment_return
 views: laboratory.views.equipment_return
 templates: ops/sign.html
-models: laboratory.Equipment, core.ElectronicSignature
-reviewed: 2026-11-17
+models: worksheets.Worksheet, laboratory.Equipment, core.ElectronicSignature
+reviewed: 2026-12-14
 summary: Sign the return of out-of-service equipment to service, with your assessment of the work done since its last accepted passing calibration. Quality role only.
 ---
 
@@ -34,6 +34,8 @@ Approve returning equipment to service after assessing the impact of its failure
 - An account holding only the Admin role is refused (403) when it opens or submits this page. Admin plus a role listed here has exactly that role's authority, and independence rules (no self-review) still apply.
 
 ## Layout
+
+- A guided step that records a resource identifies the worksheet by its number and title. Select the work reference to open the worksheet.
 
 - Breadcrumbs, then a signing dialog (a plain card without JavaScript): the asset and revision, the meaning, key facts (including one line for each use to assess, up to 50, oldest first, as on the equipment record: the work with its link, test code, state and reportable result, or the number of tests in a QC batch; "More uses" gives the count not listed), signer, the link **Enroll or change your signature PIN**, the form, **Cancel** and the sign button. Opening the page never signs.
 
@@ -69,3 +71,4 @@ Approve returning equipment to service after assessing the impact of its failure
 ## Related pages
 
 - Equipment record
+- [Worksheets](/worksheets/)

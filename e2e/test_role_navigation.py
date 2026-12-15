@@ -32,6 +32,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Lots",
             "Sampling",
             "Testing",
+            "Worksheets",
             "Planning",
             "Stability",
             "Trends",
@@ -81,6 +82,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
                 )
                 expect(nav).to_be_visible()
                 expect(nav.locator("a")).to_have_text(expected)
+                expect(nav.locator('a[href="/worksheets/"]')).to_have_count(1 if roles else 0)
                 expect(nav.locator(".vr-nav-heading")).to_have_text(
                     ["Work", "Configuration", "Records", "Account"] if roles else ["Account"]
                 )

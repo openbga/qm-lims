@@ -91,11 +91,11 @@
         <thead><tr><th scope="col">{% if stages.plan %}Sample{% elif stages %}Unit{% else %}Replicate{% endif %}</th>{% if spec.is_qualitative %}<th scope="col">Result</th><th scope="col">{% if stages %}Stage{% else %}As expected{% endif %}</th>{% else %}<th scope="col" class="text-end">{% if mass %}{% if spec.calculation and not contract %}Calculated mass{% else %}Mass{% endif %}{% elif spec.calculation and not contract %}Calculated value{% else %}Value{% endif %} ({{ spec.reading_unit }})</th><th scope="col">{% if stages.plan %}Rejects alone{% elif stages %}Stage{% else %}Within limits{% endif %}</th>{% endif %}<th scope="col">Original record</th><th scope="col">Recorded</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           {% for o in observations %}
-          <tr>
+          <tr id="observation-{{ o.pk }}">
             <th scope="row">{{ o.replicate }}{% if o.recording_group %}<div class="small vr-muted">Group {{ o.recording_group }}</div>{% endif %}{% if not o.is_current %} <span class="vr-muted small">superseded</span>{% elif o.supersedes %} <span class="vr-muted small">correction</span>{% endif %}</th>
             <td{% if not spec.is_qualitative %} class="text-end vr-nowrap"{% endif %}>{% if o.is_current %}{{ o.value_text }}{% else %}<del class="vr-prior">{{ o.value_text }}</del>{% endif %}{% if o.content is not None %}<div class="small vr-muted">Content {{ o.content }} {{ spec.unit }}</div>{% endif %}{% if o.observed_text %}<div class="small vr-muted">{{ o.observed_text }}</div>{% endif %}</td>
             <td>{% if stages.plan %}{% if o.in_limits %}No{% else %}{% status label="Yes" tone="danger" plain=True %}{% endif %}{% elif stages %}{{ o.stage }}{% if not o.in_limits %} {% status label="Fails every stage" tone="danger" plain=True %}{% endif %}{% elif o.in_limits %}{% status label="Yes" tone="success" plain=True %}{% elif o.qualifier %}{% status label="Cannot be shown" tone="danger" plain=True %}{% else %}{% status label="No" tone="danger" plain=True %}{% endif %}</td>
-            <td>{{ o.raw_reference }}{% if o.reason %}<div class="small vr-muted">{{ o.reason }}</div>{% endif %}</td>
+            <td>{{ o.raw_reference }}{% if o.worksheet_origin %}<div class="small"><a href="{% url 'worksheets:detail' o.worksheet_origin.worksheet_id %}">Reviewed worksheet WS-{{ o.worksheet_origin.worksheet_id }} · revision {{ o.worksheet_origin.worksheet_revision }}</a></div>{% endif %}{% if o.reason %}<div class="small vr-muted">{{ o.reason }}</div>{% endif %}</td>
             <td class="vr-nowrap">{{ o.recorded_by|person }}<div class="small vr-muted">{{ o.recorded_at|when:"record" }}</div></td>
             <td>{% if can_correct and o.is_current and not o.contract %}{% if o.is_plate_count %}<a href="{% url 'analytical:plates_correct' o.pk %}">{% if tubes %}Correct positive tubes{% else %}Correct colonies{% endif %}<span class="visually-hidden"> of replicate {{ o.replicate }}</span></a>{% elif not plate_count %}<a href="{% url 'analytical:observation_correct' o.pk %}">Correct<span class="visually-hidden"> replicate {{ o.replicate }}</span></a>{% endif %}{% endif %}</td>
           </tr>
@@ -287,6 +287,30 @@
 {% endpanel %}
 {% endif %}
 {% include "quality/includes/quality_events.html" with links=quality_events test=test can_link=can_assess only %}
+{% if worksheet_checklist or linked_worksheets %}
+{% panel title="Guided worksheets" heading_id="worksheets-heading" table=True %}
+  {% fill actions %}{% if worksheet_checklist and not worksheet_note %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'worksheets:new' %}?test={{ test.pk }}">{% icon name="plus-lg" %}Open guided worksheet</a>{% endif %}{% endfill %}
+  {% if worksheet_checklist %}
+    {% panel_section %}
+      <p class="mb-0"><a href="{% url 'worksheets:checklist' worksheet_checklist.pk %}">{{ worksheet_checklist.identifier }} · version {{ worksheet_checklist.version }}</a> · Current checklist</p>
+      {% if worksheet_note %}<p class="mt-1 mb-0">{{ worksheet_note }}</p>{% elif worksheet_preparation %}<p class="mt-1 mb-0"><strong>Preparation only.</strong> {{ worksheet_preparation }}</p>{% endif %}
+    {% endpanel_section %}
+  {% endif %}
+  {% if linked_worksheets %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-labelledby="worksheets-heading">
+        <thead><tr><th scope="col">Worksheet</th><th scope="col">Checklist</th><th scope="col">Status</th></tr></thead>
+        <tbody>{% for sheet in linked_worksheets %}<tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'worksheets:detail' sheet.pk %}">{{ sheet.identifier }}</a><span class="vr-sub">{{ sheet.title }}</span></th>
+          <td><a href="{% url 'worksheets:checklist' sheet.checklist_id %}">{{ sheet.checklist.identifier }} · version {{ sheet.checklist.version }}</a></td>
+          <td>{{ sheet.get_state_display }}</td>
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% fill footer %}Worksheets keep supporting notes. Record and review results on this test.{% endfill %}
+{% endpanel %}
+{% endif %}
 {% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length %}{% signature_list signatures=signatures hash=True empty="No signatures yet. Signed reviews, authorizations and conclusions appear here with signer, meaning, time and revision." %}{% endpanel %}
 {% history_panel events=history empty_title="No history recorded" %}{% endhistory_panel %}
 {% endrecord_layout %}
