@@ -20,6 +20,12 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The check requires the signature of each concluded periodic review and compares the signed revision and evidence checksum with the archived review. It also checks every other signed field, including the outcome and summary.
   > - Use `verify_archive` or the copy in the archive. Write the report outside both folders when comparing archives. No migration.
 
+- **Security**: Check analyst access again when saving test data · Testing · 2026-12-14 · [#200](https://github.com/openbga/qm-lims/pull/200)
+
+  If an administrator removes your analyst role or deactivates your account while a save is waiting, the system refuses the entry or correction. Existing results stay unchanged.
+
+  In the application: **Testing: tests**
+
 - **Added**: Check investigation waits and calibration deadlines by month · Planning · 2026-12-14 · [#181](https://github.com/openbga/qm-lims/pull/181)
 
   In **Lots and investigations**, compare how long cases took to conclude and how many were still open beyond the threshold at the end of each period. Check whether equipment passed calibration again or left service by its deadline. The monthly lines and table cover every figure. Select a count to open its records.
@@ -684,6 +690,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
 
   In the application: **Administrator dashboard**
+
+- **Added**: Record a contract laboratory's mass variation results · Testing · 2026-12-14
+
+  On the test record, choose **Record contract laboratory result** to enter the assay result A and each mass on the report. A must match the reviewed assay for the same material exactly. If another assay replaces it before submission, check the report and enter A again in a correction.
+
+  In the application: **Testing: tests**
+
+  > **Technical notes**
+  >
+  > - Each reported mass keeps the entered A and the reviewed test, code, value and unit under `Observation.eligibility.contract.assay`. The audit shows this evidence before and after a correction.
+  > - A correction that changes the reviewed assay requires a new approval check, even if the value stays the same.
+  > - No migration or change to certificate wording.
 
 - **Added**: Compare quality figures on the dashboard · 2026-12-13 · [#173](https://github.com/openbga/qm-lims/pull/173)
 

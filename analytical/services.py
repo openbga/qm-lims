@@ -577,6 +577,8 @@ def _with_bench(actor, work, refused="record_refusal"):
     try:
         with transaction.atomic():
             desk.lock_actor(actor)
+            # Account changes can commit while an analyst waits for this lock.
+            require_role(actor, ANALYST)
             return work(desk, attempt)
     except WorkRefused as exc:
         if attempt:
@@ -898,9 +900,9 @@ def stage_decided_refusal(spec, current):
 
 
 MASS_VARIATION_CONTRACT = (
-    "Mass variation is judged here from the mass of each unit and the lot's reviewed assay "
-    "result, which may not be the assay result the contract laboratory used; a contract "
-    "laboratory's report of it cannot be recorded here."
+    "Mass variation is judged here from each unit's mass and the reviewed assay result A. "
+    "A contract laboratory report needs one reviewed, conforming assay result that counts "
+    "for the same material."
 )
 IN_BATCH = (
     "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's "
@@ -1006,24 +1008,30 @@ def stage_refusal(test, current=None):
     return None
 
 
-def contract_refusal(test, current=None):
-    """Why a contract laboratory's result cannot be recorded or corrected on this test, or None.
-
-    Shared by the page and the locked service. ``current`` are the test's current observations
-    when the caller has already read them.
-    """
+def contract_entry(test, current=None):
+    """(Reviewed assay for a mass report, reason entry is unavailable). A correction
+    may replace the report, so check the assay that counts now even if the original named
+    another. The service reads it under the same subject lock as submission."""
     if test.state != AnalyticalTest.State.OPEN:
-        return NOT_ACCEPTING
+        return None, NOT_ACCEPTING
     if test.batch_id is not None:
-        return IN_BATCH
+        return None, IN_BATCH
     current = list(test.current_observations()) if current is None else current
     if current and reported_source(current) is None:
-        return OWN_OBSERVATIONS
+        return None, OWN_OBSERVATIONS
     if test.plate_sets.exists():
-        return OWN_PLATES
+        return None, OWN_PLATES
     if test.spec.is_mass_variation:
-        return MASS_VARIATION_CONTRACT
-    return None
+        source, _ = mass_variation.assay_source(test)
+        if source is None:
+            return None, MASS_VARIATION_CONTRACT
+        return mass_variation.frozen(source), None
+    return None, None
+
+
+def contract_refusal(test, current=None):
+    """Why a contract laboratory's result cannot be recorded or corrected here, or None."""
+    return contract_entry(test, current)[1]
 
 
 def fewer_units(spec, recorded):
@@ -1218,6 +1226,7 @@ def _contract_record(observations):
         "laboratory": source.get("laboratory", {}).get("code"),
         "report": source.get("report"),
         "approval": source.get("approval", {}).get("id"),
+        **({"assay": source["assay"]} if "assay" in source else {}),
     }
 
 
@@ -1231,6 +1240,8 @@ def record_contract_result(
     report_date,
     raw_reference,
     readings,
+    reported_assay=None,
+    expected_assay_id=None,
     reason="",
 ):
     """Record what a contract laboratory's report states for a test: every replicate at once.
@@ -1238,9 +1249,8 @@ def record_contract_result(
     The laboratory needs a signed approval for the test's method that covers the date of the
     report; the evidence relied on is frozen on each observation. A test that already holds a
     contract laboratory's result is corrected the same way: each replicate gets a linked row,
-    the originals stay, and a reason is required. A correction that keeps the laboratory and the
-    report keeps the evidence already relied on; naming another laboratory or another report is
-    a new acceptance and is checked against the approval again.
+    the originals stay, and a reason is required. Adding units or relying on a different
+    laboratory, report or reviewed assay is a new acceptance and needs an approval check.
     """
     require_role(actor, ANALYST)
     report_number = (report_number or "").strip()
@@ -1270,8 +1280,14 @@ def record_contract_result(
         _check_revision(locked, expected_revision)
         subjects = _lock_subjects(locked)
         current = list(locked.current_observations().order_by("replicate", "pk"))
-        _raise(contract_refusal(locked, current) or supplier_refusal(locked))
+        assay, refusal = contract_entry(locked, current)
+        _raise(refusal or supplier_refusal(locked))
         spec = locked.spec
+        if assay is not None:
+            assay = mass_variation.report_assay(assay, expected_assay_id, reported_assay)
+            spec = spec.with_assay(Decimal(assay["result"]["value"]))
+        elif reported_assay is not None or expected_assay_id is not None:
+            raise ValidationError("Only a report of mass variation takes an assay result.")
         if spec.is_staged and isinstance(readings, (list, tuple)) and len(readings) < len(current):
             # Each unit recorded stays in the record: a correction can only add the units of a
             # later stage the report reached.
@@ -1287,12 +1303,12 @@ def record_contract_result(
 
         report = {"number": report_number, "date": report_date.isoformat()}
         before = current[0].contract if current else None
-        # A correction that adds the units of a later stage relies on the report for more than
-        # was accepted: like another report, it is checked against an approval again.
+        # More units or reliance on another assay need the approval checked again.
         same_report = (
             before is not None
             and before["laboratory"].get("id") == laboratory_id
             and before["report"] == report
+            and (not assay or before.get("assay", {}).get("result") == assay["result"])
             and len(fields) <= len(current)
         )
         if same_report:
@@ -1302,6 +1318,7 @@ def record_contract_result(
             evidence = before
             unchanged = (
                 len(fields) == len(current)
+                and before.get("assay") == assay
                 and all(o.raw_reference == raw_reference for o in current)
                 and all(
                     (o.value, o.qualifier, o.outcome, o.value_text, o.observed_text)
@@ -1345,6 +1362,8 @@ def record_contract_result(
             if contract_source({CONTRACT: evidence}) is None:
                 raise ValidationError("Contract laboratory evidence is missing.")
             json.dumps(evidence)  # must be storable as frozen evidence
+        if assay is not None:
+            evidence = {**evidence, "assay": assay}
         observations = []
         for index, values in enumerate(fields):
             observation = Observation(
@@ -1371,7 +1390,11 @@ def record_contract_result(
             action="contract_result.corrected" if current else "contract_result.recorded",
             obj=locked,
             before=_contract_record(current) if current else None,
-            after={**_contract_record(observations), "unit": spec.unit, "contract": evidence},
+            after={
+                **_contract_record(observations),
+                "unit": spec.reading_unit,
+                "contract": evidence,
+            },
             reason=reason or "Contract laboratory result recorded.",
         )
         return observations
@@ -1550,9 +1573,8 @@ def submit_test(*, actor, test, expected_revision, reason):
         if spec.is_mass_variation:
             # The assay result A that counts now, read under the lock on the lot (or pull or
             # reassessment) that every change to it takes, and frozen with the result.
-            source, refusal = mass_variation.assay_source(test)
+            assay, refusal = mass_variation.assay_for_units(test, current)
             _raise(refusal)
-            assay = mass_variation.frozen(source)
             spec = spec.with_assay(Decimal(assay["value"]))
             test.assay_result = assay
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(

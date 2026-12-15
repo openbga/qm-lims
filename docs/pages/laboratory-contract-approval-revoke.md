@@ -4,7 +4,7 @@ urls: laboratory:contract_approval_revoke
 views: laboratory.contract_views.contract_approval_revoke
 templates: ops/sign.html
 models: laboratory.ContractApproval, laboratory.ContractUse, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Sign the withdrawal of a contract laboratory approval. No further report is accepted under it; results already recorded stay as they are. Quality role only.
 ---
 
@@ -60,8 +60,8 @@ Withdraw a signed contract laboratory approval with meaning **revoked**. No furt
 
 - **Precondition**: currently approved ("Only approved approvals can be revoked."). An approved record can be revoked after its last valid day or before its first.
 - Meaning text: "You withdraw this approval; no further report is accepted under it. Results already recorded stay as they are and remain listed on the approval."
-- **From the signature on**: no new report is accepted under this approval, whatever the date of the report. That includes a correction naming another laboratory, report number or report date. An attempt is refused with "The approval for method “METHOD” that covered 2026-01-05 was revoked; a revoked approval is relied on no further." unless another approved approval of the laboratory covers that date. A report being recorded while the revocation is signed waits for it and is then refused.
-- **Results already recorded stay**: they are not changed, invalidated or held. A correction that keeps the laboratory and the report is still accepted and keeps the approval already relied on, so a transcription error can be fixed. The approval record shows the notice "Assess the results" with their number and lists them; each test record and its Sign review page show an "Approval revoked" notice with the revocation time, and the QC disposition signing page of the lot shows a warning for each such result.
+- **From the signature on**: no new report is accepted under this approval, whatever the date of the report. That includes a correction adding units or changing the laboratory, report number, report date or reviewed assay. An attempt is refused with "The approval for method “METHOD” that covered 2026-01-05 was revoked; a revoked approval is relied on no further." unless another approved approval of the laboratory covers that date. A report being recorded while the revocation is signed waits for it and is then refused.
+- **Results already recorded stay**: they are not changed, invalidated or held. A transcription error can still be corrected under this approval if the laboratory, report and reviewed assay stay the same and no units are added. The approval record shows the notice "Assess the results" with their number and lists them; each test record and its Sign review page show an "Approval revoked" notice with the revocation time, and the QC disposition signing page of the lot shows a warning for each such result.
 - **Final**: a revoked approval cannot be approved again or edited (database guard). Record a new approval for the laboratory and method instead.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: if the record changed after the page opened: "Record changed. Reload and review before signing."

@@ -4,7 +4,7 @@ urls: analytical:observation_new
 views: analytical.views.observation_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Record the next replicate of an open test, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -37,6 +37,7 @@ Record the next replicate observation of a test, with the location of its origin
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - A test in the wrong state, one that holds a result reported by a contract laboratory, or one whose requirement a supplier result is proposed or accepted for, redirects you back to the test record with a warning (see Rules).
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
