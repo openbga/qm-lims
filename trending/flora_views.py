@@ -419,27 +419,33 @@ def _organism_rows(found):
                 sample.point.code,
                 reverse("monitoring:point_detail", args=[sample.point_id]),
                 sub=_place(sample),
+                identifier=True,
             )
             taken = cell(
                 sample.identifier,
                 reverse("monitoring:sample_detail", args=[sample.pk]),
                 sub=line_title(isolate.line),
                 wrap=True,
+                identifier=True,
             )
         else:
             test = isolate.test
             url = reverse("analytical:isolate_detail", args=[pk])
             subject = tested_for(test)
             origin = subject.kind
-            where = cell(subject.lot.number, subject.lot_url, sub=subject.lot.material)
+            where = cell(
+                subject.lot.number, subject.lot_url, sub=subject.lot.material, identifier=True
+            )
             taken = cell(
                 f"{test.label} {test.test_code}",
                 reverse("analytical:test_detail", args=[test.pk]),
                 sub=subject.source,
+                identifier=True,
+                wrap=True,
             )
         rows.append(
             [
-                cell(isolate.identifier, url),
+                cell(isolate.identifier, url, identifier=True),
                 _local_day(moment),
                 origin,
                 where,

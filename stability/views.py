@@ -345,7 +345,12 @@ def protocol_list(request):
     )
     rows = [
         [
-            cell(p.identifier, reverse("stability:protocol_detail", args=[p.pk]), sub=p.title),
+            cell(
+                p.identifier,
+                reverse("stability:protocol_detail", args=[p.pk]),
+                sub=p.title,
+                identifier=True,
+            ),
             p.product,
             _protocol_state(p),
             calendar_day(timezone.localdate(p.approved_at)) if p.approved_at else "",
@@ -790,11 +795,13 @@ def study_list(request):
                 s.identifier,
                 reverse("stability:study_detail", args=[s.pk]),
                 sub=s.protocol.identifier,
+                identifier=True,
             ),
             cell(
                 s.lot.number,
                 reverse("quality:lot_detail", args=[s.lot_id]),
                 sub=s.protocol.product,
+                identifier=True,
             ),
             _closure(s),
             calendar_day(s.start_date),
@@ -993,7 +1000,10 @@ def study_detail(request, pk):
         state=_study_state(s),
         facts=[
             ("Next pull", _next_pull(pulls, today)),
-            ("Lot", cell(s.lot.number, reverse("quality:lot_detail", args=[s.lot_id]))),
+            (
+                "Lot",
+                cell(s.lot.number, reverse("quality:lot_detail", args=[s.lot_id]), identifier=True),
+            ),
             (
                 "Protocol",
                 cell(
@@ -1894,7 +1904,10 @@ def reserve_list(request):
         rows.append(
             [
                 cell(
-                    r.identifier, reverse("stability:reserve_detail", args=[r.pk]), sub=r.lot.number
+                    r.identifier,
+                    reverse("stability:reserve_detail", args=[r.pk]),
+                    sub=r.lot.number,
+                    identifier=True,
                 ),
                 cell(_amount(r.left, r.quantity_unit), numeric=True),
                 calendar_day(r.retained_on),
@@ -2020,7 +2033,7 @@ def _examination_row(e):
         calendar_day(e.examined_on),
         status(e.get_finding_display(), tone),
         cell(e.observations, wrap=True),
-        cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]))
+        cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]), identifier=True)
         if e.hold_id
         else "",
         person(e.recorded_by),
@@ -2063,7 +2076,10 @@ def reserve_detail(request, pk):
             f"{display_day(due)}. Record the examination, or that it was not examined and why.",
         }
     facts = [
-        ("Lot", cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]))),
+        (
+            "Lot",
+            cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]), identifier=True),
+        ),
         ("Container", r.container_description),
         ("Location", _location_cell(location, r.storage_location)),
         ("Quantity retained", _amount(r.quantity, r.quantity_unit)),
@@ -2196,7 +2212,11 @@ def reserve_detail(request, pk):
                 [("Hold", False), ("Kind", False), ("State", False), ("Placed by", False)],
                 [
                     [
-                        cell(h.identifier, reverse("stability:hold_detail", args=[h.pk])),
+                        cell(
+                            h.identifier,
+                            reverse("stability:hold_detail", args=[h.pk]),
+                            identifier=True,
+                        ),
                         h.get_kind_display(),
                         _hold_state(h),
                         person(h.placed_by),
@@ -2333,6 +2353,7 @@ def hold_list(request):
                 h.identifier,
                 reverse("stability:hold_detail", args=[h.pk]),
                 sub=h.get_kind_display(),
+                identifier=True,
             ),
             h.lot.number,
             cell(h.reference, code=True) if h.reference else "",
@@ -2415,10 +2436,17 @@ def hold_detail(request, pk):
                 if h.state == "active"
                 else _hold_state(h),
             ),
-            ("Lot", cell(h.lot.number, reverse("quality:lot_detail", args=[h.lot_id]))),
+            (
+                "Lot",
+                cell(h.lot.number, reverse("quality:lot_detail", args=[h.lot_id]), identifier=True),
+            ),
             (
                 "Reserve sample",
-                cell(h.reserve.identifier, reverse("stability:reserve_detail", args=[h.reserve_id]))
+                cell(
+                    h.reserve.identifier,
+                    reverse("stability:reserve_detail", args=[h.reserve_id]),
+                    identifier=True,
+                )
                 if h.reserve_id
                 else "",
             ),

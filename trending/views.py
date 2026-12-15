@@ -274,11 +274,13 @@ def chart_list(request):
         points = series[chart.pk].points
         rows.append(
             [
-                cell(chart.identifier, chart_url(chart), sub=chart.name),
+                cell(chart.identifier, chart_url(chart), sub=chart.name, identifier=True),
                 _follows(chart),
                 chart.test_code,
                 chart.get_kind_display() if chart.is_media else chart.get_stage_display(),
-                cell(f"v{current.version}", limits_url(current)) if current else "",
+                cell(f"v{current.version}", limits_url(current), identifier=True)
+                if current
+                else "",
                 cell(str(len(points)), numeric=True),
                 _last_result(chart, points),
                 chart_state(series[chart.pk]),
@@ -468,6 +470,7 @@ def _point_flag(point):
                 point.covered.evaluation.identifier,
                 evaluation_url(point.covered.evaluation),
                 pill=("Alert", "warning"),
+                identifier=True,
             )
         return status("Alert, not evaluated", "danger")
     return ""
@@ -478,11 +481,16 @@ def _broken_text(point):
 
 
 def _test_cell(test):
-    return cell(test.label, reverse("analytical:test_detail", args=[test.pk]), sub=test.kind)
+    return cell(
+        test.label,
+        reverse("analytical:test_detail", args=[test.pk]),
+        sub=test.kind,
+        identifier=True,
+    )
 
 
 def _lot_cell(test):
-    return cell(test.lot.number, reverse("quality:lot_detail", args=[test.lot_id]))
+    return cell(test.lot.number, reverse("quality:lot_detail", args=[test.lot_id]), identifier=True)
 
 
 def point_rows(points, unit):
@@ -492,7 +500,9 @@ def point_rows(points, unit):
             _lot_cell(point.test),
             cell(f"{point.text} {unit}", numeric=True),
             stamp(point.reviewed_at),
-            cell(f"v{point.limits.version}", limits_url(point.limits)) if point.limits else "",
+            cell(f"v{point.limits.version}", limits_url(point.limits), identifier=True)
+            if point.limits
+            else "",
             _point_flag(point),
             cell(_broken_text(point), wrap=True),
         ]
@@ -522,7 +532,7 @@ STUDY_POINT_COLUMNS = [
 
 
 def _study_cell(study):
-    return cell(study.identifier, study_url(study), sub=f"Lot {study.lot.number}")
+    return cell(study.identifier, study_url(study), sub=f"Lot {study.lot.number}", identifier=True)
 
 
 def study_point_rows(points, unit):
@@ -535,7 +545,9 @@ def study_point_rows(points, unit):
             ),
             cell(f"{point.text} {unit}", numeric=True),
             stamp(point.reviewed_at),
-            cell(f"v{point.limits.version}", limits_url(point.limits)) if point.limits else "",
+            cell(f"v{point.limits.version}", limits_url(point.limits), identifier=True)
+            if point.limits
+            else "",
             _point_flag(point),
             cell(_broken_text(point), wrap=True),
         ]
@@ -556,7 +568,7 @@ MEDIA_POINT_COLUMNS = [
 
 
 def _medium_cell(lot):
-    return cell(lot.identifier, reagent_url(lot.pk), sub=lot.lot_number)
+    return cell(lot.identifier, reagent_url(lot.pk), sub=lot.lot_number, identifier=True)
 
 
 def media_point_rows(points, unit):
@@ -567,7 +579,9 @@ def media_point_rows(points, unit):
             cell(value_text(point.value, unit), numeric=True),
             cell(point.found, wrap=True),
             stamp(point.reviewed_at),
-            cell(f"v{point.limits.version}", limits_url(point.limits)) if point.limits else "",
+            cell(f"v{point.limits.version}", limits_url(point.limits), identifier=True)
+            if point.limits
+            else "",
             _point_flag(point),
             cell(_broken_text(point), wrap=True),
         ]
@@ -619,7 +633,9 @@ def _media_facts(chart, series):
         *([("Unit", chart.unit)] if chart.unit else []),
         (
             "Limits in force",
-            cell(f"v{current.version}", limits_url(current)) if current else "None",
+            cell(f"v{current.version}", limits_url(current), identifier=True)
+            if current
+            else "None",
         ),
     ]
     if current:
@@ -679,7 +695,9 @@ def _stability_facts(chart, series):
         ("Unit", chart.unit),
         (
             "Rules in force",
-            cell(f"v{current.version}", limits_url(current)) if current else "None",
+            cell(f"v{current.version}", limits_url(current), identifier=True)
+            if current
+            else "None",
         ),
     ]
     if current:
@@ -751,7 +769,7 @@ def chart_detail(request, pk):
             [("Evaluation", False), ("State", False), ("Alerts", True), ("Opened", False)],
             [
                 [
-                    cell(e.identifier, evaluation_url(e)),
+                    cell(e.identifier, evaluation_url(e), identifier=True),
                     evaluation_state(e),
                     cell(str(e.covered), numeric=True),
                     stamp(e.opened_at),
@@ -837,7 +855,7 @@ def _versions_section(chart, versions):
             [("Version", False), ("State", False), ("Rules", False), ("Approved", False, "low")],
             [
                 [
-                    cell(f"v{v.version}", limits_url(v)),
+                    cell(f"v{v.version}", limits_url(v), identifier=True),
                     limits_state(v),
                     cell(rules_text(v), wrap=True),
                     stamp(v.approved_at),
@@ -859,7 +877,7 @@ def _versions_section(chart, versions):
         ],
         [
             [
-                cell(f"v{v.version}", limits_url(v)),
+                cell(f"v{v.version}", limits_url(v), identifier=True),
                 limits_state(v),
                 v.get_basis_display(),
                 cell(value_text(v.center, chart.unit), numeric=True),
@@ -882,7 +900,9 @@ def _release_facts(chart, series):
         ("Unit", chart.unit),
         (
             "Limits in force",
-            cell(f"v{current.version}", limits_url(current)) if current else "None",
+            cell(f"v{current.version}", limits_url(current), identifier=True)
+            if current
+            else "None",
         ),
     ]
     if current:
@@ -915,7 +935,7 @@ def _limits(pk):
 def stability_rules_facts(limits):
     chart = limits.chart
     facts = [
-        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title)),
+        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title, identifier=True)),
         ("Rules", cell(rules_text(limits), wrap=True)),
     ]
     if {"prediction", "time_point"} & set(limits.rules):
@@ -945,7 +965,7 @@ def limits_facts(limits):
     chart = limits.chart
     unit = chart.unit
     facts = [
-        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title)),
+        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title, identifier=True)),
         ("Basis", limits.get_basis_display()),
     ]
     if limits.basis == Limits.Basis.COMPUTED:
@@ -1033,6 +1053,7 @@ def limits_detail(request, pk):
                         cell(
                             row["lot"],
                             reagent_url(lots[row["lot"]]) if row["lot"] in lots else None,
+                            identifier=True,
                         ),
                         day(date.fromisoformat(row["read_on"])),
                         cell(value_text(row["value"], chart.unit), numeric=True),
@@ -1055,6 +1076,7 @@ def limits_detail(request, pk):
                         cell(
                             f"T-{row['test']}",
                             reverse("analytical:test_detail", args=[row["test"]]),
+                            identifier=True,
                         ),
                         row["lot"],
                         cell(f"{row['value']} {chart.unit}", numeric=True),
@@ -1303,8 +1325,8 @@ def evaluation_list(request):
     )
     rows = [
         [
-            cell(e.identifier, evaluation_url(e)),
-            cell(e.chart.identifier, chart_url(e.chart), sub=e.chart.title),
+            cell(e.identifier, evaluation_url(e), identifier=True),
+            cell(e.chart.identifier, chart_url(e.chart), sub=e.chart.title, identifier=True),
             cell(str(e.covered), numeric=True),
             stamp(e.opened_at),
             person(e.opened_by),
@@ -1436,7 +1458,7 @@ def _study_alert_rows(evaluation):
                 ),
                 cell(value_text(alert.value, unit), numeric=True),
                 stamp(alert.reviewed_at),
-                cell(f"v{alert.limits.version}", limits_url(alert.limits)),
+                cell(f"v{alert.limits.version}", limits_url(alert.limits), identifier=True),
                 cell(
                     "; ".join(
                         describe_finding(rule, findings.get(rule, {}), unit) for rule in alert.rules
@@ -1479,12 +1501,12 @@ def _media_alert_rows(evaluation):
         limits, details = alert.limits, alert.details
         rows.append(
             [
-                cell(details["lot"], reagent_url(alert.growth_check.lot_id)),
+                cell(details["lot"], reagent_url(alert.growth_check.lot_id), identifier=True),
                 day(date.fromisoformat(details["read_on"])),
                 cell(value_text(alert.value, unit), numeric=True),
                 cell(details["found"], wrap=True),
                 stamp(alert.reviewed_at),
-                cell(f"v{limits.version}", limits_url(limits)),
+                cell(f"v{limits.version}", limits_url(limits), identifier=True),
                 cell(
                     "; ".join(
                         describe(r, run_length=limits.run_length, trend_length=limits.trend_length)
@@ -1520,7 +1542,7 @@ def alert_rows(evaluation):
                 _lot_cell(alert.test),
                 cell(value_text(alert.value, unit), numeric=True),
                 stamp(alert.reviewed_at),
-                cell(f"v{limits.version}", limits_url(limits)),
+                cell(f"v{limits.version}", limits_url(limits), identifier=True),
                 cell(
                     "; ".join(
                         describe(r, run_length=limits.run_length, trend_length=limits.trend_length)
@@ -1589,7 +1611,7 @@ def evaluation_detail(request, pk):
         facts.append(("Outcome", critical(evaluation.get_outcome_display(), tone)))
         facts.append(("Conclusion", cell(evaluation.conclusion, wrap=True)))
     facts += [
-        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title)),
+        ("Chart", cell(chart.identifier, chart_url(chart), sub=chart.title, identifier=True)),
         *findings_facts(evaluation),
         ("Opened by", person(evaluation.opened_by)),
         ("Opened", stamp(evaluation.opened_at)),

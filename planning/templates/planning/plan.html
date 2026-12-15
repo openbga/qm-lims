@@ -12,7 +12,7 @@
   <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="selected-heading">
     <thead><tr><th scope="col">Test</th><th scope="col">Due</th><th scope="col">Lot</th><th scope="col">Analyst</th><th scope="col">Instrument</th></tr></thead>
     <tbody>{% for row in rows %}{% with t=row.test %}<tr>
-      <th scope="row"><a href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a> {% code value=t.test_code %}</th>
+      <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a> {% code value=t.test_code %}</th>
       <td class="vr-nowrap">{% if row.due %}<span class="d-block d-md-inline">{{ row.due|display_day }}</span> {% endif %}{% status label=row.due_label tone=row.due_tone plain=True %}</td>
       <td>{{ t.source_lot.number }}<span class="vr-sub">{{ t.material_text }}</span></td>
       <td>{% if row.analyst %}{{ row.analyst|person }}{% else %}<span class="vr-muted">Not assigned</span>{% endif %}</td>

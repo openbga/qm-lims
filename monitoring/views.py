@@ -248,8 +248,8 @@ TREND_COLUMNS = [
 def trend_row(reading, alert, with_point=True):
     sample = reading.sample
     row = [
-        cell(sample.identifier, sample_url(sample)),
-        cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
+        cell(sample.identifier, sample_url(sample), identifier=True),
+        cell(sample.point.code, point_url(sample.point), sub=sample.point.area, identifier=True),
         line_title(reading.line),
         cell(
             reading_text(reading),
@@ -349,11 +349,13 @@ def point_list(request):
         current = services.current_limits(point)
         rows.append(
             [
-                cell(point.code, point_url(point), sub=point.name),
+                cell(point.code, point_url(point), sub=point.name, identifier=True),
                 point.area,
                 point.get_kind_display(),
                 current.classification if current else "",
-                cell(f"v{current.version}", limits_url(current)) if current else "",
+                cell(f"v{current.version}", limits_url(current), identifier=True)
+                if current
+                else "",
                 stamp(point.last_taken),
                 point_state(point, counts.get(point.pk, 0), current, trend_counts.get(point.pk, 0)),
             ]
@@ -561,7 +563,10 @@ def point_detail(request, pk):
         ("Area", point.area),
         ("Kind", point.get_kind_display()),
         ("Classification", current.classification if current else ""),
-        ("Limits in force", cell(f"v{current.version}", limits_url(current)) if current else ""),
+        (
+            "Limits in force",
+            cell(f"v{current.version}", limits_url(current), identifier=True) if current else "",
+        ),
         (
             "Trend rules",
             cell("; ".join(trends.describe(current)) or "None", wrap=True) if current else "",
@@ -611,7 +616,7 @@ def point_detail(request, pk):
             [("Sample", False), ("Taken", False), ("Taken by", False, "low"), ("State", False)],
             [
                 [
-                    cell(s.identifier, sample_url(s)),
+                    cell(s.identifier, sample_url(s), identifier=True),
                     stamp(s.taken_at),
                     person(s.taken_by),
                     sample_state(s),
@@ -637,7 +642,7 @@ def point_detail(request, pk):
             ],
             [
                 [
-                    cell(f"v{v.version}", limits_url(v)),
+                    cell(f"v{v.version}", limits_url(v), identifier=True),
                     v.classification,
                     stamp(v.approved_at),
                     stamp(v.superseded_at),
@@ -713,7 +718,7 @@ def _limits(pk):
 def limits_facts(limits):
     point = limits.point
     return [
-        ("Point", cell(point.code, point_url(point), sub=point.name)),
+        ("Point", cell(point.code, point_url(point), sub=point.name, identifier=True)),
         ("Classification", limits.classification),
         ("Basis of the limits", cell(limits.rationale, wrap=True)),
     ]
@@ -1130,8 +1135,8 @@ def sample_list(request):
     )
     rows = [
         [
-            cell(s.identifier, sample_url(s)),
-            cell(s.point.code, point_url(s.point), sub=s.point.area),
+            cell(s.identifier, sample_url(s), identifier=True),
+            cell(s.point.code, point_url(s.point), sub=s.point.area, identifier=True),
             stamp(s.taken_at),
             s.get_occupancy_display(),
             person(s.taken_by),
@@ -1256,7 +1261,9 @@ def reading_rows(user, sample):
         follow = ""
         if covered is not None:
             follow = cell(
-                covered.investigation.identifier, investigation_url(covered.investigation)
+                covered.investigation.identifier,
+                investigation_url(covered.investigation),
+                identifier=True,
             )
         elif is_current and reading.level:
             follow = "Not investigated"
@@ -1385,12 +1392,22 @@ def sample_detail(request, pk):
     open_trends = sum(1 for alert in sample_trends.values() if alert.covered is None)
     limits = sample.limits
     facts = [
-        ("Point", cell(sample.point.code, point_url(sample.point), sub=sample.point.name)),
+        (
+            "Point",
+            cell(
+                sample.point.code, point_url(sample.point), sub=sample.point.name, identifier=True
+            ),
+        ),
         ("Area", sample.point.area),
         ("Taken", stamp(sample.taken_at)),
         ("Taken by", person(sample.taken_by)),
         ("Occupancy", sample.get_occupancy_display()),
-        ("Limits", cell(f"v{limits.version}", limits_url(limits), sub=limits.classification)),
+        (
+            "Limits",
+            cell(
+                f"v{limits.version}", limits_url(limits), sub=limits.classification, identifier=True
+            ),
+        ),
         ("Note", cell(sample.note, wrap=True)),
         ("Logged by", person(sample.logged_by)),
         ("Logged", stamp(sample.logged_at)),
@@ -1645,8 +1662,8 @@ EXCURSION_COLUMNS = [
 def excursion_row(reading, with_point=True):
     sample = reading.sample
     row = [
-        cell(sample.identifier, sample_url(sample)),
-        cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
+        cell(sample.identifier, sample_url(sample), identifier=True),
+        cell(sample.point.code, point_url(sample.point), sub=sample.point.area, identifier=True),
         line_title(reading.line),
         cell(reading_text(reading), numeric=True),
         cell(limit_text(reading.line), wrap=True),
@@ -1856,7 +1873,7 @@ def investigation_list(request):
             points.setdefault(investigation, set()).add(code)
     rows = [
         [
-            cell(i.identifier, investigation_url(i)),
+            cell(i.identifier, investigation_url(i), identifier=True),
             cell(
                 min(points.get(i.pk, {""})),
                 sub=f"and {len(points[i.pk]) - 1} more" if len(points.get(i.pk, ())) > 1 else "",

@@ -53,14 +53,14 @@ def _row(reading):
         subject = item.assessment
         route, kind = "impact:detail", "Impact assessment"
     return [
-        cell(subject.label, reverse(route, args=[subject.pk]), sub=kind),
+        cell(subject.label, reverse(route, args=[subject.pk]), sub=kind, identifier=True),
         cell(
             reading.get_status_display(),
             tone="progress",
             sub="Latest check failed" if reading.failed else "",
         ),
         when(reading.checked_at),
-        cell(item.number, item.link, link_rel="noopener noreferrer"),
+        cell(item.number, item.link, link_rel="noopener noreferrer", identifier=True),
         when(reading.waiting_since),
     ]
 

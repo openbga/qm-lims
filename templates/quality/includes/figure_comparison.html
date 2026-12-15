@@ -10,7 +10,7 @@
     <tbody>
       {% for row in comparison.measures %}
       <tr>
-        <th scope="row" class="vr-wrap">{% if row.url %}<a href="{{ row.url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</th>
+        <th scope="row" class="vr-wrap">{% if row.url %}<a class="vr-row-link" href="{{ row.url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</th>
         {% for cell in row.cells %}
         <td class="text-end vr-wrap ps-0">
           {% if cell.url %}

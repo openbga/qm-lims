@@ -8,7 +8,7 @@
   <dl class="vr-facts">
     {% fact label="Material" %}{{ preview.current.material }} · {{ preview.current.get_stage_display }}{% endfact %}
     {% fact label="Received" %}<strong>{{ receipt.quantity_text }} items</strong> · {{ receipt.containers }} container{{ receipt.containers|pluralize }} · {{ receipt.received_on|date:"Y-m-d" }}{% endfact %}
-    {% fact label="Receipt" %}<a href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a> · receipt {{ receipt.pk }} · {{ receipt.shipment_ref }}{% endfact %}
+    {% fact label="Receipt" %}<a class="vr-id-link" href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a> · receipt {{ receipt.pk }} · {{ receipt.shipment_ref }}{% endfact %}
     {% fact label="Source" %}{{ receipt.get_source_display }}{% if receipt.supplier %} · {{ receipt.supplier }} · {{ receipt.supplier_lot }}{% endif %}{% endfact %}
     {% if receipt.manufacturer %}{% fact label="Manufacturer" %}{{ receipt.manufacturer }} {{ receipt.manufacturer_location }} {{ receipt.manufacturer_lot }}{% endfact %}{% endif %}
     {% fact label="Examination" %}{{ receipt.get_condition_display }} {{ receipt.condition_notes }}{% endfact %}
@@ -17,11 +17,11 @@
 {% for item in preview.requests %}
 {% panel title=item.line.name class="mb-3" %}
   <dl class="vr-facts">
-    {% fact label="Test" %}{{ item.line.code }} · <a href="{% url 'catalog:specification_revision' item.revision.pk %}">{{ item.revision }}</a> ({{ item.revision.specification.scope }}){% endfact %}
+    {% fact label="Test" %}{{ item.line.code }} · <a class="vr-id-link" href="{% url 'catalog:specification_revision' item.revision.pk %}">{{ item.revision }}</a> ({{ item.revision.specification.scope }}){% endfact %}
     {% fact label="Procedure" %}{{ item.line.stages.procedure }} · {{ item.line.stages.level }}{% endfact %}
     {% fact label="Count" %}{{ item.counted|capfirst }}{% endfact %}
     {% fact label="Lot size" %}{{ item.band.minimum }} to {{ item.band.maximum }} items{% endfact %}
-    {% fact label="Last selection in series" %}{% if item.previous %}{{ item.previous.get_severity_display }} for <a href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a> · decision {{ item.previous.sequence }} · {{ item.previous.evidence }}{% else %}First selection for this source, specification version and test.{% endif %}{% endfact %}
+    {% fact label="Last selection in series" %}{% if item.previous %}{{ item.previous.get_severity_display }} for <a class="vr-id-link" href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a> · decision {{ item.previous.sequence }} · {{ item.previous.evidence }}{% else %}First selection for this source, specification version and test.{% endif %}{% endfact %}
     {% for severity, summary in item.choices.items %}{% fact %}{% fill label %}{{ severity|capfirst }}{% endfill %}{{ summary }}{% endfact %}{% endfor %}
   </dl>
 {% endpanel %}
