@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from analytical.models import AnalyticalTest
 from catalog.forms import reason_field
 from catalog.web import run
+from core.display import calendar_day, display_day
 from core.services import require_role
 from laboratory.ui import cell, day, list_page, paginate
 
@@ -265,7 +266,7 @@ def events_due(request):
                     reverse("quality:event_deadline", args=[row.current_link]),
                     sub=row.system,
                 ),
-                day(row.due_on),
+                calendar_day(row.due_on),
                 row.get_kind_display(),
                 row.external_revision,
                 cell(str(link.subject), _source_url(link) + "#quality-events-heading"),
@@ -275,7 +276,7 @@ def events_due(request):
         request,
         title="Deviations and corrective actions due",
         intro=(
-            f"Each linked event with a due date on or before {day(today)} appears once. "
+            f"Each linked event with a due date on or before {display_day(today)} appears once. "
             "Open the event number to record a new date or the linked record to review its history."
         ),
         noun="quality events",

@@ -103,6 +103,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 
 ## Rules and hidden logic
 
+- The date found and both ends of the period of concern use the laboratory’s date format. Signing screens show the period as YYYY-MM-DD.
 - **States**: Open, then Concluded or Withdrawn. Both are final; a closed assessment takes no more records, decisions or holds.
 - **Not changed by the assessment**: the tests, lots, studies and certificates named keep their own state, revision and signatures. Anything done about them, such as a retest, a reassessment, a hold release or a certificate withdrawal or amendment, is done on their own pages.
 - **Nonconformance**: at most one, recorded at the start, from the record or at the conclusion, and corrected only while open, by quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the assessment revision. The signed conclusion keeps it in its frozen evidence and the reference cannot change afterwards (service and database). The History lists these events. It sits beside the Quality-system reference, which is unchanged.

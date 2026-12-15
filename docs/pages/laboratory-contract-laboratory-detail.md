@@ -73,6 +73,8 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 
 ## Rules and hidden logic
 
+- The total above the latest accepted reports uses the laboratory’s number format. Report numbers keep their original text.
+- Approval periods and report dates use the laboratory’s date format. Each acceptance time includes the time zone.
 - **Identity only**: this record approves nothing. A report from the laboratory is accepted only under an approval for the test's method that is signed, not revoked, and whose dates include the date of the report.
 - **Expired is not revoked**: an Expired approval still covers a report dated within its dates. A Revoked approval covers nothing.
 - **Results list**: newest first, the latest 50 ("Showing the latest 50 of N." when there are more). It is append-only: rows are never changed or removed. A correction that adds units or changes the laboratory, report or reviewed assay needs a new acceptance. Other corrections keep the approval and add no row.

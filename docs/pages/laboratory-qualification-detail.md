@@ -67,6 +67,7 @@ Evidence that a person or instrument is qualified for an activity within stated 
 
 ## Rules and hidden logic
 
+- The validity period and completion dates of linked training use the laboratory’s date format. The signing screen shows the validity period as YYYY-MM-DD.
 - The identifier is QUAL- plus the record number. State Expired is shown for an approved record after its last valid day.
 - Signatures and history are those of this record only. An unknown ID returns 404.
 - The record is immutable apart from its state changes (database guard); there is no edit.

@@ -16,31 +16,33 @@ from datetime import date, timedelta
 from django.db.models import Count, DateField, Exists, ExpressionWrapper, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import npgettext, pgettext, pgettext_lazy
 
 from catalog.models import ProficiencyParticipation
 from catalog.units import plain
+from core.display import display_day, display_number
 from laboratory.eligibility import equipment_queryset
 from laboratory.models import Calibration, Equipment, Qualification, ReagentLot
 from stability.models import Pull, Study
 from stability.views import _with_windows
 
 KINDS = {
-    "calibration": "Calibration",
-    "pull": "Stability pull",
-    "enrolment": "Yearly stability enrolment",
-    "reagent": "Reagent or standard",
-    "qualification": "Qualification",
-    "supplier_reconfirmation": "Supplier reconfirmation",
-    "proficiency": "Proficiency testing",
-    "trend": "Out-of-trend alert",
-    "monitoring": "Monitoring excursion",
-    "monitoring_trend": "Monitoring trend alert",
-    "sampling": "Monitoring sample",
-    "periodic_review": "Periodic review",
-    "holding": "Sample holding time",
-    "stock": "Low stock",
-    "reorder": "Stock to reorder",
-    "consumable": "Consumable",
+    "calibration": pgettext_lazy("Planning reminder kind", "Calibration"),
+    "pull": pgettext_lazy("Planning reminder kind", "Stability pull"),
+    "enrolment": pgettext_lazy("Planning reminder kind", "Yearly stability enrolment"),
+    "reagent": pgettext_lazy("Planning reminder kind", "Reagent or standard"),
+    "qualification": pgettext_lazy("Planning reminder kind", "Qualification"),
+    "supplier_reconfirmation": pgettext_lazy("Planning reminder kind", "Supplier reconfirmation"),
+    "proficiency": pgettext_lazy("Planning reminder kind", "Proficiency testing"),
+    "trend": pgettext_lazy("Planning reminder kind", "Out-of-trend alert"),
+    "monitoring": pgettext_lazy("Planning reminder kind", "Monitoring excursion"),
+    "monitoring_trend": pgettext_lazy("Planning reminder kind", "Monitoring trend alert"),
+    "sampling": pgettext_lazy("Planning reminder kind", "Monitoring sample"),
+    "periodic_review": pgettext_lazy("Planning reminder kind", "Periodic review"),
+    "holding": pgettext_lazy("Planning reminder kind", "Sample holding time"),
+    "stock": pgettext_lazy("Planning reminder kind", "Low stock"),
+    "reorder": pgettext_lazy("Planning reminder kind", "Stock to reorder"),
+    "consumable": pgettext_lazy("Planning reminder kind", "Consumable"),
 }
 # Kinds shown only to people who may read the records they open (planning's readers are wider).
 RESTRICTED = {"periodic_review": ("quality", "auditor", "admin")}
@@ -61,8 +63,37 @@ class Reminder:
         return KINDS[self.kind]
 
 
-def _days(count):
-    return f"{count} day{'s' if count != 1 else ''}"
+def _status(due, today):
+    """Choose the plural using the count, then substitute the display value."""
+    days = (due - today).days
+    if days < 0:
+        text = npgettext(
+            "Planning reminder", "Overdue by %(days)s day", "Overdue by %(days)s days", -days
+        )
+        return text % {"days": display_number(-days)}, "danger"
+    if days == 0:
+        return pgettext("Planning reminder", "Due today"), "warning"
+    text = npgettext("Planning reminder", "Due in %(days)s day", "Due in %(days)s days", days)
+    return text % {"days": display_number(days)}, "warning" if days <= 7 else "neutral"
+
+
+def _expires_in(days):
+    return npgettext(
+        "Planning reminder", "Expires in %(days)s day", "Expires in %(days)s days", days
+    ) % {"days": display_number(days)}
+
+
+def _until(last):
+    return pgettext("Planning reminder", "Due now, until %(date)s") % {"date": display_day(last)}
+
+
+def _period(period):
+    if period.start == period.last:
+        return display_day(period.start)
+    return pgettext("Reminder period", "%(start)s to %(end)s") % {
+        "start": display_day(period.start),
+        "end": display_day(period.last),
+    }
 
 
 def _calibrations(today, until):
@@ -75,18 +106,13 @@ def _calibrations(today, until):
         state=Equipment.State.IN_SERVICE, last_outcome=Calibration.Outcome.PASS
     )
     for item in in_service.filter(last_due__lte=until).order_by("last_due", "asset_id"):
-        days = (item.last_due - today).days
-        if days < 0:
-            status, tone = f"Overdue by {_days(-days)}", "danger"
-        elif days == 0:
-            status, tone = "Due today", "warning"
-        else:
-            status, tone = f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
+        status, tone = _status(item.last_due, today)
         yield Reminder(
             "calibration",
             item.last_due,
             f"{item.asset_id} · {item.description}",
-            f"Calibration valid until {item.last_due.isoformat()}",
+            pgettext("Planning reminder", "Calibration valid until %(date)s")
+            % {"date": display_day(item.last_due)},
             reverse("laboratory:equipment_detail", args=[item.pk]),
             status,
             tone,
@@ -102,16 +128,32 @@ def _pulls(today, until):
     for pull in pulls.filter(opens__lte=until).order_by("due_date", "pk"):
         opens, closes = pull.window
         if today > closes:
-            status, tone = f"Overdue: window closed {closes.isoformat()}", "danger"
+            status, tone = (
+                pgettext("Planning reminder", "Overdue: window closed %(date)s")
+                % {"date": display_day(closes)},
+                "danger",
+            )
         elif today >= opens:
-            status, tone = f"Due now, until {closes.isoformat()}", "warning"
+            status, tone = _until(closes), "warning"
         else:
-            status, tone = f"Window opens in {_days((opens - today).days)}", "neutral"
+            days = (opens - today).days
+            status = npgettext(
+                "Planning reminder",
+                "Window opens in %(days)s day",
+                "Window opens in %(days)s days",
+                days,
+            ) % {"days": display_number(days)}
+            tone = "neutral"
         yield Reminder(
             "pull",
             pull.due_date,
             pull.label,
-            f"Due {pull.due_date.isoformat()}, window {opens.isoformat()} to {closes.isoformat()}",
+            pgettext("Planning reminder", "Due %(due)s, window %(start)s to %(end)s")
+            % {
+                "due": display_day(pull.due_date),
+                "start": display_day(opens),
+                "end": display_day(closes),
+            },
             reverse("stability:pull_detail", args=[pull.pk]),
             status,
             tone,
@@ -128,13 +170,17 @@ def _reagents(today, until):
     )
     for lot in lots.order_by("last_use_on", "identifier"):
         days = (lot.last_use_on - today).days
-        status = "Expires today" if days == 0 else f"Expires in {_days(days)}"
+        status = pgettext("Planning reminder", "Expires today") if days == 0 else _expires_in(days)
         yield Reminder(
             "reagent",
             lot.last_use_on,
             f"{lot.identifier} · {lot.name}",
-            f"{lot.get_kind_display()}, lot {lot.lot_number}, last day of use "
-            f"{lot.last_use_on.isoformat()}",
+            pgettext("Planning reminder", "%(kind)s, lot %(lot)s, last day of use %(date)s")
+            % {
+                "kind": lot.get_kind_display(),
+                "lot": lot.lot_number,
+                "date": display_day(lot.last_use_on),
+            },
             reverse("laboratory:reagent_detail", args=[lot.pk]),
             status,
             "warning" if days <= 7 else "neutral",
@@ -181,7 +227,11 @@ def expiring_qualifications(today, until):
 def _qualifications(today, until):
     for item in expiring_qualifications(today, until).order_by("valid_until", "activity", "pk"):
         days = (item.valid_until - today).days
-        status = "Last valid day today" if days == 0 else f"Expires in {_days(days)}"
+        status = (
+            pgettext("Planning reminder", "Last valid day today")
+            if days == 0
+            else _expires_in(days)
+        )
         subject = (
             (item.user.get_full_name() or item.user.get_username())
             if item.user_id
@@ -192,7 +242,8 @@ def _qualifications(today, until):
             "qualification",
             item.valid_until,
             f"QUAL-{item.pk} · {item.activity}",
-            f"{subject}, {purpose}, valid until {item.valid_until.isoformat()}",
+            pgettext("Planning reminder", "%(subject)s, %(purpose)s, valid until %(date)s")
+            % {"subject": subject, "purpose": purpose, "date": display_day(item.valid_until)},
             reverse("laboratory:qualification_detail", args=[item.pk]),
             status,
             "warning" if days <= 7 else "neutral",
@@ -225,7 +276,10 @@ def _supplier_reconfirmations(today, until):
                 "supplier_reconfirmation",
                 due,
                 f"{item.label} · {item.supplier.code}",
-                f"{item.material.code} · compare {', '.join(item.test_codes)} with the certificate",
+                pgettext(
+                    "Planning reminder", "%(material)s · compare %(tests)s with the certificate"
+                )
+                % {"material": item.material.code, "tests": ", ".join(item.test_codes)},
                 reverse("suppliers:qualification_detail", args=[item.pk]),
                 *_status(due, today),
             )
@@ -241,18 +295,17 @@ def _proficiency(today, until):
         results_due__lte=until,
     ).select_related("method")
     for item in planned.order_by("results_due", "pk"):
-        days = (item.results_due - today).days
-        if days < 0:
-            status, tone = f"Overdue by {_days(-days)}", "danger"
-        elif days == 0:
-            status, tone = "Due today", "warning"
-        else:
-            status, tone = f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
+        status, tone = _status(item.results_due, today)
         yield Reminder(
             "proficiency",
             item.results_due,
             f"{item.identifier} · {item.method.code}",
-            f"{item.provider}, {item.round_ref}: results due {item.results_due.isoformat()}",
+            pgettext("Planning reminder", "%(provider)s, %(round)s: results due %(date)s")
+            % {
+                "provider": item.provider,
+                "round": item.round_ref,
+                "date": display_day(item.results_due),
+            },
             reverse("catalog:proficiency_detail", args=[item.pk]),
             status,
             tone,
@@ -276,7 +329,7 @@ def _trend_alerts(today, until):
             elif chart.is_media:
                 where = (
                     f"{chart.name} of {chart.strain_text} on {chart.medium}, lot "
-                    f"{point.lot.identifier} read {point.read_on.isoformat()}"
+                    f"{point.lot.identifier} read {display_day(point.read_on)}"
                 )
             else:
                 where = f"{chart.name} of {chart.material.code}, lot {point.test.lot.number}"
@@ -288,7 +341,7 @@ def _trend_alerts(today, until):
                 f"{chart.identifier} · {result}",
                 f"{where}: {value}. {broken_text(point)}",
                 reverse("trending:chart_detail", args=[chart.pk]),
-                "Not evaluated",
+                pgettext("Planning reminder", "Not evaluated"),
                 "danger",
             )
 
@@ -310,7 +363,7 @@ def _excursions(today, until):
             f"{line.name} at {sample.point.area}: {reading.qualifier}{plain(reading.value)} "
             f"{line.unit}, beyond the {'action limit' if action else 'alert level'}.",
             reverse("monitoring:sample_detail", args=[sample.pk]),
-            "Not investigated",
+            pgettext("Planning reminder", "Not investigated"),
             "danger" if action else "warning",
         )
 
@@ -337,7 +390,7 @@ def _monitoring_trends(today, until):
             f"{reading.line.name} at {sample.point.area}: {reading.qualifier}"
             f"{plain(reading.value)} {reading.line.unit}. {found[reading.pk].text}.",
             reverse("monitoring:sample_detail", args=[sample.pk]),
-            "Not investigated",
+            pgettext("Planning reminder", "Not investigated"),
             "warning",
         )
 
@@ -365,9 +418,10 @@ def _scheduled_samples(today, until):
                 "sampling",
                 period.start,
                 label,
-                f"{what}: no sample in {period.label}.",
+                pgettext("Planning reminder", "%(schedule)s: no sample in %(period)s.")
+                % {"schedule": what, "period": _period(period)},
                 href,
-                "Missed, no reason recorded",
+                pgettext("Planning reminder", "Missed, no reason recorded"),
                 "danger",
             )
         period = found.next_due
@@ -375,16 +429,19 @@ def _scheduled_samples(today, until):
             continue
         if found.due:
             last = period.last
-            status = "Due today" if last == today else f"Due now, until {last.isoformat()}"
+            status = pgettext("Planning reminder", "Due today") if last == today else _until(last)
             tone = "warning"
         else:
-            status = f"Due from {period.start.isoformat()}"
+            status = pgettext("Planning reminder", "Due from %(date)s") % {
+                "date": display_day(period.start)
+            }
             tone = "neutral"
         yield Reminder(
             "sampling",
             period.start,
             label,
-            f"{what}: one sample in {period.label}.",
+            pgettext("Planning reminder", "%(schedule)s: one sample in %(period)s.")
+            % {"schedule": what, "period": _period(period)},
             href,
             status,
             tone,
@@ -432,7 +489,7 @@ def _low_stock(today, until):
             f"{quantity_text(lot.stock_left, lot.stock_unit)} left, reminder at "
             f"{quantity_text(lot.stock_reminder, lot.stock_unit)}",
             reverse("laboratory:reagent_detail", args=[lot.pk]),
-            "Low in stock",
+            pgettext("Planning reminder", "Low in stock"),
             "warning",
         )
 
@@ -451,7 +508,7 @@ def _reorder(today, until):
             f"{item.get_kind_display()}: {stock_text(item, held)} in stock, reorder at "
             f"{level_text(item)}" + (f"; lots not added: {left_out}" if left_out else ""),
             reverse("laboratory:stock_item_detail", args=[item.pk]),
-            "Reorder",
+            pgettext("Planning reminder", "Reorder"),
             "warning",
         )
 
@@ -467,22 +524,19 @@ def _consumables(today, until):
             "consumable",
             lot.expiry_date,
             f"{lot.identifier} · {lot.item.name}",
-            "Consumable"
-            + (f", supplier lot {lot.lot_number}" if lot.lot_number else "")
-            + f", expiry date {lot.expiry_date.isoformat()}",
+            (
+                pgettext(
+                    "Planning reminder", "Consumable, supplier lot %(lot)s, expiry date %(date)s"
+                )
+                % {"lot": lot.lot_number, "date": display_day(lot.expiry_date)}
+                if lot.lot_number
+                else pgettext("Planning reminder", "Consumable, expiry date %(date)s")
+                % {"date": display_day(lot.expiry_date)}
+            ),
             reverse("laboratory:consumable_detail", args=[lot.pk]),
-            "Expires today" if days == 0 else f"Expires in {_days(days)}",
+            pgettext("Planning reminder", "Expires today") if days == 0 else _expires_in(days),
             "warning" if days <= 7 else "neutral",
         )
-
-
-def _status(due, today):
-    days = (due - today).days
-    if days < 0:
-        return f"Overdue by {_days(-days)}", "danger"
-    if days == 0:
-        return "Due today", "warning"
-    return f"Due in {_days(days)}", "warning" if days <= 7 else "neutral"
 
 
 def next_periodic_reviews(today, until=None, *, include_first_open=False):
@@ -512,13 +566,25 @@ def next_periodic_reviews(today, until=None, *, include_first_open=False):
 
         due = latest.next_due if latest is not None else None
         detail = (
-            f"Next {label.lower()} review after {latest.label} ({latest.period_start} to "
-            f"{latest.period_end}), due {due.isoformat()}"
+            pgettext(
+                "Planning reminder",
+                "Next %(kind)s review after %(review)s (%(start)s to %(end)s), due %(due)s",
+            )
+            % {
+                "kind": label.lower(),
+                "review": latest.label,
+                "start": display_day(latest.period_start),
+                "end": display_day(latest.period_end),
+                "due": display_day(due),
+            }
             if latest is not None
             else ""
         )
         if ongoing is not None:
-            status, tone, target = f"In progress: {ongoing.label}", "neutral", ongoing
+            status = pgettext("Planning reminder", "In progress: %(review)s") % {
+                "review": ongoing.label
+            }
+            tone, target = "neutral", ongoing
         else:
             (status, tone), target = _status(due, today), latest
         yield Reminder(
@@ -570,7 +636,16 @@ def _enrolment(today, until):
                 date(line.year, 12, 31) if line.year < today.year else today,
                 f"{line.protocol.code} · {line.year} · {line.packaging}",
                 (
-                    f"{line.protocol.material} · {line.total} of {line.required} lots. {line.note}"
+                    pgettext(
+                        "Planning reminder",
+                        "%(material)s · %(total)s of %(required)s lots. %(note)s",
+                    )
+                    % {
+                        "material": line.protocol.material,
+                        "total": display_number(line.total),
+                        "required": display_number(line.required),
+                        "note": line.note,
+                    }
                 ).strip(),
                 reverse("stability:enrolment", args=[line.protocol.pk, line.year, line.position]),
                 line.status,

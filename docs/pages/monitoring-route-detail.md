@@ -80,6 +80,7 @@ The header shows one primary action: **Log samples** for an analyst, otherwise *
 
 ## Rules and hidden logic
 
+- Upcoming and due dates beside a point use the laboratory’s date format. The entry form keeps YYYY-MM-DD.
 - **State shown**: Retired once retired; otherwise In use.
 - **Due**: a point counts as due when a schedule in use at it has a period under way with no sample yet.
 - **Retired route**: no point can be added, removed or reordered, and no sample is logged through it. The database refuses these changes.

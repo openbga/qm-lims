@@ -6,7 +6,7 @@ opening the page clears it (whatsnew/catalogue.py unread_count, mark_seen).
 {% endcomment %}
 {% translate "What's new" context "Staff toolbar" as label %}
 {% if unread %}
-  {% blocktranslate trimmed count total=unread context "Staff toolbar" asvar unread_label %}
+  {% blocktranslate trimmed with total=unread|display_number count quantity=unread context "Staff toolbar" asvar unread_label %}
     What's new: {{ total }} new change
   {% plural %}
     What's new: {{ total }} new changes

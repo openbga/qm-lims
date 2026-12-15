@@ -79,6 +79,7 @@ The register of impact assessments. It shows, for each problem found on equipmen
 
 ## Rules and hidden logic
 
+- The date the problem was found uses the laboratory’s date format. Sorting follows the actual dates.
 - **Order and paging**: newest number first by default. You can sort by Assessment, Date found, Status (Concluded, Open, Withdrawn, then newest start) and Without a decision. The list is paged on the server.
 - **Filters**: the filter is in the address, so a filtered list can be bookmarked or linked.
 - **Permissions**: reading is open to the five roles above. Admin status alone gives no action here.

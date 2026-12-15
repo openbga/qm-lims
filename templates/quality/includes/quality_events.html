@@ -12,7 +12,7 @@
       {% if row.allows_deadline and row.type_conflict %}
         {% fact label="Due date" wide=True %}The linked event types disagree. Quality must correct the links before using a due date.{% endfact %}
       {% elif row.allows_deadline %}
-        {% fact label="Due date" %}{% if row.deadline.due_on %}{{ row.deadline.due_on|date:"Y-m-d" }}{% if row.deadline.external_revision %} · revision {{ row.deadline.external_revision }}{% endif %}<small>Recorded by {{ row.deadline.recorded_by|person }} · {{ row.deadline.recorded_at|when }}</small>{% elif row.deadline %}Cleared{% else %}No date recorded{% endif %}{% endfact %}
+        {% fact label="Due date" %}{% if row.deadline.due_on %}{{ row.deadline.due_on|calendar_day }}{% if row.deadline.external_revision %} · revision {{ row.deadline.external_revision }}{% endif %}<small>Recorded by {{ row.deadline.recorded_by|person }} · {{ row.deadline.recorded_at|when }}</small>{% elif row.deadline %}Cleared{% else %}No date recorded{% endif %}{% endfact %}
       {% endif %}
       {% fact label="Recorded" %}{{ row.recorded_at|when }}<small>by {{ row.recorded_by|person }}</small>{% endfact %}
       {% fact label="Reason" value=row.reason wide=True %}

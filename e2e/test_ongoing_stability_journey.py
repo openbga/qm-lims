@@ -5,8 +5,9 @@ import zipfile
 from datetime import date
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import dateformat, timezone
 from helpers import (
     ACTION_TIMEOUT_MS,
     assert_conditional_required,
@@ -40,7 +41,11 @@ DESKTOP = {"width": 1440, "height": 1000}
 
 
 @pytest.mark.django_db(transaction=True)
-def test_enrolment_with_the_seeded_accounts(live_server, demo_env, settings, artifacts):
+@pytest.mark.parametrize("date_format", ["iso", "month-day-year"])
+def test_enrolment_with_the_seeded_accounts(
+    live_server, demo_env, settings, artifacts, date_format
+):
+    settings.DISPLAY_DATE_FORMAT = date_format
     about_noon(settings)
     reset()
     with sync_playwright() as playwright:
@@ -142,9 +147,16 @@ def exercise(base, browser, password, pin, *, artifacts=None):
     button("Record production facts").click()
     expect(panel("Production facts")).to_contain_text("SYNTHETIC-REGISTER-3")
     link("Correct production facts").click()
+    if settings.DISPLAY_DATE_FORMAT == "month-day-year":
+        field(page, "Date of manufacture").fill(today.isoformat())
     form(basis="SYNTHETIC-REGISTER-3A", reason="Corrected register reference")
     button("Correct production facts").click()
     expect(panel("Production facts")).to_contain_text("SYNTHETIC-REGISTER-3A")
+    calendar = f'time[datetime="{today.isoformat()}"]'
+    if settings.DISPLAY_DATE_FORMAT == "month-day-year":
+        expect(panel("Production facts").locator(calendar)).to_have_text(
+            dateformat.format(today, "M j, Y")
+        )
     lot_url = page.url
 
     # The same lot and closure may be used again. Only its first ordinary study counts.
@@ -153,6 +165,8 @@ def exercise(base, browser, password, pin, *, artifacts=None):
         expect(panel("Lots to place")).not_to_contain_text(LOT)
         chosen = row("Candidate lots", LOT)
         expect(chosen).to_contain_text("Start study")
+        if settings.DISPLAY_DATE_FORMAT == "month-day-year":
+            expect(chosen.locator(calendar)).to_have_text(dateformat.format(today, "M j, Y"))
         widths(f"bottle-{index}")
         chosen.get_by_role("link", name="Start study").click()
         expect(field(page, "Identifier")).to_be_visible()

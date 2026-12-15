@@ -97,6 +97,7 @@ The header shows one primary action: Investigate excursions (or Investigate tren
 
 ## Rules and hidden logic
 
+- Dates in **Sampling schedules** use the laboratory’s date format. The next period runs through the last day shown, just as it does on the linked schedule.
 - **Notice order**: Retired; then excursions not investigated; then trend alerts not investigated; then missed scheduled samples; then no approved limits. The missed count adds up the periods of the point's schedules that ended with no sample and no reason.
 - **State shown**: Retired; then excursions not investigated; then "N trend alerts not investigated" (amber); then "No approved limits" when no version is in force now; otherwise "In use".
 - **Limits in force**: the approved version approved by now and not superseded. A draft is not in force.

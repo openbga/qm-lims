@@ -16,7 +16,7 @@
           <td class="vr-wrap">{{ supplier.location }}</td>
           <td>{% if supplier.qualification %}{% status label=supplier.qualification.0 tone=supplier.qualification.1 plain=True %}{% else %}<span class="vr-muted" aria-label="none">—</span>{% endif %}</td>
           <td class="text-end">{{ supplier.lot_count }}</td>
-          <td class="vr-nowrap">{{ supplier.created_at|when:"date" }}</td>
+          <td class="vr-nowrap">{{ supplier.created_at|local_calendar_day }}</td>
         </tr>
         {% endfor %}
       </tbody>

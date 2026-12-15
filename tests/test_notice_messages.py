@@ -76,6 +76,17 @@ def test_notice_extraction_includes_complete_messages_without_evidence():
                 messages.add(tuple(ast.literal_eval(arg) for arg in call.args))
     assert {("Certificate contact", text) for text in (WITHDRAWN, RECORDED)} <= messages
     assert {("Contact method", name) for name in RecipientNotification.Means.labels} <= messages
+    for label in ("Supplier reconfirmation", "Yearly stability enrolment"):
+        assert ("Planning reminder kind", label) in messages
+        assert ("Reminder filter", label) in messages
+    assert (
+        "Planning reminder",
+        "%(material)s · compare %(tests)s with the certificate",
+    ) in messages
+    assert (
+        "Planning reminder",
+        "%(material)s · %(total)s of %(required)s lots. %(note)s",
+    ) in messages
     rendered = "\n".join(templates)
     for text in (NAMED, GENERAL):
         assert f"pgettext(u'Certificate contact', u{text!r})" in rendered

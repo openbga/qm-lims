@@ -273,7 +273,8 @@ class ProductionFacts(models.Model):
 
     @property
     def manufactured(self):
-        return self.manufactured_on.isoformat() if self.manufactured_on else str(self.year)
+        """Keep the precision recorded on the lot. A year has no day to format."""
+        return self.manufactured_on or str(self.year)
 
 
 class NoProduction(models.Model):

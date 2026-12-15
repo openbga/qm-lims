@@ -15,7 +15,7 @@
     {% with facts=production.current %}
       {% if facts %}
         {% fact label="Recorded material" value=facts.material %}
-        {% fact label="Manufacture" value=facts.manufactured %}
+        {% fact label="Manufacture" value=facts.manufactured|calendar_day %}
         {% fact label="Primary packaging" %}{{ facts.packaging|join:", " }}{% endfact %}
         {% fact label="Basis" value=facts.basis wide=True %}
         {% fact label="Reason" value=facts.reason wide=True %}

@@ -7,9 +7,20 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from catalog.web import form_status, run
+from core.display import display_day, display_number
 from core.services import require_role
 from laboratory.forms import SigningForm
-from laboratory.ui import action, cell, day, external_link, record_page, section, sign_page, status
+from laboratory.ui import (
+    action,
+    calendar_day,
+    cell,
+    day,
+    external_link,
+    record_page,
+    section,
+    sign_page,
+    status,
+)
 from laboratory.ui import when as stamp
 
 from . import intervals, services
@@ -71,7 +82,8 @@ def next_comparison(plan):
             return "Later lot required"
         if plan.pending.trigger == intervals.TRIGGER.INITIAL:
             return f"Initial comparisons still needed · {plan.initial_remaining}"
-        return f"Due on {plan.pending.basis['due_number']} · received {day(plan.pending.due_on)}"
+        due = display_day(plan.pending.due_on)
+        return f"Due on {plan.pending.basis['due_number']} · received {due}"
     if plan.qualification.state == "revoked":
         return "Revoked"
     if plan.initial_remaining:
@@ -80,7 +92,7 @@ def next_comparison(plan):
     if plan.remaining is not None:
         parts.append(f"{plan.remaining} lot{'s' if plan.remaining != 1 else ''} remaining")
     if plan.due_month:
-        parts.append(f"Due by {day(plan.due_month)}")
+        parts.append(f"Due by {display_day(plan.due_month)}")
     return " · ".join(parts) or "No further interval within the qualification dates"
 
 
@@ -219,7 +231,7 @@ def _accepted_section(qualification):
         "test under this qualification, with the lot as it stands now."
     )
     if total > len(rows):
-        note += f" Showing the latest {len(rows)} of {total}."
+        note += f" Showing the latest {len(rows)} of {display_number(total)}."
     return total, section(
         "Supplier results that relied on this qualification",
         [
@@ -300,7 +312,7 @@ def qualification_detail(request, pk):
                 [
                     [
                         cell(r.number, reverse("quality:lot_detail", args=[r.pk])),
-                        day(r.day),
+                        calendar_day(r.day),
                         stamp(r.recorded),
                     ]
                     for r in plan.counted
@@ -342,10 +354,11 @@ def qualification_detail(request, pk):
         notice = {
             "tone": "warning",
             "label": "Assess the results",
-            "text": f"{signed} accepted supplier result{'s' if signed != 1 else ''} relied on "
-            "this qualification before it was revoked. The revocation does not undo them. "
-            "Assess them under your procedure: the software records no assessment and holds "
-            "no lot by itself. A proposal not yet accepted can no longer be signed.",
+            "text": f"{display_number(signed)} accepted supplier "
+            f"result{'s' if signed != 1 else ''} relied on this qualification before it was "
+            "revoked. The revocation does not undo them. Assess them under your procedure: the "
+            "software records no assessment and holds no lot by itself. A proposal not yet "
+            "accepted can no longer be signed.",
         }
     return record_page(
         request,
@@ -357,8 +370,8 @@ def qualification_detail(request, pk):
             ("Supplier", cell(str(supplier), _supplier_url(supplier))),
             ("Material", str(qualification.material)),
             ("Tests covered", tests_text(qualification)),
-            ("Valid from", day(qualification.valid_from)),
-            ("Valid until (inclusive)", day(qualification.valid_until)),
+            ("Valid from", calendar_day(qualification.valid_from)),
+            ("Valid until (inclusive)", calendar_day(qualification.valid_until)),
             *details,
             ("How the supplier was qualified", qualification.basis),
             ("Evidence reference", qualification.evidence_ref),

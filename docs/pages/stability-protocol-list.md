@@ -4,7 +4,7 @@ urls: stability:protocol_list
 views: stability.views.protocol_list
 templates: ops/list.html
 models: stability.Protocol
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Every version of every stability protocol: draft, approved, superseded or withdrawn. Find a protocol, open its record, or draft a new one.
 ---
 
@@ -65,6 +65,7 @@ All versions of product-specific stability protocols, draft, approved and supers
 
 ## Rules and hidden logic
 
+- The approval date uses the laboratory’s local day and chosen date format. The signature retains the approval time.
 - Every protocol is listed, with no default filter; 25 rows per page by default.
 - Version numbers rise per code; only one draft per code can exist at a time.
 - **Awaiting my approval** keeps the draft protocols you may approve: you hold the quality role on an active account and you are not the draft's author. Holding other roles too does not lift this. Other roles, and inactive accounts, get an empty list. Refusals that apply to every approver are not applied here: a draft with no storage conditions, a condition without a timepoint or a specification problem still shows, and its approval page says why. The quality dashboard counts the same rows.

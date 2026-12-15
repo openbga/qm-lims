@@ -732,6 +732,59 @@ Reminders are worked out when the page is opened from the equipment, qualificati
 
 The figures (Planning, Figures and Reviewed tests) are worked out from the review signatures, the audit trail and the test records each time the page is opened; nothing is stored or scheduled. Each page reads the review signatures once to find the period's tests, then the records of those tests only, so its cost follows the number of signatures kept and of tests reviewed in the period (at most 366 days); the CSV export is sent row by row. Reviewers, quality, auditors and admins read them; analysts do not, because the figures name each analyst; whether that suits the laboratory's own rules on staff data, and what the figures are used for, is the laboratory's decision. No target level is set by the software.
 
+### Staff display formats
+
+Choose either or both settings for the whole installation. Run `python manage.py check` after
+changing them. The default is an ISO date and a decimal point with no digit grouping.
+
+| Setting | Default | Other choices |
+|---|---|---|
+| `DISPLAY_DATE_FORMAT` | `iso` gives 2026-03-04 | `day-month-year` gives 4 Mar 2026. `month-day-year` gives Mar 4, 2026. |
+| `DISPLAY_NUMBER_FORMAT` | `plain` gives 1234.50 | `grouped-point` gives 1,234.50. `grouped-comma` gives 1.234,50. |
+
+These choices apply to read-only period and table dates, counts and elapsed days in **Figures**,
+**Reviewed tests**, **Lots and investigations**, **Decided lots**, **Out-of-specification results**,
+**Work list**, **Plan selected tests** and **Workload**. They also apply in these places.
+
+| Where | What follows the laboratory's settings |
+|---|---|
+| Role dashboards and **QC flow** | Calendar dates, queue counts, waiting days and the Quality tab's figure comparison |
+| **Audit trail** | Matching event count |
+| **Laboratory operations** and **Stability and retention** | Queue counts |
+| **Material lots** and individual lots | Receipt, retest and expiry dates, reassessment sampling and new retest dates, retention anchors and dates |
+| **Product review** and **Export review data** | Period dates and counts of lots, results and file rows. Reported values, statistics, filters and downloaded files keep their existing formats. |
+| **What’s new** | Entry dates, monthly date ranges and monthly and unread counts |
+| **Periodic reviews** | Number of open actions |
+| Contract laboratories and supplier qualifications | Method and approval counts, linked result totals and counts in revocation notices |
+| Certificate records | Counts of checks, recipient notifications and electronic signatures |
+| Individual methods | Completion dates of evidence records, due dates and total number of participations |
+| **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
+| Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
+
+The date setting also applies to these calendar dates on staff lists and records.
+
+| Where | Dates shown in the chosen format |
+|---|---|
+| **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
+| **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use, including confirmations and pending requalification notices |
+| **Materials** and **Suppliers** | Local day each record was created |
+| **Two-factor sign-in** and account details | Start date, app and key setup dates and the day organization sign-in was linked |
+| **Methods**, method evidence and proficiency testing | Completion, review, due, receipt and report dates, including overdue results |
+| **Rule sets** | Local days of the effective start and end. The end instant remains exclusive. |
+| Supplier records | Qualification periods, lot receipt dates and certificate issue dates on the lot and supplier certificate record |
+| **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
+| **Monitoring** | Schedule periods, including start and due dates on schedule, point and route records |
+| **Quality events** | The cutoff and dates in the due list, and the current due date on lot and test records |
+| **Stability** | Full dates of manufacture, study starts and approval days on the protocol list, study start and pull calendars, retention and examination dates |
+
+Browser printing uses the same values. Month names are in English. A change of number format
+retains every decimal place. The calendar day still comes from `TIME_ZONE`.
+
+Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, timestamps, CSV files
+and signed evidence keep their existing formats. Signing summaries and dates inside frozen
+evidence keep YYYY-MM-DD. A result or stock quantity already shown with
+its units in a reminder keeps the format used by the source record.
+
 ## Accounts, sessions and signing
 
 | Operation | Procedure and boundary |

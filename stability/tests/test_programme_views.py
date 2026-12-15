@@ -9,9 +9,10 @@ from urllib.parse import urlencode
 
 import pytest
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import dateformat, timezone
 
 from core.models import AuditEvent
 from planning import reminders
@@ -381,3 +382,34 @@ def test_study_list_distinguishes_repeated_and_additional_starts(client, people,
     assert "Primary packaging: Bottle" in filtered
     assert "Additional study: Reprocessing" not in filtered
     assert reverse("stability:study_detail", args=[extra.pk]) not in filtered
+
+
+@override_settings(DISPLAY_DATE_FORMAT="month-day-year")
+def test_yearly_dates_follow_the_study_and_lot_but_a_year_remains_a_year(client, people, material):
+    today = timezone.localdate()
+    protocol = approve(people, material)
+    lot, undated = make_lot(people), make_lot(people, "SYN-YEAR-ONLY")
+    recorded = place(people, protocol, lot, manufactured_on=today)
+    year_only = place(people, protocol, undated)
+    study = start(people, protocol, lot)
+    client.force_login(people["quality"])
+    full_day = dateformat.format(today, "M j, Y")
+    calendar = f'<time datetime="{today.isoformat()}">{full_day}</time>'
+    detail = page(client, reverse("quality:lot_detail", args=[lot.pk]))
+    assert calendar in detail.split('id="production-heading"', 1)[1].split("</dl>", 1)[0]
+    assert (
+        full_day in detail.split('id="production-history-heading"', 1)[1].split("</section>", 1)[0]
+    )
+    protocol_page = page(client, reverse("stability:protocol_detail", args=[protocol.pk]))
+    assert protocol_page.count(calendar) >= 2
+    enrolment_page = page(client, line_url(programme().lines[0]))
+    assert enrolment_page.count(calendar) >= 3
+    assert undated.number in enrolment_page
+    assert str(today.year) in enrolment_page.partition(undated.number)[2].partition("</tr>")[0]
+    assert calendar not in enrolment_page.partition(undated.number)[2].partition("</tr>")[0]
+    corrections = page(client, reverse("stability:production", args=[lot.pk]))
+    assert f'value="{today.isoformat()}"' in corrections
+    for obj in (recorded, year_only, study):
+        obj.refresh_from_db()
+    assert recorded.manufactured_on == study.start_date == today
+    assert year_only.manufactured_on is None and year_only.year == today.year

@@ -12,6 +12,8 @@ from core.people import person
 from core.services import require_role
 from laboratory.ui import (
     action,
+    calendar_day,
+    calendar_period,
     cell,
     day,
     list_page,
@@ -140,7 +142,7 @@ def assessment_list(request):
             [
                 cell(item.label, detail_url(item), sub=item.title),
                 _cause_text(item),
-                day(item.found_on),
+                calendar_day(item.found_on),
                 status(*services.status_of(item)),
                 cell(str(item.records), numeric=True),
                 cell(str(item.undecided), numeric=True)
@@ -442,10 +444,10 @@ def assessment_detail(request, pk):
         facts=[
             ("Cause", _cause_text(assessment)),
             ("What happened", cell(assessment.description, wrap=True)),
-            ("Date found", day(assessment.found_on)),
+            ("Date found", calendar_day(assessment.found_on)),
             (
                 "Period of concern",
-                f"{day(assessment.period_from)} to {day(assessment.period_until)}",
+                calendar_period(assessment.period_from, assessment.period_until),
             ),
             ("Quality-system reference", assessment.quality_reference or "None"),
             *_nonconformance_facts(assessment, recorded, item),

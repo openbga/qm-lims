@@ -63,6 +63,8 @@ The dates and a link to Lots and investigations sit above the filters. Each row 
 
 ## Rules and hidden logic
 
+- The list shows calendar dates in the laboratory’s time zone and date format. Filters and links keep YYYY-MM-DD.
+
 - From alone covers up to 30 days, ending by today or covering one future day. To alone ends a 30-day period. Invalid filters show errors and no records.
 - Each accepted pass that covered equipment in service contributes one deadline through today. Equipment without a pass or out of service throughout the interval contributes none.
 - For a pass performed during maintenance, check when it was accepted. If the equipment was back in service, coverage could start then. Otherwise it could start at the next return to service. An expired or already superseded pass adds no deadline. A removal before coverage began cannot meet the deadline.

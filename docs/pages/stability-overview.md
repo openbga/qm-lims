@@ -71,6 +71,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 
 - A study starting before recorded manufacture cannot fill a place. A short yearly line with eligible lots is Due this year and Overdue for a previous year. A line with no eligible lots is informational. Only quality can confirm none for a packaging type and year.
 - The rule in force on the final local day of an earlier year still governs it. This year uses the current version. Each lot counts once across approved and superseded versions of the same code and material, in the year and type its production facts support. Additional studies stay separate. The demonstration marks its synthetic scenario year.
+- Queue counts use the laboratory’s number format, just like the total below each list they open.
 - Only Scheduled pulls of active studies count as overdue or due; each count equals the rows of the pull list it opens. The window is the due date ± the timepoint's window days: **due** from the first to the last day of the window (inclusive), **overdue** after it closes, **upcoming** before it opens. Awaiting acceptance counts pulls in state Pulled. All three consider active studies only.
 - Pulls outside acceptance criteria counts accepted pulls tested in the system whose confirmed results fall outside the criteria, in active and closed studies.
 - The other queues count every record, whatever its age.

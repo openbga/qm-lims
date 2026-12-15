@@ -64,6 +64,7 @@ Show one person's training in a method or activity and whether the trainee has a
 
 ## Rules and hidden logic
 
+- Completion dates and the last day of linked qualifications use the laboratory’s date format. Acknowledgement shows the completion date as YYYY-MM-DD.
 - The identifier is TRN- plus the record number. An outcome of Not yet competent is flagged in amber in Outcome; the state still says whether the trainee has acknowledged the record.
 - The qualification table lists every qualification that cited this record, newest recorded first.
 - The record is immutable apart from its acknowledgement (database guard); it cannot be edited or deleted. An unknown ID returns 404.

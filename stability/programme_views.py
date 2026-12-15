@@ -78,9 +78,11 @@ def _placements(title, entries, *, note=""):
                     sub=row.study.get_state_display(),
                 ),
                 _lot(row.study.lot, show_state=True),
-                row.facts.manufactured if row.facts else "",
+                ui.calendar_day(row.facts.manufactured) if row.facts else "",
                 row.study.packaging,
-                ui.cell(ui.day(row.study.start_date), sub="Late start" if row.late else ""),
+                ui.cell(
+                    ui.calendar_day(row.study.start_date), sub="Late start" if row.late else ""
+                ),
                 ui.cell(
                     row.study.protocol.identifier,
                     reverse("stability:protocol_detail", args=[row.study.protocol_id]),
@@ -198,7 +200,7 @@ def _candidates(line, author):
         [
             [
                 _lot(lot),
-                facts.manufactured,
+                ui.calendar_day(facts.manufactured),
                 ui.cell(facts.basis, wrap=True),
                 lot.get_state_display(),
                 "Yes" if lot.pk in line.counted else "No",

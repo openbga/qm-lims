@@ -83,6 +83,7 @@ The record of one reassessment of a released lot: the sample taken for it, its o
 
 - A line required for each sampled container needs the individual source records. A single pull or reassessment cannot provide that evidence. The test remains on hold. Check which specification version is in force.
 
+- The sampling date and new retest date follow the laboratory’s date format. The dates in force at the start stay as recorded, in YYYY-MM-DD.
 - **States**: Open, then Concluded (outcome Suitable or Use ended) or Withdrawn. One reassessment of a lot is open at a time. A concluded or withdrawn reassessment takes no more testing.
 - **The lot is not changed**: the tests name no lot, so nothing that reads the lot's tests counts them. The lot's record, revision, dates as frozen at release and disposition stay as signed.
 - **Concluded under**: shown only when the conclusion was signed under a reservation. It is the evidence frozen with the signature and also appears on the qualification record under Decisions relying on it.

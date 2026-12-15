@@ -80,12 +80,15 @@ Shows one periodic review: facts, findings and the evidence for its kind (accoun
 | Procedure | `PeriodicReview.procedure_ref` | Text | — | The laboratory's procedure with its revision |
 | Reviewer | `PeriodicReview.reviewer` | Person | — | Who opened and performs it |
 | Outcome | `PeriodicReview.outcome` | Choice | — | No findings; Findings with actions; Changes or re-validation needed (system only) |
+| Due | `ReviewFinding.due_on` | Date | — | The due date in each Findings row, or a dash when no date was set |
 | Next review due | `PeriodicReview.next_due` | Date | — | Feeds the Reminders page |
 | Evidence SHA-256 | `PeriodicReview.evidence_sha256` | 64 hex characters | — | Checksum of the frozen evidence, bound by the signature |
 | Revision | `PeriodicReview.revision` | Integer | — | Raised by every decision, finding recorded or withdrawn, conclusion or cancellation |
 
 ## Rules and hidden logic
 
+- The number of actions still open in the status uses the laboratory’s number format. Counts inside the evidence frozen at conclusion keep their original form.
+- The period, next review date and due dates in Findings use the laboratory’s date format. Dates within the evidence frozen at conclusion stay as recorded.
 - **Live and frozen**: an open review gathers its evidence each time the page opens. A concluded one shows the evidence its signature froze; findings still show their current state, so a later closure appears beside the frozen list.
 - **Status**: "Open"; "Cancelled"; "Concluded", "Concluded: N action(s) open" or "Concluded: re-validation needed".
 - **Decisions** are appended and the latest per account counts; each records the account's roles and active state at that time. One needing a change creates a finding; withdrawing that finding makes the decision out of date.

@@ -4,7 +4,7 @@ urls: catalog:evidence_list
 views: catalog.evidence_views.evidence_list
 templates: ops/list.html
 models: catalog.MethodEvidence, catalog.MethodRevision
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Every record of the evidence that a method is suitable for its intended use: validations, verifications, transfers. Find a record, see drafts awaiting your approval, or start a new one.
 ---
 
@@ -80,6 +80,7 @@ The register of method evidence records. Each summarizes a report kept in the la
 
 ## Rules and hidden logic
 
+- The completion date uses the laboratory’s date format and refers to the report, which can predate approval.
 - **Order and paging**: newest completion date first by default (then newest record). You can sort by Method (code, then completion date) and Completed on. The list is paged on the server.
 - **Filters**: held in the address, so a filtered list can be bookmarked. An unknown filter value gives no filter.
 - **Awaiting my approval**: drafts you may approve by the person rule of approval: you hold the quality role on an active account, you did not record the draft, and you have no audit event on it other than a signature (changing it or adding or removing a characteristic counts). Holding several roles never lifts this. Problems that apply to everyone (no characteristics, an unmet criterion without deviations, a report dated in the future) are not applied here; the record page shows them. Without the quality role the filter lists nothing. The quality dashboard's "Approvals waiting for me" count opens this filter.

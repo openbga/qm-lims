@@ -76,6 +76,8 @@ The header has the current date and week. The home tabs show held roles in the o
 
 ## Rules and hidden logic
 
+- Rehearsal and review dates, account counts and the inactivity threshold use the laboratory's display formats. A change in format leaves the signed threshold in force.
+
 Every count uses the matching list filter and covers all pages of that list. The last accepted recovery rehearsal is chosen by performed date, with acceptance time and record number breaking ties. Its status shows whether its criteria were met.
 
 Periodic reviews use the latest conclusion of each kind and an open successor if one exists. Such a successor shows In progress with the due date from that conclusion. Otherwise, the row shows how far away the due date is or how long it is overdue. The dashboard also shows a first open review with no prior conclusion and has no date window. The page reads the current records and does not write a signature or audit event.

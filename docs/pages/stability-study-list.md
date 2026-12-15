@@ -64,6 +64,7 @@ Lists every study and links to its pulls. For a yearly programme, the primary pa
 
 ## Rules and hidden logic
 
+- Time zero follows the laboratory’s date format and refers to the study’s start day.
 - Starting a study creates every pull implied by the protocol.
 - Status filters on the stored state. Every study is listed regardless of lot or protocol state. Page sizes 25, 50, 100.
 

@@ -4,7 +4,7 @@ urls: catalog:methods
 views: catalog.views.method_list
 templates: catalog/method_list.html
 models: catalog.Method, catalog.MethodRevision, catalog.ProficiencyParticipation
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Every analytical method, linked to its controlled procedure and suitability evidence. Find a method, see drafts awaiting your approval and how its proficiency testing stands, or start a new one.
 ---
 
@@ -69,6 +69,7 @@ Lists the analytical methods that tests rely on, each linked to a controlled pro
 
 ## Rules and hidden logic
 
+- **Reviewed** shows the day of the review in the laboratory’s time zone. **Next due** and **Due** show the date on the participation. All three use the laboratory’s date format.
 - **Proficiency testing**: the outcome comes from the participation reviewed most recently (any later state: follow-up open or closed). The due day is the earliest results due day among open participations with no report recorded. Cancelled participations count for none of it.
 - **Status filter**: combines with Search; an unknown value lists every method and shows the filter cleared.
 - **Awaiting my approval**: methods with at least one draft version you may approve by the person rules of approval: you hold the quality role on an active account, you are not the version's author, and you have no audit event on the draft other than a signature. Setting the suitability evidence, QC checks, resources, calculation, file import or plate count of a draft are such events. Holding several roles never lifts this. Checks that apply to everyone (procedure and suitability linked, the evidence record still approved and suitable, calculation, file import and plate count complete, a later version already approved for the same dates) are not applied here; the approval page shows them. Without the quality role the filter lists nothing. The quality dashboard's "Approvals waiting for me" count opens this filter.

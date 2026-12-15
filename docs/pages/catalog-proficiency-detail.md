@@ -91,6 +91,7 @@ Shows one participation with everything recorded about it, and leads to every ac
 
 ## Rules and hidden logic
 
+- The due date and the dates for receipt, reporting and the provider’s report use the laboratory’s date format. Signing screens keep YYYY-MM-DD.
 - **State shown**: Planned, Results overdue (open, due day passed, no report), Results reported (open, reported day recorded), Follow-up open, Closed, Cancelled.
 - **Before review** lists, joined in one text: "Record the laboratory's results with the provider's scores."; "Record the day the results were reported."; "Record where the laboratory's original records are kept."; "Record the provider's report and its date."
 - **Score criteria** (the conventional ones of ISO 13528, as the note on the page states): z, z′ and ζ satisfactory when the score is 2 or less in absolute value, questionable above 2 and below 3, unsatisfactory at 3 or more; En satisfactory at 1 or less, unsatisfactory above. A result without a score carries the provider's evaluation. The database refuses a result whose outcome disagrees with its score.

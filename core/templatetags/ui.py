@@ -32,15 +32,21 @@ from dataclasses import dataclass
 from django import template
 from django.http import QueryDict
 from django.template.base import token_kwargs
+from django.utils import timezone
 from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from django.utils.translation import pgettext_lazy
 
+from core.display import calendar_day, display_day, display_number, local_calendar_day
 from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
 
 register = template.Library()
+register.filter(calendar_day)
+register.filter(local_calendar_day)
+register.filter(display_day)
+register.filter(display_number)
 
 
 @register.simple_tag
@@ -180,6 +186,11 @@ def list_results_values(values, body, slots, has_body):
         "has_rows": has_rows,
         "paginated": paginator is not None and values["paginate"] is not False,
     }
+
+
+def dateline_values(values, body, slots, has_body):
+    # A single laboratory day keeps the weekday, date and ISO week together at midnight.
+    return {"today": timezone.localdate()}
 
 
 def pagination_values(values, body, slots, has_body):
@@ -553,7 +564,7 @@ COMPONENTS = {
     "app_footer": Component(I + "app_footer.html", ("centered",), reads=("source_code_url",)),
     "section_tabs": Component(I + "section_tabs.html", ("tabs", "label")),
     "nav": Component(I + "nav.html", reads=NAV_READS, derive=nav_values),
-    "dateline": Component(I + "dateline.html"),
+    "dateline": Component(I + "dateline.html", derive=dateline_values),
     "messages": Component(I + "messages.html", reads=("messages",)),
     "theme_menu": Component(I + "theme_menu.html"),
     "form_dialog": Component(I + "form_dialog.html"),

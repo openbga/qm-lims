@@ -30,6 +30,9 @@ DOCUMENT_SOURCES = (
 )
 NOTICE_SOURCES = (
     "core/templatetags/ui.py",
+    "planning/forms.py",
+    "planning/reminders.py",
+    "planning/templates/planning/reminders.html",
     "reporting/forms.py",
     "reporting/templates/reporting/notify.html",
     "reporting/templates/reporting/report_detail.html",

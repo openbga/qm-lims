@@ -15,9 +15,9 @@
   {% else %}
   {% panel_section %}<dl class="vr-facts">
     {% fact label="Material" %}{{ material.code }} · {{ material.name }}{% endfact %}
-    {% fact label="Period" %}<span class="vr-data">{{ start|date:"Y-m-d" }}</span> to <span class="vr-data">{{ end|date:"Y-m-d" }}</span>{% endfact %}
-    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count }}</span>{% endfact %}
-    {% for state, count in review.lot_states.items %}{% fact label=state %}<span class="vr-data">{{ count }}</span>{% endfact %}{% endfor %}
+    {% fact label="Period" %}<span class="vr-data">{{ start|calendar_day }}</span> to <span class="vr-data">{{ end|calendar_day }}</span>{% endfact %}
+    {% fact label="Lots in the review" %}<span class="vr-data">{{ review.lot_count|display_number }}</span>{% endfact %}
+    {% for state, count in review.lot_states.items %}{% fact label=state %}<span class="vr-data">{{ count|display_number }}</span>{% endfact %}{% endfor %}
   </dl>{% endpanel_section %}
   {% endif %}
 {% endpanel %}
@@ -30,8 +30,8 @@
     <tbody>{% for row in review.by_test %}<tr>
       <th scope="row" class="vr-wrap"><span class="vr-id">{{ row.test_code }}</span><span class="vr-sub">{{ row.name }}{% if row.unit %} · {{ row.unit }}{% endif %}</span></th>
       <td>{{ row.stage|default:"—" }}</td>
-      <td class="text-end"><span class="vr-data">{{ row.results }}</span>{% if row.less_than %}<span class="vr-sub">{{ row.less_than }} less than a value</span>{% endif %}</td>
-      <td class="text-end">{% if row.not_conforming %}{% status label=row.not_conforming|stringformat:"s" tone="danger" plain=True %}{% else %}0{% endif %}</td>
+      <td class="text-end"><span class="vr-data">{{ row.results|display_number }}</span>{% if row.less_than %}<span class="vr-sub">{{ row.less_than|display_number }} less than a value</span>{% endif %}</td>
+      <td class="text-end">{% if row.not_conforming %}{% status label=row.not_conforming|display_number tone="danger" plain=True %}{% else %}0{% endif %}</td>
       <td class="text-end"><span class="vr-data">{{ row.minimum|default:"—" }}</span></td>
       <td class="text-end"><span class="vr-data">{{ row.maximum|default:"—" }}</span></td>
       <td class="text-end"><span class="vr-data">{{ row.mean|default:"—" }}</span></td>
@@ -69,7 +69,7 @@
     <thead><tr><th scope="col">File and what it holds</th><th scope="col" class="text-end">Rows</th></tr></thead>
     <tbody>{% for table in review.tables.values %}<tr>
       <th scope="row" class="vr-wrap fw-normal"><span class="vr-id">{{ table.filename }}</span><span class="vr-sub">{{ table.description }}</span></th>
-      <td class="text-end"><span class="vr-data">{{ table.count }}</span></td>
+      <td class="text-end"><span class="vr-data">{{ table.count|display_number }}</span></td>
     </tr>{% endfor %}</tbody>
   </table></div>
 {% endpanel %}

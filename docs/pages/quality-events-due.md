@@ -64,6 +64,7 @@ The introduction gives the last date included. A paged table shows the event num
 
 ## Rules and hidden logic
 
+- The list and the current due date on a lot or test use the laboratory’s date format. Forms, history and exports keep YYYY-MM-DD.
 - The cutoff is today in the site's time zone. Future, unknown and cleared dates stay out. The list never infers external status.
 - Current links with the same system and number, ignoring case, share a row. Conflicting event types must be corrected before the row appears. A replaced or withdrawn link cannot keep a row here.
 - The default order is earliest date first, then entry number. Sorting by Event uses system then number. The default is 25 rows per page, with 50 and 100 also available.

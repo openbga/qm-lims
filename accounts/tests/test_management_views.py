@@ -141,3 +141,62 @@ def test_account_post_secrets_are_redacted_from_production_error_reports(client,
         filtered = SafeExceptionReporterFilter().get_post_parameters(response.wsgi_request)
         for field in fields:
             assert filtered[field] == "********************"
+
+
+@pytest.mark.parametrize(
+    ("choice", "first", "added", "linked"),
+    [
+        ("iso", "2024-02-29", "2024-03-01", "2024-03-02"),
+        ("day-month-year", "29 Feb 2024", "1 Mar 2024", "2 Mar 2024"),
+        ("month-day-year", "Feb 29, 2024", "Mar 1, 2024", "Mar 2, 2024"),
+    ],
+)
+def test_setup_days_follow_the_lab_calendar_without_reformatting_last_use(
+    client, manager, settings, choice, first, added, linked
+):
+    from datetime import UTC, datetime
+
+    from django.template.loader import render_to_string
+    from django.utils import timezone
+    from django.utils.html import strip_tags
+
+    # The two summaries display the same dates. Exercise the desktop and phone cells
+    # with presentation data only, without setting up any login methods.
+    settings.DISPLAY_DATE_FORMAT = choice
+    started, created, connected, used = (
+        datetime(2024, 3, day, 5, 15, tzinfo=UTC) for day in range(1, 5)
+    )
+    state = {
+        "enabled": True,
+        "app": True,
+        "since": started,
+        "app_since": started,
+        "keys": [{"name": "SYN-2024-03-02", "created_at": created, "last_used_at": used}],
+        "last_used_at": None,
+        "recovery_codes_left": 6,
+        "key_limit": 8,
+    }
+    profile = {"subject": "SYN-2024-02-29", "created_at": connected, "last_used_at": used}
+    with timezone.override("America/Los_Angeles"):
+        response = client.get(reverse("accounts:user_detail", args=[manager.pk]))
+        assert response.status_code == 200
+        account = render_to_string(
+            "accounts/user.html",
+            response.context[0].flatten() | {"two_factor": state, "single_sign_on": profile},
+            request=response.wsgi_request,
+        )
+        response = client.get(reverse("accounts:two_factor"))
+        assert response.status_code == 200
+        own = render_to_string(
+            "accounts/two_factor.html",
+            response.context[0].flatten() | {"state": state, "unavailable": "Synthetic preview"},
+            request=response.wsgi_request,
+        )
+    since = f'<time datetime="2024-02-29">{first}</time>'
+    assert f"On since {since}" in account and f"On since {since}" in own
+    assert f"Set up {since}" in own
+    assert own.count(f'<time datetime="2024-03-01">{added}</time>') == 2
+    assert f'since <time datetime="2024-03-02">{linked}</time>' in account
+    assert profile["subject"] in account and state["keys"][0]["name"] in own
+    for summary in (own, account):
+        assert "2024-03-03 21:15 PST" in strip_tags(summary)

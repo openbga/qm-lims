@@ -63,6 +63,8 @@ The dates and link to Lots and investigations sit above the filters. Each row sh
 
 ## Rules and hidden logic
 
+- The list shows calendar dates in the laboratory’s time zone and date format. Filters and links keep YYYY-MM-DD.
+
 - From alone covers up to 30 days, ending by today or covering one future day. To alone ends a 30-day period. Invalid filters show errors and no records.
 - Conclusions count in the period of the signature even if the investigation opened earlier. Several failed tests in one investigation still give one conclusion.
 - The waiting list uses the last threshold in force on To. An investigation must have been open for strictly more calendar days than that threshold. A case concluded that day is excluded. The waiting list makes no prediction for a future end date.

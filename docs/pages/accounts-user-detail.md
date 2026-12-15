@@ -40,6 +40,7 @@ The breadcrumbs (Users and roles › username) precede the title, with the accou
 Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 Sign-in times include the laboratory time zone abbreviation in effect at that instant.
+The two-factor start date and the organization sign-in link date use the laboratory’s calendar and date format. Last use keeps its time and zone.
 
 ## Actions
 

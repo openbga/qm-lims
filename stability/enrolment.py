@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from catalog.models import Material
 from core.audit import record_event, snapshot
+from core.display import display_day
 from core.services import require_role
 from laboratory.services import lock_account
 from quality.models import Lot, LotState
@@ -125,7 +126,12 @@ def on_lot(lot):
     for item in history:
         item.history_title = "Production facts " + ("corrected" if item.corrects_id else "recorded")
         item.history_detail = " · ".join(
-            [str(item.material), item.manufactured, ", ".join(item.packaging), item.basis]
+            [
+                str(item.material),
+                display_day(item.manufactured),
+                ", ".join(item.packaging),
+                item.basis,
+            ]
         )
     current = history[0] if history else None
     return {

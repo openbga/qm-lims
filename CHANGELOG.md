@@ -761,6 +761,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Choose how dates and numbers appear in Planning · Planning · 2026-12-14
+
+  The laboratory can choose dates with a named month and numbers with a decimal point or comma in the **Planning** figures, their records and the work tables. Printed figures keep all ten breakdown columns and phones show each due date above its status. Date entry and CSV files keep their existing formats.
+
+  In the application: **Work list**
+
+  > **Technical notes**
+  >
+  > - Set `DISPLAY_DATE_FORMAT` to `iso` (default), `day-month-year` or `month-day-year`. Set `DISPLAY_NUMBER_FORMAT` to `plain` (default), `grouped-point` or `grouped-comma`. See `docs/operations.md` for examples.
+  > - `manage.py check` reports invalid choices. The display settings leave the time zone, signed records, calculations and input parsing unchanged. No migration.
+
 - **Added**: Choose large-unit disintegration for an approved Test B method · Specifications · 2026-12-14
 
   In **Add test**, quality can choose **Large-unit disintegration (Test B, PDG Q-02 Rev 2)**
@@ -806,6 +817,31 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   Select **Two-factor sign-in stopped** on the **Admin** tab to open the matching active accounts in **Users and roles**. **Locked accounts** continues to count timed sign-in and signature PIN locks. An account can appear in both lists.
 
   In the application: **Administrator dashboard**
+
+- **Changed**: Follow due dates from dashboards and reminders to the same dates on records · Whole application · 2026-12-14
+
+  The laboratory’s chosen date format now follows you from the **Auditor** dashboard to **Findings** and **Periodic reviews**. It also applies to dates on equipment, training, stock, supplier, method evidence, proficiency, assessment and stability pages. Current quality event deadlines and full dates of manufacture follow the same setting. Times, signing summaries and date entry keep their existing formats.
+
+  In the application: **Findings**
+
+  > **Technical notes**
+  >
+  > The existing `DISPLAY_DATE_FORMAT` setting controls read-only calendar dates. The default stays ISO. Sort order, links, recorded values, signatures and exports are unchanged. No migration is needed.
+
+- **Changed**: Read dates and counts consistently across dashboards and reminders · Dashboards and Planning · 2026-12-14
+
+  The laboratory’s date and number formats now carry through from dashboards and **Reminders** to the lists and records they open, including **Material lots** and **Sampling schedules**. They also apply to **Product review**, page headings, list footers, stock confirmations, **What’s new** and dates on the **Materials**, **Methods**, **Suppliers** and **Rule sets** lists. On phones, the Quality comparison uses narrower gaps between columns, reminder details use the full column width and **Methods** keeps each date together below its label when space runs short.
+
+  In the application: **QC flow**
+
+  > **Technical notes**
+  >
+  > - The existing `DISPLAY_DATE_FORMAT` and `DISPLAY_NUMBER_FORMAT` settings apply. Defaults remain ISO dates and ungrouped numbers with a decimal point. See `docs/operations.md`.
+  > - The number setting covers audit and queue totals, open actions on periodic reviews, contract approvals and linked records on supplier qualifications and certificates. The date setting also applies to lot and method summaries and supplier certificate issue dates.
+  > - **Product review** and **Export review data** show period dates and counts in the same formats. Reported values and statistics keep their original formatting.
+  > - Account setup dates use the same local calendar. Last use keeps its time and zone.
+  > - The lists show the local day of creation, review or an effective boundary. Proficiency testing deadlines keep the date on the participation.
+  > - Entry formats, identifiers, timestamps, signed evidence and exports stay unchanged. There is no migration.
 
 - **Added**: Record a contract laboratory's mass variation results · Testing · 2026-12-14
 

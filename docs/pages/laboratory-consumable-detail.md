@@ -67,6 +67,7 @@ One lot of a consumable received into stock: what is left of it, its expiry, its
 
 ## Rules and hidden logic
 
+- Receipt and expiry dates use the laboratory’s date format. Stock entries keep their original quantities and timestamps.
 - **Standing**: Written off when the lot is used up and its last entry is a write-off; Used up when used up otherwise; Expired once past the expiry date; Expiring soon within 30 days of it; else In stock. Expiry is by the calendar day.
 - **Offered actions**: Record use needs a lot not used up and not expired; the Record use page of an expired lot returns here with the expiry message. For a lot used up the use, count and write-off pages return here with "The lot is recorded as used up: nothing is left in stock."
 - **Stock entries**: the first is the quantity received; each later entry follows the previous one, in the same unit. They are append-only: the database refuses any change or deletion.

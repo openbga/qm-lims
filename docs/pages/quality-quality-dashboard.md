@@ -130,6 +130,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 ## Rules and hidden logic
 
+- Dates, counts and figures use the laboratory's display formats. A median of 2.5 days may read 2,5. The dates in the linked period filters stay in YYYY-MM-DD order.
 - A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
 - A lot whose inspection by lot size needs a receipt check leaves the queue for disposition. Quality must reconcile the inspection first. A person who signed an inspection on a lot cannot sign its disposition.
 

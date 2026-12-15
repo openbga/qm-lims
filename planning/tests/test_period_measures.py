@@ -454,3 +454,33 @@ def test_scenario_notice_covers_a_threshold_used_only_in_monthly_values(client, 
     assert [m["measures"]["threshold"] for m in months] == [7, 4]
     assert [m["measures"]["has_demo"] for m in months] == [True, False]
     assert b"This comparison includes synthetic scenario days." in page.content
+
+
+def test_monthly_record_lists_show_local_calendar_days_but_filter_on_iso_days(
+    client, people, settings
+):
+    settings.DISPLAY_DATE_FORMAT = "month-day-year"
+    client.force_login(people["quality"])
+    first_day = date(2026, 2, 1)
+    last_day = date(2026, 2, 4)
+    instant = datetime(2026, 1, 31, 18, 45, tzinfo=UTC)
+    with timezone.override(ZoneInfo("Asia/Kathmandu")):
+        with at(instant):
+            equipment = make_equipment(people, "SYN-CALENDAR", ready=False)
+            reading = accept_new_calibration(people, equipment, days_valid=3, performed_hours_ago=0)
+        case = opened(people, "SYN-DATES", instant)
+        conclude(people, case, instant + 3 * DAY)
+        with at(instant + 4 * DAY):
+            overview = get(client, first_day, last_day)
+            rows = {row["key"]: row["cells"][0] for row in overview.context["monthly_rows"]}
+            for key in ("concluded", "calibrations"):
+                assert rows[key]["value"] == 1
+                link = rows[key]["url"]
+                assert "start=2026-02-01" in link and "end=2026-02-04" in link
+                response = client.get(link)
+                assert response.status_code == 200
+                table = response.content.decode().split("<tbody>")[1].split("</tbody>")[0]
+                assert "Feb 1, 2026" in table and "Feb 4, 2026" in table
+                assert "Jan 31, 2026" not in table
+        reading.refresh_from_db()
+        assert reading.performed_at == instant

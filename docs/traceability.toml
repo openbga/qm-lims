@@ -27,6 +27,7 @@
     "tests/test_requirement_replacement.py",
     "tests/test_requirement_replacement_views.py",
     "tests/test_revised_versions_in_progress.py",
+    "tests/test_master_days.py::test_rule_list_shows_local_boundary_days_only",
     "tests/test_rule_approval_views.py",
 ]
 "OQ-002" = [
@@ -286,6 +287,7 @@
     "tests/test_reassessment_isolates.py",
     "tests/test_reassessment_sample_use.py",
     "tests/test_reassessment_views.py",
+    "tests/test_review_display.py::test_supplier_issue_day_matches_on_both_pages_but_evidence_keeps_iso",
     "tests/test_sample_receipt_repeats.py",
     "tests/test_sample_receipt_testing.py",
     "tests/test_supplier_certificate_views.py",
@@ -375,6 +377,7 @@
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
+    "planning/tests/test_display_pages.py::test_quality_periods_and_both_drilldowns_keep_source_identifiers_and_zero",
     "e2e/test_ongoing_stability_journey.py",
     "e2e/test_supplier_reconfirmation_journey.py",
     "analytical/tests/test_large_unit_disintegration.py",
@@ -424,6 +427,7 @@
     "tests/test_reassessment.py",
     "tests/test_reassessment_views.py",
     "tests/test_result_types_journey.py",
+    "tests/test_review_display.py::test_download_and_audit_keep_the_canonical_period_counts_and_values",
     "tests/test_revised_versions_in_progress.py",
     "tests/test_sample_receipt_repeats.py",
     "tests/test_stability_testing.py",
@@ -439,6 +443,7 @@
     "validation/tests/test_acceptance_journeys.py",
 ]
 "OQ-009" = [
+    "planning/tests/test_display_pages.py::test_quality_periods_and_both_drilldowns_keep_source_identifiers_and_zero",
     "analytical/tests/test_large_unit_disintegration.py",
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py::test_months_clip_partial_periods_keep_gaps_and_match_all_links",
@@ -569,6 +574,7 @@
     "tests/test_equipment_use_archive.py",
     "tests/test_impact_assessment.py",
     "tests/test_instrument_readings.py",
+    "tests/test_master_days.py::test_methods_distinguish_review_time_from_due_day",
     "tests/test_method_resources_journey.py",
     "tests/test_plate_count_journey.py",
     "tests/test_reagent_rejected_since.py",
@@ -735,6 +741,28 @@
     "e2e/test_shell_layout.py",
     "tests/test_dashboard.py",
     "tests/test_shell_messages.py",
+]
+"Staff date and number display, unchanged filters, evidence and exports" = [
+    "e2e/test_display_formats_journey.py",
+    "e2e/test_linked_staff_formats_journey.py",
+    "e2e/test_quality_event_deadlines_journey.py::test_follow_a_local_deadline_to_the_test_and_its_lot",
+    "e2e/test_master_days_journey.py",
+    "e2e/test_record_calendar_journey.py",
+    "e2e/test_staff_display_journey.py",
+    "monitoring/tests/test_schedule_display.py",
+    "planning/tests/test_display_formats.py",
+    "planning/tests/test_display_pages.py",
+    "planning/tests/test_staff_display.py",
+    "stability/tests/test_programme_views.py::test_yearly_dates_follow_the_study_and_lot_but_a_year_remains_a_year",
+    "tests/test_linked_staff_formats.py",
+    "tests/test_quality_event_deadlines.py::test_current_event_dates_follow_the_list_but_evidence_keeps_iso",
+    "tests/test_master_days.py",
+    "tests/test_record_calendar.py",
+    "tests/test_review_display.py",
+    "tests/test_staff_display_components.py",
+    "tests/test_staff_record_totals.py",
+    "validation/tests/test_record_calendar.py",
+    "whatsnew/tests/test_staff_display.py",
 ]
 "Shared interface components, form controls and per-user preferences" = [
     "e2e/test_alignment.py",

@@ -113,9 +113,12 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 | Author | `MethodRevision.author` | User | — | Who created the version. |
 | Check | `MethodQCCheck.code`, `name` | Text | — | QC check identifier and name. |
 | Limits (inclusive) | `MethodQCCheck.lower_limit`, `upper_limit`, `unit` | Decimal with unit | — | "≥ low and ≤ high unit". |
+| Completed on | `MethodEvidence.completed_on` | Calendar date | — | When the report was completed. |
+| Results due | `ProficiencyParticipation.results_due` | Calendar date | — | When the laboratory’s results are due to the provider. |
 
 ## Rules and hidden logic
 
+- The completion and due dates use the same laboratory format as the linked records. The total in **Proficiency testing** uses the laboratory’s number format.
 - **Order**: versions newest first; history oldest first.
 - **Immutability**: approved and withdrawn versions, and their QC checks, suitable resources, resource options, calculation and inputs, are immutable at the database level.
 - **Not shown here**: the reason for change appears only in the audit history.

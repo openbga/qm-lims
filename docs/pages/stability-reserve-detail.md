@@ -83,11 +83,14 @@ Other roles do not see these controls; the server refuses them with 403.
 | Retained on / Recorded by | `ReserveSample.retained_on`, `.recorded_by` | Date, user | — | Who and when |
 | Visual examination | `ReserveSample.examination`, `.examination_basis` | Every year / Not examined yearly, with the reason | — | How the reserve is examined |
 | Next examination | computed | Date, with Due or Overdue label | — | Twelve months after the latest examination, or after the day retained; blank when not examined yearly or disposed of |
+| Examined | `ReserveExamination.examined_on` | Date | — | Day shown for each entry in Visual examinations |
+| Anchor date / Retain through | `RetentionObligation.anchor_date`, `.retain_until` | Dates | — | Each obligation has its own starting day and retention deadline. A dash marks an unknown date |
 | Disposed of / How / Reference | `ReserveSample.disposed_at`, `.disposal_method`, `.disposal_reference` | Time, text | — | Shown once disposed |
 | Revision | `ReserveSample.revision` | Integer | — | Rises with every custody record, examination and the disposal |
 
 ## Rules and hidden logic
 
+- Retention, anchor and examination dates use the laboratory’s date format. Custody entries keep their exact times.
 - **Status**: Disposed of once signed; otherwise Meets minimum when what is left is at least the minimum multiple times one test set, else Below minimum. A reserve exactly at the minimum meets it.
 - **Next examination**: Due label from 30 days before the date; Overdue since the date has passed. Only retained, yearly-examined reserves have one.
 - **Retention**: per obligation, the anchor date plus the stated months. Retained while the anchor is unknown or today is on or before the retain-through date; otherwise Cleared.

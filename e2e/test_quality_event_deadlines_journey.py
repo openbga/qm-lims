@@ -96,3 +96,56 @@ def test_quality_tracks_a_shared_due_date_from_dashboard_to_history(
         expect(row).to_have_count(0)
         expect(page.get_by_text("No linked deviation or corrective action is due.")).to_be_visible()
         no_violations(page, errors)
+
+
+@pytest.mark.parametrize(
+    ("style", "label"), [("day-month-year", "29 Feb 2024"), ("month-day-year", "Feb 29, 2024")]
+)
+def test_follow_a_local_deadline_to_the_test_and_its_lot(
+    live_server, integrated, settings, style, label
+):
+    from datetime import date
+
+    from quality.events import record_deadline
+
+    settings.DISPLAY_DATE_FORMAT = style
+    people, lot = integrated["people"], integrated["lot"]
+    actor = people["author"]
+    test = ready_test(integrated, assign_and_sample(integrated))
+    link = record_link(
+        actor=actor,
+        subject=test,
+        expected_revision=test.revision,
+        kind="deviation",
+        system="Synthetic register",
+        number="SYN-DUE-EXACT",
+        reason="Confirm current date on both records",
+    )
+    record_deadline(
+        actor=actor,
+        link_id=link.pk,
+        expected_deadline=0,
+        due_on=date(2024, 2, 29),
+        reason="Synthetic date",
+    )
+    base = live_server.url
+    errors = []
+    with browser_page() as page:
+        watch(page, errors)
+        login(page, live_server, actor)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(base + reverse("quality:events_due"))
+        row = page.get_by_role("row").filter(has_text="SYN-DUE-EXACT")
+        date_cell = row.locator('time[datetime="2024-02-29"]')
+        expect(date_cell).to_have_text(label)
+        expect(date_cell).to_be_in_viewport(ratio=1)
+        row.get_by_role("link", name=str(test)).click()
+        panel = page.locator('section[aria-labelledby="quality-events-heading"]')
+        expect(panel.locator('time[datetime="2024-02-29"]')).to_have_text(label)
+        panel.get_by_role("link", name="Record due date").click()
+        expect_form(page, base + reverse("quality:event_deadline", args=[link.pk]))
+        expect(field(page.locator("#vr-form-dialog.show"), "Due date")).to_have_value("2024-02-29")
+        page.goto(base + reverse("quality:lot_detail", args=[lot.pk]))
+        expect(panel.locator('time[datetime="2024-02-29"]')).to_have_text(label)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        no_violations(page, errors)

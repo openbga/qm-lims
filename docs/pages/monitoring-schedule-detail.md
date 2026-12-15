@@ -80,6 +80,7 @@ The header shows one primary action: **Log sample** while a sample is due, other
 
 ## Rules and hidden logic
 
+- The first day, period dates and notices use the laboratory’s date format. A range includes its last day. The period choices on **Record why missed** keep YYYY-MM-DD.
 - **State shown**: "N samples missed" (red) first; then Ended; then Due (amber); then Sampled (green: the period under way has its sample); otherwise Upcoming.
 - **Periods**: worked out each time from the first day, the frequency, the samples logged and the missed-sample records; nothing is stored. Periods follow each other from the first day. A schedule in days skips a period that would start on a weekday it does not sample.
 - **A period** is Upcoming before its first day, Due from its first day until a sample meets it, Sampled once one does, Missed once it ended with none, and "Missed, reason recorded" once someone records why. A sample logged later for an explained period turns it to Sampled.

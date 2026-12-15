@@ -51,7 +51,7 @@ The browser tests use synthetic messages and Django’s active language directio
 
 ### Reviewing staff notices
 
-Extract the shared notice labels, the messages for failed background requests and the prompts for recording contact about a withdrawn certificate separately.
+Extract the shared notice labels, Planning reminders, messages for failed background requests and prompts for recording contact about a withdrawn certificate separately.
 
 ```sh
 uv run --locked python scripts/shell_messages.py --group notices > "$review_dir/notices.pot"

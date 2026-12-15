@@ -460,3 +460,42 @@ def test_dashboard_and_paginated_list_agree_with_tied_dates(client, people, lot)
         assert len(pages[0]) == 25 and len(pages[1]) == 2
         assert pages[0].paginator.count == 27
         assert [*pages[0], *pages[1]] == expected
+
+
+@pytest.mark.parametrize(
+    ("style", "pattern"), [("day-month-year", "j M Y"), ("month-day-year", "M j, Y")]
+)
+def test_current_event_dates_follow_the_list_but_evidence_keeps_iso(
+    client,
+    released,  # noqa: F811
+    settings,
+    style,
+    pattern,
+):
+    from django.utils import dateformat
+
+    settings.DISPLAY_DATE_FORMAT = style
+    actor = released["people"]["approver"]
+    lot, test = released["lot"], released["test"]
+    today = timezone.localdate()
+    earlier = today - timedelta(days=1)
+    link = reference(actor, test)
+    deadline = record(actor, link, due_on=earlier, external_revision="SYN-1")
+    calendar = (
+        f'<time datetime="{earlier.isoformat()}">{dateformat.format(earlier, pattern)}</time>'
+    )
+    client.force_login(actor)
+    listing = client.get(DUE)
+    assert list(listing.context["page_obj"]) == [deadline]
+    assert calendar in listing.content.decode()
+    assert f"on or before {dateformat.format(today, pattern)}" in listing.content.decode()
+    for route in (url("lot_detail", lot), reverse("analytical:test_detail", args=[test.pk])):
+        body = client.get(route).content.decode()
+        assert calendar in body.split('id="quality-events-heading"', 1)[1].split("</section>", 1)[0]
+        assert f"due {earlier.isoformat()}" in body
+    form = client.get(url("event_deadline", link))
+    assert f'value="{earlier.isoformat()}"' in form.content.decode()
+    assert trail().get().after["due_on"] == earlier.isoformat()
+    _, _, files = unpack(export(released))
+    (entry,) = section(json.loads(files["record.json"]), "quality_event_deadlines")["records"]
+    assert entry["fields"]["due_on"] == earlier.isoformat()

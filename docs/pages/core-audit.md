@@ -38,7 +38,7 @@ Inspect recorded changes, export them, and record an independent review of selec
 ## Layout
 
 - **Toolbar** at the top of the events card: six filters, **Apply**, **Export filtered CSV**, and **Clear all** when a filter is set; under them "Dates include the entire day in the deployment time zone."
-- Count line (when events match): "N matching events" and the review scope note.
+- When events match, the count above the table and the total below it use the laboratory’s number format. The note above the table explains the review scope.
 - **Events table**: Select (reviewers only), Time / actor, Action / record, Original / new values (expand "Inspect values": each recorded field and its value as recorded, laid out as labelled lines rather than raw data; a stored choice reads as its label, e.g. "Made on site" for on_site, while the CSV export keeps the stored codes), Reason, Review status (Reviewed with each reviewer, time and conclusion, or "Not reviewed").
 - **Review conclusion** box and **Record independent review** for quality/auditor users, under the table.
 - **Footer** for all viewers: **Columns** (choose and order the columns, saved for your account), "Showing X–Y of N audit events" and, with more than one page, first, previous, "Page N of M", next and last page buttons.

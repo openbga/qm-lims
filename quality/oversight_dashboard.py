@@ -6,6 +6,8 @@ from django.db.models import Count, Min
 from django.urls import reverse
 from django.utils import timezone
 
+from core.display import display_number
+
 from .role_dashboards import Body, Item, Queue, Section
 
 ADMIN = ("admin",)
@@ -81,7 +83,7 @@ def unused_accounts(user, today, now):
             "No inactivity threshold is set. Only accounts that have never signed in are counted."
         )
     else:
-        note = f"Inactivity threshold: {days} {'day' if days == 1 else 'days'}."
+        note = f"Inactivity threshold: {display_number(days)} {'day' if days == 1 else 'days'}."
     return Body(
         [
             _account_queue(

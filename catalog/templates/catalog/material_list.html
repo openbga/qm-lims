@@ -15,7 +15,7 @@
           <th scope="row">{% material_tag material=material %}</th>
           <td>{{ material.get_kind_display }}</td>
           <td class="text-end vr-data">{% if material.spec_count %}<a href="{% url 'catalog:specifications' %}?q={{ material.code|urlencode }}">{{ material.spec_count }}</a>{% else %}0{% endif %}</td>
-          <td class="vr-nowrap">{{ material.created_at|when:"date" }}</td>
+          <td class="vr-nowrap">{{ material.created_at|local_calendar_day }}</td>
         </tr>
         {% endfor %}
       </tbody>

@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from core import device_formats
+from core.display import display_day
 from core.services import require_role
 from core.uploads import size_text
 from quality.models import Sample
@@ -79,6 +80,8 @@ from .stock_items import items_to_reorder
 from .ui import (
     access,
     action,
+    calendar_day,
+    calendar_period,
     cell,
     critical,
     day,
@@ -321,7 +324,7 @@ def equipment_list(request):
                 ),
                 item.category,
                 item.location,
-                day(item.last_due),
+                calendar_day(item.last_due),
                 status(label, tone),
             ]
         )
@@ -405,7 +408,7 @@ def equipment_detail(request, pk):
         calibration_rows.append(
             [
                 when(c.performed_at),
-                day(c.due_date),
+                calendar_day(c.due_date),
                 status(c.get_outcome_display(), "success" if c.outcome == "pass" else "danger"),
                 status(c.get_state_display(), "success" if c.state == "accepted" else "progress"),
                 c.standard_ref,
@@ -448,8 +451,8 @@ def equipment_detail(request, pk):
                 [
                     cell(q.activity, reverse("laboratory:qualification_detail", args=[q.pk])),
                     status(*qualification_status(q, today)[:2]),
-                    day(q.valid_from),
-                    day(q.valid_until),
+                    calendar_day(q.valid_from),
+                    calendar_day(q.valid_until),
                     q.evidence_ref,
                 ]
                 for q in qualifications
@@ -587,9 +590,9 @@ def equipment_detail(request, pk):
             # The due date of the latest counted calibration, in the fitness pill's tone.
             (
                 "Calibration due",
-                critical(label, tone, day(item.last_due))
+                critical(label, tone, calendar_day(item.last_due))
                 if fitness in ("overdue", "due_soon")
-                else day(item.last_due),
+                else calendar_day(item.last_due),
             ),
             ("Category", item.category),
             ("Location", item.location),
@@ -621,7 +624,7 @@ def qualification_status(q, today):
     """(label, tone, key). Approved is effective only inside valid_from..valid_until."""
     if q.state == Qualification.State.APPROVED:
         if q.valid_from > today:
-            return f"Approved, starts {q.valid_from.isoformat()}", "info", "scheduled"
+            return f"Approved, starts {display_day(q.valid_from)}", "info", "scheduled"
         if q.valid_until < today:
             return "Expired", "danger", "expired"
         # Still effective (key "approved", as the filter "Approved and effective" finds it), and
@@ -882,7 +885,7 @@ def calibration_list(request):
                 c.equipment.asset_id, reverse("laboratory:equipment_detail", args=[c.equipment_id])
             ),
             when(c.performed_at),
-            day(c.due_date),
+            calendar_day(c.due_date),
             status(c.get_outcome_display(), "success" if c.outcome == "pass" else "danger"),
             status(c.get_state_display(), "success" if c.state == "accepted" else "progress"),
             person(c.recorded_by),
@@ -1114,8 +1117,8 @@ def qualification_list(request):
                 str(q.subject),
                 "Person" if q.user_id else "Equipment",
                 qualified_for(q),
-                day(q.valid_from),
-                day(q.valid_until),
+                calendar_day(q.valid_from),
+                calendar_day(q.valid_until),
                 status(label, tone),
             ]
         )
@@ -1220,8 +1223,8 @@ def qualification_detail(request, pk):
             ("Subject", str(q.subject)),
             ("Type", "Person" if q.user_id else "Equipment"),
             ("Qualified for", qualified_for(q)),
-            ("Valid from", day(q.valid_from)),
-            ("Valid until (inclusive)", day(q.valid_until)),
+            ("Valid from", calendar_day(q.valid_from)),
+            ("Valid until (inclusive)", calendar_day(q.valid_until)),
             ("Evidence reference", q.evidence_ref),
             ("Evidence link", external_link(q.evidence_url)),
             ("Scope", q.scope_note),
@@ -1280,7 +1283,7 @@ def training_section(q):
                 ),
                 t.get_kind_display(),
                 t.get_outcome_display(),
-                day(t.completed_on),
+                calendar_day(t.completed_on),
                 t.trainer,
             ]
             for t in records
@@ -1440,7 +1443,7 @@ def training_list(request):
                 t.activity,
                 t.get_kind_display(),
                 training_outcome(t),
-                day(t.completed_on),
+                calendar_day(t.completed_on),
                 status(label, tone),
             ]
         )
@@ -1539,7 +1542,7 @@ def training_detail(request, pk):
             ("Kind", t.get_kind_display()),
             ("Outcome", training_outcome(t)),
             ("Trainer or assessor", t.trainer),
-            ("Completed on", day(t.completed_on)),
+            ("Completed on", calendar_day(t.completed_on)),
             ("Evidence reference", t.evidence_ref),
             ("Evidence link", external_link(t.evidence_url)),
             ("Note", t.note),
@@ -1565,7 +1568,7 @@ def training_detail(request, pk):
                             sub=q.activity,
                         ),
                         qualified_for(q),
-                        day(q.valid_until),
+                        calendar_day(q.valid_until),
                         status(*qualification_status(q, today)[:2]),
                     ]
                     for q in relying
@@ -1725,7 +1728,7 @@ def reagent_list(request):
                 ),
                 lot.get_kind_display(),
                 lot.lot_number,
-                day(lot.last_use_on),
+                calendar_day(lot.last_use_on),
                 _stock_cell(lot, lot.stock_left, lot.stock_unit),
                 status(label, tone),
             ]
@@ -1837,7 +1840,7 @@ def reagent_prepare(request):
         if lot:
             messages.success(
                 request,
-                f"Solution recorded, last day of use {lot.last_use_on.isoformat()}; independent "
+                f"Solution recorded, last day of use {display_day(lot.last_use_on)}; independent "
                 "release needed before use.",
             )
             return redirect("laboratory:reagent_detail", pk=lot.pk)
@@ -2091,7 +2094,7 @@ def reagent_detail(request, pk):
         if lot.assigned_purity is not None
         else ""
     )
-    last_use = last_day_text(lot)
+    last_use = last_day_text(lot, date_text=display_day)
     if lot.kind == ReagentLot.Kind.PREPARED:
         last_use = f"{last_use} ({_preparation_limit(lot, components)})"
     return record_page(
@@ -2137,8 +2140,8 @@ def reagent_detail(request, pk):
                     else lot.supplier,
                 ),
                 ("Supplier lot" if lot.purchased else "Batch number", lot.lot_number),
-                ("Received" if lot.purchased else "Prepared", day(lot.received_on)),
-                ("Expiry date" if lot.purchased else "", day(lot.expiry_date)),
+                ("Received" if lot.purchased else "Prepared", calendar_day(lot.received_on)),
+                ("Expiry date" if lot.purchased else "", calendar_day(lot.expiry_date)),
                 (
                     "" if lot.purchased else "Period from preparation",
                     f"{lot.period_days} days" if lot.period_days else "",
@@ -2356,7 +2359,7 @@ def reagent_detail(request, pk):
                             sub=c.solution.name,
                         ),
                         _quantity(c),
-                        day(c.solution.received_on),
+                        calendar_day(c.solution.received_on),
                         c.solution.get_state_display(),
                     ]
                     for c in made_from_it
@@ -2378,7 +2381,7 @@ def reagent_detail(request, pk):
                 [
                     [
                         cell(a.label, reverse("impact:detail", args=[a.pk]), sub=a.title),
-                        f"{day(a.period_from)} to {day(a.period_until)}",
+                        calendar_period(a.period_from, a.period_until),
                         status(*_assessment_status(a)),
                     ]
                     for a in assessments
@@ -2579,14 +2582,14 @@ def _growth_sections(checks):
     ]
 
 
-def last_day_text(lot):
+def last_day_text(lot, *, date_text=day):
     """The lot's last day of use now, with what set it when that is not its expiry date."""
-    text = day(lot.last_use_on)
+    text = date_text(lot.last_use_on)
     match lot.last_use_set_by:
         case "in_use":
             return f"{text} (end of the in-use period)"
         case "requalified":
-            return f"{text} (requalified on {day(timezone.localdate(lot.requalified_at))})"
+            return f"{text} (requalified on {date_text(timezone.localdate(lot.requalified_at))})"
     return text
 
 
@@ -2610,14 +2613,15 @@ def _requalification_notice(notice, lot, pending, refusal=""):
     no longer be approved."""
     if pending is None:
         return notice
-    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
-        pending.recorded_by
+    recorded = (
+        f"A requalification to {display_day(pending.new_last_use_on)}, recorded by "
+        + person(pending.recorded_by)
     )
     text = (
         f"{recorded}, cannot be approved: {refusal} Withdraw it."
         if refusal
         else f"{recorded}, awaits approval by a quality person who did not record it. Until "
-        f"then the lot's last day of use stays {day(lot.last_use_on)}."
+        f"then the lot's last day of use stays {display_day(lot.last_use_on)}."
     )
     if notice is None:
         return {"tone": "info", "label": "Requalification awaiting approval", "text": text}
@@ -2641,7 +2645,7 @@ def _preparation_limit(lot, components):
     if earliest is not None and earliest.source_last_use_on < own:
         latest = earliest.source_last_use_on
     if lot.expiry_date < latest:
-        return f"set earlier than the calculated {day(latest)}"
+        return f"set earlier than the calculated {display_day(latest)}"
     if earliest is not None and earliest.source_last_use_on < own:
         return f"last day of use of {earliest.source.identifier}"
     return "end of its period from preparation"
@@ -2662,7 +2666,7 @@ def _assessment_status(assessment):
 
 def _opening_text(lot):
     if lot.opened_on is not None:
-        return f"{day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
+        return f"{display_day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
     if not lot.purchased:
         return ""
     return "Not recorded"
@@ -2753,7 +2757,7 @@ def reagent_open(request, pk):
         )
         if done:
             messages.success(
-                request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
+                request, f"Opening recorded; last day of use {display_day(done.last_use_on)}."
             )
             return redirect(detail)
     # A requalification approved before the opening takes the place of the expiry date.

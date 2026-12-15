@@ -4,7 +4,7 @@ urls: validation:rehearsal_list
 views: validation.views.rehearsal_list
 templates: ops/list.html
 models: validation.Rehearsal, validation.RehearsalFile
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Recorded rehearsals of recovery from backup, downtime with reconciliation, and upgrades. Find one, see its status and evidence count, or record a new one.
 ---
 
@@ -67,6 +67,7 @@ List the recorded rehearsals of recovery from backup, downtime with reconciliati
 
 ## Rules and hidden logic
 
+- The day a rehearsal took place uses the laboratory’s date format. It can differ from the day the record was entered.
 - Ordering: most recently performed first by default; ties by record number. Sorting applies to the whole list.
 - Withdrawn rehearsals stay in the list; filter by Status to separate them.
 - **Awaiting my acceptance** keeps the rehearsals awaiting acceptance that you may accept: you hold the quality role on an active account and did not record them. Holding other roles too does not lift this; the admin role alone accepts nothing. Other roles, and inactive accounts, get an empty list. A rehearsal with no evidence attached yet still shows: no one can accept it until evidence is attached. The quality dashboard counts the same rows.

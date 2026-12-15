@@ -82,6 +82,7 @@ One protocol version (code and version number) with its header facts, storage co
 
 ## Rules and hidden logic
 
+- In yearly enrolment, dates of manufacture and study starts use the laboratory’s date format. A year alone gives no exact day of manufacture.
 - Counts combine all approved and superseded versions of this code naming the material. Each lot counts once in each packaging type supported by its latest manufacture record. Corrections can change a count. The receipt date never places a lot in a year.
 - The current version governs this year. Earlier years use the version in force on their final local day. The demonstration labels its synthetic prior year separately. The first actual approval sets the earliest ordinary year. A material change never transfers a study to a new material.
 - A short line with eligible lots is Due for this year and Overdue for a prior year. No eligible lots recorded differs from No production confirmed. Only quality can confirm none for a specific line.
