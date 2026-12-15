@@ -421,6 +421,28 @@ def test_sidebar_collapse_follows_the_person(live_server, django_user_model):
     assert last.value is False
 
 
+def test_expanding_the_menu_clears_a_focused_rail_label(live_server, django_user_model):
+    staff(django_user_model)
+    errors = []
+    with browser_page() as page:
+        watch(page, errors)
+        sign_in(page, live_server.url, "analyst", PASSWORD)
+        toggle = page.locator("[data-vr-nav-toggle]")
+        link = page.locator("#vr-nav .vr-navlink").first
+        tooltip = page.locator(".tooltip.vr-nav-tooltip")
+        for _ in range(2):
+            toggle.click()
+            expect(toggle).to_have_attribute("aria-label", "Expand menu")
+            link.focus()
+            expect(tooltip).to_have_text("Dashboard")
+            expect(link).to_have_attribute("aria-describedby", tooltip.get_attribute("id"))
+            toggle.click()
+            expect(toggle).to_have_attribute("aria-label", "Collapse menu")
+            expect(tooltip).to_have_count(0)
+            expect(link).not_to_have_attribute("aria-describedby", re.compile(".+"))
+            no_violations(page, errors)
+
+
 def test_an_open_tooltip_never_widens_the_page(live_server, django_user_model):
     staff(django_user_model)
     with browser_page({"width": 1440, "height": 900}) as page:

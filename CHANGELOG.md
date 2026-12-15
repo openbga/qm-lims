@@ -897,6 +897,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Clear the focused link’s tooltip when you expand the sidebar · Whole application · 2026-12-14
+
+  If you focus a link in the collapsed sidebar and select **Expand menu**, its tooltip closes and the link no longer refers screen readers to a missing description. The link keeps its name.
+
 - **Fixed**: Close Columns on the first click · Lists · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
 
   Select **Done** as soon as **Columns** opens to return to the table. On a manufacturing batch you can switch between the material and shipment layouts without having to select **Done** twice.
@@ -908,9 +912,17 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Material lots**
 
+- **Fixed**: Keep keyboard focus while help loads · Page help · 2026-12-14 · [#208](https://github.com/openbga/qm-lims/pull/208)
+
+  If you move to the resize control while **Page documentation** loads, the control keeps keyboard focus when the article appears. You can keep using the arrow keys, Home and End to resize the panel.
+
 - **Fixed**: Long text in lists wraps to two lines · Whole application · 2026-12-14 · [#178](https://github.com/openbga/qm-lims/pull/178)
 
   Long free text in a list now wraps and ends in an ellipsis after two lines, instead of running on one line and pushing other columns out of view. Point at a shortened value to read it in full. This applies to **Picked from** in **Isolates** and **Report** in **Method evidence**.
+
+- **Fixed**: Read long labels in narrow help panels · Page help · 2026-12-14
+
+  Long field and action names in **Page documentation** now wrap onto the next line so you can read them without scrolling sideways.
 
 - **Fixed**: Record a sample immediately after a demonstration reset · Sampling · 2026-12-14 · [#180](https://github.com/openbga/qm-lims/pull/180)
 

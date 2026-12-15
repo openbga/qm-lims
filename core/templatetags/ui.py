@@ -35,6 +35,7 @@ from django.template.base import token_kwargs
 from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
+from django.utils.translation import pgettext_lazy
 
 from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
@@ -56,13 +57,13 @@ def required_marker(field):
 # The one mapping from a status tone (includes/status.html) to a Bootstrap alert variant and the
 # label a notice opens with when the caller gives none.
 NOTICE_TONES = {
-    "neutral": ("secondary", "Note"),
-    "info": ("info", "Note"),
-    "progress": ("progress", "In progress"),
-    "success": ("success", "Done"),
-    "warning": ("warning", "Warning"),
-    "danger": ("danger", "Error"),
-    "hold": ("hold", "On hold"),
+    "neutral": ("secondary", pgettext_lazy("Staff notice", "Note")),
+    "info": ("info", pgettext_lazy("Staff notice", "Note")),
+    "progress": ("progress", pgettext_lazy("Staff notice", "In progress")),
+    "success": ("success", pgettext_lazy("Staff notice", "Done")),
+    "warning": ("warning", pgettext_lazy("Staff notice", "Warning")),
+    "danger": ("danger", pgettext_lazy("Staff notice", "Error")),
+    "hold": ("hold", pgettext_lazy("Staff notice", "On hold")),
 }
 
 # Page variables every component may read.

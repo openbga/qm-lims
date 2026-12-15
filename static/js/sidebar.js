@@ -24,15 +24,19 @@
     }
     links().forEach(function (link) {
       var tip = window.bootstrap.Tooltip.getInstance(link);
-      if (collapsed && !tip) {
+      if (collapsed) {
         window.bootstrap.Tooltip.getOrCreateInstance(link, {
           title: label(link),
-          placement: "right",
+          // The staff shell can run right-to-left while the rest of the document stays English.
+          placement: shell().dir === "rtl" ? "left" : "right",
           container: "body", // the rail scrolls; a tooltip inside it would be clipped
           customClass: "vr-nav-tooltip",
-        });
-      } else if (!collapsed && tip) {
-        tip.dispose();
+        }).enable();
+      } else if (tip) {
+        // Let Bootstrap finish hiding a focused label and remove aria-describedby.
+        // Disposing during that transition leaves a stale description on the link.
+        tip.disable();
+        tip.hide();
       }
     });
   }
@@ -45,7 +49,8 @@
     }
     root.classList.toggle("vr-nav-collapsed", collapsed);
     toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    toggle.setAttribute("aria-label", collapsed ? "Expand menu" : "Collapse menu");
+    var labelName = collapsed ? "data-vr-expand-label" : "data-vr-collapse-label";
+    toggle.setAttribute("aria-label", toggle.getAttribute(labelName));
     syncTooltips(collapsed);
     if (save && window.vrPreferences) {
       window.vrPreferences.set("nav.collapsed", collapsed);
