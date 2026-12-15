@@ -245,6 +245,23 @@ LOT_SECTIONS = (
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
     ),
+    Section(
+        "quality_events",
+        "Quality event links",
+        "quality.QualityEventLink",
+        lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
+    ),
+    # A shared date may have applied to several of this lot's links. Include it once.
+    Section(
+        "quality_event_deadlines",
+        "Quality event due dates",
+        "quality.QualityEventDeadline",
+        lambda c: Q(
+            pk__in=apps.get_model("quality.QualityEventDeadline")
+            .objects.filter(links__in=c.ids("quality_events"))
+            .values("pk")
+        ),
+    ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
     Section(
@@ -1052,6 +1069,9 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": c.records(s.key),
         }
         for s in LOT_SECTIONS
+        # Keep the existing type dictionary unchanged for lots without external
+        # events. The optional sections describe their choices only when present.
+        if s.key not in {"quality_events", "quality_event_deadlines"} or c.records(s.key)
     ] + [
         {
             "key": label.replace(".", "_"),

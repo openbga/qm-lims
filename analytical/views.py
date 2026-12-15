@@ -25,6 +25,7 @@ from nonconformances import handoff, lab_ops
 from nonconformances import services as nonconformances
 from nonconformances.forms import ReferenceForm
 from nonconformances.forms import last_system as nonconformance_last_system
+from quality import events as quality_events
 from quality.models import Lot, Sample
 
 from . import (
@@ -1105,6 +1106,7 @@ def test_detail(request, pk):
             "lots_kinds": {f["kind"] for f in lot_findings},
             "lots_tone": "danger" if any(f["kind"] != "cleared" for f in lot_findings) else "info",
             "can_assess": "quality" in user_roles,
+            "quality_events": quality_events.panel(test),
             "imported_files": {o.source_file_id for o in observations if o.is_imported},
             "instrument_readings": instrument_readings,
             "reading_problems": reading_problems,

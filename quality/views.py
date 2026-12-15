@@ -13,7 +13,17 @@ from core.grids import Column, paginate
 from core.models import ElectronicSignature
 from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
 
-from . import authority, certificates, dashboard, dates, reassessment, reliance, route, services
+from . import (
+    authority,
+    certificates,
+    dashboard,
+    dates,
+    events,
+    reassessment,
+    reliance,
+    route,
+    services,
+)
 from .forms import LotForm, ReceiptCorrectionForm, ReceiptForm, ResultForm, SampleForm, SigningForm
 from .models import Lot, LotReceipt, LotState, ReceiptSource, Result, Sample
 from .rejection import RejectionGrounds
@@ -130,6 +140,7 @@ def lot_list(request):
     if query:
         lots = lots.filter(
             Q(number__icontains=query)
+            | Q(pk__in=events.matching_lot_ids(query))
             | Exists(
                 current.filter(lot=OuterRef("pk")).filter(
                     Q(supplier_lot__icontains=query) | Q(manufacturer_lot__icontains=query)
@@ -309,6 +320,7 @@ def lot_detail(request, pk):
             "reassessed": standing.reassessment,
             "reassessments": reassessments,
             "impact_assessments": assessments,
+            "quality_events": events.panel(lot),
             "can_reassess": not reassess_refusal
             and lot.state == "released"
             and request.user.groups.filter(name__in=reassessment.START_ROLES).exists(),

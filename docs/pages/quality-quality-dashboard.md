@@ -3,9 +3,9 @@ title: Quality dashboard
 urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
-models: planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
+models: quality.QualityEventLink, quality.QualityEventDeadline, planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot
 reviewed: 2026-12-14
-summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, signals nobody has picked up and dates that block work. Compare the last two complete 90-day periods.
+summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, events due, unassigned signals and dates that block work. Compare the last two complete 90-day periods.
 ---
 
 ## Common tasks
@@ -24,6 +24,7 @@ summary: What waits for quality: lots you may decide, certificates, assessments,
 
 1. In [[Open investigations]], read each count and the part waiting over the threshold.
 2. Select a queue name to open the list with that filter set.
+3. Open [[Deviations and corrective actions due]] to see shared reminders due through today.
 
 ### Pick up signals nobody has taken
 
@@ -79,6 +80,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | | **Impact assessments open** | Oldest started | Impact assessments, Status Open | "No impact assessment is open." |
 | | **Monitoring investigations open** | Oldest opened | Monitoring investigations, Status Open | "No investigation of an excursion or a trend alert is open." |
 | | **Out-of-trend evaluations open** | Oldest opened | Out-of-trend evaluations, Status Open | "No out-of-trend evaluation is open." |
+| | **Deviations and corrective actions due** | Earliest due date | Deviations and corrective actions due through today | "No linked deviation or corrective action is due." |
 | Unassigned signals | **Charts with out-of-trend alerts not evaluated** | — | Trend charts, Status Open alerts | "Every out-of-trend alert has an evaluation." |
 | | **Monitoring excursions without an investigation** | Oldest sample taken | Monitoring excursions, Status Not investigated | "Every monitoring excursion has an investigation." |
 | | **Trend alerts without an investigation** | Oldest sample taken | Monitoring trend alerts, the alerts no investigation covers | "Every monitoring trend alert has an investigation." |
@@ -114,6 +116,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Impact assessments open | `Assessment.state`, `started_at` | Count; oldest started | — | Impact assessments not concluded or withdrawn |
 | Monitoring investigations open | `monitoring.Investigation.state`, `opened_at` | Count; oldest opened | — | Open investigations of monitoring excursions and trend alerts |
 | Out-of-trend evaluations open | `trending.Evaluation.state`, `opened_at` | Count; oldest opened | — | Open evaluations of out-of-trend alerts |
+| Deviations and corrective actions due | `QualityEventDeadline.due_on` | Count and earliest date | — | Current reminders due through today, one per event |
 | Unassigned signals | — | Count of charts, excursions, alerts or schedules | — | As the list each opens |
 | Dates that block work | `LotDates`, `Hold.state`, calibration due, `ReagentLot.last_use_on` | Count; earliest date | — | As the list each opens |
 | Lots released | — | Percent | — | Released out of lots with a signed release or rejection in the period |
@@ -137,6 +140,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - A kind with nothing waiting for you is not listed under Approvals waiting for me; the total says "Nothing awaits your approval." when nothing waits at all.
 - **Certificates, assessments, investigations, signals and dates** are the laboratory's, not filtered by who you are: who may sign is checked on each record. Issuing a certificate, for example, refuses an author of the lot's evidence and, where the lot's rule sets reserve it, a signer without the qualification.
 - **Withdrawn certificates** leave the queue once any recipient notification is recorded for them, as the certificate list's Awaiting notification does; the software does not know which recipients must be told.
+- **Deviations and corrective actions due** uses the locally recorded dates supplied by the quality system. The same system and number count once across lots and results. Unknown or cleared dates, events without current links and conflicting event types stay out. These reminders do not block work.
 - **Thresholds**: Assessments waiting uses the attention threshold for quality assessment; the investigations and evaluations use the one for investigation; impact assessments use the one for impact assessment. They apply at once and are read when the page is opened.
 - **Oldest** is the earliest time (or date, for dates and calibrations) in the queue.
 - **Failed sections**: each section is calculated alone; a failure is logged and only that section shows the notice.
@@ -145,6 +149,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 ## Related pages
 
+- [Deviations and corrective actions due](/quality-events/due/) opens the reminders for linked events.
 - [QC flow](/flow/): the laboratory-wide queues.
 - [Reviewer dashboard](/dashboard/reviewer/) and [Analyst dashboard](/dashboard/analyst/): the other role tabs.
 - [Material lots](/lots/): the lots to decide and the dates.

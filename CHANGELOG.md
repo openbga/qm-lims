@@ -50,6 +50,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `export_erp_decision` checks the signed lot revision and evidence, records `erp.decision_prepared` and writes a new `oq.erp-decision/1` JSON file. Both commands require an active operator and a reason and record SHA-256 checksums.
   > - See `docs/erp-files.md` for access, file formats and retries. No migration or connection to an external system.
 
+- **Added**: Link lots and test results to events in the quality system · Lots · 2026-12-14
+
+  Quality staff can use **Link quality event** on a lot or a submitted test result to reference an external deviation, corrective or preventive action, change or complaint. Enter the event number in **Find lot** to see the affected lots. The lot export keeps corrections and withdrawals, and a link changes no signed decision or hold.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > Migration `quality.0015_quality_event_links` adds an append-only table for external references. Entries, corrections and withdrawals record the actor and reason under `quality_event.link_recorded`, `quality_event.link_corrected` and `quality_event.link_withdrawn`. The lot export includes them in the `quality_events` section. The type dictionary includes event definitions only for sections with records. The application makes no requests to the external system.
+
 - **Fixed**: Prevent cancellation of a lot recorded as used in manufacturing · Lots · 2026-12-14 · [#204](https://github.com/openbga/qm-lims/pull/204)
 
   Quality can no longer select **Cancel lot received in error** while a manufacturing batch lists the lot as used. This check also applies if the signing page was already open. Use **Trace shipments** on the lot to check the source document and withdraw a material link only if it was recorded in error.
@@ -108,6 +118,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > Apply the new `manufacturing` migrations before use. The audit actions are `manufacturing.batch_recorded`, `manufacturing.link_recorded`, `manufacturing.link_corrected` and `manufacturing.link_withdrawn`.
   >
   > Lot record exports include `material_links`, `manufacturing_batches` and `batch_shipments` for the selected lot. Manufacturing links leave signed QC evidence unchanged. These references are entered locally and do not initiate an exchange with an external system.
+
+- **Added**: Track due dates for linked deviations and corrective actions · Dashboard · 2026-12-14
+
+  On a lot or test, quality staff can use **Record due date** to enter the date supplied by the quality system. **Deviations and corrective actions due** on the quality dashboard lists each event due through today once, even across several lots. Use **Clear due date** when the reminder no longer applies.
+
+  In the application: **Quality dashboard**
+
+  > **Technical notes**
+  >
+  > Migration `quality.0016_quality_event_deadlines` adds append-only dates and associations with the links they cover. The audit trail records `quality_event.deadline_recorded`, `quality_event.deadline_updated` and `quality_event.deadline_cleared`. Each lot export includes the dates that applied to its links in `quality_event_deadlines`. Existing references start without dates. No external system is contacted.
 
 - **Added**: Compare lot decisions, lot QC time and out-of-specification results · Planning · 2026-12-13 · [#166](https://github.com/openbga/qm-lims/pull/166)
 

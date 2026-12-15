@@ -286,6 +286,7 @@
   <p class="vr-form-note mt-2 mb-0">Every reading taken for this test is kept, whether or not a replicate records it. The time is the server's when the reading arrived.</p>
 {% endpanel %}
 {% endif %}
+{% include "quality/includes/quality_events.html" with links=quality_events test=test can_link=can_assess only %}
 {% panel title="Electronic signatures" heading_id="signatures-heading" count=signatures|length %}{% signature_list signatures=signatures hash=True empty="No signatures yet. Signed reviews, authorizations and conclusions appear here with signer, meaning, time and revision." %}{% endpanel %}
 {% history_panel events=history empty_title="No history recorded" %}{% endhistory_panel %}
 {% endrecord_layout %}
