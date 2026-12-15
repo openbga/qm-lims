@@ -3,7 +3,7 @@ title: Conclude additional testing
 urls: quality:additional_testing_conclude
 views: quality.additional_testing_views.additional_testing_conclude
 templates: ops/sign.html
-models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, impact.Assessment, core.ElectronicSignature, core.AuditEvent
+models: quality.Reassessment, quality.Lot, analytical.AnalyticalTest, analytical.IsolateIdentification, impact.Assessment, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-15
 summary: Independently sign whether the reviewed results agree with those at release. For a difference, link an impact assessment or explain why none is needed.
 ---
@@ -71,7 +71,7 @@ The signing dialog identifies the AT-n record, revision, meaning, lot, event and
 
 ## Rules and hidden logic
 
-- The opener, test data authors including corrected observations and batch QC, investigation authors, isolate or identification recorders, and reviewers of these results cannot sign. Returning a submission for correction also counts as review.
+- The opener, test data authors including corrected observations and batch QC, investigation authors, isolate or identification recorders, and reviewers of these results cannot sign. This includes anyone who returned a submission for correction or reviewed an identification that was later replaced.
 - Complete the selected tests first. Any unresolved result, open investigation, pending identification review or failed evidence check blocks signing. A confirmed failure can only be signed as a difference. Quality judges agreement, including where both results meet the acceptance criterion.
 - For a difference, supply exactly one of the two follow-up fields. For agreement leave both empty. A withdrawn assessment cannot be linked. A link records the assessment and revision. It makes no decision on the assessment.
 - The server checks role, account, PIN, open state, revision, independence and results again at signing. A changed record requires a fresh review. Invalid entries return the form (422) with the PIN empty. PIN failures are counted and audited even when no decision is saved.

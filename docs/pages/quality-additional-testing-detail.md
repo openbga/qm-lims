@@ -3,7 +3,7 @@ title: Additional testing
 urls: quality:additional_testing_detail
 views: quality.additional_testing_views.additional_testing_detail
 templates: ops/record.html
-models: quality.Lot, quality.Reassessment, quality.QualityEventLink, stability.ReserveCustody, analytical.AnalyticalTest, impact.Assessment, core.ElectronicSignature, core.AuditEvent
+models: quality.Lot, quality.Reassessment, quality.QualityEventLink, stability.ReserveCustody, analytical.AnalyticalTest, analytical.IsolateIdentification, impact.Assessment, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-15
 summary: Follow testing for an event after release. Compare each new result with the signed release, check what still needs review and read the independent quality conclusion.
 ---
@@ -30,7 +30,7 @@ summary: Follow testing for an event after release. Compare each new result with
 ## Good to know
 
 - A failing result needs an investigation. It holds this comparison open and leaves the signed release intact.
-- The person who opened the testing, produced its data or reviewed a result cannot sign the comparison, even with the quality role.
+- You cannot sign the comparison if you opened the testing, produced its data or reviewed a result, even with the quality role. This includes reviews of earlier identifications.
 - An event can have the same number as a quality event link on the lot. The links shown here reflect the current lot record.
 - Additional testing neither changes the material's dates nor decides whether the lot may be used. Any hold requires separate action.
 

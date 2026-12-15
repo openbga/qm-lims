@@ -10,12 +10,14 @@ import datetime
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from analytical import outcomes
 from analytical import services as analytical
 from analytical.isolates import frozen, isolates_of
+from analytical.models import IsolateIdentification
 from core.audit import record_event, snapshot
 from core.models import AuditEvent, ElectronicSignature
 from core.services import require_role, sign_transition
@@ -246,15 +248,21 @@ def participants(item):
     """Exclude all data authors and every reviewer, including a returned submission."""
     ids = reassessment.author_ids(item)
     test_ids = [str(pk) for pk in item.tests.values_list("pk", flat=True)]
-    subject = {"object_type": "analytical.analyticaltest", "object_id__in": test_ids}
+    tests = Q(object_type="analytical.analyticaltest", object_id__in=test_ids)
+    # A replacement keeps the earlier identification and its review in the history.
+    identifications = IsolateIdentification.objects.filter(isolate__test__reassessment_id=item.pk)
+    reviews = tests | Q(
+        object_type="analytical.isolateidentification",
+        object_id__in=[str(pk) for pk in identifications.values_list("pk", flat=True)],
+    )
     ids.update(
-        ElectronicSignature.objects.filter(**subject, meaning="reviewed").values_list(
+        ElectronicSignature.objects.filter(reviews, meaning="reviewed").values_list(
             "signer_id", flat=True
         )
     )
     ids.update(
         AuditEvent.objects.filter(
-            **subject, action__in=["test.returned", "test.submitted"]
+            tests, action__in=["test.returned", "test.submitted"]
         ).values_list("actor_id", flat=True)
     )
     return ids

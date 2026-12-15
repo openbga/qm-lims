@@ -5,7 +5,7 @@ views: analytical.isolate_views.identification_review
 templates: ops/sign.html
 models: analytical.IsolateIdentification, analytical.Isolate, core.ElectronicSignature, core.AuditEvent, core.PINCredential
 reviewed: 2026-12-15
-summary: Sign the review of the current identification of an isolate of a lot, stability pull or reassessment test. Reviewer only, never who recorded the isolate or that identification. The signature freezes it and lets the decision proceed.
+summary: Review the current identification of an isolate from lot testing, a stability pull, a reassessment or additional testing. Only a reviewer who recorded neither the isolate nor this identification can sign.
 ---
 
 ## Common tasks
@@ -24,12 +24,13 @@ summary: Sign the review of the current identification of an isolate of a lot, s
 
 - After you sign, this identification never changes. A later identification can replace it, and this one is kept.
 - You cannot review an isolate or identification you recorded, even with the reviewer role.
+- If you review an identification for additional testing, another person must sign the comparison. This still applies if a later identification replaces the one you reviewed.
 - The page signs the identification it showed. If someone replaced it meanwhile, signing is refused and you reload.
 - Five wrong PINs in a row lock your PIN for 15 minutes. Failed attempts are recorded.
 
 ## Purpose
 
-Signs the review of the current identification of an isolate of a test of a lot, a stability pull or a reassessment, with meaning **reviewed**.
+Preserve the current identification and its independent review with the signature meaning **reviewed**.
 
 ## Who can use it
 
@@ -61,7 +62,7 @@ Signs the review of the current identification of an isolate of a test of a lot,
 
 ## Rules and hidden logic
 
-- For additional testing, review advances the AT-n revision. Every identification must be reviewed before quality can sign the comparison. The signed comparison closes the record to further identification work.
+- For additional testing, review advances the AT-n revision. Each isolate needs a reviewed current identification before quality can sign the comparison. The signed comparison closes the record to further identification work.
 
 - Meaning text: "You have checked this identification against its source records: the isolate, the method's result and, from a contract laboratory, its report. Your signature freezes it; a later identification can replace it, and this one is kept."
 - **Which identification**: the page carries the identification it showed (hidden); signing reviews that one, never whichever is current when you submit. One that is not this isolate's is refused with "Reload the page: it showed no identification of this isolate."

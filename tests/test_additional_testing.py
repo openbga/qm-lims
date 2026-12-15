@@ -556,6 +556,47 @@ def test_missing_signed_basis_and_failed_assignment_never_leave_partial_testing(
     assert not ElectronicSignature.objects.filter(meaning=extra.MEANING).exists()
 
 
+def test_identification_reviewers_cannot_sign_even_after_a_replacement(
+    world, client, django_user_model
+):
+    from tests.test_reassessment_isolates import identify, pick, sign
+    from tests.test_supplier_reliance import person
+
+    people = world["people"]
+    reviewers = ["first_id_review", "next_id_review"]
+    for name in reviewers:
+        people[name] = person(django_user_model, name, "reviewer", "quality")
+
+    item = start(world, selected_tests=["tamc"])
+    test = item.tests.get()
+    record(world, test, "40")
+    submit(world, test)
+    review(world, test)
+    isolate = pick(world, test)
+    sign(world, identify(world, isolate), who=reviewers[0])
+    replacement = identify(world, isolate, note="Synthetic note", reason="Add missing note")
+    sign(world, replacement, who=reviewers[1])
+
+    item = fresh(item)
+    signing = reverse("quality:additional_testing_conclude", args=[item.pk])
+    for name in reviewers:
+        with pytest.raises(PermissionDenied, match="Another quality person"):
+            conclude(world, item, who=name)
+        client.force_login(people[name])
+        fields = signed(people[name], outcome="agree", expected_revision=item.revision)
+        for denied in (client.get(signing), client.post(signing, fields)):
+            assert denied.status_code == 403
+            assert "Another quality person" in text(denied)
+            assert 'name="pin"' not in denied.content.decode()
+
+    assert fresh(item).state == "open"
+    assert not ElectronicSignature.objects.filter(meaning=extra.MEANING).exists()
+    conclusion = conclude(world, item)
+    assert {people[name].pk for name in reviewers} <= set(
+        conclusion.result_evidence["participant_ids"]
+    )
+
+
 def test_a_reviewer_who_returned_an_earlier_submission_cannot_sign(world):
     item = start(world, selected_tests=["identity"])
     test = item.tests.get()

@@ -1,5 +1,6 @@
 ---
 date: 2026-12-15
+pr: 221
 type: added
 impact: high
 title: Test a released lot for a complaint, return or other event

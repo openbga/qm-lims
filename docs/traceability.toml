@@ -433,6 +433,7 @@
 "OQ-008" = [
     "e2e/test_additional_testing_journey.py",
     "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
@@ -653,6 +654,7 @@
 "OQ-012" = [
     "e2e/test_additional_testing_journey.py",
     "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "catalog/tests/test_attribute_schemes.py",
     "e2e/test_ongoing_stability_journey.py",
     "e2e/test_reserve_custody_journey.py",
@@ -702,6 +704,7 @@
 "OQ-014" = [
     "e2e/test_additional_testing_journey.py",
     "tests/test_additional_testing.py",
+    "tests/test_additional_testing_demo.py",
     "analytical/tests/test_lab_ops_handoff.py",
     "analytical/tests/test_lab_ops_status.py",
     "analytical/tests/test_nonconformance.py",

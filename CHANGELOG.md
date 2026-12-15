@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Test a released lot for a complaint, return or other event · Lots · 2026-12-15
+- **Added**: Test a released lot for a complaint, return or other event · Lots · 2026-12-15 · [#221](https://github.com/openbga/qm-lims/pull/221)
 
   On the released lot, quality can select **Open additional testing** and choose tests from the specification at release. An independent quality person signs whether the results agree and links an impact assessment or explains why none is needed if they differ. The lot, its export and the product review data show the comparison while the release results and issued certificates stay unchanged.
 
