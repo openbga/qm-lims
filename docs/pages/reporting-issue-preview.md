@@ -80,7 +80,7 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 
 ## Rules and hidden logic
 
-New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued. Anyone who recorded or corrected the receipt, or the production record behind a printed date of manufacture, cannot sign this certificate.
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 - For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.

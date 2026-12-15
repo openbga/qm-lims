@@ -54,7 +54,7 @@ Signs an amendment: a new version of an issued certificate that supersedes, and 
 
 ## Rules and hidden logic
 
-New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued. Anyone who recorded or corrected the receipt, or the production record behind a printed date of manufacture, cannot sign this certificate.
 
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
 

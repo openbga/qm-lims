@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
-def good(people, lot):
+def good(people, lot, approved_issuer):
     return ev.collect_evidence(lot)
 
 
