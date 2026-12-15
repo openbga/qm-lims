@@ -9,6 +9,7 @@ urlpatterns = [
     path("lots/<int:pk>/requirements/", views.assign, name="assign"),
     path("lots/<int:pk>/requirements/replace/", views.replace, name="replace"),
     path("lots/<int:pk>/requirements/decide/", views.decide, name="decide"),
+    path("lots/<int:pk>/requirements/inspection/", views.inspection, name="inspection"),
     path("lots/<int:pk>/sampling/new/", views.sampling_new, name="sampling_new"),
     path("records/<int:pk>/correct/", views.sampling_correct, name="sampling_correct"),
     path("records/<int:pk>/deviation/", views.deviation_assess, name="deviation_assess"),

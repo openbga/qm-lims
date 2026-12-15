@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from catalog import evidence, proficiency
 from catalog import services as catalog
-from catalog.models import Method
+from catalog.models import InspectionDecision, Method
 from catalog.tests.factories import (
     PIN,
     approve,
@@ -30,6 +30,7 @@ from catalog.tests.factories import (
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.models import Equipment
 from quality.models import Lot
+from tests import test_lot_inspections as inspection_cases
 
 from .test_gate import short
 from .test_services import assign, plan_revision, ready  # noqa: F401
@@ -64,6 +65,7 @@ EXTRA_READS = [  # approved versions render differently from drafts
     ("catalog:proficiency_detail", ("pt_follow_up",)),
     ("catalog:proficiency_detail", ("pt_planned",)),
     ("sampling:plan", ("plan_approved",)),
+    ("sampling:lot", ("lot_inspection",)),
     ("sampling:sample_detail", ("sample_new",)),
     ("sampling:sample_detail", ("sample_received",)),
     ("sampling:sample_detail", ("sample_rejected",)),
@@ -112,6 +114,7 @@ MUTATIONS = {
     "sampling:assign": (("lot",), "analyst"),
     "sampling:replace": (("lot_testing",), "approver"),
     "sampling:decide": (("lot_conflict",), "approver"),
+    "sampling:inspection": (("lot_inspection",), "approver"),
     "sampling:sampling_new": (("lot",), "analyst"),
     "sampling:sampling_correct": (("record",), "analyst"),
     "sampling:deviation_assess": (("record",), "approver"),
@@ -478,9 +481,11 @@ def world(people, ready):  # noqa: F811
     record = short(people, ready)
     testing = lot_in_testing(people, ready)
     conflict = lot_with_conflict(people, ready)
+    inspection = inspection_cases.receive(inspection_cases.build(people, PIN))
     return {
         "lot_testing": testing.pk,
         "lot_conflict": conflict.pk,
+        "lot_inspection": inspection.pk,
         "spec": ready["spec"].specification.pk,
         "spec_approved": ready["spec"].pk,
         "spec_draft": spec_draft.pk,
@@ -555,6 +560,7 @@ def test_admin_reads_everything_without_actions(client, people, world):
             "Assess deviation",
             "Assess receipt",
             "Record receipt",
+            "Select inspection",
         ):
             assert f">{label}<" not in body, (name, label)
     lot = client.get(url(world, "sampling:lot", ("lot",))).content.decode()
@@ -569,6 +575,37 @@ def test_admin_cannot_open_or_submit_any_mutation(client, people, world):
         assert client.get(target).status_code == 403, name
         assert client.post(target, PAYLOAD).status_code == 403, name
     assert state() == before
+
+
+def test_admin_cannot_sign_the_same_inspection_as_independent_quality(client, people, world):
+    """Use the current basis and each signer's own credentials on the same held lot."""
+    target = url(world, "sampling:inspection", ("lot_inspection",))
+    lot = url(world, "sampling:lot", ("lot_inspection",))
+    quality, admin = people["approver"], people["admin"]
+    client.force_login(quality)
+    assert f'href="{target}"' in client.get(lot).content.decode()
+    form = client.get(target).context
+    preview = form["preview"]
+    (request,) = preview.requests
+    data = {
+        request.key: "normal",
+        "expected_revision": str(form["lot"].revision),
+        "basis": preview.basis,
+        "whole_lot": "on",
+        "evidence": "SYN-REVIEW-31",
+        "reason": "Synthetic review of the full lot",
+        "pin": PIN,
+    }
+    client.force_login(admin)
+    before = state()
+    assert b"selects an approved inspection" in client.get(lot).content
+    assert client.post(target, data | {"signature_username": admin.username}).status_code == 403
+    assert state() == before
+    client.force_login(quality)
+    signed = client.post(target, data | {"signature_username": quality.username})
+    assert signed.status_code == 302 and signed.url == lot
+    decision = InspectionDecision.objects.get(lot_id=world["lot_inspection"])
+    assert decision.signed_by == quality and decision.severity == "normal"
 
 
 def test_admin_with_lab_roles_keeps_actions_and_independence(client, people, world):

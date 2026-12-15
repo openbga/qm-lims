@@ -4,7 +4,7 @@ urls: reporting:version, reporting:pdf, reporting:data
 views: reporting.views.version_detail, reporting.views.version_pdf, reporting.views.version_data
 templates: reporting/version.html, reporting/_certificate.html, reporting/pdf/certificate.html
 models: reporting.ReportVersion, reporting.Report, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-14
 summary: One issued version of a certificate, shown exactly as stored, with its signature, checksums, the stored PDF and its certificate data to download, also after the certificate is withdrawn.
 ---
 
@@ -68,6 +68,8 @@ One issued version of a certificate, shown exactly as stored, with its signature
 | Superseded by | `ReportVersion.superseded_by` | Version | — | Later amendment |
 
 ## Rules and hidden logic
+
+- The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 
 - **Scope**: the content of a certificate for one scope follows the scope stored with the certificate (`Report.scope`); it never names the lot's other scopes, additional rule sets or decided requirements. Signature rows are limited to the results shown.
 - **Stored, not regenerated**: both the page and the PDF come from stored data and bytes; later changes to other records cannot alter them.

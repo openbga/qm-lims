@@ -78,6 +78,8 @@ One out-of-specification investigation: phase, lineage of the original result an
 
 ## Rules and hidden logic
 
+- After a receipt correction puts lot-size inspection on hold, existing evidence still needs investigation. Quality can conclude independently against the original requirements. A retest or resample stays blocked.
+
 - **Reassessment hold**: an investigation of a reassessment test holds the reassessment (it cannot be concluded as suitable while the investigation is open, and cannot be withdrawn) and never the lot; it has no lot. Only a retest of the sample taken for the reassessment can be authorized, never a resample, and once the reassessment is concluded or withdrawn its tests take no more work, so Authorize retest and Conclude are then refused.
 - **Pull hold**: an investigation of a stability test holds the pull (it cannot be accepted) and never the lot; it has no lot. Only a retest of the material that was pulled can be authorized, and once the study is closed its pulls take no more testing, so Authorize retest and Conclude are then refused.
 - **Lot hold**: while open, the lot cannot receive an approving QC disposition until quality signs a conclusion. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported.

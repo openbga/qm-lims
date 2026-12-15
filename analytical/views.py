@@ -601,7 +601,7 @@ def lot_testing(request, pk):
     lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
     if request.method == "POST":
         return assign_tests(request, lot)
-    blockers, _, tests, investigations = gates.lot_status(lot)
+    blockers, tests, investigations, has_requirements = gates.testing_status(lot)
     relied = supplier_results(lot)
     by_sample = {}
     for test in tests:
@@ -610,7 +610,7 @@ def lot_testing(request, pk):
         )
         by_sample.setdefault(test.sample_id, []).append(test)
     samples = list(Sample.objects.filter(lot=lot).order_by("collected_at", "pk"))
-    can_assign = "analyst" in roles(request.user) and lot.state == "quarantine"
+    can_assign = has_requirements and "analyst" in roles(request.user) and lot.state == "quarantine"
     for sample in samples:
         sample.tests = by_sample.get(sample.pk, [])
         # Why the sample takes no tests now (its receipt), shown in place of the button.
@@ -696,6 +696,13 @@ def test_crumbs(test, current=None):
     else:
         crumbs.append((test.label, None))
     return crumbs
+
+
+def inspection_warning(test):
+    """The original evidence can still be reviewed. Its population remains on hold."""
+    if held := services.inspection_refusal(test):
+        return [("Inspection held", f"{held} This signature cannot lift the hold.", True)]
+    return []
 
 
 def test_summary(test):
@@ -958,24 +965,29 @@ def test_detail(request, pk):
             can_contract = False
     # Offered to quality only when recording it would be accepted (not an author of its data);
     # otherwise the refusal is said in the header.
-    can_not_complete = "quality" in user_roles and is_open
+    can_not_complete = (
+        "quality" in user_roles
+        and test.state == "open"
+        and supplier_label is None
+        and services.evidence_refusal(test) is None
+    )
     if can_not_complete:
-        not_completed_note = (
-            services.subject_refusal(test) or services.not_completed_refusal(request.user, test)
-        ) or ""
+        not_completed_note = services.not_completed_refusal(request.user, test) or ""
         can_not_complete = not not_completed_note
     # Review and return: offered only when their pages would accept them (the same refusals);
     # a refused review says why in the header instead.
     review_note = ""
     can_review = can_return = False
     if "reviewer" in user_roles and test.state == "submitted":
-        subject = services.subject_refusal(test)
+        subject = services.evidence_refusal(test)
         # review_refusal and return_refusal, with the reviewer check run once for both.
         reviewer = services.reviewer_refusal(request.user, test)
         review_note = subject or services.review_state_refusal(request.user, test) or reviewer
         review_note = review_note or ""
         can_review = not review_note
-        can_return = not (subject or services.return_state_refusal(request.user, test) or reviewer)
+        can_return = not (
+            subject_closed or services.return_state_refusal(request.user, test) or reviewer
+        )
     can_batch = (
         "analyst" in user_roles
         and is_open
@@ -991,7 +1003,7 @@ def test_detail(request, pk):
     can_accept_late, late_note = False, ""
     if held is not None and held.late and held.acceptance is None and "quality" in user_roles:
         late_note = (
-            services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+            services.evidence_refusal(test) or holding.accept_refusal(request.user, test, held)
         ) or ""
         can_accept_late = not late_note
     # Isolates picked from a count in CFU or a presence or absence test of a lot, a stability
@@ -1248,7 +1260,7 @@ def test_not_completed(request, pk):
     require_role(request.user, "quality")
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
-    refusal = services.subject_refusal(test) or services.not_completed_refusal(request.user, test)
+    refusal = services.evidence_refusal(test) or services.not_completed_refusal(request.user, test)
     if refusal:
         return unavailable(request, refusal, back)
     outside = services.outside_limits(test)
@@ -1284,6 +1296,7 @@ def test_not_completed(request, pk):
         cancel_url=back,
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Kind", test.get_kind_display()),
             (
                 "Recorded",
@@ -1365,7 +1378,7 @@ def test_late_start(request, pk):
     test = get_test(pk)
     back = reverse("analytical:test_detail", args=[test.pk])
     held = holding.of(test)
-    refusal = services.subject_refusal(test) or holding.accept_refusal(request.user, test, held)
+    refusal = services.evidence_refusal(test) or holding.accept_refusal(request.user, test, held)
     if refusal:
         return unavailable(request, refusal, back)
     form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
@@ -1387,6 +1400,7 @@ def test_late_start(request, pk):
         cancel_url=back,
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Holding time", f"{held.time.text} from sampling{condition}"),
             ("Sample taken", held.held_from_text),
             ("Start by", holding.when(held.start_by)),
@@ -1808,7 +1822,7 @@ def test_review(request, pk):
     test = get_test(pk)
     # Preflight with the service's own predicate so no PIN form is offered for an impossible
     # signature; the signing service rechecks everything under lock.
-    refusal = services.subject_refusal(test) or services.review_refusal(request.user, test)
+    refusal = services.evidence_refusal(test) or services.review_refusal(request.user, test)
     if refusal:
         return unavailable(request, refusal, reverse("analytical:test_detail", args=[test.pk]))
     form = SigningForm(request.POST or None, initial={"expected_revision": test.revision})
@@ -1829,6 +1843,7 @@ def test_review(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *inspection_warning(test),
             ("Replicates", readings_text(test)),
             *assay_summary(test),
             *imported_summary(test),
@@ -2154,7 +2169,9 @@ def investigation_detail(request, pk):
         subject = services.subject_refusal(original)
         authorize_note = subject or services.authorize_refusal(request.user, inv, original) or ""
         conclude_note = (
-            subject or services.conclude_refusal(request.user, inv, original, tests[1:]) or ""
+            services.evidence_refusal(original)
+            or services.conclude_refusal(request.user, inv, original, tests[1:])
+            or ""
         )
     return render(
         request,
@@ -2331,7 +2348,7 @@ def authorize(request, pk):
 def conclude(request, pk):
     require_role(request.user, "quality")
     inv = get_investigation(pk)
-    refusal = services.subject_refusal(inv.test) or services.conclude_refusal(
+    refusal = services.evidence_refusal(inv.test) or services.conclude_refusal(
         request.user, inv, inv.test, list(inv.tests.all())
     )
     if refusal:
@@ -2372,8 +2389,11 @@ def conclude(request, pk):
         record_label=inv.label,
         crumbs=investigation_crumbs(inv, "Conclude"),
         cancel_url=reverse("analytical:investigation_detail", args=[inv.pk]),
-        summary=investigation_summary(inv, recorded)
-        + ([("Nonconformance", item.summary)] if item and item.active else []),
+        summary=[
+            *investigation_summary(inv, recorded),
+            *inspection_warning(inv.test),
+            *([("Nonconformance", item.summary)] if item and item.active else []),
+        ],
     )
 
 

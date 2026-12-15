@@ -149,6 +149,10 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 ## Rules and hidden logic
 
+- A receipt correction holds further inspection and any return for correction. Existing results can still be independently reviewed. A test that would close into an investigation can be recorded as unfinished. A test that would start a repeat stays held.
+
+- **Inspection held** appears when a receipt change blocks the inspection. Follow **Requirements and sampling** to check whether quality can reconcile it. A changed population or source after testing starts cannot use the former plan.
+
 - **Open for work**: the evidence of a test changes only while its lot is in quarantine ("Lot LOT-TEST-001 is no longer in quarantine.") or, for a test of a stability pull, while the pull is pulled and not yet accepted and its study is active ("Record the pull before testing it.", "This pull is accepted; its tests take no more work.", "Study … is closed; its pulls take no more testing."). or, for a test of a reassessment, while the reassessment is open ("RA-n is concluded; its tests take no more work.", "RA-n was withdrawn; its tests take no more work."). Otherwise the action buttons are hidden and the server refuses.
 - **Stability test**: names the pull, no lot and no sample; the tested material is what was pulled. A supplier's certificate result never stands in for it. Its acceptance criterion is the one frozen from the protocol's specification when the pull's tests were assigned. An out-of-specification submission holds the pull, not any lot. Review is signed under no lot rule set: the pull is under none.
 - **Specification**: frozen from the configured approved-requirements provider when the test was assigned. Not enforced by this page: whether the provider's specification is the correct one.

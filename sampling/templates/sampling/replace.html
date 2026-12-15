@@ -6,6 +6,7 @@
 {% block content %}
 {% panel title="Versions in force now" heading_id="versions-heading" class="mb-3" %}
     <p>The lot is tested against the versions frozen when its requirements were assigned. A replacement freezes the versions in force now for the same material, stage and scopes, with the rule sets in force that name them. The sampling plan is kept, because the lot's samples were taken under it.</p>
+    {% if current.payload.inspections %}<p>Check the <a href="{% url 'quality:lot_detail' lot.pk %}">receipt and its corrections</a> before signing. An inspection carried forward keeps the original signed selection. The receipt must identify the same population and source.</p>{% endif %}
     <dl class="vr-facts mb-0">
       {% fact %}{% fill label %}Material, stage and scope{{ current.scope_list|length|pluralize }}{% endfill %}{{ current.payload.material.code }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}
       {% fact label="Rule set" %}{{ lot.rules }}{% if preview.rules and preview.rules.pk != lot.rules_id %} <span aria-hidden="true">→</span><span class="visually-hidden">replaced by</span> <strong>{{ preview.rules }}</strong>{% elif preview.rules %} · unchanged{% endif %}{% endfact %}
@@ -15,6 +16,9 @@
       {% else %}
       {% fact label="Specification" %}{{ current.payload.specification.code }} v{{ current.payload.specification.version }}{% if preview.payload %}{% if preview.payload.specification.revision_id != current.payload.specification.revision_id %} <span aria-hidden="true">→</span><span class="visually-hidden">replaced by</span> <strong><a href="{% url 'catalog:specification_revision' preview.payload.specification.revision_id %}">{{ preview.payload.specification.code }} v{{ preview.payload.specification.version }}</a></strong>{% else %} · unchanged{% endif %}{% endif %}{% endfact %}
       {% endif %}
+      {% if not several %}{% for change in preview.versions %}{% if change.kind == "inspection" %}
+      {% fact label="Inspection evidence" %}{{ change.code }} · {{ change.before }}{% if change.after %} to {{ change.after }}{% else %} · no longer applies{% endif %}{% endfact %}
+      {% endif %}{% endfor %}{% endif %}
       {% fact label="Sampling plan" %}{{ current.payload.sampling_plan.code }} v{{ current.payload.sampling_plan.version }} · kept{% endfact %}
     </dl>
 {% endpanel %}

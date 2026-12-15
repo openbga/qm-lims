@@ -61,6 +61,8 @@ Quality signs the cancellation of a lot that was recorded in error, such as a de
 
 ## Rules and hidden logic
 
+- A quality person who signed the inspection for this lot cannot cancel it.
+
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with an error such as "Lot LOT-TEST-001 was released; its decision cannot change."
 - **Refused once the material was used** (listed on the page, nothing signed):
   - "Samples were taken from this lot: <references>."

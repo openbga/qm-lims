@@ -134,6 +134,7 @@ FORM_SURFACES = {
     "sampling:assign": ("lg", ("analyst", "quality")),
     "sampling:replace": ("lg", ("quality",)),
     "sampling:decide": ("lg", ("quality",)),
+    "sampling:inspection": ("lg", ("quality",)),
     "sampling:sampling_new": ("md", ("analyst",)),
     "sampling:sampling_correct": ("md", ("analyst",)),
     "sampling:deviation_assess": ("md", ("quality",)),

@@ -124,6 +124,8 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 
 ## Rules and hidden logic
 
+- A lot whose inspection by lot size needs a receipt check leaves the queue for disposition. Quality must reconcile the inspection first. A person who signed an inspection on a lot cannot sign its disposition.
+
 - **Figures** uses the 90 calendar days through yesterday in the deployment time zone and the 90 days immediately before those. Its links carry those dates. The measures use the same rules as the linked pages and show no targets. The comparison identifies synthetic scenario days, including review dates. The signatures keep their actual signing times.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
 - **Lots awaiting my decision** checks that a lot is sampled, no test is in progress or awaiting review, and no investigation is open. An untouched open test can be covered by a signed supplier acceptance that still stands for the current requirement. The lot needs at least one reviewed test or accepted supplier result. A proposal awaiting acceptance or an acceptance that has stopped standing takes the lot out of the queue. Correcting or withdrawing a supplier certificate stops its acceptances from standing. QC flow's **All results reviewed** applies these evidence checks across the laboratory. Signing a release also checks the requirements for each sample, conformity, holds and dates.

@@ -171,6 +171,7 @@ LOT_SECTIONS = (
         _lot,
     ),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
+    Section("inspections", "Inspection decisions", "catalog.InspectionDecision", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
     Section(

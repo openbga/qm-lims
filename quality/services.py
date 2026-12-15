@@ -215,13 +215,27 @@ def correct_receipt(*, actor, receipt, reason, **values):
 
 @transaction.atomic
 def add_sample(*, actor, lot, reference, collected_at, reason):
+    from sampling.services import current_assignment, requires_plan_sampling
+
     require_role(actor, "analyst")
-    # Signing locks the actor before the lot; serialize here before taking any record lock.
-    # NO KEY UPDATE stays compatible with deferred foreign-key checks on this account.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-    lot = Lot.objects.select_for_update().get(pk=lot.pk)
-    if lot.state != "quarantine":
-        raise ValidationError("Only quarantined lots accept new samples.")
+    lot = lock_quarantined(actor, lot, "Only quarantined lots accept new samples.")
+    if requires_plan_sampling(current_assignment(lot)):
+        raise ValidationError(
+            "Check Requirements and sampling. Use Record sampling once the requirements are ready."
+        )
+    return _collect_locked_sample(
+        actor=actor, lot=lot, reference=reference, collected_at=collected_at, reason=reason
+    )
+
+
+def _collect_locked_sample(*, actor, lot, reference, collected_at, reason):
+    """Append a sample inside an approved sampling transaction or add_sample.
+
+    Call after authorization with the account and quarantined lot locked in that order.
+    Each linked sample advances the revision of the same locked lot.
+    """
+    # Access may have changed while waiting for the account lock.
+    require_role(actor, "analyst")
     sample = Sample.objects.create(
         lot=lot, reference=reference, collected_at=collected_at, created_by=actor
     )
@@ -291,8 +305,8 @@ def review_result(*, actor, pin, result, expected_revision, reason):
 
 SELF_DISPOSITION = (
     "You cannot disposition a lot containing your own receipt, supplier certificate, sampling "
-    "or test data, expiry and retest dates you recorded, or a supplier result you proposed in "
-    "place of a test."
+    "or test data, an inspection selection you signed, expiry and retest dates you recorded, "
+    "or a supplier result you proposed in place of a test."
 )
 
 
@@ -324,9 +338,9 @@ def disposition_authors(lot):
     Recorders of receipt details, supplier certificates and expiry and retest dates including
     corrected originals and withdrawals, proposers of a supplier's result in place of a test,
     analytical authors (observations including corrected originals, submitters, batch QC,
-    investigations), samplers and recorders of every sampling record including corrected
-    originals and intermediate corrections, and foundation result analysts. Holding several
-    roles never waives this.
+    investigations), inspection signers, samplers and recorders of every sampling record
+    including corrected originals and intermediate corrections, and foundation result
+    analysts. Holding several roles never waives this.
     """
     from analytical.gates import lot_author_ids as analytical_author_ids
     from sampling.services import lot_author_ids as sampling_author_ids

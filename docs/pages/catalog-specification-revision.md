@@ -77,6 +77,8 @@ One version of a specification: its facts, the tests and acceptance criteria, si
 
 ## Rules and hidden logic
 
+- For inspection by lot size the acceptance criterion shows the procedure, level, what is counted and every approved or draft band with normal, tightened and reduced sample sizes and thresholds. Each count applies to one sample. The second decision uses both counts.
+
 - **Draft only changes**: tests can be added or removed only while the version is Draft. Approved and withdrawn versions and their tests are immutable at the database level.
 - **Revision**: each test added or removed increases the record revision by 1.
 - **Mass variation line** (checked at signing, not on this page): the line's table names an assay line, which must be a test of the same version, numeric in the same unit and judged on its replicates, and required whenever the mass-variation line is: "Test CU: its assay result A comes from assay, which is not a test of this version." / "… which must be numeric in % of label claim and judged on its replicates, not in stages." / "it is required for QC disposition, so its assay line assay must be required too." A method whose calculation gives the masses must calculate in the mass unit: "… calculates in g; the masses of this mass variation are weighed in mg."

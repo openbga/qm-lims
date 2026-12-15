@@ -66,6 +66,8 @@ Independent review and electronic signature that approves a draft specification 
 
 ## Rules and hidden logic
 
+- For inspection by lot size, verify every band and severity against the named site procedure and inspection level. Approval rechecks the entire scheme, including consecutive bounds, sample sizes and a final reject number exactly one above the accept number.
+
 - **Draft only**: "Only draft revisions can be approved." (shown on the page as "Not permitted", and by the server).
 - **Independence**: "You authored this revision; another quality approver must sign." or "You edited this draft; another quality approver must sign." The server rechecks at signing.
 - **Stale record**: "Record changed. Reload and review before signing." if the record revision differs from the one shown.
