@@ -6,7 +6,8 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.urls import reverse
 from django.utils import timezone
 
@@ -181,6 +182,29 @@ def test_reserve_uses_the_recorded_portion_once_and_shows_current_lot_link(world
     assert item.withdrawal_id == step.pk
     assert fresh(step) == step
     assert AuditEvent.objects.filter(action="lot.additional_testing_started").count() == 1
+
+
+def test_previous_version_can_still_start_a_routine_reassessment(django_user_model):
+    """The previous instance can finish a request after the new schema takes effect."""
+    world = released_world(django_user_model)
+    lot = world["lot"]
+    state = MigrationLoader(connection).project_state([("quality", "0016_quality_event_deadlines")])
+    previous = state.apps.get_model("quality", "Reassessment")
+    entry = previous.objects.create(
+        lot_id=lot.pk,
+        reason="Synthetic scheduled reassessment during upgrade",
+        sample_reference="SYN-RA-OVERLAP",
+        sampled_on=timezone.localdate(),
+        quantity=1,
+        quantity_unit="g",
+        containers="SYN-C001",
+        dates_basis=reassessment._basis(lot),
+        started_by_id=world["people"]["analyst"].pk,
+    )
+    current = reassessment.open_reassessment(lot)
+    assert current.pk == entry.pk and current.selected_tests == []
+    assert current.event == current.event_number == current.origin == ""
+    assert current.storage == current.no_assessment_reason == ""
 
 
 def test_service_checks_the_purpose_source_version_and_role_even_for_direct_calls(world):
