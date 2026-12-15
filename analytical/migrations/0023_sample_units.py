@@ -29,6 +29,14 @@ DECLARE
     test_state text;
     units integer;
 BEGIN
+    -- Check the parent first. An observation on an ordinary test cannot replace
+    -- a signed unit of another test by naming it as the previous reading.
+    IF NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM analytical_observation WHERE id = NEW.supersedes_id
+        AND test_id = NEW.test_id AND replicate = NEW.replicate
+    ) THEN
+        RAISE EXCEPTION 'A correction must keep the same sample unit and test';
+    END IF;
     SELECT state, (requirement->'unit_plan'->>'n')::integer INTO test_state, units
     FROM analytical_analyticaltest
     WHERE id = NEW.test_id AND requirement->>'schema' = 'oq.test-requirement/9'
@@ -44,10 +52,6 @@ BEGIN
                    WHERE test_id = NEW.test_id AND replicate = NEW.replicate) THEN
             RAISE EXCEPTION 'A sample unit already recorded needs a linked correction';
         END IF;
-    ELSIF NOT EXISTS (SELECT 1 FROM analytical_observation
-                      WHERE id = NEW.supersedes_id AND test_id = NEW.test_id
-                      AND replicate = NEW.replicate) THEN
-        RAISE EXCEPTION 'A correction must keep the same sample unit';
     END IF;
     RETURN NEW;
 END;

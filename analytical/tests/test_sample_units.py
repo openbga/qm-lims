@@ -267,6 +267,10 @@ def test_only_distinct_units_with_current_corrections_can_be_signed(people, make
 
     from django.db import DatabaseError, transaction
 
+    _, ordinary_sample = make_lot(number="SYN-OTHER", tests=("tamc",))
+    (ordinary,), _ = services.assign_tests(
+        actor=people["analyst"], sample=ordinary_sample, reason="Synthetic"
+    )
     data = requirement(n=2)
     monkeypatch.setattr(fixtures, "requirement_payload", lambda unused: data)
     _, sample = make_lot(tests=("tamc",))
@@ -299,3 +303,10 @@ def test_only_distinct_units_with_current_corrections_can_be_signed(people, make
     assert incident is None and submitted.reportable_display == "Acceptable"
     review(people, submitted)
     assert test.observations.count() == 3
+    child = copy.copy(correction)
+    child.pk = None
+    child.test = ordinary
+    child.supersedes = correction
+    with pytest.raises(DatabaseError, match="same sample unit and test"), transaction.atomic():
+        child.save(force_insert=True)
+    assert [obs.pk for obs in test.current_observations()][0] == correction.pk
