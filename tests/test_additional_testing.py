@@ -118,7 +118,7 @@ def from_reserve(world, step):
     )
 
 
-def test_additional_tests_preserve_release_dates_and_certificate(world):
+def test_additional_tests_preserve_release_dates_and_certificate(world, approved_issuer):
     lot, people = world["lot"], world["people"]
     _, evidence_hash, blockers = reporting.preview(lot)
     assert not blockers
@@ -246,7 +246,9 @@ def test_service_checks_the_purpose_source_version_and_role_even_for_direct_call
     assert conclude(world, fresh(item)).state == "concluded"
 
 
-def test_conclusion_forbids_every_participant_even_across_roles_and_is_immutable(world):
+def test_conclusion_forbids_every_participant_even_across_roles_and_is_immutable(
+    world, approved_issuer
+):
     from core.models import PINCredential
 
     people = world["people"]
@@ -338,7 +340,7 @@ def test_separate_from_retest_assessments_even_when_expired(client, django_user_
     assert fresh(item).state == "open" and not dates.in_force(lot).use_ended
 
 
-def test_a_failure_opens_an_investigation_then_requires_follow_up(world, client):
+def test_a_failure_opens_an_investigation_then_requires_follow_up(world, client, approved_issuer):
     from impact import services as impact
     from tests.test_reassessment import assess
 

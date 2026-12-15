@@ -45,7 +45,7 @@ from worksheets.tests.test_records import signed as signing_fields
 from worksheets.tests.test_records import url
 from worksheets.tests.test_services import signatures, start
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def native(test):

@@ -59,6 +59,8 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 
 ## Rules and hidden logic
 
+The printed record uses the issuing laboratory in force at export, when available. The manufacturer, batch number, distinct supplier and date of manufacture appear where recorded. Each certificate in the package keeps its own issued details.
+
 - **Additional testing** lists each AT-n record with its event, sample, state, signed comparison and follow-up where present. **Tests after release for an event** lists its tests separately from release testing and reassessments. Their supporting evidence, uses, investigations, signatures and history are included. The corresponding sections in `record.json` are `additional_testing` and `additional_tests`.
 
 - **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
@@ -89,6 +91,7 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 
 ## Related pages
 
+- [Issuing laboratory](/reports/issuer/)
 - [Manufacturing batches](/manufacturing/)
 - [Material lots](/lots/)
 - Lot record (the lot page, which opens this page from **Export record**).

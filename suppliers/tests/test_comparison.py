@@ -32,7 +32,7 @@ from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 from tests.test_supplier_certificates import correct
 from tests.test_supplier_reliance import accept, propose
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def ready(data, lot, **changes):

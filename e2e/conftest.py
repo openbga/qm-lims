@@ -10,6 +10,7 @@ from playwright.sync_api import Browser, BrowserContext, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
 
 from scripts import validation_pack
+from tests.issuer_setup import approved_issuer as approved_issuer  # noqa: F401
 
 # Actions that reach the page's own event handlers or read the state its scripts set up.
 ACTIONS = (

@@ -29,7 +29,7 @@ from core.session_control import signing_context
 from quality import authority
 from quality.models import Lot
 
-from . import certificate_data
+from . import certificate_data, issuer
 from . import evidence as ev
 from .models import RecipientNotification, Report, ReportVersion
 from .render import PDF_FORMAT, RenderError, render_certificate
@@ -239,6 +239,7 @@ def _transition(*, actor, pin, report, kind, expected_version, evidence_hash, re
         obj=report,
         expected_revision=report.revision,
         meaning=meaning,
+        prepare=issuer.lock_current,
         reason=reason,
         permission=ISSUE_ROLE,
         apply=apply,

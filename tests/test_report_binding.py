@@ -11,7 +11,7 @@ from sampling.models import LotAssignment
 from tests.test_integrated_journey import PIN, assign_and_sample, dispose, observed_test
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def test_later_assignment_cannot_replace_disposition_bound_certificate_methods(integrated):

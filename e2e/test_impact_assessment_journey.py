@@ -49,6 +49,7 @@ def decide(page, base, item, decision, rationale, follow_up=""):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("approved_issuer")
 def test_a_failure_after_release_is_assessed_and_its_certificate_withdrawn(
     live_server, django_user_model, artifacts
 ):

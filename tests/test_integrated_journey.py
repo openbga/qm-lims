@@ -25,7 +25,7 @@ from sampling import services as sampling
 from sampling.models import SamplingRecord
 from tests.receipts import on_site_receipt
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 PIN = "84621357"
 PASSWORD = "Synthetic-integration-login-2026!"
 

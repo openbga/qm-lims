@@ -12,6 +12,10 @@ The copy attached to the PDF and the downloaded copy are the same bytes. Staff s
 
 A version issued before certificate data existed has no data. Its PDF is the issued record.
 
+## Laboratory and manufacturer
+
+Earlier files may omit these fields. New versions carry the approved issuing laboratory in `issuing_laboratory` with `name`, `address` and `telephone`. The `lot` object adds `manufacturer`, `manufacturer_location`, `manufacturer_batch`, `supplier` (when different) and `manufactured_on` (calendar date). A supplier’s lot number never substitutes for a missing manufacturer’s batch number. For on-site manufacture the approved laboratory supplies the name and address.
+
 ## Conventions
 
 | Topic | Convention |
@@ -29,7 +33,8 @@ A version issued before certificate data existed has no data. Its PDF is the iss
 |---|---|
 | `schema` | `oq.certificate-data/1` |
 | `certificate` | `number`, `version`, `kind` (`issue` or `amendment`), `amends_version` and `amendment_reason` for an amendment, `recipient` (or null for a general certificate), `scope` (the customer or market scope the certificate is for, or null for all of the lot's requirements), `issued_by`, `issued_at`, `remarks`, `statement` (what the certificate does and does not attest), `synthetic_data` and `notice` |
-| `lot` | `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, and `reassessment` when a reassessment gave the retest date |
+| `issuing_laboratory` | Approved laboratory contact details, where present (see above) |
+| `lot` | Manufacturer and receipt details as above, `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, and `reassessment` when a reassessment gave the retest date |
 | `disposition` | The signed QC disposition: `decision`, `signer`, `signed_at`, `lot_revision` |
 | `rules` | The lot's rule set: `code`, `version`, `revision`, `segment`, effective period and `required_tests` (null on a certificate for one scope) |
 | `additional_rules` | Additional rule sets that apply to the lot (empty on a certificate for one scope) |

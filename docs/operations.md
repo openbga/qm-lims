@@ -25,6 +25,10 @@ Replace both occurrences of `admin` that identify the account if using another u
 
 For an authorized synthetic demonstration in `DEBUG=true`, run `python manage.py seed_demo --actor admin --journey` only after the bootstrap sequence. `--journey` has `demo_quality` approve the seeded configuration and then seeds the [demonstration laboratory](#demonstration-laboratory). The command accepts a superuser actor without the `admin` role but warns that the actor still lacks it; it never assigns roles to that actor. Seeding is deliberate and is not part of deployment or regulated production setup. `--publish-accounts` additionally writes the seeded non-administrator accounts, their shared password and their PIN into the sign-in announcement, signed by `demo_admin`, whose own credentials must differ (`DEMO_ADMIN_PASSWORD`, `DEMO_ADMIN_PIN`). Use it only on an instance meant to be open to anyone who can reach it. The published accounts can no longer change their own password or PIN or set up two-factor sign-in; an administrator's forced password reset or PIN re-enrollment ends that for an account.
 
+## Issuing laboratory at installation or upgrade
+
+Reporting migration 0007 leaves the laboratory details empty. Before the next certificate issue or amendment, have one quality person record the laboratory’s name, address and telephone number under **Certificates → Issuing laboratory**. A different quality person must check and sign the version. Allow time for both steps when upgrading. Existing issued files remain available. A later draft leaves the last signed version in force until its successor is approved.
+
 ## Signed account administration
 
 Accepted limitation: administrators are trusted to perform account administration. An admin who sets an initial or temporary password and requires PIN re-enrollment could act as that account. The application does not prevent this; laboratory SOPs and review of the audit trail (including `account.created`, `account.reset_password` and `account.reenroll_pin`) are the mitigations.
@@ -401,6 +405,7 @@ So that the queues and lists have something in them after a reset, `seed_demo --
 | Supplier `sup-syn-002` and device lots RC-1 through RC-4 under a separate signed rule that keeps identity in-house | `demo_reviewer` can accept results on RC-1 and RC-2. On RC-3, `demo_quality` can confirm the comparison to let `demo_analyst` propose a result on RC-4. The older qualification cannot bypass this hold. |
 | A separate solvent qualification of `sup-syn-002` with an elapsed two-month interval | Reminders, Supplier reconfirmation |
 | A stability study on lot 0009: a pull due now and a pull tested and reviewed, awaiting acceptance | Pulls due now, Pulls awaiting acceptance |
+| Approved contact details for Synthetic Quality Laboratory and a receipt naming both manufacturer and supplier on lot 0009 | Issue a certificate as `demo_quality` and compare the PDF and the certificate data. |
 | A monitoring point with approved limits, a weekly schedule, a sample awaiting review with a reading beyond its alert level | Monitoring samples, excursions |
 | A balance whose calibration runs out in 20 days, a pH meter calibration awaiting acceptance, a reagent lot awaiting release, a released lot that expires in 20 days, a training record awaiting `demo_analyst`'s acknowledgement and `demo_analyst`'s qualification for tensile testing that runs out in 25 days | Equipment, Reagents and standards, Training, Qualifications, Reminders |
 | An access review opened by `demo_auditor` with an open finding | Periodic reviews |

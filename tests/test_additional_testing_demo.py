@@ -14,7 +14,9 @@ from trending import review
 
 
 @pytest.mark.django_db(transaction=True)
-def test_demo_complaint_and_return_keep_the_certified_lot_intact(settings, monkeypatch):
+def test_demo_complaint_and_return_keep_the_certified_lot_intact(
+    settings, monkeypatch, approved_issuer
+):
     ctx = seeded_context(settings, monkeypatch)
     lots = Lots(ctx)
     lots.qualify()

@@ -23,6 +23,8 @@ from core.services import save_rule
 from quality import dates, erp, services
 from quality.models import Lot
 from quality.services import current_receipt
+from reporting import issuer
+from reporting import services as reporting
 from stability import services as stability
 from suppliers.services import create_supplier
 from tests import test_lot_receipt as receipts
@@ -177,6 +179,8 @@ def test_ordinary_release_returns_no_invented_erp_link_and_stops_on_a_later_hold
     integrated, tmp_path
 ):
     lot = release(integrated)
+    # A laboratory can export a signed release before it sets up certificates.
+    assert reporting.preview(lot)[2] == [issuer.MISSING]
     decision = export(integrated, tmp_path / "release.json")
     assert decision["import"] is None and decision["decision"] == "released"
     stability.place_hold(

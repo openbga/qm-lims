@@ -1,9 +1,12 @@
 from django.urls import path
 
-from . import views
+from . import issuer_views, views
 
 app_name = "reporting"
 urlpatterns = [
+    path("reports/issuer/", issuer_views.details, name="issuer"),
+    path("reports/issuer/new/", issuer_views.new, name="issuer_new"),
+    path("reports/issuer/<int:pk>/approve/", issuer_views.approve, name="issuer_approve"),
     path("reports/", views.report_list, name="list"),
     path("reports/new/", views.report_new, name="new"),
     path("reports/check/", views.check, name="check"),
