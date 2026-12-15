@@ -72,13 +72,15 @@ class Migration(migrations.Migration):
                     ("return", "Return"),
                     ("other", "Other event"),
                 ],
+                db_default="",
+                default="",
                 max_length=12,
             ),
         ),
         migrations.AddField(
             model_name="reassessment",
             name="event_number",
-            field=models.CharField(blank=True, max_length=60),
+            field=models.CharField(blank=True, db_default="", default="", max_length=60),
         ),
         migrations.AddField(
             model_name="reassessment",
@@ -94,7 +96,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="reassessment",
             name="no_assessment_reason",
-            field=models.TextField(blank=True),
+            field=models.TextField(blank=True, db_default="", default=""),
         ),
         migrations.AddField(
             model_name="reassessment",
@@ -106,18 +108,20 @@ class Migration(migrations.Migration):
                     ("returned", "Sample returned by a customer"),
                     ("stored", "New sample of the stored lot"),
                 ],
+                db_default="",
+                default="",
                 max_length=12,
             ),
         ),
         migrations.AddField(
             model_name="reassessment",
             name="selected_tests",
-            field=models.JSONField(blank=True, default=list),
+            field=models.JSONField(blank=True, db_default=[], default=list),
         ),
         migrations.AddField(
             model_name="reassessment",
             name="storage",
-            field=models.CharField(blank=True, max_length=240),
+            field=models.CharField(blank=True, db_default="", default="", max_length=240),
         ),
         migrations.AddField(
             model_name="reassessment",

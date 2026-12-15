@@ -243,9 +243,10 @@ class Reassessment(models.Model):
         DIFFER = "differ", "Results differ"
 
     lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="reassessments")
-    event = models.CharField(max_length=12, choices=Event, blank=True)
-    event_number = models.CharField(max_length=60, blank=True)
-    origin = models.CharField(max_length=12, choices=Origin, blank=True)
+    # Older instances still start ordinary reassessments during a rolling deployment.
+    event = models.CharField(max_length=12, choices=Event, blank=True, default="", db_default="")
+    event_number = models.CharField(max_length=60, blank=True, default="", db_default="")
+    origin = models.CharField(max_length=12, choices=Origin, blank=True, default="", db_default="")
     withdrawal = models.OneToOneField(
         "stability.ReserveCustody",
         on_delete=models.PROTECT,
@@ -253,12 +254,12 @@ class Reassessment(models.Model):
         blank=True,
         related_name="additional_testing",
     )
-    storage = models.CharField(max_length=240, blank=True)
-    selected_tests = models.JSONField(default=list, blank=True)
+    storage = models.CharField(max_length=240, blank=True, default="", db_default="")
+    selected_tests = models.JSONField(default=list, db_default=[], blank=True)
     impact_assessment = models.ForeignKey(
         "impact.Assessment", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
-    no_assessment_reason = models.TextField(blank=True)
+    no_assessment_reason = models.TextField(blank=True, default="", db_default="")
 
     reason = models.TextField(help_text="Why the material is examined again.")
     sample_reference = models.CharField("Sample reference", max_length=80, unique=True)
