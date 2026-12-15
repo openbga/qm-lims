@@ -11,4 +11,4 @@ Before issuing or amending a certificate, open **Issuing laboratory** under **Ce
 
 ## Technical notes
 
-Apply reporting migration 0007. The existing oq.certificate-data/1 format adds issuing_laboratory and lot provenance fields.
+Apply reporting migration 0007. The existing `oq.certificate-data/1` format adds `issuing_laboratory` and lot provenance fields.

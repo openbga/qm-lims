@@ -16,7 +16,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   > **Technical notes**
   >
-  > Apply reporting migration 0007. The existing oq.certificate-data/1 format adds issuing_laboratory and lot provenance fields.
+  > Apply reporting migration 0007. The existing `oq.certificate-data/1` format adds `issuing_laboratory` and lot provenance fields.
 
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 
