@@ -4,7 +4,7 @@ urls: reporting:list
 views: reporting.views.report_list
 templates: reporting/report_list.html, includes/grid_toolbar.html, includes/list_results.html, includes/pagination.html, includes/sort_header.html
 models: reporting.Report, reporting.RecipientNotification, quality.Lot
-reviewed: 2026-11-18
+reviewed: 2026-12-15
 summary: Every certificate of analysis in one list. Find a certificate, see whether it is issued, amended or withdrawn, check a certificate file someone holds, or start a new one for a released lot.
 ---
 
@@ -74,12 +74,16 @@ Lists every certificate of analysis (CoA) record so you can find one, check whet
 
 ## Rules and hidden logic
 
+Select **Issuing laboratory** to see which details appear on new certificates. Quality staff record a version there and a second quality person approves it. Issue and amendment require an approved version.
+
 - **Order and paging**: default order is newest first by creation time (ties by newest record); 25 rows per page by default (50 or 100 through **Rows per page** or `per_page`); an out-of-range page shows the last page. Sorting by Status orders by the status shown (Not issued, Issued, Amended, Withdrawn; reversed on a second click), newest first within each status. Unknown sort values fall back to creation time. The server filters, sorts and pages the whole list; the page accepts GET only.
 - **Withdrawn certificates** stay listed with their numbers; a certificate issued later for the same lot and recipient is a new row with the next number.
 - **Draft records**: a record with status "Not issued" is created when a quality user submits the signing form for a released lot and holds no evidence. It stays if the signing fails. Draft records are listed to every viewer.
 - **Authorization**: access is checked on the server for every request; hidden buttons are not the control.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [New certificate of analysis](/reports/new/)
 - [Material lots](/lots/): certificates are only available for released lots.

@@ -432,7 +432,10 @@ class AcceptanceRun:
                 )
             )
 
+        from reporting.issuer import seed_synthetic
+
         author = self.people["author"]
+        seed_synthetic(author, self.people["approver"], self.pin("approver"))
         start = timezone.now() - timedelta(days=1)
         end = timezone.now() + timedelta(days=365)
         with self.step(

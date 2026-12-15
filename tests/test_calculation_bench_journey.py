@@ -35,7 +35,7 @@ from sampling import services as sampling
 from tests.receipts import on_site_receipt
 from tests.test_integrated_journey import PASSWORD, PIN, approve, dispose
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 FORMULA = "titrant_volume * titer / sample_mass * 100"
 INPUTS = [

@@ -328,6 +328,8 @@ FORM_SURFACES = {
     "impact:withdraw": ("md", ("quality",)),
     "impact:nonconformance": ("md", ("quality",)),
     # Certificates of analysis
+    "reporting:issuer_new": ("md", ("quality",)),
+    "reporting:issuer_approve": ("md", ("quality",)),
     "reporting:new": ("lg", ("quality",)),
     # A lookup: the answer shows in the dialog above the form, which stays open for the next file.
     "reporting:check": ("md", EVERYONE),

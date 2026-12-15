@@ -19,6 +19,7 @@ from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 REPORT = "CLR-SYN-2026-0042"
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_contract_laboratory_from_approval_to_certificate(live_server, integrated, artifacts):  # noqa: F811
     data, people = integrated, integrated["people"]

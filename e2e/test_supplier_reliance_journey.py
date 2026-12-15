@@ -73,6 +73,7 @@ class Journey:
         (self.artifacts / f"{name}-failure.html").write_text(self.page.content())
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_supplier_result_from_qualification_to_certificate(
     live_server, django_user_model, artifacts

@@ -1,0 +1,4 @@
+{% if details.manufacturer %}<div><dt>Manufacturer</dt><dd>{{ details.manufacturer }}{% if details.manufacturer_location %}, {{ details.manufacturer_location }}{% endif %}</dd></div>{% endif %}
+{% if details.manufacturer_batch %}<div><dt>Manufacturer’s batch number</dt><dd>{{ details.manufacturer_batch }}</dd></div>{% endif %}
+{% if details.supplier %}<div><dt>Supplier</dt><dd>{{ details.supplier }}</dd></div>{% endif %}
+{% if details.manufactured_on %}<div><dt>Date of manufacture</dt><dd><time datetime="{{ details.manufactured_on }}">{{ details.manufactured_on }}</time></dd></div>{% endif %}

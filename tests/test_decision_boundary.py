@@ -19,7 +19,7 @@ from sampling import services as sampling
 from tests.test_integrated_journey import PIN, approve, assign_and_sample, dispose, observed_test
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def revise(data, low, high):

@@ -39,7 +39,7 @@ from tests.test_integrated_journey import (  # noqa: F401 - the fixture is used 
 )
 from tests.test_stability_testing import assayed, pull_of, shelf_life_of, study_of
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 RAW = b"synthetic balance printout\r\nweight 1.00012 g\r\n"
 PURPOSE = "Synthetic inspection request INS-SYN-001"
 
@@ -54,7 +54,7 @@ def person(django_user_model, name, *roles):
 
 
 @pytest.fixture
-def released(integrated, django_user_model):  # noqa: F811
+def released(integrated, django_user_model, approved_issuer):  # noqa: F811
     """The integrated journey to an issued certificate, with a raw-data file and a review of
     part of the lot's audit trail. A second lot exists that must never appear in the export."""
     data, people = integrated, integrated["people"]

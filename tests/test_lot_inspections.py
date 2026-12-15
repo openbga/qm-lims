@@ -30,7 +30,7 @@ from tests.receipts import on_site_receipt, supplier_receipt
 from tests.test_integrated_journey import PASSWORD, PIN, dispose
 from tests.test_result_types_journey import record, review, submit
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 ROLES = {
     "author": ["quality"],
     "approver": ["quality"],

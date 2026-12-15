@@ -11,7 +11,7 @@ from reporting import services
 from reporting.models import Report, ReportVersion
 from reporting.tests.conftest import PASSWORD, PIN, build_lot
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 @pytest.fixture

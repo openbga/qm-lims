@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url %}{% endblock %}
+{% block page_actions %}
+{% if quality %}<a class="btn {% if can_approve %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{% url 'reporting:issuer_new' %}">{% icon name="plus-lg" %}New laboratory details</a>{% endif %}
+{% if can_approve %}<a class="btn btn-primary" href="{% url 'reporting:issuer_approve' pending.pk %}">{% icon name="vector-pen" %}Approve laboratory details</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if not current %}{% notice tone="danger" label="Cannot issue" blocking=True %}Certificates cannot be issued or amended until a second quality person approves the laboratory details.{% endnotice %}{% endif %}
+{% if pending %}{% notice tone="info" label="Awaiting approval" %}Version {{ pending.version }} needs approval by a quality person other than {{ pending.author|person }}.{% endnotice %}{% endif %}
+{% if current %}{% panel title="In force" heading_id="issuer-current" %}
+  <dl class="vr-facts">
+    {% fact label="Version" value=current.version %}
+    {% fact label="Laboratory name" value=current.name %}
+    {% fact label="Address" value=current.address %}
+    {% fact label="Telephone number" value=current.telephone %}
+  </dl>
+{% endpanel %}{% endif %}
+{% panel title="Laboratory details" heading_id="issuer-history" table=True %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table mb-0" aria-labelledby="issuer-history">
+      <thead><tr><th scope="col">Version</th><th scope="col">Laboratory</th><th scope="col">Recorded by</th><th scope="col">Approval</th></tr></thead>
+      <tbody>
+        {% for row in history %}
+        <tr><th scope="row">{{ row.version }}</th>
+        <td class="vr-wrap">{{ row.name }}<span class="vr-sub">{{ row.address }}</span><span class="vr-sub">{{ row.telephone }}</span></td>
+        <td>{{ row.author|person }}<span class="vr-sub">{{ row.created_at|when:"seconds" }}</span></td>
+        <td>{% if row.signature %}Approved by {{ row.signature.signer_name }}<span class="vr-sub">{{ row.signature.signed_at|when:"seconds" }} · revision {{ row.signature.revision }}</span>{% elif row == pending %}Awaiting approval{% else %}Replaced before approval{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="4">No laboratory details recorded yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% fill footer %}{% if history %}{% pagination page_obj=history noun="versions" %}{% endif %}{% endfill %}
+{% endpanel %}
+{% endblock %}

@@ -1101,7 +1101,12 @@ def _build(actor, lot_pk, purpose, archive):
         }
         for label, title in REFERENCED.items()
     ]
+    from .issuer import current, provenance
+
+    laboratory = current()
     meta = {
+        "issuing_laboratory": laboratory,
+        "provenance": provenance(lot, laboratory),
         "id": export_id,
         "exported_at": iso(exported_at),
         "exported_by": people[actor.pk],

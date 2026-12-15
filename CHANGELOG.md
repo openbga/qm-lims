@@ -4,9 +4,19 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-14)
+## December 2026 (2026-12-01 to 2026-12-15)
 
 ### High impact
+
+- **Added**: Name the issuing laboratory and manufacturer on certificates · Certificates · 2026-12-15
+
+  Before issuing or amending a certificate, open **Issuing laboratory** under **Certificates** and have a second quality person approve the laboratory’s name, address and telephone number. New certificates and printed lot records show these details and the available manufacturer and batch information. Earlier certificates keep their original files.
+
+  In the application: **Issuing laboratory**
+
+  > **Technical notes**
+  >
+  > Apply reporting migration 0007. The existing oq.certificate-data/1 format adds issuing_laboratory and lot provenance fields.
 
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 

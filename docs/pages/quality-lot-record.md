@@ -4,7 +4,7 @@ urls: quality:lot_record
 views: reporting.views.lot_record_export
 templates: reporting/lot_record.html, reporting/pdf/lot_record.html, reporting/pdf/_lot_record_entry.html
 models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, manufacturing.Batch, manufacturing.Link, sampling.SamplePreparation, catalog.InspectionDecision, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.ProductionFacts, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, worksheets.ReadingOrigin, analytical.Observation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Download one lot's complete record as a single ZIP file, to keep or hand over for an inspection or review. Exporting changes nothing and is recorded in the lot's audit trail.
 ---
 
@@ -59,6 +59,8 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 
 ## Rules and hidden logic
 
+The printed record uses the issuing laboratory in force at export, when available. The manufacturer, batch number, distinct supplier and date of manufacture appear where recorded. Each certificate in the package keeps its own issued details.
+
 - **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
 - When a worksheet names a lot sample, the package includes the worksheet, every version of its entries, any checklist and method it names, resource uses, signatures and worksheet audit history. A free-form entry includes any plan, cited record ID, revision, register, structure notation with its format and site checksum. The original site file stays outside the export. Standalone worksheets stay outside the package. Notes added after issue leave signed decisions and certificates unchanged.
 
@@ -86,6 +88,8 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 - **Not enforced by this page**: whether a package serves as a true copy for the laboratory's records is part of the laboratory's validation of this function. The software does not sign or certify the package.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [Manufacturing batches](/manufacturing/)
 - [Material lots](/lots/)

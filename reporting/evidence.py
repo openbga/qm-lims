@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.models import ElectronicSignature
 from quality.models import Lot
 
-from . import conformity, container_results
+from . import conformity, container_results, issuer
 
 SCHEMA = "oq.coa/1"
 # Hold states that do not block. Any other state, including an unknown one, blocks.
@@ -406,6 +406,12 @@ def collect_evidence(lot):
         evidence["dates"] = dates
         # The certificate asserts the dates: whoever recorded them is one of its authors.
         evidence["authors"] = sorted(set(evidence["authors"]) | _dates_author_ids(lot))
+    laboratory = issuer.current()
+    evidence["issuing_laboratory"] = laboratory
+    evidence["provenance"] = issuer.provenance(lot, laboratory)
+    evidence["authors"] = sorted(
+        set(evidence["authors"]) | issuer.provenance_authors(lot, evidence["provenance"])
+    )
     return evidence
 
 
@@ -477,6 +483,8 @@ def blockers(evidence, scope=""):
     for hold in evidence.get("holds") or []:
         if hold.get("status") not in CLEARED_HOLD_STATES:
             problems.append(f"Open hold: {hold.get('description') or hold.get('id')}.")
+    if not evidence.get("issuing_laboratory"):
+        problems.append(issuer.MISSING)
     problems += date_blockers(evidence.get("dates"), timezone.localdate())
     problems += conformity.scope_blockers(evidence, scope)
     return problems

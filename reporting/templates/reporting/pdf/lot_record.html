@@ -51,8 +51,10 @@ document's own title, section and record rules. Layout only: every printed word 
 <p class="ids"><span class="docid">Record of lot {{ meta.lot.number }} · exported {{ exported }} · export {{ meta.id }}</span></p>
 {% if synthetic_notice %}<p class="notice">Synthetic demonstration data. This document has no regulatory or commercial standing.</p>{% endif %}
 <h1>Record of lot {{ meta.lot.number }}</h1>
+{% include "reporting/_issuer.html" with laboratory=meta.issuing_laboratory only %}
 <dl class="vr-facts">
   <div><dt>Material</dt><dd>{{ meta.lot.material }}</dd></div>
+  {% include "reporting/_manufacturer.html" with details=meta.provenance only %}
   <div><dt>Status</dt><dd>{{ meta.lot.state|capfirst }}</dd></div>
   {% if container_requirements %}<div><dt>Tests for each sampled container</dt><dd>{{ container_requirements.tests|join:", " }}. {{ container_requirements.exclusions }}</dd></div>{% endif %}
   <div><dt>Record revision</dt><dd>{{ meta.lot.revision }}</dd></div>

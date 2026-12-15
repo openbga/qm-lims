@@ -4,7 +4,7 @@ urls: reporting:issue_preview
 views: reporting.views.issue_preview
 templates: reporting/preview.html, reporting/_certificate.html, reporting/_method.html
 models: quality.Lot, quality.LotDates, reporting.Report, core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: The certificate that would be issued for a lot, for all its requirements or for one scope, built from its current signed evidence, and anything that stops it. Nothing is issued here.
 ---
 
@@ -80,6 +80,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
+
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 - For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
@@ -99,6 +101,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 - **No mutation**: viewing writes no audit event; a scope in the address is only read. The page works for any lot, so an unreleased lot simply lists its blockers. Unknown lot: 404. GET only.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [New certificate of analysis](/reports/new/)
 - Sign and issue certificate (follows from this page), the certificate record, [Material lots](/lots/).
