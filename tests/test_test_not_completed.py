@@ -653,7 +653,9 @@ def test_the_pages_offer_the_record_to_quality_and_show_what_follows(world, clie
     assert "signed that this test cannot be completed" in text
     assert "the sample was lost, damaged or used up" in text
     repeat = AnalyticalTest.objects.get(parent=assay)
-    assert reverse("analytical:test_detail", args=[repeat.pk]) in text
+    repeat_url = reverse("analytical:test_detail", args=[repeat.pk])
+    # A linked identifier keeps the identifier figures in the link colour (a.vr-id-link).
+    assert f'<a class="vr-id-link" href="{repeat_url}">{repeat.label}</a>' in text
     assert page not in text
     listing = client.get(reverse("analytical:test_list"), {"state": "not_completed"})
     assert assay.label in listing.content.decode()

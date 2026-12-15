@@ -650,6 +650,7 @@ a:hover,
    slashed-zero figures, so 0/O stay distinct and digits line up. */
 time,
 .vr-id,
+.vr-id-link,
 .vr-data,
 .vr-count,
 .vr-timeline-meta,
@@ -661,7 +662,7 @@ time,
 
 /* Identifiers display verbatim: an uppercase role (panel title, fact label, table head, route
    label) never changes their case or spacing. */
-:is(.vr-id, .vr-data, code, kbd, samp, [data-identifier]) {
+:is(.vr-id, .vr-id-link, .vr-data, code, kbd, samp, [data-identifier]) {
   text-transform: none;
   letter-spacing: 0;
 }
@@ -669,6 +670,22 @@ time,
 .vr-id {
   color: var(--vr-text-strong);
   font-weight: var(--vr-font-weight-bold);
+  white-space: nowrap;
+}
+
+/* A linked identifier outside a table's first column (there it is a.vr-row-link.vr-id): the
+   figures and weight of .vr-id in the link colour of both themes, underlined on hover like any
+   link. It is kept whole: it moves to the next line in one piece and breaks inside only when it
+   alone is wider than its box (a narrow notice or fact). In a table it is a regular-weight link
+   on the row's line. */
+.vr-id-link {
+  display: inline-block;
+  max-width: 100%;
+  font-weight: var(--vr-font-weight-bold);
+  overflow-wrap: break-word;
+}
+
+.vr-table .vr-id-link {
   white-space: nowrap;
 }
 
@@ -2493,7 +2510,8 @@ a.vr-navlink[aria-current="page"]:hover {
   --vr-row-fill: var(--vr-row-stripe);
 }
 
-.vr-table.table-hover > tbody > tr:hover > th[scope="row"]:first-child {
+.vr-table.table-hover > tbody > tr:hover > th[scope="row"]:first-child,
+.vr-table > tbody > tr:has(.vr-row-link):hover > th[scope="row"]:first-child {
   --vr-row-fill: var(--vr-row-hover);
 }
 

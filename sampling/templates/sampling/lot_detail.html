@@ -80,7 +80,7 @@
     <dl class="vr-facts">
       {% fact label="Inspection" %}<strong>{{ item.test_code }} · {{ item.get_severity_display }}</strong> · <a href="{% url 'catalog:specification_revision' item.specification_revision_id %}">{{ item.specification_revision }}</a> ({{ item.specification_revision.specification.scope }}) · {% if item.frozen %}in current assignment{% else %}outside current assignment{% endif %}{% endfact %}
       {% fact label="Confirmed population" %}{{ item.population }} items · receipt {{ item.receipt_id }} · {{ item.receipt.shipment_ref }}{% endfact %}
-      {% fact label="Series" %}Decision {{ item.sequence }}{% if item.previous %}, after {{ item.previous.get_severity_display }} on <a href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a>{% endif %}{% endfact %}
+      {% fact label="Series" %}Decision {{ item.sequence }}{% if item.previous %}, after {{ item.previous.get_severity_display }} on <a class="vr-id-link" href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a>{% endif %}{% endfact %}
       {% fact label="Site record" %}{{ item.evidence }}{% endfact %}
       {% fact label="Reason" %}{{ item.reason }} · signed at lot revision {{ item.lot_revision }}{% endfact %}
     </dl>
