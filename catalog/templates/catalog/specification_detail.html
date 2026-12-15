@@ -20,7 +20,7 @@
       <tbody>
         {% for revision in revisions %}
         <tr>
-          <th scope="row"><a href="{% url 'catalog:specification_revision' revision.pk %}">Version {{ revision.version }}</a></th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'catalog:specification_revision' revision.pk %}">Version {{ revision.version }}</a></th>
           <td>{% include "catalog/includes/revision_status.html" with status=revision.status plain=True only %}</td>
           <td>{% include "catalog/includes/effective.html" with revision=revision only %}</td>
           <td class="text-end">{{ revision.test_count }}</td>

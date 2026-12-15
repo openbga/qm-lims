@@ -10,7 +10,7 @@
     <dl class="vr-facts mb-0">
       {% fact label="Material and stage" %}{{ current.material }} · {{ current.get_stage_display }}{% endfact %}
       {% fact label="Scopes" %}{{ current.scope_list|join:", " }}{% endfact %}
-      {% fact label="Specifications in force" %}{% for spec in preview.specifications %}<a href="{% url 'catalog:specification_revision' spec.revision_id %}">{{ spec.code }} v{{ spec.version }}</a> ({{ spec.scope }}){% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
+      {% fact label="Specifications in force" %}{% for spec in preview.specifications %}<a class="vr-id-link" href="{% url 'catalog:specification_revision' spec.revision_id %}">{{ spec.code }} v{{ spec.version }}</a> ({{ spec.scope }}){% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
       {% if preview.additional_rules %}{% fact label="Additional rule sets in force" %}{% for rule in preview.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}{% endif %}
       {% if preview.plan %}{% fact label="Sampling plan" %}{{ preview.plan }}{% if preview.plan.pk == current.plan_revision_id %} · kept{% endif %}{% endfact %}{% endif %}
       {% fact label="Rule set" %}{{ lot.rules }}{% if preview.rules.pk != lot.rules_id %} <span aria-hidden="true">→</span><span class="visually-hidden">replaced by</span> <strong>{{ preview.rules }}</strong>, the version in force{% endif %}{% endfact %}

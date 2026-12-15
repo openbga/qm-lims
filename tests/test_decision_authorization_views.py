@@ -104,6 +104,8 @@ def test_a_released_lot_shows_the_qualification_and_who_may_issue(client, world)
     detail = client.get(reverse("laboratory:qualification_detail", args=[held.pk]))
     body = text(detail)
     assert "Decisions relying on it" in body and "Release" in body and lot.number in body
+    url = reverse("quality:lot_detail", args=[lot.pk])
+    assert f'<a class="vr-id-link" href="{url}">{lot.number}</a>' in detail.text
     assert "Release decisions" in body  # Qualified for
 
 

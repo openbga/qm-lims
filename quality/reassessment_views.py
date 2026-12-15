@@ -270,7 +270,10 @@ def reassessment_detail(request, pk):
             ("Started", stamp(item.started_at)),
             ("New retest date", calendar_day(item.retest_on)),
             *(
-                ("Concluded under", cell(entry["label"], entry["href"], sub=entry["text"]))
+                (
+                    "Concluded under",
+                    cell(entry["label"], entry["href"], sub=entry["text"], identifier=True),
+                )
                 for entry in authority.describe(
                     (item.result_evidence or {}).get(authority.AUTHORIZATION), authority.RELEASE
                 )

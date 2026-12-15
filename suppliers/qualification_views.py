@@ -215,8 +215,16 @@ def _accepted_section(qualification):
                 state = status("No longer stands", "danger")
         rows.append(
             [
-                cell(item.label, reverse("quality:acceptance_detail", args=[item.pk])),
-                cell(item.lot.number, reverse("quality:lot_detail", args=[item.lot_id])),
+                cell(
+                    item.label,
+                    reverse("quality:acceptance_detail", args=[item.pk]),
+                    identifier=True,
+                ),
+                cell(
+                    item.lot.number,
+                    reverse("quality:lot_detail", args=[item.lot_id]),
+                    identifier=True,
+                ),
                 item.lot.state.capitalize(),
                 f"{evidence['name']} ({item.test_code})",
                 f"{stated['result']} {evidence['unit']}".strip(),
@@ -311,7 +319,7 @@ def qualification_detail(request, pk):
                 [("Lot", False), ("Received", False), ("Receipt recorded", False)],
                 [
                     [
-                        cell(r.number, reverse("quality:lot_detail", args=[r.pk])),
+                        cell(r.number, reverse("quality:lot_detail", args=[r.pk]), identifier=True),
                         calendar_day(r.day),
                         stamp(r.recorded),
                     ]
@@ -339,6 +347,7 @@ def qualification_detail(request, pk):
                             reverse(
                                 "quality:lot_detail", args=[event.lot_id or event.basis["due_lot"]]
                             ),
+                            identifier=True,
                         ),
                         event.get_state_display(),
                         stamp(event.signed_at),

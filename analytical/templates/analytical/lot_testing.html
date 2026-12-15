@@ -105,7 +105,7 @@
 {% endif %}
 {% panel title="Investigations" heading_id="inv-heading" count=investigations|length class="mb-3" %}
     {% if investigations %}
-    <ul class="list-unstyled mb-0">{% for inv in investigations %}<li class="mb-1"><a href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> {% include "analytical/_investigation_status.html" with inv=inv plain=True only %} {{ inv.trigger }}</li>{% endfor %}</ul>
+    <ul class="list-unstyled mb-0">{% for inv in investigations %}<li class="mb-1"><a class="vr-id-link" href="{% url 'analytical:investigation_detail' inv.pk %}">{{ inv.label }}</a> {% include "analytical/_investigation_status.html" with inv=inv plain=True only %} {{ inv.trigger }}</li>{% endfor %}</ul>
     {% else %}
     {% empty_state title="No investigations" body="Out-of-specification results open an investigation here automatically." %}
     {% endif %}
