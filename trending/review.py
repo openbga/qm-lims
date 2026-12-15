@@ -983,6 +983,8 @@ def read(material, start, end):
             item = reassessment
             additional.rows.append(
                 {
+                    "record_id": item.pk,
+                    "lot_id": item.lot_id,
                     "record": item.label,
                     "lot": item.lot.number,
                     "event": item.get_event_display(),

@@ -26,14 +26,17 @@ summary: Review one material's lots, test statistics, investigations, stability 
 1. Look for [[Ongoing stability]] after [[Results by test]].
 2. Compare the count against the rule for each manufacture year and packaging type. Read the reason a study is left out.
 3. Check late starts and additional work. The same count repeats for every study on a line.
+
+### Check a complaint or return
+
+1. Find the event number under [[Additional testing]]. Check the lot, sample and comparison with the results at release.
+2. Open the AT-n record to read the results and any follow-up. Open the lot number to check the original decision.
+
 ### Take the data to the review
 
 1. Show the data for the material and period.
 2. Select [[Export data]] and give the purpose on the form that opens. See Export review data for the package.
-
-### Find what the review does not hold
-
-1. Scroll to [[Kept in the quality system, not here]]. Take those records from the quality system.
+3. Read [[Kept in the quality system, not here]] and collect those records separately.
 
 ## Good to know
 
@@ -63,6 +66,7 @@ Collects, for one material and one period, what the laboratory's records hold th
   - otherwise the facts Material, Period, Lots in the review and one count for each lot status present (for example Released, Rejected, Quarantine).
 - **Results by test** panel: one row per stage and test code, with columns Test (code, then name and unit), Stage, Results, Not conforming, Minimum, Maximum, Mean, Standard deviation and Acceptance criteria. Empty state "No reviewed result" ("None of the lots in the review has a reviewed result yet.").
 - **Ongoing stability** appears when the material has yearly lines or studies with recorded manufacture years in scope.
+- **Additional testing** lists records opened or concluded in the period, in order of opening. It appears only when there is a record to show. The footer offers 25, 50 or 100 rows per page. Changing the page leaves the material and dates in place.
 - **What the export holds** panel: one row per file with File and what it holds (the file name, with what it holds beneath) and Rows.
 - **Kept in the quality system, not here** panel: always shown. It lists the records this system does not hold: complaints, quality-related returns and recalls and their investigations; deviations and nonconformances other than the laboratory's investigations and impact assessments, and the effectiveness of corrective and preventive actions; changes to the manufacturing process, marketing authorisation variations and post-marketing commitments; the qualification status of plant equipment and utilities; contractual arrangements, and the review's own evaluation, conclusions and actions.
 
@@ -72,6 +76,7 @@ Collects, for one material and one period, what the laboratory's records hold th
 |---|---|---|---|
 | **Show data** | Always | Admin, auditor, quality | Reads the data for the material and period in the form; the choices are kept in the address |
 | **Clear all** | A material is chosen or the period is not the default | Admin, auditor, quality | Returns to the page with no material and the default period |
+| AT-n or lot number | A row under Additional testing | Admin, auditor, quality | Opens the additional testing record or the released lot |
 | **Export data** | A material is chosen and the review is not empty | Admin, auditor, quality | Opens Export review data for the same material and period |
 
 ## Fields
@@ -93,11 +98,12 @@ Collects, for one material and one period, what the laboratory's records hold th
 | Acceptance criteria | `AnalyticalTest.requirement` | Text | — | Distinct criteria the results were judged against, from the requirement frozen on each test |
 | Year and packaging, Rule, Distinct lots and Status | `Protocol.annual_batches`, `ProductionFacts.year`, `Study.packaging` | Local year, version and counts | When present | Each whole manufacture year touched by the period. The demonstration marks its synthetic prior year |
 | Lot, Study, Time zero and Enrolment | `Study.lot`, `Study.identifier`, `Study.state`, `Study.start_date`, `Study.additional_reason` | Text and date | When present | Current state, actual start and contribution to the yearly line |
+| Record, Status, Lot, Event, Sample and Comparison with release | `Reassessment.id`, `state`, `lot`, `event_number`, `event`, `sample_reference`, `origin`, `outcome` | Identifiers and text | When present | The event and sample identify the additional testing. An open record shows Awaiting comparison. A signed record shows Results agree or Results differ |
 | File and what it holds, Rows | — | Text, count | — | The export's files, what each holds and how many rows each would hold |
 
 ## Rules and hidden logic
 
-- **Additional testing** appears in the export counts. Open `additional-testing.csv` for each event opened or concluded in the period, its sample, state, signed conclusion and any assessment or explanation. Match AT-n to the Work column of `results.csv`.
+- **Additional testing** shows the signed comparison separately from release statistics. The export includes all matching records, even those on other pages. Open `additional-testing.csv` for each event opened or concluded in the period, its sample, state, signed conclusion and any assessment or explanation. Match AT-n to the Work column of `results.csv`.
 
 - **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, signer, time and reason. **Lab minus supplier** holds the signed difference when available. New comparisons keep an estimated result as shown and leave the difference blank.
 

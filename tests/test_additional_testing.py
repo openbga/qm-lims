@@ -399,7 +399,9 @@ def test_a_withdrawal_cannot_be_assigned_twice_in_parallel(world, monkeypatch):
     assert Reassessment.objects.filter(withdrawal=step).count() == 1
 
 
-def test_lot_record_and_product_review_keep_additional_tests_out_of_release_statistics(world):
+def test_lot_record_and_product_review_keep_additional_tests_out_of_release_statistics(
+    world, client
+):
     import json
 
     from tests.test_lot_record_export import export, section, unpack
@@ -413,6 +415,15 @@ def test_lot_record_and_product_review_keep_additional_tests_out_of_release_stat
     rows = data.table("additional_testing").rows
     assert len(rows) == 1 and rows[0]["record"] == item.label
     assert rows[0]["outcome"] == "Results agree" and rows[0]["event_number"] == REFERENCE
+    client.force_login(actor)
+    page = client.get(
+        reverse("trending:product_review"),
+        {"material": world["material"].pk, "start": day, "end": day, "per_page": "50"},
+    )
+    assert page.status_code == 200
+    assert page.context["additional_testing"].paginator.per_page == 50
+    assert reverse("quality:additional_testing_detail", args=[item.pk]) in page.text
+    assert REFERENCE in page.text and "Results agree" in page.text
     assert data.table("by_test").rows == before.table("by_test").rows
     assert not data.table("reassessments").rows
     assert (
