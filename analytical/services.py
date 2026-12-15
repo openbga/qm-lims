@@ -400,7 +400,10 @@ CRITERIA_CHANGED = (
 def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria_hash):
     """Create the tests of a stability pull or a reassessment (``field`` names the column),
     one for each test its source requires now. See ``assign_pull_tests``."""
-    require_role(actor, ANALYST)
+    # Quality chooses the tests of a complaint or return at opening. Recheck the purpose
+    # and role under the lock, including for callers outside the form.
+    additional = field == "reassessment" and bool(subject.event)
+    require_role(actor, QUALITY if additional else ANALYST)
     _require_reason(reason)
     with transaction.atomic():
         # Same order as ``assign_tests``: the account, the subject's tests, then the subject.
@@ -412,6 +415,9 @@ def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria
             .values_list("pk", flat=True)
         )
         (locked,) = source().lock([subject.pk])
+        if field == "reassessment" and bool(locked.event) != additional:
+            raise ValidationError(STALE)
+        require_role(actor, QUALITY if additional else ANALYST)
         # Read after the subject lock: tests another analyst assigned while this waited are
         # seen.
         existing = set(
@@ -2865,7 +2871,11 @@ REASSESSMENT_RESAMPLE = (
 
 def no_other_sample(test):
     """Why a test of a stability pull or a reassessment is not resampled."""
-    return PULL_RESAMPLE if test.pull_id is not None else REASSESSMENT_RESAMPLE
+    if test.pull_id is not None:
+        return PULL_RESAMPLE
+    if test.reassessment.event:
+        return "Additional testing uses one sample. Authorize a retest of that sample."
+    return REASSESSMENT_RESAMPLE
 
 
 def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reason, sample=None):

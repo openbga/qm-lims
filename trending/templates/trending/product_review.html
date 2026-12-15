@@ -63,6 +63,24 @@
 {% endpanel %}
 {% endif %}
 {% endwith %}
+{% if additional_testing %}
+{% panel title="Additional testing" heading_id="additional-heading" table=True class="mb-3" %}
+  {% panel_section %}These records were opened or concluded during the period. They do not count toward the statistics in Results by test.{% endpanel_section %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="additional-heading">
+    <caption class="visually-hidden">Tests after release and their signed comparison with release results</caption>
+    <thead><tr><th scope="col">Record</th><th scope="col">Status</th><th scope="col">Lot</th><th scope="col">Event</th><th scope="col">Sample</th><th scope="col">Comparison with release</th></tr></thead>
+    <tbody>{% for row in additional_testing %}<tr>
+      <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:additional_testing_detail' row.record_id %}">{{ row.record }}</a></th>
+      <td>{{ row.state }}</td>
+      <td><a class="vr-id-link" href="{% url 'quality:lot_detail' row.lot_id %}">{{ row.lot }}</a></td>
+      <td class="vr-wrap"><span class="vr-id">{{ row.event_number }}</span><span class="vr-sub">{{ row.event }}</span></td>
+      <td class="vr-wrap"><span class="vr-id">{{ row.sample }}</span><span class="vr-sub">{{ row.origin }}</span></td>
+      <td class="vr-wrap">{{ row.outcome|default:"Awaiting comparison" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% fill footer %}{% pagination page_obj=additional_testing noun="additional testing records" sizes=True %}{% endfill %}
+{% endpanel %}
+{% endif %}
 {% panel title="What the export holds" heading_id="export-heading" table=True class="mb-3" %}
   <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="export-heading">
     <caption class="visually-hidden">The files of the export and how many rows each holds</caption>

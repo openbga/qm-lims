@@ -4,7 +4,7 @@ urls: analytical:isolate_detail
 views: analytical.isolate_views.isolate_detail
 templates: ops/record.html
 models: analytical.Isolate, analytical.IsolateIdentification, analytical.AnalyticalTest, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One isolate picked from a test of a lot, stability pull or reassessment: what it was identified as, where it came from, its identifications with their review, signatures and history. Analysts identify it; a reviewer signs.
 ---
 
@@ -43,8 +43,8 @@ Shows one isolate of a test of a lot, a stability pull or a reassessment with it
 
 ## Layout
 
-- **Header**: "Isolate LI-n · " and the lot number, the pull identifier (STUDY-Pn) or the reassessment label (RA-n), the state (Awaiting identification, Awaiting review, Identified), the identifier, "Revision N" and the action buttons. Breadcrumbs (Testing, Isolates, LI-n).
-- **Notice**: "Lot released", "Pull accepted" or "Reassessment concluded" (info; it was decided with this isolate as identified here and its isolates no longer change), "No longer changes" (info; a missed pull, a closed study or a withdrawn reassessment, with the reason), else "Awaiting identification" (amber; "Record what the isolate was identified as once the result is in, then a reviewer reviews it.") or "Awaiting review" (amber; "A reviewer who recorded neither the isolate nor this identification reviews it."), each followed by "The lot is not released until then.", "The pull is not accepted until then." or "The reassessment is not concluded until then." while that decision is still to take (a lot in quarantine, a pulled pull of an active study, an open reassessment). None once the current identification is reviewed and nothing is decided.
+- **Header**: "Isolate LI-n · " and the lot number, the pull identifier (STUDY-Pn) or the reassessment (RA-n) or additional testing (AT-n) label, the state (Awaiting identification, Awaiting review, Identified), the identifier, "Revision N" and the action buttons. Breadcrumbs (Testing, Isolates, LI-n).
+- **Notice**: "Lot released", "Pull accepted", "Reassessment concluded" or "Additional testing concluded" (info; it was decided with this isolate as identified here and its isolates no longer change), "No longer changes" (info; a missed pull, a closed study or a withdrawn reassessment, with the reason), else "Awaiting identification" (amber; "Record what the isolate was identified as once the result is in, then a reviewer reviews it.") or "Awaiting review" (amber; "A reviewer who recorded neither the isolate nor this identification reviews it."), each followed by "The lot is not released until then.", "The pull is not accepted until then." or "The reassessment is not concluded until then." while that decision is still to take (a lot in quarantine, a pulled pull of an active study, an open reassessment). None once the current identification is reviewed and nothing is decided.
 - **Details**: Organism (with how far it was identified beneath), Same organism (see Rules), Lot (a lot's tests: link to the lot's testing page, with the material) or Stability pull or Reassessment (link, with the lot and material beneath), Sample (a lot sample's reference with the time collected; for a pull "Time point …" with "Pulled <date>"; for a reassessment its sample with "Sampled <date>"), Picked from (the test, as a link, with its replicates as recorded, its reportable result once evaluated, or "No result yet"), Acceptance, Colony, Recorded by, Recorded.
 - **Identifications** (the latest first, with the note "The latest first. A later identification replaces the one before it; the earlier one is kept."): Organism (with, for a replacement, "Replaces the earlier identification: <reason>" beneath), Identified to, Method (with the system and score beneath), Where ("In house", or the contract laboratory code with the report reference), Identified on, Recorded by, Review (Reviewed, Awaiting review or Replaced before review). Method, Where and Recorded by give way first on narrow screens. Empty: "No identification yet."
 - **Signatures** and **History**: the review signatures and the audit events of the isolate and its identifications.
@@ -66,7 +66,7 @@ Shows one isolate of a test of a lot, a stability pull or a reassessment with it
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Organism | `IsolateIdentification.organism` | "Genus species", "Genus sp.", Gram stain and cell form in words, "Not identified" or "Not identified yet" | — | The current identification |
-| Lot, Stability pull, Reassessment, Sample | `AnalyticalTest.lot`, `pull`, `reassessment`, `sample` | Number with material; pull or reassessment with its lot; reference with time or date | — | Where the colony comes from |
+| Lot, Stability pull, Reassessment, Additional testing, Sample | `AnalyticalTest.lot`, `pull`, `reassessment`, `sample` | Number with material; pull or reassessment with its lot; reference with time or date | — | Where the colony comes from |
 | Picked from | `Isolate.test` | Test label, name and code | — | The count or presence or absence test the colony was picked from |
 | Acceptance | `AnalyticalTest.spec` | Text | — | The test's frozen acceptance criterion |
 | Colony | `Isolate.colony` | Text | — | What the colony looked like |
@@ -79,6 +79,8 @@ Shows one isolate of a test of a lot, a stability pull or a reassessment with it
 | Review | `IsolateIdentification.state` | Reviewed, Awaiting review, Replaced before review | — | Whether the identification is signed |
 
 ## Rules and hidden logic
+
+- If the test belongs to additional testing, the AT-n link opens the record for the event. Any outstanding identification or review blocks the comparison. Its signature closes this isolate to changes.
 
 - **State shown**: Awaiting identification until the first identification is recorded; Awaiting review while the current one is unsigned; Identified once it is reviewed.
 - **Current identification**: the one no later identification replaces. Each replacement links to the one it replaces; the earlier ones stay as recorded.

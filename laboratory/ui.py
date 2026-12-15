@@ -532,7 +532,7 @@ def signatures_for(*objs):
 
 def record_name(obj):
     """A record as people name it: its kind (the model's verbose name) and its identifier."""
-    kind = str(obj._meta.verbose_name)
+    kind = getattr(obj, "subject_name", None) or str(obj._meta.verbose_name)
     identifier = getattr(obj, "identifier", None) or getattr(obj, "label", None) or str(obj)
     return f"{kind[:1].upper()}{kind[1:]} {identifier}"
 

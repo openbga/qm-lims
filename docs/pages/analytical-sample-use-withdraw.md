@@ -4,7 +4,7 @@ urls: analytical:sample_use_withdraw
 views: analytical.sample_use_views.sample_use_withdraw
 templates: catalog/form.html
 models: analytical.SampleUseWithdrawal, analytical.SampleUse, analytical.AnalyticalTest, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-15
 summary: Withdraw a quantity of sample recorded as used in error, while the test is open. It stays in the test's record marked withdrawn, and its quantity counts as left again.
 ---
 
@@ -51,6 +51,8 @@ Correct a quantity of sample recorded as used without erasing it.
 | Test, Taken from, Quantity used, Used | — | Display | — | The use being withdrawn |
 
 ## Rules and hidden logic
+
+- For an AT-n test the quantity returns to the available balance of the additional testing sample. It leaves the original reserve withdrawal unchanged. The action needs an open test and open AT-n record, advances both revisions and excludes you from signing the comparison.
 
 - **Refusals**: "This use was already withdrawn."; "T-n is <state>: what it used is kept as recorded."; the lot's reason when it is no longer in quarantine, or the pull's or reassessment's when it takes no more testing (for example "This pull is accepted; its tests take no more work.").
 - **Checked again on saving**, under locks on the account, the test, its lot, the sample and the aliquot (or its pull and study, or its reassessment).

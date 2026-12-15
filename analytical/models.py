@@ -329,7 +329,7 @@ class AnalyticalTest(models.Model):
         if self.pull_id is not None:
             return f"stability pull {self.pull.label}"
         if self.reassessment_id is not None:
-            return f"reassessment {self.reassessment.label}"
+            return f"{self.holder_word} {self.reassessment.label}"
         return f"sample {self.sample.reference}"
 
     @property
@@ -338,7 +338,7 @@ class AnalyticalTest(models.Model):
         if self.pull_id is not None:
             return "Lot and stability pull"
         if self.reassessment_id is not None:
-            return "Lot and reassessment"
+            return f"Lot and {self.holder_word}"
         return "Lot and sample"
 
     @property
@@ -353,7 +353,7 @@ class AnalyticalTest(models.Model):
         """The material a test of a stability pull or a reassessment is retested or repeated
         on, in words."""
         if self.reassessment_id is not None:
-            return "the sample taken for the reassessment"
+            return f"the sample taken for the {self.holder_word}"
         return "the material that was pulled"
 
     @property
@@ -362,7 +362,7 @@ class AnalyticalTest(models.Model):
         if self.pull_id is not None:
             return "pull"
         if self.reassessment_id is not None:
-            return "reassessment"
+            return self.reassessment.subject_name.lower()
         return "lot"
 
     @property
@@ -379,7 +379,7 @@ class AnalyticalTest(models.Model):
         if self.pull_id is not None:
             return self.pull.label, "stability:pull_detail", [self.pull_id]
         if self.reassessment_id is not None:
-            return self.reassessment.label, "quality:reassessment_detail", [self.reassessment_id]
+            return self.reassessment.label, self.reassessment.detail_name, [self.reassessment_id]
         return self.lot.number, "analytical:lot_testing", [self.lot_id]
 
     @cached_property

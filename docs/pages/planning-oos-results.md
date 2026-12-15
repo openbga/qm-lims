@@ -4,7 +4,7 @@ urls: planning:oos_results
 views: planning.views.oos_results
 templates: planning/quality_figure_records.html
 models: analytical.AnalyticalTest, analytical.Investigation, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: See the submitted failures behind a count in Lots and investigations and the current outcome of each investigation.
 ---
 
@@ -23,7 +23,7 @@ summary: See the submitted failures behind a count in Lots and investigations an
 ## Good to know
 
 - The failed submission determines the date. A conclusion keeps the result in the same period.
-- A test may be for a lot, a stability pull or a reassessment.
+- A test may be for a lot, a stability pull, a reassessment or additional testing. A failure in additional testing holds the comparison open.
 - If a linked retest also failed, it appears on its own row with the outcome of the same investigation.
 - A [[Synthetic scenario day]] is separate from the time the failing result was submitted.
 
@@ -58,7 +58,7 @@ The period, a link back to Lots and investigations and a note about what counts 
 | Test | `AnalyticalTest.pk`, `AnalyticalTest.test_code` | Identifier and code | — | Test submitted as failing |
 | Submission day | `AuditEvent.occurred_at` | Date | — | First failing submission in the deployment time zone, or a labelled synthetic scenario day |
 | Lot | `Lot.number` | Identifier | — | Lot the tested material comes from |
-| Work | `AnalyticalTest.lot`, `AnalyticalTest.pull`, `AnalyticalTest.reassessment` | Label | — | Lot, Stability pull or Reassessment |
+| Work | `AnalyticalTest.lot`, `AnalyticalTest.pull`, `AnalyticalTest.reassessment` | Label | — | Lot, Stability pull, Reassessment or Additional testing |
 
 ## Rules and hidden logic
 
