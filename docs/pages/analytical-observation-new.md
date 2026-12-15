@@ -101,6 +101,8 @@ Record the next replicate observation of a test, with the location of its origin
 
 ## Rules and hidden logic
 
+- A sample-unit entry is tied to the test revision shown. If another entry changes the next unit, reopen the test and check the number before entering the result.
+
 - On a sample-unit test the heading identifies the next numbered unit. Enter the individual result. A value at m meets m. A value above m up to and including M counts toward c.
 
 - A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.

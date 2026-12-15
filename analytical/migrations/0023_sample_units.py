@@ -23,8 +23,41 @@ END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER analytical_plate_number_guard BEFORE INSERT ON analytical_plateset
 FOR EACH ROW EXECUTE FUNCTION analytical_check_plate_number();
+
+CREATE FUNCTION analytical_check_sample_unit() RETURNS trigger AS $$
+DECLARE
+    test_state text;
+    units integer;
+BEGIN
+    SELECT state, (requirement->'unit_plan'->>'n')::integer INTO test_state, units
+    FROM analytical_analyticaltest
+    WHERE id = NEW.test_id AND requirement->>'schema' = 'oq.test-requirement/9'
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN NEW;
+    END IF;
+    IF test_state <> 'open' OR NEW.replicate NOT BETWEEN 1 AND COALESCE(units, 0) THEN
+        RAISE EXCEPTION 'Expected an approved sample unit of an open test';
+    END IF;
+    IF NEW.supersedes_id IS NULL THEN
+        IF EXISTS (SELECT 1 FROM analytical_observation
+                   WHERE test_id = NEW.test_id AND replicate = NEW.replicate) THEN
+            RAISE EXCEPTION 'A sample unit already recorded needs a linked correction';
+        END IF;
+    ELSIF NOT EXISTS (SELECT 1 FROM analytical_observation
+                      WHERE id = NEW.supersedes_id AND test_id = NEW.test_id
+                      AND replicate = NEW.replicate) THEN
+        RAISE EXCEPTION 'A correction must keep the same sample unit';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER analytical_sample_unit_guard BEFORE INSERT ON analytical_observation
+FOR EACH ROW EXECUTE FUNCTION analytical_check_sample_unit();
 """
 UNDO = """
+DROP TRIGGER analytical_sample_unit_guard ON analytical_observation;
+DROP FUNCTION analytical_check_sample_unit();
 DROP TRIGGER analytical_plate_number_guard ON analytical_plateset;
 DROP FUNCTION analytical_check_plate_number();
 """

@@ -661,6 +661,8 @@ class Requirement:
             )
         if self.result_type == COUNT and not _whole(reading.value):
             raise ValidationError("A count must be a whole number of zero or more.")
+        if self.unit_plan and reading.value < 0:
+            raise ValidationError("A sample-unit result must be zero or more.")
         if self.is_mass_variation and reading.value <= 0:
             raise ValidationError("The mass of a unit must be greater than zero.")
 

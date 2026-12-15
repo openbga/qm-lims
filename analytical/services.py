@@ -168,6 +168,14 @@ def subject_refusal(test):
     return evidence_refusal(test) or inspection_refusal(test)
 
 
+def _unit_refusal(spec, observations):
+    if spec.unit_plan and [o.replicate for o in observations] != list(
+        range(1, spec.unit_plan.n + 1)
+    ):
+        return f"Record one result for each sample unit from 1 to {spec.unit_plan.n}."
+    return None
+
+
 def evidence_refusal(test):
     """Why existing data can no longer be reviewed or investigated.
 
@@ -776,9 +784,9 @@ def record_observation(
             raise ValidationError("This test is not accepting observations.")
         _raise(supplier_refusal(locked))
         spec = locked.spec
-        # A concurrent entry could put this Test B observation in a different group.
+        # Two entries opened together must not move a reading to a different unit or group.
         # Check the form revision (or the caller's test revision) under the unit assignment lock.
-        if spec.stages == stage_tests.TEST_B_TABLE:
+        if spec.unit_plan or spec.stages == stage_tests.TEST_B_TABLE:
             _check_revision(
                 locked, test.revision if expected_revision is None else expected_revision
             )
@@ -1273,6 +1281,8 @@ def _contract_readings(spec, readings, recorded=0, time_points=False):
     if not isinstance(readings, (list, tuple)):
         raise ValidationError("The contract laboratory result is incomplete.")
     if not spec.is_staged and len(readings) != spec.replicates:
+        if spec.unit_plan:
+            raise ValidationError(f"Enter all {spec.replicates} sample-unit results.")
         raise ValidationError(
             f"Enter the {spec.replicates} replicate result{'s' if spec.replicates != 1 else ''} "
             "the report states."
@@ -1645,6 +1655,7 @@ def submit_test(*, actor, test, expected_revision, reason):
             raise ValidationError("This test cannot be submitted.")
         spec = test.spec
         current = list(test.current_observations())
+        _raise(_unit_refusal(spec, current))
         # A contract laboratory runs the method's QC itself; its report is the evidence and
         # the reviewer checks it there. A test reported by one is never in a batch here.
         reported = test.batch_id is None and reported_source(current) is not None
@@ -1793,6 +1804,8 @@ def review_state_refusal(actor, test):
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
         return "You cannot review your own test."
+    if test.spec.unit_plan and (refusal := _unit_refusal(test.spec, test.current_observations())):
+        return refusal
     if refusal := stage_refusal(test):
         return refusal
     if refusal := mass_variation.review_refusal(test):

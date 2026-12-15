@@ -49,6 +49,7 @@ from .services import (
     REPORTED,
     _authorize,
     _bump,
+    _check_revision,
     _lock_subjects,
     _raise,
     _require_reason,
@@ -201,6 +202,7 @@ def start_plates(
     dilutions,
     incubator_id,
     temperature,
+    expected_revision=None,
     equipment_ids=(),
     reagent_ids=(),
     reason="",
@@ -221,6 +223,10 @@ def start_plates(
 
     def work(desk, attempt):
         locked, subjects = _locked(test)
+        if locked.spec.unit_plan:
+            _check_revision(
+                locked, test.revision if expected_revision is None else expected_revision
+            )
         _raise(start_refusal(locked))
         spec = locked.spec
         procedure = spec.plate_count
@@ -667,8 +673,12 @@ class PlatesForm(forms.Form):
         help_text="Optional, for example the preparation of the first dilution.",
     )
 
-    def __init__(self, *args, procedure, choices, method, **kwargs):
+    def __init__(self, *args, procedure, choices, method, expected_revision=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if expected_revision is not None:
+            self.fields["expected_revision"] = forms.IntegerField(
+                widget=forms.HiddenInput, initial=expected_revision
+            )
         self.procedure = procedure
         equipment = list(choices.get("equipment", []))
         self.fields["incubator_id"] = forms.TypedChoiceField(
@@ -768,6 +778,7 @@ class PlatesForm(forms.Form):
     def service_kwargs(self):
         data = self.cleaned_data
         return {
+            "expected_revision": data.get("expected_revision"),
             "dilutions": data["dilutions"],
             "incubator_id": data["incubator_id"],
             "temperature": data["temperature"],
@@ -985,7 +996,11 @@ def plates_new(request, pk):
     procedure = test.spec.plate_count
     vessels, title = _vessels(procedure)
     form = PlatesForm(
-        request.POST or None, procedure=procedure, choices=choices, method=test.spec.method
+        request.POST or None,
+        procedure=procedure,
+        choices=choices,
+        method=test.spec.method,
+        expected_revision=test.revision if test.spec.unit_plan else None,
     )
     if request.method == "POST" and form.is_valid():
         plate_set = views.perform(

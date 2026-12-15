@@ -107,7 +107,8 @@ def test_review_and_investigation_are_for_the_whole_set(
         actor=people["analyst"], sample=sample, reason="Synthetic"
     )
     assert not holds
-    test = record(people, test, "10", "20", "11", "9")
+    for value in ("10", "20", "11", "9"):
+        test = record(people, test, value)
     with pytest.raises(ValidationError):
         submit(people, test)
     test = record(people, test, last)
@@ -178,7 +179,10 @@ def test_one_set_per_unit_and_no_set_outside_the_plan(people, make_lot, monkeypa
     )
     assert not blocked
     create = start_tubes if code == "mpn_coliform" else start
-    first, second = create(people, test), create(people, test)
+    first = create(people, test)
+    with pytest.raises(ValidationError, match="Record changed"):
+        create(people, test, expected_revision=test.revision)
+    second = create(people, test)
     assert (first.replicate, second.replicate) == (1, 2)
     assert plates.start_refusal(test)
     second.pk = None
@@ -205,3 +209,93 @@ def test_more_than_ten_sets_need_the_frozen_plan(people, make_lot, monkeypatch, 
     ordinary.test = test
     ordinary.save(force_insert=True)
     assert test.plate_sets.filter(replicate=11).exists()
+
+
+def test_negative_sample_unit_cannot_pass_as_an_mpn():
+    from .test_contract_results import number
+
+    spec = parse_requirement(requirement("mpn_coliform"))
+    with pytest.raises(ValidationError, match="zero or more"):
+        spec.evaluate([Decimal(-1)] * 5)
+    with pytest.raises(ValidationError, match="Unit 1"):
+        services._contract_readings(spec, [number("-1")] * 5)
+
+
+def test_contract_form_never_offers_more_units_than_can_be_corrected(settings):
+    from analytical.forms import ContractResultForm
+
+    spec = parse_requirement(requirement("pathogen"))
+    settings.DATA_UPLOAD_MAX_NUMBER_FIELDS = 17
+    assert not ContractResultForm.size_refusal(spec)
+    form = ContractResultForm(spec=spec, laboratories=[], correcting=True)
+    assert len(form.fields) + 1 == 17
+    assert form.fields["outcome_1"].label == "Unit 1 reported result"
+    settings.DATA_UPLOAD_MAX_NUMBER_FIELDS = 16
+    assert "too many units" in ContractResultForm.size_refusal(spec)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_stale_unit_form_cannot_store_a_second_reading_under_the_next_number(
+    people, make_lot, monkeypatch, client
+):
+    from django.urls import reverse
+
+    from .conftest import login
+
+    data = requirement()
+    monkeypatch.setattr(fixtures, "requirement_payload", lambda unused: data)
+    _, sample = make_lot(tests=("tamc",))
+    (test,), _ = services.assign_tests(actor=people["analyst"], sample=sample, reason="Synthetic")
+    login(client, people["analyst"])
+    url = reverse("analytical:observation_new", args=[test.pk])
+    page = client.get(url)
+    assert 'name="expected_revision"' in page.text
+    payload = {"value": "4", "raw_reference": "SYN-1", "expected_revision": test.revision}
+    assert client.post(url, payload).status_code == 302
+    refused = client.post(url, payload, follow=True)
+    assert services.STALE in refused.text
+    with pytest.raises(ValidationError, match="Record changed"):
+        services.record_observation(
+            actor=people["analyst"], test=test, value=Decimal(4), raw_reference="SYN-1"
+        )
+    assert test.current_observations().count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_only_distinct_units_with_current_corrections_can_be_signed(people, make_lot, monkeypatch):
+    import copy
+
+    from django.db import DatabaseError, transaction
+
+    data = requirement(n=2)
+    monkeypatch.setattr(fixtures, "requirement_payload", lambda unused: data)
+    _, sample = make_lot(tests=("tamc",))
+    (test,), _ = services.assign_tests(actor=people["analyst"], sample=sample, reason="Synthetic")
+    test = record(people, test, "21")
+    first = test.current_observations().get()
+    for slot, parent, why in (
+        (1, None, "linked correction"),
+        (2, first, "same sample unit"),
+        (3, None, "approved sample unit"),
+    ):
+        duplicate = copy.copy(first)
+        duplicate.pk = None
+        duplicate.replicate = slot
+        duplicate.supersedes = parent
+        with pytest.raises(DatabaseError, match=why), transaction.atomic():
+            duplicate.save(force_insert=True)
+    correction = services.correct_observation(
+        actor=people["analyst"],
+        observation=first,
+        raw_reference="SYN-CORRECT",
+        value=Decimal("10"),
+        reason="Correct a transcription",
+    )
+    test.refresh_from_db()
+    test = record(people, test, "12")
+    assert services._unit_refusal(test.spec, [first, correction])
+    assert not services._unit_refusal(test.spec, test.current_observations())
+    submitted, incident = submit(people, test)
+    assert incident is None and submitted.reportable_display == "Acceptable"
+    review(people, submitted)
+    assert test.observations.count() == 3

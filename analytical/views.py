@@ -1006,6 +1006,8 @@ def test_detail(request, pk):
         "analyst" in user_roles and is_open and services.contract_refusal(test, current) is None
     )
     contract_note = not_completed_note = ""
+    if can_contract and (contract_note := ContractResultForm.size_refusal(spec)):
+        can_contract = False
     if can_contract and not current:
         # A first contract result needs a contract laboratory approved for the method (the
         # recorded one stays selectable when correcting): the same list and message the
@@ -1556,7 +1558,9 @@ def observation_new(request, pk):
             request.POST or None,
             spec=spec,
             choices=choices,
-            expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+            expected_revision=test.revision
+            if spec.unit_plan or spec.stages == stage_tests.TEST_B_TABLE
+            else None,
         )
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
@@ -1698,6 +1702,8 @@ def contract_result(request, pk):
     if refusal:
         return unavailable(request, refusal, back)
     spec = test.spec
+    if refusal := ContractResultForm.size_refusal(spec):
+        return unavailable(request, refusal, back)
     laboratories, hold = contract_choices(spec.method.code)
     if hold:
         return unavailable(request, hold, back)

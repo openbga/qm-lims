@@ -90,6 +90,8 @@ Records what an outside contract laboratory's report states for a test, as the t
 
 ## Rules and hidden logic
 
+- A sample-unit report requires all numbered results. A negative count or most probable number is refused. If a report would exceed the server’s field limit, this form is unavailable. In-house work can still be entered one unit at a time.
+
 - For an eligible sample-unit test, the report must state each of the n individual results. Enter them in unit order. A single summary result cannot replace them.
 
 - A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.

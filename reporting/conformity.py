@@ -268,7 +268,9 @@ def _with_unit(text, unit):
 def _judge_test(test, readings, frozen, statement, line, spec, applied):
     """A laboratory result (its current ``readings``) judged against one statement."""
     if not statement["required"]:
-        result = test.reportable_with_unit
+        result = _with_unit(
+            test.reportable_display, "" if frozen.get("unit_plan") else frozen["unit"]
+        )
         return {**statement, "result": result, "outcome": INFORMATION, "reason": ""}
     if applied:
         requirement, reason = test.spec, ""
@@ -309,7 +311,9 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
             }
     return {
         **statement,
-        "result": test.reportable_with_unit,
+        "result": _with_unit(
+            test.reportable_display, "" if frozen.get("unit_plan") else frozen["unit"]
+        ),
         "outcome": NOT_JUDGED,
         "reason": reason,
     }
