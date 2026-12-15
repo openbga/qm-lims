@@ -23,7 +23,8 @@ from django.utils import timezone
 
 from core.audit import record_event
 from core.models import AuditEvent, AuditReview, ElectronicSignature
-from laboratory.models import ResourceUse
+from laboratory.equipment_log import entries
+from laboratory.models import Equipment, ResourceUse
 
 from . import archive, archive_check, lot_record
 
@@ -62,10 +63,11 @@ def _row(obj, root, people):
         if field.is_relation and field.related_model is get_user_model() and value is not None:
             people.add(value)
         if isinstance(field, models.BinaryField):
-            if obj._meta.label_lower != "validation.rehearsalfile" or field.name != "content":
+            prefix = archive_check.ATTACHMENTS.get(obj._meta.label_lower)
+            if not prefix or field.name != "content":
                 raise archive.ArchiveError("A new type of stored file needs an archive check.")
             # The original filename is metadata only. It never determines a path.
-            name = f"files/rehearsal-{obj.pk}.bin"
+            name = f"files/{prefix}-{obj.pk}.bin"
             values[field.name] = {"path": name, **archive._write(root / name, bytes(value))}
         else:
             values[field.name] = lot_record._value(value)
@@ -104,7 +106,7 @@ def _write_table(rows, root, text, people):
         )
     name = f"records/{label}.jsonl"
     with archive._new_file(root / name) as output:
-        chunk = 1 if label == "validation.rehearsalfile" else 256
+        chunk = 1 if label in archive_check.ATTACHMENTS else 256
         for obj in rows.order_by("pk").iterator(chunk_size=chunk):
             values = _row(obj, root, people)
             output.write((json.dumps(values, ensure_ascii=False) + "\n").encode())
@@ -114,6 +116,45 @@ def _write_table(rows, root, text, people):
         os.fsync(output.fileno())
     digest, size = archive_check.sha256_of(root / name)
     return {**table, "path": name, "sha256": digest, "size": size}
+
+
+def _write_log(root, text):
+    """Stream the same chronology as the equipment page, including dated use references.
+
+    Only the separate opt-in table contains the work, user and eligibility data for a use.
+    Resolve file names and full evidence through the indexed records, never an upload name.
+    """
+    name = archive_check.EQUIPMENT_LOG
+    count = 0
+    events = entries(None).iterator(chunk_size=256)
+    event = next(events, None)
+    instruments = Equipment.objects.order_by("pk").values_list("pk", "asset_id")
+    with archive._new_file(root / name) as output:
+        for pk, asset in instruments.iterator(chunk_size=256):
+            asset_text = json.dumps(asset, ensure_ascii=False)
+            text.write(f"\nEquipment log {asset_text} (laboratory.equipment #{pk})\n".encode())
+            while event and event["asset_pk"] == pk:
+                moment, kind = lot_record.iso(event["at"]), event["kind"]
+                source = archive_check.LOG_SOURCES[kind]
+                identifier = event["record_id"]
+                row = {
+                    "equipment": pk,
+                    "asset_id": asset,
+                    "at": moment,
+                    "kind": kind,
+                    "source": source,
+                    "id": identifier,
+                }
+                output.write((json.dumps(row, ensure_ascii=False) + "\n").encode())
+                text.write(f"  {moment}  {kind.title()}  {source} #{identifier}\n".encode())
+                count += 1
+                event = next(events, None)
+        if event:
+            raise archive.ArchiveError("The equipment log names an unknown instrument.")
+        output.flush()
+        os.fsync(output.fileno())
+    digest, size = archive_check.sha256_of(root / name)
+    return {"path": name, "sha256": digest, "size": size, "count": count}
 
 
 def _identities(ids):
@@ -144,6 +185,7 @@ def _build(root, operator, purpose, *, equipment_uses):
         total = sum(counts[label] for label in archive_check.laboratory_records(schema))
         if not total:
             raise archive.ArchiveError("No laboratory records to archive.")
+        log = _write_log(root, text)
         directory = _identities(people | {operator.pk})
         identities = [person for person in directory if person["id"] in people]
         text.write(b"\nPeople (id, username and name when archived)\n")
@@ -171,7 +213,7 @@ def _build(root, operator, purpose, *, equipment_uses):
         "records": total,
         "tables": tables,
         "people": identities,
-        "files": [{"path": "records.txt", "sha256": digest, "size": size}],
+        "files": [{"path": "records.txt", "sha256": digest, "size": size}, log],
     }
     archive.finish_archive(root, index, _readme(index))
     return index
@@ -186,7 +228,12 @@ This selection includes all equipment uses, including those also in lot records.
 The work is identified by context type and id. Keep the source records separately.
 An event on the first equipment use can name several uses. Reagent use ids in
 that event are references only. Compare with another --laboratory --equipment-uses
-archive using a checker that supports oq.laboratory-archive/2.
+archive using a checker that supports oq.laboratory-archive/4.
+"""
+    else:
+        uses = """
+Use entries give the time and record id only. For the work, user, eligibility
+evidence and history of each use, export with --laboratory --equipment-uses.
 """
     return f"""ARCHIVE OF LABORATORY RECORDS
 {meta["application"]["name"]} {meta["application"]["version"]}
@@ -203,11 +250,17 @@ gives the name at signing, date, meaning and revision. The directory at the
 end gives names at export. Only events in this archive are listed for a review.
 A reference outside these areas remains an identifier or a link. Keep those
 records separately, including the lot archive and any external documents.
+
+Find "Equipment log" and the instrument's asset id in records.txt. Entries are
+newest first. Each gives the time, type and record id for the full entry. Look
+up the work record for the performer, correction and service report. The same
+index is in equipment-log.jsonl, grouped by equipment id.
 {uses}
 Each records/*.jsonl file holds one type, one JSON object per line in id order.
 archive.json lists field types, references and choices, counts and checksums.
 Moments are in UTC, calendar dates in ISO format, decimal values exact text.
-files/ holds the original rehearsal attachments. Treat them as untrusted data.
+files/ holds the original rehearsal files and service reports. Treat every file
+as untrusted data.
 
 Check with a trusted copy of verify_archive.py and Python 3.10 or later:
   python3 verify_archive.py .

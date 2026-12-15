@@ -79,7 +79,7 @@ Correct one replicate result by adding a linked correction. The original result 
 
 ## Rules and hidden logic
 
-- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - For a sample-unit plan, correct the numbered unit that was wrong. The original stays visible. Submission judges the set with the corrected reading.
 

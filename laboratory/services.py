@@ -136,6 +136,8 @@ def _bump(obj, **changes):
 @transaction.atomic
 def register_equipment(*, actor, reason, **values):
     require_role(actor, *RECORDERS)
+    if any(values.get(key) for key in ("manufacturer", "model", "serial_number")):
+        raise ValidationError("Quality records the equipment identity after registration.")
     lock_account(actor)
     equipment = Equipment(created_by=actor, **values)
     equipment.full_clean()
@@ -382,6 +384,11 @@ def record_calibration(*, actor, equipment, reason, **values):
 
 
 def accept_calibration(*, actor, pin, calibration, expected_revision, reason):
+    def prepare():
+        # Calibration acceptance can lift a work hold. Use the same lock order as
+        # recording work, taking a check and using this equipment.
+        Equipment.objects.select_for_update(of=("self",)).get(calibrations=calibration)
+
     def apply(locked):
         if locked.state != Calibration.State.RECORDED:
             raise ValidationError("This calibration has already been accepted.")
@@ -398,6 +405,7 @@ def accept_calibration(*, actor, pin, calibration, expected_revision, reason):
         meaning="reviewed",
         reason=reason,
         permission="reviewer",
+        prepare=prepare,
         apply=apply,
     )
 

@@ -10,7 +10,7 @@ class Command(BaseCommand):
     help = (
         "Export the record of every selected lot (all lots unless --lot or --state is given) "
         "into a new folder with an index, checksums and a check that runs without the system, "
-        "then check the folder. Use --laboratory for a separate archive of equipment, training, "
+        "then check the folder. Use --laboratory to archive equipment logs, training, "
         "monitoring and validation records. Each export is audited."
     )
 
@@ -29,7 +29,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--equipment-uses",
             action="store_true",
-            help="With --laboratory, include every equipment use, even for work outside lots.",
+            help="With --laboratory, add the work, user and eligibility evidence behind each use.",
         )
         parser.add_argument("--purpose", required=True, help="Why the records are archived.")
         parser.add_argument(

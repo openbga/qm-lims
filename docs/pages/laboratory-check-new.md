@@ -60,6 +60,8 @@ A notice names the instrument and version. Each numbered point gives its referen
 
 ## Rules and hidden logic
 
+- A pass after maintenance or repair can meet the check required by the work. The measurement must be later than the work. For device readings the earliest reading sets the check time.
+
 - Each absolute difference from the expected value must be at most the tolerance. There is no rounding before comparison.
 - A device must report one stable reading in the expected unit and, where supported, the configured serial number. The original answer, connection, analyst and time are retained with `instrument_check.read`. Only the same analyst can use the unchanged reading, once, at this point, on the same laboratory day and connection.
 - A connected check keeps the time of its first device reading. After a later check or a change of service state, take fresh readings for a new pass. Typed checks use the time you record them.

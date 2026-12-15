@@ -40,6 +40,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Apply reporting migration 0007. The existing `oq.certificate-data/1` format adds `issuing_laboratory` and lot provenance fields.
 
+- **Added**: Record maintenance and repairs in the equipment log · Laboratory · 2026-12-15 · [#223](https://github.com/openbga/qm-lims/pull/223)
+
+  Open an instrument to see its calibrations, checks, maintenance, repairs, service changes and uses in time order. Analysts and quality can record the work and performer, attach a service report and require a later passing check or an independently accepted passing calibration before use. A correction keeps the original entry. Quality can also record the manufacturer, model and serial number separately from the connected device’s serial number.
+
+  In the application: **Equipment**
+
+  > **Technical notes**
+  >
+  > Apply `laboratory.0020_equipment_log`. Service reports count toward the shared file limit. Laboratory archives include the chronological log and original service reports. Use the new checker for `oq.laboratory-archive/3` and for version 4 with `--equipment-uses`. It also reads versions 1 and 2.
+
 - **Added**: Test a released lot for a complaint, return or other event · Lots · 2026-12-15 · [#221](https://github.com/openbga/qm-lims/pull/221)
 
   On the released lot, quality can select **Open additional testing** and choose tests from the specification at release. An independent quality person signs whether the results agree and links an impact assessment or explains why none is needed if they differ. The lot, its export and the product review data show the comparison while the release results and issued certificates stay unchanged.

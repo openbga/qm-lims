@@ -8,7 +8,8 @@ database, no application and no network, so it can be run throughout the retenti
 after the system is retired.
 
 A laboratory archive (written with ``--laboratory``) contains a readable text copy,
-a JSON Lines table per record type, original rehearsal files and the same outer checks.
+a JSON Lines table per record type, instrument logs, original service reports and
+rehearsal files, and the same outer checks.
 With ``--equipment-uses`` it includes a further table of equipment uses. Compare the
 same selections only. Tables are read one at a time, in record id order.
 
@@ -41,13 +42,30 @@ from datetime import datetime, timezone
 INDEX = "archive.json"
 SUMS = "SHA256SUMS"
 INDEX_SCHEMA = "oq.record-archive/1"
-LAB_SCHEMA = "oq.laboratory-archive/1"
-EQUIPMENT_SCHEMA = "oq.laboratory-archive/2"
-LAB_SCHEMAS = (LAB_SCHEMA, EQUIPMENT_SCHEMA)
+LEGACY_LAB = "oq.laboratory-archive/1"
+LEGACY_EQUIPMENT = "oq.laboratory-archive/2"
+LAB_SCHEMA = "oq.laboratory-archive/3"
+EQUIPMENT_SCHEMA = "oq.laboratory-archive/4"
+LAB_SCHEMAS = (LEGACY_LAB, LEGACY_EQUIPMENT, LAB_SCHEMA, EQUIPMENT_SCHEMA)
+EQUIPMENT_LOG = "equipment-log.jsonl"
 EQUIPMENT_USE = "laboratory.resourceuse"
+PLAN = "laboratory.instrumentcheckplan"
+CHECK = "laboratory.instrumentcheck"
+READING = "laboratory.checkreading"
+WORK = "laboratory.equipmentwork"
+SERVICE_REPORT = "laboratory.servicereport"
+ATTACHMENTS = {"validation.rehearsalfile": "rehearsal", SERVICE_REPORT: "service-report"}
+LOG_SOURCES = {
+    "calibration": "laboratory.calibration",
+    "check": CHECK,
+    "maintenance": WORK,
+    "repair": WORK,
+    "service": "core.auditevent",
+    "use": EQUIPMENT_USE,
+}
 # This explicit list is shared by the exporter and its standalone check. Account and
 # credential models are never export tables. Other areas remain external references.
-LAB_RECORDS = (
+LEGACY_RECORDS = (
     "laboratory.equipment",
     "laboratory.deviceconnection",
     "laboratory.calibration",
@@ -74,6 +92,7 @@ LAB_RECORDS = (
     "validation.reviewfinding",
     "validation.accessdecision",
 )
+LAB_RECORDS = LEGACY_RECORDS + (PLAN, CHECK, READING, SERVICE_REPORT, WORK)
 LAB_HISTORY = ("core.auditevent", "core.electronicsignature", "core.auditreview")
 LAB_TABLES = LAB_RECORDS + LAB_HISTORY
 # These fields stay frozen even when a later approval supersedes a record.
@@ -365,6 +384,10 @@ def check_package(path, listed, checks):
 
 def laboratory_records(schema):
     """Each schema has an exact selection, independent of the tables the index claims."""
+    if schema == LEGACY_LAB:
+        return LEGACY_RECORDS
+    if schema == LEGACY_EQUIPMENT:
+        return LEGACY_RECORDS + (EQUIPMENT_USE,)
     if schema == LAB_SCHEMA:
         return LAB_RECORDS
     if schema == EQUIPMENT_SCHEMA:
@@ -546,6 +569,14 @@ def _digest(data, *, ascii_only=True):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _snapshot_digest(row, *timestamps):
+    """Match Django's millisecond projection of timestamps in signed and audited snapshots."""
+    fields = row.copy()
+    for name in timestamps:
+        fields[name] = re.sub(r"(\.\d{3})\d{3}Z$", r"\1Z", fields[name])
+    return _digest(fields)
+
+
 def _content(label, row, evidence):
     """Frozen content uses the canonicalization in force when the record was signed.
     A periodic review hashes UTF-8 rather than the ASCII escapes of the other records."""
@@ -574,8 +605,78 @@ def _conclusion_digest(row):
     if not isinstance(row.get("evidence"), dict) or not isinstance(row.get("concluded_at"), str):
         return None
     fields = {k: v for k, v in row.items() if k not in ("opened_at", "evidence")}
-    fields["concluded_at"] = re.sub(r"(\.\d{3})\d{3}Z$", r"\1Z", row["concluded_at"])
-    return _digest(fields)
+    return _snapshot_digest(fields, "concluded_at")
+
+
+class EquipmentLogCheck:
+    """Reconcile the chronology with the source tables without retaining their contents."""
+
+    def __init__(self, include_uses):
+        self.include_uses = include_uses
+        self.assets = {}
+        self.plans = {}
+        self.checks = {}
+        self.entries = {}
+
+    def source(self, label, row):
+        pk = row["id"]
+        if label == "laboratory.equipment":
+            self.assets[pk] = row["asset_id"]
+        elif label == PLAN:
+            self.plans[pk] = row["equipment"]
+        elif label == CHECK:
+            self.checks[pk] = row["plan"]
+            if row["corrects"] and self.checks.get(row["corrects"]) != row["plan"]:
+                raise ValueError(f"check #{pk} corrects a different plan")
+            self.entries[label, str(pk)] = (self.plans[row["plan"]], "check", row["checked_at"])
+        elif label == READING:
+            if row["entry"] and self.checks.get(row["entry"]) != row["plan"]:
+                raise ValueError(f"reading #{pk} names a check on a different plan")
+        elif label in ("laboratory.calibration", WORK):
+            kind = "calibration" if label != WORK else row["kind"]
+            if label == WORK and row["corrects"]:
+                prior = self.entries.get((WORK, str(row["corrects"])))
+                if not prior or prior[0] != row["equipment"]:
+                    raise ValueError(f"work #{pk} corrects another instrument's record")
+            self.entries[label, str(pk)] = (row["equipment"], kind, row["performed_at"])
+        elif label == EQUIPMENT_USE:
+            self.entries[label, str(pk)] = (row["equipment"], "use", row["used_at"])
+        elif (
+            label == "core.auditevent"
+            and row["object_type"] == "laboratory.equipment"
+            and row["action"] in ("equipment.out_of_service", "signed.approved")
+        ):
+            self.entries[label, pk] = (int(row["object_id"]), "service", row["occurred_at"])
+
+    def check(self, path, count, complete):
+        previous, last, total = 0, None, 0
+        external_uses = set()
+        for row in _rows(path):
+            pk, at, kind = row["equipment"], row["at"], row["kind"]
+            source, record = row["source"], row["id"]
+            if (
+                set(row) != {"equipment", "asset_id", "at", "kind", "source", "id"}
+                or type(pk) is not int
+                or self.assets[pk] != row["asset_id"]
+                or LOG_SOURCES[kind] != source
+                or not isinstance(record, str)
+                or not at.endswith("Z")
+            ):
+                raise ValueError("invalid equipment log entry")
+            moment = datetime.fromisoformat(at[:-1] + "+00:00")
+            if pk < previous or (pk == previous and moment > last):
+                raise ValueError("equipment log is out of order")
+            previous, last = pk, moment
+            total += 1
+            if source == EQUIPMENT_USE and not self.include_uses:
+                # The short selection has only the reference, never the work or its evidence.
+                if not re.fullmatch(r"[1-9][0-9]*", record) or record in external_uses:
+                    raise ValueError(f"invalid or repeated use reference #{record}")
+                external_uses.add(record)
+            elif self.entries.pop((source, record), None) != (pk, kind, at):
+                complete.problem(f"equipment log differs from {source} #{record}")
+        if self.entries or key(total) != key(count):
+            complete.problem("equipment log is incomplete or differs from the index")
 
 
 class LaboratoryCheck:
@@ -588,6 +689,10 @@ class LaboratoryCheck:
         self.records = laboratory_records(schema)
         self.tables = self.records + LAB_HISTORY
         self.expected = {INDEX, SUMS, "README.txt", "verify_archive.py", "records.txt"}
+        self.log = None
+        if schema in (LAB_SCHEMA, EQUIPMENT_SCHEMA):
+            self.log = EquipmentLogCheck(EQUIPMENT_USE in self.records)
+            self.expected.add(EQUIPMENT_LOG)
         self.complete = Check("completeness")
         self.readable = Check("readable")
         self.evidence = Check("evidence")
@@ -600,6 +705,9 @@ class LaboratoryCheck:
         self.attachments = {}
         self.work = {}
         self.proof_owners = {}
+        self.signed_plans = {}
+        self.observations = {}
+        self.reports = {}
 
     def file(self, name, entry):
         """Derive the path from the schema and record id, never an uploaded filename."""
@@ -613,16 +721,16 @@ class LaboratoryCheck:
             return None
         return path
 
-    def rehearsal_file(self, row):
+    def attachment(self, label, row):
         pk = row["id"]
-        name = f"files/rehearsal-{pk}.bin"
+        name = f"files/{ATTACHMENTS[label]}-{pk}.bin"
         self.expected.add(name)
         data = row["content"]
         if self.file(name, data):
             if (data["sha256"], data["size"]) != (row["sha256"], row["size"]):
                 self.evidence.problem(f"{name} differs from its stored checksum or size")
             self.evidence.counted += 1
-        if pk in self.attachments:
+        if label == "validation.rehearsalfile" and pk in self.attachments:
             parent, file = self.attachments.pop(pk)
             if parent != row["rehearsal"] or any(
                 row[k] != file[k] for k in ("filename", "size", "sha256")
@@ -651,6 +759,21 @@ class LaboratoryCheck:
         evidence = row["eligibility"]
         owner = (row["equipment"], None)
         self.use_proof(row, "laboratory.calibration", evidence["calibration"], owner)
+        if self.log and "instrument_check" in evidence:
+            check = evidence["instrument_check"]
+            self.use_proof(row, PLAN, check["plan"], owner)
+            if check["entry"] is not None:
+                self.use_proof(row, CHECK, check["entry"], owner)
+                if self.log.checks.get(check["entry"]) != check["plan"]:
+                    self.evidence.problem(f"use #{row['id']} names a check on a different plan")
+        if self.log and "equipment_work" in evidence:
+            work = evidence["equipment_work"]
+            self.use_proof(row, WORK, work["work"], owner)
+            for field, table in (("check", CHECK), ("calibration", "laboratory.calibration")):
+                if work[field] is not None:
+                    self.use_proof(row, table, work[field], owner)
+            if work["check"] is None and work["calibration"] is None:
+                self.evidence.problem(f"use #{row['id']} has no evidence after work")
         for key in ("qualification", "method_qualification"):
             if key in evidence:
                 self.use_proof(row, "laboratory.qualification", evidence[key], owner)
@@ -699,6 +822,30 @@ class LaboratoryCheck:
         record_id = int(subject)
         self.needed[kind].add(record_id)
         if label == "core.auditevent":
+            if self.log and kind == READING and row["action"] == "instrument_check.read":
+                self.observation(row, READING, record_id)
+            if (
+                self.log
+                and kind == CHECK
+                and row["action"]
+                in (
+                    "instrument_check.recorded",
+                    "instrument_check.corrected",
+                )
+            ):
+                self.observation(row, CHECK, record_id)
+            if (
+                self.log
+                and kind == "laboratory.equipment"
+                and row["action"]
+                in (
+                    "equipment.work_recorded",
+                    "equipment.work_corrected",
+                )
+            ):
+                if row["after"]["equipment"] != record_id:
+                    self.evidence.problem(f"event #{pk} refers to work on a different instrument")
+                self.observation(row, WORK, row["after"]["id"])
             if kind == EQUIPMENT_USE and row["action"] == "resource.used":
                 self.use_event(row, record_id)
             if row["action"].startswith("signed."):
@@ -717,6 +864,10 @@ class LaboratoryCheck:
             content.get("revision") != row["revision"]
         ):
             self.evidence.problem(f"signature #{pk} does not match its signed event")
+        if kind == PLAN and row["meaning"] == "approved":
+            if self.signed_plans.pop(record_id, None) != digest:
+                self.evidence.problem(f"check plan #{record_id} differs from the signed copy")
+            self.evidence.counted += 1
         if kind in FROZEN_FIELDS:
             meaning, fields = FROZEN_FIELDS[kind]
             if row["meaning"] == meaning:
@@ -735,7 +886,34 @@ class LaboratoryCheck:
                     f"{kind} #{subject}: review or evidence differs from its signed conclusion"
                 )
 
+    def observation(self, event, label, pk):
+        """Match the immutable entry to its attributed event, including any new upload."""
+        after = event["after"].copy()
+        if label == WORK and "sha256" in after:
+            file = tuple(after.pop(k) for k in ("filename", "sha256", "size"))
+            if self.reports.pop(after["report"], None) != file:
+                self.evidence.problem(f"service report differs from event #{event['id']}")
+        actor = "read_by" if label == READING else "recorded_by"
+        if (
+            self.observations.pop((label, pk), None) != _digest(after)
+            or after[actor] != event["actor"]
+        ):
+            self.evidence.problem(f"{label} #{pk} differs from its audit event")
+        self.evidence.counted += 1
+
     def row(self, label, row, links):
+        if self.log:
+            self.log.source(label, row)
+        if label == PLAN and row["approved_at"] is not None:
+            self.signed_plans[row["id"]] = _snapshot_digest(row, "created_at", "approved_at")
+        if label in (WORK, CHECK):
+            at = "performed_at" if label == WORK else "checked_at"
+            self.observations[label, row["id"]] = _snapshot_digest(row, at, "recorded_at")
+        if label == READING:
+            # A reading is audited at capture. A check can claim it only afterwards.
+            self.observations[label, row["id"]] = _snapshot_digest(row | {"entry": None}, "read_at")
+        if label == SERVICE_REPORT:
+            self.reports[row["id"]] = (row["filename"], row["sha256"], row["size"])
         if label in FROZEN_FIELDS:
             meaning, fields = FROZEN_FIELDS[label]
             if row["state"] == meaning or (
@@ -750,8 +928,12 @@ class LaboratoryCheck:
         if EQUIPMENT_USE in self.held and label in (
             "laboratory.calibration",
             "laboratory.qualification",
+            PLAN,
+            WORK,
         ):
             self.proof_owners[label, row["id"]] = (row["equipment"], row.get("user"))
+        if label == CHECK and EQUIPMENT_USE in self.held:
+            self.proof_owners[label, row["id"]] = (self.log.plans[row["plan"]], None)
         if label == "laboratory.qualification":
             self.needed["laboratory.trainingrecord"].update(row["training"])
         elif label == EQUIPMENT_USE:
@@ -763,8 +945,8 @@ class LaboratoryCheck:
         elif label == "validation.rehearsal" and row["evidence"] is not None:
             for file in row["evidence"]:
                 self.attachments[file["id"]] = (row["id"], file)
-        elif label == "validation.rehearsalfile":
-            self.rehearsal_file(row)
+        elif label in ATTACHMENTS:
+            self.attachment(label, row)
         elif label in ("core.auditevent", "core.electronicsignature"):
             self.history(label, row)
         _content(label, row, self.evidence)
@@ -812,8 +994,11 @@ class LaboratoryCheck:
             or {e["path"] for e in index["files"]} != auxiliary
         ):
             raise ValueError("the archive needs its instructions, checker and text copy")
+        log_path = None
         for entry in index["files"]:
             path = self.file(entry["path"], entry)
+            if entry["path"] == EQUIPMENT_LOG:
+                log_path, log_count = path, entry["count"]
             if path and entry["path"] == "records.txt":
                 with open(path, encoding="utf-8") as copy:
                     for _ in copy:
@@ -832,6 +1017,9 @@ class LaboratoryCheck:
             raise ValueError("the list of laboratory tables is incomplete or out of order")
         for table in index["tables"]:
             self.table(table)
+        if self.log and log_path:
+            self.log.check(log_path, log_count, self.complete)
+            self.paths[EQUIPMENT_LOG] = log_path
         total = sum(len(self.held[label]) for label in self.records)
         if not total or key(total) != key(index["records"]):
             self.complete.problem("the total of the laboratory records differs from the index")
@@ -843,6 +1031,12 @@ class LaboratoryCheck:
             self.complete.problem(f"{len(self.attachments)} accepted rehearsal files are missing")
         if self.signed_events:
             self.complete.problem(f"{len(self.signed_events)} signed events lack their signatures")
+        if self.signed_plans:
+            self.complete.problem(f"{len(self.signed_plans)} approved check plans lack signatures")
+        if self.observations or self.reports:
+            self.complete.problem(
+                "instrument checks, readings, work or service reports lack audit events"
+            )
         if self.work:
             self.complete.problem(f"{len(self.work)} equipment uses lack their work event")
         for label, pk in self.frozen:
@@ -881,6 +1075,21 @@ class LaboratoryCheck:
         ], self.paths
 
 
+def _compare_use_references(earlier, later, retained):
+    """Only the compact log can account for uses when the full use table was omitted."""
+    old = {
+        row["id"]: (row["equipment"], row["at"])
+        for row in _rows(earlier[EQUIPMENT_LOG])
+        if row["kind"] == "use"
+    }
+    for row in _rows(later[EQUIPMENT_LOG]):
+        if row["kind"] == "use" and row["id"] in old:
+            if old.pop(row["id"]) != (row["equipment"], row["at"]):
+                retained.problem(f"equipment use reference #{row['id']} changed")
+    if old:
+        retained.problem(f"{len(old)} earlier equipment use references are missing")
+
+
 def _compare_laboratory(before, earlier, after, later):
     """Walk the two ordered sequences together. New rows are allowed; loss is a failure."""
     retained, changed = Check("retained"), Check("changed values")
@@ -891,8 +1100,24 @@ def _compare_laboratory(before, earlier, after, later):
                 retained.problem(f"person #{person['id']} is missing")
             elif now[person["id"]] != person:
                 changed.problem(f"person #{person['id']} has changed names")
-        for label in laboratory_records(after["schema"]) + LAB_HISTORY:
-            fixed = label in LAB_HISTORY or label in ("validation.rehearsalfile", EQUIPMENT_USE)
+        if before["schema"] == LAB_SCHEMA:
+            _compare_use_references(earlier, later, retained)
+        previous = laboratory_records(before["schema"])
+        added_events = set()
+        if before["schema"] != after["schema"]:
+            # A review lists only the events in the selection. An upgrade can expose
+            # more of that same review, but must keep all the original links intact.
+            added_events = {
+                row["id"]
+                for row in _rows(later["core.auditevent"])
+                if row["object_type"] not in previous
+            }
+        for label in previous + LAB_HISTORY:
+            fixed = (
+                label in LAB_HISTORY
+                or label in ATTACHMENTS
+                or label in (EQUIPMENT_USE, WORK, CHECK)
+            )
             rows = _rows(later[label])
             current = next(rows, None)
             for old in _rows(earlier[label]):
@@ -902,11 +1127,22 @@ def _compare_laboratory(before, earlier, after, later):
                 if not current or pk != current["id"]:
                     retained.problem(f"{label} #{pk} is missing")
                     continue
+                if added_events and label == "core.auditreview":
+                    current["events"] = [e for e in current["events"] if e not in added_events]
                 for field, value in old.items():
                     if field not in current:
                         retained.problem(f"{label} #{pk} no longer holds {field}")
                     elif key(value) != key(current[field]):
-                        target = retained if fixed else changed
+                        # Approval and first assignment are the only edits to these rows.
+                        frozen = fixed
+                        if label == PLAN:
+                            frozen = old["approved_at"] is not None or field not in (
+                                "approved_at",
+                                "revision",
+                            )
+                        elif label == READING:
+                            frozen = field != "entry" or value is not None
+                        target = retained if frozen else changed
                         target.problem(f"{label} #{pk} {field} changed")
                 retained.counted += 1
             rows.close()
@@ -1067,7 +1303,9 @@ def build_report(root, earlier=None):
                 failed = Check("earlier archive")
                 failed.problem("the earlier archive fails its own checks (listed in 'earlier')")
                 report["checks"].append(failed.result(""))
-            if index["schema"] != before_index["schema"]:
+            versions = (before_index["schema"], index["schema"])
+            upgrade = versions in ((LEGACY_LAB, LAB_SCHEMA), (LEGACY_EQUIPMENT, EQUIPMENT_SCHEMA))
+            if index["schema"] != before_index["schema"] and not upgrade:
                 mismatch = Check("retained")
                 if index["schema"] in LAB_SCHEMAS and before_index["schema"] in LAB_SCHEMAS:
                     mismatch.problem(
