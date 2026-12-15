@@ -4,7 +4,7 @@ urls: quality:disposition
 views: quality.views.sign
 templates: signatures/sign.html, signatures/dialog.html
 models: laboratory.ContractApproval, quality.Lot, quality.LotReceipt, quality.LotDates, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, suppliers.SupplierQualification, quality.Sample, quality.Result, sampling.LotAssignment, sampling.SamplingRecord, analytical.AnalyticalTest, trending.Chart, trending.Evaluation, trending.EvaluationAlert, analytical.Observation, analytical.Investigation, stability.Hold, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Sign the QC disposition that releases a quarantined lot. Quality role only, not someone who authored the lot's data, and with a Release decisions qualification where a rule set reserves it. QC disposition does not mean manufacturer release.
 ---
 
@@ -81,6 +81,8 @@ Record the signed QC disposition of a quarantined lot with meaning **approved**,
 | Frozen evidence (not shown) | `Lot.disposition_evidence` | JSON | — | The qualifications the release relied on (`authorization`) when a rule set reserves it. Native path, plus the lot's expiry and retest dates in force (record, dates, basis, recorder and time) when it has any: assignment ID and hash plus the analytical evidence snapshot, which lists the supplier results accepted in place of tests apart from the laboratory's results, and, when isolates were picked from the lot's tests, each isolate with its identification and whether it is reviewed |
 
 ## Rules and hidden logic
+
+- A sample-unit test must have every unit recorded and the test independently reviewed. Acceptable passes alongside Satisfactory. Unsatisfactory prevents release and opens an investigation.
 
 - Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
 - Anyone who signed an inspection selection for this lot is excluded from QC disposition. The notice identifies each applied inspection, alternative statement and selection outside the current assignment. Check the test, scope, item count, severity, receipt, signer, evidence and reason. Applied and alternative selections also show the procedure and level. A corrected receipt holds release pending reconciliation. When quality signs a replacement for the same population and source, the notice links both receipts.

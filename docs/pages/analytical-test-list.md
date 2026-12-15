@@ -4,7 +4,7 @@ urls: analytical:test_list
 views: analytical.views.test_list
 templates: analytical/test_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, quality.SupplierResultAcceptance
-reviewed: 2026-12-10
+reviewed: 2026-12-15
 summary: Every analytical test of lot samples, stability pulls and reassessments of released lots in one list. Find a test by lot, sample, study, reassessment sample or test code, see its status and open it.
 ---
 
@@ -66,6 +66,8 @@ List every analytical test, of a lot's testing, of a stability pull or of a reas
 | Assigned | `AnalyticalTest.created_at` | Date and time | — | When the test was created |
 
 ## Rules and hidden logic
+
+- A sample-unit test reports the outcome of the whole set. Open its test number for the numbered results and plan.
 
 - **Order and paging**: newest first (creation time, then record number); 25 rows per page by default, or 50 or 100 through **Rows per page**; filters are kept across pages.
 - **Not tested · supplier result**: shown instead of Open for an Open test when a supplier result is proposed or accepted in place of that test of the lot and not withdrawn, also after the lot is released. Such a test is not work waiting to be done: it takes no observation, contract laboratory result, raw-data file or QC batch until that record is withdrawn. The **Open** filter still lists it; there is no separate filter.

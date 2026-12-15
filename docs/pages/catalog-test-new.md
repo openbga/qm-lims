@@ -4,14 +4,14 @@ urls: catalog:test_new
 views: catalog.views.test_new
 templates: catalog/form.html
 models: catalog.SpecificationTest, catalog.SpecificationRevision, catalog.Method
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Add one test to a draft specification version: its method, acceptance criterion and replication. Dissolution, content uniformity, mass variation and disintegration can be judged in stages, an inspection count by a sampling plan.
 ---
 
 ## Common tasks
 ### Add a numeric or count test
 1. Enter the [[Code]] and [[Name]], and choose the [[Method]]. For a test that is for information only, clear [[Required for QC disposition]].
-2. Choose the [[Result type]] and the [[Unit]], and enter a [[Lower limit]], an [[Upper limit]] or both. For a strict limit, clear its inclusive box.
+2. Choose [[Result type]] and [[Unit]]. Set one or both ordinary limits, or use [[Sample units (n)]], [[Number allowed (c)]], the plan limits and [[Outcomes]] instead.
 3. To state uncertainty, enter [[Expanded uncertainty U]], [[Coverage factor k]], [[Where U was evaluated]] and the [[Decision rule]]; for a guard band other than U, the [[Guard band multiplier r]].
 4. Give the [[Reason for change]] and select [[Add test]]. The version page opens.
 ### Add a qualitative test, such as disintegration judged in stages
@@ -54,7 +54,7 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 
 - **Breadcrumbs**: Specifications and methods, specification code, "Version N", Add test. Title: "Add test ·" and the version.
 - **Intro**: "Numeric and count tests need a unit and at least one limit. For inspection by lot size, enter the limits in the bands only. Count limits are whole numbers. Qualitative tests need the expected outcome and the criterion wording. A numeric test such as dissolution or content uniformity, or a qualitative disintegration test, can be judged in stages by a harmonised acceptance table, and a count of an inspection by a single or double sampling plan with accept and reject numbers. A numeric test can state the laboratory's expanded measurement uncertainty with the decision rule its results are judged by. Values are stored exactly as entered decimals."
-- **Form sections**: Test, Replication, Acceptance criterion, Inspection by lot size, Measurement uncertainty and decision rule, Change control.
+- **Form sections**: Test, Replication, Microbiological sample units, Acceptance criterion, Inspection by lot size, Measurement uncertainty and decision rule, Change control.
 - **Buttons**: **Cancel** and **Add test**.
 
 ## Actions
@@ -68,6 +68,11 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Sample units (n) | `SpecificationTest.unit_plan` | Whole number from 1 to 32,767 | For a sample-unit plan | Number of separate results required on this test. |
+| Number allowed (c) | `SpecificationTest.unit_plan` | Whole number from 0 to n | For a sample-unit plan | Maximum above m through M or positive. Zero with one limit. |
+| Limit m | `SpecificationTest.unit_plan` | Nonnegative, in the result unit | For counts and most probable numbers in a plan | A result equal to m meets this limit. Counts need whole numbers. |
+| Upper limit M | `SpecificationTest.unit_plan` | Greater than m, in the result unit | For a two-limit plan | A result equal to M counts toward c. Any value above M fails. |
+| Outcomes | `SpecificationTest.unit_plan` | Two or three | For a sample-unit plan | With three outcomes the intermediate result is Acceptable. With two it is Satisfactory. |
 | For each sampled container | `SpecificationTest.per_container` | Checkbox, default off | No | Requires **Required for QC disposition**. Leave clear for inspection by lot size. For mass variation, mark both the line and its assay or leave both clear. |
 | Code | `SpecificationTest.code` | Slug, max 80 | Yes | Help: "Stable test code, e.g. assay or identity." Unique within the version. |
 | Name | `SpecificationTest.name` | Text, max 160 | Yes | Test name. |
@@ -107,6 +112,11 @@ Adds one test line (method, acceptance criterion, replication) to a draft specif
 | Reason for change | audit event reason | Text, max 2000 | Yes | Stored in the audit event. |
 
 ## Rules and hidden logic
+
+- For a sample-unit plan, select Count, Numeric in a most probable number unit, or Qualitative with Absent as the expected outcome and a criterion. Set n and c, select the number of outcomes, and leave the ordinary limits, stages, uncertainty, rounding and per-container option clear. Keep one replicate.
+- For detection leave both limits blank. A one-limit count requires c = 0. A plan with two limits allows c results above m through M. Three outcomes require two limits. A single result above M fails the test.
+
+- Use the values in the laboratory’s approved criterion. To reduce the number of sample units later, create a new specification version and have it approved.
 
 - Choose **For each sampled container** on a required line to test the containers individually. A composite and a supplier result cannot answer this line.
 - Inspection by lot size uses the whole lot as its population. If you also need a test for each container, add it on a separate line. A fixed single or double sampling plan can apply to each container.

@@ -4,7 +4,7 @@ urls: quality:lot_detail
 views: quality.views.lot_detail
 templates: quality/lot_detail.html, quality/includes/quality_events.html, stability/_lot_production.html
 models: impact.Assessment, impact.Item, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Sample, quality.Result, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, sampling.LotAssignment, reporting.Report, stability.RetentionObligation, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.Protocol, stability.ProductionFacts, worksheets.Worksheet, manufacturing.Link
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Everything about one material lot: its receipt, supplier certificates, samples and signatures, and the actions that take it out of quarantine.
 ---
 
@@ -196,6 +196,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 | Confirmed / Not confirmed | `Reconfirmation.state`, `.reason`, `.signed_at` | Decision and signature | — | Quality's judgement and reason at signing |
 
 ## Rules and hidden logic
+
+- For a sample-unit criterion, read the numbered results with the plan and the overall outcome. Satisfactory and Acceptable pass. Unsatisfactory opens an investigation and blocks QC release.
 
 - **Supplier comparison.** The qualifying receipt and later lots in receipt order cannot rely on supplier results for the held tests under any qualification. The supplier certificate can still be recorded. A comparison alone does not block disposition or change earlier signed acceptances.
 - Review every covered test in the laboratory before comparing. Each needs one current matching certificate result. If the lot calls for individual container evidence, each covered marked line needs its individual results. Other covered lines use the eligible lot results. An independent quality signer judges agreement without a preset tolerance. A failed comparison revokes the qualification and keeps the hold until a later fully tested lot is confirmed.

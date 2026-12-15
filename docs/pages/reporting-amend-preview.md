@@ -4,7 +4,7 @@ urls: reporting:amend_preview
 views: reporting.views.amend_preview
 templates: reporting/preview.html, reporting/_certificate.html
 models: reporting.Report, reporting.ReportVersion, quality.Lot, quality.LotDates, quality.Reassessment
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: What an amended certificate would contain, built from the lot's current evidence, and which evidence sections changed since the latest version. Nothing is issued here.
 ---
 
@@ -51,6 +51,8 @@ Shows what an amended certificate would contain, built from the lot's current ev
 | Certificate preview | as Review certificate | — | — | Same content and blockers; the "Certificates already opened" list is not shown |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.

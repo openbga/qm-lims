@@ -4,7 +4,7 @@ urls: quality:lot_record
 views: reporting.views.lot_record_export
 templates: reporting/lot_record.html, reporting/pdf/lot_record.html, reporting/pdf/_lot_record_entry.html
 models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, manufacturing.Batch, manufacturing.Link, sampling.SamplePreparation, catalog.InspectionDecision, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.ProductionFacts, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, worksheets.ReadingOrigin, analytical.Observation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Download one lot's complete record as a single ZIP file, to keep or hand over for an inspection or review. Exporting changes nothing and is recorded in the lot's audit trail.
 ---
 
@@ -58,6 +58,8 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 | Record counts | — | Integers | — | What an export would hold if it were made now; the package counts what it read at its own instant |
 
 ## Rules and hidden logic
+
+- The printed record groups the current numbered results with each sample-unit plan and shows the outcome once evaluated. It also keeps the original observations and any corrections.
 
 - **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
 - When a worksheet names a lot sample, the package includes the worksheet, every version of its entries, any checklist and method it names, resource uses, signatures and worksheet audit history. A free-form entry includes any plan, cited record ID, revision, register, structure notation with its format and site checksum. The original site file stays outside the export. Standalone worksheets stay outside the package. Notes added after issue leave signed decisions and certificates unchanged.

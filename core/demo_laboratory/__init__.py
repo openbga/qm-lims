@@ -24,6 +24,7 @@ from .monitoring import seed_monitoring
 from .reconfirmation import seed_reconfirmation
 from .resources import seed_resources
 from .reviews import seed_reviews
+from .sample_units import seed_sample_units
 from .stability import seed_programme, seed_stability
 
 __all__ = ["FIRST_LOT", "Context", "seeded", "seed_laboratory"]
@@ -59,6 +60,7 @@ def seed_laboratory(ctx):
     seed_quality_history(ctx)
     seed_monitoring(ctx)
     seed_resources(ctx)
+    seed_sample_units(ctx)
     seed_reconfirmation(ctx)
     seed_reviews(ctx)
     return lots

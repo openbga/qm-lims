@@ -975,6 +975,8 @@ ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a co
 
 def all_recorded(spec):
     """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.unit_plan:
+        return "All sample units are recorded. Correct a result instead."
     if spec.is_staged and spec.stages.by_count:
         return ALL_RECORDED_PLAN
     return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
@@ -1186,7 +1188,7 @@ def contract_unit_label(spec, number):
     judged in stages, or a sample of a plan of sampling by attributes."""
     if spec.is_staged and spec.stages.by_count:
         return f"Sample {number}"
-    return f"Unit {number}" if spec.is_staged else f"Replicate {number}"
+    return f"Unit {number}" if spec.is_staged or spec.unit_plan else f"Replicate {number}"
 
 
 def contract_stage_totals(spec):

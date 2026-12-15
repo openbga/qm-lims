@@ -307,6 +307,8 @@ def _record_checks(lot, result):
         raise RelianceRefused(f"Individual samples for {code}", [CONTAINER_ONLY])
     if code not in required or canonical_hash(required[code][0]) != result.requirement_hash:
         raise ValidationError(REQUIREMENT_CHANGED)
+    if required[code][1].unit_plan:
+        raise ValidationError("A single supplier result cannot replace a sample-unit plan.")
     if required[code][1].is_staged:
         raise ValidationError(STAGED)
     if any(spec.assay_code == code for _, spec in required.values()):

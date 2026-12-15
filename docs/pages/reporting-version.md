@@ -4,7 +4,7 @@ urls: reporting:version, reporting:pdf, reporting:data
 views: reporting.views.version_detail, reporting.views.version_pdf, reporting.views.version_data
 templates: reporting/version.html, reporting/_certificate.html, reporting/pdf/certificate.html
 models: reporting.ReportVersion, reporting.Report, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One issued version of a certificate, shown exactly as stored, with its signature, checksums, the stored PDF and its certificate data to download, also after the certificate is withdrawn.
 ---
 
@@ -69,6 +69,8 @@ One issued version of a certificate, shown exactly as stored, with its signature
 | Superseded by | `ReportVersion.superseded_by` | Version | — | Later amendment |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 

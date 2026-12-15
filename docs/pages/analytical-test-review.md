@@ -4,7 +4,7 @@ urls: analytical:test_review
 views: analytical.views.test_review
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.InstrumentReading, quality.Lot, laboratory.ContractApproval, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Independently review one submitted test and sign it with your PIN as reviewed. Out-of-specification results are reviewed too; the investigation decides their validity.
 ---
 
@@ -55,6 +55,8 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision when the page opened |
 
 ## Rules and hidden logic
+
+- Check each numbered sample unit against its original record and the plan. With three outcomes, Acceptable means that between one and c units exceeded m and none exceeded M. With two outcomes the same set is Satisfactory. Both pass.
 
 - If the page says **Inspection held**, review the submitted result against its original plan. Your signature leaves the hold in place. Quality must reconcile the lot separately before release.
 

@@ -77,7 +77,7 @@
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}</th>
             <td>{{ t.test_code }}</td>
             <td>{% include "analytical/_test_status.html" with test=t plain=True only %}</td>
-            <td class="text-end vr-nowrap">{% if t.reportable_display %}{{ t.reportable_display }}{% if t.spec.unit %} <span class="vr-muted small">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+            <td class="text-end">{% if t.spec.unit_plan %}<strong>{{ t.reportable_display|default:"—" }}</strong>{% for obs in t.sample_units %}<div class="small vr-nowrap">Unit {{ obs.replicate }}: {{ obs.value_text }}{% if obs.unit %} {{ obs.unit }}{% endif %}</div>{% endfor %}{% elif t.reportable_display %}{{ t.reportable_display }}{% if t.spec.unit %} <span class="vr-muted small">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
             <td class="small">{{ t.spec.acceptance }}<div class="vr-muted">{{ t.spec.source }}</div></td>
           </tr>
           {% endfor %}

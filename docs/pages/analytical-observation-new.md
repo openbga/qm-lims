@@ -4,7 +4,7 @@ urls: analytical:observation_new
 views: analytical.views.observation_new
 templates: analytical/form.html, analytical/_summary.html
 models: worksheets.ReadingOrigin, worksheets.Worksheet, worksheets.Checklist, analytical.AnalyticalTest, analytical.Observation, analytical.InstrumentReading, quality.Lot, quality.Sample, laboratory.Qualification, laboratory.DeviceConnection
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Record the next replicate of an open test, with the equipment and lots used and where the original observation is kept.
 ---
 
@@ -100,6 +100,8 @@ Record the next replicate observation of a test, with the location of its origin
 | Replicate number (title) | `Observation.replicate` | Integer | — | "Record replicate N": current observations + 1, assigned by the server |
 
 ## Rules and hidden logic
+
+- On a sample-unit test the heading identifies the next numbered unit. Enter the individual result. A value at m meets m. A value above m up to and including M counts toward c.
 
 - A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.
 

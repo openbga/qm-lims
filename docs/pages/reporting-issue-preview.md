@@ -4,7 +4,7 @@ urls: reporting:issue_preview
 views: reporting.views.issue_preview
 templates: reporting/preview.html, reporting/_certificate.html, reporting/_method.html
 models: quality.Lot, quality.LotDates, reporting.Report, core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: The certificate that would be issued for a lot, for all its requirements or for one scope, built from its current signed evidence, and anything that stops it. Nothing is issued here.
 ---
 
@@ -79,6 +79,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 | Evidence hash | — | SHA-256 | — | Fingerprint of everything shown; signing is refused if it changes |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
 - For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.

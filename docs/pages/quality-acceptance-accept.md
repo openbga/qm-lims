@@ -4,7 +4,7 @@ urls: quality:acceptance_accept
 views: quality.acceptance_views.acceptance_accept
 templates: ops/sign.html
 models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, suppliers.Reconfirmation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Sign that a proposed supplier result stands in for the laboratory's test of a requirement. Reviewers only, never its proposer or an author of its certificate or the lot's receipt details.
 ---
 
@@ -59,6 +59,8 @@ Sign a proposed supplier result with meaning **accepted**. From then on the supp
 | Expected revision (hidden) | `SupplierResultAcceptance.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- A single result on a supplier’s certificate cannot stand in for the separate results required by a sample-unit plan.
 
 - A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file. The page checks before asking for a PIN and again under lock. A comparison that comes due during signing prevents acceptance.
 - A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.

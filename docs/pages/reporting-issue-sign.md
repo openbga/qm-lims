@@ -4,7 +4,7 @@ urls: reporting:issue_sign
 views: reporting.views.issue_sign
 templates: reporting/sign.html
 models: reporting.Report, reporting.ReportVersion, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Sign and issue version 1 of a certificate of analysis, for all of the lot's requirements or one scope, with your PIN. The signature binds the exact evidence you reviewed, and the PDF is stored as issued.
 ---
 
@@ -60,6 +60,8 @@ Signs and issues version 1 of a certificate of analysis for a released lot, with
 | Signature PIN | — | Masked digits | Yes | Re-enter for every signing; never refilled after an error |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
 

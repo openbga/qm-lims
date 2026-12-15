@@ -3,7 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from core import file_imports, formulas, holding, plate_counts, stage_tests
+from core import file_imports, formulas, holding, plate_counts, sample_units, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
@@ -413,6 +413,30 @@ class TestLineForm(GroupedForm):
         "be numeric, judged on its replicates and, when this test is required, required too.",
     )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
+    unit_n = forms.IntegerField(
+        label="Sample units (n)",
+        min_value=1,
+        max_value=sample_units.MAX_UNITS,
+        required=False,
+        help_text="Use one replicate. Leave ordinary limits and rounding blank.",
+    )
+    unit_c = forms.IntegerField(
+        label="Number allowed (c)",
+        min_value=0,
+        required=False,
+        help_text="Units above m through M or positive units. Zero with one limit.",
+    )
+    unit_m = forms.DecimalField(label="Limit m", max_digits=20, decimal_places=8, required=False)
+    unit_upper = forms.DecimalField(
+        label="Upper limit M", max_digits=20, decimal_places=8, required=False
+    )
+    unit_modes = forms.TypedChoiceField(
+        label="Outcomes",
+        choices=(("", "No sample-unit plan"), (2, "Two outcomes"), (3, "Three outcomes")),
+        coerce=int,
+        required=False,
+        help_text="Three outcomes need m and M. Detection needs Absent and no limits.",
+    )
     per_container = forms.BooleanField(
         label="For each sampled container",
         required=False,
@@ -488,6 +512,10 @@ class TestLineForm(GroupedForm):
         ("Test", ["code", "name", "method", "position", "required", "per_container"]),
         ("Replication", ["replicates", "replicate_limits", "max_retests"]),
         (
+            "Microbiological sample units",
+            ["unit_n", "unit_c", "unit_m", "unit_upper", "unit_modes"],
+        ),
+        (
             "Acceptance criterion",
             [
                 "result_type",
@@ -547,7 +575,30 @@ class TestLineForm(GroupedForm):
             # Bound and replicate options do not apply to a qualitative test; they are stored as
             # set so the line keeps the one shape the analytical contract accepts.
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
+        n, c, m, upper, modes = (
+            data.pop(key, None)
+            for key in ("unit_n", "unit_c", "unit_m", "unit_upper", "unit_modes")
+        )
         kind = data.pop("stage_table", "")
+        if any(value not in (None, "") for value in (n, c, m, upper, modes)):
+            if kind or data.get("lower_limit") is not None or data.get("upper_limit") is not None:
+                self.add_error(
+                    "unit_n", "Leave stages and ordinary limits blank for a sample-unit plan."
+                )
+            plan_data = {
+                "schema": sample_units.SCHEMA,
+                "n": n,
+                "c": c,
+                "m": format(m, "f") if m is not None else None,
+                "M": format(upper, "f") if upper is not None else None,
+                "outcomes": modes,
+            }
+            try:
+                parsed = sample_units.parse(plan_data)
+            except ValidationError as exc:
+                self.add_error("unit_n", exc)
+            else:
+                data.update(unit_plan=plan_data, upper_limit=parsed.ceiling, replicate_limits=True)
         target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
         mass_unit = data.pop("stage_mass_unit", "") or None
         assay = data.pop("stage_assay", "") or None

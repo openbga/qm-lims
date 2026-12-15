@@ -4,7 +4,7 @@ urls: reporting:detail
 views: reporting.views.report_detail
 templates: reporting/report_detail.html, reporting/_certificate.html
 models: reporting.Report, reporting.ReportVersion, reporting.RecipientNotification, reporting.CertificateCheck, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One certificate of analysis: its status, every issued version with its signer, the checks made of it, the current version as issued, the PDFs and their data, and for a withdrawn certificate its withdrawal and notifications.
 ---
 
@@ -93,6 +93,8 @@ One certificate of analysis series: its status, every issued version with who si
 | Checked, Version, File, Answer, By | `CertificateCheck.checked_at`, `version`, `matched`, `answer`, `checked_by` | Date and time, version, choice, choice, user or none | — | A check that found one of the versions, and what it answered then |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - Totals for recipient notifications, checks and electronic signatures use the laboratory’s number format. Version numbers and the issued certificate stay unchanged.
 - **One current series per lot and recipient**: further certificates for the same lot to a different recipient get their own record; the same recipient is amended, not reissued, even for another scope: a certificate for a different scope of the same recipient is refused until the open one is withdrawn. Once a certificate is withdrawn, a certificate issued again for the same lot and recipient is a new record with the next number.

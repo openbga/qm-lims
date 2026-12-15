@@ -4,7 +4,7 @@ urls: reporting:amend_sign
 views: reporting.views.amend_sign
 templates: reporting/sign.html
 models: reporting.Report, reporting.ReportVersion, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Sign an amendment of an issued certificate with your PIN. It adds a new version that supersedes the earlier one, which stays unchanged.
 ---
 
@@ -53,6 +53,8 @@ Signs an amendment: a new version of an issued certificate that supersedes, and 
 | Signature PIN | — | Masked digits | Yes | Re-enter for every signing; never refilled |
 
 ## Rules and hidden logic
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
 
 - Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
 

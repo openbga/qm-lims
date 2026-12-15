@@ -4,7 +4,7 @@ urls: analytical:plates_new
 views: analytical.plates.plates_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Record the agar plates, or the tubes of a most probable number, of the next replicate as they go into the incubator: the dilutions, the incubator and its temperature, and the equipment and lots used.
 ---
 
@@ -68,6 +68,8 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 | Note | `AuditEvent.reason` | Text, max 2000 | No | "Optional, for example the preparation of the first dilution." Audit reason; default "Plates went into the incubator." or "Tubes went into the incubator." |
 
 ## Rules and hidden logic
+
+- A sample-unit test keeps a separate set for each numbered unit.
 
 - **Redirects with a warning** (opening or submitting): "This test is not accepting observations." (test not Open, or its lot no longer in quarantine or its pull not open for testing); the supplier-result refusal when a supplier result stands in place of the test; "This test is not counted on plates."; the contract laboratory message when a contract laboratory reported the result ("This test holds a result reported by a contract laboratory. ..."); "Add this test to a QC batch before recording results." when the method runs in a batch and none is assigned; "Plates are recorded for every replicate of this test." ("Tubes are recorded for every replicate of this test.") when each replicate has its plates or tubes; the bench hold when no bench is configured.
 - **Replicate number**: plate or tube sets recorded so far plus 1, assigned by the server. A replicate whose plates or tubes were set aside or found not countable keeps its number and gives no result.

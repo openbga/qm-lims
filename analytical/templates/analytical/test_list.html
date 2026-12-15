@@ -21,7 +21,7 @@
           <td><a href="{% url 'analytical:lot_testing' t.lot_id %}">{{ t.lot.number }}</a><span class="vr-sub">sample {{ t.sample.reference }}</span></td>
           {% endif %}
           <td>{% code value=t.test_code %}</td>
-          <td class="text-end vr-nowrap">{% if t.reportable_display %}<span class="vr-data">{{ t.reportable_display }}</span>{% if t.spec.unit %} <span class="vr-unit">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+          <td class="text-end vr-nowrap">{% if t.reportable_display %}<span class="vr-data">{{ t.reportable_display }}</span>{% if t.spec.unit and not t.spec.unit_plan %} <span class="vr-unit">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           <td>{% if t.batch %}{% url 'analytical:batch_detail' t.batch_id as batch_url %}{% code value=t.batch.number href=batch_url %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           <td class="vr-nowrap">{{ t.created_at|when }}</td>
         </tr>

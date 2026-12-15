@@ -4,7 +4,7 @@ urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html, quality/includes/quality_events.html
 models: analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent, quality.QualityEventLink, quality.QualityEventDeadline, worksheets.ReadingOrigin, worksheets.Worksheet, worksheets.Checklist
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
 
@@ -169,6 +169,8 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- For a sample-unit plan, record all n results on this test. **Rejects alone** says whether one unit already makes a pass impossible. The whole set may still fail if more than c results exceed m or are positive. Compare the final outcome with **Acceptance**.
 
 - A receipt correction holds further inspection and any return for correction. Existing results can still be independently reviewed. A test that would close into an investigation can be recorded as unfinished. A test that would start a repeat stays held.
 

@@ -97,7 +97,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils.module_loading import import_string
 
-from core import decision_rules, file_imports, formulas, plate_counts, stage_tests
+from core import decision_rules, file_imports, formulas, plate_counts, sample_units, stage_tests
 
 SCHEMA = "oq.test-requirement/1"
 SCHEMA_V2 = "oq.test-requirement/2"
@@ -107,6 +107,7 @@ SCHEMA_V5 = "oq.test-requirement/5"
 SCHEMA_V6 = "oq.test-requirement/6"
 SCHEMA_V7 = "oq.test-requirement/7"
 SCHEMA_V8 = "oq.test-requirement/8"
+SCHEMA_V9 = "oq.test-requirement/9"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -427,6 +428,7 @@ class Requirement:
     # The laboratory's expanded uncertainty with the decision rule it is used with, on a numeric
     # line that states it (``oq.test-requirement/7``); None judges against the limits as stated.
     decision: decision_rules.DecisionRule | None = None
+    unit_plan: sample_units.Plan | None = None
     per_container: bool = False
     # Mass variation: the assay result A the units are judged with, bound by testing
     # (``with_assay``); never part of the frozen requirement.
@@ -553,6 +555,8 @@ class Requirement:
     def cannot_conform(self, readings):
         """For a line judged in stages, whether the units recorded already show that the table
         cannot be met at any stage still open to them (False for any other line)."""
+        if self.unit_plan:
+            return self.unit_plan.outcome([_as_reading(r) for r in readings]) == "Unsatisfactory"
         if not self.is_staged:
             return False
         readings = [_as_reading(r) for r in readings]
@@ -565,6 +569,8 @@ class Requirement:
     @property
     def units_text(self):
         """The replicates in words, e.g. "2" or "6, up to 24 in stages"."""
+        if self.unit_plan:
+            return f"{self.unit_plan.n} sample units"
         if self.is_staged and self.stages.by_count:
             samples = len(self.stages.stages)
             return f"1 count for each sample, {samples} sample{'s' if samples != 1 else ''} at most"
@@ -595,6 +601,8 @@ class Requirement:
     @property
     def acceptance(self):
         """Human-readable acceptance criterion, e.g. "95.0 to 105.0 %" or "less than 10 CFU/g"."""
+        if self.unit_plan:
+            return self.unit_plan.text(self.unit, self.criterion)
         if self.is_qualitative:
             expected = f"{self.criterion} (expected: {self.expected_label})"
             return f"{expected}. {self.stages.text(self.unit)}" if self.is_staged else expected
@@ -678,6 +686,8 @@ class Requirement:
         not completed judge unsubmitted readings with it, so rounding never hides a failure
         that submission would have found."""
         reading = _as_reading(reading)
+        if self.unit_plan:
+            return self.cannot_conform([reading])
         if self.is_staged and self.stages.by_outcome:
             return self.stages.fails_alone(self._judged(reading), None)
         if self.is_staged and not reading.qualifier and reading.value is not None:
@@ -711,9 +721,16 @@ class Requirement:
         if self.is_staged:
             return self._evaluate_stages(readings)
         if len(readings) != self.replicates:
+            if self.unit_plan:
+                raise ValidationError(
+                    f"Record a result for each of the {self.replicates} sample units."
+                )
             raise ValidationError(f"{self.replicates} replicate value(s) are required.")
         for reading in readings:
             self.check_reading(reading)
+        if self.unit_plan:
+            outcome = self.unit_plan.outcome(readings)
+            return None, None, outcome, outcome != "Unsatisfactory"
         if self.is_qualitative:
             conforms = all(r.outcome == self.expected_result for r in readings)
             return None, None, self._outcome_label(conforms), conforms
@@ -1091,6 +1108,13 @@ def _decision(data, shape):
 
 def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
+    planned = schema == SCHEMA_V9
+    if planned:
+        data = data.copy()
+        plan_data = data.pop("unit_plan", None)
+        schema = data["schema"] = data.pop("result_schema", None)
+        if schema not in (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
+            raise ValidationError("Unsupported sample-unit result schema.")
     per_container = schema == SCHEMA_V8
     if per_container:
         # Unwrap once, then validate the entire original result shape with all its exact keys.
@@ -1182,7 +1206,25 @@ def parse_requirement(data):
         raise ValidationError(
             "A result counted on plates must be a count in " + " or ".join(plate_counts.UNITS) + "."
         )
+    plan = None
+    if planned:
+        plan = sample_units.validate(
+            plan_data,
+            kind=shape["result_type"],
+            expected=shape["expected_result"],
+            unit=unit,
+            lower=shape["lower"],
+            upper=shape["upper"],
+            inclusive=shape["lower_inclusive"] and shape["upper_inclusive"],
+            replicates=integers["replicates"],
+            rounding=integers["reporting_decimals"],
+            incompatible=not replicate_limits
+            or (shape["result_type"] == NUMERIC and not (procedure and procedure.mpn)),
+        )
+        # The existing immutable observation slots number units, one reading per slot.
+        integers["replicates"] = plan.n
     return Requirement(
+        unit_plan=plan,
         stages=stages,
         per_container=per_container,
         decision=decision,

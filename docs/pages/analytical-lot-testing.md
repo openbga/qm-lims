@@ -4,7 +4,7 @@ urls: analytical:lot_testing
 views: analytical.views.lot_testing
 templates: analytical/lot_testing.html, analytical/_test_status.html, analytical/_investigation_status.html
 models: sampling.SampleSource, quality.Lot, quality.Sample, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One lot's analytical evidence by sample: what still blocks QC disposition, each sample's tests, supplier results accepted in place of tests, and investigations.
 ---
 
@@ -79,6 +79,8 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 | Sample (hidden) | `AnalyticalTest.sample` | Sample of this lot | Yes | The card's sample; a sample of another lot, or a value that is not a whole-number ID of at most 19 digits, returns 404 |
 
 ## Rules and hidden logic
+
+- For a sample-unit criterion, read the numbered results with the plan and the overall outcome. Satisfactory and Acceptable pass. Unsatisfactory opens an investigation and blocks QC release.
 
 - When no approved requirements are available there is no assignment button. Check the hold in the evidence panel, even if the lot already has individual samples. A submission from an earlier lot revision is refused.
 - Each received container belongs to its own sample. A deviation, a composite and a supplier result cannot provide missing individual evidence.
