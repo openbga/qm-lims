@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Name the issuing laboratory and manufacturer on certificates · Certificates · 2026-12-15
+- **Added**: Name the issuing laboratory and manufacturer on certificates · Certificates · 2026-12-15 · [#219](https://github.com/openbga/qm-lims/pull/219)
 
   Before issuing or amending a certificate, open **Issuing laboratory** under **Certificates** and have a second quality person approve the laboratory’s name, address and telephone number. New certificates and printed lot records show these details and the available manufacturer and batch information. Earlier certificates keep their original files.
 

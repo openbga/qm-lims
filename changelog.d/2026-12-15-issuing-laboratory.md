@@ -1,5 +1,6 @@
 ---
 date: 2026-12-15
+pr: 219
 type: added
 impact: high
 title: Name the issuing laboratory and manufacturer on certificates
