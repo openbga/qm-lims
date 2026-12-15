@@ -140,7 +140,7 @@ def assessment_list(request):
     for item in page:
         rows.append(
             [
-                cell(item.label, detail_url(item), sub=item.title),
+                cell(item.label, detail_url(item), sub=item.title, identifier=True),
                 _cause_text(item),
                 calendar_day(item.found_on),
                 status(*services.status_of(item)),
@@ -286,6 +286,7 @@ def _hold_cell(item):
         hold.identifier,
         reverse("stability:hold_detail", args=[hold.pk]),
         sub=hold.get_state_display(),
+        identifier=True,
     )
 
 

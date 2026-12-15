@@ -220,7 +220,7 @@ def use_list(request):
         label, tone = services.use_status(item)
         rows.append(
             [
-                cell(item.label, use_url(item), sub=item.title),
+                cell(item.label, use_url(item), sub=item.title, identifier=True),
                 status(label, tone),
                 person(item.recorded_by),
                 calendar_day(timezone.localdate(item.recorded_at)),
@@ -445,7 +445,12 @@ def use_detail(request, pk):
         else None,
         ("Running release", _release_text(release)),
         ("Superseded", stamp(acceptance.superseded_at)),
-        ("Superseded by", cell(acceptance.superseded_by.label, use_url(acceptance.superseded_by)))
+        (
+            "Superseded by",
+            cell(
+                acceptance.superseded_by.label, use_url(acceptance.superseded_by), identifier=True
+            ),
+        )
         if acceptance.superseded_by_id
         else None,
         ("Withdrawn", stamp(acceptance.withdrawn_at)),
@@ -696,7 +701,7 @@ def rehearsal_list(request):
         label, tone = services.rehearsal_status(item)
         rows.append(
             [
-                cell(item.label, rehearsal_url(item), sub=item.title),
+                cell(item.label, rehearsal_url(item), sub=item.title, identifier=True),
                 item.get_kind_display(),
                 calendar_day(item.performed_on),
                 item.release,

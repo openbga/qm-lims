@@ -87,7 +87,11 @@ def _uses_section(uses, total, *, with_approval):
                 detail.get("result", ""),
                 use.report_number,
                 calendar_day(use.report_date),
-                *([cell(use.approval.label, _approval_url(use.approval))] if with_approval else []),
+                *(
+                    [cell(use.approval.label, _approval_url(use.approval), identifier=True)]
+                    if with_approval
+                    else []
+                ),
                 person(use.used_by),
             ]
         )
@@ -224,7 +228,7 @@ def contract_laboratory_list(request):
         by_laboratory.setdefault(approval.laboratory_id, []).append(approval)
     rows = [
         [
-            cell(item.code, _laboratory_url(item), sub=item.name),
+            cell(item.code, _laboratory_url(item), sub=item.name, identifier=True),
             item.location,
             _approval_state(by_laboratory.get(item.pk, []), today),
             cell(display_number(item.current_count), numeric=True),
@@ -294,7 +298,7 @@ def contract_laboratory_detail(request, pk):
         label, tone = contract.approval_status(approval, today)
         approval_rows.append(
             [
-                cell(approval.label, _approval_url(approval)),
+                cell(approval.label, _approval_url(approval), identifier=True),
                 approval.method_code,
                 calendar_day(approval.valid_from),
                 calendar_day(approval.valid_until),

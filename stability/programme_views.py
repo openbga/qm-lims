@@ -55,6 +55,7 @@ def _lot(lot, *, show_state=False):
         lot.number,
         reverse("quality:lot_detail", args=[lot.pk]),
         sub=lot.get_state_display() if show_state else "",
+        identifier=True,
     )
 
 
@@ -76,6 +77,7 @@ def _placements(title, entries, *, note=""):
                     row.study.identifier,
                     reverse("stability:study_detail", args=[row.study.pk]),
                     sub=row.study.get_state_display(),
+                    identifier=True,
                 ),
                 _lot(row.study.lot, show_state=True),
                 ui.calendar_day(row.facts.manufactured) if row.facts else "",
@@ -86,6 +88,7 @@ def _placements(title, entries, *, note=""):
                 ui.cell(
                     row.study.protocol.identifier,
                     reverse("stability:protocol_detail", args=[row.study.protocol_id]),
+                    identifier=True,
                 ),
                 ui.cell(row.explanation, wrap=True),
             ]
@@ -266,7 +269,11 @@ def line_detail(request, pk, year, position):
         ("Distinct lots on study", f"{line.total} of {line.required}"),
         (
             "Rule",
-            ui.cell(line.protocol.identifier, reverse("stability:protocol_detail", args=[pk])),
+            ui.cell(
+                line.protocol.identifier,
+                reverse("stability:protocol_detail", args=[pk]),
+                identifier=True,
+            ),
         ),
     ]
     if line.note:

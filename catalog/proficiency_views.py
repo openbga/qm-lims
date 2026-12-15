@@ -139,11 +139,12 @@ def proficiency_list(request):
     )
     rows = [
         [
-            cell(item.identifier, detail_url(item), sub=item.round_ref),
+            cell(item.identifier, detail_url(item), sub=item.round_ref, identifier=True),
             cell(
                 item.method.code,
                 reverse("catalog:method", args=[item.method_id]),
                 sub=item.method.title,
+                identifier=True,
             ),
             cell(item.provider, sub=item.scheme),
             item.get_kind_display(),
@@ -484,7 +485,11 @@ def report_facts(item, *, date_text=day):
     return [
         (
             "Method version used",
-            cell(f"v{version.version}", reverse("catalog:method", args=[item.method_id]))
+            cell(
+                f"v{version.version}",
+                reverse("catalog:method", args=[item.method_id]),
+                identifier=True,
+            )
             if version
             else "",
         ),
@@ -525,7 +530,7 @@ def _others(item):
     )
     rows = [
         [
-            cell(other.identifier, detail_url(other), sub=other.round_ref),
+            cell(other.identifier, detail_url(other), sub=other.round_ref, identifier=True),
             other.provider,
             calendar_day(other.results_due),
             outcome_cell(other),
