@@ -4,9 +4,21 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-14)
+## December 2026 (2026-12-01 to 2026-12-15)
 
 ### High impact
+
+- **Added**: Test a released lot for a complaint, return or other event · Lots · 2026-12-15
+
+  On the released lot, quality can select **Open additional testing** and choose tests from the specification at release. An independent quality person signs whether the results agree and links an impact assessment or explains why none is needed if they differ. The lot, its export and the product review data show the comparison while the release results and issued certificates stay unchanged.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - Apply `quality.0017_additional_testing`. Event testing uses the existing reassessment test owner with a separate conclusion that cannot set a retest date.
+  > - Opening records `lot.additional_testing_started`. The comparison signature records `signed.results_compared` with `oq.additional-testing/1` evidence.
+  > - Lot exports add `additional_testing` and `additional_tests`. Product review exports add `additional-testing.csv`.
 
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 

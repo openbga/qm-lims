@@ -4,7 +4,7 @@ urls: analytical:identification_review
 views: analytical.isolate_views.identification_review
 templates: ops/sign.html
 models: analytical.IsolateIdentification, analytical.Isolate, core.ElectronicSignature, core.AuditEvent, core.PINCredential
-reviewed: 2026-12-03
+reviewed: 2026-12-15
 summary: Sign the review of the current identification of an isolate of a lot, stability pull or reassessment test. Reviewer only, never who recorded the isolate or that identification. The signature freezes it and lets the decision proceed.
 ---
 
@@ -39,7 +39,7 @@ Signs the review of the current identification of an isolate of a test of a lot,
 ## Layout
 
 - Title "Review identification · LI-n". Breadcrumbs (Testing, Isolates, LI-n, Review identification), then a signing dialog (a plain card without JavaScript): the isolate and revision, what the signature means, the facts, the signer, the link "Enroll or change your signature PIN", the form, **Cancel** and **Sign and review**. Opening the page never signs.
-- **Facts**: Isolate, Lot, Stability pull or Reassessment (with the sample), Picked from, Colony, Organism, Identified to, Gram stain and cell form, Method, System and library, Score or match, Identified on, Where ("In house" or the laboratory code and name), Report reference, Note, Recorded by and, for a replacement, Why it replaces the earlier one. Empty values are left out.
+- **Facts**: Isolate, Lot, Stability pull, Reassessment or Additional testing (with the sample), Picked from, Colony, Organism, Identified to, Gram stain and cell form, Method, System and library, Score or match, Identified on, Where ("In house" or the laboratory code and name), Report reference, Note, Recorded by and, for a replacement, Why it replaces the earlier one. Empty values are left out.
 - **Denied**: a red "Not permitted" notice with the reason and **Back to record**.
 
 ## Actions
@@ -60,6 +60,8 @@ Signs the review of the current identification of an isolate of a test of a lot,
 | Identification (hidden) | `IsolateIdentification.id` | Integer | Yes | The identification the page showed; the one signed |
 
 ## Rules and hidden logic
+
+- For additional testing, review advances the AT-n revision. Every identification must be reviewed before quality can sign the comparison. The signed comparison closes the record to further identification work.
 
 - Meaning text: "You have checked this identification against its source records: the isolate, the method's result and, from a contract laboratory, its report. Your signature freezes it; a later identification can replace it, and this one is kept."
 - **Which identification**: the page carries the identification it showed (hidden); signing reviews that one, never whichever is current when you submit. One that is not this isolate's is refused with "Reload the page: it showed no identification of this isolate."

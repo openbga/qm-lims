@@ -16,6 +16,7 @@ from quality.models import Lot
 from validation.models import ReviewFinding
 
 from . import containers
+from .additional_testing import seed_additional_testing
 from .configuration import approve_configuration, draft_changes
 from .context import FIRST_LOT, LAST_FINDING, Context
 from .history import seed_quality_history
@@ -56,6 +57,7 @@ def seed_laboratory(ctx):
     lots.update(containers.seed_lots(ctx))
     seed_stability(ctx, lots["0009"])
     seed_programme(ctx, lots)
+    seed_additional_testing(ctx, lots["0008"])
     seed_quality_history(ctx)
     seed_monitoring(ctx)
     seed_resources(ctx)

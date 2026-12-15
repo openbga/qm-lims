@@ -45,7 +45,7 @@ def _material(test):
             pull_id=test.pull_id
         )
     if test.reassessment_id is not None:
-        return f"reassessment {test.reassessment.label}", AnalyticalTest.objects.filter(
+        return test.material_text, AnalyticalTest.objects.filter(
             reassessment_id=test.reassessment_id
         )
     return "", AnalyticalTest.objects.filter(lot_id=test.lot_id)

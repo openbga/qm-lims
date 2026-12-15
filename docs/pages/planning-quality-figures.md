@@ -4,7 +4,7 @@ urls: planning:quality_figures
 views: planning.views.quality_figures
 templates: planning/quality_figures.html
 models: quality.Lot, quality.LotReceipt, core.ElectronicSignature, analytical.AnalyticalTest, analytical.Investigation, core.AuditEvent, planning.Threshold, laboratory.Equipment, laboratory.Calibration
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Compare lot decisions, failing results, investigation waits and calibration deadlines across periods or by month. Select a count to open the records.
 ---
 
@@ -77,8 +77,8 @@ The Planning tabs and today's date sit above the period comparison. The heading 
 
 - The period headings, counts and QC times use the laboratory's display formats. A median of 2.5 days may read 2,5. Enter dates as YYYY-MM-DD.
 - The default is 30 days through today. From alone starts up to 30 days ending no later than today, or a single future day. To alone ends a 30-day period. The limit is 366 days. A period with its end before its start or above the limit shows a field error.
-- The original lot decision counts once. Cancellations and reassessment decisions are excluded. QC time uses the current receipt date, or the local creation day for a lot without a receipt.
-- A submitted failure counts once per test, including failures of stability pulls, reassessments and linked retests. A test that never had a failing submission is excluded. The investigation opened by the failure or associated with a retest supplies its current outcome.
+- The original lot decision counts once. Cancellations, reassessments and additional testing conclusions are excluded. QC time uses the current receipt date, or the local creation day for a lot without a receipt.
+- A submitted failure counts once per test, including failures of stability pulls, reassessments, additional testing and linked retests. A test that never had a failing submission is excluded. The investigation opened by the failure or associated with a retest supplies its current outcome.
 - A case that closed on the period's last day is no longer open that day. Without a threshold the page shows **No threshold**. A future end date shows **Period not ended** for waits.
 - Equipment meets a deadline by passing again or leaving service by the last valid day, inclusive. A later pass counts by its performance date once accepted. When two passes have the same performance time, the one with the higher calibration ID counts as later. A failure can remove equipment from service.
 - A pass performed during maintenance must still be valid and current when accepted or, if the equipment is still out of service, when it next returns. A removal before the pass took effect cannot meet its deadline.

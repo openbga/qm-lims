@@ -4,7 +4,7 @@ urls: trending:product_review
 views: trending.views.product_review
 templates: trending/product_review.html
 models: catalog.Material, quality.Lot, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation, trending.Chart, trending.Evaluation, stability.ShelfLifeEvaluation, impact.Assessment, quality.Reassessment, reporting.ReportVersion, suppliers.Reconfirmation, stability.Protocol, stability.Study, stability.ProductionFacts, stability.NoProduction
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Review one material's lots, test statistics, investigations, stability results and yearly enrolment, alerts, changes and certificates. Quality, auditors and administrators can read and export the data.
 ---
 
@@ -38,8 +38,8 @@ summary: Review one material's lots, test statistics, investigations, stability 
 ## Good to know
 
 - Only quality, auditor and admin see the page and its tab. Analysts and reviewers get 403.
-- A lot is in the review when it was received or decided (released, rejected or cancelled) in the period. Stability results, alerts, version changes and reassessments count by their own dates.
-- The statistics count reviewed results of lot testing only, not reassessments. A result reported as less than a value is counted, not averaged, and a qualitative result has no mean.
+- Lots count by receipt or decision in the period. Stability results, alerts, version changes, reassessments and additional testing count by their own dates.
+- Statistics use reviewed results of lot testing only. Reassessments and additional testing appear separately in the export.
 - The page only reads the record. It does not judge whether the product or process is in control, and it holds no complaints, returns, recalls, process changes or equipment qualification.
 - With only [[From]] the period runs a year from it, at most to today; with only [[To]] it is the year ending then.
 
@@ -97,6 +97,8 @@ Collects, for one material and one period, what the laboratory's records hold th
 
 ## Rules and hidden logic
 
+- **Additional testing** appears in the export counts. Open `additional-testing.csv` for each event opened or concluded in the period, its sample, state, signed conclusion and any assessment or explanation. Match AT-n to the Work column of `results.csv`.
+
 - **Supplier comparisons.** The package includes `supplier-comparisons.csv` with a row per compared result signed in the selected period for this material, even if receipt fell outside it. Both confirmed and failed comparisons include the lot, supplier, qualification, certificate, sample, results and their specification outcomes, signer, time and reason. **Lab minus supplier** holds the signed difference when available. New comparisons keep an estimated result as shown and leave the difference blank.
 
 - **Ongoing stability** shows the current position for whole manufacture years touched by the period, even if a review covers only part of a year. A lot or study can appear here outside the receipt and decision period. A late study counts for the manufacture year its facts support. Additional studies, repeats of a counted lot and packaging mismatches have their own explanations.
@@ -104,10 +106,10 @@ Collects, for one material and one period, what the laboratory's records hold th
 - **Period**: with neither date, the twelve months ending today (the day after the same date a year earlier, to today; 29 February counts as 28 February). The fields show those dates. From alone gives a year from it, at most to today (never before From). To alone gives the year ending then. Dates are local days in the deployment time zone.
 - **Period limits**: "The period ends before it starts." when To is before From; "Choose a period of at most 1,096 days." when the period is longer (1,096 days counted from the first to the last day). An invalid entry shows no data.
 - **Which lots**: lots whose current requirement assignment names the material; a lot never assigned is matched by the material it was received as, when that equals the material's code or name (any case). The lot is in the review when it was recorded in the system (received) in the period or its release, rejection or cancellation was signed in the period. The lots file shows both the moment it was recorded and the date received on its receipt record, the retest date in force (a reassessment's, after one) and the reason and grounds of a rejection.
-- **What counts by its own date**: stability results of the material's protocols count when their review was signed in the period; investigations of those results when opened or closed in the period; out-of-trend alerts when the result's review was signed in the period; shelf-life evaluations when concluded in the period; versions of specifications, methods and sampling plans when approved, taking effect or ceasing to apply in the period; reassessments of the material's lots, with their tests and investigations, when started or decided in the period. Certificates of the lots in the review, supplier results proposed in place of their tests and impact assessments naming a lot or a result listed are included whatever their date.
+- **What counts by its own date**: stability results of the material's protocols count when their review was signed in the period; investigations of those results when opened or closed in the period; out-of-trend alerts when the result's review was signed in the period; shelf-life evaluations when concluded in the period; versions of specifications, methods and sampling plans when approved, taking effect or ceasing to apply in the period; reassessments and additional testing of the material's lots, with their tests and investigations, when started or decided in the period. Certificates of the lots in the review, supplier results proposed in place of their tests and impact assessments naming a lot or a result listed are included whatever their date.
 - The laboratory’s number format applies to lot, result and file row counts, including counts by status. Reported values, statistics and acceptance criteria keep their original formats.
-- **Statistics**: only reviewed results of the lot testing of the lots in the review (not reassessments), grouped by stage, test code, unit and result type. Minimum and maximum are shown as reported. Mean and standard deviation are computed exactly and rounded half up to two decimals beyond the test's reporting precision (six decimals when the test reports exact values). Results with a value reported as less than (one replicate or more) and qualitative results are counted, not averaged.
-- **Results file**: the export's results file lists the tests of the lots in the review and of the reassessments listed, in every state (open, awaiting review, reviewed, invalidated, superseded, not completed), with a Work column (Lot testing, or the reassessment).
+- **Statistics**: only reviewed results of the lot testing of the lots in the review, grouped by stage, test code, unit and result type. Minimum and maximum are shown as reported. Mean and standard deviation are computed exactly and rounded half up to two decimals beyond the test's reporting precision (six decimals when the test reports exact values). Results with a value reported as less than (one replicate or more) and qualitative results are counted, not averaged.
+- **Results file**: the export's results file lists the tests of the lots in the review and of the listed reassessments and additional testing, in every state (open, awaiting review, reviewed, invalidated, superseded, not completed), with a Work column (Lot testing, Reassessment RA-n or Additional testing AT-n).
 - **Read once**: the data is read in one repeatable-read, read-only transaction, so it is consistent at one instant.
 - **Permissions**: roles are checked on the server for every request. Admin is one of the three roles, as for reading the audit trail.
 - **Audit**: showing the page writes nothing. Exporting is recorded (see Export review data).

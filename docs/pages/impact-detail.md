@@ -4,7 +4,7 @@ urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
 models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent, nonconformances.LabOpsRequest, nonconformances.LabOpsStatus
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
 
@@ -102,6 +102,8 @@ The record of an impact assessment: what failed, the period of concern, every re
 | Hold | `Item.hold` | Link | — | The quality hold placed through this record |
 
 ## Rules and hidden logic
+
+- Where an additional test leads to its lot, the reason identifies the AT-n record. Linking this assessment when signing a difference on AT-n does not add a decision or follow-up here.
 
 - The date found and both ends of the period of concern use the laboratory’s date format. Signing screens show the period as YYYY-MM-DD.
 - A reason that names a worksheet gives its number. Search that number in **Resource use** to check the original step. The assessment includes each record once even if several uses led to it.

@@ -61,7 +61,11 @@ def _source_cell(use):
     test = use.test
     if test.pull_id is not None:
         return cell(test.pull.label, test.subject_url, sub="Stability pull")
-    return cell(test.reassessment.sample_reference, test.subject_url, sub="Reassessment sample")
+    return cell(
+        test.reassessment.sample_reference,
+        test.subject_url,
+        sub=f"{test.reassessment.subject_name} sample",
+    )
 
 
 def _subject_facts(test):
@@ -70,7 +74,10 @@ def _subject_facts(test):
         return [("Stability pull", test.pull.label)]
     if test.reassessment_id is not None:
         return [
-            ("Reassessment", f"{test.reassessment.label} of {test.reassessment.lot.number}"),
+            (
+                test.reassessment.subject_name,
+                f"{test.reassessment.label} of {test.reassessment.lot.number}",
+            ),
             ("Sample", test.reassessment.sample_reference),
         ]
     return [("Lot", test.lot.number), ("Sample", test.sample.reference)]

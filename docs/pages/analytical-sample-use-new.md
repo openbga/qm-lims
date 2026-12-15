@@ -4,7 +4,7 @@ urls: analytical:sample_use_new
 views: analytical.sample_use_views.sample_use_new
 templates: catalog/form.html
 models: analytical.SampleUse, analytical.AnalyticalTest, quality.Sample, sampling.SampleAliquot, stability.Pull, quality.Reassessment, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-15
 summary: Record the quantity of sample an open test used: for a lot, from the sample or an aliquot; for a stability pull or a reassessment, from what was pulled or sampled. It is deducted from what is left.
 ---
 
@@ -37,6 +37,8 @@ Keep a statement of the quantity of sample each test used, and from what, so tha
 
 ## Layout
 
+- For additional testing the facts show the AT-n record, lot and sample. **Taken from** offers that sample only.
+
 - Breadcrumbs (Testing, the lot, pull or reassessment, the test, Record sample used), title "Record sample used · T-n", the introduction, the facts, then the form in groups Portion and Note, with **Cancel** and **Record sample used**.
 - Test of a lot: the introduction "Record the quantity of sample this test used and what it was taken from: the sample itself or one of its aliquots. Record a portion for each preparation that took one. The quantity is deducted from what is left." and the facts Test, Lot, Sample and "Left of <source>" for each source that can be used.
 - Test of a stability pull or a reassessment: the introduction "Record the quantity of <pull or RA-n> this test used. Record a portion for each preparation that took one. Where the quantity is counted, it is deducted from what is left.", the facts Test, Stability pull (or Reassessment and Sample) and "Left of <source>".
@@ -52,14 +54,16 @@ Keep a statement of the quantity of sample each test used, and from what, so tha
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Taken from | `SampleUse.sample`, `SampleUse.aliquot` | Choice: for a lot's test, the sample and each aliquot not disposed of or withdrawn that can still be used; for a pull's or reassessment's test, "Stability pull <pull>" or "Reassessment sample <reference>" | Yes | What the portion was taken from. An aliquot recorded used up is still offered if something is left. A pull's or reassessment's use names no sample |
+| Taken from | `SampleUse.sample`, `SampleUse.aliquot` | Choice: for a lot's test, the sample and each aliquot not disposed of or withdrawn that can still be used; for a pull's or reassessment's test, "Stability pull <pull>" or "Reassessment sample <reference>" or “Additional testing sample <reference>” | Yes | What the portion was taken from. An aliquot recorded used up is still offered if something is left. A pull's or reassessment's use names no sample |
 | Quantity used | `SampleUse.quantity` | Decimal, up to 4 decimals, more than 0 | Yes | How much was used |
 | Unit | `SampleUse.quantity_unit` | Choice: units of the kind the source is counted in; any unit for a sample without a recorded receipt or a pull whose unit is not µg, mg, g, kg, µL, mL, L or units | Yes | Starts as the unit the first source is counted in (g when that is µg, which is not offered) |
 | Used at | `SampleUse.used_at` | Date and time, laboratory time zone; starts now | Yes | When the portion was used |
 | Note | `SampleUse.note`, `AuditEvent.reason` | Text, max 2000 | No | For example the preparation or the balance used |
-| Test, Lot, Sample, Stability pull, Reassessment, Left of ... | — | Display | — | Left is as the choice of source shows it; "Quantity received not recorded" for a sample without a receipt; "<quantity> recorded, not counted: nothing is deducted" for a pull in another unit |
+| Test, Lot, Sample, Stability pull, Reassessment, Additional testing, Left of ... | — | Display | — | Left is as the choice of source shows it; "Quantity received not recorded" for a sample without a receipt; "<quantity> recorded, not counted: nothing is deducted" for a pull in another unit |
 
 ## Rules and hidden logic
+
+- For additional testing the recorded quantity covers all tests of the AT-n record, including repeats. The balance starts with the returned or stored sample amount or the portion already withdrawn from reserve. Each use advances the testing revision and excludes its recorder from the comparison.
 
 - **Checked again on saving**, under locks on the account, the test, its lot, the sample and the aliquot (or its pull and study, or its reassessment): the test is still open, the lot in quarantine (the pull pulled in an active study, the reassessment open) and no supplier result in place; the source is still usable; the quantity is more than zero ("Enter the quantity used, more than zero."), at most 4 decimals ("Give the quantity with at most 4 decimals."), in a unit of the source's kind ("<source> is counted in <unit>: give the quantity in ...") and not more than is left ("Only <quantity> is left of <source>.").
 - **Time**: "The time used cannot be in the future." and "Nothing was used from <source> before the sample was received." (or "...the sample was taken." for a sample without a receipt, "...the aliquot was taken.", "...the pull date, <date>." or "...the day it was sampled, <date>."). The minute the source arrived or was taken counts; a pull or reassessment sample counts from the start of its day.

@@ -431,6 +431,8 @@
     "worksheets/tests/test_reading_upgrade.py",
 ]
 "OQ-008" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py",
     "analytical/tests/test_lab_ops_handoff.py",
@@ -649,6 +651,8 @@
     "worksheets/tests/test_readings.py::test_no_use_of_steps_that_already_record_equipment_or_stock",
 ]
 "OQ-012" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
     "catalog/tests/test_attribute_schemes.py",
     "e2e/test_ongoing_stability_journey.py",
     "e2e/test_reserve_custody_journey.py",
@@ -696,6 +700,8 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "e2e/test_additional_testing_journey.py",
+    "tests/test_additional_testing.py",
     "analytical/tests/test_lab_ops_handoff.py",
     "analytical/tests/test_lab_ops_status.py",
     "analytical/tests/test_nonconformance.py",

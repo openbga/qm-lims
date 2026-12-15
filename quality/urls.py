@@ -4,6 +4,7 @@ from reporting import views as reporting_views
 
 from . import (
     acceptance_views,
+    additional_testing_views,
     certificate_views,
     dashboard,
     dates_views,
@@ -58,6 +59,21 @@ urlpatterns = [
         name="event_deadline_clear",
     ),
     path("lots/<int:pk>/dates/", dates_views.lot_dates, name="lot_dates"),
+    path(
+        "lots/<int:pk>/additional-testing/new/",
+        additional_testing_views.additional_testing_new,
+        name="additional_testing_new",
+    ),
+    path(
+        "additional-testing/<int:pk>/",
+        additional_testing_views.additional_testing_detail,
+        name="additional_testing_detail",
+    ),
+    path(
+        "additional-testing/<int:pk>/conclude/",
+        additional_testing_views.additional_testing_conclude,
+        name="additional_testing_conclude",
+    ),
     path(
         "lots/<int:pk>/reassessments/new/",
         reassessment_views.reassessment_new,

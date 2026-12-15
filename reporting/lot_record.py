@@ -94,7 +94,12 @@ def _tests(c):
 
 
 def _all_tests(c):
-    return c.ids("tests") + c.ids("stability_tests") + c.ids("reassessment_tests")
+    return (
+        c.ids("tests")
+        + c.ids("stability_tests")
+        + c.ids("reassessment_tests")
+        + c.ids("additional_tests")
+    )
 
 
 def _of_tests(name):
@@ -106,7 +111,12 @@ def _investigations(c):
 
 
 def _batches(c):
-    tests = c.records("tests") + c.records("stability_tests") + c.records("reassessment_tests")
+    tests = (
+        c.records("tests")
+        + c.records("stability_tests")
+        + c.records("reassessment_tests")
+        + c.records("additional_tests")
+    )
     return Q(pk__in={r.batch_id for r in tests if r.batch_id})
 
 
@@ -246,7 +256,15 @@ LOT_SECTIONS = (
     ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
-    Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
+    Section(
+        "reassessments", "Reassessments", "quality.Reassessment", lambda c: _lot(c) & Q(event="")
+    ),
+    Section(
+        "additional_testing",
+        "Additional testing",
+        "quality.Reassessment",
+        lambda c: _lot(c) & ~Q(event=""),
+    ),
     Section("tests", "Tests", "analytical.AnalyticalTest", _tests),
     # A stability pull's tests name no lot: they are not part of the lot's release testing, but
     # they are part of its record.
@@ -262,6 +280,12 @@ LOT_SECTIONS = (
         "Tests of reassessments",
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
+    ),
+    Section(
+        "additional_tests",
+        "Tests after release for an event",
+        "analytical.AnalyticalTest",
+        _in("reassessment", "additional_testing"),
     ),
     Section(
         "quality_events",
