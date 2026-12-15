@@ -4,7 +4,7 @@ urls: quality:acceptance_new
 views: quality.acceptance_views.acceptance_new
 templates: catalog/form.html
 models: quality.SupplierResultAcceptance, quality.SupplierCertificateResult, quality.SupplierCertificate, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.AuditEvent, suppliers.Reconfirmation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Propose that one result on a supplier's certificate stands in for the laboratory's test of that requirement. A proposal answers nothing until a reviewer signs the acceptance.
 ---
 
@@ -64,6 +64,8 @@ Proposes that one result stated on a supplier's certificate stands in for the la
 | Additional rule set | `LotAssignment.payload` (additional rules) → `RuleSet.code`, `version`, `policy` | Text | — | One line for each additional rule set version frozen with the lot's current requirements, in the same form as Rule set. Each of them allowed the reliance too. Not shown when the lot has none |
 
 ## Rules and hidden logic
+
+- A single result on a supplier’s certificate cannot stand in for the separate results required by a sample-unit plan.
 
 - A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file. The service checks before looking for any qualification and records a refusal in the lot audit trail.
 - A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.

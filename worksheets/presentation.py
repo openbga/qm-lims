@@ -16,7 +16,9 @@ def test_url(pk):
 def _result(record):
     if record["conforms"] is None:
         return "Not evaluated"
-    text = f"{record['reportable']} {record['unit']}".strip()
+    text = record["reportable"]
+    if record["unit"] and not record.get("unit_plan"):
+        text = f"{text} {record['unit']}".strip()
     verdict = "Conforms" if record["conforms"] else "Out of specification"
     if record["statement"]:
         text += " · " + record["statement"]
@@ -37,13 +39,14 @@ def _correction(row, earlier, unit):
 
 def _exception_facts(record, evidence, label):
     unit = evidence.get("reading_unit", record["unit"])
+    kind = "Sample unit" if record.get("unit_plan") else "Replicate"
     for row in evidence.get("outside", []):
-        reading = f"Replicate {row['replicate']} · {row['value']} {unit}".strip()
+        reading = f"{kind} {row['replicate']} · {row['value']} {unit}".strip()
         yield label("reading"), ui.cell("Outside limits", tone="danger", sub=reading)
     for row in evidence.get("corrections", []):
         earlier = "Earlier reading outside limits" if row["outside_limits"] else "Earlier reading"
         yield (
-            f"{label('correction')} · Replicate {row['replicate']}",
+            f"{label('correction')} · {kind} {row['replicate']}",
             _correction(row, earlier, unit),
         )
     for row in evidence.get("qc_corrections", []):

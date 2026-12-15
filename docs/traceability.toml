@@ -334,6 +334,9 @@
     "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
 ]
 "OQ-007" = [
+    "analytical/tests/test_sample_units.py",
+    "catalog/tests/test_sample_units.py",
+    "e2e/test_sample_units_journey.py",
     "tests/test_decision_boundary.py",
     "analytical/tests/test_attribute_sampling.py",
     "analytical/tests/test_calculations_bench.py",
@@ -733,6 +736,9 @@
     "trending/tests/test_lab_ops_status_exports.py",
 ]
 "OQ-015" = [
+    "analytical/tests/test_sample_units.py",
+    "catalog/tests/test_sample_units.py",
+    "e2e/test_sample_units_journey.py",
     "e2e/test_customer_certificate_journey.py",
     "e2e/test_requirement_applicability_journey.py",
     "tests/test_certificate_decision_rules.py",

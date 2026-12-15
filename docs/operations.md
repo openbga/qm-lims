@@ -398,6 +398,7 @@ So that the queues and lists have something in them after a reset, `seed_demo --
 | Lot 0003: three open tests, one for `demo_analyst` overdue by two days, one due today, one for nobody | Work list, Tests overdue |
 | Lot 0004: a test returned by `demo_reviewer` for correction and two awaiting review | Tests, Awaiting review |
 | Lot 0005 (supplement profile): a total aerobic count whose 24-hour sample holding time runs from the seed | Work list holding times |
+| Food lots UNITS-A and UNITS-B with numbered sample units | Compare the two signed count criteria and the separate detection result on each lot. |
 | Lot 0006: three tests awaiting review, one out of specification with its investigation open | Awaiting review, investigations, Blocked by an investigation |
 | Lot 0007 with every result reviewed; lot 0008 released with an issued certificate; lot 0009 released without one; lot 0010 rejected on receipt | All results reviewed; Certificates to issue |
 | A reserve withdrawal on lot 0008 for complaint `SYNTHETIC-COMPLAINT-216` | Open additional testing from the released lot. Compare the original certificate with its download after conclusion. |

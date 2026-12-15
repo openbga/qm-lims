@@ -79,7 +79,9 @@ def release_results(lot, codes):
     by_code = {code: [] for code in codes}
     for row in analytical_record.get("results", []):
         if row["test_code"] in by_code:
-            value = f"{row['reportable']} {row['unit']}".strip()
+            value = row["reportable"]
+            if row["unit"] and not row.get("unit_plan"):
+                value = f"{value} {row['unit']}"
             by_code[row["test_code"]].append(f"{row['sample']} · {value}")
     for row in analytical_record.get("supplier_results", []):
         if row["test_code"] in by_code:

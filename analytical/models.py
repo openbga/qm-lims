@@ -415,7 +415,11 @@ class AnalyticalTest(models.Model):
     def reportable_with_unit(self):
         text = self.reportable_display
         unit = self.spec.unit
-        return f"{text} {unit}" if text and unit else text
+        return f"{text} {unit}" if text and unit and not self.spec.unit_plan else text
+
+    @property
+    def reading_label(self):
+        return "sample unit" if self.spec.unit_plan else "replicate"
 
     def current_observations(self):
         return self.observations.filter(correction__isnull=True).select_related("recorded_by")
@@ -937,7 +941,7 @@ class PlateSet(models.Model):
                 fields=["test", "replicate"], name="analytical_plateset_one_per_replicate"
             ),
             models.CheckConstraint(
-                condition=Q(replicate__gte=1, replicate__lte=10),
+                condition=Q(replicate__gte=1, replicate__lte=32767),
                 name="analytical_plateset_replicate",
             ),
             models.CheckConstraint(

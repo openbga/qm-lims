@@ -4,7 +4,7 @@ urls: analytical:contract_result
 views: analytical.views.contract_result
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, quality.Lot, quality.Sample, laboratory.ContractLaboratory, laboratory.ContractApproval, laboratory.ContractUse
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Record what a contract laboratory's report states for a test, every replicate (or every unit of each stage it reached) at once, or correct it as a whole. The laboratory needs an approval covering the report date.
 ---
 
@@ -89,6 +89,10 @@ Records what an outside contract laboratory's report states for a test, as the t
 | Result being corrected / Reported by / Report kept at (summary) | `Observation.value_text`, `eligibility`, `raw_reference` | Text | — | Correction only: the current replicates as recorded, "code · name · report number dated date", and where that report is kept. Mass variation also shows the previous A and assay test. If the assay changed, the form leaves A blank for a fresh check |
 
 ## Rules and hidden logic
+
+- A sample-unit report requires all numbered results. A negative count or most probable number is refused. If a report would exceed the server’s field limit, this form is unavailable. In-house work can still be entered one unit at a time.
+
+- For an eligible sample-unit test, the report must state each of the n individual results. Enter them in unit order. A single summary result cannot replace them.
 
 - A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.
 

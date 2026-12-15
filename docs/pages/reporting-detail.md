@@ -96,6 +96,8 @@ One certificate of analysis series: its status, every issued version with who si
 
 New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
 
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
+
 - Totals for recipient notifications, checks and electronic signatures use the laboratory’s number format. Version numbers and the issued certificate stay unchanged.
 - **One current series per lot and recipient**: further certificates for the same lot to a different recipient get their own record; the same recipient is amended, not reissued, even for another scope: a certificate for a different scope of the same recipient is refused until the open one is withdrawn. Once a certificate is withdrawn, a certificate issued again for the same lot and recipient is a new record with the next number.
 - **Scope**: a certificate for one scope reports only that scope's specification and results, each with its limits and conformity; it is stored and shown that way, including after the lot's other requirements change.

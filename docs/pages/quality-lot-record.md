@@ -63,6 +63,8 @@ The printed record uses the issuing laboratory in force at export, when availabl
 
 - **Additional testing** lists each AT-n record with its event, sample, state, signed comparison and follow-up where present. **Tests after release for an event** lists its tests separately from release testing and reassessments. Their supporting evidence, uses, investigations, signatures and history are included. The corresponding sections in `record.json` are `additional_testing` and `additional_tests`.
 
+- The printed record groups the current numbered results with each sample-unit plan and shows the outcome once evaluated. It also keeps the original observations and any corrections.
+
 - **Worksheet reading origins** links each reviewed worksheet revision used for a reading to its original observation. A correction leaves that link on the first observation. The audit trail includes who recorded it and when.
 - When a worksheet names a lot sample, the package includes the worksheet, every version of its entries, any checklist and method it names, resource uses, signatures and worksheet audit history. A free-form entry includes any plan, cited record ID, revision, register, structure notation with its format and site checksum. The original site file stays outside the export. Standalone worksheets stay outside the package. Notes added after issue leave signed decisions and certificates unchanged.
 

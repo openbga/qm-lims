@@ -18,6 +18,7 @@ summary: Quality signs that an open test cannot be completed and why. The test a
 1. First record the replacement sample on the lot record.
 2. Then record the test as not completed and choose [[On another sample of the lot]] and that sample.
 ## Good to know
+- A partial set is already unsatisfactory if a unit exceeds the final limit or the number allowed has been exceeded. The existing investigation rules still apply.
 - Only a quality person who recorded none of the test's data can sign this; holding other roles never waives it.
 - Readings outside the limits are never discarded: they open an investigation instead of a repeat.
 - The test and everything recorded on it stay as they were; it no longer counts toward the lot, the pull or the reassessment.

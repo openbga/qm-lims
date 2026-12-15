@@ -4,7 +4,7 @@ urls: worksheets:detail
 views: worksheets.views.detail
 templates: worksheets/detail.html, ops/record.html
 models: worksheets.ReadingOrigin, analytical.Observation, analytical.AnalyticalTest, analytical.QCBatch, analytical.QCResult, analytical.Investigation, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, quality.Sample, catalog.MethodRevision, laboratory.Qualification, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Read the worksheet, including any deviations, earlier entries and corrections. The analyst submits the work and another person reviews or returns it.
 ---
 
@@ -86,7 +86,7 @@ The title, WS-number, status, revision and actions come first. A returned or can
 | Checklist, Document, Next step | `Checklist.method`, `MethodRevision.document_ref`, `Checklist.steps` | Link and text | — | Fixed method and checklist versions, step due |
 | Lot sample | `Worksheet.sample` | Link | — | Sample reference and lot number |
 | Current test, Current result | `Worksheet.test`, `AnalyticalTest.state`, `reportable_text`, `conforms` | Link, revision, value and unit | — | Test status and decision, or Not evaluated. A former result can remain visible after invalidation |
-| Current reading | `Observation.replicate`, `value_text`, `unit` | Replicate and value | — | A reading outside the limits of the linked test. **Not evaluated** means Testing has no decision yet |
+| Current reading | `Observation.replicate`, `value_text`, `unit` | Replicate or sample unit and value | — | A reading outside the limits of the linked test. **Not evaluated** means Testing has no decision yet |
 | Current correction, Current QC correction | `Observation.supersedes`, `QCResult.supersedes`, `reason` | Earlier value, replacement and reason | — | Both values use the reading or QC check unit. For mass variation, compare the two masses here and check the percentage under **Current result** |
 | Current QC batch, Current QC | `AnalyticalTest.batch`, `QCResult.value_text`, `unit` | Links, status and values | — | Batch, revision and individual checks. Missing and failed checks come first |
 | Current investigation, Current restriction, Preparation only | `Investigation.phase`, `outcome`, — | Link and text | — | Any related investigation, limits on further work and their reasons |

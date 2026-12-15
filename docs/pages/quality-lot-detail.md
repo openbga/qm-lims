@@ -206,6 +206,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 
 - **Additional testing** is available even when a released lot has expired or reached its retest date. Opening first verifies the signed requirements and eligible tests. An investigation holds the comparison only. Signing agreement or a difference leaves release results, dates and certificates intact. For a difference the signer links an impact assessment or explains why none is needed.
 
+- For a sample-unit criterion, read the numbered results with the plan and the overall outcome. Satisfactory and Acceptable pass. Unsatisfactory opens an investigation and blocks QC release.
+
 - **Supplier comparison.** The qualifying receipt and later lots in receipt order cannot rely on supplier results for the held tests under any qualification. The supplier certificate can still be recorded. A comparison alone does not block disposition or change earlier signed acceptances.
 - Review every covered test in the laboratory before comparing. Each needs one current matching certificate result. If the lot calls for individual container evidence, each covered marked line needs its individual results. Other covered lines use the eligible lot results. An independent quality signer judges agreement without a preset tolerance. A failed comparison revokes the qualification and keeps the hold until a later fully tested lot is confirmed.
 - A changed count replaces the pending comparison. New or corrected results affect an unsigned comparison only. Open signed comparisons here to see the evidence as it stood.

@@ -103,6 +103,10 @@ Record the next replicate observation of a test, with the location of its origin
 
 - A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. Open its [equipment record](/laboratory/equipment/) to see the check due.
 
+- A sample-unit entry is tied to the test revision shown. If another entry changes the next unit, reopen the test and check the number before entering the result.
+
+- On a sample-unit test the heading identifies the next numbered unit. Enter the individual result. A value at m meets m. A value above m up to and including M counts toward c.
+
 - A change to the lot receipt can hold a count judged by a sampling plan until quality reconciles the inspection basis. Check the lot's requirements and sampling page. A changed population or source after testing starts cannot use the former plan.
 
 - **Manual reading from a worksheet.** The checklist must allow it and both the approval and independent worksheet review must still match the signed records. The test must be the same open, original, in-house lot test with one direct numeric replicate and no observations. The option excludes stages, decision rules, calculations, file imports and methods that require equipment or stock. It is for non-biological manufacturing work identified by the site.

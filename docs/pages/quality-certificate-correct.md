@@ -4,7 +4,7 @@ urls: quality:certificate_correct
 views: quality.certificate_views.certificate_correct
 templates: catalog/form.html
 models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, quality.LotReceipt, suppliers.Reconfirmation
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Correct a supplier certificate record of a quarantined lot. The correction adds a linked record, keeps the one it replaces and compares every result with the lot's current requirements.
 ---
 
@@ -72,6 +72,8 @@ In the table, "Test" stands for the name of each requirement, for example "Assay
 | Basis (hidden) | — | Hash | Yes | Identifies the requirements the page showed when it opened. See Stale requirements. |
 
 ## Rules and hidden logic
+
+- A single result on a supplier’s certificate cannot stand in for the separate results required by a sample-unit plan.
 
 - Recording or changing a certificate can change an unsigned supplier comparison. The lot needs one current certificate result per covered test. A signed comparison keeps the exact evidence used at signing.
 

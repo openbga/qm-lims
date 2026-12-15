@@ -253,6 +253,7 @@ def lot_detail(request, pk):
     from analytical.contracts import supplier_results
 
     standing = supplier_results(lot)["standing"] if tests else {}
+    gates.attach_sample_units(tests)
     native_by_sample = {}
     for test in tests:
         test.supplier_result = standing.get(test.test_code) if test.state == "open" else None

@@ -609,6 +609,7 @@ def lot_testing(request, pk):
     if request.method == "POST":
         return assign_tests(request, lot)
     blockers, tests, investigations, has_requirements = gates.testing_status(lot)
+    gates.attach_sample_units(tests)
     relied = supplier_results(lot)
     by_sample = {}
     for test in tests:
@@ -794,7 +795,9 @@ def test_summary(test):
 def readings_text(test):
     """Current replicates as recorded, with what was observed for qualitative readings."""
     readings = "; ".join(
-        o.value_text + (f" ({o.observed_text})" if o.observed_text else "")
+        (f"Unit {o.replicate}: " if test.spec.unit_plan else "")
+        + o.value_text
+        + (f" ({o.observed_text})" if o.observed_text else "")
         for o in test.current_observations()
     )
     unit = test.spec.reading_unit
@@ -929,7 +932,9 @@ def test_detail(request, pk):
         obs.repeats_contract = obs.contract is not None and obs.contract in shown
         if obs.contract is not None and not obs.repeats_contract:
             shown.append(obs.contract)
-        obs.in_limits = spec.conforms(obs.reading)
+        obs.in_limits = (
+            not spec.fails_alone(obs.reading) if spec.unit_plan else spec.conforms(obs.reading)
+        )
         # The cells read, under the names of the file's columns.
         cells = obs.source.get("cells", {})
         order = [f for f in (mapping.fields if mapping else ()) if f in cells]
@@ -1001,6 +1006,8 @@ def test_detail(request, pk):
         "analyst" in user_roles and is_open and services.contract_refusal(test, current) is None
     )
     contract_note = not_completed_note = ""
+    if can_contract and (contract_note := ContractResultForm.size_refusal(spec)):
+        can_contract = False
     if can_contract and not current:
         # A first contract result needs a contract laboratory approved for the method (the
         # recorded one stays selectable when correcting): the same list and message the
@@ -1551,7 +1558,9 @@ def observation_new(request, pk):
             request.POST or None,
             spec=spec,
             choices=choices,
-            expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+            expected_revision=test.revision
+            if spec.unit_plan or spec.stages == stage_tests.TEST_B_TABLE
+            else None,
         )
     if request.method == "POST" and form.is_valid():
         if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
@@ -1575,7 +1584,7 @@ def observation_new(request, pk):
     elif plan:
         title = f"Record the count of sample {replicate} · {test.label}"
     else:
-        title = f"Record {'unit' if stage else 'replicate'} {replicate} · {test.label}"
+        title = f"Record {'unit' if stage else test.reading_label} {replicate} · {test.label}"
     return action_page(
         request,
         form,
@@ -1655,7 +1664,7 @@ def observation_correct(request, pk):
         title=(
             f"Correct the count of sample {observation.replicate} · {test.label}"
             if test.spec.is_staged and test.spec.stages.by_count
-            else f"Correct replicate {observation.replicate} · {test.label}"
+            else f"Correct {test.reading_label} {observation.replicate} · {test.label}"
         ),
         submit="Correct observation",
         crumbs=test_crumbs(test, "Correct observation"),
@@ -1693,6 +1702,8 @@ def contract_result(request, pk):
     if refusal:
         return unavailable(request, refusal, back)
     spec = test.spec
+    if refusal := ContractResultForm.size_refusal(spec):
+        return unavailable(request, refusal, back)
     laboratories, hold = contract_choices(spec.method.code)
     if hold:
         return unavailable(request, hold, back)
@@ -1746,7 +1757,7 @@ def contract_result(request, pk):
     else:
         units = [
             (
-                "Replicates",
+                "Sample units" if spec.unit_plan else "Replicates",
                 f"{replicates}: the report must state "
                 + ("it" if replicates == 1 else "each of them"),
             )
@@ -1934,7 +1945,7 @@ def test_review(request, pk):
         summary=[
             *test_summary(test),
             *inspection_warning(test),
-            ("Replicates", readings_text(test)),
+            ("Sample units" if test.spec.unit_plan else "Replicates", readings_text(test)),
             *assay_summary(test),
             *imported_summary(test),
             *readings_summary(test),

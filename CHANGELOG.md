@@ -18,6 +18,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Migration `laboratory.0019_instrument_checks` adds check versions, checks and original device readings. The bench records the approved version, entry and due date with equipment use. Instruments without an approved check keep their existing rules.
 
+- **Added**: Judge microbiological results across separate sample units · Testing · 2026-12-15 · [#222](https://github.com/openbga/qm-lims/pull/222)
+
+  Quality can set the sample size, number allowed, limits and number of outcomes on a specification test. Analysts record each unit separately. After independent review, **Satisfactory** and **Acceptable** pass. **Unsatisfactory** opens an investigation and blocks QC release. The lot page, printed record and certificate show the plan, each unit and the outcome.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Apply `catalog.0021_sample_units` and `analytical.0023_sample_units`. The signed specification includes the plan. Earlier requirements keep their existing shape.
+  > - The new `oq.test-requirement/9` contract numbers the sample units in the existing observation slots. Certificate data adds `unit_plan` only to affected results. Results appear in unit order.
+  > - The prior database constraint allows at most ten plate sets. Reversing the migration will fail if a test already holds more.
+
 - **Added**: Name the issuing laboratory and manufacturer on certificates · Certificates · 2026-12-15 · [#219](https://github.com/openbga/qm-lims/pull/219)
 
   Before issuing or amending a certificate, open **Issuing laboratory** under **Certificates** and have a second quality person approve the laboratory’s name, address and telephone number. New certificates and printed lot records show these details and the available manufacturer and batch information. Earlier certificates keep their original files.

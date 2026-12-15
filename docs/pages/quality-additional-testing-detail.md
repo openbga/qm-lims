@@ -19,7 +19,7 @@ summary: Follow testing for an event after release. Compare each new result with
 ### Find and review a result
 
 1. Under [[Tests]], select the test number to open its record and work on the result.
-2. Return here and compare [[Result and status]] with [[At release]] and the [[Acceptance criterion]].
+2. Return here and compare [[Result and status]] with [[At release]] and the [[Acceptance criterion]]. For sample-unit plans, compare the outcomes and check the individual readings in each test.
 3. Check [[Testing in progress]] for outstanding work such as an investigation.
 
 ### Conclude or read a comparison

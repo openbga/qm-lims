@@ -12,7 +12,7 @@ summary: Independently sign whether the reviewed results agree with those at rel
 
 ### Sign an agreement
 
-1. Check the lot, event, sample and each pair of results.
+1. Check the lot, event, sample and each pair of results. For a sample-unit plan, the comparison shows the outcome of each set. Check the numbered readings on the test records before signing.
 2. Choose [[Results agree]] and leave both follow-up fields empty.
 3. Enter your [[Signing username]], [[Reason for signing]] and [[Signature PIN]]. Select [[Sign and conclude]].
 

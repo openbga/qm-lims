@@ -173,6 +173,8 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 
 - An AT-n test belongs to an event after release. The requirement and method come from the specification signed at release. The same test, review and investigation checks apply. Its sample uses, observations and other evidence advance the AT-n revision. Once the comparison is signed, no more work is accepted. Authors and reviewers of the test cannot sign that comparison.
 
+- For a sample-unit plan, record all n results on this test. **Rejects alone** says whether one unit already makes a pass impossible. The whole set may still fail if more than c results exceed m or are positive. Compare the final outcome with **Acceptance**.
+
 - A receipt correction holds further inspection and any return for correction. Existing results can still be independently reviewed. A test that would close into an investigation can be recorded as unfinished. A test that would start a repeat stays held.
 
 - **Inspection held** appears when a receipt change blocks the inspection. Follow **Requirements and sampling** to check whether quality can reconcile it. A changed population or source after testing starts cannot use the former plan.
