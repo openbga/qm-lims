@@ -4,7 +4,7 @@ urls: sampling:plan_new
 views: sampling.views.plan_new
 templates: catalog/form.html
 models: sampling.SamplingPlan, sampling.SamplingPlanRevision, catalog.Material
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Create a sampling plan for one material at one stage, with its draft version 1. Another quality user approves the version before lots can be sampled against it.
 ---
 
@@ -74,7 +74,7 @@ Creates a sampling plan for one material at one stage together with its draft ve
 - **Interval**: "The effective end must be after the start." (form) and "The effective end must be after the effective start." (server).
 - **Draft start**: version 1 is a draft, record revision 1, author = you. Its content is fixed at creation; change it with a new version.
 - **Audit**: `sampling_plan.created` and `sampling_plan_revision.created` with your reason. No signature yet.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

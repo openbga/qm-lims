@@ -47,6 +47,7 @@ One outside laboratory: who it is, the approvals it holds for each method, and t
 - **Results that relied on this laboratory**: Accepted, Work (links to the test), Lot, Test, State, Reportable result, Report, Report dated, Approval (links to it), By. Above it: "Each row is one report accepted into a test record, with the test as it stands now. A correction adds a row if it adds units or changes the laboratory, report or reviewed assay." Empty: "No result has relied on it."
 - **Signatures**: "No signatures yet." The register has no signed step; signatures are on each approval.
 - **History**: audit events of this record with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

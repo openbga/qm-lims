@@ -52,6 +52,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Used by tests** (only when a test used the sample or one of its aliquots): Test (T-n link with its code), Taken from (the sample reference or an aliquot identifier), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note.
 - **Storage excursions** (only when an excursion that is not withdrawn was at a place the sample was held while it was there): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the lot is in quarantine and one of them awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
 - **Signatures** and **History**: the audit events and signatures of the sample, its receipt and its custody records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

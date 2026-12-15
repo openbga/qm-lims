@@ -36,7 +36,7 @@
     <p>Nothing is merged and neither statement is picked. A quality person who recorded none of this lot's data decides which requirement applies and signs the decision{% if decision.reasons %}, once the other reasons above are resolved in the configuration{% endif %}.{% if can_decide %} <a href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>.{% endif %}</p>
     {% include "sampling/includes/conflicts.html" with conflicts=decision.conflicts only %}
     {% endif %}
-    <dl class="vr-facts mb-0">{% fact label="Requested" %}{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}{% fact label="Recorded" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time>{% endfact %}</dl>
+    <dl class="vr-facts mb-0">{% fact label="Requested" %}{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}{% fact label="Recorded" %}{{ current.assigned_by|person }} · {{ current.assigned_at|when:"record" }}{% endfact %}</dl>
     {% else %}
     {% with payload=current.payload %}
     <dl class="vr-facts">
@@ -51,7 +51,7 @@
       {% fact label="Sampling plan" %}{% url 'sampling:plan' current.plan_revision.plan_id as plan_url %}{% with v=payload.sampling_plan.version|stringformat:"s" %}{% with plan_code=payload.sampling_plan.code|add:" v"|add:v %}{% code value=plan_code href=plan_url %}{% endwith %}{% endwith %} · {{ current.plan_revision.get_basis_display }} · at least {{ payload.sampling_plan.minimum_quantity }} {{ payload.sampling_plan.quantity_unit }}{% endfact %}
       {% if payload.rules %}{% fact label="Rule set" %}{% with v=payload.rules.version|stringformat:"s" %}{% with rule_code=payload.rules.code|add:" v"|add:v %}{% code value=rule_code %}{% endwith %}{% endwith %} · requires {{ payload.rules.required_tests|join:", " }}{% endfact %}{% endif %}
       {% if payload.additional_rules %}{% fact label="Additional rule sets" %}{% for rule in payload.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}{% endif %}
-      {% fact label="Frozen" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time> · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span>{% endfact %}
+      {% fact label="Frozen" %}{{ current.assigned_by|person }} · {{ current.assigned_at|when:"record" }} · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span>{% endfact %}
     </dl>
     <div class="vr-table-wrap">
       <table class="table vr-table">
@@ -102,7 +102,7 @@
           <td class="text-end">{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }}<br><span class="small">{{ record.container_ids }}</span></td>
           <td>{{ record.quantity.normalize }} {{ record.quantity_unit }}</td>
           <td>{{ record.plan_revision }}</td>
-          <td>{% if record.deviation %}{% status label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by|person }} · <time datetime="{{ record.review.decided_at|date:'c' }}">{{ record.review.decided_at|date:"Y-m-d H:i T" }}</time>{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
+          <td>{% if record.deviation %}{% status label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by|person }} · {{ record.review.decided_at|when:"record" }}{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
           <td>{% if record.superseded %}{% status label="Corrected" tone="neutral" plain=True %}{% else %}{% status label="Current" tone="success" plain=True %}{% endif %}</td>
           {% if open and is_analyst %}<td class="text-end">{% if not record.superseded %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'sampling:sampling_correct' record.pk %}">Correct<span class="visually-hidden"> {{ record.sample.reference }}</span></a>{% endif %}</td>{% endif %}
         </tr>

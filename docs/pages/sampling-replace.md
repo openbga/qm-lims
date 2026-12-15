@@ -52,6 +52,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 - While a test still waits for a choice, the Requirements table, the effect on the lot's tests and the signing form are not shown.
 - **Sign replacement** (when nothing refuses it and every differing test has a choice): the statement of what the signature means (meaning **requirements replaced**, the lot, the record revision shown, how many tests are superseded and how many carry over, the resulting revision N + 1), "Signer:" with your name and username, a link "Enroll or change your signature PIN", the form, **Cancel** and **Sign and replace requirements**.
 - **Foot line**: the lot number, when the page was viewed and by whom.
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 

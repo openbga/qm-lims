@@ -46,6 +46,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 - **Investigations** (only when the lot has any): status Open, "Out-of-specification result confirmed" or "Original result invalidated".
 - **The lot cannot be rejected yet** (only when refused): the reasons, "Nothing was changed. The lot stays in quarantine." and a back link.
 - **Sign rejection**: statement of the signature, signer and a link to enroll or change the PIN, the form, **Cancel** and **Sign and reject the lot**.
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 

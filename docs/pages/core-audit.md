@@ -22,7 +22,7 @@ summary: Inspect, filter and export recorded changes, and record an independent 
 - You cannot review your own events. Their box is disabled and marked [[Your event]].
 - Opening, filtering or exporting events is not a review. Only a recorded conclusion is.
 - A review is not an electronic signature, so no PIN is asked. Earlier conclusions stay visible.
-- Dates cover whole days in the deployment time zone.
+- Dates cover whole days in the laboratory time zone. If the clock goes back, compare the UTC offsets in [[Time / actor]] to tell the two occurrences of the same time apart.
 - One review covers 1 to 50 events, all on the page shown.
 
 ## Purpose
@@ -43,6 +43,7 @@ Inspect recorded changes, export them, and record an independent review of selec
 - **Review conclusion** box and **Record independent review** for quality/auditor users, under the table.
 - **Footer** for all viewers: **Columns** (choose and order the columns, saved for your account), "Showing X–Y of N audit events" and, with more than one page, first, previous, "Page N of M", next and last page buttons.
 - Empty: "No events match these filters" with "Clear or adjust the filters to inspect other records." and **Clear filters** when filtered; "These filters cannot be applied" when a filter is invalid; else "No audit events recorded yet".
+- Event and review times use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart. The CSV keeps the original UTC times.
 
 ## Actions
 

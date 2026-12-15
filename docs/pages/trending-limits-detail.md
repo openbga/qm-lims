@@ -4,7 +4,7 @@ urls: trending:limits_detail
 views: trending.views.limits_detail
 templates: ops/record.html
 models: trending.Limits, trending.Chart, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One version of a chart's limits and rules, or of the rules of a stability chart: the figures or settings, the rules and the basis, with its signature and history. Quality changes a draft here and another quality person approves it.
 ---
 
@@ -50,6 +50,7 @@ Shows one limits version of a chart, or one rules version of a chart of stabilit
 - **Details** for stability rules: Chart, Rules, Confidence (95 % or 99 %, with either interval rule), Earlier time points needed (with the prediction rule), Other studies needed (with the time-point rule), Change from the initial result (only when set, in the chart's unit or as "N % of the initial result"), Shelf life (in months, only when set), Basis of the rules, Drafted by, Drafted, and Approved and Superseded when they exist.
 - **Baseline results** (computed limits): Test, Lot, Result, Review signed. Empty: "No baseline result." On a chart of media performance: Lot (link to the culture medium lot), Read on, Result, Recorded, with the note "The results of the checks read in the period, in the order the media were read, leaving out results that failed their check's criterion."
 - **Signatures** and **History**: the approval signature and the audit events of the version.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

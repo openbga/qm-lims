@@ -4,7 +4,7 @@ urls: catalog:method
 views: catalog.views.method_detail
 templates: catalog/method_detail.html
 models: catalog.ProficiencyParticipation, catalog.Method, catalog.MethodRevision, catalog.MethodEvidence, catalog.MethodQCCheck, catalog.MethodResource, catalog.MethodCalculationInput, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: One method and its versions, newest first: procedure, evidence, QC checks, suitable resources, calculation, file import, plate count, signatures and history, then evidence records and proficiency testing. Quality users manage drafts.
 ---
 
@@ -59,6 +59,7 @@ Shows a method with every version: procedure, suitability evidence, batch QC che
 - **Empty state**: "No versions" ("Create the first version of this method.").
 - **History**: audit events for the method and all its versions (including QC check changes), oldest first.
 - **Foot line**: the method code, when the page was viewed and by whom.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

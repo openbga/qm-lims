@@ -86,6 +86,7 @@ One analytical test: its frozen specification, replicate observations (made here
 - **Quality events** lists the current external references on this test. Each identifies a specific submission, even after a return or resubmission. The card appears for quality or when links have been recorded. It shows the current count, the event type, system, number, external revision when given, the original revision, the submitted result and time for a test, who recorded the link, when and why. **Quality event link history** opens the full sequence, oldest first. Each correction or withdrawal identifies the link it replaces.
 - **Due date** shows the current reminder for a linked deviation or corrective action, its source revision if supplied, who recorded it and when. An unknown or cleared date is marked. **Quality event due date history** shows all dates that applied here, with reasons and changes.
 - **Electronic signatures** (count): one line per signature with signer, meaning, server time, the record revision it binds and the start of the content hash (a not-completed record reads "not completed"); "No signatures yet. …" when there are none. **History** (a long structured value in a change is shortened to "structured record with N entries, kept in full in the audit trail").
+- Observation, file, instrument, consumption and holding times, timing windows, signatures, history and **Viewed** use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

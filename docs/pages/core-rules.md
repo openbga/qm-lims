@@ -4,7 +4,7 @@ urls: core:rules
 views: core.views.rules
 templates: core/rules.html
 models: core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: The rule set revisions lots are received under: required tests, signature meanings and where an additional rule set applies. Quality creates drafts and finds those awaiting their approval.
 ---
 
@@ -40,8 +40,9 @@ List rule set revisions (required tests, signature meanings, whether a supplier'
 - Title "Rule sets" and a note that presets are synthetic and approved revisions cannot be edited.
 - A second note: "A lot is received under one rule set. A rule set whose policy states `applies_to` is an additional one: it is never chosen at receipt and applies, with the lot's own rule set, to every lot whose requirements are assigned for a material, stage and scope it names."
 - **Filter bar** (in the Revisions panel, under the note): **Status** (default "All statuses"; Draft, Awaiting my approval, Approved), **Apply**, **Clear all** when filtered. The count beside the panel title is the number of rows shown.
-- **Revisions table**, with **Columns** to hide, show or reorder columns (kept per user; Rule is always shown, Effective is hidden first on narrow screens): Rule ("code vN", with the segment below), Status (Approved, Draft or the stored status, plus "Superseded" for a retired revision) with the latest approval signature below (signer, meaning, time, revision), Effective (start date, and "to <end date>" below when an end is set, or "from <date>"; a retired revision adds "Superseded by version N from <time>" or "Superseded by version N before it took effect"), Policy (the required test codes, with "Required tests" and the review and disposition meanings below, and "A lot is released with an expiry date" or the matching phrase when the policy states `material_dates`, and "Release decisions reserved for people qualified for “QC-RELEASE-TEST”" or "Issuing certificates reserved for people qualified for “COA-TEST”" when it states `authorization`, and "A sample takes its first tests once its receipt is accepted" when it states `sample_receipt`), Action. Under the policy of an additional rule set: "Applies in addition to a lot's own rule set" followed by what it names, for example "· stages incoming · scopes eu-market". Empty: "No rule revisions yet."; when the filter leaves no row: "No rule revisions match these filters" ("Change or clear the filter.") with **Clear filters**.
+- **Revisions table**, with **Columns** to hide, show or reorder columns (kept per user; Rule is always shown, Effective is hidden first on narrow screens): Rule ("code vN", with the segment below), Status (Approved, Draft or the stored status, plus "Superseded" for a retired revision) with the latest approval signature below (signer, meaning, revision and time), Effective (start date, and "to <end date>" below when an end is set, or "from <date>"; a retired revision adds "Superseded by version N from <time>" or "Superseded by version N before it took effect"), Policy (the required test codes, with "Required tests" and the review and disposition meanings below, and "A lot is released with an expiry date" or the matching phrase when the policy states `material_dates`, and "Release decisions reserved for people qualified for “QC-RELEASE-TEST”" or "Issuing certificates reserved for people qualified for “COA-TEST”" when it states `authorization`, and "A sample takes its first tests once its receipt is accepted" when it states `sample_receipt`), Action. Under the policy of an additional rule set: "Applies in addition to a lot's own rule set" followed by what it names, for example "· stages incoming · scopes eu-market". Empty: "No rule revisions yet."; when the filter leaves no row: "No rule revisions match these filters" ("Change or clear the filter.") with **Clear filters**.
 - **New revision** panel, for quality users only: its button opens the form with **Create draft** in a dialog (without JavaScript the form shows in place), under the note "Use the same code to create the next version. When it is approved, an approved version of the same code whose effective period it overlaps stops applying from this version's start, or from the moment of approval if that is later."
+- The approval time under **Status** uses the laboratory time zone. Outside UTC it includes the zone name and the offset when the reviewer signed.
 
 ## Actions
 
@@ -65,7 +66,7 @@ List rule set revisions (required tests, signature meanings, whether a supplier'
 | Reason | `AuditEvent.reason` | Text | Yes | Why the revision is created |
 | Version (shown in Rule) | `RuleSet.version` | Integer | — | Assigned automatically: last version of the code + 1 |
 | Status | `RuleSet.status` | draft, approved | — | Only approved, effective revisions can be used by lots |
-| Signature line (under Status) | `ElectronicSignature.signer_name`, `meaning`, `signed_at`, `revision` | Text, ISO date-time, integer | — | Approval signature manifestation: signer, meaning, time and bound revision |
+| Signature line (under Status) | `ElectronicSignature.signer_name`, `meaning`, `signed_at`, `revision` | Text, ISO date-time, integer | — | Signer, meaning, bound revision and approval time |
 
 ## Rules and hidden logic
 

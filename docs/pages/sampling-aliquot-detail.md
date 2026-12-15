@@ -51,6 +51,7 @@ Show the handling of one aliquot from taking to its end, and give access to its 
 - **Preparations** appears when there is a record for this aliquot. It lists Preparation (link), Status, Source, Procedure with version and Prepared with time and preparer. Newest entries come first, including corrections and withdrawals.
 - **Used by tests** (always, under Custody): Test (T-n link with its code), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note. Empty state: "No test recorded a quantity used from this aliquot."
 - **Storage excursions** (only when an excursion that is not withdrawn was at a place the aliquot was held while it was there): Excursion, Location, Began, Status. While the lot is in quarantine and one awaits review, the note says "The lot's QC disposition waits for the review of an excursion awaiting it."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

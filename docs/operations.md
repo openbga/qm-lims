@@ -6,6 +6,10 @@ A restore rehearsal takes a backup with its manifest (`backup_manifest`), restor
 
 Use a fixture that exercises every populated workflow you rely on: approved native specifications, analytical observations, QC and OOS records, laboratory resources and qualifications, stability records and issued PDFs. Test negative trigger mutations, point-in-time recovery, encrypted off-machine backups, runtime-role separation, identity recovery and file media restoration separately. A rehearsal that uses the trusted service channel does not exercise interactive username/PIN signing. A rehearsal alone does not establish RPO/RTO or production recovery acceptance.
 
+## Laboratory time
+
+`TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, audit events, histories and records of sampling, test work, QC checks, investigations and supplier certificates show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Account activity, dashboard times and retirement notices use the zone abbreviation at the recorded instant. Check local date boundaries and filters before changing the zone. The audit CSV and timestamps on issued certificates remain in UTC.
+
 ## Bootstrap account access
 
 In the intended instance's application shell, after migrations, create the individual bootstrap account and explicitly assign its laboratory role:

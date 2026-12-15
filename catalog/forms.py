@@ -1,6 +1,7 @@
 from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from core import file_imports, formulas, holding, plate_counts, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
@@ -32,12 +33,13 @@ TZ = settings.TIME_ZONE
 
 
 def effective_fields():
+    zone = timezone.get_current_timezone_name()
     return {
         "effective_from": forms.DateTimeField(
-            label=f"Effective from ({TZ})", widget=LocalDateTimeInput()
+            label=f"Effective from ({zone})", widget=LocalDateTimeInput()
         ),
         "effective_until": forms.DateTimeField(
-            label=f"Effective until ({TZ})",
+            label=f"Effective until ({zone})",
             widget=LocalDateTimeInput(),
             help_text="Exclusive end. Approving a later version that overlaps ends this one "
             "earlier.",

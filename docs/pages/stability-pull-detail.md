@@ -51,6 +51,7 @@ One scheduled pull: timing, collection details, its own tests, a linked sample o
 - **Storage excursions** (only when an excursion that is not withdrawn affected the pull; see [[Storage excursions]]): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. While the pull is Pulled the note says "Acceptance waits for the review of an excursion awaiting it."
 - **Signatures**: signer, meaning, server time, record and bound revision, content hash prefix; a short "No signatures yet." line when there are none.
 - **History**: audit events in order with changes, reasons and actors; "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

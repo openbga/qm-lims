@@ -45,6 +45,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 - **No samples**: "No samples recorded" with a **Lot record** link.
 - **Isolates** (only when a test of the lot has an isolate; before Investigations): "Microorganisms picked from the lot's tests to be identified. The lot is released only once each has a reviewed identification." and a table Isolate (LI-n link), Test (test and code link, with the sample), Colony, Organism, State, oldest first.
 - **Investigations**: list with status and trigger, or "No investigations".
+- Collection times and **Viewed** use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart.
 
 ## Actions
 

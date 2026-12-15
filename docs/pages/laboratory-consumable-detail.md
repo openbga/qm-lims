@@ -4,7 +4,7 @@ urls: laboratory:consumable_detail
 views: laboratory.consumable_views.consumable_detail
 templates: ops/record.html
 models: laboratory.ConsumableLot, laboratory.ConsumableStockEntry, laboratory.StockItem, core.AuditEvent
-reviewed: 2026-12-08
+reviewed: 2026-12-14
 summary: One lot of a consumable: its expiry date, what is left, where it came from and every stock entry. Record a use or a stock count, or write off what is left.
 ---
 
@@ -40,6 +40,7 @@ One lot of a consumable received into stock: what is left of it, its expiry, its
 - **Details**: Expiry date ("None" when it has none; labelled Expired in the danger tone or Expiring soon in the warning tone), In stock (only for a lot not used up), Consumable (the item code linking to its record, with its name), Supplier lot, Supplier, Received, Where it is kept, Note, Used up (when and by whom, once used up), Recorded by, Recorded and Revision. A fact with no value shows a dash.
 - **Stock**: Recorded, Entry (Received, Stock count, Used or Written off), Change (with + or −), Left, Why, As given and By. Newest first. Empty: "No stock entry is recorded."
 - **Signatures** and **History**: the audit events of this lot with reasons and actors.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

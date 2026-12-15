@@ -4,7 +4,7 @@ urls: monitoring:sample_detail
 views: monitoring.views.sample_detail
 templates: ops/record.html
 models: monitoring.Sample, monitoring.Reading, monitoring.Isolate, monitoring.Identification, monitoring.LimitLine, monitoring.Limits, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: One monitoring sample: where and when it was taken, the limits that judge it, each reading with its judgement and any investigation, signature and history. Analysts record readings; a reviewer signs the review.
 ---
 
@@ -59,6 +59,7 @@ Shows one sample with its readings and leads to recording, correcting, reviewing
 - **Trend alerts** (when a reading of this sample raised one): Parameter, Reading, Taken, Rules broken, Samples counted, Investigation ("Not investigated" or the investigation).
 - **Isolates** (when the sample has isolates, or an analyst can record one; the note "Colonies picked from the plates for identification."): Isolate (IS-n link), Picked from, Colony, Organism ("Not identified yet" until identified, with how far beneath), State (Awaiting identification, Awaiting review, Identified). Picked from and Colony give way first on narrow screens. Empty: "None."
 - **Signatures** and **History**: the review signature and the audit events of the sample.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

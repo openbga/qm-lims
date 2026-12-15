@@ -48,6 +48,7 @@ One version of a specification: its facts, the tests and acceptance criteria, si
 - **Signatures**: one line per signature: "Signed", the signer, the meaning, the time, "Record revision N" and the start of the content hash; "Not signed." when none.
 - **History**: attributed audit events for this version only (not the specification's), oldest first, or the empty state "No recorded history".
 - **Foot line**: the version identifier, when the page was viewed and by whom.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
