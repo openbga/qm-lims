@@ -2,8 +2,12 @@
 {% load ui %}
 {% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url %}{% endblock %}
 {% block page_actions %}
-{% if quality %}<a class="btn {% if can_approve %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{% url 'reporting:issuer_new' %}">{% icon name="plus-lg" %}New laboratory details</a>{% endif %}
-{% if can_approve %}<a class="btn btn-primary" href="{% url 'reporting:issuer_approve' pending.pk %}">{% icon name="vector-pen" %}Approve laboratory details</a>{% endif %}
+  {% if can_approve %}
+    <a class="btn btn-outline-secondary" href="{% url 'reporting:issuer_new' %}">{% icon name="plus-lg" %}New laboratory details</a>
+    <a class="btn btn-primary" href="{% url 'reporting:issuer_approve' pending.pk %}">{% icon name="vector-pen" %}Approve laboratory details</a>
+  {% elif quality %}
+    <a class="btn btn-primary" href="{% url 'reporting:issuer_new' %}">{% icon name="plus-lg" %}New laboratory details</a>
+  {% endif %}
 {% endblock %}
 {% block content %}
 {% if not current %}{% notice tone="danger" label="Cannot issue" blocking=True %}Certificates cannot be issued or amended until a second quality person approves the laboratory details.{% endnotice %}{% endif %}

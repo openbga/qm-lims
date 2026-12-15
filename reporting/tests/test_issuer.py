@@ -1,8 +1,6 @@
 """Independent laboratory approval and the exact issuer bound to each document."""
 
 import json
-from datetime import date
-from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -98,7 +96,7 @@ def test_only_latest_draft_is_eligible_and_evidence_hash_binds_approved_version(
     assert third.name not in normalized(pdf_text(pdf))
 
 
-def test_received_lot_identifies_the_manufacturer_separately(people, approved_issuer, monkeypatch):
+def test_received_lot_identifies_the_manufacturer_separately(people, approved_issuer):
     supplier = create_supplier(
         actor=people["quality"],
         code="SYN-D",
@@ -115,19 +113,11 @@ def test_received_lot_identifies_the_manufacturer_separately(people, approved_is
             manufacturer_lot="BATCH-321",
         ),
     )
-    original = issuer.ProductionFacts.objects.filter
-
-    def facts(*args, **kwargs):
-        if kwargs.get("correction__isnull"):
-            return SimpleNamespace(first=lambda: SimpleNamespace(manufactured_on=date(2025, 6, 1)))
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(issuer.ProductionFacts.objects, "filter", facts)
     version = issue(people, lot).versions.get()
     payload = json.loads(bytes(version.data))
     assert payload["issuing_laboratory"]["name"] == approved_issuer.name
     assert payload["lot"]["manufacturer_batch"] == "BATCH-321"
-    assert payload["lot"]["manufactured_on"] == "2025-06-01"
+    assert not payload["lot"].get("manufactured_on")
     printed = normalized(pdf_text(bytes(version.pdf)))
     for value in (
         "Issuing laboratory",
@@ -138,7 +128,7 @@ def test_received_lot_identifies_the_manufacturer_separately(people, approved_is
         "Factory A",
         "BATCH-321",
         supplier.name,
-        "2025-06-01",
     ):
         assert value in printed
+    assert "DATE OF MANUFACTURE" not in printed
     assert "SUP-LOT-SYN-001" not in printed

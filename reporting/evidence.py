@@ -315,8 +315,8 @@ def date_blockers(dates, on):
     return problems
 
 
-def collect_evidence(lot):
-    """Snapshot of everything a certificate asserts, for a lot as currently committed."""
+def collect_release_evidence(lot):
+    """The signed lot decision and current use restrictions shared with the ERP export."""
     lot = Lot.objects.select_related("rules", "created_by").get(pk=lot.pk)
     samples = list(lot.samples.select_related("created_by").order_by("reference", "id"))
     results = []
@@ -406,6 +406,12 @@ def collect_evidence(lot):
         evidence["dates"] = dates
         # The certificate asserts the dates: whoever recorded them is one of its authors.
         evidence["authors"] = sorted(set(evidence["authors"]) | _dates_author_ids(lot))
+    return evidence
+
+
+def collect_evidence(lot):
+    """Snapshot of everything a certificate asserts, for a lot as currently committed."""
+    evidence = collect_release_evidence(lot)
     laboratory = issuer.current()
     evidence["issuing_laboratory"] = laboratory
     evidence["provenance"] = issuer.provenance(lot, laboratory)
@@ -415,10 +421,8 @@ def collect_evidence(lot):
     return evidence
 
 
-def blockers(evidence, scope=""):
-    """Reasons this evidence cannot support an issued certificate (empty when complete); for a
-    certificate of one scope of the lot, also why its results cannot be certified against that
-    scope's specification (`conformity.scope_blockers`)."""
+def release_blockers(evidence):
+    """Reasons a signed release cannot be used, independently of certificate issuance."""
     problems = []
     lot = evidence["lot"]
     disposition = evidence.get("disposition")
@@ -483,9 +487,15 @@ def blockers(evidence, scope=""):
     for hold in evidence.get("holds") or []:
         if hold.get("status") not in CLEARED_HOLD_STATES:
             problems.append(f"Open hold: {hold.get('description') or hold.get('id')}.")
+    problems += date_blockers(evidence.get("dates"), timezone.localdate())
+    return problems
+
+
+def blockers(evidence, scope=""):
+    """Check the release, issuing laboratory and any requested certificate scope."""
+    problems = release_blockers(evidence)
     if not evidence.get("issuing_laboratory"):
         problems.append(issuer.MISSING)
-    problems += date_blockers(evidence.get("dates"), timezone.localdate())
     problems += conformity.scope_blockers(evidence, scope)
     return problems
 

@@ -1,4 +1,5 @@
-{% if details.manufacturer %}<div><dt>Manufacturer</dt><dd class="text-break">{{ details.manufacturer }}{% if details.manufacturer_location %}, {{ details.manufacturer_location }}{% endif %}</dd></div>{% endif %}
-{% if details.manufacturer_batch %}<div><dt>Manufacturer’s batch number</dt><dd class="text-break">{{ details.manufacturer_batch }}</dd></div>{% endif %}
-{% if details.supplier %}<div><dt>Supplier</dt><dd class="text-break">{{ details.supplier }}</dd></div>{% endif %}
-{% if details.manufactured_on %}<div><dt>Date of manufacture</dt><dd class="text-break"><time datetime="{{ details.manufactured_on }}">{{ details.manufactured_on }}</time></dd></div>{% endif %}
+{% load ui %}
+{% if details.manufacturer %}{% fact label="Manufacturer" class="text-break" %}{{ details.manufacturer }}{% if details.manufacturer_location %}, {{ details.manufacturer_location }}{% endif %}{% endfact %}{% endif %}
+{% if details.manufacturer_batch %}{% fact label="Manufacturer’s batch number" value=details.manufacturer_batch class="text-break" %}{% endif %}
+{% if details.supplier %}{% fact label="Supplier" value=details.supplier class="text-break" %}{% endif %}
+{% if details.manufactured_on %}{% fact label="Date of manufacture" %}<time datetime="{{ details.manufactured_on }}">{{ details.manufactured_on }}</time>{% endfact %}{% endif %}

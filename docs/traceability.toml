@@ -546,6 +546,7 @@
     "worksheets/tests/test_links.py::test_decision_stops_review_and_open_work_but_preserves_return_and_cancellation",
 ]
 "OQ-010" = [
+    "tests/test_ongoing_stability.py",
     "e2e/test_issuer_journey.py",
     "reporting/tests/test_issuer.py",
     "tests/test_decision_boundary.py",
