@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import timedelta
+from datetime import timezone as fixed_zone
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -64,7 +65,9 @@ def instrument(people):
         equipment=item,
         expected_revision=item.revision,
         kind="maintenance",
-        performed_at=now - timedelta(hours=2),
+        performed_at=(now - timedelta(hours=2)).astimezone(
+            fixed_zone(timedelta(hours=5, minutes=30))
+        ),
         description="Synthetic scheduled adjustment",
         performed_by=analyst,
         requires_check=False,

@@ -1,5 +1,7 @@
 """Equipment identity, maintenance and repair. All writes serialize on the instrument."""
 
+from datetime import UTC
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -16,8 +18,7 @@ STALE = "The equipment record changed. Reload the page and review the latest ent
 KEEP_CHECK = "A correction must keep the required check or calibration."
 
 
-def _locked(actor, equipment, expected_revision):
-    lock_account(actor)
+def _locked(equipment, expected_revision):
     current = Equipment.objects.select_for_update().get(pk=equipment.pk)
     if current.revision != expected_revision:
         raise ValidationError(STALE)
@@ -28,10 +29,11 @@ def _locked(actor, equipment, expected_revision):
 def change_identity(
     *, actor, equipment, expected_revision, manufacturer, model, serial_number, reason
 ):
+    lock_account(actor)
     require_role(actor, "quality")
     if not reason.strip():
         raise ValidationError("Give the reason for changing the equipment identity.")
-    item = _locked(actor, equipment, expected_revision)
+    item = _locked(equipment, expected_revision)
     before = snapshot(item)
     item.manufacturer = manufacturer.strip()
     item.model = model.strip()
@@ -70,6 +72,7 @@ def record_work(
     correction_reason="",
 ):
     """A correction is a complete, linked entry. No work changes the service state."""
+    lock_account(actor)
     require_role(actor, *RECORDERS)
     if performed_at is None or timezone.is_naive(performed_at):
         raise ValidationError("Give the date and time of the work in the laboratory time zone.")
@@ -79,14 +82,9 @@ def record_work(
         raise ValidationError("Describe the work done.")
     if bool(performed_by) == bool(provider.strip()):
         raise ValidationError("Choose the staff member or name the outside service. Give only one.")
-    if (
-        performed_by
-        and not get_user_model().objects.filter(pk=performed_by.pk, is_active=True).exists()
-    ):
-        raise ValidationError("Choose an active staff member.")
     if not isinstance(requires_check, bool):
         raise ValidationError("Say whether the equipment needs a check or calibration.")
-    item = _locked(actor, equipment, expected_revision)
+    item = _locked(equipment, expected_revision)
     prior = None
     if corrects:
         prior = EquipmentWork.objects.filter(
@@ -100,6 +98,12 @@ def record_work(
             raise ValidationError(KEEP_CHECK)
     elif correction_reason.strip():
         raise ValidationError("A correction needs the earlier entry.")
+    if (
+        performed_by
+        and not (prior and prior.performed_by_id == performed_by.pk)
+        and not get_user_model().objects.filter(pk=performed_by.pk, is_active=True).exists()
+    ):
+        raise ValidationError("Choose an active staff member.")
     stored = prior.report_id if prior else None
     if report is not None:
         from .reagent_files import read_upload
@@ -117,7 +121,7 @@ def record_work(
     entry = EquipmentWork(
         equipment=item,
         kind=kind,
-        performed_at=performed_at,
+        performed_at=performed_at.astimezone(UTC),
         description=description.strip(),
         performed_by=performed_by,
         provider=provider.strip(),

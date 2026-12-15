@@ -113,7 +113,7 @@ Review the instrument's checks, calibrations, qualification, service state and r
 ## Rules and hidden logic
 
 - The log uses the time of the work, measurement, service change or use. It includes corrections and original entries. Filter before paging. The default page has 25 rows, with 50 and 100 also available. Entries at the same time are ordered by type and record key. An unknown type shows a filter error.
-- A required check after maintenance or repair blocks use until a later instrument check passes or a passing calibration performed later is independently accepted. The most recent work requiring verification sets the time to beat. Corrected work uses its corrected time. **History** keeps the reason for each correction and identity change.
+- When required after maintenance or repair, a passing instrument check or independently accepted passing calibration must follow all work that needs verification. The time of the measurement counts. If work ends on a whole minute, the system uses that minute. Otherwise it uses the second shown. A reading in that interval counts only if taken after the entry was saved. **History** keeps the reason for each correction and identity change.
 
 - Calibration due dates and qualification periods follow the laboratory’s date format. Calibration performance and acceptance times include the time zone.
 - **Uses to assess** covers failures since the last signed return. For checks, the period starts at the last effective pass before the first failure. For calibrations it starts at the prior accepted pass. When both apply, use the earlier start. If a pass is missing, all uses are shown.

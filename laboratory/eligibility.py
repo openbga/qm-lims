@@ -6,10 +6,12 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 """
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import BooleanField, Exists, F, OuterRef, Q, Subquery
+from django.db.models import BooleanField, Case, Exists, F, OuterRef, Q, Subquery, When
 from django.db.models.expressions import RawSQL
+from django.db.models.functions import Least, TruncMinute, TruncSecond
 from django.utils import timezone
 
 from . import check_status, growth
@@ -80,11 +82,28 @@ def equipment_eligibility(equipment, at=None):
 
 def work_rechecks(at):
     """Only a later measurement counts. Recording, correcting or accepting it later is
-    insufficient. A pass after the most recent work also covers any earlier work."""
+    insufficient. One pass must cover every outstanding requirement."""
+    # At the precision entered, a reading in the same interval could predate the work.
+    # Saving the work proves it was complete, even if the clock still shows that time.
+    start = F("performed_at")
+    after = Least(
+        "recorded_at",
+        Case(
+            When(
+                performed_at=TruncMinute("performed_at"),
+                then=start + timedelta(seconds=59, microseconds=999999),
+            ),
+            When(
+                performed_at=TruncSecond("performed_at"),
+                then=start + timedelta(microseconds=999999),
+            ),
+            default=start,
+        ),
+    )
     checks = (
         InstrumentCheck.objects.filter(
             plan__equipment_id=OuterRef("equipment_id"),
-            checked_at__gt=OuterRef("performed_at"),
+            checked_at__gt=OuterRef("verify_after"),
             recorded_at__lte=at,
             passed=True,
         )
@@ -93,7 +112,7 @@ def work_rechecks(at):
     )
     calibrations = Calibration.objects.filter(
         equipment_id=OuterRef("equipment_id"),
-        performed_at__gt=OuterRef("performed_at"),
+        performed_at__gt=OuterRef("verify_after"),
         performed_at__lte=at,
         accepted_at__lte=at,
         state=Calibration.State.ACCEPTED,
@@ -102,11 +121,12 @@ def work_rechecks(at):
     return (
         EquipmentWork.objects.filter(requires_check=True, recorded_at__lte=at)
         .exclude(correction__recorded_at__lte=at)
+        .alias(verify_after=after)
         .annotate(
             passing_check=Subquery(checks.values("pk")[:1]),
             passing_calibration=Subquery(calibrations.values("pk")[:1]),
         )
-        .order_by("equipment_id", "-performed_at", "-pk")
+        .order_by("equipment_id", "-verify_after", "-performed_at", "-pk")
     )
 
 

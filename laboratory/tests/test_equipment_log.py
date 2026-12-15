@@ -5,7 +5,8 @@ from datetime import timedelta
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.utils import timezone
 
 from analytical.contracts import WorkRefused
@@ -85,6 +86,21 @@ def test_identity_requires_quality_a_reason_and_a_current_revision(people):
     assert cleared.serial_number == ""
 
 
+def test_previous_version_can_register_equipment_during_deployment(people):
+    apps = (
+        MigrationLoader(connection).project_state([("laboratory", "0019_instrument_checks")]).apps
+    )
+    previous = apps.get_model("laboratory", "Equipment")
+    registered = previous.objects.create(
+        asset_id="SYN-OVERLAP",
+        description="Synthetic check balance",
+        category="balance",
+        created_by_id=people["analyst"].pk,
+    )
+    item = Equipment.objects.get(pk=registered.pk)
+    assert item.manufacturer == item.model == item.serial_number == ""
+
+
 def test_a_real_result_needs_a_later_pass_and_keeps_its_evidence(people, django_user_model):
     data = bench.build_world(django_user_model)
     test = bench.assign_water(data)
@@ -110,6 +126,40 @@ def test_a_real_result_needs_a_later_pass_and_keeps_its_evidence(people, django_
     expected = {"work": entry.pk, "check": passing.pk, "calibration": None}
     assert observation.eligibility["equipment"][0]["equipment_work"] == expected
     assert ResourceUse.objects.get(equipment=item).eligibility["equipment_work"] == expected
+
+
+@pytest.mark.parametrize("precision", ["second", "minute"])
+def test_an_earlier_pass_in_the_same_displayed_interval_cannot_clear_new_work(people, precision):
+    item = make_equipment(people)
+    plan = approve(people, draft(people, item, blocks_use=False))
+    earlier = record(people, plan)
+    moment = earlier.checked_at.replace(microsecond=0)
+    if precision == "minute":
+        moment = moment.replace(second=0)
+    repair(people, item, performed_at=moment)
+    assert not equipment_eligibility(item).ok
+    assert equipment_filter(equipment_queryset(), "check_required").get() == item
+    later = record(people, plan, expected_latest=earlier.pk)
+    finding = equipment_eligibility(item)
+    assert finding.ok and finding.evidence["equipment_work"]["check"] == later.pk
+    assert equipment_filter(equipment_queryset(), "ready").get() == item
+
+
+def test_authorization_uses_the_role_after_acquiring_the_account_lock(people, monkeypatch):
+    item = make_equipment(people)
+    item.refresh_from_db()
+
+    def lock_after_change(actor):
+        services.lock_account(actor)
+        actor.groups.clear()
+
+    monkeypatch.setattr(work, "lock_account", lock_after_change)
+    with pytest.raises(PermissionDenied):
+        repair(people, item)
+    with pytest.raises(PermissionDenied):
+        identity(people, item)
+    assert not EquipmentWork.objects.exists()
+    assert not AuditEvent.objects.filter(action="equipment.identity_changed").exists()
 
 
 def test_only_a_later_accepted_passing_calibration_clears_the_work_hold(people):
@@ -298,7 +348,7 @@ def test_form_roles_corrections_and_opaque_report(people, client, django_user_mo
     edit = reverse("laboratory:equipment_identity", args=[item.pk])
     data = {
         "expected_revision": item.revision,
-        "performed_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+        "performed_at": (timezone.localtime() - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:47"),
         "kind": "repair",
         "description": "Changed the display",
         "provider": "Synthetic Repair",
@@ -310,9 +360,10 @@ def test_form_roles_corrections_and_opaque_report(people, client, django_user_mo
         assert client.get(edit).status_code == client.post(edit, {}).status_code == 403
     client.force_login(people["analyst"])
     assert client.get(edit).status_code == 403
-    assert client.get(new).status_code == 200
+    assert client.get(new).context["form"]["performed_at"].field.widget.attrs["step"] == "1"
     assert client.post(new, data | {"report": upload()}).url == root
     first = EquipmentWork.objects.get()
+    assert first.performed_at.second == 47
     download = reverse("laboratory:service_report_download", args=[first.report_id])
     detail = reverse("laboratory:equipment_work_detail", args=[first.pk])
     correct = reverse("laboratory:equipment_work_correct", args=[first.pk])
@@ -332,7 +383,9 @@ def test_form_roles_corrections_and_opaque_report(people, client, django_user_mo
     assert client.get(detail).status_code == 403 and client.get(download).status_code == 403
     client.force_login(people["quality"])
     item.refresh_from_db()
-    assert client.get(correct).context["form"]["requires_check"].field.disabled
+    form = client.get(correct).context["form"]
+    assert form["requires_check"].field.disabled
+    assert data["performed_at"] in str(form["performed_at"])
     data.update(
         expected_revision=item.revision,
         correction_reason="Checked service date",
@@ -359,6 +412,38 @@ def test_form_roles_corrections_and_opaque_report(people, client, django_user_mo
     )
     assert response.url == root
     assert "Matched identity plate" in client.get(root).text
+
+
+def test_can_retain_but_not_assign_an_inactive_performer(people, client):
+    from django.urls import reverse
+
+    item = make_equipment(people)
+    performer = people["analyst2"]
+    entry = repair(people, item, provider="", performed_by=performer)
+    performer.is_active = False
+    performer.save(update_fields=["is_active"])
+    with pytest.raises(ValidationError, match="active staff"):
+        repair(people, item, provider="", performed_by=performer)
+    client.force_login(people["analyst"])
+    url = reverse("laboratory:equipment_work_correct", args=[entry.pk])
+    item.refresh_from_db()
+    shown = client.get(url).context["form"]
+    assert performer in shown.fields["performed_by"].queryset
+    response = client.post(
+        url,
+        {
+            "expected_revision": item.revision,
+            "kind": "repair",
+            "description": "Corrected work description",
+            "performed_at": timezone.localtime(entry.performed_at).strftime("%Y-%m-%dT%H:%M:%S"),
+            "performed_by": performer.pk,
+            "correction_reason": "Correct spelling",
+        },
+    )
+    assert response.status_code == 302
+    amended = EquipmentWork.objects.get(corrects=entry)
+    assert amended.performed_by == performer
+    assert amended.performed_at == entry.performed_at
 
 
 def test_concurrent_work_blocks_use_and_rejects_stale_corrections(people, monkeypatch):

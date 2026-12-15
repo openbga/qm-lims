@@ -28,7 +28,8 @@ def test_repair_check_use_correction_and_identity(
     approve(people, draft(people, item, blocks_use=False))
     detail = live_server.url + reverse("laboratory:equipment_detail", args=[item.pk])
     enter = live_server.url + reverse("analytical:observation_new", args=[test.pk])
-    now = timezone.localtime()
+    # Native inputs may omit a trailing :00. Exercise a value that must keep seconds.
+    work_time = (timezone.localtime() - timedelta(minutes=2)).replace(second=34, microsecond=0)
     report = b"Synthetic equipment service report"
     with browser_page() as page:
 
@@ -46,7 +47,9 @@ def test_repair_check_use_correction_and_identity(
         page.get_by_role("link", name="Record maintenance or repair").click()
         shown = page.locator("#vr-form-dialog.show")
         pick(field(shown, "Entry type"), "repair")
-        field(shown, "Work performed").fill(now.strftime("%Y-%m-%dT%H:%M"))
+        performed = field(shown, "Work performed")
+        expect(performed).to_have_attribute("placeholder", "YYYY-MM-DD HH:MM:SS")
+        performed.fill(work_time.strftime("%Y-%m-%dT%H:%M:%S"))
         field(shown, "Work done").fill("Replaced the screen")
         field(shown, "Outside service").fill("Synthetic Service")
         field(shown, "Require a check or calibration before use").check()
@@ -78,7 +81,8 @@ def test_repair_check_use_correction_and_identity(
         assert download.value.path().read_bytes() == report
         table.get_by_role("link", name=re.compile("^Repair ")).click()
         page.get_by_role("link", name="Correct work").click()
-        field(shown, "Work performed").fill((now - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M"))
+        expect(performed).to_have_value(work_time.strftime("%Y-%m-%d %H:%M:%S"))
+        performed.fill((work_time - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S"))
         field(shown, "Reason for correction").fill("Time on the service report")
         shown.get_by_role("button", name="Save correction").click()
         expect(table.get_by_text("Corrected by Repair", exact=False)).to_be_visible()

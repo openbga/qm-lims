@@ -12,7 +12,7 @@ summary: Record who worked on the instrument and what they did. Attach the servi
 
 ### Record work by a staff member
 
-1. Choose [[Maintenance]] or [[Repair]] under [[Entry type]]. Enter the date and time in [[Work performed]].
+1. Choose [[Maintenance]] or [[Repair]] under [[Entry type]]. In [[Work performed]], enter the date and time to the second.
 2. Describe the [[Work done]] and select the [[Staff member]] who did it.
 3. If the work affects fitness for use, select [[Require a check or calibration before use]].
 4. Select [[Record work]].
@@ -27,6 +27,7 @@ summary: Record who worked on the instrument and what they did. Attach the servi
 
 - To block use after work, the check or calibration must be required on the entry. To take equipment out of service, use the separate action on the equipment record.
 - A passing check or accepted passing calibration counts only if performed after the work. Approving an earlier calibration later does not count.
+- If the time ends in 00 seconds, the system treats the whole minute as the time of the work. Otherwise it uses the second entered. A measurement in that same minute or second counts only when taken after you saved the entry.
 - The file stays with the entry. A correction can attach a replacement and keeps the earlier file.
 - Downloaded service reports come from their uploader. Treat the files as untrusted.
 

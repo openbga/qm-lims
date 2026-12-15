@@ -6,6 +6,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -20,7 +21,7 @@ from core.uploads import max_bytes, size_text
 
 from . import equipment_log, equipment_work, reagent_files, services
 from .eligibility import users_with_roles
-from .forms import datetime_field, reason_field
+from .forms import reason_field
 from .models import (
     Calibration,
     Equipment,
@@ -60,7 +61,13 @@ class IdentityForm(forms.ModelForm):
 class WorkForm(forms.Form):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     kind = forms.ChoiceField(label="Entry type", choices=EquipmentWork.Kind.choices)
-    performed_at = datetime_field(label="Work performed")
+    performed_at = forms.DateTimeField(
+        label="Work performed",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local", "step": "1"}, format="%Y-%m-%dT%H:%M:%S"
+        ),
+        help_text="Enter the completion time to the second in the laboratory time zone.",
+    )
     description = reason_field("Work done", max_length=2000)
     performed_by = forms.ModelChoiceField(
         label="Staff member",
@@ -81,9 +88,8 @@ class WorkForm(forms.Form):
     def clean_performed_at(self):
         value = self.cleaned_data["performed_at"]
         previous = self.initial.get("performed_at")
-        # The local input shows minutes. Correcting something else must not
-        # silently move work ahead of a check earlier in that same minute.
-        if previous and previous.replace(second=0, microsecond=0) == value:
+        # Preserve the exact timestamp when only another field is corrected.
+        if previous and previous.replace(microsecond=0) == value:
             return previous
         return value
 
@@ -95,6 +101,12 @@ class WorkForm(forms.Form):
         if not prior:
             del self.fields["correction_reason"]
             return
+        if prior.performed_by_id:
+            # Keep historical attribution available even after the person has left.
+            field = self.fields["performed_by"]
+            field.queryset = field.queryset.model.objects.filter(
+                Q(is_active=True) | Q(pk=prior.performed_by_id)
+            ).order_by("username")
         if prior.report_id:
             self.fields[
                 "report"

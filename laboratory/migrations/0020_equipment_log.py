@@ -16,17 +16,17 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="equipment",
             name="manufacturer",
-            field=models.CharField(blank=True, max_length=160),
+            field=models.CharField(blank=True, db_default="", default="", max_length=160),
         ),
         migrations.AddField(
             model_name="equipment",
             name="model",
-            field=models.CharField(blank=True, max_length=120),
+            field=models.CharField(blank=True, db_default="", default="", max_length=120),
         ),
         migrations.AddField(
             model_name="equipment",
             name="serial_number",
-            field=models.CharField(blank=True, max_length=120),
+            field=models.CharField(blank=True, db_default="", default="", max_length=120),
         ),
         migrations.CreateModel(
             name="ServiceReport",

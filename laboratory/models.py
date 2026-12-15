@@ -36,9 +36,9 @@ class Equipment(models.Model):
     description = models.CharField(max_length=160)
     category = models.CharField(max_length=80, help_text="For example balance, HPLC, chamber.")
     location = models.CharField(max_length=120, blank=True)
-    manufacturer = models.CharField(max_length=160, blank=True)
-    model = models.CharField(max_length=120, blank=True)
-    serial_number = models.CharField(max_length=120, blank=True)
+    manufacturer = models.CharField(max_length=160, blank=True, default="", db_default="")
+    model = models.CharField(max_length=120, blank=True, default="", db_default="")
+    serial_number = models.CharField(max_length=120, blank=True, default="", db_default="")
     requires_qualification = models.BooleanField(
         default=True,
         help_text="Require approved installation/operational/performance qualification evidence.",
