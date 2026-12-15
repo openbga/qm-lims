@@ -393,3 +393,33 @@ def test_signed_review_distinguishes_reassignment_from_a_changed_result(client, 
     current = reviewed.review_evidence["linked_test"]
     assert current["assignment"] != original["assignment"]
     assert current["requirement_hash"] == original["requirement_hash"]
+
+
+def test_sample_unit_outcome_on_linked_worksheet():
+    from worksheets import presentation
+
+    record = {
+        "reportable": "Unsatisfactory",
+        "unit": "count",
+        "unit_plan": {"n": 5},
+        "conforms": False,
+        "statement": "",
+        "state": "reviewed",
+    }
+    evidence = {
+        "outside": [{"replicate": 3, "value": "21"}],
+        "corrections": [
+            {
+                "replicate": 3,
+                "outside_limits": False,
+                "recorded": "20",
+                "corrected_to": "21",
+                "reason": "Check synthetic source",
+            }
+        ],
+    }
+    assert presentation._result(record)["sub"] == "Unsatisfactory"
+    reading, correction = presentation._exception_facts(record, evidence, str)
+    assert reading[1]["sub"] == "Sample unit 3 · 21 count"
+    assert correction[0].endswith("Sample unit 3")
+    assert "20 count → 21 count" in correction[1]["text"]

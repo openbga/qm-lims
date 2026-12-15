@@ -351,6 +351,7 @@ def read(test_id, checklist, *, lock=False, equipment_ids=(), reagent_ids=()):
         "blocked": blocked,
         "preparation": preparation,
         "reportable": test.reportable_display,
+        **({"unit_plan": test.requirement["unit_plan"]} if test.spec.unit_plan else {}),
         "unit": test.spec.unit,
         "conforms": test.conforms,
         "statement": test.statement_label,
