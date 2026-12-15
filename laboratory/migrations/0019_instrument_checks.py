@@ -181,8 +181,50 @@ class Migration(migrations.Migration):
         ),
         migrations.RunSQL(
             """
-            CREATE FUNCTION laboratory_guard_check_plan() RETURNS trigger AS $$
+            -- Numeric strings retain the precision of the original device or typed
+            -- reading. Reject invalid values before conversion, never round to a scale.
+            CREATE FUNCTION laboratory_check_decimal(v jsonb) RETURNS numeric AS $$
+            DECLARE
+              raw text := v #>> '{}';
             BEGIN
+              IF jsonb_typeof(v) IS DISTINCT FROM 'string' OR length(raw) > 40
+                 OR raw !~ '^-?(0*[0-9]{1,12}([.][0-9]{0,8})?|[.][0-9]{1,8})$' THEN
+                RAISE EXCEPTION 'An exact decimal reading or limit is required';
+              END IF;
+              RETURN raw::numeric;
+            END;
+            $$ LANGUAGE plpgsql IMMUTABLE;
+
+            CREATE FUNCTION laboratory_check_reference(v jsonb) RETURNS boolean AS $$
+              SELECT jsonb_typeof(v) IS NOT DISTINCT FROM 'string'
+                 AND length(v #>> '{}') <= 200 AND (v #>> '{}') ~ '[^[:space:]]';
+            $$ LANGUAGE sql IMMUTABLE;
+
+            CREATE FUNCTION laboratory_check_passes(p jsonb, reading jsonb) RETURNS boolean AS $$
+              SELECT abs(laboratory_check_decimal(reading) - laboratory_check_decimal(p->'expected'))
+                <= laboratory_check_decimal(p->'tolerance');
+            $$ LANGUAGE sql IMMUTABLE;
+
+            CREATE FUNCTION laboratory_guard_check_plan() RETURNS trigger AS $$
+            DECLARE
+              point jsonb;
+            BEGIN
+              IF TG_OP = 'INSERT' THEN
+                IF NEW.version < 1 OR NEW.revision <> 1 OR NEW.approved_at IS NOT NULL
+                   OR jsonb_typeof(NEW.points) <> 'array'
+                   OR jsonb_array_length(NEW.points) NOT BETWEEN 1 AND 20 THEN
+                  RAISE EXCEPTION 'Instrument check versions start as drafts with 1 to 20 points';
+                END IF;
+                FOR point IN SELECT * FROM jsonb_array_elements(NEW.points) LOOP
+                  IF NOT laboratory_check_reference(point->'reference')
+                     OR NOT laboratory_check_reference(point->'unit')
+                     OR laboratory_check_decimal(point->'tolerance') < 0 THEN
+                    RAISE EXCEPTION 'Each point needs a reference, unit and nonnegative tolerance';
+                  END IF;
+                  PERFORM laboratory_check_decimal(point->'expected');
+                END LOOP;
+                RETURN NEW;
+              END IF;
               IF TG_OP = 'UPDATE' AND OLD.approved_at IS NULL AND NEW.approved_at IS NOT NULL
                  AND NEW.revision = OLD.revision + 1
                  AND (to_jsonb(OLD) - 'approved_at' - 'revision')
@@ -192,11 +234,54 @@ class Migration(migrations.Migration):
               RAISE EXCEPTION 'Instrument check versions are immutable';
             END;
             $$ LANGUAGE plpgsql;
-            CREATE TRIGGER instrument_plan_guard BEFORE UPDATE OR DELETE ON laboratory_instrumentcheckplan
+            CREATE TRIGGER instrument_plan_guard
+            BEFORE INSERT OR UPDATE OR DELETE ON laboratory_instrumentcheckplan
             FOR EACH ROW EXECUTE FUNCTION laboratory_guard_check_plan();
 
-            CREATE FUNCTION laboratory_guard_check_reading() RETURNS trigger AS $$
+            -- sign_transition saves the revision, audit and signature in that order.
+            -- A version cannot become effective without its own independent approval.
+            CREATE FUNCTION laboratory_check_plan_approval() RETURNS trigger AS $$
             BEGIN
+              IF NOT EXISTS (
+                SELECT FROM core_electronicsignature s
+                JOIN core_auditevent a ON a.id = s.audit_event_id
+                WHERE s.object_type = 'laboratory.instrumentcheckplan'
+                  AND s.object_id = NEW.id::text AND s.revision = NEW.revision
+                  AND s.meaning = 'approved' AND s.signed_at = NEW.approved_at
+                  AND s.signer_id <> NEW.created_by_id
+                  AND a.object_type = s.object_type AND a.object_id = s.object_id
+                  AND a.action = 'signed.approved' AND a.actor_id = s.signer_id
+                  AND a.after = s.content AND s.content->'points' = NEW.points
+                  AND s.content @> jsonb_build_object(
+                    'equipment', NEW.equipment_id, 'version', NEW.version,
+                    'revision', NEW.revision, 'created_by', NEW.created_by_id,
+                    'blocks_use', NEW.blocks_use, 'interval_days', NEW.interval_days
+                  )
+              ) THEN
+                RAISE EXCEPTION 'An independent signature is required for this check version';
+              END IF;
+              RETURN NULL;
+            END;
+            $$ LANGUAGE plpgsql;
+            CREATE CONSTRAINT TRIGGER instrument_plan_approval
+            AFTER UPDATE ON laboratory_instrumentcheckplan DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION laboratory_check_plan_approval();
+
+            CREATE FUNCTION laboratory_guard_check_reading() RETURNS trigger AS $$
+            DECLARE
+              point jsonb;
+            BEGIN
+              IF TG_OP = 'INSERT' THEN
+                SELECT p.points->(NEW.position - 1) INTO point
+                  FROM laboratory_instrumentcheckplan p
+                 WHERE p.id = NEW.plan_id AND p.approved_at <= NEW.read_at;
+                IF NEW.entry_id IS NOT NULL OR NEW.position < 1 OR point IS NULL
+                   OR NEW.unit <> point->>'unit'
+                   OR NEW.passed <> laboratory_check_passes(point, to_jsonb(NEW.value_text)) THEN
+                  RAISE EXCEPTION 'Device reading must match an approved point and outcome';
+                END IF;
+                RETURN NEW;
+              END IF;
               IF TG_OP = 'UPDATE' AND OLD.entry_id IS NULL AND NEW.entry_id IS NOT NULL
                 AND (to_jsonb(OLD) - 'entry_id') = (to_jsonb(NEW) - 'entry_id')
                 AND EXISTS (
@@ -210,20 +295,49 @@ class Migration(migrations.Migration):
               RAISE EXCEPTION 'Original check readings are immutable';
             END;
             $$ LANGUAGE plpgsql;
-            CREATE TRIGGER check_reading_guard BEFORE UPDATE OR DELETE ON laboratory_checkreading
+            CREATE TRIGGER check_reading_guard
+            BEFORE INSERT OR UPDATE OR DELETE ON laboratory_checkreading
             FOR EACH ROW EXECUTE FUNCTION laboratory_guard_check_reading();
 
             CREATE FUNCTION laboratory_guard_instrument_check() RETURNS trigger AS $$
+            DECLARE
+              points jsonb;
+              reading jsonb;
+              passed_point boolean;
+              passed_all boolean := true;
             BEGIN
               IF TG_OP <> 'INSERT' THEN
                 RAISE EXCEPTION 'Instrument checks are append-only';
               END IF;
-              IF NOT EXISTS (
-                SELECT FROM laboratory_instrumentcheckplan p WHERE p.id = NEW.plan_id
-                  AND p.approved_at <= NEW.checked_at
-                  AND jsonb_array_length(p.points) = jsonb_array_length(NEW.readings)
-              ) THEN
-                RAISE EXCEPTION 'One reading per approved check point is required';
+              SELECT p.points INTO points FROM laboratory_instrumentcheckplan p
+               WHERE p.id = NEW.plan_id AND p.approved_at <= NEW.checked_at;
+              IF points IS NULL OR NEW.checked_at > NEW.recorded_at
+                 OR jsonb_typeof(NEW.readings) <> 'array'
+                 OR jsonb_array_length(points) <> jsonb_array_length(NEW.readings) THEN
+                RAISE EXCEPTION 'One reading per approved point, taken by recording time, is required';
+              END IF;
+              FOR i IN 0..jsonb_array_length(points) - 1 LOOP
+                reading := NEW.readings->i;
+                passed_point := laboratory_check_passes(points->i, reading->'value');
+                IF NOT laboratory_check_reference(reading->'reference')
+                   OR (reading->'passed') IS DISTINCT FROM to_jsonb(passed_point) THEN
+                  RAISE EXCEPTION 'Record the reference and exact outcome of each check point';
+                END IF;
+                IF reading ? 'capture' AND NOT EXISTS (
+                  SELECT FROM laboratory_checkreading r
+                  WHERE r.id = (reading->>'capture')::bigint AND r.plan_id = NEW.plan_id
+                    AND jsonb_typeof(reading->'capture') = 'number'
+                    AND r.position = i + 1 AND r.read_by_id = NEW.recorded_by_id
+                    AND r.entry_id IS NULL AND NEW.corrects_id IS NULL
+                    AND r.value_text = reading->>'value' AND r.passed = passed_point
+                    AND r.read_at BETWEEN NEW.checked_at AND NEW.recorded_at
+                ) THEN
+                  RAISE EXCEPTION 'Use the original device reading for this point';
+                END IF;
+                passed_all := passed_all AND passed_point;
+              END LOOP;
+              IF NEW.passed <> passed_all THEN
+                RAISE EXCEPTION 'A check passes only when all of its points pass';
               END IF;
               IF NEW.corrects_id IS NOT NULL AND NOT EXISTS (
                 SELECT FROM laboratory_instrumentcheck e WHERE e.id = NEW.corrects_id
@@ -242,8 +356,13 @@ class Migration(migrations.Migration):
             DROP FUNCTION laboratory_guard_instrument_check();
             DROP TRIGGER check_reading_guard ON laboratory_checkreading;
             DROP FUNCTION laboratory_guard_check_reading();
+            DROP TRIGGER instrument_plan_approval ON laboratory_instrumentcheckplan;
+            DROP FUNCTION laboratory_check_plan_approval();
             DROP TRIGGER instrument_plan_guard ON laboratory_instrumentcheckplan;
             DROP FUNCTION laboratory_guard_check_plan();
+            DROP FUNCTION laboratory_check_passes(jsonb, jsonb);
+            DROP FUNCTION laboratory_check_reference(jsonb);
+            DROP FUNCTION laboratory_check_decimal(jsonb);
             """,
         ),
     ]

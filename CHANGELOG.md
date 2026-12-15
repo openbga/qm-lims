@@ -8,7 +8,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
-- **Added**: Check instruments between calibrations · Laboratory · 2026-12-15
+- **Added**: Check instruments between calibrations · Laboratory · 2026-12-15 · [#220](https://github.com/openbga/qm-lims/pull/220)
 
   On an equipment record, quality can set check points, an interval and whether a missing check prevents use. A second quality person approves each version, and analysts see checks due in **Reminders** and on their dashboard. **Record check** accepts typed and connected readings, takes the instrument out of service on failure and keeps the original when a reading is corrected.
 

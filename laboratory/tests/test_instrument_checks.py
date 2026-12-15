@@ -230,6 +230,20 @@ def test_device_reading_belongs_to_the_point_person_and_connection(people):
     stale = take("S S   100.010 g")
     reading = take("S S   100.010 g")
     assert reading.passed and reading.response == sics("S S   100.010 g")
+    raw = {
+        "read_by": reading.read_by,
+        "position": reading.position,
+        "plan": plan,
+        "unit": reading.unit,
+        "value_text": reading.value_text,
+        "passed": reading.passed,
+        "response": reading.response,
+        "request": reading.request,
+        "connection": reading.connection,
+    }
+    for invalid in ({"passed": False}, {"unit": "mg"}, {"position": 0}, {"position": 2}):
+        with pytest.raises(DatabaseError), transaction.atomic():
+            CheckReading.objects.create(**(raw | invalid))
     rows = [READ | {"capture": reading.pk}]
     with pytest.raises(ValidationError):
         record(people, plan, readings=rows, actor=people["analyst2"])
@@ -386,3 +400,97 @@ def test_failed_check_and_concurrent_use_serialize_on_the_instrument(people, mon
     assert "out of service" in str(results["second"])
     assert not ResourceUse.objects.filter(equipment=item).exists()
     assert AuditEvent.objects.filter(action="resource.use_blocked", actor=other).exists()
+
+
+def test_database_requires_an_initial_draft_and_an_independently_signed_revision(people):
+    from core.services import sign_transition
+
+    item = make_equipment(people)
+    author = people["quality"]
+    values = dict(
+        equipment=item,
+        created_by=author,
+        points=[POINT],
+        version=1,
+        interval_days=1,
+        blocks_use=True,
+    )
+    for invalid in (
+        {"approved_at": timezone.now()},
+        {"revision": 2},
+        {"version": 0},
+        {"points": []},
+        {"points": [POINT] * 21},
+        {"points": [POINT | {"expected": "NaN"}]},
+        {"points": [POINT | {"tolerance": "-0.01"}]},
+        {"points": [POINT | {"reference": " "}]},
+        {"points": [POINT | {"unit": ""}]},
+        {"points": [{"reference": "SYN"}]},
+    ):
+        with pytest.raises(DatabaseError), transaction.atomic():
+            InstrumentCheckPlan.objects.create(**(values | invalid))
+    assert not item.check_plans.exists()
+
+    plan = draft(people, item)
+    # The service saves the plan before the signature. PostgreSQL checks both at commit.
+    with pytest.raises(DatabaseError, match="independent signature"), transaction.atomic():
+        InstrumentCheckPlan.objects.filter(pk=plan.pk).update(
+            approved_at=timezone.now(), revision=2
+        )
+    with pytest.raises(DatabaseError, match="independent signature"):
+        sign_transition(
+            actor=author,
+            pin=PIN,
+            obj=plan,
+            expected_revision=1,
+            permission="quality",
+            meaning="approved",
+            reason="Synthetic self-signing attempt outside the check service",
+            apply=lambda locked: setattr(locked, "approved_at", locked._signing_timestamp),
+        )
+    assert not check_status.current_plans().exists()
+    assert not ElectronicSignature.objects.filter(
+        object_type="laboratory.instrumentcheckplan"
+    ).exists()
+    assert not AuditEvent.objects.filter(
+        object_type="laboratory.instrumentcheckplan", action="signed.approved"
+    ).exists()
+    assert equipment_eligibility(item).ok
+    approve(people, plan)
+    assert not equipment_eligibility(item).ok
+
+
+def test_database_recomputes_each_limit_and_the_overall_check_without_rounding(people):
+    item = make_equipment(people)
+    plan = approve(people, draft(people, item, points=[POINT, POINT]))
+    now = timezone.now()
+    edge = READ | {"passed": True}
+    outside = edge | {"value": "100.01000001", "passed": False}
+    values = dict(
+        plan=plan,
+        checked_at=now,
+        recorded_at=now,
+        recorded_by=people["analyst"],
+        readings=[edge, edge],
+        passed=True,
+    )
+    for invalid in (
+        {"checked_at": now + timedelta(days=1)},
+        {"readings": [edge]},
+        {"readings": [edge, outside]},  # overall pass, failing point
+        {"readings": [edge, outside | {"passed": True}]},  # wrong point outcome
+        {"passed": False},  # all points pass
+        {"readings": [edge, edge | {"passed": False}], "passed": False},
+        {"readings": [edge, READ]},
+        {"readings": [edge, edge | {"reference": "  "}]},
+        {"readings": [edge, {"value": "100", "passed": True}]},
+        {"readings": [edge, edge | {"value": "NaN"}]},
+        {"readings": [edge, edge | {"value": "100.000000001"}]},
+        {"readings": [edge, edge | {"capture": 12345}]},
+    ):
+        with pytest.raises(DatabaseError), transaction.atomic():
+            InstrumentCheck.objects.create(**(values | invalid))
+    assert not plan.checks.exists() and not equipment_eligibility(item).ok
+    # Both signed tolerance boundaries count, including eight decimal places.
+    entry = record(people, plan, readings=[READ, READ | {"value": "99.99000000"}])
+    assert entry.passed and equipment_eligibility(item).ok
