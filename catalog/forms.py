@@ -306,7 +306,9 @@ class TestLineForm(GroupedForm):
         "replicates set to 10, at least 1 decimal. Mass variation: the same, with the unit the "
         "masses are weighed in and the assay line below. All need the decimals. Disintegration, "
         "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
-        "then 12 more, replicates set to 6. Sampling by attributes, a count in the unit count: "
+        "then 12 more, replicates set to 6. Choose Test B only for an approved large-unit "
+        "method using PDG Q-02 Rev 2. Its two groups of 3 form one first stage. "
+        "Sampling by attributes, a count in the unit count: "
         "the accept number of the last sample as the upper limit only, with the plan below; "
         "one count for each sample, replicates set to 1.",
     )

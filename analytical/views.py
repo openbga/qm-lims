@@ -1158,6 +1158,7 @@ def stage_view(spec, current, observations):
     contents = dict(zip((o.pk for o in current), progress.contents, strict=False))
     for obs in observations:
         obs.stage = next((n for n, total in enumerate(totals, 1) if obs.replicate <= total), None)
+        obs.recording_group = spec.stages.recording_group(obs.replicate)
         obs.in_limits = not spec.fails_alone(obs.reading, obs.replicate)
         obs.content = contents.get(obs.pk)
     first = progress.recorded + 1
@@ -1409,6 +1410,12 @@ def test_late_start(request, pk):
     )
 
 
+def recording_group_summary(spec, replicate):
+    """A guide to the first six Test B positions, including when correcting a unit."""
+    group = spec.stages.recording_group(replicate) if spec.is_staged else None
+    return [("Recording group", f"{group} of 2")] if group else []
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def observation_new(request, pk):
@@ -1425,7 +1432,9 @@ def observation_new(request, pk):
         return unavailable(request, services.counted_only(test.spec), back)
     if test.spec.method.requires_batch and not test.batch_id:
         return unavailable(request, "Add this test to a QC batch before recording results.", back)
-    if test.current_observations().count() >= test.spec.most_units:
+    spec = test.spec
+    replicate = test.current_observations().count() + 1
+    if replicate > spec.most_units:
         return unavailable(
             request,
             services.all_recorded(test.spec),
@@ -1438,8 +1447,15 @@ def observation_new(request, pk):
     choices, hold = bench_choices(test.spec.method)
     if hold:
         return unavailable(request, hold, back)
-    form = ReadingForm(request.POST or None, spec=test.spec, choices=choices)
+    form = ReadingForm(
+        request.POST or None,
+        spec=spec,
+        choices=choices,
+        expected_revision=test.revision if spec.stages == stage_tests.TEST_B_TABLE else None,
+    )
     if request.method == "POST" and form.is_valid():
+        if form.cleaned_data.get("expected_revision", test.revision) != test.revision:
+            return unavailable(request, services.STALE, back)
         if perform(
             form,
             lambda: services.record_observation(actor=request.user, test=test, **form.cleaned_data),
@@ -1447,8 +1463,6 @@ def observation_new(request, pk):
             messages.success(request, "Observation recorded.")
             return redirect("analytical:test_detail", pk=test.pk)
         readings.drop_refused(form, test.spec)
-    replicate = test.current_observations().count() + 1
-    spec = test.spec
     stage = (
         next(n for n, total in enumerate(spec.stages.totals, 1) if replicate <= total)
         if spec.is_staged
@@ -1481,6 +1495,7 @@ def observation_new(request, pk):
                 else []
             ),
             *([("Counted", spec.stages.counted.capitalize())] if plan else []),
+            *recording_group_summary(spec, replicate),
             *calculation_summary(spec),
         ],
         reading_options=readings.form_options(test, form),
@@ -1543,6 +1558,7 @@ def observation_correct(request, pk):
         cancel_url=reverse("analytical:test_detail", args=[test.pk]),
         summary=[
             *test_summary(test),
+            *recording_group_summary(test.spec, observation.replicate),
             (
                 "Result being corrected",
                 f"{observation.value_text} {observation.unit}".strip(),

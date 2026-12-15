@@ -661,6 +661,22 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: Choose large-unit disintegration for an approved Test B method · Specifications · 2026-12-14
+
+  In **Add test**, quality can choose **Large-unit disintegration (Test B, PDG Q-02 Rev 2)**
+  under **Acceptance table in stages** when the approved method calls for it.
+  The first six observations appear in two groups of three and share one decision.
+  Existing specifications and tests keep their original table.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > The distinct table name stays in the frozen `oq.stage-table/3` data. Test B observation
+  > entry checks the displayed test revision before assigning a unit number. Group labels
+  > follow unit position and do not record apparatus or run identity. The site determines
+  > the applicable method and edition.
+
 - **Fixed**: Compare frozen laboratory records with their own signatures · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 
   The offline archive check flags differences between signed and stored monitoring records, accepted configurations and lists of rehearsal files. A missing signature fails the check. Earlier approvals remain verifiable after newer versions take effect.

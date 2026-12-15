@@ -10,7 +10,7 @@ summary: Independently review one submitted test and sign it with your PIN as re
 
 ## Common tasks
 ### Sign the review
-1. Check the replicates and result against the raw data. For mass variation from a contract laboratory, check the report used the same test and value as [[Assay result A]].
+1. Check results against the raw data. Check [[Assay result A]] against a contract mass report, or the Test B revision in [[Acceptance]] for large units.
 2. Enter your [[Signing username]], [[Signature PIN]] and a [[Reason]].
 3. Select [[Sign and review]].
 ### Set or change your signature PIN
@@ -48,6 +48,7 @@ Independently review one submitted test and sign it with meaning **reviewed**. O
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Acceptance (summary) | `AnalyticalTest.requirement` | Text | — | The frozen criterion and, when applicable, the table name and stages. For large-unit Test B the two groups of three form a single six-unit first stage. |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Review comment |
