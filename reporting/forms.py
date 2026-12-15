@@ -259,3 +259,11 @@ class CheckForm(forms.Form):
             digest = digest_of(upload)
         cleaned["digest"] = digest
         return cleaned
+
+
+class IssuerForm(forms.Form):
+    expected_version = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    name = forms.CharField(label="Laboratory name", max_length=160)
+    address = forms.CharField(max_length=400, widget=forms.Textarea(attrs={"rows": 3}))
+    telephone = forms.CharField(label="Telephone number", max_length=60)
+    reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))

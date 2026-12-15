@@ -70,11 +70,18 @@ def statement_label(statement):
 
 
 @register.simple_tag
-def decision_rule():
+def decision_rule(rows):
     """How the certificate judges conformity, in words."""
-    from reporting.conformity import DECISION_RULE
+    from reporting.conformity import decision_text
 
-    return DECISION_RULE
+    return decision_text(rows)
+
+
+@register.simple_tag
+def observation_heading(rows):
+    from reporting.conformity import result_heading
+
+    return result_heading(rows)
 
 
 @register.filter

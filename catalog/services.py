@@ -17,7 +17,15 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import decision_rules, file_imports, formulas, holding, plate_counts, stage_tests
+from core import (
+    decision_rules,
+    file_imports,
+    formulas,
+    holding,
+    plate_counts,
+    sample_units,
+    stage_tests,
+)
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -801,6 +809,25 @@ def validate_test_line(line):
     limits, whole-number count limits) are enforced here, on every add and again at approval.
     """
     errors = {}
+    if line.unit_plan is not None:
+        try:
+            sample_units.validate(
+                line.unit_plan,
+                kind=line.result_type,
+                expected=line.expected_result,
+                unit=line.unit,
+                lower=line.lower_limit,
+                upper=line.upper_limit,
+                inclusive=line.lower_inclusive and line.upper_inclusive,
+                replicates=line.replicates,
+                rounding=line.reporting_decimals,
+                incompatible=line.per_container
+                or line.stages is not None
+                or line.uncertainty is not None
+                or not line.replicate_limits,
+            )
+        except ValidationError as exc:
+            errors["__all__"] = exc.messages
     if line.per_container and not line.required:
         errors["per_container"] = (
             "A test for each sampled container must be required for QC disposition."
@@ -1232,6 +1259,14 @@ def _check_specification_revision(revision):
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "
                 f"with the unit {calculation['unit']}."
             )
+        if (
+            line.unit_plan
+            and line.result_type == "numeric"
+            and not method_revision.approved_content.get("plate_count")
+        ):
+            raise ValidationError(
+                f"Test {line.code} needs an approved most probable number method."
+            )
         if plate_count := method_revision.approved_content.get("plate_count"):
             procedure = plate_counts.parse(plate_count)
             if procedure.mpn and (
@@ -1490,6 +1525,7 @@ def statement_text(line):
 DIFFERENCES = {
     "schema": "",
     "result_schema": "",
+    "unit_plan": "sample-unit plan",
     "per_container": "testing each sampled container",
     "name": "name",
     "result_type": "result type",
@@ -1964,6 +2000,14 @@ def method_requirement(method):
 def test_requirement(test, source):
     """A marked line keeps its exact result contract and adds the scope of sampling."""
     payload = _result_requirement(test, source)
+    if test.get("unit_plan") is not None:
+        if test.get("per_container") or test.get("stages"):
+            raise ValidationError("Use a sample-unit plan on its own.")
+        payload.update(
+            schema="oq.test-requirement/9",
+            result_schema=payload["schema"],
+            unit_plan=copy.deepcopy(test["unit_plan"]),
+        )
     if test.get("per_container"):
         payload.update(
             schema=TEST_REQUIREMENT_SCHEMA_V8, result_schema=payload["schema"], per_container=True
@@ -2102,6 +2146,10 @@ def describe_limits(test):
     judged by a sampling plan its samples, e.g. "Single sampling: 80 units, accept 2, reject 3
     (sampling by attributes)".
     """
+    if test.get("unit_plan") is not None:
+        return sample_units.parse(test["unit_plan"]).text(
+            test["unit"], test.get("expected_text", "")
+        )
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
         if not expected:
@@ -2177,6 +2225,8 @@ def conforms(test, value):
     """
     if value is None or value == "":
         return False
+    if test.get("unit_plan"):
+        raise ApplicabilityHold(["Judge all sample units together under the approved plan."])
     if attribute_plans.is_scheme(test.get("stages")):
         raise ApplicabilityHold(["Select the approved inspection for the lot before testing."])
     if test["result_type"] == "qualitative":

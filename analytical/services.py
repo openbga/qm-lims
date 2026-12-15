@@ -168,6 +168,14 @@ def subject_refusal(test):
     return evidence_refusal(test) or inspection_refusal(test)
 
 
+def _unit_refusal(spec, observations):
+    if spec.unit_plan and [o.replicate for o in observations] != list(
+        range(1, spec.unit_plan.n + 1)
+    ):
+        return f"Record one result for each sample unit from 1 to {spec.unit_plan.n}."
+    return None
+
+
 def evidence_refusal(test):
     """Why existing data can no longer be reviewed or investigated.
 
@@ -400,7 +408,10 @@ CRITERIA_CHANGED = (
 def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria_hash):
     """Create the tests of a stability pull or a reassessment (``field`` names the column),
     one for each test its source requires now. See ``assign_pull_tests``."""
-    require_role(actor, ANALYST)
+    # Quality chooses the tests of a complaint or return at opening. Recheck the purpose
+    # and role under the lock, including for callers outside the form.
+    additional = field == "reassessment" and bool(subject.event)
+    require_role(actor, QUALITY if additional else ANALYST)
     _require_reason(reason)
     with transaction.atomic():
         # Same order as ``assign_tests``: the account, the subject's tests, then the subject.
@@ -412,6 +423,9 @@ def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria
             .values_list("pk", flat=True)
         )
         (locked,) = source().lock([subject.pk])
+        if field == "reassessment" and bool(locked.event) != additional:
+            raise ValidationError(STALE)
+        require_role(actor, QUALITY if additional else ANALYST)
         # Read after the subject lock: tests another analyst assigned while this waited are
         # seen.
         existing = set(
@@ -776,9 +790,9 @@ def record_observation(
             raise ValidationError("This test is not accepting observations.")
         _raise(supplier_refusal(locked))
         spec = locked.spec
-        # A concurrent entry could put this Test B observation in a different group.
+        # Two entries opened together must not move a reading to a different unit or group.
         # Check the form revision (or the caller's test revision) under the unit assignment lock.
-        if spec.stages == stage_tests.TEST_B_TABLE:
+        if spec.unit_plan or spec.stages == stage_tests.TEST_B_TABLE:
             _check_revision(
                 locked, test.revision if expected_revision is None else expected_revision
             )
@@ -975,6 +989,8 @@ ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a co
 
 def all_recorded(spec):
     """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.unit_plan:
+        return "All sample units are recorded. Correct a result instead."
     if spec.is_staged and spec.stages.by_count:
         return ALL_RECORDED_PLAN
     return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
@@ -1186,7 +1202,7 @@ def contract_unit_label(spec, number):
     judged in stages, or a sample of a plan of sampling by attributes."""
     if spec.is_staged and spec.stages.by_count:
         return f"Sample {number}"
-    return f"Unit {number}" if spec.is_staged else f"Replicate {number}"
+    return f"Unit {number}" if spec.is_staged or spec.unit_plan else f"Replicate {number}"
 
 
 def contract_stage_totals(spec):
@@ -1271,6 +1287,8 @@ def _contract_readings(spec, readings, recorded=0, time_points=False):
     if not isinstance(readings, (list, tuple)):
         raise ValidationError("The contract laboratory result is incomplete.")
     if not spec.is_staged and len(readings) != spec.replicates:
+        if spec.unit_plan:
+            raise ValidationError(f"Enter all {spec.replicates} sample-unit results.")
         raise ValidationError(
             f"Enter the {spec.replicates} replicate result{'s' if spec.replicates != 1 else ''} "
             "the report states."
@@ -1643,6 +1661,7 @@ def submit_test(*, actor, test, expected_revision, reason):
             raise ValidationError("This test cannot be submitted.")
         spec = test.spec
         current = list(test.current_observations())
+        _raise(_unit_refusal(spec, current))
         # A contract laboratory runs the method's QC itself; its report is the evidence and
         # the reviewer checks it there. A test reported by one is never in a batch here.
         reported = test.batch_id is None and reported_source(current) is not None
@@ -1791,6 +1810,8 @@ def review_state_refusal(actor, test):
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
         return "You cannot review your own test."
+    if test.spec.unit_plan and (refusal := _unit_refusal(test.spec, test.current_observations())):
+        return refusal
     if refusal := stage_refusal(test):
         return refusal
     if refusal := mass_variation.review_refusal(test):
@@ -2865,7 +2886,11 @@ REASSESSMENT_RESAMPLE = (
 
 def no_other_sample(test):
     """Why a test of a stability pull or a reassessment is not resampled."""
-    return PULL_RESAMPLE if test.pull_id is not None else REASSESSMENT_RESAMPLE
+    if test.pull_id is not None:
+        return PULL_RESAMPLE
+    if test.reassessment.event:
+        return "Additional testing uses one sample. Authorize a retest of that sample."
+    return REASSESSMENT_RESAMPLE
 
 
 def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reason, sample=None):

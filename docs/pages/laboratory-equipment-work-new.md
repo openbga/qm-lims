@@ -27,7 +27,7 @@ summary: Record who worked on the instrument and what they did. Attach the servi
 
 - To block use after work, the check or calibration must be required on the entry. To take equipment out of service, use the separate action on the equipment record.
 - A passing check or accepted passing calibration counts only if performed after the work. Approving an earlier calibration later does not count.
-- If the time ends in 00 seconds, the system treats the whole minute as the time of the work. Otherwise it uses the second entered. A measurement in that same minute or second counts only when taken after you saved the entry.
+- A time ending in 00 seconds covers the whole minute. A measurement in that minute, or in the same second for other times, counts only if taken after you save the entry.
 - The file stays with the entry. A correction can attach a replacement and keeps the earlier file.
 - Downloaded service reports come from their uploader. Treat the files as untrusted.
 

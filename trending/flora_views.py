@@ -58,10 +58,10 @@ SUMMARY_MORE = ("area", "classification", "material", "level", "form", "status")
 ORGANISM_MORE = ("area", "classification", "material", "form", "status")
 NOTE = (
     "An isolate is found on the day its sample was taken or collected, or its stability pull "
-    "pulled, in the deployment time zone; a period is at most "
-    f"{flora.MAX_PERIOD_DAYS:,} days. Lot tests include the tests of a lot's stability pulls "
-    "and reassessments. An area or classification finds isolates of monitoring samples only, a "
-    "material isolates of lots only."
+    "pulled, in the deployment time zone. A period is at most "
+    f"{flora.MAX_PERIOD_DAYS:,} days. Lot tests include stability pulls, reassessments and "
+    "additional testing. Area and classification apply to monitoring samples only. "
+    "Material applies to lots only."
 )
 
 

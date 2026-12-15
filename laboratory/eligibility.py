@@ -6,7 +6,7 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 """
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from django.contrib.auth import get_user_model
 from django.db.models import BooleanField, Case, Exists, F, OuterRef, Q, Subquery, When
@@ -90,11 +90,11 @@ def work_rechecks(at):
         "recorded_at",
         Case(
             When(
-                performed_at=TruncMinute("performed_at"),
+                performed_at=TruncMinute("performed_at", tzinfo=UTC),
                 then=start + timedelta(seconds=59, microseconds=999999),
             ),
             When(
-                performed_at=TruncSecond("performed_at"),
+                performed_at=TruncSecond("performed_at", tzinfo=UTC),
                 then=start + timedelta(microseconds=999999),
             ),
             default=start,

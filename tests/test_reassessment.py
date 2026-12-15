@@ -22,7 +22,7 @@ from reporting import services as reporting
 from tests.test_integrated_journey import PIN, dispose
 from tests.test_result_types_journey import build_world, record, review, run, submit
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 BASIS = "Retest period 12 months (SOP-SYN-QC-012); shelf life 24 months"
 SUITABLE, NOT_SUITABLE = Reassessment.Outcome.SUITABLE, Reassessment.Outcome.NOT_SUITABLE

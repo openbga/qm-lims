@@ -17,6 +17,7 @@ from tests.test_integrated_journey import PASSWORD, PIN, assign_and_sample
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_native_observation_to_signed_certificate(live_server, integrated, artifacts):
     data = integrated

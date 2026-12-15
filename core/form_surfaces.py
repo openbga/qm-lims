@@ -57,6 +57,8 @@ FORM_SURFACES = {
     "quality:event_deadline": ("md", ("quality",)),
     "quality:event_deadline_clear": ("sm", ("quality",)),
     "quality:lot_dates": ("md", ("analyst", "quality")),
+    "quality:additional_testing_new": ("lg", ("quality",)),
+    "quality:additional_testing_conclude": ("lg", ("quality",)),
     "quality:reassessment_new": ("md", ("analyst", "quality")),
     "quality:reassessment_tests": ("lg", ("analyst",)),
     "quality:reassessment_conclude": ("lg", ("quality",)),
@@ -335,6 +337,8 @@ FORM_SURFACES = {
     "impact:withdraw": ("md", ("quality",)),
     "impact:nonconformance": ("md", ("quality",)),
     # Certificates of analysis
+    "reporting:issuer_new": ("md", ("quality",)),
+    "reporting:issuer_approve": ("md", ("quality",)),
     "reporting:new": ("lg", ("quality",)),
     # A lookup: the answer shows in the dialog above the form, which stays open for the next file.
     "reporting:check": ("md", EVERYONE),

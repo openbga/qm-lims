@@ -116,7 +116,7 @@ def annotate_in_force(lots):
         ),
         date_use_ended=Exists(concluded.filter(outcome=Reassessment.Outcome.NOT_SUITABLE)),
         date_reassessing=Exists(
-            Reassessment.objects.filter(lot=OuterRef("pk"), state=Reassessment.State.OPEN)
+            Reassessment.objects.filter(lot=OuterRef("pk"), state=Reassessment.State.OPEN, event="")
         ),
     )
 

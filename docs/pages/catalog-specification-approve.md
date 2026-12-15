@@ -4,7 +4,7 @@ urls: catalog:specification_approve
 views: catalog.views.specification_approve
 templates: catalog/approve.html
 models: catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Review a draft specification version and sign its approval with your PIN. Only a quality user who did not create or change the draft can sign.
 ---
 
@@ -66,6 +66,8 @@ Independent review and electronic signature that approves a draft specification 
 | Expected revision | — | Hidden integer | Yes | Record revision shown when the page opened; signing fails if it changed. |
 
 ## Rules and hidden logic
+
+- Check each sample-unit plan, including n, c, both limits where present and the number of outcomes. Your signature covers the plan. Signing fails if a draft changed after you opened it.
 
 - For inspection by lot size, verify every band and severity against the named site procedure and inspection level. Approval rechecks the entire scheme, including consecutive bounds, sample sizes and a final reject number exactly one above the accept number.
 - Approval refuses a lot-size inspection marked **Required for each sampled container**. Remove that test from the draft and add it again with the container option clear. A separate test can cover individual containers.

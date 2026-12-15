@@ -34,7 +34,7 @@ from tests.test_customer_certificates import TIGHT, issue, released
 from tests.test_integrated_journey import PASSWORD, PIN
 from tests.test_result_types_journey import build_world
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 RECIPIENT = "Synthetic checked recipient"
 
@@ -45,7 +45,7 @@ def world(django_user_model):
 
 
 @pytest.fixture
-def report(world):
+def report(world, approved_issuer):
     return issue(world, released(world, TIGHT), recipient=RECIPIENT)
 
 

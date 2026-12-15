@@ -4,7 +4,7 @@ urls: catalog:specification_revision
 views: catalog.views.specification_revision
 templates: catalog/specification_revision.html
 models: catalog.SpecificationRevision, catalog.SpecificationTest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One version of a specification: its facts, tests and acceptance criteria, signatures and history. Quality users build the draft here and send it for independent approval.
 ---
 
@@ -77,6 +77,8 @@ One version of a specification: its facts, the tests and acceptance criteria, si
 | Required | `SpecificationTest.required`, `per_container` | Yes/No | — | "Required", "Required for each sampled container" or "Information only". |
 
 ## Rules and hidden logic
+
+- For a sample-unit line the table gives n, c, the applicable limits and the number of outcomes. Replication shows how many units the analyst records on that test.
 
 - For inspection by lot size the acceptance criterion shows the procedure, level, what is counted and every approved or draft band with normal, tightened and reduced sample sizes and thresholds. Each count applies to one sample. The second decision uses both counts.
 

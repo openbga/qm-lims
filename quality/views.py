@@ -253,6 +253,7 @@ def lot_detail(request, pk):
     from analytical.contracts import supplier_results
 
     standing = supplier_results(lot)["standing"] if tests else {}
+    gates.attach_sample_units(tests)
     native_by_sample = {}
     for test in tests:
         test.supplier_result = standing.get(test.test_code) if test.state == "open" else None
@@ -275,8 +276,9 @@ def lot_detail(request, pk):
     )
     in_force = dates.current_dates(lot)
     standing = dates.in_force(lot)
-    reassessments = list(lot.reassessments.select_related("started_by").order_by("pk"))
-    for item in reassessments:
+    reassessments, additional_testing = [], []
+    for item in lot.reassessments.select_related("started_by").order_by("pk"):
+        (additional_testing if item.event else reassessments).append(item)
         item.status_label, item.status_tone = reassessment.status_of(item)
     reassess_refusal = reassessment.start_refusal(lot) if lot.state == "released" else None
     from impact import services as impact
@@ -332,6 +334,8 @@ def lot_detail(request, pk):
             "retest_on": standing.retest_on,
             "reassessed": standing.reassessment,
             "reassessments": reassessments,
+            "additional_testing": additional_testing,
+            "can_open_testing": quality and lot.state == LotState.RELEASED,
             "impact_assessments": assessments,
             "quality_events": events.panel(lot),
             "can_reassess": not reassess_refusal

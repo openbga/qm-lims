@@ -18,6 +18,28 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > Migration `laboratory.0019_instrument_checks` adds check versions, checks and original device readings. The bench records the approved version, entry and due date with equipment use. Instruments without an approved check keep their existing rules.
 
+- **Added**: Judge microbiological results across separate sample units · Testing · 2026-12-15 · [#222](https://github.com/openbga/qm-lims/pull/222)
+
+  Quality can set the sample size, number allowed, limits and number of outcomes on a specification test. Analysts record each unit separately. After independent review, **Satisfactory** and **Acceptable** pass. **Unsatisfactory** opens an investigation and blocks QC release. The lot page, printed record and certificate show the plan, each unit and the outcome.
+
+  In the application: **Specifications and methods: Specifications**
+
+  > **Technical notes**
+  >
+  > - Apply `catalog.0021_sample_units` and `analytical.0023_sample_units`. The signed specification includes the plan. Earlier requirements keep their existing shape.
+  > - The new `oq.test-requirement/9` contract numbers the sample units in the existing observation slots. Certificate data adds `unit_plan` only to affected results. Results appear in unit order.
+  > - The prior database constraint allows at most ten plate sets. Reversing the migration will fail if a test already holds more.
+
+- **Added**: Name the issuing laboratory and manufacturer on certificates · Certificates · 2026-12-15 · [#219](https://github.com/openbga/qm-lims/pull/219)
+
+  Before issuing or amending a certificate, open **Issuing laboratory** under **Certificates** and have a second quality person approve the laboratory’s name, address and telephone number. New certificates and printed lot records show these details and the available manufacturer and batch information. Earlier certificates keep their original files.
+
+  In the application: **Issuing laboratory**
+
+  > **Technical notes**
+  >
+  > Apply reporting migration 0007. The existing `oq.certificate-data/1` format adds `issuing_laboratory` and lot provenance fields.
+
 - **Added**: Record maintenance and repairs in the equipment log · Laboratory · 2026-12-15 · [#223](https://github.com/openbga/qm-lims/pull/223)
 
   Open an instrument to see its calibrations, checks, maintenance, repairs, service changes and uses in time order. Analysts and quality can record the work and performer, attach a service report and require a later passing check or an independently accepted passing calibration before use. A correction keeps the original entry. Quality can also record the manufacturer, model and serial number separately from the connected device’s serial number.
@@ -27,6 +49,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > Apply `laboratory.0020_equipment_log`. Service reports count toward the shared file limit. Laboratory archives include the chronological log and original service reports. Use the new checker for `oq.laboratory-archive/3` and for version 4 with `--equipment-uses`. It also reads versions 1 and 2.
+
+- **Added**: Test a released lot for a complaint, return or other event · Lots · 2026-12-15 · [#221](https://github.com/openbga/qm-lims/pull/221)
+
+  On the released lot, quality can select **Open additional testing** and choose tests from the specification at release. An independent quality person signs whether the results agree and links an impact assessment or explains why none is needed if they differ. The lot, its export and the product review data show the comparison while the release results and issued certificates stay unchanged.
+
+  In the application: **Material lots**
+
+  > **Technical notes**
+  >
+  > - Apply `quality.0017_additional_testing`. Event testing uses the existing reassessment test owner with a separate conclusion that cannot set a retest date.
+  > - Opening records `lot.additional_testing_started`. The comparison signature records `signed.results_compared` with `oq.additional-testing/1` evidence.
+  > - Lot exports add `additional_testing` and `additional_tests`. Product review exports add `additional-testing.csv`.
 
 - **Added**: Archive equipment, training, monitoring and validation records independently of lots · Deployment · 2026-12-14 · [#197](https://github.com/openbga/qm-lims/pull/197)
 

@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 from django.utils.html import escape
 
@@ -289,6 +290,22 @@ class ContractResultForm(forms.Form):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
+    @classmethod
+    def size_refusal(cls, spec):
+        # Two controls per unit. Leave room for CSRF and a correction reason so
+        # that any report that can be recorded can also be corrected.
+        maximum = settings.DATA_UPLOAD_MAX_NUMBER_FIELDS
+        if (
+            spec.unit_plan
+            and maximum is not None
+            and 2 * spec.replicates + len(cls.base_fields) + 2 > maximum
+        ):
+            return (
+                "This plan has too many units for a single contract laboratory report form. "
+                "Record in-house work one sample unit at a time."
+            )
+        return ""
+
     def __init__(self, *args, spec, laboratories, correcting=False, recorded=0, **kwargs):
         super().__init__(*args, **kwargs)
         self.spec = spec
@@ -303,6 +320,8 @@ class ContractResultForm(forms.Form):
         for number in range(1, spec.replicates + 1):
 
             def label(text, number=number):
+                if spec.unit_plan:
+                    return f"Unit {number} {text[0].lower()}{text[1:]}"
                 if spec.replicates == 1:
                     return text
                 return f"Replicate {number} {text[0].lower()}{text[1:]}"
@@ -824,8 +843,8 @@ class SampleUseForm(GroupedForm):
         )
         if usable and usable[0].key == "material":  # a test of a pull or a reassessment
             self.fields["source"].help_text = (
-                "What the test belongs to: the material pulled or the sample taken for the "
-                "reassessment."
+                "Use the material pulled or the sample recorded for the reassessment "
+                "or additional testing."
             )
 
     def clean_quantity(self):

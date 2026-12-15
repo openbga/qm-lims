@@ -21,7 +21,7 @@ from sampling.tests.container_cases import (
 from tests.test_customer_certificates import flat
 from tests.test_lot_record_export import export, section, unpack
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def issued(data, scope=""):

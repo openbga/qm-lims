@@ -4,7 +4,7 @@ urls: analytical:plates_read
 views: analytical.plates.plates_read
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, analytical.Observation, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Enter each plate's colonies, or the positive tubes of each dilution for a most probable number, and the incubator temperature within the reading window. The system calculates the count, or keeps them as not countable.
 ---
 
@@ -65,6 +65,8 @@ Reads the plates or tubes of one replicate: each plate's colonies, or for a most
 | Reason or note | `Observation.reason`, `PlateSet.note` | Text, max 2000 | When not countable | "Required when the plates are kept as not countable." ("... the tubes ..."). Also the audit reason; default "Plates read." or "Tubes read." |
 
 ## Rules and hidden logic
+
+- Check the sample unit number. The result belongs to that unit alone. The test outcome requires all units.
 
 - **When it opens**: the plates or tubes are incubating and the test accepts work (same refusals as Plates or tubes into the incubator, except the batch and replicate count). Otherwise a warning: "These plates were already read, found not countable or set aside."; "These plates are read from <time>, after N hours of incubation."; "The reading window of these plates closed at <time>, N hours after they went in. Set them aside, giving the reason." For tubes the same messages say "These tubes" and "these tubes".
 - **Calculation by the weighted mean**: the colonies of every plate in the counting range (both ends included), of any dilution, are added and divided by the product those plates received (volume on each plate ÷ its factor), rounded to two significant figures by the third digit (6 to 9 up, 0 to 4 down, 5 up when the second digit is odd, down when even; below 100 the count stays whole). Plates outside the range are kept but not used while any plate is in range. With none in range and none too crowded to count, the plates below it give an estimated count, at least 1 when they show colonies: "est. N" on the replicate, and the test's reportable result reads "est. N" too. The summary and record store the plates used, the colonies and the product.

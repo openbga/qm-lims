@@ -47,6 +47,16 @@ STATE = AnalyticalTest.State
 EXCLUDED = (STATE.INVALIDATED, STATE.SUPERSEDED, STATE.NOT_COMPLETED)
 
 
+def attach_sample_units(tests):
+    """Current results in unit order for the lot and its testing page, in a single query."""
+    planned = {test.pk: test for test in tests if test.requirement.get("unit_plan")}
+    for test in planned.values():
+        test.sample_units = []
+    if planned:
+        for obs in Observation.objects.filter(test_id__in=planned, correction__isnull=True):
+            planned[obs.test_id].sample_units.append(obs)
+
+
 def _reportable(test, investigations):
     """A reviewed conforming result counts unless its own lineage is still under investigation."""
     if test.state != STATE.REVIEWED or not test.conforms:
@@ -738,6 +748,7 @@ def lot_evidence(lot):
                     "expected_result": spec.expected_result or None,
                     "criterion": spec.criterion,
                     "acceptance": spec.acceptance,
+                    **({"unit_plan": test.requirement["unit_plan"]} if spec.unit_plan else {}),
                     "replicates": [
                         {
                             "replicate": o.replicate,

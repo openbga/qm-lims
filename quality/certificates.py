@@ -189,6 +189,8 @@ def stated_result(spec, *, value, qualifier, outcome, stated_text):
     """
     from analytical.contracts import Reading
 
+    if spec.unit_plan:
+        raise ValidationError("One supplier result cannot establish a sample-unit outcome.")
     if value is not None and not isinstance(value, Decimal):
         raise ValidationError("Enter the result as an exact decimal number.")
     reading = Reading(value=value, qualifier=qualifier or "", outcome=outcome or "")

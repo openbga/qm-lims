@@ -119,6 +119,9 @@ def _laboratory_result(result, statement=None):
         },
         "review": _review(result.get("review")),
     }
+    # A single-scope certificate carries only the plan of that scope.
+    if plan := (statement if statement is not None else result).get("unit_plan"):
+        item["unit_plan"] = dict(plan)
     if result.get("container_summary"):
         item["container_summary"] = dict(result["container_summary"])
         item["reviews"] = [
@@ -492,7 +495,7 @@ def build(snapshot, *, synthetic=False):
             for row in view["untested"]
         ]
         data["conformity"] = []
-        data["decision_rule"] = conformity.DECISION_RULE
+        data["decision_rule"] = conformity.decision_text(shown["results"])
         investigations = view["investigations"]
     else:
         data["requirement_decisions"] = [_decision(item) for item in native.get("decisions") or []]
@@ -513,7 +516,7 @@ def build(snapshot, *, synthetic=False):
         states_rule = native.get("conformity") or any(
             r.get("decision_rule") for r in analytical.get("results") or []
         )
-        data["decision_rule"] = conformity.DECISION_RULE if states_rule else None
+        data["decision_rule"] = conformity.decision_text(shown["results"]) if states_rule else None
         investigations = analytical.get("investigations") or []
     if not native:
         data["sample_results"] = _sample_results(snapshot)
@@ -538,6 +541,19 @@ def build(snapshot, *, synthetic=False):
         "assignment_sha256": native.get("assignment_hash") or None,
         "requirement_sources": [] if view else _requirement_sources(analytical),
     }
+    if laboratory := snapshot.get("issuing_laboratory"):
+        data["issuing_laboratory"] = _pick(laboratory, "name", "address", "telephone")
+    if provenance := snapshot.get("provenance"):
+        data["lot"].update(
+            _pick(
+                provenance,
+                "manufacturer",
+                "manufacturer_location",
+                "manufacturer_batch",
+                "supplier",
+                "manufactured_on",
+            )
+        )
     return data
 
 

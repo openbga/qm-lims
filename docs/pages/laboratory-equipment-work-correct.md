@@ -27,7 +27,7 @@ summary: Correct a maintenance or repair entry with a reason. Both entries remai
 - A correction can add a required check or calibration. It cannot remove one.
 - Keep the original staff member even if their account is now inactive. A replacement must have an active account.
 - Leaving the file field empty keeps the current report.
-- Enter the time to the second. For a time ending in 00 seconds, the system uses the whole minute. A measurement in the same second or whole minute counts only if taken after saving the correction. Check the instrument’s fitness again.
+- Enter the time to the second. A time ending in 00 seconds covers the whole minute. A reading in that interval must follow the save. Check fitness again after a correction.
 - If another person already corrected the entry, open the newer entry before making another correction.
 
 ## Purpose

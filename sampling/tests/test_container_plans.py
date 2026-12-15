@@ -209,17 +209,16 @@ def test_the_draft_and_approval_pages_show_exactly_what_quality_signs(people, cl
 
 
 def test_an_independent_pull_or_reassessment_cannot_replace_individual_sources(people):
-    from types import SimpleNamespace
-
     from django.utils import timezone
 
     from analytical import contracts
+    from quality.models import Reassessment
     from sampling.tests.container_cases import configure, receive
     from stability import testing
 
     data = configure(people)
     lot = receive(data)
-    accepted, problems = contracts.resolve_reassessment(SimpleNamespace(lot=lot))
+    accepted, problems = contracts.resolve_reassessment(Reassessment(lot=lot))
     assert not accepted and any("each sampled container" in message for message in problems)
     spec = data["spec"].specification
     read, revision = testing._read(spec, timezone.now())

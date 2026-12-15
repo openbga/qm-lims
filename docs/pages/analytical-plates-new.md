@@ -71,6 +71,10 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 
 - A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
+- If the test changes while a form for a sample unit is open, entry is refused. Check the next unit on the test and open a fresh form.
+
+- A sample-unit test keeps a separate set for each numbered unit.
+
 - **Redirects with a warning** (opening or submitting): "This test is not accepting observations." (test not Open, or its lot no longer in quarantine or its pull not open for testing); the supplier-result refusal when a supplier result stands in place of the test; "This test is not counted on plates."; the contract laboratory message when a contract laboratory reported the result ("This test holds a result reported by a contract laboratory. ..."); "Add this test to a QC batch before recording results." when the method runs in a batch and none is assigned; "Plates are recorded for every replicate of this test." ("Tubes are recorded for every replicate of this test.") when each replicate has its plates or tubes; the bench hold when no bench is configured.
 - **Replicate number**: plate or tube sets recorded so far plus 1, assigned by the server. A replicate whose plates or tubes were set aside or found not countable keeps its number and gives no result.
 - **Validations on plates**: "Give the factor, the volume and the plates of this dilution, or none." for a part-filled row; "Select the incubator."; "Each dilution is plated once; two have the same factor."; "The method plates at least N plates at each dilution (at most 10)."; the temperature refusal "The incubator read T °C as the plates went in; the method incubates at <range>."

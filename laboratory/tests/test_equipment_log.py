@@ -129,7 +129,10 @@ def test_a_real_result_needs_a_later_pass_and_keeps_its_evidence(people, django_
 
 
 @pytest.mark.parametrize("precision", ["second", "minute"])
-def test_an_earlier_pass_in_the_same_displayed_interval_cannot_clear_new_work(people, precision):
+@pytest.mark.parametrize("zone", ["UTC", "Asia/Kolkata", "America/Toronto"])
+def test_an_earlier_pass_in_the_same_displayed_interval_cannot_clear_new_work(
+    people, precision, zone
+):
     item = make_equipment(people)
     plan = approve(people, draft(people, item, blocks_use=False))
     earlier = record(people, plan)
@@ -137,12 +140,15 @@ def test_an_earlier_pass_in_the_same_displayed_interval_cannot_clear_new_work(pe
     if precision == "minute":
         moment = moment.replace(second=0)
     repair(people, item, performed_at=moment)
-    assert not equipment_eligibility(item).ok
-    assert equipment_filter(equipment_queryset(), "check_required").get() == item
+    with timezone.override(zone):
+        assert not equipment_eligibility(item).ok
+        query = equipment_filter(equipment_queryset(), "check_required")
+        assert equipment_status(query.get(pk=item.pk))[0] == "Check after repair"
     later = record(people, plan, expected_latest=earlier.pk)
-    finding = equipment_eligibility(item)
-    assert finding.ok and finding.evidence["equipment_work"]["check"] == later.pk
-    assert equipment_filter(equipment_queryset(), "ready").get() == item
+    with timezone.override(zone):
+        finding = equipment_eligibility(item)
+        assert finding.ok and finding.evidence["equipment_work"]["check"] == later.pk
+        assert equipment_filter(equipment_queryset(), "ready").get() == item
 
 
 def test_authorization_uses_the_role_after_acquiring_the_account_lock(people, monkeypatch):

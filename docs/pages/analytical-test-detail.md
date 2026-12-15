@@ -4,7 +4,7 @@ urls: analytical:test_detail
 views: analytical.views.test_detail
 templates: analytical/test_detail.html, analytical/_resources.html, analytical/_raw_files.html, includes/signature_list.html, includes/history_panel.html, analytical/_test_status.html, analytical/_qc_status.html, quality/includes/quality_events.html
 models: analytical.AnalyticalTest, analytical.SampleUse, analytical.SampleUseWithdrawal, quality.Reassessment, analytical.Observation, analytical.InstrumentReading, analytical.RawDataFile, analytical.QCBatch, analytical.Investigation, laboratory.ContractApproval, quality.SupplierResultAcceptance, core.ElectronicSignature, core.AuditEvent, quality.QualityEventLink, quality.QualityEventDeadline, worksheets.ReadingOrigin, worksheets.Worksheet, worksheets.Checklist
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: One analytical test: its frozen specification, replicate observations, raw data, reportable result and review. Record, submit, return or review the test here.
 ---
 
@@ -16,7 +16,7 @@ summary: One analytical test: its frozen specification, replicate observations, 
 4. Select [[Record sample used]] for each portion taken. To change a replicate while open, select [[Correct]] on its row; the earlier value stays.
 ### Submit the results for review
 1. When every replicate is recorded, select [[Submit for review]], enter a [[Reason]] in the dialog and select [[Submit for review]] there.
-2. An out-of-specification result opens an investigation and holds the lot, the stability pull or the reassessment.
+2. An out-of-specification result opens an investigation. For additional testing it holds the comparison open. The original release stays in force.
 3. A test judged in stages is submitted once its table decides it. Until then [[Next stage]] names the units to record, or [[Next sample]] the next sample of a sampling plan.
 4. For mass variation, check [[Assay result A]]. A contract report needs that same reviewed assay at entry and submission. The notice explains any hold.
 ### Review or return the test
@@ -59,6 +59,7 @@ One analytical test: its frozen specification, replicate observations (made here
 
 - **Header**: "T-n" and test name, followed by the kind as a tag when the test is not an original (Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed); status, then, when the result opened an investigation, that investigation's phase (for example "Phase I open · lot held", linking to it); the test code; Revision and either lot and sample or, for a stability test, "Stability pull <pull> · lot <number>" (the pull links to the pull record). Breadcrumbs lead back to the lot's testing page or to the pull. Buttons: **Return test**, **Record contract laboratory result**, **Import results** and **Record not completed** (outlined red) as secondary buttons, **Correct contract laboratory result** under **More**, and one primary button, the first that applies of **Sign review**, **Add to QC batch** and **Record observation**.
 - **Stability test** notice (info, only for a test of a stability pull): the test is judged against the acceptance criterion of the study's protocol as frozen below, is recorded, reviewed and signed like any other test, and is not part of the record of the lot; when the pull no longer takes testing the reason is appended (for example "Study STB-TEST-001 is closed; its pulls take no more testing." or "This pull is accepted; its tests take no more work.").
+- **Additional testing** identifies the AT-n record and sample. Follow its link to compare the result with release and see the signed conclusion. A closed record explains why the test takes no more work.
 - **Reassessment test** notice (info, only for a test of a reassessment of a released lot): the test is of that reassessment (a link), on its sample, judged against the acceptance criterion in force when it was assigned, as frozen below; it is recorded, reviewed and signed like any other test and is not part of the record of the lot, which was released; when the reassessment no longer takes testing the reason is appended ("RA-n is concluded; its tests take no more work." or "RA-n was withdrawn; its tests take no more work.").
 - **Superseded** notice, on a test superseded when the lot's requirements were replaced: "The lot's requirements were replaced and this test's requirement is no longer one of them. The test and everything recorded on it are kept as they were. It takes no more work and does not count toward the lot's disposition. See the lot's requirements for the signed replacement", adding "; the test that repeats it under the current requirement is listed under Linked tests" once a repeat exists. "lot's requirements" links to Lot requirements and sampling.
 - **Not completed** notice (two paragraphs), on a test recorded as not completed: "NAME signed that this test cannot be completed. Cause: CAUSE. Reason: TEXT" ("Quality signed" when the signature cannot be found), then "Everything recorded on it is kept as it was (recorded: VALUES). It takes no more work and counts toward no disposition of the lot." (for a stability test "no acceptance of the pull"). It ends with what follows: a link to the repeat ("It is repeated by T-n on sample REF."); or "Its readings outside the limits (VALUES) opened INV-n, which decides what follows."; or "It belonged to INV-n, which decides what follows."
@@ -169,6 +170,10 @@ Submitting an out-of-specification result opens an investigation, redirects to i
 | Expected revision (hidden) | `AnalyticalTest.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- An AT-n test belongs to an event after release. The requirement and method come from the specification signed at release. The same test, review and investigation checks apply. Its sample uses, observations and other evidence advance the AT-n revision. Once the comparison is signed, no more work is accepted. Authors and reviewers of the test cannot sign that comparison.
+
+- For a sample-unit plan, record all n results on this test. **Rejects alone** says whether one unit already makes a pass impossible. The whole set may still fail if more than c results exceed m or are positive. Compare the final outcome with **Acceptance**.
 
 - A receipt correction holds further inspection and any return for correction. Existing results can still be independently reviewed. A test that would close into an investigation can be recorded as unfinished. A test that would start a repeat stays held.
 

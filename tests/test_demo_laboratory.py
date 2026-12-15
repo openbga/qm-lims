@@ -91,18 +91,18 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         "sampling.samplingplanrevision",
     )
     approvals = ElectronicSignature.objects.filter(object_type__in=configuration)
-    # Five presets, thirteen methods, five specifications and five sampling plans,
+    # The original profiles, individual containers and sample units,
     # plus a separate device rule for the supplier comparison.
     scoped = RuleSet.objects.get(code="device-supplier", status="approved")
     assert approvals.filter(object_type="core.ruleset", object_id=str(scoped.pk)).count() == 1
-    # Five starter profiles plus the demonstration of individual container identity.
+    # Sample units add one rule set, one method, one specification and one sampling plan.
     assert {kind: approvals.filter(object_type=kind).count() for kind in configuration} == {
-        "core.ruleset": 5 + 1,
-        "catalog.methodrevision": 13,
-        "catalog.specificationrevision": 5 + 1,
-        "sampling.samplingplanrevision": 5 + 2,
+        "core.ruleset": 5 + 2,
+        "catalog.methodrevision": 14,
+        "catalog.specificationrevision": 5 + 2,
+        "sampling.samplingplanrevision": 5 + 3,
     }
-    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3
+    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3 + 4
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -127,7 +127,7 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         "SYNTHETIC-LOT-RC-1",
         "SYNTHETIC-LOT-RC-2",
     }
-    assert lanes["Tests open"] == 7  # three of 0003, the returned one, three of 0005
+    assert lanes["Tests open"] == 7 + 6  # including the two sample-unit lots
     assert lanes["Out of specification, investigation open"] == 2
     assert lanes["Awaiting review"] == 5 + 1  # the five earlier tests and resin A's C6
     check_container_lots()

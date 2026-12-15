@@ -94,7 +94,12 @@ def _tests(c):
 
 
 def _all_tests(c):
-    return c.ids("tests") + c.ids("stability_tests") + c.ids("reassessment_tests")
+    return (
+        c.ids("tests")
+        + c.ids("stability_tests")
+        + c.ids("reassessment_tests")
+        + c.ids("additional_tests")
+    )
 
 
 def _of_tests(name):
@@ -106,7 +111,12 @@ def _investigations(c):
 
 
 def _batches(c):
-    tests = c.records("tests") + c.records("stability_tests") + c.records("reassessment_tests")
+    tests = (
+        c.records("tests")
+        + c.records("stability_tests")
+        + c.records("reassessment_tests")
+        + c.records("additional_tests")
+    )
     return Q(pk__in={r.batch_id for r in tests if r.batch_id})
 
 
@@ -246,7 +256,15 @@ LOT_SECTIONS = (
     ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
-    Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
+    Section(
+        "reassessments", "Reassessments", "quality.Reassessment", lambda c: _lot(c) & Q(event="")
+    ),
+    Section(
+        "additional_testing",
+        "Additional testing",
+        "quality.Reassessment",
+        lambda c: _lot(c) & ~Q(event=""),
+    ),
     Section("tests", "Tests", "analytical.AnalyticalTest", _tests),
     # A stability pull's tests name no lot: they are not part of the lot's release testing, but
     # they are part of its record.
@@ -262,6 +280,12 @@ LOT_SECTIONS = (
         "Tests of reassessments",
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
+    ),
+    Section(
+        "additional_tests",
+        "Tests after release for an event",
+        "analytical.AnalyticalTest",
+        _in("reassessment", "additional_testing"),
     ),
     Section(
         "quality_events",
@@ -914,6 +938,27 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
         if check["check"] == "signature content"
     }
 
+    # Group the observations already read for the archive, respecting correction chains.
+    observations = c.records("observations")
+    replaced = {obs.supersedes_id for obs in observations if obs.supersedes_id}
+    by_test = {}
+    for obs in sorted(observations, key=lambda row: row.replicate):
+        if obs.pk not in replaced:
+            by_test.setdefault(obs.test_id, []).append(obs)
+
+    def sample_rows(obj):
+        if obj._meta.label_lower != "analytical.analyticaltest" or not obj.requirement.get(
+            "unit_plan"
+        ):
+            return []
+        rows = [{"label": "Sample units", "text": obj.spec.acceptance}]
+        for obs in by_test.get(obj.pk, []):
+            value = f"{obs.value_text} {obs.unit}".rstrip()
+            rows.append({"label": "Result", "text": f"Unit {obs.replicate}: {value}"})
+        if obj.reportable_display:
+            rows.append({"label": "Outcome", "text": obj.reportable_display})
+        return rows
+
     def record_view(obj, part):
         total, entered = counted.get(key_of(obj), (0, False))
         return {
@@ -923,7 +968,8 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
             "rows": [
                 {"label": str(f.verbose_name), **_printed_value(obj, f, c, people, names)}
                 for f in _record_fields(obj)
-            ],
+            ]
+            + sample_rows(obj),
             "events": total,
             "entered": entered,
             "later": total - 1 if entered else total,
@@ -1101,7 +1147,12 @@ def _build(actor, lot_pk, purpose, archive):
         }
         for label, title in REFERENCED.items()
     ]
+    from .issuer import current, provenance
+
+    laboratory = current()
     meta = {
+        "issuing_laboratory": laboratory,
+        "provenance": provenance(lot, laboratory),
         "id": export_id,
         "exported_at": iso(exported_at),
         "exported_by": people[actor.pk],

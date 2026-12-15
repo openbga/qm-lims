@@ -4,7 +4,7 @@ urls: impact:new
 views: impact.views.assessment_new
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: Start an impact assessment: name what failed and the period it may have affected. The system then lists the tests, lots, studies and certificates it can find. Quality only.
 ---
 
@@ -105,7 +105,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
   - Contract laboratory: tests whose results it reported with a report date in the period.
   - Storage excursion: the lots of the lot samples and of the reserve samples held at the location during the excursion ("Its sample <ref> was held at <code> during EXC-n." or "Its reserve sample <id> was held at <code> during EXC-n.") and the studies stored in its chamber ("Pulls of this study were stored in the chamber of <code> during EXC-n."), as found from the custody records. The period of concern does not limit them.
   - Other: none; quality adds records.
-- **Follow-through**: every test leads to its lot (its own, or the lot of its reassessment) or, for a stability pull test, to its study. Lots found from a supplier lead to their stability studies. Every lot in the assessment, found or added, leads to each issued certificate of it.
+- **Follow-through**: every test leads to its lot (its own lot or the lot of its reassessment or additional testing) or, for a stability pull test, to its study. Lots found from a supplier lead to their stability studies. Every lot in the assessment, found or added, leads to each issued certificate of it.
 - **Limit**: more than 500 records is refused with "The cause finds N records, more than the 500 one assessment covers. Narrow the period of concern and assess the rest in another assessment." Nothing is saved.
 - **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// ("Name the system that holds the nonconformance."; "Give the nonconformance number."; "Give an address that starts with https:// or http://."). Nothing is saved when it is refused.
 - **Effect**: the assessment (state Open, revision 1), its records (origin "Found from the cause", no decision), the nonconformance when given (`nonconformance.recorded`, "Nonconformance recorded at the start of the assessment.") and the audit events `impact.started` (reason: the description) and, when records were found, `impact.records_found` are committed together.

@@ -39,6 +39,7 @@ def open_session(playwright, base, width=1440, height=1000):
     return browser, page, login
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_quality_issues_a_certificate_for_a_customer_scope(live_server, world, artifacts):
     lot = released(world, TIGHT, WATER)
