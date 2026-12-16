@@ -52,7 +52,9 @@ jobs:
         shell: bash
         run: |
           # Only CI files and their supporting docs may take this path.
-          if git diff --quiet --no-renames HEAD^1 HEAD -- . \
+          # A traceability-only edit must still validate the requirement map.
+          if ! git diff --quiet HEAD^1 HEAD -- .github/workflows/ scripts/select_pr_tests.py &&
+            git diff --quiet --no-renames HEAD^1 HEAD -- . \
             ':(exclude).github/workflows/**' ':(exclude).github/PULL_REQUEST_TEMPLATE.md' \
             ':(exclude).agents/skills/**' ':(exclude)AGENTS.md' ':(exclude)CONTRIBUTING.md' \
             ':(exclude)docs/operations.md' ':(exclude)scripts/select_pr_tests.py' \
