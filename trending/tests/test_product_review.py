@@ -230,6 +230,63 @@ def test_stability_results_of_the_material_reviewed_in_the_period(people):
     assert rows(later, "stability") == []
 
 
+def test_signed_stability_reports_of_the_material_are_listed(people):
+    from laboratory.tests.helpers import PIN as STAFF_PIN
+    from stability import services as stability
+    from trending.tests.studies import history
+
+    studies, config = history(people)
+    report = stability.write_report(
+        actor=people["quality"],
+        kind="interim",
+        study=studies[0],
+        conclusion="Synthetic: within criteria so far.",
+        reason="Synthetic interim report",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    assert rows(data, "stability_reports") == []  # awaiting signature
+    stability.sign_report(
+        actor=people["quality2"],
+        pin=STAFF_PIN,
+        report=report,
+        expected_revision=report.revision,
+        reason="Checked against the record",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    (row,) = rows(data, "stability_reports")
+    assert row["report"] == report.identifier and row["studies"] == studies[0].identifier
+    assert row["conclusion"] == "Synthetic: within criteria so far."
+
+
+def test_a_summary_written_on_a_version_without_the_material_is_listed(people):
+    # The version in force names no material; the studies the summary holds do.
+    from laboratory.tests.helpers import PIN as STAFF_PIN
+    from stability import services as stability
+    from stability.tests.helpers import approved_protocol
+    from trending.tests.studies import history
+
+    studies, config = history(people)
+    current = approved_protocol(people, code=studies[0].protocol.code)
+    assert current.specification is None and current.material is None
+    summary = stability.write_report(
+        actor=people["quality"],
+        kind="summary",
+        protocol=current,
+        conclusion="Synthetic: every study within criteria.",
+        reason="Synthetic summary",
+    )
+    assert summary.protocol == current
+    stability.sign_report(
+        actor=people["quality2"],
+        pin=STAFF_PIN,
+        report=summary,
+        expected_revision=summary.revision,
+        reason="Checked against the record",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    assert [row["report"] for row in rows(data, "stability_reports")] == [summary.identifier]
+
+
 def test_a_rejected_lot_shows_its_grounds_and_reason(trend):
     from quality import rejection
 

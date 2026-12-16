@@ -219,6 +219,24 @@ def assessments(user, today, now):
                 empty="No storage excursion awaits review.",
             )
         )
+    if installed("stability") and installed("planning"):
+        from planning import reminders
+
+        # The Reminders list of summary reviews within "Today": due now or overdue.
+        due = reminders.reminders(today, 0, "stability_summary", user=user)
+        queues.append(
+            Queue(
+                "Stability summaries due for review",
+                len(due),
+                min((r.on for r in due), default=None),
+                tone="danger" if any(r.on < today for r in due) else "warning",
+                status="Due today or overdue",
+                url=link("planning:reminders", kind="stability_summary", within=0),
+                oldest_label="Earliest due",
+                oldest_format="Y-m-d",
+                empty="No stability summary is due for review.",
+            )
+        )
     return Body(queues, note="" if days else _no_threshold(Waiting.QUALITY_ASSESSMENT))
 
 
@@ -285,6 +303,13 @@ APPROVALS = (
         "stability",
         "stability.views.protocols_to_approve",
         "stability:protocol_list",
+    ),
+    Approval(
+        "stability-reports",
+        "Stability reports",
+        "stability",
+        "stability.report_views.reports_to_sign",
+        "stability:report_list",
     ),
     Approval(
         "staff",

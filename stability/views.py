@@ -54,7 +54,16 @@ from laboratory.ui import (
     when,
 )
 
-from . import excursions, gates, programme_views, reserves, services, shelf_life_views, testing
+from . import (
+    excursions,
+    gates,
+    programme_views,
+    report_views,
+    reserves,
+    services,
+    shelf_life_views,
+    testing,
+)
 from .evidence import (
     CONFORMS,
     FAILS,
@@ -87,6 +96,7 @@ from .models import (
     Pull,
     ReserveSample,
     RetentionObligation,
+    StabilityReport,
     StorageLocation,
     Study,
 )
@@ -238,6 +248,12 @@ def overview(request):
             shelf_life_views.drafts_count(),
             "info",
             reverse("stability:shelf_life_list") + "?status=draft",
+        ),
+        (
+            "Reports awaiting signature",
+            StabilityReport.objects.filter(state="awaiting").count(),
+            "info",
+            reverse("stability:report_list") + "?status=awaiting",
         ),
         (
             "Active holds",
@@ -456,6 +472,7 @@ def protocol_detail(request, pk):
         action("Start study", reverse("stability:study_new") + f"?protocol={p.pk}")
         if p.state == Protocol.State.APPROVED and can(user, *services.AUTHORS)
         else None,
+        *report_views.protocol_actions(user, p),
     ]
     return record_page(
         request,
@@ -481,6 +498,7 @@ def protocol_detail(request, pk):
             ("Author", person(p.author)),
             *([("Approved", when(p.approved_at))] if p.approved_at else []),
             ("Content digest", cell(p.content_digest[:12], code=True) if p.content_digest else ""),
+            *([] if draft else [("Summary review", report_views.summary_fact(p))]),
         ],
         meta=[("Record revision", p.revision)],
         actions=actions,
@@ -562,6 +580,7 @@ def protocol_detail(request, pk):
                 if p.specification_id
                 else []
             ),
+            *([] if draft else [report_views.protocol_section(p)]),
         ],
         related=[p],
     )
@@ -961,6 +980,7 @@ def study_detail(request, pk):
         if active and can(user, "quality") and s.created_by_id != user.pk
         else None,
         shelf_life_views.study_action(user, s),
+        report_views.study_action(user, s),
         action(
             "Trend chart",
             reverse("trending:stability_chart_new", args=[s.pk]),
@@ -1043,6 +1063,7 @@ def study_detail(request, pk):
             *_comparison(pulls),
             *([shelf_life_views.study_section(s)] if s.protocol.specification_id else []),
             *([trends] if s.protocol.specification_id else []),
+            report_views.study_section(s),
         ],
         notice=notice,
         related=[s],

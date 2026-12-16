@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ report.identifier }} {{ report.get_kind_display }}</title>
+<meta name="description" content="{{ report.get_kind_display }} · {{ report.subject }}">
+{% comment %}
+The printed stability report: the shared line print style (reporting/pdf/_line.css) and the
+tables of the frozen content as the report page shows them, without links.
+{% endcomment %}
+<style>
+{% include "reporting/pdf/_line.css" %}
+  h1 { margin: 0 0 3mm; font-size: 16pt; font-weight: 800; font-stretch: 112%; line-height: 1.15; }
+  h2 { margin: 6mm 0 2mm; font-size: 8pt; font-weight: 800; font-stretch: 112%; letter-spacing: 0.06em; text-transform: uppercase; color: #000; break-after: avoid; }
+  table { table-layout: fixed; }
+  .num { text-align: right; }
+  .text { white-space: pre-wrap; }
+  .sub { display: block; color: #3d4741; }
+  .note { color: #3d4741; margin: 1mm 0 0; }
+</style>
+</head>
+<body>
+<p class="brand">OpenBGA QM LIMS</p>
+<p class="ids"><span class="docid">{{ report.identifier }} · {{ report.get_kind_display }} · content SHA-256 {{ report.content_hash }}</span></p>
+{% if synthetic_notice %}<p class="notice">Synthetic demonstration data. This document has no regulatory or commercial standing.</p>{% endif %}
+<h1>{{ report.get_kind_display }} · {{ report.subject }}</h1>
+<dl class="vr-facts">
+  <div><dt>Protocol</dt><dd>{{ content.protocol.code }} v{{ content.protocol.version }} · {{ content.protocol.title }} ({{ content.protocol.product }})</dd></div>
+  {% if report.study_id %}{% with block=content.studies.0 %}
+  <div><dt>Study</dt><dd>{{ block.study }} · lot {{ block.lot }} · {{ block.container_closure }}</dd></div>
+  <div><dt>Study state</dt><dd>{{ block.state_label }}{% if block.state == "terminated" %}: {{ block.closing_reason|default:"no reason recorded" }}{% endif %}</dd></div>
+  {% endwith %}{% else %}
+  <div><dt>Studies</dt><dd>{{ content.studies|length }}</dd></div>
+  {% endif %}
+  <div><dt>Record as of</dt><dd>{{ as_of|date:"Y-m-d H:i T" }}</dd></div>
+  <div><dt>Conclusion</dt><dd class="text">{{ report.conclusion }}</dd></div>
+  <div><dt>Written by</dt><dd>{{ report.written_by.get_full_name|default:report.written_by.username }} ({{ report.written_by.username }}), {{ report.written_at|date:"Y-m-d H:i T" }}</dd></div>
+  {% if report.previous %}<div><dt>Previous report</dt><dd>{{ report.previous.identifier }}</dd></div>{% endif %}
+  <div><dt>Signature</dt><dd>{% if signature %}{{ signature.signer_name }} ({{ signature.signer.username }}), {{ signature.signed_at|date:"Y-m-d H:i T" }}, meaning: {{ signature.meaning }}{% elif report.state == "withdrawn" %}Withdrawn, never signed{% else %}Not signed: awaiting signature{% endif %}</dd></div>
+  <div><dt>Printed</dt><dd>{{ printed_at|date:"Y-m-d H:i T" }} by {{ printed_by.username }}</dd></div>
+</dl>
+{% for section in sections %}
+<h2>{{ section.title }}</h2>
+{% if section.rows %}
+<table>
+  <thead><tr>{% for column in section.columns %}<th{% if column.1 %} class="num"{% endif %}>{{ column.0 }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in section.rows %}<tr>{% for c in row %}<td{% if c.numeric %} class="num"{% endif %}>{{ c.text }}{% if c.sub %}<span class="sub">{{ c.sub }}</span>{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
+{% else %}
+<p>{{ section.empty }}</p>
+{% endif %}
+{% endfor %}
+</body>
+</html>

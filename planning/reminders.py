@@ -1,12 +1,12 @@
-"""Reminders: the calibrations, stability pulls, reagent or standard lots, qualifications,
-proficiency testing results and scheduled monitoring samples that fall due within a window of
-days, and the out-of-trend alerts no evaluation covers yet, the monitoring excursions and
-monitoring trend alerts no investigation covers yet, the scheduled monitoring samples missed
-with no reason recorded, the open tests that must start before their sample's holding time ends
-(or whose holding time has ended), the reagent, standard and solution lots low in stock, the stock
-items to reorder, the consumable lots reaching their expiry date, and the periodic reviews and
-their findings falling due (shown only to the people who read periodic reviews), read from the
-same queries as their lists.
+"""Reminders: the calibrations, stability pulls, stability summary reviews, reagent or standard
+lots, qualifications, proficiency testing results and scheduled monitoring samples that fall due
+within a window of days, and the out-of-trend alerts no evaluation covers yet, the monitoring
+excursions and monitoring trend alerts no investigation covers yet, the scheduled monitoring
+samples missed with no reason recorded, the open tests that must start before their sample's
+holding time ends (or whose holding time has ended), the reagent, standard and solution lots low
+in stock, the stock items to reorder, the consumable lots reaching their expiry date, and the
+periodic reviews and their findings falling due (shown only to the people who read periodic
+reviews), read from the same queries as their lists.
 Nothing is stored or sent: the page lists what is due, and each row opens the record that
 resolves it."""
 
@@ -32,6 +32,7 @@ KINDS = {
     "calibration": pgettext_lazy("Planning reminder kind", "Calibration"),
     "pull": pgettext_lazy("Planning reminder kind", "Stability pull"),
     "enrolment": pgettext_lazy("Planning reminder kind", "Yearly stability enrolment"),
+    "stability_summary": pgettext_lazy("Planning reminder kind", "Stability summary review"),
     "reagent": pgettext_lazy("Planning reminder kind", "Reagent or standard"),
     "qualification": pgettext_lazy("Planning reminder kind", "Qualification"),
     "supplier_reconfirmation": pgettext_lazy("Planning reminder kind", "Supplier reconfirmation"),
@@ -673,11 +674,51 @@ def _enrolment(today, until):
             )
 
 
+def _stability_summaries(today, until):
+    """Protocols whose summary review is due by ``until``: the day reviews started while no
+    summary is signed, then the interval after the latest signed summary, never before the day
+    reviews started (stability.reports.summary_due)."""
+    from stability.reports import summaries_due
+
+    for protocol, due, latest, awaiting in summaries_due(until):
+        (status, tone) = _status(due, today)
+        if awaiting is not None:
+            # Still due until the summary is signed: keep how due it is, name what awaits.
+            status = pgettext("Planning reminder", "%(status)s · %(report)s awaits signature") % {
+                "status": status,
+                "report": awaiting.identifier,
+            }
+            href = reverse("stability:report_detail", args=[awaiting.pk])
+        else:
+            href = reverse("stability:protocol_detail", args=[protocol.pk])
+        detail = (
+            pgettext("Planning reminder", "%(product)s · after %(report)s signed %(date)s")
+            % {
+                "product": protocol.product,
+                "report": latest.identifier,
+                "date": display_day(timezone.localdate(latest.signed_at)),
+            }
+            if latest is not None
+            else pgettext("Planning reminder", "%(product)s · no summary signed yet")
+            % {"product": protocol.product}
+        )
+        yield Reminder(
+            "stability_summary",
+            due,
+            pgettext("Planning reminder", "Summary of %(protocol)s") % {"protocol": protocol.code},
+            detail,
+            href,
+            status,
+            tone,
+        )
+
+
 SOURCES = {
     "instrument_check": _instrument_checks,
     "calibration": _calibrations,
     "pull": _pulls,
     "enrolment": _enrolment,
+    "stability_summary": _stability_summaries,
     "reagent": _reagents,
     "qualification": _qualifications,
     "supplier_reconfirmation": _supplier_reconfirmations,

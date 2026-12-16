@@ -241,6 +241,20 @@ LOT_SECTIONS = (
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),
+    # The reports of the lot's studies and the protocol summaries that hold one of them, each with
+    # what it froze when written.
+    Section(
+        "stability_report_studies",
+        "Studies held by stability reports",
+        "stability.StabilityReportStudy",
+        _in("study", "studies"),
+    ),
+    Section(
+        "stability_reports",
+        "Stability reports and summaries",
+        "stability.StabilityReport",
+        lambda c: Q(pk__in={link.report_id for link in c.records("stability_report_studies")}),
+    ),
     Section("reserves", "Reserve samples", "stability.ReserveSample", _lot),
     Section(
         "reserve_custody",

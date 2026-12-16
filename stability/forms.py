@@ -823,3 +823,43 @@ class ExcursionConclusionForm(SigningForm):
 
 class ExcursionWithdrawalForm(SigningForm):
     reason = reason_field("Why it was recorded in error", max_length=2000)
+
+
+# --- Stability reports ---------------------------------------------------------------------------
+
+
+class ReportForm(forms.Form):
+    """A report's conclusion; what it holds is read from the record when it is written."""
+
+    kind = forms.ChoiceField(
+        choices=[("interim", "Interim"), ("final", "Final"), ("summary", "Summary")],
+        widget=forms.HiddenInput,
+    )
+    conclusion = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 5}),
+        max_length=8000,
+        help_text="Interim or final: whether the product remains within its criteria under the "
+        "stored conditions, and whether the results still support the shelf life or retest "
+        "period. A summary also states any interim conclusions.",
+    )
+    reason = reason_field(max_length=2000)
+
+
+class ReportWithdrawForm(ReasonForm):
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class ReportSignForm(SigningForm):
+    pass
+
+
+class SummaryIntervalForm(forms.Form):
+    interval_months = forms.IntegerField(
+        label="Review every (months)",
+        required=False,
+        min_value=1,
+        max_value=120,
+        help_text="How often quality reviews a new signed summary of every study of this "
+        "protocol, counted from the latest signed summary. Leave empty to stop the reviews.",
+    )
+    reason = reason_field(max_length=2000)
