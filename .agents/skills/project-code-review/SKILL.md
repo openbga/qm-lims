@@ -114,13 +114,19 @@ uv run python manage.py collectstatic --noinput
 TEST_DATABASE_NAME=test_open_qual_<you> uv run pytest <affected paths> -q
 ```
 
-Affected paths: the changed apps' `tests/`, `pagedocs`, and the `tests/test_*.py` covering the
-change (`test_ui_standards`, `test_css_tokens`, `test_include_isolation`, `test_controls`,
-`test_icons`, `test_form_dialog`, `test_lookups`, `test_preferences` for template or front-end
-changes; `test_validation_pack` when tests or the map changed). Run the full
-`uv run pytest -n auto` when shared code (`core/`, `accounts/`, `templates/includes/`,
-`templates/layouts/`, `static/css/app.css`, settings) or a migration changed. Rerun a failing test
-once by itself before calling it flaky.
+For focused changes targeting `develop`, including those in `core/` or `accounts/`, run
+regression tests for the changed behavior and affected callers. Cover failure cases
+and permission boundaries.
+
+Include `pagedocs`. For template or front-end changes, run `test_ui_standards`,
+`test_css_tokens`, `test_include_isolation`, `test_controls`, `test_icons`,
+`test_form_dialog`, `test_lookups` and `test_preferences`. Run `test_validation_pack`
+when tests or the traceability map change.
+
+Run the full local suite (`uv run pytest -n auto`) for migrations,
+changes to shared infrastructure or shared contracts, and changes with broad or
+uncertain impact. Fix failures and rerun affected checks. Reuse passing results for
+unchanged inputs. Rerun each failing test in isolation before calling it flaky.
 
 When templates, `static/js` or `static/css` changed, run the browser journeys that open those
 pages plus the layout checks, headless only:
