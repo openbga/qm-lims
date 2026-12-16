@@ -813,7 +813,6 @@
 
 [project]
 # Tests of project obligations that no product requirement states, each under a short name.
-"CI test selection" = ["tests/test_ci_selection.py"]
 "Product name, licence notice and source code link" = [
     "tests/test_branding.py",
 ]

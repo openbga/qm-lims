@@ -1,6 +1,6 @@
 ---
 name: project-code-review
-description: The pre-PR quality gate for OpenBGA QM LIMS. It reviews the current diff against AGENTS.md (server-side authorization, signature + audit + state committed together, no self-review across roles, PIN secrecy, immutable revisions and issued certificate bytes, exact Decimal values), the frontend rules and ui-standards, migrations, tests, the traceability map and validation pack, page documentation, the roadmap and product status, and the wording rules; fixes what it finds in place; runs the CI checks plus the affected pytest and browser journeys; captures before/after screenshots for UI changes; and ends with a summary table. Use it whenever you finish a change and before you commit, push or open a pull request, and whenever someone asks to review, check or verify the work on a branch.
+description: The pre-PR quality gate for OpenBGA QM LIMS. It reviews the current diff against AGENTS.md (server-side authorization, signature + audit + state committed together, no self-review across roles, PIN secrecy, immutable revisions and issued certificate bytes, exact Decimal values), the frontend rules and ui-standards, migrations, tests, the traceability map and validation pack, page documentation, the roadmap and product status, and the wording rules; fixes what it finds in place; runs affected tests and browser journeys locally; captures before/after screenshots for UI changes; and ends with a summary table. Use it whenever you finish a change and before you commit, push or open a pull request, and whenever someone asks to review, check or verify the work on a branch.
 ---
 
 # Pre-PR review and gate
@@ -97,9 +97,12 @@ Code that reimplements one of them is a finding. Fix in place:
 - Third-party files carry a licence file and a `THIRD_PARTY_NOTICES.md` row; the `LICENSE`, the
   `NOTICE` and the footer **Source code** link stay as they are.
 
-## 5. Run the gate
+## 5. Run affected checks locally
 
-The same commands as `.github/workflows/checks.yml`, with your own test database:
+For workflow-only changes, run `actionlint` and check which events start each job.
+Skip the application and browser commands below for those changes.
+
+For application changes, use your own test database.
 
 ```sh
 set -a; . ./.env; set +a
