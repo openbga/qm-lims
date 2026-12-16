@@ -78,7 +78,7 @@ def amend(world, report, who="approver"):
 
 
 @pytest.fixture
-def world(integrated, django_user_model):
+def world(integrated, django_user_model, approved_issuer):
     people = integrated["people"]
     for name, roles in {"auditor": ["auditor"], "admin": ["admin"]}.items():
         user = django_user_model.objects.create_user(

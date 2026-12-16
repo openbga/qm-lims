@@ -41,6 +41,8 @@ def draft_protocol(
     *,
     specification=None,
     test_codes=("identity",),
+    material=None,
+    annual_batches=None,
 ):
     """A draft protocol with one condition and a time point at each interval."""
     author = people["analyst"]
@@ -53,6 +55,8 @@ def draft_protocol(
         document_url="",
         test_profile_ref="PROFILE-SYN r1",
         specification=specification,
+        material=material,
+        annual_batches=[] if annual_batches is None else annual_batches,
         basis="Synthetic basis, not a regulatory default",
         reason="Synthetic draft",
     )

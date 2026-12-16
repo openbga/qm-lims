@@ -149,15 +149,13 @@ def plan(people, tests, **changes):
 # --- The frame: tabs, default and the tab kept -------------------------------------------------
 
 
-def test_the_home_page_opens_the_analyst_tab_for_analysts_and_qc_flow_for_others(
-    client, django_user_model
-):
+def test_the_home_page_opens_the_first_dashboard_held(client, django_user_model):
     for roles, expected in (
         (("analyst",), ANALYST),
         (("analyst", "quality"), reverse("quality:quality_dashboard")),  # quality's comes first
         (("quality",), reverse("quality:quality_dashboard")),
         (("reviewer",), reverse("quality:reviewer_dashboard")),
-        (("auditor",), FLOW),
+        (("auditor",), reverse("quality:auditor_dashboard")),
         (("admin",), reverse("quality:admin_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "home-" + "-".join(roles), *roles))
@@ -180,7 +178,7 @@ def test_the_analyst_tab_is_served_only_to_a_holder_of_the_analyst_role(client, 
         flow = client.get(FLOW)
         assert flow.status_code == 200
         if role == "auditor":
-            assert tab_labels(flow) == []  # one tab is no choice
+            assert tab_labels(flow) == ["Auditor", "QC flow"]
     client.force_login(user_with(django_user_model, "tab-analyst", "analyst"))
     page = client.get(ANALYST)
     assert page.status_code == 200
@@ -218,10 +216,7 @@ def test_the_tab_chosen_is_kept_while_it_is_still_offered(client, django_user_mo
     assert client.get(HOME + "?tab=analyst").url == FLOW
 
 
-def test_without_a_choice_or_on_a_shared_account_no_tab_is_kept(client, django_user_model):
-    auditor = user_with(django_user_model, "tab-single", "auditor")
-    client.force_login(auditor)
-    assert client.get(HOME + "?tab=flow").url == FLOW  # one tab is no choice
+def test_on_a_shared_account_no_tab_is_kept(client, django_user_model):
     shared = user_with(django_user_model, "tab-shared", "analyst")
     shared.credentials_locked = True  # a published demonstration account
     shared.save()
@@ -278,7 +273,7 @@ def test_sections_come_in_order_and_a_queue_at_zero_says_so(client, people):
         "Returned for correction",
         "Lots to sample and samples without tests",
         "Holding times",
-        "Scheduled samples",
+        "Scheduled samples and instrument checks",
         "My training and qualifications",
     ]
     assert body.count("Calculated <time") == 7
@@ -423,7 +418,7 @@ def test_a_section_of_a_module_not_installed_is_left_out(client, people, monkeyp
     monkeypatch.setattr(apps, "is_installed", lambda name: name != "stability" and installed(name))
     client.force_login(people["analyst"])
     titles = [title for title, _ in sections(client.get(ANALYST))]
-    assert "Scheduled samples" not in titles and len(titles) == 6
+    assert "Scheduled samples and instrument checks" not in titles and len(titles) == 6
 
 
 def test_the_cost_does_not_grow_with_the_number_of_records(client, people):

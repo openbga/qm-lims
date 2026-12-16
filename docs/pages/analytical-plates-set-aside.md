@@ -4,7 +4,7 @@ urls: analytical:plates_set_aside
 views: analytical.plates.plates_set_aside
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-15
 summary: Set the plates or tubes of one replicate aside unread, with the reason, when they were dropped or contaminated, the incubator failed or the reading window was missed. That replicate then gives no result.
 ---
 
@@ -15,6 +15,7 @@ summary: Set the plates or tubes of one replicate aside unread, with the reason,
 ### Keep the plates
 1. Select [[Cancel]].
 ## Good to know
+- For sample units the action identifies the numbered unit. A set without a result cannot count as a completed unit.
 - Plates or tubes can be set aside at any time before they are read, inside or outside the reading window. After the window closes this is the only action left.
 - Setting plates or tubes aside cannot be undone, and the replicate keeps its number. It gives no result.
 - Quality then records that the test cannot be completed. If the window had opened, this opens an investigation; if not, the test is repeated.
@@ -27,6 +28,7 @@ Ends incubating plates, or the tubes of a most probable number, without a readin
 ## Who can use it
 
 - Sign-in required. **Analyst** role only; others receive 403 Forbidden.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The **Set aside** link shows in the Plates (or Tubes) panel to analysts while the plates or tubes are incubating and the test is open for work. The server repeats the checks.
 - A page that cannot be used redirects to the test record with a warning (see Rules).
 

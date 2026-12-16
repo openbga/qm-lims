@@ -17,7 +17,15 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
-from core import decision_rules, file_imports, formulas, holding, plate_counts, stage_tests
+from core import (
+    decision_rules,
+    file_imports,
+    formulas,
+    holding,
+    plate_counts,
+    sample_units,
+    stage_tests,
+)
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
 from core.services import (
@@ -31,7 +39,7 @@ from core.services import (
     validate_rules,
 )
 
-from . import evidence
+from . import attribute_plans, evidence
 from .models import (
     MAX_METHOD_RESOURCES,
     DecisionRule,
@@ -801,12 +809,35 @@ def validate_test_line(line):
     limits, whole-number count limits) are enforced here, on every add and again at approval.
     """
     errors = {}
+    if line.unit_plan is not None:
+        try:
+            sample_units.validate(
+                line.unit_plan,
+                kind=line.result_type,
+                expected=line.expected_result,
+                unit=line.unit,
+                lower=line.lower_limit,
+                upper=line.upper_limit,
+                inclusive=line.lower_inclusive and line.upper_inclusive,
+                replicates=line.replicates,
+                rounding=line.reporting_decimals,
+                incompatible=line.per_container
+                or line.stages is not None
+                or line.uncertainty is not None
+                or not line.replicate_limits,
+            )
+        except ValidationError as exc:
+            errors["__all__"] = exc.messages
+    if line.per_container and not line.required:
+        errors["per_container"] = (
+            "A test for each sampled container must be required for QC disposition."
+        )
     low, high = line.lower_limit, line.upper_limit
     if line.result_type in ("numeric", "count"):
         kind = "count" if line.result_type == "count" else "numeric"
         if not line.unit:
             errors["unit"] = f"A {kind} test needs a unit."
-        if low is None and high is None:
+        if low is None and high is None and not attribute_plans.is_scheme(line.stages):
             errors["lower_limit"] = "Enter at least one limit."
         if line.expected_text:
             errors["expected_text"] = "The criterion text applies only to qualitative tests."
@@ -939,10 +970,46 @@ def _validate_stages(line, errors):
     number of its last sample; its replicates are its first stage's units (one count for a
     plan) and its method counts no plates. The same rules hold the frozen requirement
     (``analytical.contracts``)."""
+    if attribute_plans.is_scheme(line.stages):
+        # The line has no fixed limit. Every approved row produces a checked /4 plan
+        # with its own final acceptance number when a lot is bound.
+        try:
+            attribute_plans.validate(line.stages)
+        except ValidationError as exc:
+            errors["stages"] = exc.messages
+            return
+        if not line.required:
+            errors["required"] = "An inspection by lot size is a required test."
+        if line.per_container:
+            errors["per_container"] = (
+                "Inspection by lot size applies to the whole lot. "
+                'Clear "For each sampled container".'
+            )
+        if line.result_type != "count" or line.unit != stage_tests.COUNT_UNIT:
+            errors["result_type"] = "An inspection by lot size judges a count in the unit count."
+        if line.lower_limit is not None or line.upper_limit is not None or not line.upper_inclusive:
+            errors["upper_limit"] = "Leave both limits blank. The approved band sets the limit."
+        if line.reporting_decimals is not None or line.replicates != 1 or line.replicate_limits:
+            errors["replicates"] = "Record one unrounded count per sample, judged by the plan."
+        if (
+            line.method_id
+            and line.method.revisions.filter(status="approved", plate_count__isnull=False).exists()
+        ):
+            errors["method"] = "A test counted on plates or in tubes is not judged in stages."
+        if line.specification_revision.specification.stage == "stability":
+            errors["stages"] = (
+                "Lot-size inspection needs a lot receipt. It cannot judge a stability pull."
+            )
+        return
     try:
         table = stage_tests.parse(line.stages)
     except stage_tests.StageTableError as exc:
         errors["stages"] = str(exc)
+        return
+    # A service-supplied draft must not give other criteria the frozen Test B identity.
+    # Keep this check at authoring and approval so historical tables still parse as recorded.
+    if table.name == stage_tests.TEST_B_NAME and table != stage_tests.TEST_B_TABLE:
+        errors["stages"] = "The Test B name requires the large-unit disintegration table."
         return
     if table.by_outcome:
         if line.result_type != "qualitative" or line.expected_result != "conforms":
@@ -1130,6 +1197,8 @@ def assay_line_problem(line, lines):
             f"its assay result A comes from {code}, which must be numeric in {line.unit} and "
             "judged on its replicates, not in stages."
         )
+    if line.per_container != assay.per_container:
+        return f"mark both this line and its assay {code} for each sampled container, or neither."
     if line.required and not assay.required:
         return f"it is required for QC disposition, so its assay line {code} must be required too."
     return ""
@@ -1189,6 +1258,14 @@ def _check_specification_revision(revision):
                 f"Test {line.code}: method {line.method.code} version {method_revision.version} "
                 f"calculates its result in {calculation['unit']}, so the test must be numeric "
                 f"with the unit {calculation['unit']}."
+            )
+        if (
+            line.unit_plan
+            and line.result_type == "numeric"
+            and not method_revision.approved_content.get("plate_count")
+        ):
+            raise ValidationError(
+                f"Test {line.code} needs an approved most probable number method."
             )
         if plate_count := method_revision.approved_content.get("plate_count"):
             procedure = plate_counts.parse(plate_count)
@@ -1416,6 +1493,8 @@ def requirement_text(line):
     """One requirement line as text: acceptance, rounding, replicates and method version."""
     line = {**LINE_DEFAULTS, **line}
     parts = [describe_limits(line)]
+    if line.get("per_container"):
+        parts.append("for each sampled container")
     if line["result_type"] != "qualitative" and line["reporting_decimals"] is not None:
         parts.append(f"rounded to {line['reporting_decimals']} decimals")
     if line.get("stages"):
@@ -1445,6 +1524,9 @@ def statement_text(line):
 # test requirement (``test_requirement``) that differs. The schema follows from the others.
 DIFFERENCES = {
     "schema": "",
+    "result_schema": "",
+    "unit_plan": "sample-unit plan",
+    "per_container": "testing each sampled container",
     "name": "name",
     "result_type": "result type",
     "unit": "unit",
@@ -1564,7 +1646,8 @@ class Applicable:
     what it showed and the signature that follows a choice all rest on the same versions.
     """
 
-    def __init__(self, *, material, stage, scopes, rules=None, at=None):
+    def __init__(self, *, material, stage, scopes, rules=None, at=None, inspections=None):
+        self.inspections = inspections
         self.material, self.stage = material, stage
         self.at = at or timezone.now()
         self.scopes = normalize_scopes(scopes)
@@ -1631,6 +1714,20 @@ class Applicable:
                         )
                 if self.methods[line["method"]] is None:
                     continue
+                if attribute_plans.is_scheme(line.get("stages")):
+                    if self.inspections is None:
+                        self.reasons.append(
+                            f"{code} requires a signed inspection for a received lot."
+                        )
+                        continue
+                    if digest(revision.approved_content) != revision.approved_hash:
+                        self.reasons.append(f"{revision} could not be verified.")
+                        continue
+                    try:
+                        line = self.inspections.resolve(revision, line)
+                    except ValidationError as exc:
+                        self.reasons.extend(exc.messages)
+                        continue
                 stated.setdefault(code, []).append(
                     (name, spec, revision, {**line, "method": self.methods[line["method"]]})
                 )
@@ -1702,6 +1799,11 @@ class Applicable:
                 [name, revision.pk, revision.approved_hash]
                 for name, _, revision in self.specifications
             ],
+            **(
+                {"inspections": self.inspections.selected}
+                if self.inspections and self.inspections.selected
+                else {}
+            ),
             "methods": sorted(
                 [code, payload["revision_id"] if payload else None]
                 for code, payload in self.methods.items()
@@ -1757,6 +1859,13 @@ class Applicable:
                     }
                 )
             line = chosen[0][3]
+            if not line.get("per_container") and any(
+                group[0][3].get("per_container") for group in groups
+            ):
+                reasons.append(
+                    f"A specification requires {code} for each sampled container. "
+                    "Choose a statement with that requirement."
+                )
             if line["required"]:
                 required_codes.add(code)
             else:
@@ -1795,6 +1904,8 @@ class Applicable:
             "specification": _specification_payload(spec, revision),
             "tests": tests,
         }
+        if self.inspections and self.inspections.selected:
+            payload["inspections"] = self.inspections.selected
         if self.combined:
             payload.update(
                 scopes=self.scopes,
@@ -1843,6 +1954,7 @@ TEST_REQUIREMENT_SCHEMA_V4 = "oq.test-requirement/4"
 TEST_REQUIREMENT_SCHEMA_V5 = "oq.test-requirement/5"
 TEST_REQUIREMENT_SCHEMA_V6 = "oq.test-requirement/6"
 TEST_REQUIREMENT_SCHEMA_V7 = "oq.test-requirement/7"
+TEST_REQUIREMENT_SCHEMA_V8 = "oq.test-requirement/8"
 
 
 def method_requirement(method):
@@ -1886,6 +1998,24 @@ def method_requirement(method):
 
 
 def test_requirement(test, source):
+    """A marked line keeps its exact result contract and adds the scope of sampling."""
+    payload = _result_requirement(test, source)
+    if test.get("unit_plan") is not None:
+        if test.get("per_container") or test.get("stages"):
+            raise ValidationError("Use a sample-unit plan on its own.")
+        payload.update(
+            schema="oq.test-requirement/9",
+            result_schema=payload["schema"],
+            unit_plan=copy.deepcopy(test["unit_plan"]),
+        )
+    if test.get("per_container"):
+        payload.update(
+            schema=TEST_REQUIREMENT_SCHEMA_V8, result_schema=payload["schema"], per_container=True
+        )
+    return payload
+
+
+def _result_requirement(test, source):
     """Translate one frozen catalog test line to the analytical keys without coercion.
 
     A numeric line with both bounds inclusive is emitted as ``oq.test-requirement/1``, byte for
@@ -2016,6 +2146,10 @@ def describe_limits(test):
     judged by a sampling plan its samples, e.g. "Single sampling: 80 units, accept 2, reject 3
     (sampling by attributes)".
     """
+    if test.get("unit_plan") is not None:
+        return sample_units.parse(test["unit_plan"]).text(
+            test["unit"], test.get("expected_text", "")
+        )
     if test["result_type"] == "qualitative":
         expected = test.get("expected_result") or ""
         if not expected:
@@ -2040,6 +2174,12 @@ def describe_limits(test):
     if test.get("stages"):
         stages = test["stages"] if isinstance(test["stages"], dict) else {}
         name = stages.get("name", "")
+        if attribute_plans.is_scheme(stages):
+            return (
+                f"Inspection by lot size · {stages.get('procedure', '')} · "
+                f"{stages.get('level', '')} · "
+                f"{stage_tests.COUNTED.get(str(stages.get('counts')), '')}"
+            )
         if stages.get("schema") == stage_tests.SCHEMA_V4:
             # A plan of sampling by attributes: each sample's accept and reject numbers, as the
             # line's upper limit alone (the last accept number) does not decide it.
@@ -2085,6 +2225,10 @@ def conforms(test, value):
     """
     if value is None or value == "":
         return False
+    if test.get("unit_plan"):
+        raise ApplicabilityHold(["Judge all sample units together under the approved plan."])
+    if attribute_plans.is_scheme(test.get("stages")):
+        raise ApplicabilityHold(["Select the approved inspection for the lot before testing."])
     if test["result_type"] == "qualitative":
         observed = str(value).strip().casefold()
         expected = test.get("expected_result") or ""

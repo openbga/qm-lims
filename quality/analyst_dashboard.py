@@ -13,6 +13,8 @@ from urllib.parse import urlencode
 from django.db.models import Count, Min, Q
 from django.urls import reverse
 
+from core.display import display_number
+
 from .role_dashboards import Body, Item, Queue, Section
 
 ANALYST = ("analyst",)
@@ -37,9 +39,9 @@ def work_queue(label, filters, user, today, *, empty):
     )
     parts = []
     if found["overdue"]:
-        parts.append((f"{found['overdue']} overdue", "danger"))
+        parts.append((f"{display_number(found['overdue'])} overdue", "danger"))
     if found["due_today"]:
-        parts.append((f"{found['due_today']} due today", "warning"))
+        parts.append((f"{display_number(found['due_today'])} due today", "warning"))
     return Queue(
         label,
         found["n"],
@@ -156,7 +158,7 @@ def holding_times(user, today, now):
                 "Not started, holding time ends within 24 hours",
                 count,
                 url=link("planning:work_list", holding="soon"),
-                parts=((f"{ended} ended", "danger"),) if ended else (),
+                parts=((f"{display_number(ended)} ended", "danger"),) if ended else (),
                 empty="No test's holding time ends within 24 hours.",
             )
         ],
@@ -200,6 +202,18 @@ def scheduled_samples(user, today, now):
             status="Due now or missed",
             url=link("planning:reminders", kind="sampling", within=0),
             empty="No monitoring sample is due now or missed.",
+        )
+    )
+    checks = reminders.reminders(today, 0, "instrument_check", user=user)
+    queues.append(
+        Queue(
+            "Instrument checks due today or overdue",
+            len(checks),
+            min((r.on for r in checks), default=None),
+            tone="danger" if any(r.on < today for r in checks) else "warning",
+            status="Due today or overdue",
+            url=link("planning:reminders", kind="instrument_check", within=0),
+            empty="No instrument check is due today or overdue.",
         )
     )
     return Body(queues)
@@ -256,10 +270,10 @@ SECTIONS = (
     Section("holding", "Holding times", "work", ANALYST, ("planning",), holding_times),
     Section(
         "scheduled",
-        "Scheduled samples",
+        "Scheduled samples and instrument checks",
         "work",
         ANALYST,
-        ("stability", "monitoring", "planning"),
+        ("stability", "monitoring", "planning", "laboratory"),
         scheduled_samples,
     ),
     Section(

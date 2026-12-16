@@ -3,7 +3,7 @@ figures are derived from the records the testing keeps (the review signature, th
 returns, the corrected readings and the repeats), so they need no table of their own and can
 never disagree with the record.
 
-A test counts in the period of its review signature (the local day it was signed). Its
+Except in labelled demo history, a test counts on the local day its review was signed. Its
 turnaround is the number of calendar days from the local day it was assigned to that day, and
 it is on time when it was reviewed on or before its due date (the planner's date, else the
 turnaround target in force when it was assigned, ``services.with_due``). It is right first time
@@ -13,16 +13,19 @@ not completed) nor followed by one. A repeat under replaced requirements is new 
 requirements, not a repeat of failed work, so it counts neither way.
 """
 
-from collections import Counter
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import (
+    Aggregate,
+    BigIntegerField,
     BooleanField,
     Case,
     CharField,
     Count,
     DateField,
+    DecimalField,
     Exists,
     F,
     Func,
@@ -34,7 +37,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.fields.json import KT
-from django.db.models.functions import Cast, Coalesce, TruncDate, TruncMonth
+from django.db.models.functions import Cast, Coalesce, NullIf, Round, TruncDate, TruncMonth
 from django.utils import timezone
 
 from analytical.models import AnalyticalTest, Investigation, Observation
@@ -45,6 +48,7 @@ from .models import Work
 from .services import WORK_SUBJECT, with_due
 
 TEST_TYPE = AnalyticalTest._meta.label_lower
+DEMO_REVIEW_ACTION = "demo.review_days"
 REVIEWED = "reviewed"  # the meaning of the review signature (analytical.services.review_test)
 RETURNED = "test.returned"  # the audit action of a return for correction
 Kind = AnalyticalTest.Kind
@@ -118,19 +122,72 @@ def default_period(today):
     return today - timedelta(days=DEFAULT_PERIOD_DAYS - 1), today
 
 
+def _review_calendar(start, end):
+    """Restrict the cohort before looking up each signature. A demonstration marker
+    moves a signed review to its scenario day, never into both periods. The planner
+    and test record keep their real dates.
+    """
+    since, until = period_bounds(start, end)
+    reviews = _reviews().filter(signed_at__gte=since, signed_at__lt=until)
+    ids = reviews.order_by().values(test_id=Cast("audit_event__object_id", BigIntegerField()))
+    # Only the actual reviewer can mark an already signed test. A marker
+    # recorded before review cannot move a later signature into a past period.
+    reviewed = _reviews().filter(
+        audit_event__object_id=OuterRef("object_id"),
+        signer_id=OuterRef("actor_id"),
+        signed_at__lte=OuterRef("occurred_at"),
+    )
+    markers = AuditEvent.objects.filter(
+        Exists(reviewed), object_type=TEST_TYPE, action=DEMO_REVIEW_ACTION
+    )
+    zone = timezone.get_current_timezone()
+    signature = Subquery(
+        _reviews()
+        .filter(audit_event__object_id=_pk_text())
+        .order_by("signed_at")
+        .values("signed_at")[:1]
+    )
+    if not markers.exists():
+        return with_due(AnalyticalTest.objects.filter(pk__in=Subquery(ids))).annotate(
+            reviewed_at=signature,
+            demo_review_on=Value(None, output_field=DateField()),
+            reviewed_on=TruncDate("reviewed_at", tzinfo=zone),
+        )
+
+    dated = markers.annotate(day=Cast(KT("after__reviewed"), DateField()))
+    scenario_ids = (
+        dated.filter(day__range=(start, end))
+        .order_by()
+        .values(test_id=Cast("object_id", BigIntegerField()))
+    )
+    candidates = AnalyticalTest.objects.filter(pk__in=Subquery(ids.union(scenario_ids, all=True)))
+    marker = markers.filter(object_id=_pk_text())
+
+    def day(field):
+        return Subquery(marker.values(value=Cast(KT(f"after__{field}"), DateField()))[:1])
+
+    # The actual review may be outside this window. Always require the signature,
+    # and count marked tests only on their scenario date.
+    return (
+        with_due(candidates)
+        .annotate(
+            reviewed_at=signature,
+            demo_review_on=day("reviewed"),
+            assigned_on=Coalesce(day("assigned"), F("assigned_on")),
+            due=Coalesce(day("due"), F("due")),
+            reviewed_on=Coalesce("demo_review_on", TruncDate("reviewed_at", tzinfo=zone)),
+        )
+        .filter(reviewed_at__isnull=False, reviewed_on__range=(start, end))
+    )
+
+
 def reviewed_tests(start, end):
-    """The tests whose review was signed on a local day from ``start`` to ``end``, annotated
+    """Tests with a signed review counted on a local day from ``start`` to ``end``, annotated
     with what the figures count: ``reviewed_at``, ``reviewed_on``, ``assigned_on``, ``due``,
     ``turnaround`` (days), ``timeliness``, ``returns``, ``corrections``, ``is_repeat``,
     ``repeated``, ``invalidated`` (an investigation of its result concluded that it was invalid),
     ``first_time``, ``work``, ``material``, ``method`` and ``month``."""
-    since, until = period_bounds(start, end)
-    in_period = _reviews().filter(signed_at__gte=since, signed_at__lt=until)
-    zone = timezone.get_current_timezone()
-    # The signatures of the period name their tests by text; their ids, as integers, select
-    # the tests by primary key (only rows of the test type are cast).
-    ids = in_period.values(test_id=Cast("audit_event__object_id", IntegerField()))
-    tests = AnalyticalTest.objects.filter(pk__in=Subquery(ids)).select_related(
+    tests = _review_calendar(start, end).select_related(
         "lot",
         "sample",
         "pull__study__lot",
@@ -139,15 +196,8 @@ def reviewed_tests(start, end):
         "submitted_by",
         "plan",
     )
-    tests = with_due(tests).annotate(
-        reviewed_at=Subquery(
-            _reviews()
-            .filter(audit_event__object_id=_pk_text())
-            .order_by("signed_at")
-            .values("signed_at")[:1]
-        ),
-        reviewed_on=TruncDate("reviewed_at", tzinfo=zone),
-        month=TruncMonth("reviewed_at", tzinfo=zone),
+    tests = tests.annotate(
+        month=TruncMonth("reviewed_on"),
         turnaround=DaysBetween(F("reviewed_on"), F("assigned_on")),
         timeliness=Case(
             When(due__isnull=True, then=Value(NO_DUE)),
@@ -235,6 +285,7 @@ def filter_reviewed(tests, data):
 
 # What one row of the figures reads of each test (reviewed_tests annotations).
 MEASURED = (
+    "demo_review_on",
     "turnaround",
     "timeliness",
     "first_time",
@@ -297,6 +348,7 @@ def measure(rows):
         count["invalidated"] += row["invalidated"]
     return {
         **count,
+        "has_demo": any(row["demo_review_on"] is not None for row in rows),
         "with_due": count["on_time"] + count["late"],
         "median": median(days),
         "ninth": ninth_decile(days),
@@ -336,6 +388,11 @@ def share(part, whole):
     if not whole:
         return None
     return (Decimal(part) * 100 / Decimal(whole)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def reviewed_on_time_share(totals):
+    """The share of reviewed tests that met their due date, among those with a due date."""
+    return share(totals["on_time"], totals["with_due"])
 
 
 WORK_LABELS = dict(Work.choices)
@@ -378,29 +435,44 @@ def previous_period(start, end):
     return previous_end - (end - start), previous_end
 
 
-def _dated_evidence(records, evidence, date_field, start, end):
-    """Select records by their first matching evidence event in the deployment time zone.
+def _dated_evidence(records, evidence, object_field, date_field, start, end):
+    """Look up the first event only for IDs with evidence or a scenario day in the period.
 
-    The synthetic seed can supply a separate scenario day. The production services supply
-    only the real timestamp and never write scenario days.
+    The range limits candidate IDs, never the search for the *first* matching evidence.
+    A second submission in this period must not move an old failure into it. Conversely
+    a labelled scenario day can bring in a record whose real signature is outside it.
     """
-    marked_day = AuditEvent.objects.filter(
-        object_type=records.model._meta.label_lower, object_id=_pk_text(), action=DEMO_DAY_ACTION
-    ).values(scenario_day=Cast(KT("after__day"), DateField()))
     since, until = period_bounds(start, end)
+    in_period = evidence.filter(**{f"{date_field}__gte": since, f"{date_field}__lt": until})
+    markers = AuditEvent.objects.filter(
+        object_type=records.model._meta.label_lower, action=DEMO_DAY_ACTION
+    ).annotate(scenario_day=Cast(KT("after__day"), DateField()))
+    # PostgreSQL builds the candidate array once and probes the primary key. An IN
+    # subquery can be joined after all the related records on the failing-result list.
+    ids = in_period.order_by().values(candidate=Cast(object_field, BigIntegerField()))
+    marked = markers.filter(scenario_day__range=(start, end)).order_by()
+    ids = ids.union(marked.values(candidate=Cast("object_id", BigIntegerField())), all=True)
+    candidates = Func(
+        F("pk"),
+        ArraySubquery(ids),
+        arg_joiner=" = ANY(",
+        template="%(expressions)s)",
+        output_field=BooleanField(),
+    )
+    first = evidence.filter(**{object_field: _pk_text()}).values(date_field)[:1]
+    marker = markers.filter(object_id=_pk_text()).values("scenario_day")[:1]
     return (
-        records.alias(evidence_at=Subquery(evidence.values(date_field)[:1]))
-        .annotate(demo_on=Subquery(marked_day[:1]))
+        records.filter(candidates)
+        .alias(evidence_at=Subquery(first))
+        # Uncorrelated EXISTS runs once, avoiding per-record marker lookups outside the demo.
+        .annotate(demo_on=Case(When(Exists(markers), then=Subquery(marker))))
         .filter(evidence_at__isnull=False)
-        .filter(
-            Q(demo_on__range=(start, end))
-            | Q(demo_on__isnull=True, evidence_at__gte=since, evidence_at__lt=until)
-        )
         .annotate(
             figure_on=Coalesce(
                 "demo_on", TruncDate("evidence_at", tzinfo=timezone.get_current_timezone())
             )
         )
+        .filter(figure_on__range=(start, end))
     )
 
 
@@ -409,11 +481,12 @@ def decided_lots(start, end):
     decisions = ElectronicSignature.objects.filter(
         meaning__in=DECISION_SIGNATURES,
         audit_event__object_type=Lot._meta.label_lower,
-        audit_event__object_id=_pk_text(),
     ).order_by("signed_at", "pk")
     receipts = LotReceipt.objects.filter(lot=OuterRef("pk"), corrected_by__isnull=True)
     lots = Lot.objects.filter(state__in=(LotState.RELEASED, LotState.REJECTED))
-    return _dated_evidence(lots, decisions, "signed_at", start, end).annotate(
+    return _dated_evidence(
+        lots, decisions, "audit_event__object_id", "signed_at", start, end
+    ).annotate(
         receipt_on=Subquery(receipts.values("received_on")[:1]),
         qc_days=DaysBetween(
             F("figure_on"),
@@ -426,61 +499,110 @@ def oos_results(start, end):
     """One row per test first submitted as failing in the period, with its outcome now."""
     submissions = AuditEvent.objects.filter(
         object_type=TEST_TYPE,
-        object_id=_pk_text(),
         action="test.submitted",
         after__conforms=False,
     )
     tests = AnalyticalTest.objects.all()
-    return _dated_evidence(tests, submissions, "occurred_at", start, end).annotate(
+    return _dated_evidence(tests, submissions, "object_id", "occurred_at", start, end).annotate(
         oos_outcome=Coalesce(
             "triggered_investigation__outcome", "investigation__outcome", Value("")
         ),
     )
 
 
-def _quality_measures(lots, failures):
-    """Count failing submissions by result, including any failing retests in the cohort."""
-    decisions = Counter(decision for _, decision, _, _ in lots)
-    released, rejected = (decisions[status] for status, _ in DECISIONS)
-    invalidated, confirmed, open_results = (
-        sum(outcome == status for _, outcome, _ in failures)
-        for status in (Investigation.Outcome.INVALIDATED, Investigation.Outcome.CONFIRMED, "")
-    )
-    days = sorted(row[2] for row in lots)
+class _Rank(Aggregate):
+    """Discrete rank of whole days. No interpolation or conversion of durations to floats."""
+
+    template = "PERCENTILE_DISC(%(rank)s) WITHIN GROUP (ORDER BY %(expressions)s %(order)s)"
+    output_field = IntegerField()
+
+    def __init__(self, period, *, ninth=False, reverse=False):
+        super().__init__(
+            "qc_days",
+            filter=period,
+            rank="0.9" if ninth else "0.5",
+            order="DESC" if reverse else "ASC",
+        )
+
+
+def _share(part, whole):
+    # Both counts are nonnegative. PostgreSQL rounds numeric halves up and
+    # NULLIF leaves an empty denominator without a value, just as share() does.
+    percent = Cast(Value(100), DecimalField(max_digits=3, decimal_places=0))
+    return Round(part * percent / NullIf(whole, 0))
+
+
+def _lot_counts(period):
+    released = Count("pk", filter=period & Q(state=LotState.RELEASED))
+    rejected = Count("pk", filter=period & Q(state=LotState.REJECTED))
+    # The middle ranks from opposite ends coincide for odd counts. For even
+    # counts they select the two central days. Take their exact mean.
+    middle = _Rank(period) + _Rank(period, reverse=True)
     return {
-        "decided": len(lots),
+        "decided": Count("pk", filter=period),
         "released": released,
         "rejected": rejected,
-        "released_share": share(released, len(lots)),
-        "median": median(days),
-        "ninth": ninth_decile(days),
-        "oos": len(failures),
-        "invalidated": invalidated,
-        "confirmed": confirmed,
-        "open": open_results,
-        "invalidated_share": share(invalidated, invalidated + confirmed),
-        "has_demo": any(row[-1] is not None for row in lots + failures),
+        "released_share": _share(released, released + rejected),
+        "median": middle * Value(Decimal("0.5")),
+        "ninth": _Rank(period, ninth=True),
+        "demo_lots": Count("demo_on", filter=period),
     }
 
 
-def quality_comparison(start, end):
-    """Both sets of measures, in two queries, for the chosen period and the one before it."""
-    previous_start, _ = previous_period(start, end)
-    lots = ([], [])
-    failures = ([], [])
-    for row in (
-        decided_lots(previous_start, end)
+def _failure_counts(period):
+    invalidated = Count("pk", filter=period & Q(oos_outcome=Investigation.Outcome.INVALIDATED))
+    confirmed = Count("pk", filter=period & Q(oos_outcome=Investigation.Outcome.CONFIRMED))
+    return {
+        "oos": Count("pk", filter=period),
+        "invalidated": invalidated,
+        "confirmed": confirmed,
+        "open": Count("pk", filter=period & Q(oos_outcome="")),
+        "invalidated_share": _share(invalidated, invalidated + confirmed),
+        "demo_tests": Count("demo_on", filter=period),
+    }
+
+
+def _by_period(records, periods, measures):
+    # A date may be in both the selected period and one of its month rows.
+    # Filter the aggregates independently while scanning the same evidence.
+    columns = {}
+    groups = []
+    for index, interval in enumerate(periods):
+        group = {}
+        for key, expression in measures(Q(figure_on__range=interval)).items():
+            group[key] = f"{key}_{index}"
+            columns[group[key]] = expression
+        groups.append(group)
+    values = records.aggregate(**columns)
+    return [{key: values[name] for key, name in group.items()} for group in groups]
+
+
+def quality_periods(periods):
+    """One aggregate query per cohort for the comparison and up to 13 month rows."""
+    first = min(start for start, _ in periods)
+    last = max(end for _, end in periods)
+    # Project a distinct row per ID first. The outer aggregates can then reuse its
+    # local day and outcome across filters without repeating the evidence lookups.
+    lots = (
+        decided_lots(first, last)
         .order_by()
-        .values_list("figure_on", "state", "qc_days", "demo_on")
-    ):
-        lots[0 if row[0] >= start else 1].append(row)
-    for row in (
-        oos_results(previous_start, end)
-        .order_by()
-        .values_list("figure_on", "oos_outcome", "demo_on")
-    ):
-        failures[0 if row[0] >= start else 1].append(row)
-    return tuple(
-        _quality_measures(lot_rows, test_rows)
-        for lot_rows, test_rows in zip(lots, failures, strict=True)
+        .values("pk", "state", "figure_on", "demo_on", "qc_days")
+        .distinct()
     )
+    failures = (
+        oos_results(first, last)
+        .order_by()
+        .values("pk", "oos_outcome", "figure_on", "demo_on")
+        .distinct()
+    )
+    totals = _by_period(lots, periods, _lot_counts)
+    outcomes = _by_period(failures, periods, _failure_counts)
+    for summary, counts in zip(totals, outcomes, strict=True):
+        summary["has_demo"] = bool(summary.pop("demo_lots") + counts.pop("demo_tests"))
+        summary.update(counts)
+    return totals
+
+
+def quality_comparison(start, end):
+    """The dashboard needs only the lot and failing-result figures."""
+    return tuple(quality_periods([(start, end), previous_period(start, end)]))

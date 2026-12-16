@@ -902,6 +902,8 @@ def user_detail(request, pk):
         actions.append("reset_two_factor")
     if evidence["single_sign_on"] and target.pk != request.user.pk:
         actions.append("remove_single_sign_on")
+    if target.lab_ops_delivery:
+        actions = []
     history = (
         AuditEvent.objects.filter(object_type="accounts.user", object_id=str(pk))
         .select_related("actor", "electronicsignature")
@@ -1012,6 +1014,10 @@ def user_action(request, pk, action):
     if request.method not in {"GET", "POST"}:
         return HttpResponseNotAllowed(["GET", "POST"])
     target = get_object_or_404(get_user_model(), pk=pk)
+    if target.lab_ops_delivery:
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("The Lab Ops delivery account is read-only.")
     form = AccountChangeForm(
         request.POST or None,
         action=action,

@@ -32,6 +32,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Lots",
             "Sampling",
             "Testing",
+            "Worksheets",
             "Planning",
             "Stability",
             "Trends",
@@ -59,9 +60,11 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
             # The home page opens the first role dashboard held (quality, reviewer, then
-            # analyst and admin), else QC flow.
+            # analyst, auditor and admin), else QC flow.
             dashboards = [
-                role for role in ("quality", "reviewer", "analyst", "admin") if role in roles
+                role
+                for role in ("quality", "reviewer", "analyst", "auditor", "admin")
+                if role in roles
             ]
             landing = (
                 (f"/dashboard/{dashboards[0]}/" if dashboards else "/flow/")
@@ -79,6 +82,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
                 )
                 expect(nav).to_be_visible()
                 expect(nav.locator("a")).to_have_text(expected)
+                expect(nav.locator('a[href="/worksheets/"]')).to_have_count(1 if roles else 0)
                 expect(nav.locator(".vr-nav-heading")).to_have_text(
                     ["Work", "Configuration", "Records", "Account"] if roles else ["Account"]
                 )

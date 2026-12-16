@@ -4,7 +4,7 @@ urls: accounts:user_list
 views: accounts.views.user_list
 templates: accounts/users.html
 models: accounts.User, accounts.SecurityKey, accounts.LoginThrottle, accounts.InactivityThreshold, core.PINCredential, auth.Group
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: Every named account with its roles, status and two-factor sign-in. Find an account, open its record, or create a new one. Admin role only.
 ---
 
@@ -21,8 +21,9 @@ summary: Every named account with its roles, status and two-factor sign-in. Find
 1. Select [[Clear all]] to remove the search and filters.
 ## Good to know
 - Inactive accounts and accounts without a role are listed too, sorted by username.
-- Status shows activation. A current sign-in or PIN lock and a stopped second factor appear below when they apply.
+- Under [[Attention]], choose [[Locked]] for a current sign-in or PIN lock, or [[Two-factor sign-in stopped]] for a stopped second factor. An account can match both.
 - Two-factor sign-in is On when the account has a confirmed authenticator app or at least one security key.
+- A newly seeded demo account shows [[Never signed in]] under [[Last sign-in]] until someone uses it to sign in.
 - Viewing or filtering changes no account. Every change is signed on the account's own pages.
 
 ## Purpose
@@ -56,11 +57,11 @@ The header has **Inactivity threshold** and **New account**. The accounts card o
 | Role (`role`) | `User.groups` | All roles, Admin, Analyst, Auditor, Quality, Reviewer | No | Requires membership of the selected role |
 | Status (`status`) | `User.is_active` | Any status, Active, Inactive | No | Filters account activation, not qualification or PIN status |
 | Two-factor sign-in (`two_factor`) | authenticator device, `SecurityKey` | On or off, On, Off, Required but off | No | On: a confirmed authenticator app or at least one security key. Off: neither. Required but off: active accounts that must enroll under the deployment's policy and have neither factor. |
-| Attention (`attention`) | Account states, roles, PIN enrollment, inactivity threshold | Any attention, Locked, Password change required, No signature PIN, Unused | No | All choices except Any attention select active accounts. Locked requires a current sign-in or PIN lock. No signature PIN and Unused require a laboratory role. |
+| Attention (`attention`) | Account states, roles, PIN enrollment, inactivity threshold | Any attention, Locked, Two-factor sign-in stopped, Password change required, No signature PIN, Unused | No | All choices except Any attention select active accounts. Locked requires a current sign-in or PIN lock. Two-factor sign-in stopped requires a stopped second factor with a confirmed app or security key. No signature PIN and Unused require a laboratory role. |
 | Account | `User.username` | Text/link | — | Individual login identifier |
 | Identity | `User.first_name`, `last_name`, `email` | Text | — | Full name and email; missing name shows Not supplied |
 | Roles | `User.groups` | Group names | — | Displays current groups, or No role assigned |
-| Status | `User.is_active`, `password_change_required` | Text | — | Active/Inactive plus Password change required when applicable |
+| Status | `User.is_active`, `password_change_required`, `LoginThrottle`, `PINCredential` | Text | — | Active or Inactive, plus any required password change, current timed locks and stopped two-factor sign-in |
 | Two-factor sign-in | authenticator device, `SecurityKey` | Text | — | **On: app**, **On: security key**, **On: app and security key**, or **Off** |
 | Last sign-in | `User.last_login` | Date/time and zone | — | Last login, or Never signed in |
 | Matching accounts | — | Count | — | Count after filtering, across all pages |

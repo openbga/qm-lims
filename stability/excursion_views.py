@@ -118,7 +118,7 @@ def excursion_list(request):
     )
     rows = [
         [
-            cell(excursion.identifier, _detail(excursion)),
+            cell(excursion.identifier, _detail(excursion), identifier=True),
             cell(excursion.location.code, sub=excursion.location.condition),
             when(excursion.started_at),
             _ended(excursion),
@@ -261,8 +261,16 @@ def _live_sections(found, chamber):
             [("Sample", False), ("Lot", False), ("At the location", False, "low")],
             [
                 [
-                    cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
-                    cell(sample.lot.number, reverse("quality:lot_detail", args=[sample.lot_id])),
+                    cell(
+                        sample.reference,
+                        reverse("sampling:sample_detail", args=[sample.pk]),
+                        identifier=True,
+                    ),
+                    cell(
+                        sample.lot.number,
+                        reverse("quality:lot_detail", args=[sample.lot_id]),
+                        identifier=True,
+                    ),
                     _stay(stay.start, stay.end),
                 ]
                 for sample, stay in found.samples
@@ -275,10 +283,12 @@ def _live_sections(found, chamber):
                     cell(
                         aliquot.identifier,
                         reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+                        identifier=True,
                     ),
                     cell(
                         aliquot.sample.lot.number,
                         reverse("quality:lot_detail", args=[aliquot.sample.lot_id]),
+                        identifier=True,
                     ),
                     _stay(stay.start, stay.end),
                 ]
@@ -293,8 +303,13 @@ def _live_sections(found, chamber):
                     cell(
                         reserve.identifier,
                         reverse("stability:reserve_detail", args=[reserve.pk]),
+                        identifier=True,
                     ),
-                    cell(reserve.lot.number, reverse("quality:lot_detail", args=[reserve.lot_id])),
+                    cell(
+                        reserve.lot.number,
+                        reverse("quality:lot_detail", args=[reserve.lot_id]),
+                        identifier=True,
+                    ),
                     _stay(stay.start, stay.end),
                 ]
                 for reserve, stay in found.reserves
@@ -309,6 +324,7 @@ def _live_sections(found, chamber):
                             cell(
                                 study.identifier,
                                 reverse("stability:study_detail", args=[study.pk]),
+                                identifier=True,
                             ),
                             cell(
                                 ", ".join(excursions.pull_identifier(p) for p in pulls) or "None",
@@ -353,7 +369,9 @@ def _frozen_sections(evidence):
     )
 
     def link(name, value, ids):
-        return cell(value, reverse(name, args=[ids[value]]) if value in ids else None)
+        return cell(
+            value, reverse(name, args=[ids[value]]) if value in ids else None, identifier=True
+        )
 
     def moment(text):
         return datetime.datetime.fromisoformat(text) if text else None
@@ -511,6 +529,7 @@ def excursion_detail(request, pk):
                 location.code,
                 reverse("stability:location_detail", args=[location.pk]),
                 sub=location.name,
+                identifier=True,
             ),
         ),
         ("Storage condition", location.condition),
@@ -678,7 +697,9 @@ def records_section(found, note=""):
         ],
         [
             [
-                cell(excursion.identifier, _detail(excursion), sub=_what(excursion)),
+                cell(
+                    excursion.identifier, _detail(excursion), sub=_what(excursion), identifier=True
+                ),
                 excursion.location.code,
                 when(excursion.started_at),
                 excursion_status(excursion),
@@ -703,7 +724,9 @@ def location_section(location):
         ],
         [
             [
-                cell(excursion.identifier, _detail(excursion), sub=_what(excursion)),
+                cell(
+                    excursion.identifier, _detail(excursion), sub=_what(excursion), identifier=True
+                ),
                 when(excursion.started_at),
                 _ended(excursion),
                 excursion_status(excursion),

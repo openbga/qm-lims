@@ -16,7 +16,7 @@ built from those files; nobody keeps a second copy. `CHANGELOG.md` is generated:
 | A page, action, field, filter, rule, refusal, message, signature or audit effect people see | Yes |
 | A setting, migration, dependency, container or deployment change, upgrade step, file or data format, audit action or evidence schema | Yes (a deployer or integrator observes it) |
 | A security fix | Yes, `type: security`, `impact: high` |
-| Refactors, tests, CI, agent instructions, internal docs, presentation website or roadmap only | No: say "No user-visible change" in the pull request; a maintainer labels it `no-changelog` if the check asks for an entry |
+| Refactors, tests, CI, agent instructions, internal docs, presentation website or roadmap only | No: say "No user-visible change" in the pull request |
 
 One entry per change people would describe separately. A pull request that ships two unrelated
 changes has two entries; the technical side of a feature (its migration, settings, audit actions)
@@ -89,8 +89,7 @@ uv run python manage.py changelog --check   # CI: fails on an invalid entry or a
 ```
 
 Commit the entry file and `CHANGELOG.md` together. `whatsnew/tests` covers the parser and the
-page; the `changelog` workflow fails a pull request that changes application source and adds no
-file under `changelog.d/` (unless it carries the label `no-changelog`).
+page. Run the local entry check in CONTRIBUTING.md when reviewing a change.
 
 ## A branch that still edits CHANGELOG.md by hand
 

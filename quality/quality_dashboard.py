@@ -1,5 +1,6 @@
 """The quality dashboard: which decisions, assessments and approvals wait for me, which
-investigations are open, which signals nobody has picked up, and which dates block work.
+investigations are open, which signals nobody has picked up, which dates block work, and the
+laboratory figures for the last two complete 90-day periods.
 
 Every queue counts through the function its linked list filters with, so each count is the rows
 the list shows when it is opened (planning/tests/test_quality_dashboard.py); the approvals total
@@ -13,7 +14,7 @@ still waits. Certificates to issue and withdrawn certificates are the laboratory
 filtered by person: issuing checks its signer when it is signed. Assessments, investigations
 and impact assessments show how many wait longer than their attention threshold
 (planning.Threshold); without one, only ages. A queue of a module the deployment does not
-install is left out. No figures: they are the next increment.
+install is left out.
 """
 
 from dataclasses import dataclass
@@ -21,6 +22,10 @@ from datetime import timedelta
 
 from django.apps import apps
 from django.db.models import Count, F, Min, Q
+from django.urls import reverse
+
+from core.display import display_number
+from planning.services import FIGURE_READERS
 
 from .reviewer_dashboard import _days, link
 from .role_dashboards import Body, Queue, Section
@@ -63,7 +68,7 @@ def counted(
     found = rows.aggregate(n=Count("pk"), oldest=Min("waiting_since"), **extra)
     parts = ()
     if days and found["too_long"]:
-        parts = ((f"{found['too_long']} waiting over {_days(days)}", "warning"),)
+        parts = ((f"{display_number(found['too_long'])} waiting over {_days(days)}", "warning"),)
     return Queue(
         label,
         found["n"],
@@ -436,6 +441,35 @@ def investigations(user, today, now):
                 empty="No out-of-trend evaluation is open.",
             )
         )
+    from .events import due_events
+
+    queues.append(
+        counted(
+            "Deviations and corrective actions due",
+            due_events(today).annotate(waiting_since=F("due_on")),
+            reverse("quality:events_due"),
+            oldest_label="Earliest due date",
+            dated=True,
+            tone="warning",
+            status="Due",
+            empty="No linked deviation or corrective action is due.",
+        )
+    )
+
+    if all(installed(m) for m in ("nonconformances", "analytical", "impact")):
+        from nonconformances import followup, lab_ops
+
+        if lab_ops.configured():
+            queues.append(
+                counted(
+                    followup.TITLE,
+                    followup.open_records(user),
+                    reverse("impact:lab_ops_open"),
+                    oldest_label="Oldest conclusion",
+                    status="Open at last check",
+                    empty="No concluded record has a nonconformance last checked as open.",
+                )
+            )
     if not days and any(installed(m) for m in ("analytical", "monitoring", "trending")):
         unset.insert(0, Waiting.INVESTIGATION)
     return Body(queues, note=_no_threshold(*unset))
@@ -589,6 +623,63 @@ def blocking_dates(user, today, now):
     return Body(queues)
 
 
+@dataclass
+class FiguresBody(Body):
+    periods: tuple = ()
+    measures: tuple = ()
+    has_demo: bool = False
+
+
+def figures(user, today, now):
+    """Compare complete local days with the same calculations as the linked Planning pages."""
+    from planning import figures as rules
+
+    start, end = today - timedelta(days=90), today - timedelta(days=1)
+    previous_start, previous_end = rules.previous_period(start, end)
+    periods = (
+        {"label": "Latest 90 days", "start": start, "end": end},
+        {"label": "Previous 90 days", "start": previous_start, "end": previous_end},
+    )
+    lot_url = link("planning:quality_figures", start=start, end=end)
+    lot_measures = rules.quality_comparison(start, end)
+    has_demo = any(measures["has_demo"] for measures in lot_measures)
+    reviewed_cells = []
+    for period in periods:
+        span = {"start": period["start"], "end": period["end"]}
+        reviews = rules.totals(rules.reviewed_tests(**span))
+        has_demo = has_demo or reviews["has_demo"]
+        reviewed_cells.append(
+            {
+                "value": rules.reviewed_on_time_share(reviews),
+                "url": link("planning:figures", **span),
+                "period": period["label"],
+            }
+        )
+
+    def lot_row(label, key, unit=""):
+        return {
+            "label": label,
+            "url": lot_url,
+            "unit": unit,
+            "cells": [{"value": measures[key]} for measures in lot_measures],
+        }
+
+    measures = (
+        lot_row("Lots released", "released_share", "%"),
+        lot_row("Median lot QC time (days)", "median"),
+        {"label": "Tests reviewed on time", "cells": reviewed_cells, "unit": "%"},
+        lot_row("Out-of-specification results invalidated", "invalidated_share", "%"),
+    )
+    comparable = any(all(cell["value"] is not None for cell in row["cells"]) for row in measures)
+    return FiguresBody(
+        queues=[],
+        periods=periods,
+        measures=measures,
+        note="" if comparable else "There is nothing to compare.",
+        has_demo=has_demo,
+    )
+
+
 SECTIONS = (
     Section("decisions", "Decisions waiting", "work", QUALITY, ("quality",), decisions),
     Section("assessments", "Assessments waiting", "work", QUALITY, ("planning",), assessments),
@@ -598,4 +689,12 @@ SECTIONS = (
     ),
     Section("signals", "Unassigned signals", "risk", QUALITY, (), signals),
     Section("dates", "Dates that block work", "risk", QUALITY, ("quality",), blocking_dates),
+    Section(
+        "figures",
+        "Figures",
+        "figures",
+        tuple(role for role in QUALITY if role in FIGURE_READERS),
+        ("planning", "analytical"),
+        figures,
+    ),
 )

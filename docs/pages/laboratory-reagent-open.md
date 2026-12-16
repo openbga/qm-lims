@@ -4,7 +4,7 @@ urls: laboratory:reagent_open
 views: laboratory.views.reagent_open
 templates: ops/form.html
 models: laboratory.ReagentLot, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: Record the day a purchased reagent or reference standard lot was first opened, once. A lot with an in-use period is not used until this is recorded, and its last day of use follows from it.
 ---
 
@@ -38,7 +38,7 @@ Record when a purchased lot was opened, so its in-use period and last day of use
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record opening** | Always | Analyst, Quality; others receive 403 | Saves the opening and opens the lot record with "Opening recorded; last day of use YYYY-MM-DD."; refusals appear as an error summary and your entries are kept (status 422) |
+| **Record opening** | Always | Analyst, Quality; others receive 403 | Saves the opening and returns to the lot. The confirmation gives its last day of use in the laboratory’s date format. A refusal shows an error summary and keeps your entries (status 422). |
 | **Cancel** | Always | Any | Returns to the lot record without saving |
 
 ## Fields

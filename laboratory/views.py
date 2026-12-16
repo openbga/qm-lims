@@ -13,11 +13,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from core import device_formats
+from core.display import display_day
 from core.services import require_role
 from core.uploads import size_text
 from quality.models import Sample
 
-from . import consumables, growth, services
+from . import check_status, consumables, growth, services
 from .eligibility import (
     DUE_SOON_DAYS,
     affected_uses,
@@ -38,6 +39,7 @@ from .eligibility import (
     reagent_status,
     standardization_at,
     with_stock,
+    work_refusal,
 )
 from .forms import (
     CalibrationForm,
@@ -77,8 +79,11 @@ from .services import ANY_SCIENTIFIC, UseBlocked
 from .stock import quantity_text
 from .stock_items import items_to_reorder
 from .ui import (
+    CANONICAL_ID,
     access,
     action,
+    calendar_day,
+    calendar_period,
     cell,
     critical,
     day,
@@ -282,6 +287,7 @@ EQUIPMENT_STATUS = [
     ("due_soon", "Calibration due soon"),
     ("overdue", "Calibration overdue"),
     ("unfit", "Not calibrated or qualified"),
+    ("check_required", "Check required"),
     ("out_of_service", "Out of service"),
 ]
 
@@ -318,17 +324,18 @@ def equipment_list(request):
                     item.asset_id,
                     reverse("laboratory:equipment_detail", args=[item.pk]),
                     sub=item.description,
+                    identifier=True,
                 ),
                 item.category,
                 item.location,
-                day(item.last_due),
+                calendar_day(item.last_due),
                 status(label, tone),
             ]
         )
     return list_page(
         request,
         title="Equipment",
-        intro="Fitness for use from accepted calibration, qualification and service state.",
+        intro="Fitness from calibration, qualification, required checks and service state.",
         noun="equipment",
         columns=[
             ("Asset", "asset", False),
@@ -384,10 +391,14 @@ def _equipment_crumbs(item, current):
 
 @login_required
 def equipment_detail(request, pk):
+    from .check_views import check_panels
+    from .work_views import log_context
+
     access(request.user)
     item = get_object_or_404(equipment_queryset().select_related("status_changed_by"), pk=pk)
     label, tone, fitness = equipment_status(item)
     user = request.user
+    current_check, check_actions, check_sections, check_records = check_panels(item, user)
     calibrations = list(item.calibrations.select_related("recorded_by"))
     qualifications = list(item.qualifications.select_related("recorded_by"))
     connections = list(item.connections.select_related("recorded_by", "ended_by"))
@@ -405,7 +416,7 @@ def equipment_detail(request, pk):
         calibration_rows.append(
             [
                 when(c.performed_at),
-                day(c.due_date),
+                calendar_day(c.due_date),
                 status(c.get_outcome_display(), "success" if c.outcome == "pass" else "danger"),
                 status(c.get_state_display(), "success" if c.state == "accepted" else "progress"),
                 c.standard_ref,
@@ -419,6 +430,7 @@ def equipment_detail(request, pk):
             ]
         )
     sections = [
+        *check_sections,
         section(
             "Calibrations",
             [
@@ -448,8 +460,8 @@ def equipment_detail(request, pk):
                 [
                     cell(q.activity, reverse("laboratory:qualification_detail", args=[q.pk])),
                     status(*qualification_status(q, today)[:2]),
-                    day(q.valid_from),
-                    day(q.valid_until),
+                    calendar_day(q.valid_from),
+                    calendar_day(q.valid_until),
                     q.evidence_ref,
                 ]
                 for q in qualifications
@@ -490,16 +502,16 @@ def equipment_detail(request, pk):
         )
     )
     if out_of_service:
-        impacted = list(affected_uses(item).select_related("used_by")[:IMPACT_SHOWN])
+        impacted = list(affected_uses(item).select_related("used_by"))
         impacted_work = work_labels([(u.context_type, u.context_id) for u in impacted])
         sections.append(
             section(
                 "Uses to assess after failure",
                 impact_columns(),
                 [impact_row(u, impacted_work) for u in impacted],
-                "No recorded uses since the last accepted passing calibration.",
-                note="Uses since the last independently accepted passing calibration before "
-                "the failure. The return-to-service signature records this assessment.",
+                "No recorded uses to assess.",
+                note="Uses since the last passing check or accepted passing calibration before "
+                "a failure. The return-to-service signature records this assessment.",
             )
         )
     recent_work = work_labels([(u.context_type, u.context_id) for u in uses])
@@ -526,15 +538,20 @@ def equipment_detail(request, pk):
             "No use recorded.",
         )
     )
+    checks_to_assess = check_status.failed_checks(item) if out_of_service else []
+    own_failure = any(who == user.pk for _, _, who in checks_to_assess)
     actions = [
-        action("Record calibration", reverse("laboratory:calibration_new", args=[item.pk]), True)
+        *check_actions,
+        action(
+            "Record maintenance or repair", reverse("laboratory:equipment_work_new", args=[item.pk])
+        )
         if can(user, *services.RECORDERS)
         else None,
-        action(
-            "Record qualification",
-            reverse("laboratory:equipment_qualification_new", args=[item.pk]),
-        )
-        if can(user, "analyst", "reviewer", "quality")
+        action("Edit identity", reverse("laboratory:equipment_identity", args=[item.pk]), more=True)
+        if can(user, "quality")
+        else None,
+        action("Record calibration", reverse("laboratory:calibration_new", args=[item.pk]), True)
+        if can(user, *services.RECORDERS)
         else None,
         action(
             "Take out of service",
@@ -548,9 +565,17 @@ def equipment_detail(request, pk):
             # The person who removed it from service cannot return it (equipment_return).
             refused(RETURN_BY_REMOVER)
             if item.status_changed_by_id == user.pk
+            else refused("You cannot assess your own failed instrument check.")
+            if own_failure
             else action("Return to service", reverse("laboratory:equipment_return", args=[item.pk]))
         )
         if out_of_service and can(user, "quality")
+        else None,
+        action(
+            "Record qualification",
+            reverse("laboratory:equipment_qualification_new", args=[item.pk]),
+        )
+        if can(user, "analyst", "reviewer", "quality")
         else None,
         action(
             "Set data connection",
@@ -577,22 +602,51 @@ def equipment_detail(request, pk):
         else None,
         label_action("equipment", item.pk),
     ]
+    check_notice = None
+    if current_check and current_check.due_on <= today:
+        check_notice = {
+            "tone": "warning" if current_check.blocks_use else "info",
+            "label": "Instrument check due",
+            "text": "A passing check is required before use."
+            if current_check.blocks_use
+            else "The approved version allows use without this check.",
+        }
+    if item.pending_work:
+        instruction = work_refusal(item.pending_work)
+        if current_check and current_check.blocks_use and current_check.due_on <= today:
+            instruction += " The scheduled instrument check is also due and required before use."
+        check_notice = {
+            "tone": "warning",
+            "label": f"Check after {item.pending_work}",
+            "text": instruction,
+        }
     return record_page(
         request,
         identifier=item.asset_id,
         title=item.description,
+        template="ops/equipment.html",
+        extra=log_context(request, item),
         crumbs=crumbs(("Equipment", reverse("laboratory:equipment_list")), (item.asset_id, None)),
         state=status(label, tone),
         facts=[
             # The due date of the latest counted calibration, in the fitness pill's tone.
             (
                 "Calibration due",
-                critical(label, tone, day(item.last_due))
+                critical(label, tone, calendar_day(item.last_due))
                 if fitness in ("overdue", "due_soon")
-                else day(item.last_due),
+                else calendar_day(item.last_due),
+            ),
+            (
+                "Next instrument check",
+                calendar_day(current_check.due_on) if current_check else "No approved check",
             ),
             ("Category", item.category),
             ("Location", item.location),
+            ("Manufacturer", item.manufacturer),
+            ("Model", item.model),
+            ("Serial number", item.serial_number),
+            ("Device serial number", connection.serial_number if connection else ""),
+            *([("Before use", instruction)] if item.pending_work and out_of_service else []),
             ("Qualification required", "Yes" if item.requires_qualification else "No"),
             (
                 "Data connection",
@@ -605,7 +659,7 @@ def equipment_detail(request, pk):
         ],
         actions=actions,
         sections=sections,
-        related=[item, *calibrations, *qualifications],
+        related=[item, *calibrations, *qualifications, *check_records],
         notice={
             "tone": "danger",
             "label": "Out of service",
@@ -613,7 +667,7 @@ def equipment_detail(request, pk):
             "accepted passing calibration and a signed impact assessment.",
         }
         if out_of_service
-        else None,
+        else check_notice,
     )
 
 
@@ -621,7 +675,7 @@ def qualification_status(q, today):
     """(label, tone, key). Approved is effective only inside valid_from..valid_until."""
     if q.state == Qualification.State.APPROVED:
         if q.valid_from > today:
-            return f"Approved, starts {q.valid_from.isoformat()}", "info", "scheduled"
+            return f"Approved, starts {display_day(q.valid_from)}", "info", "scheduled"
         if q.valid_until < today:
             return "Expired", "danger", "expired"
         # Still effective (key "approved", as the filter "Approved and effective" finds it), and
@@ -775,6 +829,9 @@ def equipment_return(request, pk):
         denial = RETURN_BY_REMOVER
     elif item.state != Equipment.State.OUT_OF_SERVICE:
         denial = "Equipment is already in service."
+    checks = check_status.failed_checks(item)
+    if not denial and any(who == request.user.pk for _, _, who in checks):
+        denial = "You cannot assess your own failed instrument check."
     uses, failures = scope = services.impact_scope(item)
     shown = list(ResourceUse.objects.filter(pk__in=uses[:IMPACT_SHOWN]).order_by("used_at", "pk"))
     resolved = work_labels([(u.context_type, u.context_id) for u in shown])
@@ -789,6 +846,7 @@ def equipment_return(request, pk):
         initial={
             "expected_revision": item.revision,
             "assessed": ImpactSigningForm.scope_token(scope),
+            "assessed_checks": "|".join(name for name, _, _ in checks),
         },
     )
     return sign_page(
@@ -798,7 +856,7 @@ def equipment_return(request, pk):
         identifier=item.asset_id,
         meaning="approved",
         meaning_text="You approve returning this equipment to service after assessing the "
-        "impact on results produced since its last accepted passing calibration.",
+        "impact on results since the last passing check or accepted passing calibration.",
         button="Sign and approve",
         facts=[
             ("Description", item.description),
@@ -807,6 +865,7 @@ def equipment_return(request, pk):
                 "Impact scope",
                 f"{len(failures)} failed calibration(s) and {len(uses)} use(s) to assess",
             ),
+            *((name, when(at)) for name, at, _ in checks),
             *affected,
         ],
         revision=item.revision,
@@ -818,6 +877,7 @@ def equipment_return(request, pk):
             expected_revision=d["expected_revision"],
             impact_assessment=d["reason"],
             assessed=d["assessed"],
+            assessed_checks=d["assessed_checks"],
         ),
         success="Equipment returned to service.",
         success_url=reverse("laboratory:equipment_detail", args=[item.pk]),
@@ -879,10 +939,12 @@ def calibration_list(request):
     rows = [
         [
             cell(
-                c.equipment.asset_id, reverse("laboratory:equipment_detail", args=[c.equipment_id])
+                c.equipment.asset_id,
+                reverse("laboratory:equipment_detail", args=[c.equipment_id]),
+                identifier=True,
             ),
             when(c.performed_at),
-            day(c.due_date),
+            calendar_day(c.due_date),
             status(c.get_outcome_display(), "success" if c.outcome == "pass" else "danger"),
             status(c.get_state_display(), "success" if c.state == "accepted" else "progress"),
             person(c.recorded_by),
@@ -1114,8 +1176,8 @@ def qualification_list(request):
                 str(q.subject),
                 "Person" if q.user_id else "Equipment",
                 qualified_for(q),
-                day(q.valid_from),
-                day(q.valid_until),
+                calendar_day(q.valid_from),
+                calendar_day(q.valid_until),
                 status(label, tone),
             ]
         )
@@ -1220,8 +1282,8 @@ def qualification_detail(request, pk):
             ("Subject", str(q.subject)),
             ("Type", "Person" if q.user_id else "Equipment"),
             ("Qualified for", qualified_for(q)),
-            ("Valid from", day(q.valid_from)),
-            ("Valid until (inclusive)", day(q.valid_until)),
+            ("Valid from", calendar_day(q.valid_from)),
+            ("Valid until (inclusive)", calendar_day(q.valid_until)),
             ("Evidence reference", q.evidence_ref),
             ("Evidence link", external_link(q.evidence_url)),
             ("Scope", q.scope_note),
@@ -1249,7 +1311,10 @@ def decisions_section(q):
     return section(
         "Decisions relying on it",
         [("Decision", False), ("Record", False)],
-        [[kind, cell(label, href)] for kind, label, href in relied_on(q)],
+        [
+            [kind, cell(label, href, identifier=True, wrap=kind != "Release")]
+            for kind, label, href in relied_on(q)
+        ],
         "No decision has relied on this qualification yet.",
     )
 
@@ -1277,10 +1342,11 @@ def training_section(q):
                     t.identifier,
                     reverse("laboratory:training_detail", args=[t.pk]),
                     sub=t.document_ref,
+                    identifier=True,
                 ),
                 t.get_kind_display(),
                 t.get_outcome_display(),
-                day(t.completed_on),
+                calendar_day(t.completed_on),
                 t.trainer,
             ]
             for t in records
@@ -1435,12 +1501,13 @@ def training_list(request):
                     t.identifier,
                     reverse("laboratory:training_detail", args=[t.pk]),
                     sub=t.document_ref,
+                    identifier=True,
                 ),
                 person(t.trainee),
                 t.activity,
                 t.get_kind_display(),
                 training_outcome(t),
-                day(t.completed_on),
+                calendar_day(t.completed_on),
                 status(label, tone),
             ]
         )
@@ -1539,7 +1606,7 @@ def training_detail(request, pk):
             ("Kind", t.get_kind_display()),
             ("Outcome", training_outcome(t)),
             ("Trainer or assessor", t.trainer),
-            ("Completed on", day(t.completed_on)),
+            ("Completed on", calendar_day(t.completed_on)),
             ("Evidence reference", t.evidence_ref),
             ("Evidence link", external_link(t.evidence_url)),
             ("Note", t.note),
@@ -1563,9 +1630,10 @@ def training_detail(request, pk):
                             f"QUAL-{q.pk}",
                             reverse("laboratory:qualification_detail", args=[q.pk]),
                             sub=q.activity,
+                            identifier=True,
                         ),
                         qualified_for(q),
-                        day(q.valid_until),
+                        calendar_day(q.valid_until),
                         status(*qualification_status(q, today)[:2]),
                     ]
                     for q in relying
@@ -1722,10 +1790,11 @@ def reagent_list(request):
                     lot.identifier,
                     reverse("laboratory:reagent_detail", args=[lot.pk]),
                     sub=lot.name,
+                    identifier=True,
                 ),
                 lot.get_kind_display(),
                 lot.lot_number,
-                day(lot.last_use_on),
+                calendar_day(lot.last_use_on),
                 _stock_cell(lot, lot.stock_left, lot.stock_unit),
                 status(label, tone),
             ]
@@ -1837,7 +1906,7 @@ def reagent_prepare(request):
         if lot:
             messages.success(
                 request,
-                f"Solution recorded, last day of use {lot.last_use_on.isoformat()}; independent "
+                f"Solution recorded, last day of use {display_day(lot.last_use_on)}; independent "
                 "release needed before use.",
             )
             return redirect("laboratory:reagent_detail", pk=lot.pk)
@@ -2091,7 +2160,7 @@ def reagent_detail(request, pk):
         if lot.assigned_purity is not None
         else ""
     )
-    last_use = last_day_text(lot)
+    last_use = last_day_text(lot, date_text=display_day)
     if lot.kind == ReagentLot.Kind.PREPARED:
         last_use = f"{last_use} ({_preparation_limit(lot, components)})"
     return record_page(
@@ -2137,8 +2206,8 @@ def reagent_detail(request, pk):
                     else lot.supplier,
                 ),
                 ("Supplier lot" if lot.purchased else "Batch number", lot.lot_number),
-                ("Received" if lot.purchased else "Prepared", day(lot.received_on)),
-                ("Expiry date" if lot.purchased else "", day(lot.expiry_date)),
+                ("Received" if lot.purchased else "Prepared", calendar_day(lot.received_on)),
+                ("Expiry date" if lot.purchased else "", calendar_day(lot.expiry_date)),
                 (
                     "" if lot.purchased else "Period from preparation",
                     f"{lot.period_days} days" if lot.period_days else "",
@@ -2158,6 +2227,7 @@ def reagent_detail(request, pk):
                         lot.item.code,
                         reverse("laboratory:stock_item_detail", args=[lot.item_id]),
                         sub=lot.item.name,
+                        identifier=True,
                     )
                     if lot.item_id
                     else "",
@@ -2228,6 +2298,7 @@ def reagent_detail(request, pk):
                                     c.source.identifier,
                                     reverse("laboratory:reagent_detail", args=[c.source_id]),
                                     sub=c.source.name,
+                                    identifier=True,
                                 ),
                                 _quantity(c),
                                 day(c.source_last_use_on) if c.source_last_use_on else "",
@@ -2354,9 +2425,10 @@ def reagent_detail(request, pk):
                             c.solution.identifier,
                             reverse("laboratory:reagent_detail", args=[c.solution_id]),
                             sub=c.solution.name,
+                            identifier=True,
                         ),
                         _quantity(c),
-                        day(c.solution.received_on),
+                        calendar_day(c.solution.received_on),
                         c.solution.get_state_display(),
                     ]
                     for c in made_from_it
@@ -2377,8 +2449,13 @@ def reagent_detail(request, pk):
                 [("Assessment", False), ("Period of concern", False), ("Status", False)],
                 [
                     [
-                        cell(a.label, reverse("impact:detail", args=[a.pk]), sub=a.title),
-                        f"{day(a.period_from)} to {day(a.period_until)}",
+                        cell(
+                            a.label,
+                            reverse("impact:detail", args=[a.pk]),
+                            sub=a.title,
+                            identifier=True,
+                        ),
+                        calendar_period(a.period_from, a.period_until),
                         status(*_assessment_status(a)),
                     ]
                     for a in assessments
@@ -2528,6 +2605,7 @@ def _growth_sections(checks):
                         c.compared_with.identifier,
                         reverse("laboratory:reagent_detail", args=[c.compared_with_id]),
                         sub=c.compared_with.name,
+                        identifier=True,
                     )
                     if c.compared_with_id
                     else "",
@@ -2535,6 +2613,7 @@ def _growth_sections(checks):
                         c.reference_medium.identifier,
                         reverse("laboratory:reagent_detail", args=[c.reference_medium_id]),
                         sub=c.reference_medium.name,
+                        identifier=True,
                     )
                     if c.reference_medium_id
                     else "",
@@ -2579,14 +2658,14 @@ def _growth_sections(checks):
     ]
 
 
-def last_day_text(lot):
+def last_day_text(lot, *, date_text=day):
     """The lot's last day of use now, with what set it when that is not its expiry date."""
-    text = day(lot.last_use_on)
+    text = date_text(lot.last_use_on)
     match lot.last_use_set_by:
         case "in_use":
             return f"{text} (end of the in-use period)"
         case "requalified":
-            return f"{text} (requalified on {day(timezone.localdate(lot.requalified_at))})"
+            return f"{text} (requalified on {date_text(timezone.localdate(lot.requalified_at))})"
     return text
 
 
@@ -2610,14 +2689,15 @@ def _requalification_notice(notice, lot, pending, refusal=""):
     no longer be approved."""
     if pending is None:
         return notice
-    recorded = f"A requalification to {day(pending.new_last_use_on)}, recorded by " + person(
-        pending.recorded_by
+    recorded = (
+        f"A requalification to {display_day(pending.new_last_use_on)}, recorded by "
+        + person(pending.recorded_by)
     )
     text = (
         f"{recorded}, cannot be approved: {refusal} Withdraw it."
         if refusal
         else f"{recorded}, awaits approval by a quality person who did not record it. Until "
-        f"then the lot's last day of use stays {day(lot.last_use_on)}."
+        f"then the lot's last day of use stays {display_day(lot.last_use_on)}."
     )
     if notice is None:
         return {"tone": "info", "label": "Requalification awaiting approval", "text": text}
@@ -2641,7 +2721,7 @@ def _preparation_limit(lot, components):
     if earliest is not None and earliest.source_last_use_on < own:
         latest = earliest.source_last_use_on
     if lot.expiry_date < latest:
-        return f"set earlier than the calculated {day(latest)}"
+        return f"set earlier than the calculated {display_day(latest)}"
     if earliest is not None and earliest.source_last_use_on < own:
         return f"last day of use of {earliest.source.identifier}"
     return "end of its period from preparation"
@@ -2662,7 +2742,7 @@ def _assessment_status(assessment):
 
 def _opening_text(lot):
     if lot.opened_on is not None:
-        return f"{day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
+        return f"{display_day(lot.opened_on)}, recorded by {person(lot.opened_by)}"
     if not lot.purchased:
         return ""
     return "Not recorded"
@@ -2753,7 +2833,7 @@ def reagent_open(request, pk):
         )
         if done:
             messages.success(
-                request, f"Opening recorded; last day of use {done.last_use_on.isoformat()}."
+                request, f"Opening recorded; last day of use {display_day(done.last_use_on)}."
             )
             return redirect(detail)
     # A requalification approved before the opening takes the place of the expiry date.
@@ -3102,6 +3182,17 @@ def use_list(request):
             batches = apps.get_model("analytical", "QCBatch").objects
             by_batch = batches.filter(number__icontains=q).annotate(key=Cast("pk", CharField()))
             match |= Q(context_type="analytical.qcbatch", context_id__in=by_batch.values("key"))
+        if apps.is_installed("worksheets"):
+            sheets = apps.get_model("worksheets", "Worksheet").objects
+            matches = (
+                Q(title__icontains=q)
+                | Q(sample__reference__icontains=q)
+                | Q(sample__lot__number__icontains=q)
+            )
+            if q.upper().startswith("WS-") and CANONICAL_ID.fullmatch(q[3:]):
+                matches |= Q(pk=int(q[3:]))
+            by_sheet = sheets.filter(matches).annotate(key=Cast("pk", CharField()))
+            match |= Q(context_type="worksheets.worksheet", context_id__in=by_sheet.values("key"))
         by_lot = Sample.objects.filter(lot__number__icontains=q).annotate(
             key=Cast("pk", CharField())
         )
@@ -3113,12 +3204,15 @@ def use_list(request):
     for u in page:
         if u.equipment_id:
             resource = cell(
-                u.equipment.asset_id, reverse("laboratory:equipment_detail", args=[u.equipment_id])
+                u.equipment.asset_id,
+                reverse("laboratory:equipment_detail", args=[u.equipment_id]),
+                identifier=True,
             )
         else:
             resource = cell(
                 u.reagent_lot.identifier,
                 reverse("laboratory:reagent_detail", args=[u.reagent_lot_id]),
+                identifier=True,
             )
         rows.append(
             [

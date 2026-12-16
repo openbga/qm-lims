@@ -30,6 +30,8 @@ PAGES = [
     ("catalog:specifications", False),
     ("catalog:materials", False),
     ("analytical:test_list", False),
+    ("worksheets:list", False),
+    ("worksheets:checklists", False),
     ("stability:overview", False),
     ("suppliers:list", False),
     ("trending:product_review", False),

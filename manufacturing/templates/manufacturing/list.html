@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block page_intro %}<p class="vr-page-intro">Trace a shipment back to its material lots, or find the batches and shipments that used a lot.</p>{% endblock %}
+{% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'quality:lot_list' %}">Material lots</a>
+{% if can_record %}<a class="btn btn-primary" href="{% url 'manufacturing:new' %}">{% icon name="plus-lg" %}New manufacturing batch</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% panel title="Manufacturing batches" heading_id="batches-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter manufacturing batches" q=query search_label="Find a batch" placeholder="Batch, system, lot or shipment" inline=filters active=filtered invalid=invalid sort=sort note="Search any part of a number or system name. The other filters match complete values, including case. Only current links count." %}
+  {% if can_record %}{% url 'manufacturing:new' as create_url %}{% endif %}
+  {% list_results items=page_obj grid="manufacturing.batches" noun="manufacturing batches" filtered=filtered invalid=invalid sizes=True clear_url=request.path empty_title="No manufacturing batches yet" empty_body="Quality can record the first batch from the manufacturer’s records." action_url=create_url action_label="New manufacturing batch" no_results_body="Check the exact lot or shipment number, including case. Withdrawn links remain in the batch history." %}
+  {% grid_table grid="manufacturing.batches" columns=columns sort=sort label="batches-heading" %}
+    <tbody>
+      {% for batch in page_obj %}
+      <tr>
+        <th scope="row"><a class="vr-row-link vr-id" href="{% url 'manufacturing:detail' batch.pk %}" title="{{ batch.number }}">{{ batch.number }}</a></th>
+        <td><span class="vr-ellipsis" title="{{ batch.system }}">{{ batch.system }}</span></td>
+        <td class="text-end vr-data">{{ batch.materials }}</td>
+        <td class="text-end vr-data">{{ batch.shipments }}</td>
+        <td>{{ batch.changed|when }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  {% endgrid_table %}
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

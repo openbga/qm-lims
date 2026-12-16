@@ -4,7 +4,7 @@ urls: catalog:proficiency_list
 views: catalog.proficiency_views.proficiency_list
 templates: ops/list.html
 models: catalog.ProficiencyParticipation, catalog.Method
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: Every participation in a proficiency testing scheme or other interlaboratory comparison. Find a round, see its outcome and state, or plan a new one. Quality plans; the list is open to all readers.
 ---
 
@@ -77,6 +77,7 @@ The register of the laboratory's participation in proficiency testing schemes an
 
 ## Rules and hidden logic
 
+- Results due dates follow the laboratory’s date format, as in Reminders. The status filter still uses the laboratory’s current day.
 - **State shown**: an open participation is "Results reported" once a reported day is recorded (the record says what review still needs); otherwise "Results overdue" when its due day is before today, else "Planned". The Status filter uses the same rules (Planned: due today or later).
 - **Order and paging**: newest due day first by default (then newest record). Sort by Method (code, then due day) or Results due. Paged on the server.
 - **Filters**: held in the address, so a filtered list can be bookmarked. An unknown filter value gives no filter.

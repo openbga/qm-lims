@@ -4,7 +4,7 @@ urls: laboratory:reagent_prepare
 views: laboratory.views.reagent_prepare
 templates: ops/preparation_form.html, ops/_component_row.html
 models: laboratory.ReagentLot, laboratory.StockItem, laboratory.PreparationComponent, laboratory.StockEntry, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-14
 summary: Record a solution prepared in the laboratory from one or more released lots, with the quantity taken of each. Its last day of use follows from the lots and its period. A different reviewer must release it.
 ---
 
@@ -51,7 +51,7 @@ Record a solution prepared in the laboratory from released lots (reagents, stand
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record solution** | Always | Analyst or Quality; others receive 403 | Saves the solution and its lots and opens the solution's record with "Solution recorded, last day of use YYYY-MM-DD; independent release needed before use."; refusals appear as an error summary and your entries are kept (status 422) |
+| **Record solution** | Always | Analyst or Quality; others receive 403 | Saves the solution and its lots and opens its record. The confirmation gives the last day of use in the laboratory’s date format and explains that the solution still needs independent release. A refusal shows an error summary and keeps your entries (status 422). |
 | **Add a lot** | With JavaScript | Same | Adds another lot section (at most 10) |
 | **Cancel** | Always | Any | Returns to the list without saving |
 

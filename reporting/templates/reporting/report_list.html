@@ -2,18 +2,18 @@
 {% load ui %}
 {% comment %}Certificates of analysis. Context: page_title, page_obj, query, filters (ReportFilterForm), sort, filtered, can_issue.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Versioned, immutable certificates built from signed QC disposition evidence.</p>{% endblock %}
-{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'reporting:check' %}">{% icon name="patch-check" %}Check a certificate</a>{% if can_issue %}<a class="btn btn-primary" href="{% url 'reporting:new' %}">{% icon name="plus-lg" %}New certificate of analysis</a>{% endif %}{% endblock %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'reporting:issuer' %}">Issuing laboratory</a><a class="btn btn-outline-secondary" href="{% url 'reporting:check' %}">{% icon name="patch-check" %}Check a certificate</a>{% if can_issue %}<a class="btn btn-primary" href="{% url 'reporting:new' %}">{% icon name="plus-lg" %}New certificate of analysis</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Certificates of analysis" heading_id="coa-table-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter certificates" q=query placeholder="Number, lot, material, recipient or scope" inline=filters sort=sort active=filtered %}
   {% if can_issue %}{% url 'reporting:new' as create_url %}{% endif %}
-  {% list_results items=page_obj grid="reporting.certificates" noun="certificates" filtered=filtered sizes=True clear_url=request.path empty_title="No certificates of analysis yet" empty_body="A certificate can be issued once a lot has a signed QC disposition." action_url=create_url action_label="Start a certificate" no_results_title="No certificates match these filters" no_results_body="Change the search or clear the filters." %}
+  {% list_results items=page_obj grid="reporting.certificates" noun="certificates" filtered=filtered sizes=True clear_url=request.path empty_title="No certificates of analysis yet" empty_body="A certificate needs approved laboratory details and a signed QC disposition." action_url=create_url action_label="Start a certificate" no_results_title="No certificates match these filters" no_results_body="Change the search or clear the filters." %}
   {% grid_table grid="reporting.certificates" columns=columns sort=sort label="coa-table-heading" %}
       <tbody>
         {% for report in page_obj %}
         <tr>
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'reporting:detail' report.pk %}">{{ report.number }}</a><span class="vr-sub">{% if report.version_count %}version {{ report.version_count }}{% else %}not issued{% endif %}</span></th>
-          <td><a href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a><span class="vr-sub">{{ report.lot.material }}</span></td>
+          <td><a class="vr-id-link" href="{% url 'quality:lot_detail' report.lot_id %}">{{ report.lot.number }}</a><span class="vr-sub">{{ report.lot.material }}</span></td>
           <td>{{ report.recipient|default:"General" }}{% if report.scope %}<span class="vr-sub">For scope {{ report.scope }}</span>{% endif %}</td>
           <td class="vr-nowrap">{% status label=report.status_label tone=report.tone %}{% if report.awaiting_notification %}<span class="vr-sub">Notification not recorded</span>{% endif %}</td>
         </tr>

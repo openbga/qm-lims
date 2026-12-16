@@ -264,3 +264,35 @@ class CheckWindow(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(id=1), name="checkwindow_single")]
+
+
+class IssuingLaboratory(models.Model):
+    """One site's certificate details. Approval is the only update to a version."""
+
+    version = models.PositiveIntegerField(unique=True)
+    revision = models.PositiveIntegerField(default=1)
+    name = models.CharField(max_length=160)
+    address = models.CharField(max_length=400)
+    telephone = models.CharField(max_length=60)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(approved_by=None, approved_at=None, revision=1)
+                | (
+                    Q(approved_by__isnull=False, approved_at__isnull=False, revision=2)
+                    & ~Q(author=models.F("approved_by"))
+                ),
+                name="issuer_independent_approval",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Issuing laboratory version {self.version}"

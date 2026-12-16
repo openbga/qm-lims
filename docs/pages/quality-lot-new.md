@@ -3,8 +3,8 @@ title: New material lot
 urls: quality:lot_new
 views: quality.views.lot_new
 templates: catalog/form.html
-models: quality.Lot, quality.LotReceipt, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-13
+models: quality.Lot, quality.LotReceipt, suppliers.Supplier, core.RuleSet, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Receive a new material lot into quarantine with its receipt details: where it came from, what arrived and what the examination on receipt found. Analysts only.
 ---
 
@@ -58,7 +58,7 @@ Receive a manufacturing material lot into quarantine under an approved rule set,
 | Material | `Lot.material` | Text, max 160 | Yes | Material name. |
 | Rule set | `Lot.rules` | Choice of approved rule revisions, shown as "code vN" | Yes | Rule set that fixes the required tests for this lot. Additional rule sets (policy with `applies_to`) are not offered. |
 | Source | `LotReceipt.source` | Received from a supplier, Made on site | Yes | Where the lot came from. The menu opens on "—"; choose one. |
-| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. A quality user adds suppliers to the register. |
+| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. Help: "Required for a lot received from a supplier. A quality user adds suppliers to the register." |
 | Supplier lot number | `LotReceipt.supplier_lot` | Text, max 80 | No | Help: "As printed on the supplier's label or documents. Leave blank if not known." Blank for material made on site. |
 | Manufacturer | `LotReceipt.manufacturer` | Text, max 160 | Conditional | Help: "The manufacturer, when it is not the supplier and is known." Required when a manufacturer location or lot number is given. Blank for material made on site. |
 | Manufacturer location | `LotReceipt.manufacturer_location` | Text, max 160 | No | Blank for material made on site. |
@@ -74,6 +74,8 @@ Receive a manufacturing material lot into quarantine under an approved rule set,
 | Reason | `LotReceipt.reason` | Text, max 2000 | Yes | Why the lot is being received; stored on the receipt record and in both audit events. |
 
 ## Rules and hidden logic
+
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Not the release requirements**: choosing a rule set does not assign approved specification or sampling requirements and does not show the lot is ready for testing. Requirements are assigned afterwards on Lot requirements and sampling; the rule set's required-test list is only part of the foundation path, not the whole native release gate.
 - **Rule choices**: only approved rule revisions that are in force now are offered (inside their effective period and not retired by a later version). The service checks the chosen revision again, else "An approved, effective rule revision is required."

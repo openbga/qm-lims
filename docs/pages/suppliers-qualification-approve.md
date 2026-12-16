@@ -3,8 +3,8 @@ title: Approve supplier qualification
 urls: suppliers:qualification_approve
 views: suppliers.qualification_views.qualification_approve
 templates: ops/sign.html
-models: suppliers.SupplierQualification, core.ElectronicSignature
-reviewed: 2026-11-17
+models: suppliers.SupplierQualification, core.ElectronicSignature, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Sign the recorded qualification evidence so that a supplier's certificate results for the tests covered can be relied on, for lots received within the stated dates.
 ---
 
@@ -18,7 +18,7 @@ summary: Sign the recorded qualification evidence so that a supplier's certifica
 ## Good to know
 - You cannot approve evidence you recorded, whatever roles you hold.
 - The date the lot was received decides coverage, not the signing date. Evidence with past or future dates can be signed.
-- Approval changes nothing on any lot. Each supplier result is still proposed and accepted on the lot, where its rule set allows.
+- Approval can immediately make a comparison due. Each supplier result still needs its own proposal and acceptance.
 - A revoked qualification cannot be approved. Record a new one.
 
 ## Purpose
@@ -52,18 +52,22 @@ Approve recorded supplier qualification evidence with meaning **approved**. From
 | Reason for signing | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the signature |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Help: "Re-enter your PIN for every signature." |
 | Expected revision (hidden) | `SupplierQualification.revision` | Integer | Yes | Revision shown when the page opened |
+| Reconfirmation | `SupplierQualification.initial_lots`, `.every_lots`, `.every_months` | Lots, months | — | Initial and recurring counts covered by the signature. Blank settings show as No interval |
 
 ## Rules and hidden logic
+
+- The signature covers any initial lot count, recurring lot count and month interval. No settings means dates alone. A comparison can become due immediately from recorded receipts, with audit event `supplier_comparison.due`. Existing signed acceptances remain unchanged.
+- Check the qualification record for current counts. A due comparison blocks new reliance for the covered tests on that and later receipts. Approval cannot lift a hold under another qualification.
 
 - **Preconditions**: awaiting approval ("Only recorded qualifications can be approved."); you did not record the evidence ("You cannot approve supplier qualification evidence you recorded.").
 - Meaning text: "You approve this evidence as showing that the supplier's certificate results for the tests covered can be relied on, for lots received within the stated dates."
 - **What the signature starts**: lots of the material received from Valid from to Valid until, both days inclusive, are covered for the tests named. The date the lot was received decides, not the signing time: a lot received before today is covered when that date lies within the dates. Evidence with a Valid from in the future can be signed; it shows as "Approved, starts later". Evidence whose Valid until has already passed can be signed too: it shows as "Expired" and covers lots received within its dates.
-- **What the signature does not do**: it changes nothing on any lot. Each supplier result is still proposed by an analyst and accepted by a reviewer on the lot, and only where the lot's rule set allows reliance for that test.
+- **Separate acceptance.** Approval accepts no result by itself. Each supplier result is still proposed by an analyst and accepted by a reviewer on the lot, and only where the lot's rule set allows reliance for that test.
 - **Identity, session and PIN**: you must type your own username and re-enter your signature PIN for every signature; a wrong username, wrong PIN, expired session or locked PIN is refused with an inline message and nothing changes. Failed PIN attempts are counted and audited even though the action is rejected (five failures lock the PIN for 15 minutes).
 - **Stale page**: if the record changed after the page opened: "Record changed. Reload and review before signing."
 - **Effect**: one transaction sets the state to Approved with the signing time, raises the record revision by 1, writes the audit event `signed.approved` and an immutable signature bound to the new revision. The database accepts the approval time only together with this change of state and never lets it change afterwards.
 - **Not enforced by this page**: signing a qualification is not authorship of the results later accepted under it. A signer or recorder who also holds the analyst or reviewer role may propose or accept a supplier result under the qualification; the independence rules of the acceptance apply there.
-- **Not enforced by this page**: the evidence document is not read by the system; the signer checks it. How often a supplier is re-confirmed is not enforced; the qualification's end date is the only limit.
+- **Not enforced by this page**: the evidence document is not read by the system; the signer checks it.
 - **Assumption**: two different Quality users, one recording and one signing, is a design default of this product, not a statement of what any regulation requires.
 
 ## Related pages

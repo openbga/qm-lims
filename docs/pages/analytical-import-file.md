@@ -4,7 +4,7 @@ urls: analytical:import_file
 views: analytical.imports.import_file
 templates: analytical/import_form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.RawDataFile, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-15
 summary: Check the values the method's approved file import reads from a stored export for this test, enter the inputs the file does not hold, and record every row as the next replicate.
 ---
 
@@ -29,6 +29,7 @@ Shows what the method's approved file import reads from one stored export for th
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403, including admin without the analyst role.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The file must be a raw-data file of this test; otherwise 404.
 - A test that does not take an import now redirects you back to the test record with a warning (the rules of Import results).
 
@@ -61,6 +62,8 @@ Shows what the method's approved file import reads from one stored export for th
 | Cells read (display) | `Observation.source` | Text as in the file | — | Kept with the replicate together with the row number. |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - **Rows read**: rows below the column names whose test column holds the test number (case and surrounding spaces ignored) and, when the file import names one, whose selecting column holds its value. Each is one replicate, in file order. Blank rows are skipped. Rows are counted as the file's records from the first, as in the messages.
 - **Nothing imported** (the notice): "No row of the file names T-n in column ..."; "n rows of the file name T-n, but none has ... in column ..."; "The file holds n rows for T-n and the test takes m more replicates. Every row that names the test in ... (and has ... in ..., when the file import selects rows) is read, so none is left out. Record the replicates by hand, with the reason the other rows do not count." (for a test judged in stages "m more units at this stage"); a row with more cells than the column names ("Row n has more cells than the column names in row h, so its values would be read from the wrong columns ..."); a row with more than 500 columns; a missing column ("Row 2 has no column named ..."), a column named twice, a file that is not in the stated encoding, or a cell that is empty or not a plain number ("Row 5, column ... holds ..., which is not a plain number with a decimal point. Nothing was recorded; enter this result by hand or correct the export."); a value the requirement cannot take ("Row n: The value has more than 8 decimal places.", a count that is not whole, or for a calculation an input with more than 8 decimals or 20 digits); "Results from this file are already recorded on this test."; "The stored file failed its integrity check."

@@ -4,7 +4,7 @@ urls: suppliers:list
 views: suppliers.views.supplier_list
 templates: suppliers/list.html
 models: suppliers.Supplier, suppliers.SupplierQualification, quality.LotReceipt
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: The supplier register: the companies lots are received from. Find a supplier, see its best qualification state and lots received, and open its record. Quality users add suppliers.
 ---
 
@@ -69,7 +69,7 @@ The supplier register: the companies that lots are received from. The receipt de
 | Location | `Supplier.location` | Text | — | Site the material is supplied from. |
 | Qualification | `SupplierQualification.state`, `.valid_from`, `.valid_until` | Label | — | The supplier's best qualification state, in this order: Approved, Expiring soon, "Approved, starts later", Awaiting approval, Expired, Revoked; "—" when none is recorded. A qualification covers one material and named tests: open the supplier for the detail. |
 | Lots received | — | Count | — | Lots whose current receipt details name this supplier. |
-| Created | `Supplier.created_at` | Date | — | Date the supplier was added. |
+| Created | `Supplier.created_at` | Date | — | Calendar day the supplier was added, in the laboratory’s time zone and date format. Open the supplier record for the exact time. |
 
 ## Rules and hidden logic
 

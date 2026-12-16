@@ -4,7 +4,7 @@ urls: laboratory:calibration_list
 views: laboratory.views.calibration_list
 templates: ops/list.html
 models: laboratory.Calibration, laboratory.Equipment
-reviewed: 2026-12-10
+reviewed: 2026-12-14
 summary: Every recorded calibration across all equipment. See which are awaiting acceptance, accepted or failed, and accept one that someone else recorded.
 ---
 
@@ -66,6 +66,7 @@ Every recorded calibration; the reviewer's queue of calibrations awaiting indepe
 
 ## Rules and hidden logic
 
+- The due date uses the laboratory’s date format. The time the calibration was performed keeps its time zone.
 - **Order**: Performed, newest first, by default; ties break on record number. Unknown sort keys fall back to the default. All calibrations of all equipment are listed.
 - Passing records count for fitness only once accepted; failures count immediately.
 - The Accept link is a convenience; the server refuses the recorder and non-reviewers on the signing page.

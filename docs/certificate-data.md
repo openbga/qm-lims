@@ -12,6 +12,10 @@ The copy attached to the PDF and the downloaded copy are the same bytes. Staff s
 
 A version issued before certificate data existed has no data. Its PDF is the issued record.
 
+## Laboratory and manufacturer
+
+Earlier files may omit these fields. New versions carry the approved issuing laboratory in `issuing_laboratory` with `name`, `address` and `telephone`. The `lot` object adds `manufacturer`, `manufacturer_location`, `manufacturer_batch`, `supplier` (when different) and `manufactured_on` (calendar date). A supplier’s lot number never substitutes for a missing manufacturer’s batch number. For on-site manufacture the approved laboratory supplies the name and address.
+
 ## Conventions
 
 | Topic | Convention |
@@ -29,12 +33,14 @@ A version issued before certificate data existed has no data. Its PDF is the iss
 |---|---|
 | `schema` | `oq.certificate-data/1` |
 | `certificate` | `number`, `version`, `kind` (`issue` or `amendment`), `amends_version` and `amendment_reason` for an amendment, `recipient` (or null for a general certificate), `scope` (the customer or market scope the certificate is for, or null for all of the lot's requirements), `issued_by`, `issued_at`, `remarks`, `statement` (what the certificate does and does not attest), `synthetic_data` and `notice` |
-| `lot` | `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, and `reassessment` when a reassessment gave the retest date |
+| `issuing_laboratory` | Approved laboratory contact details, where present (see above) |
+| `lot` | Manufacturer and receipt details as above, `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, and `reassessment` when a reassessment gave the retest date |
 | `disposition` | The signed QC disposition: `decision`, `signer`, `signed_at`, `lot_revision` |
 | `rules` | The lot's rule set: `code`, `version`, `revision`, `segment`, effective period and `required_tests` (null on a certificate for one scope) |
 | `additional_rules` | Additional rule sets that apply to the lot (empty on a certificate for one scope) |
 | `specifications` | `code`, `version`, `scope` and `sha256` of each specification version the certificate reports against |
 | `methods` | `code`, `version`, controlled `document`, `suitability`, `batch_qc_required` with the number of `batch_qc_checks`, and `sha256` of each method version, once each; a method the snapshot gives as text is `{"text": ...}` |
+| `inspections` | Only for inspection by lot size. Each row gives the test `code`, `scope`, `population` in whole items, approved band `minimum` and `maximum`, inspection `level` and `severity`. A full certificate adds `applied` for each statement. A certificate for one scope includes only its own rows and omits `applied`. |
 | `requirement_decisions` | Where the lot's specifications state a test differently: the statement applied, those not applied and the signed decision |
 | `results` | The laboratory's results: `test`, `name`, `sample`, `method`, `contract_laboratory` (who performed the test, when not this laboratory), `replicates`, `reportable`, `unit`, `limits` (the printed `acceptance` text, and numeric limits as values with whether each boundary is included; a result of a line that states the laboratory's expanded measurement uncertainty adds `decision_rule`: the `rule` (`simple` or `guarded` acceptance, or `non_binary` for a non-binary statement), the expanded `uncertainty` U in the result's unit, its `coverage_factor` k, the `basis` where it was evaluated, and the `acceptance_lower` and `acceptance_upper` limits the result was judged against, null where there is no such limit; a rule whose guard band is not U itself, and every non-binary statement, also has the `multiplier` r and the `guard_band` w in the result's unit, and a non-binary statement the result's `statement`: `pass`, `conditional_pass`, `conditional_fail` or `fail`) and the independent `review`. A result judged by an acceptance table in stages also has `stage`: the stage its units `reached`, the stages there are (`of`) and the `units` tested, with `quantity` `acceptance_value` when the reportable value is the acceptance value of a content-uniformity or mass-variation test rather than the mean of the units (for mass variation also the `mass_unit` its units were weighed in and the `assay` result A its contents were estimated with: `test_code`, `value`, `unit`), `quantity` `outcome` and the number of units `conforming` when the result is the outcome of a disintegration test, or `quantity` `nonconforming` with what was counted (`counts`: `items` for nonconforming units, `nonconformities`) and the units `inspected` when the result is the count of a plan of sampling by attributes, whose `units` are then its samples |
 | `supplier_results` | Results stated on a supplier's certificate and accepted in place of a test: what the supplier `stated`, the `specification` it is compared with (as printed), the supplier's certificate, the supplier, the qualification and who `accepted` it |
@@ -48,6 +54,12 @@ A version issued before certificate data existed has no data. Its PDF is the iss
 | `identifiers` | `evidence_sha256`, `assignment_sha256` and the `requirement_sources` the certificate prints, in order (a source repeated by the next result once) |
 
 On a certificate for one scope, each laboratory result and each supplier result carries `conformity`: the result as judged against that scope's specification, with its requirement and outcome. Its `reportable` and `limits` are null there, because the values the lot was released against may be another specification's, which that certificate does not name; for the same reason its `conformity` does not say whether that specification was the one applied to the lot. On the certificate of all of the lot's requirements, `conformity` lists every specification's statement and says which one was `applied`, as the printed table does.
+
+## Results for individual containers
+
+For a line marked **For each sampled container**, one result carries a `container_summary`. Its integer fields `count`, `total` and `required` give the distinct containers with qualifying reviewed results, the largest current lot total and the plan minimum at QC disposition. A plan naming a validated procedure adds `validated_procedure`. Each contributing review in `reviews` identifies its `container`, signer, signing time and revision. A test with contract laboratory reports adds `contract_reports`.
+
+No one sample or reading represents the group. `sample` and `review` are null, `replicates` is empty, and the lot record retains the individual results. For example, `reportable` can read “Conforms, 3 of 6 containers”. On a certificate of one scope this appears in `conformity.result` after every individual result has been checked against that scope. For a scope that states the test for information only, `conformity.outcome` is `information` and `conformity.result` gives the count alone, for example “3 of 6 containers”. A non-binary statement retains the least favourable individual decision.
 
 ## Changes to the format
 

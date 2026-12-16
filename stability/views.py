@@ -26,10 +26,13 @@ from analytical.contracts import parse_requirement, resolve_pull
 from analytical.models import AnalyticalTest
 from catalog.units import plain
 from catalog.web import can as active_with
+from core.display import display_day
 from core.services import require_role
 from laboratory.ui import (
     access,
     action,
+    calendar_day,
+    calendar_period,
     cell,
     critical,
     day,
@@ -51,7 +54,7 @@ from laboratory.ui import (
     when,
 )
 
-from . import excursions, gates, reserves, services, shelf_life_views, testing
+from . import excursions, gates, programme_views, reserves, services, shelf_life_views, testing
 from .evidence import (
     CONFORMS,
     FAILS,
@@ -87,6 +90,7 @@ from .models import (
     StorageLocation,
     Study,
 )
+from .programme import programme
 
 HOME = "Stability and retention"
 
@@ -183,9 +187,16 @@ def pulls_to_accept(user, queryset=None):
 def overview(request):
     access(request.user)
     today = timezone.localdate()
+    lines = programme(today).lines
     pulls = Pull.objects.all()  # the pull list's base: each count is its filter's rows
     link = reverse("stability:pull_list")
     queues = [
+        (
+            "Yearly enrolment due",
+            sum(1 for line in lines if line.outstanding),
+            "danger" if any(line.status == "Overdue" for line in lines) else "warning",
+            reverse("planning:reminders") + "?kind=enrolment",
+        ),
         (
             "Pulls overdue",
             _pull_filter(pulls, "overdue", today).count(),
@@ -255,9 +266,10 @@ def overview(request):
     ]
     return render(
         request,
-        "ops/overview.html",
+        "stability/overview.html",
         {
             "page_title": "Stability and retention",
+            "lines": lines,
             "tabs": section_tabs(request),
             "intro": "Protocol-driven pulls, reserve samples, retention obligations and holds. "
             "A pull is tested in the system against the acceptance criteria of its protocol, "
@@ -333,10 +345,15 @@ def protocol_list(request):
     )
     rows = [
         [
-            cell(p.identifier, reverse("stability:protocol_detail", args=[p.pk]), sub=p.title),
+            cell(
+                p.identifier,
+                reverse("stability:protocol_detail", args=[p.pk]),
+                sub=p.title,
+                identifier=True,
+            ),
             p.product,
             _protocol_state(p),
-            day(timezone.localdate(p.approved_at)) if p.approved_at else "",
+            calendar_day(timezone.localdate(p.approved_at)) if p.approved_at else "",
         ]
         for p in page
     ]
@@ -393,7 +410,7 @@ def protocol_new(request):
 def protocol_detail(request, pk):
     access(request.user)
     p = get_object_or_404(
-        Protocol.objects.select_related("author", "specification__material"), pk=pk
+        Protocol.objects.select_related("author", "specification__material", "material"), pk=pk
     )
     user = request.user
     conditions = list(p.conditions.all())
@@ -448,6 +465,7 @@ def protocol_detail(request, pk):
         state=_protocol_state(p),
         facts=[
             ("Product", p.product),
+            *programme_views.rule_facts(p),
             (
                 "Protocol document",
                 external_link(p.document_url, p.document_ref)
@@ -468,6 +486,7 @@ def protocol_detail(request, pk):
         actions=actions,
         notice=notice,
         sections=[
+            *programme_views.protocol_sections(p, user),
             section(
                 "Storage conditions",
                 [
@@ -641,12 +660,14 @@ def protocol_approve(request, pk):
         title=f"Approve {p.identifier}",
         identifier=p.identifier,
         meaning="approved",
-        meaning_text="You approve the complete protocol: its conditions, timepoints and tests, "
+        meaning_text="You approve the complete protocol, including any yearly enrolment rule, "
+        "its conditions, timepoints and tests, "
         "and the specification that states their acceptance criteria where one is named. "
         "Earlier approved versions of this code are superseded.",
         button="Sign and approve",
         facts=[
             ("Product", p.product),
+            *programme_views.rule_facts(p),
             ("Conditions", p.conditions.count()),
             ("Timepoints", p.timepoints.count()),
             (
@@ -736,6 +757,18 @@ def _study_state(study):
     return status(study.get_state_display(), tone)
 
 
+def _closure(study):
+    if not study.packaging:
+        return study.container_closure
+    note = f"Primary packaging: {study.packaging}"
+    if study.additional_reason:
+        note += f" · Additional study: {study.get_additional_reason_display()}"
+    # The usual clipped sub-line can hide the entire additional-study reason.
+    return format_html(
+        '{}<small class="d-block vr-muted">{}</small>', study.container_closure, note
+    )
+
+
 @login_required
 def study_list(request):
     access(request.user)
@@ -762,14 +795,16 @@ def study_list(request):
                 s.identifier,
                 reverse("stability:study_detail", args=[s.pk]),
                 sub=s.protocol.identifier,
+                identifier=True,
             ),
             cell(
                 s.lot.number,
                 reverse("quality:lot_detail", args=[s.lot_id]),
                 sub=s.protocol.product,
+                identifier=True,
             ),
-            s.container_closure,
-            day(s.start_date),
+            _closure(s),
+            calendar_day(s.start_date),
             _study_state(s),
         ]
         for s in page
@@ -777,7 +812,8 @@ def study_list(request):
     return list_page(
         request,
         title="Stability studies",
-        intro="One study per approved protocol, lot and container closure.",
+        intro="Yearly programmes allow repeat studies of a lot. Other protocols allow one study "
+        "per lot and container closure.",
         noun="studies",
         columns=[
             ("Study", "identifier", False),
@@ -801,8 +837,12 @@ def study_list(request):
 @login_required
 def study_new(request):
     require_role(request.user, *services.AUTHORS)
-    initial = {"protocol": request.GET.get("protocol")} if request.method == "GET" else None
-    form = StudyForm(request.POST or None, initial=initial)
+    initial = {}
+    if request.method == "GET":
+        for key in ("protocol", "lot", "packaging"):
+            if key in request.GET:
+                initial[key] = request.GET[key]
+    form = StudyForm(request.POST if request.method == "POST" else None, initial=initial)
     if request.method == "POST" and form.is_valid():
         study, _ = run_form(
             request,
@@ -839,8 +879,8 @@ def _pull_row(pull, user, today):
     waiting = {"scheduled": "Record pull", "pulled": "Accept pull"}.get(pull.state, "")
     return [
         cell(pull.timepoint.__str__(), reverse("stability:pull_detail", args=[pull.pk])),
-        day(pull.due_date),
-        f"{day(pull.window[0])} to {day(pull.window[1])}",
+        calendar_day(pull.due_date),
+        calendar_period(*pull.window),
         status(label, tone),
         cell(", ".join(pull.timepoint.test_codes)),
         person(pull.pulled_by),
@@ -877,7 +917,7 @@ def _schedule(pulls, today):
             )
         rows.append({"condition": condition, "cells": cells})
     return {
-        "columns": [{"label": label, "date": day(date)} for (_, label), date in columns],
+        "columns": [{"label": label, "date": date} for (_, label), date in columns],
         "rows": rows,
     }
 
@@ -889,8 +929,7 @@ def _next_pull(pulls, today):
     if not scheduled:
         return ""
     pull = min(scheduled, key=lambda p: (p.due_date, p.pk))
-    due = day(pull.due_date)
-    detail = format_html('{} · due <time datetime="{}">{}</time>', pull.timepoint, due, due)
+    detail = format_html("{} · due {}", pull.timepoint, calendar_day(pull.due_date))
     label, tone = _pull_tone(pull, today)
     if tone in ("danger", "warning"):  # overdue or due now: the fact that must not hide
         return critical(label, tone, detail)
@@ -961,7 +1000,10 @@ def study_detail(request, pk):
         state=_study_state(s),
         facts=[
             ("Next pull", _next_pull(pulls, today)),
-            ("Lot", cell(s.lot.number, reverse("quality:lot_detail", args=[s.lot_id]))),
+            (
+                "Lot",
+                cell(s.lot.number, reverse("quality:lot_detail", args=[s.lot_id]), identifier=True),
+            ),
             (
                 "Protocol",
                 cell(
@@ -971,11 +1013,17 @@ def study_detail(request, pk):
                 ),
             ),
             ("Container and closure", s.container_closure),
+            *([("Primary packaging", s.packaging)] if s.packaging else []),
+            *(
+                [("Additional study", s.get_additional_reason_display())]
+                if s.additional_reason
+                else []
+            ),
             ("Lot rule basis at start", cell(s.rule_basis, code=True) if s.rule_basis else ""),
             ("Started by", person(s.created_by)),
             *([("Closed", when(s.closed_at))] if s.closed_at else []),
         ],
-        meta=[("Time zero", day(s.start_date)), ("Record revision", s.revision)],
+        meta=[("Time zero", calendar_day(s.start_date)), ("Record revision", s.revision)],
         actions=actions,
         sections=[
             section(
@@ -1208,8 +1256,8 @@ def pull_list(request):
         rows.append(
             [
                 cell(str(p), reverse("stability:pull_detail", args=[p.pk])),
-                day(p.due_date),
-                f"{day(p.window[0])} to {day(p.window[1])}",
+                calendar_day(p.due_date),
+                calendar_period(*p.window),
                 status(label, tone),
                 ", ".join(p.timepoint.test_codes),
             ]
@@ -1381,11 +1429,11 @@ def pull_detail(request, pk):
             for fact in [
                 (
                     "Due",
-                    critical(label, tone, day(p.due_date))
+                    critical(label, tone, calendar_day(p.due_date))
                     if p.state == "scheduled" and tone in ("danger", "warning")
-                    else day(p.due_date),
+                    else calendar_day(p.due_date),
                 ),
-                ("Window", f"{day(p.window[0])} to {day(p.window[1])}"),
+                ("Window", calendar_period(*p.window)),
                 (
                     "Study",
                     cell(
@@ -1395,7 +1443,7 @@ def pull_detail(request, pk):
                     ),
                 ),
                 ("Required tests", ", ".join(p.timepoint.test_codes)),
-                ("Pulled on", day(p.pulled_on)),
+                ("Pulled on", calendar_day(p.pulled_on)),
                 ("Pulled by", person(p.pulled_by)),
                 (
                     "Quantity",
@@ -1819,10 +1867,10 @@ def _examination_cell(due, today):
     if due is None:
         return ""
     if due < today:
-        return status(f"Overdue since {due.isoformat()}", "danger")
+        return status(f"Overdue since {display_day(due)}", "danger")
     if due <= today + timedelta(days=reserves.EXAMINATION_NOTICE_DAYS):
-        return status(f"Due {due.isoformat()}", "warning")
-    return day(due)
+        return status(f"Due {display_day(due)}", "warning")
+    return calendar_day(due)
 
 
 def _amount(value, unit):
@@ -1856,16 +1904,19 @@ def reserve_list(request):
         rows.append(
             [
                 cell(
-                    r.identifier, reverse("stability:reserve_detail", args=[r.pk]), sub=r.lot.number
+                    r.identifier,
+                    reverse("stability:reserve_detail", args=[r.pk]),
+                    sub=r.lot.number,
+                    identifier=True,
                 ),
                 cell(_amount(r.left, r.quantity_unit), numeric=True),
-                day(r.retained_on),
+                calendar_day(r.retained_on),
                 location.code if location else r.storage_location,
                 _reserve_state(r, r.left),
                 _examination_cell(
                     reserves.next_examination(r, r.last_examined or r.retained_on), today
                 ),
-                day(_retain_through(r)),
+                calendar_day(_retain_through(r)),
                 status("Active", "hold") if gates.active_holds(r.lot, r).exists() else "",
             ]
         )
@@ -1939,9 +1990,9 @@ def _obligation_row(o, user, today, retained=True):
     blocker = o.blocker(today)
     return [
         o.get_anchor_kind_display(),
-        day(o.anchor_date),
+        calendar_day(o.anchor_date),
         cell(o.offset_months, numeric=True),
-        day(o.retain_until),
+        calendar_day(o.retain_until),
         o.basis,
         status("Cleared", "success") if not blocker else status("Retained", "warning"),
         cell("Set anchor", reverse("stability:anchor_set", args=[o.pk]))
@@ -1979,10 +2030,10 @@ def _examination_row(e):
         e.Finding.NOT_EXAMINED: "neutral",
     }[e.finding]
     return [
-        day(e.examined_on),
+        calendar_day(e.examined_on),
         status(e.get_finding_display(), tone),
         cell(e.observations, wrap=True),
-        cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]))
+        cell(e.hold.identifier, reverse("stability:hold_detail", args=[e.hold_id]), identifier=True)
         if e.hold_id
         else "",
         person(e.recorded_by),
@@ -2014,7 +2065,7 @@ def reserve_detail(request, pk):
             "tone": "info",
             "label": "Disposed of",
             "text": f"This reserve sample was disposed of on "
-            f"{timezone.localdate(r.disposed_at).isoformat()}. Nothing more is recorded on it; "
+            f"{display_day(timezone.localdate(r.disposed_at))}. Nothing more is recorded on it; "
             "its custody, examinations, obligations and holds stay as they were.",
         }
     elif due is not None and due < today:
@@ -2022,10 +2073,13 @@ def reserve_detail(request, pk):
             "tone": "warning",
             "label": "Visual examination overdue",
             "text": f"This reserve sample was due for its yearly visual examination on "
-            f"{due.isoformat()}. Record the examination, or that it was not examined and why.",
+            f"{display_day(due)}. Record the examination, or that it was not examined and why.",
         }
     facts = [
-        ("Lot", cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]))),
+        (
+            "Lot",
+            cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id]), identifier=True),
+        ),
         ("Container", r.container_description),
         ("Location", _location_cell(location, r.storage_location)),
         ("Quantity retained", _amount(r.quantity, r.quantity_unit)),
@@ -2036,7 +2090,7 @@ def reserve_detail(request, pk):
             "Multiple of test set left",
             f"{left / r.test_quantity:.2f} (minimum {r.minimum_multiple})",
         ),
-        ("Retained on", day(r.retained_on)),
+        ("Retained on", calendar_day(r.retained_on)),
         (
             "Visual examination",
             r.get_examination_display()
@@ -2158,7 +2212,11 @@ def reserve_detail(request, pk):
                 [("Hold", False), ("Kind", False), ("State", False), ("Placed by", False)],
                 [
                     [
-                        cell(h.identifier, reverse("stability:hold_detail", args=[h.pk])),
+                        cell(
+                            h.identifier,
+                            reverse("stability:hold_detail", args=[h.pk]),
+                            identifier=True,
+                        ),
                         h.get_kind_display(),
                         _hold_state(h),
                         person(h.placed_by),
@@ -2295,6 +2353,7 @@ def hold_list(request):
                 h.identifier,
                 reverse("stability:hold_detail", args=[h.pk]),
                 sub=h.get_kind_display(),
+                identifier=True,
             ),
             h.lot.number,
             cell(h.reference, code=True) if h.reference else "",
@@ -2377,10 +2436,17 @@ def hold_detail(request, pk):
                 if h.state == "active"
                 else _hold_state(h),
             ),
-            ("Lot", cell(h.lot.number, reverse("quality:lot_detail", args=[h.lot_id]))),
+            (
+                "Lot",
+                cell(h.lot.number, reverse("quality:lot_detail", args=[h.lot_id]), identifier=True),
+            ),
             (
                 "Reserve sample",
-                cell(h.reserve.identifier, reverse("stability:reserve_detail", args=[h.reserve_id]))
+                cell(
+                    h.reserve.identifier,
+                    reverse("stability:reserve_detail", args=[h.reserve_id]),
+                    identifier=True,
+                )
                 if h.reserve_id
                 else "",
             ),

@@ -340,7 +340,9 @@ def _aliquot_id(source, test):
     if test.lot_id is None:
         if source == MATERIAL:
             return None
-        what = "the stability pull" if test.pull_id is not None else "the reassessment sample"
+        what = (
+            "the stability pull" if test.pull_id is not None else f"the {test.holder_word} sample"
+        )
         raise ValidationError({"source": f"Choose {what}: the test takes its portion from it."})
     if source == SAMPLE:
         return None

@@ -4,7 +4,7 @@ urls: laboratory:calibration_new
 views: laboratory.views.calibration_new
 templates: ops/form.html
 models: laboratory.Calibration, laboratory.Equipment, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-15
 summary: Record a calibration or verification for one instrument. A pass counts once a different reviewer accepts it; a failure takes the equipment out of service at once.
 ---
 
@@ -58,6 +58,8 @@ Record a calibration or verification event for one instrument.
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the event |
 
 ## Rules and hidden logic
+
+- For equipment waiting for verification after maintenance or repair, a passing calibration must be performed after the work and independently accepted before it counts.
 
 - Messages: "A calibration cannot be performed in the future."; "The due date cannot precede the calibration date." The due date is compared with the calibration's date in the laboratory time zone (not the UTC date), so a calibration late on 1 June local time may have a due date of 1 June.
 - A passing record counts for fitness only after a different reviewer signs its acceptance. A failed record counts immediately and, if the equipment was in service, sets it Out of service in the same transaction (events `calibration.recorded` and `equipment.out_of_service`). The success message says so.

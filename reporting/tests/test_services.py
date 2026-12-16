@@ -15,7 +15,7 @@ from reporting import render, services
 from reporting.models import Report, ReportVersion
 from reporting.tests.conftest import PIN, build_lot
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def issue(people, lot, actor="quality", **overrides):

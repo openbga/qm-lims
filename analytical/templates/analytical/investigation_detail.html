@@ -4,10 +4,10 @@
 {% block page_heading %}<span class="vr-id">{{ inv.label }}</span> out-of-specification investigation{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% include "analytical/_investigation_status.html" with inv=inv plain=True only %}</li>
-  {% if inv.lot_id %}<li>Lot <a href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
-  {% elif inv.test.reassessment_id %}<li>Reassessment <a href="{% url 'quality:reassessment_detail' inv.test.reassessment_id %}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
-  {% else %}<li>Stability pull <a href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
-  <li>Opened <time datetime="{{ inv.opened_at|date:'c' }}">{{ inv.opened_at|date:"Y-m-d H:i T" }}</time></li>
+  {% if inv.lot_id %}<li>Lot <a class="vr-id-link" href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
+  {% elif inv.test.reassessment_id %}<li>{{ inv.test.reassessment.subject_name }} <a class="vr-id-link" href="{{ inv.test.subject_url }}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
+  {% else %}<li>Stability pull <a class="vr-id-link" href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
+  <li>Opened {{ inv.opened_at|when:"record" }}</li>
   <li>Revision {{ inv.revision }}</li>
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}
@@ -18,6 +18,8 @@
 {% if inv.is_open %}
 {% if inv.lot_id %}
 {% notice tone="hold" label="Lot held" %}{{ inv.trigger }}. Lot {{ inv.lot.number }} cannot receive an approving QC disposition until quality signs a conclusion. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported.{% endnotice %}
+{% elif inv.test.reassessment.event %}
+{% notice tone="hold" label="Additional testing held" class="text-break" %}{{ inv.trigger }}. Conclude this investigation before signing the comparison for {{ inv.test.reassessment.label }}. A confirmed failure needs a linked impact assessment or a reason none is needed. The signed QC disposition stays unchanged.{% endnotice %}
 {% elif inv.test.reassessment_id %}
 {% notice tone="hold" label="Reassessment held" class="text-break" %}{{ inv.trigger }}. Reassessment {{ inv.test.reassessment.label }} cannot be concluded until quality signs a conclusion of this investigation. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported. A confirmed failure is concluded on the reassessment as the end of the lot's use. The record of lot {{ inv.test.source_lot.number }} is not changed by this investigation.{% endnotice %}
 {% else %}
@@ -28,22 +30,35 @@
     {% fact label="Outcome" %}{{ inv.get_outcome_display }}{% endfact %}
     {% if inv.assignable_cause %}{% fact label="Assignable cause" %}{{ inv.assignable_cause|linebreaksbr }}{% endfact %}{% endif %}
     {% fact label="Conclusion" %}{{ inv.conclusion|linebreaksbr }}{% endfact %}
-    {% fact label="Closed" %}<time datetime="{{ inv.closed_at|date:'c' }}">{{ inv.closed_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+    {% fact label="Closed" %}{{ inv.closed_at|when:"record" }}{% endfact %}
   </dl>{% endpanel %}
 {% endif %}
 {% panel title="Nonconformance" heading_id="nonconformance-heading" class="mb-3" %}
-  {% fill actions %}{% if can_record_nonconformance %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">{% if nonconformance %}Correct nonconformance{% else %}Record nonconformance{% endif %}</a>{% endif %}{% endfill %}
-  {% if nonconformance %}<dl class="vr-facts">
+  {% fill actions %}{% if can_cancel_handoff %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">Cancel Lab Ops request</a>{% elif can_record_nonconformance %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'analytical:investigation_nonconformance' inv.pk %}">{% if nonconformance %}Correct nonconformance{% else %}Record nonconformance{% endif %}</a>{% endif %}{% endfill %}
+  {% if lab_ops_request.active %}<dl class="vr-facts">
+    {% fact label="Quality system" value="OpenBGA Lab Ops" %}
+    {% fact label="Lab Ops request" wide=True %}{% if lab_ops_request.number %}<a class="vr-id-link" href="{{ lab_ops_request.link }}" rel="noopener noreferrer">{{ lab_ops_request.number }}</a>{% else %}{{ lab_ops_request.summary }}{% endif %}{% endfact %}
+    {% if lab_ops_status %}{% fact label="Lab Ops status" %}{% include "ops/_cell.html" with cell=lab_ops_status only %}{% endfact %}{% endif %}
+    {% fact label="Requested by" %}{{ lab_ops_request.requested_by|person }}{% endfact %}
+    {% if inv.nonconformance.kind == "lab_ops_request" %}{% fact label="Conclusion" value="The signed conclusion kept the waiting request" %}{% elif inv.nonconformance.kind == "reference" %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
+  </dl>
+  {% elif nonconformance %}<dl class="vr-facts">
     {% fact label="Quality system" value=nonconformance.system %}
-    {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
-    {% fact label="Recorded" %}{{ nonconformance.row.recorded_by|person }} · <time datetime="{{ nonconformance.row.recorded_at|date:'c' }}">{{ nonconformance.row.recorded_at|date:"Y-m-d H:i T" }}</time> · {{ nonconformance.row.get_step_display|lower }}{% endfact %}
-    {% if nonconformance.row.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.row.corrected_by|person }} · <time datetime="{{ nonconformance.row.corrected_at|date:'c' }}">{{ nonconformance.row.corrected_at|date:"Y-m-d H:i T" }}</time> · revision {{ nonconformance.row.revision }}{% endfact %}{% endif %}
+    {% fact label="Number" class="vr-id" %}{% if nonconformance.link %}<a class="vr-id-link" href="{{ nonconformance.link }}" rel="noopener noreferrer">{{ nonconformance.number }}</a>{% else %}{{ nonconformance.number }}{% endif %}{% endfact %}
+    {% fact label="Recorded" %}{{ nonconformance.row.recorded_by|person }} · {{ nonconformance.row.recorded_at|when:"record" }} · {{ nonconformance.row.get_step_display|lower }}{% endfact %}
+    {% if nonconformance.row.corrected_at %}{% fact label="Corrected" %}{{ nonconformance.row.corrected_by|person }} · {{ nonconformance.row.corrected_at|when:"record" }} · revision {{ nonconformance.row.revision }}{% endfact %}{% endif %}
     {% if nonconformance.kept %}{% fact label="Conclusion" value="Kept by the signed conclusion" %}{% endif %}
   </dl>
   {% elif inv.nonconformance.kind == "not_needed" %}<dl class="vr-facts">
     {% fact label="Nonconformance" value="None needed, as signed with the conclusion" %}
     {% fact label="Reason" wide=True %}{{ inv.nonconformance.reason|linebreaksbr }}{% endfact %}
   </dl>
+  {% elif lab_ops_request %}<dl class="vr-facts">
+    {% fact label="Lab Ops request" value="Cancelled" %}
+    {% fact label="Cancelled" %}{{ lab_ops_request.cancelled_by|person }} · {{ lab_ops_request.cancelled_at|when:"record" }}{% endfact %}
+    {% fact label="Reason" wide=True %}{{ lab_ops_request.cancellation_reason|linebreaksbr }}{% endfact %}
+  </dl>
+  {% if inv.is_open %}<p class="vr-muted mb-0">No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed.</p>{% endif %}
   {% elif inv.is_open %}<p class="vr-muted mb-0">No nonconformance is recorded. A confirmed result is concluded with its nonconformance, or with the reason none is needed.</p>
   {% else %}<p class="vr-muted mb-0">No nonconformance was recorded.</p>{% endif %}
 {% endpanel %}

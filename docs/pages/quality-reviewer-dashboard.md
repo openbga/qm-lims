@@ -4,7 +4,7 @@ urls: quality:reviewer_dashboard
 views: quality.dashboard.reviewer
 templates: quality/role_dashboard.html, quality/includes/queue.html
 models: planning.Threshold, analytical.AnalyticalTest, monitoring.Sample, monitoring.Isolate, analytical.Isolate, stability.Pull, quality.Lot, quality.SupplierResultAcceptance, laboratory.Calibration, laboratory.ReagentLot
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 summary: What waits for a reviewer's signature: tests, monitoring samples, isolate identifications, stability pulls, supplier results, calibrations and reagent lots, how long each has waited, and what you cannot sign yourself.
 ---
 
@@ -46,16 +46,16 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 
 - Sign-in required. Only holders of the **reviewer** role can open it; every other account receives 403, including admin and quality accounts without the reviewer role.
 - **New material lot** is shown only to people who also hold the **analyst** role.
-- The home address opens the first dashboard held, in the order quality, reviewer, analyst, admin: a reviewer who is also an analyst lands here, but one who also holds the quality role lands on the [Quality dashboard](/dashboard/quality/). A tab chosen last is opened instead while it is still offered. Shared demonstration accounts keep none.
+- The home address opens the first dashboard held, in the order quality, reviewer, analyst, auditor, admin: a reviewer who is also an analyst lands here, but one who also holds the quality role lands on the [Quality dashboard](/dashboard/quality/). A tab chosen last is opened instead while it is still offered. Shared demonstration accounts keep none.
 - Signing is done on the record, not here: the page records nothing and signs nothing.
 
 ## Layout
 
-- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer**, then **Analyst** when the person holds the analyst role, then **Admin** when the person holds the admin role, then **QC flow**. A reviewer always has at least **Reviewer** and **QC flow**.
+- **Tabs** above the header: **Quality** when the person holds the quality role, then **Reviewer**, then **Analyst** when the person holds the analyst role, then **Auditor** and **Admin** when the person holds those roles, then **QC flow**. A reviewer always has at least **Reviewer** and **QC flow**.
 - **Header**: title "Reviewer dashboard", today's date and week, and **New material lot** for analysts.
 - One card per section, in this order (work first, then risk). A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count. When the count is not zero it also shows the parts that need attention first (red "N out of specification", "N overdue", amber "N due today", "N waiting over X days"), then the oldest date with a label. At zero the row is muted and gives a sentence.
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue | Oldest | Opens | Zero sentence |
@@ -81,7 +81,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 | **New material lot** | The person also holds the analyst role | Reviewer and analyst | Opens the New material lot form |
 | A queue name | Always (not on Waiting too long) | Reviewer | Opens its list with the filter above |
 | A record in **Oldest waiting** | Something waits | Reviewer | Opens the test, sample, isolate, pull, lot, calibration's equipment or reagent lot |
-| **Quality** / **Reviewer** / **Analyst** / **Admin** / **QC flow** tab | Always (only the tabs held) | Reviewer | Opens that tab through the home address, which keeps it as the tab chosen |
+| **Quality** / **Reviewer** / **Analyst** / **Auditor** / **Admin** / **QC flow** tab | Always (only the tabs held) | Reviewer | Opens that tab through the home address, which keeps it as the tab chosen |
 
 ## Fields
 
@@ -99,6 +99,7 @@ The reviewer's tab of the home page: what waits for the signed-in reviewer's sig
 
 ## Rules and hidden logic
 
+- Queue counts, waiting days and calendar dates use the laboratory's display formats. An entry with a recorded time still includes its time zone.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the rows listed when it is opened. A record signed or changed between the two readings can change it.
 - **What is left out**: a record the signing itself would refuse you in particular, such as one whose data you recorded. A test stays in your queue only when none of its observations, submission, batch QC, raw data files, plates started or ended, start of testing, sample used or its withdrawal is yours and, where its method version asks for qualified reviewers, you hold a current qualification to review that method. Pulls, supplier results, calibrations, reagent lots and isolates apply their own authorship rule, listed on their lists.
 - **Refusals that apply to everyone** (an expired reagent, a missing growth-promotion check, an excursion awaiting review, closed isolates) are not applied here: the record still awaits review and still counts.

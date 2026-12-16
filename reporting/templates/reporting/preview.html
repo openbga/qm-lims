@@ -33,7 +33,7 @@
 {% endif %}
 {% if not amending and reports %}
 {% panel title="Certificates already opened for this lot" heading_id="existing-heading" class="mb-3" %}
-  <ul class="mb-0">{% for r in reports %}<li><a href="{% url 'reporting:detail' r.pk %}">{{ r.number }}</a> · {{ r.recipient|default:"General" }}{% if r.scope %} · for scope {{ r.scope }}{% endif %} · {{ r.status_label }}</li>{% endfor %}</ul>
+  <ul class="mb-0">{% for r in reports %}<li><a class="vr-id-link" href="{% url 'reporting:detail' r.pk %}">{{ r.number }}</a> · {{ r.recipient|default:"General" }}{% if r.scope %} · for scope {{ r.scope }}{% endif %} · {{ r.status_label }}</li>{% endfor %}</ul>
 {% endpanel %}
 {% endif %}
 {% include "reporting/_certificate.html" with snapshot=snapshot scope=scope only %}

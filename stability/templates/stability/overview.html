@@ -1,0 +1,23 @@
+{% extends "ops/overview.html" %}
+{% load ui %}
+{% block content %}
+  {{ block.super }}
+  {% if lines %}
+    {% panel title="Yearly enrolment" heading_id="enrolment-heading" table=True class="mt-3" %}
+      <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="enrolment-heading">
+        <caption class="visually-hidden">Distinct lots on study against the rule for each manufacture year and primary packaging type</caption>
+        <thead><tr><th scope="col">Protocol, year and packaging</th><th scope="col">Material</th><th scope="col" class="text-end">Distinct lots</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          {% for line in lines %}
+            <tr>
+              <th scope="row"><a class="vr-row-link" href="{% url 'stability:enrolment' line.protocol.pk line.year line.position %}">{{ line.protocol.identifier }} · {{ line.year }} · {{ line.packaging }}</a></th>
+              <td>{{ line.protocol.material }}</td>
+              <td class="text-end vr-data">{{ line.total }} of {{ line.required }}</td>
+              <td>{% status label=line.status tone=line.tone %}{% with note=line.note %}{% if note %}<span class="vr-sub" title="{{ note }}">{{ note }}</span>{% endif %}{% endwith %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    {% endpanel %}
+  {% endif %}
+{% endblock %}

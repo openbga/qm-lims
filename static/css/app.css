@@ -157,6 +157,7 @@
   --vr-shadow-scroll-top: 0 6px 14px -8px rgba(20, 26, 34, 0.24);
   --vr-shadow-scroll-bottom: 0 -6px 14px -8px rgba(20, 26, 34, 0.24);
   --vr-shadow-drawer: -12px 0 32px rgba(20, 26, 34, 0.09), -1px 0 0 rgba(20, 26, 34, 0.05);
+  --vr-shadow-drawer-rtl: 12px 0 32px rgba(20, 26, 34, 0.09), 1px 0 0 rgba(20, 26, 34, 0.05);
 }
 
 [data-bs-theme="dark"] {
@@ -266,6 +267,7 @@
   --vr-shadow-scroll-top: 0 6px 14px -8px rgba(0, 0, 0, 0.6);
   --vr-shadow-scroll-bottom: 0 -6px 14px -8px rgba(0, 0, 0, 0.6);
   --vr-shadow-drawer: -14px 0 36px rgba(0, 0, 0, 0.45), -1px 0 0 rgba(255, 255, 255, 0.04);
+  --vr-shadow-drawer-rtl: 14px 0 36px rgba(0, 0, 0, 0.45), 1px 0 0 rgba(255, 255, 255, 0.04);
 }
 
 /* Print: one light, high-contrast palette whatever the screen mode; pills print as text and icon
@@ -648,6 +650,7 @@ a:hover,
    slashed-zero figures, so 0/O stay distinct and digits line up. */
 time,
 .vr-id,
+.vr-id-link,
 .vr-data,
 .vr-count,
 .vr-timeline-meta,
@@ -659,13 +662,23 @@ time,
 
 /* Identifiers display verbatim: an uppercase role (panel title, fact label, table head, route
    label) never changes their case or spacing. */
-:is(.vr-id, .vr-data, code, kbd, samp, [data-identifier]) {
+:is(.vr-id, .vr-id-link, .vr-data, code, kbd, samp, [data-identifier]) {
   text-transform: none;
   letter-spacing: 0;
 }
 
 .vr-id {
   color: var(--vr-text-strong);
+  font-weight: var(--vr-font-weight-bold);
+  white-space: nowrap;
+}
+
+/* A linked identifier outside a table's first column (there it is a.vr-row-link.vr-id): the
+   figures, weight and single line of .vr-id in the link colour of both themes, underlined on
+   hover like any link. It stays an inline box, so the punctuation after it never starts a line.
+   A label made of an identifier and words (a stability pull: study · time point) adds .text-wrap
+   to break at its spaces. In a table it is a regular-weight link. */
+.vr-id-link {
   font-weight: var(--vr-font-weight-bold);
   white-space: nowrap;
 }
@@ -1514,7 +1527,7 @@ details.card[open] > summary .vr-panel-chevron {
 /* ================================================================ Application shell */
 
 /* The shell: the top bar and the sidebar are one mineral-grey surface. The content ground is a
-   sheet laid into it, its top-left corner rounded where it meets the shell. No edges between
+   sheet laid into it, its top corner rounded where it meets the sidebar. No edges between
    them. Sign-in pages have their own layout (Entrance pages, below). */
 .vr-app {
   background-color: var(--vr-topbar-bg);
@@ -1523,7 +1536,7 @@ details.card[open] > summary .vr-panel-chevron {
 .vr-skip:focus {
   position: fixed !important;
   top: var(--vr-space-2);
-  left: var(--vr-space-2);
+  inset-inline-start: var(--vr-space-2);
   z-index: var(--vr-z-skip);
   padding: var(--vr-space-2) var(--vr-space-3);
   background: var(--vr-raised);
@@ -1585,10 +1598,39 @@ details.card[open] > summary .vr-panel-chevron {
 }
 
 .vr-topbar-end {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: var(--vr-space-1);
+}
+
+/* Longer translated controls need room on tablet widths too. The mark, action labels and
+   accessible brand name stay intact as the visible product name shortens. */
+@media (min-width: 576px) and (max-width: 991.98px) {
+  .vr-topbar[dir="rtl"] .vr-topbar-btn {
+    --bs-btn-padding-x: var(--vr-space-2);
+  }
+
+  .vr-topbar[dir="rtl"] > .vr-brand {
+    min-width: 0;
+    gap: var(--vr-space-1-5);
+  }
+
+  .vr-topbar[dir="rtl"] > .vr-brand > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .vr-topbar[dir="rtl"] .vr-brand img,
+  .vr-topbar[dir="rtl"] > button {
+    flex-shrink: 0;
+  }
+
+  .vr-topbar[dir="rtl"] .vr-topbar-user {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Reserve space for every action on phones, including with wider system fonts.
@@ -1597,6 +1639,14 @@ details.card[open] > summary .vr-panel-chevron {
   .vr-topbar {
     gap: var(--vr-space-1-5);
     padding: 0 var(--vr-space-2);
+  }
+
+  .vr-topbar[dir="rtl"] .vr-topbar-btn {
+    --bs-btn-padding-x: var(--vr-space-1-5);
+  }
+
+  .vr-topbar[dir="rtl"] > .vr-brand {
+    gap: var(--vr-space-1-5);
   }
 
   .vr-topbar > .vr-brand {
@@ -1656,6 +1706,7 @@ details.card[open] > summary .vr-panel-chevron {
 }
 
 .vr-whatsnew-badge {
+  direction: ltr;
   min-width: 1.25rem;
   padding: 0 var(--vr-space-1-5);
   border-radius: var(--vr-radius-pill);
@@ -1680,6 +1731,11 @@ details.card[open] > summary .vr-panel-chevron {
     padding: 0 var(--vr-space-1);
     line-height: var(--vr-line-height-snug);
   }
+
+  .vr-topbar[dir="rtl"] .vr-whatsnew-badge {
+    right: auto;
+    left: 0;
+  }
 }
 
 .vr-topbar-user {
@@ -1697,7 +1753,7 @@ details.card[open] > summary .vr-panel-chevron {
 
 /* Theme menu: the pressed option carries a check; text names the mode. */
 .vr-theme-option .vr-theme-check {
-  margin-left: auto;
+  margin-inline-start: auto;
   visibility: hidden;
   color: var(--vr-ink);
 }
@@ -1715,6 +1771,24 @@ details.card[open] > summary .vr-panel-chevron {
 .vr-sidenav {
   --bs-offcanvas-width: 17rem;
   background: var(--vr-topbar-bg);
+}
+
+/* The Bootstrap stylesheet positions the phone drawer's close button with physical margins. */
+.vr-sidenav.offcanvas-end .offcanvas-header .btn-close {
+  margin-inline: auto calc(-.5 * var(--bs-offcanvas-padding-x));
+}
+
+/* Isolate product names, licence identifiers and role names from adjacent user-supplied text. */
+.vr-topbar[dir="rtl"] .vr-brand > span,
+.vr-shell[dir="rtl"] .offcanvas-title,
+.vr-shell[dir="rtl"] .vr-app-footer > span {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.vr-topbar[dir="rtl"] .vr-topbar-role,
+.vr-shell[dir="rtl"] .vr-nav-person .vr-muted {
+  unicode-bidi: isolate;
 }
 
 .vr-main {
@@ -1740,13 +1814,19 @@ details.card[open] > summary .vr-panel-chevron {
     position: sticky;
     top: var(--vr-topbar-height);
     height: calc(100vh - var(--vr-topbar-height));
-    padding-right: var(--vr-shell-gutter);
+    padding-inline-end: var(--vr-shell-gutter);
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
 
   .vr-main {
     border-top-left-radius: var(--vr-radius-main);
+  }
+
+  /* Page content remains in English, including its writing direction. */
+  .vr-shell[dir="rtl"] > .vr-main {
+    border-top-left-radius: 0;
+    border-top-right-radius: var(--vr-radius-main);
   }
 
   .vr-shell > .vr-app-footer {
@@ -1776,7 +1856,8 @@ details.card[open] > summary .vr-panel-chevron {
 
 .vr-sidenav .offcanvas-body {
   display: block;
-  padding: var(--vr-space-2) 0 var(--vr-space-6) var(--vr-space-3);
+  padding-block: var(--vr-space-2) var(--vr-space-6);
+  padding-inline: var(--vr-space-3) 0;
 }
 
 .vr-nav-section {
@@ -1792,6 +1873,10 @@ details.card[open] > summary .vr-panel-chevron {
   padding: 0 var(--vr-space-3);
   color: var(--vr-topbar-text-muted);
   letter-spacing: 0.06em;
+}
+
+.vr-shell[dir="rtl"] .vr-nav-heading {
+  letter-spacing: normal;
 }
 
 /* Phones: the signed-in person and their roles open the Account section (the top bar has no
@@ -2419,7 +2504,8 @@ a.vr-navlink[aria-current="page"]:hover {
   --vr-row-fill: var(--vr-row-stripe);
 }
 
-.vr-table.table-hover > tbody > tr:hover > th[scope="row"]:first-child {
+.vr-table.table-hover > tbody > tr:hover > th[scope="row"]:first-child,
+.vr-table > tbody > tr:has(.vr-row-link):hover > th[scope="row"]:first-child {
   --vr-row-fill: var(--vr-row-hover);
 }
 
@@ -3554,6 +3640,24 @@ fieldset.vr-field > legend {
   white-space: nowrap;
 }
 
+/* Keep the offset with the site zone and give long zone names room on narrow records. */
+.vr-time-zone {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Let the zone wrap before a time in a scrolling table reaches the sticky row label. */
+.vr-table time:has(> .vr-time-zone) {
+  display: inline-block;
+  max-width: 22ch;
+}
+
+.vr-timeline-time .vr-time-zone,
+.vr-table time .vr-time-zone,
+.vr-facts dd time .vr-time-zone {
+  display: block;
+}
+
 .vr-timeline-body {
   margin: var(--vr-space-1) 0 0;
   font-size: var(--vr-font-size-4);
@@ -3910,6 +4014,12 @@ dialog > [data-signature-dialog].card {
   padding: var(--vr-space-0-5) var(--vr-space-2-5) var(--vr-space-0-5) var(--vr-space-2);
   font-size: var(--vr-font-size-4);
   white-space: nowrap;
+}
+
+/* Site identifiers and recorded changes may differ by a single interior space. */
+.vr-recorded-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Structured values in words ({% value_list %}): label and value rows; a nested mapping is
@@ -4783,6 +4893,12 @@ a.vr-queue-label:hover {
   height: auto;
 }
 
+.vr-trend-compact {
+  display: block;
+  width: calc(var(--vr-space-20) * 1.5);
+  height: auto;
+}
+
 .vr-trend-grid line {
   stroke: var(--vr-surface-2);
   stroke-width: var(--vr-border-width);
@@ -5001,6 +5117,24 @@ a.vr-queue-label:hover {
 
   .vr-table > tbody > tr > * {
     box-shadow: inset 0 calc(-1 * var(--vr-border-width)) 0 var(--vr-print-rule);
+  }
+
+  /* The ten columns in Planning's breakdown need room on paper, where horizontal
+     scrolling and the edge fade of the on-screen table are unavailable. */
+  .vr-main .vr-table-wrap.vr-figures-breakdown {
+    --vr-cell-px: var(--vr-space-1);
+    --vr-label-case: none;
+    --vr-label-tracking: normal;
+    mask-image: none;
+  }
+
+  .vr-figures-breakdown .vr-table > tbody > tr > td,
+  .vr-figures-breakdown .vr-table > tbody > tr > .vr-wrap {
+    min-width: 0;
+  }
+
+  .vr-figures-breakdown .vr-wrap {
+    overflow-wrap: anywhere;
   }
 }
 

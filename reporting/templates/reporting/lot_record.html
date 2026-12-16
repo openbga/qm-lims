@@ -6,7 +6,7 @@
 {% block content %}
 {% panel title="What the record holds now" heading_id="contents-heading" class="mb-3" %}
   <dl class="vr-facts">
-    {% fact label="Lot" %}<a href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a> · {{ lot.material }}{% endfact %}
+    {% fact label="Lot" %}<a class="vr-id-link" href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a> · {{ lot.material }}{% endfact %}
     {% fact label="Status" value=lot.state|capfirst %}
     {% fact label="Record revision" value=lot.revision %}
   </dl>

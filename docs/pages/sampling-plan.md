@@ -4,7 +4,7 @@ urls: sampling:plan
 views: sampling.views.plan_detail
 templates: sampling/plan_detail.html
 models: sampling.SamplingPlan, sampling.SamplingPlanRevision, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One sampling plan with every version, newest first: what to sample, the effective period, signatures and history. Quality users add versions and approve or withdraw drafts here.
 ---
 
@@ -39,6 +39,7 @@ Shows a sampling plan with every version, its content, signatures and history. Q
 - **One card per version**, newest first: heading "Version N" with status; draft buttons for quality; facts Material and stage, Containers to sample, Minimum total amount, Instructions, Rationale, Effective, Record revision, Author; then signatures or "Not signed."
 - **Empty state**: "No versions" ("Create the first version of this plan.").
 - **History**: audit events for the plan and all its versions, oldest first.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -52,7 +53,10 @@ Shows a sampling plan with every version, its content, signatures and history. Q
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Containers to sample | `SamplingPlanRevision.basis`, `parameter`, `composite_allowed` | Basis name, with the number (and "%" for percentage) and "compositing allowed" when set | — | Sampling rule. |
+| Containers to sample | `SamplingPlanRevision.basis`, `parameter` | Basis with count or percentage if applicable | — | Ordinary sampling rule. |
+| For each sampled container | `SamplingPlanRevision.basis`, `parameter`, `validated_procedure` | Basis | — | Every container unless the version names the procedure that supports a lower count. |
+| Validated procedure | `SamplingPlanRevision.validated_procedure` | Text | — | The site reference when supplied. |
+| Composites | `SamplingPlanRevision.composite_allowed`, `max_composite` | Permission and limit | — | When a previous version has no approved maximum, a composite cannot be recorded. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity`, `quantity_unit` | Decimal with unit | — | Least amount to collect. |
 | Instructions | `SamplingPlanRevision.instructions` | Text | — | Procedure. |
 | Rationale | `SamplingPlanRevision.rationale` | Text | — | Why the plan is representative. |

@@ -6,8 +6,9 @@ representative sample. Testing takes A from the assay result that counts for the
 the same sample's lineage for the testing of a lot (the sample a resample answers for), the same
 stability pull or the same reassessment. It counts when it is reviewed and conforms, its own
 investigation (if any) invalidated the original, and no investigation of that lineage is open or
-confirmed a failure; exactly one such result must exist. Until then the units are recorded but
-not judged, and the test cannot be submitted.
+confirmed a failure; exactly one such result must exist. Until then units weighed here can be
+recorded but not judged, and the test cannot be submitted. For a contract report the stated A
+must match this result at entry. The assay checked against the report stays with each mass.
 
 The submission freezes A on the test (``assay_result``) with the result; review judges the units
 with the frozen value and refuses a conforming result whose A no longer counts, so that it is
@@ -20,9 +21,11 @@ lock too, so A is read consistently under that lock.
 
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from . import lots as reagent_lots
+from .contracts import entered_number
 from .models import AnalyticalTest, Investigation
 
 STATE = AnalyticalTest.State
@@ -42,7 +45,7 @@ def _material(test):
             pull_id=test.pull_id
         )
     if test.reassessment_id is not None:
-        return f"reassessment {test.reassessment.label}", AnalyticalTest.objects.filter(
+        return test.material_text, AnalyticalTest.objects.filter(
             reassessment_id=test.reassessment_id
         )
     return "", AnalyticalTest.objects.filter(lot_id=test.lot_id)
@@ -140,6 +143,41 @@ def frozen(source):
     }
 
 
+def report_assay(record, expected_assay_id, reported_assay):
+    """Bind the reviewed test shown at entry to A as printed on the outside report."""
+    if type(expected_assay_id) is not int or expected_assay_id != record["test"]:
+        raise ValidationError("The assay result changed. Reload and check the report again.")
+    try:
+        value, text = entered_number(reported_assay, "the assay result A on the report")
+    except ValidationError as exc:
+        raise ValidationError({"reported_assay": exc.messages}) from exc
+    if value != Decimal(record["value"]):
+        raise ValidationError(
+            {
+                "reported_assay": f"The assay result on the report must match {described(record)} "
+                "exactly. Check which assay the laboratory used."
+            }
+        )
+    return {"result": record, "reported": text}
+
+
+def assay_for_units(test, current):
+    """The assay to judge these units with. Never apply a replacement assay to a report
+    that was checked against the previous one, even if they have the same value."""
+    source, refusal = assay_source(test)
+    if refusal:
+        return None, refusal
+    record = frozen(source)
+    for observation in current:
+        contract = observation.contract
+        if contract is not None and contract.get("assay", {}).get("result") != record:
+            return None, (
+                "The assay result used for this report changed. Check the report against "
+                f"{described(record)} and correct the contract laboratory result."
+            )
+    return record, None
+
+
 def assay_value(test):
     """A as the test's units are judged with it: frozen at submission, or the one that counts
     now; None while none does."""
@@ -148,8 +186,8 @@ def assay_value(test):
     if test.state != STATE.OPEN:
         # Closed before submission (or evaluated without one): judged with no assay result.
         return None
-    source, _ = assay_source(test)
-    return None if source is None else Decimal(frozen(source)["value"])
+    record, _ = assay_for_units(test, test.current_observations())
+    return None if record is None else Decimal(record["value"])
 
 
 def recording_refusal(test, current):

@@ -13,10 +13,12 @@ from django.views.decorators.http import require_http_methods
 
 from catalog.views import form_page
 from catalog.web import can, run
+from core.display import display_day, display_period
 from core.people import person
 from core.services import require_role
 from laboratory.ui import (
     action,
+    calendar_day,
     cell,
     list_page,
     make_filter,
@@ -91,15 +93,18 @@ def next_text(found):
     period = found.next_due
     if period is None:
         return ""
+    label = display_period(period.start, period.last)
     if period.state == plan.DUE:
-        return cell(period.label, sub=f"Due until {period.last.isoformat()}")
-    return cell(period.label, sub="Upcoming")
+        return cell(label, sub=f"Due until {display_day(period.last)}")
+    return cell(label, sub="Upcoming")
 
 
 def period_row(period, user=None, schedule=None):
     if period.sample_id:
         outcome = cell(
-            f"MS-{period.sample_id}", reverse("monitoring:sample_detail", args=[period.sample_id])
+            f"MS-{period.sample_id}",
+            reverse("monitoring:sample_detail", args=[period.sample_id]),
+            identifier=True,
         )
     elif period.missed:
         # Who recorded it and when are in the history; the reference leads to the QMS record.
@@ -119,7 +124,7 @@ def period_row(period, user=None, schedule=None):
         plan.EXPLAINED: "neutral",
         plan.UPCOMING: "neutral",
     }[period.state]
-    return [period.label, status(period.state_label, tone), outcome]
+    return [display_period(period.start, period.last), status(period.state_label, tone), outcome]
 
 
 PERIOD_COLUMNS = [("Period", False), ("State", False), ("Sample or reason", False)]
@@ -197,8 +202,13 @@ def schedule_list(request):
         standing = found[schedule.pk]
         rows.append(
             [
-                cell(schedule.identifier, schedule_url(schedule)),
-                cell(schedule.point.code, point_url(schedule.point), sub=schedule.point.area),
+                cell(schedule.identifier, schedule_url(schedule), identifier=True),
+                cell(
+                    schedule.point.code,
+                    point_url(schedule.point),
+                    sub=schedule.point.area,
+                    identifier=True,
+                ),
                 schedule.get_occupancy_display(),
                 plan.frequency_text(schedule),
                 next_text(standing),
@@ -329,7 +339,7 @@ def _schedule_notice(schedule, found):
             "tone": "danger",
             "label": "Missed samples",
             "text": f"{_count(len(found.unexplained), 'period')} ended with no sample and no "
-            f"reason recorded, the first {first.label}.",
+            f"reason recorded, the first {display_period(first.start, first.last)}.",
         }
     if schedule.ended_at:
         return {
@@ -341,7 +351,7 @@ def _schedule_notice(schedule, found):
         return {
             "tone": "warning",
             "label": "Sample due",
-            "text": f"One sample due by {found.current.last.isoformat()}.",
+            "text": f"One sample due by {display_day(found.current.last)}.",
         }
     return None
 
@@ -355,11 +365,11 @@ def schedule_detail(request, pk):
     periods = plan.history(schedule, today)
     point = schedule.point
     facts = [
-        ("Point", cell(point.code, point_url(point), sub=point.name)),
+        ("Point", cell(point.code, point_url(point), sub=point.name, identifier=True)),
         ("Area", point.area),
         ("Samples", schedule.get_occupancy_display()),
         ("Frequency", plan.frequency_text(schedule)),
-        ("First day", plain_day(schedule.starts_on)),
+        ("First day", calendar_day(schedule.starts_on)),
         ("Next sample", next_text(found)),
         ("Basis of the frequency", cell(schedule.basis, wrap=True)),
         ("Added by", person(schedule.created_by)),
@@ -507,7 +517,7 @@ def point_schedules_section(user, point, today):
     found = plan.standings(schedules, today)
     rows = [
         [
-            cell(s.identifier, schedule_url(s)),
+            cell(s.identifier, schedule_url(s), identifier=True),
             s.get_occupancy_display(),
             plan.frequency_text(s),
             next_text(found[s.pk]),
@@ -558,15 +568,15 @@ def _stop_standings(stops, today):
     return by_point
 
 
-def _due_text(standings):
+def _due_text(standings, *, date_text=plain_day):
     """What is due at a point: each schedule in use with a sample due now or missed."""
     parts = []
     for found in sorted(standings, key=lambda s: s.schedule.occupancy):
         occupancy = found.schedule.get_occupancy_display().lower()
         if found.due:
-            parts.append(f"{occupancy}: due until {found.current.last.isoformat()}")
+            parts.append(f"{occupancy}: due until {date_text(found.current.last)}")
         elif found.following is not None:
-            parts.append(f"{occupancy}: next from {found.following.start.isoformat()}")
+            parts.append(f"{occupancy}: next from {date_text(found.following.start)}")
         if found.unexplained:
             parts.append(f"{occupancy}: {len(found.unexplained)} missed")
     return "; ".join(parts)
@@ -594,7 +604,7 @@ def route_list(request):
             due[stop.route_id] += 1
     rows = [
         [
-            cell(route.code, route_url(route), sub=route.name),
+            cell(route.code, route_url(route), sub=route.name, identifier=True),
             cell(str(route.points), numeric=True),
             cell(str(due[route.pk]) if due[route.pk] else "", numeric=True),
             route_state(route),
@@ -694,9 +704,10 @@ def route_detail(request, pk):
         point = stop.point
         row = [
             cell(str(stop.position), numeric=True),
-            cell(point.code, point_url(point), sub=point.name),
+            cell(point.code, point_url(point), sub=point.name, identifier=True),
             point.area,
-            _due_text(by_point.get(point.pk, [])) or ("Retired" if point.retired_at else ""),
+            _due_text(by_point.get(point.pk, []), date_text=display_day)
+            or ("Retired" if point.retired_at else ""),
             stamp(stop.last_taken),
         ]
         if editable:

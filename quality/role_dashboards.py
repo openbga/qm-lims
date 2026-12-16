@@ -12,6 +12,7 @@ in its place; the others still show.
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from django.apps import apps
 from django.db import IntegrityError, transaction
@@ -42,6 +43,7 @@ DASHBOARDS = {
     "quality": Dashboard("quality", "Quality", "quality:quality_dashboard"),
     "reviewer": Dashboard("reviewer", "Reviewer", "quality:reviewer_dashboard"),
     "analyst": Dashboard("analyst", "Analyst", "quality:analyst_dashboard"),
+    "auditor": Dashboard("auditor", "Auditor", "quality:auditor_dashboard"),
     "admin": Dashboard("admin", "Admin", "quality:admin_dashboard"),
 }
 
@@ -127,6 +129,13 @@ class Queue:
     oldest_label: str = "Oldest"
     oldest_format: str = "Y-m-d"  # a date filter format: "Y-m-d H:i T" for a moment
     empty: str = ""
+
+    @property
+    def oldest_day(self):
+        """QC flow shows a calendar day even when the source is a recorded instant."""
+        if isinstance(self.oldest, datetime):
+            return timezone.localdate(self.oldest)
+        return self.oldest
 
 
 @dataclass

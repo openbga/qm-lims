@@ -82,7 +82,8 @@
     splitter.setAttribute("aria-valuemin", String(MIN));
     splitter.setAttribute("aria-valuemax", String(maxWidth()));
     splitter.setAttribute("aria-valuenow", String(width));
-    splitter.setAttribute("aria-valuetext", width + " pixels wide");
+    var label = splitter.getAttribute("data-pagedocs-width-label");
+    splitter.setAttribute("aria-valuetext", label.replace("{width}", String(width)));
     if (persist) {
       save("pagedocs.width", width);
     }
@@ -117,6 +118,7 @@
       request.abort();
     }
     request = new AbortController();
+    var focusAtStart = document.activeElement;
     body.setAttribute("aria-busy", "true");
     fetch(panel.getAttribute("data-pagedocs-endpoint") + "?path=" + encodeURIComponent(path), {
       headers: { "X-Pagedocs": "fragment" },
@@ -133,7 +135,8 @@
         body.innerHTML = html; // server-rendered, sanitized fragment from the same origin
         enhance(body);
         body.scrollTop = 0;
-        if (focusAfter) {
+        // The resize control and other links are usable while the article loads.
+        if (focusAfter && isOpen() && document.activeElement === focusAtStart) {
           focusTitle();
         }
       })
@@ -146,7 +149,7 @@
         var message = document.createElement("p");
         message.className = "pagedocs-error";
         message.setAttribute("role", "alert");
-        message.textContent = "Documentation could not be loaded. Use the full-page link or try again.";
+        message.textContent = panel.getAttribute("data-pagedocs-error");
         body.appendChild(message);
       })
       .finally(function () {
@@ -296,7 +299,7 @@
     splitter.setPointerCapture(event.pointerId);
     root.classList.add("pagedocs-resizing");
     function move(moveEvent) {
-      setWidth(window.innerWidth - moveEvent.clientX, false);
+      setWidth(panel.dir === "rtl" ? moveEvent.clientX : window.innerWidth - moveEvent.clientX, false);
     }
     function end() {
       splitter.removeEventListener("pointermove", move);
@@ -313,7 +316,10 @@
   function keyResize(event) {
     var width = parseInt(splitter.getAttribute("aria-valuenow"), 10) || currentWidth();
     var step = event.shiftKey ? BIG_STEP : STEP;
-    // The splitter is the panel's left edge: moving it left widens the panel.
+    // Moving the splitter towards the sidebar widens the panel, on either side.
+    if (panel.dir === "rtl") {
+      step = -step;
+    }
     var next = {
       ArrowLeft: width + step,
       ArrowRight: width - step,

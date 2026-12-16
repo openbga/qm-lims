@@ -15,12 +15,15 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.db.models import DateTimeField
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from analytical import gates
 from analytical import services as analytical
+from analytical.contracts import canonical_hash, resolve_by_lot
+from analytical.models import AnalyticalTest
 from core.services import approve_rule, save_rule
 from planning.tests.test_analyst_dashboard import assert_counts_equal_their_lists
 from quality import authority, rejection, reliance
@@ -30,19 +33,21 @@ from quality.dashboard import LOT_QUEUES, lot_queue
 from quality.models import Lot, SupplierResultAcceptance
 from sampling import receipts
 from sampling import services as sampling
+from sampling.models import SamplingRecord
 from stability import services as stability
-from tests.receipts import on_site_receipt
+from tests.receipts import on_site_receipt, supplier_receipt
 from tests.test_dashboard import linked_queues
 from tests.test_decision_authorization import RESERVED, base_policy
 from tests.test_decision_authorization import ready as ready_world
 from tests.test_integrated_journey import PIN, dispose
 from tests.test_result_types_journey import build_world, record, review, submit
-from tests.test_supplier_certificates import certify, correct, withdraw
+from tests.test_supplier_certificates import assign, certify, correct, stated, withdraw
 from tests.test_supplier_reliance import (
     RELIED,
     accept,
     build_reliance_world,
     fully_stated,
+    person,
     propose,
     qualify,
     receive,
@@ -119,11 +124,145 @@ def assert_authors_agree():
             assert found == expected, (sql.__qualname__, user.get_username())
 
 
-def assert_ready_lots_pass_the_gate_or_wait_for_everyone():
-    """A lot the release gate passes is never left out of the queue."""
-    for lot in Lot.objects.filter(state="quarantine", samples__isnull=False).distinct():
-        if not gates.lot_blockers(lot) and sampling.current_assignment(lot) is not None:
-            assert lot.pk in ready_lots(), lot.number
+# The release gate's refusals for what the queue reads: a test not done or awaiting review, an
+# open investigation, and a supplier's result the gate does not count (awaiting acceptance, no
+# longer standing, unsigned or for another requirement). The rest of the gate (conformity,
+# isolates, reagent lots, holds, dates) applies to every signer when the decision is signed.
+QUEUE_READS = (
+    " is incomplete.",
+    " awaits independent review.",
+    " is open: ",
+    " awaits acceptance by a reviewer.",
+    " no longer stands: ",
+    " does not match the lot's current requirement or is not signed.",
+)
+
+
+def assert_ready_lots_follow_the_gate():
+    """A lot the release gate passes is never left out of the queue, and a lot it refuses for
+    something the queue reads, or that holds no sample, is never in it."""
+    ready = ready_lots()
+    for lot in Lot.objects.filter(state="quarantine"):
+        blockers = gates.lot_blockers(lot)
+        if not lot.samples.exists():
+            assert lot.pk not in ready, lot.number
+        elif not blockers and sampling.current_assignment(lot) is not None:
+            assert lot.pk in ready, lot.number
+        if read := [b for b in blockers if any(reason in b for reason in QUEUE_READS)]:
+            assert lot.pk not in ready, (lot.number, read)
+
+
+def authored(user_id, predicate=quality.disposition_authored_by):
+    return set(Lot.objects.filter(predicate(user_id)).values_list("pk", flat=True))
+
+
+# Each person is an author of the lot through this one source alone, and the sub-predicate that
+# reads it (None: the quality app's own part of disposition_authored_by).
+QUALITY_SOURCES = {
+    "receipt": None,  # recorded the receipt details
+    "certificate": None,  # recorded supplier certificates
+    "withdrawal": None,  # withdrew a supplier certificate recorded by someone else
+    "proposal": None,  # proposed a supplier's result in place of a test
+    "dates": None,  # recorded the lot's expiry and retest dates
+    "sampling_corrector": sampling.lot_authored_by,  # recorded a correction of a sampling record
+    "sampled_only": sampling.lot_authored_by,  # sampled, recorded by someone else
+    "sample_receiver": sampling.lot_authored_by,  # received a sample in the laboratory
+}
+
+
+def test_each_quality_and_sampling_authorship_source_alone_makes_an_author(
+    world, django_user_model
+):
+    """Issue #150: one person per source, an author through that source and nothing else, so
+    leaving any source out of disposition_authored_by (or of sampling's lot_authored_by) leaves
+    its person out of the authors and fails here."""
+    people = world["people"]
+    for key in QUALITY_SOURCES:
+        # Each also holds quality, so they would otherwise decide the lot.
+        roles = ("analyst", "quality") if key != "dates" else ("quality",)
+        people[key] = person(django_user_model, f"src_{key}", *roles)
+    lot = quality.receive_lot(
+        actor=people["receipt"],
+        number="SYN-SRC-001",
+        material=world["material"].name,
+        rules=world["rules"],
+        reason="Synthetic receipt",
+        receipt=supplier_receipt(world["supplier"]),
+    )
+    assign(world, lot)
+    lot.refresh_from_db()
+    qualify(world)
+    certificate = certify(world, fully_stated(), lot=lot, actor="certificate")
+    duplicate = certify(world, fully_stated(), lot=lot, actor="certificate", number="COA-SYN-0002")
+    withdraw(world, duplicate, actor="withdrawal")
+    propose(world, certificate, "assay", who="proposal")
+    lot_dates.record_dates(
+        actor=people["dates"],
+        lot=lot,
+        expected=None,
+        reason="Synthetic dates from the supplier's certificate",
+        expiry_on=timezone.localdate() + timedelta(days=700),
+        retest_on=None,
+        basis="Synthetic supplier certificate",
+    )
+    taken = dict(
+        sampled_at=timezone.now() - timedelta(minutes=10),
+        containers_total=1,
+        containers_sampled=1,
+        container_ids="SYN-C001",
+        quantity=Decimal("10"),
+        quantity_unit="g",
+        location="Synthetic sampling booth",
+    )
+    original = sampling.record_sampling(
+        actor=people["analyst"],
+        lot=lot,
+        reference="SYN-SRC-001-S1",
+        reason="Synthetic controlled sampling",
+        **taken,
+    )
+    correction = sampling.correct_sampling(
+        actor=people["sampling_corrector"],
+        record=original,
+        reason="Container identifiers misread",
+        **(taken | {"container_ids": "SYN-C002"}),
+    )
+    # The services record the actor as the sampler; a record of a sampling done by someone
+    # else is written directly, as a further correction recorded by the corrector.
+    later = SamplingRecord.objects.get(pk=correction.pk)
+    later.pk = None
+    later._state.adding = True
+    later.corrects = correction
+    later.sampled_by = people["sampled_only"]
+    later.save()
+    store = stability.record_location(
+        actor=people["analyst"],
+        code="SYN-SRC-STORE",
+        name="Synthetic store",
+        condition="2–8 °C",
+        reason="Synthetic register",
+    )
+    receipts.record_receipt(
+        actor=people["sample_receiver"],
+        sample=original.sample,
+        received_at=timezone.now(),
+        quantity=Decimal("10"),
+        identity_ok=True,
+        container_ok=True,
+        quantity_ok=True,
+        condition="kept",
+        location=store,
+    )
+    others = world["plain_lot"]
+    for key, part in QUALITY_SOURCES.items():
+        user_id = people[key].pk
+        assert authored(user_id) == {lot.pk}, key
+        assert user_id in quality.disposition_authors(lot), key
+        assert user_id not in quality.disposition_authors(others), key
+        # Through this source alone: no other part of the authorship names them.
+        for other in (sampling.lot_authored_by, gates.lot_authored_by):
+            assert authored(user_id, other) == ({lot.pk} if other is part else set()), key
+    assert_authors_agree()
 
 
 # --- Supplier results ---------------------------------------------------------------------------
@@ -144,6 +283,8 @@ def test_a_lot_answered_entirely_by_supplier_results_waits_for_a_decision(world,
         accept(world, proposal)
     # Not sampled: the release refuses a lot without a sampled record.
     assert lot.pk not in ready_lots()
+    assert not lot.samples.exists()
+    assert_ready_lots_follow_the_gate()
     assert sampled_tests(world, lot) == {}
     assert gates.lot_blockers(lot) == []
     assert lot.pk in ready_lots()
@@ -151,11 +292,53 @@ def test_a_lot_answered_entirely_by_supplier_results_waits_for_a_decision(world,
     # The proposer and sampler holds the quality role too, and never decides it.
     assert lot.pk not in decided(people["analyst"])
     assert counted(client, approver) == (1, [lot.pk])
-    assert_ready_lots_pass_the_gate_or_wait_for_everyone()
+    assert_ready_lots_follow_the_gate()
     assert_authors_agree()
     released = dispose(world, approver)
     assert released.state == "released"
     assert decided(approver) == set()
+
+
+def test_results_to_accept_are_annotated_with_their_age_even_when_empty(world):
+    """Issue #150: lots_with_results_to_accept answers with ``waiting_since`` for everyone,
+    so an aggregate or an ordering on it works for a person without the reviewer role and for
+    a reviewer with nothing to accept, as for one with something."""
+    from django.db.models import Count, Min, Q
+
+    people, lot = world["people"], world["lot"]
+    qualify(world)
+    proposal = propose(world, certify(world, fully_stated(), lot=lot))
+    cutoff = proposal.proposed_at + timedelta(seconds=1)
+
+    def aged(user):
+        rows = reliance.lots_with_results_to_accept(user)
+        summary = rows.aggregate(
+            n=Count("pk"),
+            oldest=Min("waiting_since"),
+            late=Count("pk", filter=Q(waiting_since__lt=cutoff)),
+        )
+        ordered = list(rows.order_by("waiting_since", "pk").values_list("pk", "waiting_since"))
+        return summary, ordered
+
+    nothing = ({"n": 0, "oldest": None, "late": 0}, [])
+    # Without the reviewer role (an analyst, quality, an administrator), and the proposer, who
+    # holds it but may not accept their own proposal.
+    for name in ("analyst2", "quality", "admin", "analyst"):
+        assert aged(people[name]) == nothing, name
+    assert aged(people["reviewer"]) == (
+        {"n": 1, "oldest": proposal.proposed_at, "late": 1},
+        [(lot.pk, proposal.proposed_at)],
+    )
+
+    # Every path annotates the same type: a date and time, as the populated one does.
+    def annotated(user):
+        field = reliance.lots_with_results_to_accept(user).query.annotations["waiting_since"]
+        return type(field.output_field)
+
+    populated = annotated(people["reviewer"])
+    assert populated is DateTimeField
+    for name in ("analyst2", "analyst"):  # no role; the role and nothing eligible
+        assert annotated(people[name]) is populated, name
 
 
 def covered_lot(world):
@@ -232,15 +415,17 @@ def test_mixed_evidence_with_an_untouched_test_covered_by_a_supplier_result(worl
     last = tests[done[-1]]
     record(world, last, READINGS[last.test_code])
     assert lot.pk not in ready_lots()  # a test in progress
+    assert_ready_lots_follow_the_gate()
     submit(world, last)
     assert lot.pk not in ready_lots()  # a test awaiting review
+    assert_ready_lots_follow_the_gate()
     review(world, last)
     assert gates.lot_blockers(lot) == []
     assert lot.pk in ready_lots()
     assert decided(approver) == {lot.pk}
     for author in ("analyst", "certifier", "quality"):  # each holds quality
         assert decided(people[author]) == set(), author
-    assert_ready_lots_pass_the_gate_or_wait_for_everyone()
+    assert_ready_lots_follow_the_gate()
     assert_authors_agree()
     assert counted(client, approver) == (1, [lot.pk])
     assert dispose(world, approver).state == "released"
@@ -269,6 +454,7 @@ def test_a_corrected_certificate_takes_the_covered_lot_out_of_every_ready_queue(
     assert any("assay is incomplete" in blocker for blocker in gates.lot_blockers(lot))
     assert lot.pk not in ready_lots() and decided(approver) == set()
     assert everywhere(client, approver) == (0, [], 0, [])
+    assert_ready_lots_follow_the_gate()
     with pytest.raises(ValidationError):
         dispose(world, approver)
 
@@ -289,6 +475,29 @@ def test_a_lot_answered_only_by_an_acceptance_that_no_longer_stands_is_not_ready
     assert gates.lot_blockers(lot)
     assert lot.pk not in ready_lots()
     assert everywhere(client, approver) == (0, [], 0, [])
+    assert_ready_lots_follow_the_gate()
+
+
+def test_an_open_investigation_keeps_a_lot_with_every_test_reviewed_out_of_the_queue(world):
+    """A lot whose every test is sampled, done and independently reviewed still waits while an
+    investigation of an out-of-specification result is open: the gate refuses it for that
+    investigation alone, and the queue leaves it out."""
+    approver = world["people"]["approver"]
+    readings = READINGS | {"impurity": "5.20"}  # less than 5 mg/g required
+    lot = another_ready_lot(world, 1, readings)
+    test = AnalyticalTest.objects.get(lot=lot, test_code="impurity")
+    investigation = test.triggered_investigation
+    assert investigation.is_open
+    # Everything else the queue reads is met: sampled, every test reviewed, nothing open.
+    assert lot.samples.exists()
+    assert set(AnalyticalTest.objects.filter(lot=lot).values_list("state", flat=True)) == {
+        "reviewed"
+    }
+    read = [b for b in gates.lot_blockers(lot) if any(reason in b for reason in QUEUE_READS)]
+    assert read == [f"{investigation.label} is open: {investigation.trigger}."]
+    assert gates.nothing_left_to_answer(Lot.objects.filter(pk=lot.pk)).count() == 0
+    assert lot.pk not in ready_lots() and decided(approver) == set()
+    assert_ready_lots_follow_the_gate()
 
 
 def supplier_lot(world, rules, name, *, sign=True):
@@ -314,6 +523,24 @@ def supplier_lot(world, rules, name, *, sign=True):
     return lot, certificate, proposals
 
 
+def worked_lot(world, rules, name):
+    """A lot sampled and its tests assigned before the supplier's results for every requirement
+    were accepted, then laboratory work recorded on the open, covered assay test. The services
+    refuse work on a test while an acceptance stands, so the work is written directly, as a
+    decision recorded at the same moment as the acceptance would leave it."""
+    lot = receive(world, rules, f"SYN-REL-{name}")
+    certificate = certify(world, fully_stated(), lot=lot)
+    tests = sampled_tests(world, lot)
+    for code in ("identity", *RELIED):
+        accept(world, propose(world, certificate, code))
+    assay = tests["assay"]
+    assert AnalyticalTest.objects.get(pk=assay.pk).state == "open"
+    assert gates.tested_here(lot, "assay") == ""
+    AnalyticalTest.objects.filter(pk=assay.pk).update(evaluated_at=timezone.now())
+    assert "already holds laboratory work" in gates.tested_here(lot, "assay")
+    return lot
+
+
 def test_batch_supplier_answers_match_the_single_lot_gate(world):
     mixed, _, tests = covered_lot(world)
     review_all_but_the_assay(world, tests)
@@ -322,6 +549,30 @@ def test_batch_supplier_answers_match_the_single_lot_gate(world):
     standing, _, _ = supplier_lot(world, rules, "STANDING")
     corrected, certificate, _ = supplier_lot(world, rules, "CORRECTED")
     correct(world, certificate, fully_stated(), notes="Notes added")
+    # The certificate record is withdrawn: no current record holds the results relied on.
+    withdrawn, certificate, _ = supplier_lot(world, rules, "WITHDRAWN")
+    withdraw(world, certificate)
+    # Another current certificate states an impurity result that does not meet the limits.
+    contradicted, _, _ = supplier_lot(world, rules, "CONTRADICTED")
+    certify(
+        world,
+        [stated("impurity", "6", method="Supplier HPLC-09", limits="NMT 5 mg/g")],
+        lot=contradicted,
+        number="COA-SYN-LATER",
+    )
+    # The date of receipt is corrected after the acceptances froze it.
+    redated, _, _ = supplier_lot(world, rules, "REDATED")
+    receipt = quality.current_receipt(redated)
+    quality.correct_receipt(
+        actor=world["people"]["analyst2"],
+        receipt=receipt,
+        reason="Date received misread",
+        **(
+            {name: getattr(receipt, name) for name in quality.RECEIPT_FIELDS}
+            | {"received_on": receipt.received_on - timedelta(days=1)}
+        ),
+    )
+    worked = worked_lot(world, rules, "WORKED")
     unsigned, _, proposals = supplier_lot(world, rules, "UNSIGNED", sign=False)
     # Simulate acceptance records missing their corresponding signatures.
     SupplierResultAcceptance.objects.filter(pk__in=[row.pk for row in proposals]).update(
@@ -337,17 +588,46 @@ def test_batch_supplier_answers_match_the_single_lot_gate(world):
     )
     proposed, _, _ = supplier_lot(world, rules, "PROPOSED", sign=False)
     laboratory = another_ready_lot(world, 1)
-    lots = [standing, corrected, unsigned, changed, proposed, mixed, laboratory]
+    lots = [
+        *(standing, corrected, unsigned, changed, proposed, mixed, laboratory),
+        *(withdrawn, contradicted, redated, worked),
+    ]
+    lots = [Lot.objects.get(pk=lot.pk) for lot in lots]
     supplier_codes = {lot.pk: set() for lot in lots} | {
         standing.pk: {"identity", *RELIED},
         mixed.pk: {"assay"},
+        # The results that still stand are counted; the lot waits for the rest.
+        contradicted.pk: {"identity", *RELIED} - {"impurity"},
+        worked.pk: {"identity", *RELIED} - {"assay"},
     }
     single = {lot.pk: set(gates._status(lot)[4]) for lot in lots}
     assert single == supplier_codes
+    # What no longer stands: everything on the withdrawn and redated lots, the contradicted
+    # impurity result and the assay result beside laboratory work.
+    for lot, gone in (
+        (withdrawn, {"identity", *RELIED}),
+        (contradicted, {"impurity"}),
+        (redated, {"identity", *RELIED}),
+        (worked, {"assay"}),
+    ):
+        relied = reliance.lot_reliance(lot)
+        assert set(relied["standing"]) - set(relied["accepted"]) == gone, lot.number
     assert gates._supplier_answers_by_lot(lots) == {
-        lot.pk: (single[lot.pk] if lot in (standing, mixed, laboratory) else None) for lot in lots
+        lot.pk: (single[lot.pk] if lot.pk in (standing.pk, mixed.pk, laboratory.pk) else None)
+        for lot in lots
     }
+    # The batch read's accepted evidence is the single-lot reading's, entry for entry.
+    current = {
+        lot_id: {code: canonical_hash(payload) for code, payload in required.items()}
+        for lot_id, required in resolve_by_lot(lots).items()
+    }
+    batch = reliance.lot_answers_by_lot(lots, current)
+    for lot in lots:
+        relied = reliance.lot_reliance(lot)
+        assert batch[lot.pk]["standing"] == relied["standing"], lot.number
+        assert batch[lot.pk]["accepted"] == relied["accepted"], lot.number
     assert decided(world["people"]["approver"]) == {standing.pk, mixed.pk, laboratory.pk}
+    assert_ready_lots_follow_the_gate()
 
 
 class LegacySupplierResults:
@@ -439,7 +719,7 @@ def test_a_reserved_release_still_leaves_the_rejection_to_an_unqualified_person(
     assert rejected.state == "rejected" and decided(approver) == set()
 
 
-def another_ready_lot(world, n):
+def another_ready_lot(world, n, readings=READINGS):
     """One more lot of the world's material, sampled, tested and reviewed."""
     people = world["people"]
     lot = quality.receive_lot(
@@ -475,7 +755,7 @@ def another_ready_lot(world, n):
     )
     assert holds == []
     for test in tests:
-        record(world, test, READINGS[test.test_code])
+        record(world, test, readings[test.test_code])
         submit(world, test)
         review(world, test)
     return lot

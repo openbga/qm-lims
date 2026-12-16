@@ -9,11 +9,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from core.display import display_day
 from core.people import person
 from core.services import require_role
 from laboratory.forms import SigningForm
 from laboratory.ui import (
     action,
+    calendar_day,
     cell,
     critical,
     day,
@@ -137,15 +139,16 @@ def proficiency_list(request):
     )
     rows = [
         [
-            cell(item.identifier, detail_url(item), sub=item.round_ref),
+            cell(item.identifier, detail_url(item), sub=item.round_ref, identifier=True),
             cell(
                 item.method.code,
                 reverse("catalog:method", args=[item.method_id]),
                 sub=item.method.title,
+                identifier=True,
             ),
             cell(item.provider, sub=item.scheme),
             item.get_kind_display(),
-            day(item.results_due),
+            calendar_day(item.results_due),
             outcome_cell(item),
             state_cell(item, today),
         ]
@@ -460,11 +463,11 @@ RESULT_COLUMNS = [
 ]
 
 
-def plan_facts(item, today=None):
+def plan_facts(item, today=None, *, date_text=day):
     today = today or timezone.localdate()
-    due = cell(day(item.results_due))
+    due = cell(date_text(item.results_due))
     if item.state == STATE.OPEN and not item.reported_on and item.results_due < today:
-        due = cell(day(item.results_due), pill=("Overdue", "danger"))
+        due = cell(date_text(item.results_due), pill=("Overdue", "danger"))
     return [
         ("Method", cell(str(item.method), reverse("catalog:method", args=[item.method_id]))),
         ("Kind", item.get_kind_display()),
@@ -477,20 +480,24 @@ def plan_facts(item, today=None):
     ]
 
 
-def report_facts(item):
+def report_facts(item, *, date_text=day):
     version = item.method_version
     return [
         (
             "Method version used",
-            cell(f"v{version.version}", reverse("catalog:method", args=[item.method_id]))
+            cell(
+                f"v{version.version}",
+                reverse("catalog:method", args=[item.method_id]),
+                identifier=True,
+            )
             if version
             else "",
         ),
-        ("Item received", day(item.received_on)),
-        ("Results reported", day(item.reported_on)),
+        ("Item received", date_text(item.received_on)),
+        ("Results reported", date_text(item.reported_on)),
         ("Laboratory records", cell(item.data_ref, code=True) if item.data_ref else ""),
         ("Provider's report", cell(item.report_ref, code=True) if item.report_ref else ""),
-        ("Report dated", day(item.report_on)),
+        ("Report dated", date_text(item.report_on)),
         ("Report link", external_link(item.report_url)),
     ]
 
@@ -523,9 +530,9 @@ def _others(item):
     )
     rows = [
         [
-            cell(other.identifier, detail_url(other), sub=other.round_ref),
+            cell(other.identifier, detail_url(other), sub=other.round_ref, identifier=True),
             other.provider,
-            day(other.results_due),
+            calendar_day(other.results_due),
             outcome_cell(other),
             state_cell(other),
         ]
@@ -605,7 +612,8 @@ def _notice(item, today):
             return {
                 "tone": "danger",
                 "label": "Results overdue",
-                "text": f"Results were due on {day(item.results_due)} and none are reported. "
+                "text": f"Results were due on {display_day(item.results_due)} "
+                "and none are reported. "
                 "Record the report, change the plan, or cancel a round that will not take place.",
             }
         if problems := services.review_problems(item):
@@ -637,7 +645,9 @@ def proficiency_detail(request, pk):
     facts = []
     if item.outcome:
         facts.append(("Outcome", outcome_cell(item, fact=True)))
-    facts += plan_facts(item, today) + report_facts(item)
+    facts += plan_facts(item, today, date_text=calendar_day) + report_facts(
+        item, date_text=calendar_day
+    )
     facts.append(("Planned by", person(item.planned_by)))
     if item.reviewed_at:
         facts += [

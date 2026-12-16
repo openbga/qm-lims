@@ -4,7 +4,7 @@ urls: accounts:user_detail
 views: accounts.views.user_detail
 templates: accounts/user.html, includes/history_item.html
 models: accounts.User, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One account's identity, roles, sign-in and PIN state, and its full history. Start any signed account change from here. Admin role only.
 ---
 
@@ -23,7 +23,7 @@ summary: One account's identity, roles, sign-in and PIN state, and its full hist
 - Clear PIN lockout keeps the PIN. Require PIN re-enrollment removes it, but earlier signatures stay.
 - A stopped two-factor sign-in is shown in bold, followed by ": reset it once the person's identity is verified". Reset it only once the person's identity is verified.
 - The owner's own password and two-factor changes appear in the history unsigned. Administrator changes carry a signature.
-- Staff and superuser flags are shown read-only. No action here changes them.
+- Staff and superuser flags are shown read-only. The Lab Ops delivery account shows its purpose in place of credentials and has no actions.
 
 ## Purpose
 
@@ -36,6 +36,11 @@ Signed-in, active users with the explicit **admin** role; other users receive 40
 ## Layout
 
 The breadcrumbs (Users and roles › username) precede the title, with the account's status and roles below it. The first three account actions are buttons at the right of the header; the others are in its **More** menu. The **Account** card lists the account facts. **Account history** shows newest events with recorded values and any signature manifestation, then "Showing X–Y of N account events" with paging. There are 30 events per page; an empty history says **No account events recorded**.
+
+Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
+
+Sign-in times include the laboratory time zone abbreviation in effect at that instant.
+The two-factor start date and the organization sign-in link date use the laboratory’s calendar and date format. Last use keeps its time and zone.
 
 ## Actions
 
@@ -78,6 +83,8 @@ Visible actions still enforce their rules on submission, including no self-addit
 | History page (`page`) | — | Integer | No | Defaults to page 1; 30 events per page |
 
 ## Rules and hidden logic
+
+The inactive Lab Ops delivery account is read-only, including its identity and roles.
 
 History contains events for this account, ordered by time descending then event ID descending. Non-numeric pages select page 1; out-of-range pages select the last page. Not every event is signed: self-service password changes are audited without an electronic signature.
 

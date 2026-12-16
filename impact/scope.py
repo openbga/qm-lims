@@ -2,8 +2,8 @@
 
 Read-only. The cause gives the first records:
 
-- equipment: the tests whose results or QC batch used it, and the lots whose samples it was used
-  for outside native testing, in the period of concern; and, for a stability chamber, the
+- equipment: the tests whose results, QC batch or linked worksheet used it, and the lots whose
+  samples it was used for without a linked test, in the period; and, for a stability chamber, the
   studies with pulls stored in it that were not closed before the period began;
 - a reagent or standard lot: the same, for the lot and every solution prepared from it;
 - a supplier: the lots whose receipt in force names it, received in the period;
@@ -88,9 +88,10 @@ def _resource_name(use):
 def _from_uses(assessment, add):
     from analytical.models import AnalyticalTest
     from quality.models import Sample
+    from worksheets.models import Worksheet
 
     uses = list(_uses(assessment))
-    tests, batches, samples = {}, {}, {}
+    tests, batches, samples, worksheets = {}, {}, {}, {}
     for use in uses:
         ident = str(use.context_id)
         if not CANONICAL_ID.fullmatch(ident):
@@ -102,6 +103,8 @@ def _from_uses(assessment, add):
             batches.setdefault(int(ident), what)
         elif use.context_type == "quality.sample":
             samples.setdefault(int(ident), what)
+        elif use.context_type == "worksheets.worksheet":
+            worksheets.setdefault(int(ident), what)
     for pk, what in tests.items():
         add(Candidate(KIND.TEST, pk, f"{what} for this test."))
     for test in AnalyticalTest.objects.filter(batch_id__in=batches).select_related("batch"):
@@ -121,6 +124,24 @@ def _from_uses(assessment, add):
                 f"{samples[sample.pk]} for sample {sample.reference}, outside native testing.",
             )
         )
+    # Follow the fixed reference, even after a correction or cancellation. A sample
+    # alone does not identify which test (if any) the analyst had in mind.
+    sheets = (
+        Worksheet.objects.filter(pk__in=worksheets)
+        .select_related("sample")
+        .only("test_id", "sample__lot_id", "sample__reference")
+        .order_by("pk")
+    )
+    for sheet in sheets:
+        what = f"{worksheets[sheet.pk]} on worksheet {sheet.identifier}"
+        if sheet.test_id:
+            add(Candidate(KIND.TEST, sheet.test_id, f"{what} for this test."))
+        elif sheet.sample_id:
+            add(
+                Candidate(
+                    KIND.LOT, sheet.sample.lot_id, f"{what} for sample {sheet.sample.reference}."
+                )
+            )
 
 
 def _chamber_studies(assessment, add):
@@ -279,8 +300,7 @@ def candidates(assessment, items=None):
                 Candidate(
                     KIND.LOT,
                     test.reassessment.lot_id,
-                    f"Its reassessment {test.reassessment.label} has test {test.label} in the "
-                    "assessment.",
+                    f"Its {test.material_text} has test {test.label} in the assessment.",
                 )
             )
         elif test.pull_id:

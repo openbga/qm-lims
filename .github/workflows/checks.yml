@@ -1,49 +1,33 @@
 name: checks
 
-# Pull requests, including those from forks, run with a read-only token and no secrets.
-# Keep the `pull_request` trigger (never `pull_request_target`) so untrusted code never
-# receives write access or secrets.
-#
-# Each commit is tested once and then promoted:
-# - A pull request into develop runs every job on its merge result.
-# - A push to develop runs every job on the integrated branch.
-# - A release pull request (develop into main) starts no run. Its head is the develop commit
-#   the push run already tests, and that run's results are what the main ruleset requires.
-#   Keep this a trigger filter: a job skipped with `if:` reports success and would satisfy
-#   the required checks without testing anything.
-# - A push to main is a merge of develop with the same tree, so only the container smoke
-#   job runs there.
+# Test the release merge candidate. Development checks run locally.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches-ignore: [main]
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels its superseded run. Every push to main or develop
-# runs to completion (its group is unique per run).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
-# Jobs use a fixed runner image: `ubuntu-latest` moves between Ubuntu releases during
-# GitHub's rollouts, which changes preinstalled libraries and package names.
 jobs:
+  # A skipped draft must not satisfy the release ruleset.
   application:
-    # Not on main: the same tree passed on develop before the release merge.
-    if: github.ref != 'refs/heads/main'
+    name: ${{ github.event.pull_request.draft && 'draft-application' || 'application' }}
+    if: github.event.pull_request.draft != true
     # The PostgreSQL suite hashes with the deployed PBKDF2 hasher at a reduced work factor
-    # (conftest.py); the browser job keeps the work factor of a deployment. The suite took 16 to
-    # 25 minutes on the runner in December 2026 (a run whose tests had all passed was cancelled
-    # at 25), so the cap that stops a hung run leaves room for it.
+    # (conftest.py). The browser job keeps the work factor of a deployment. A December 2026
+    # run took 33 minutes before the combined suite grew from about 5,500 to over 6,100 cases.
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17
@@ -63,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7" # Keep in step with the uv image in Dockerfile.
       # Shared with the browser job. Installs only the packages the runner image lacks, so
@@ -123,12 +107,12 @@ jobs:
           retention-days: 7 # the validation pack keeps them
 
   browser:
-    # Not on main: the same tree passed on develop before the release merge.
-    if: github.ref != 'refs/heads/main'
+    name: ${{ github.event.pull_request.draft && 'draft-browser' || 'browser' }}
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    # The journeys took 16 to 18 minutes on the runner in December 2026 and passed the 20-minute
-    # cap twice at 94 % (runs 47078345041, 47085219299); the cap still stops a hung run.
-    timeout-minutes: 30
+    # Run 49355309993 reached the 30-minute cap three times with 144 browser cases.
+    # Leave time for the 190 cases in the combined suite and for the evidence upload.
+    timeout-minutes: 50
     services:
       postgres:
         image: postgres:17
@@ -148,7 +132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7" # Keep in step with the uv image in Dockerfile.
       - *install-system-packages
@@ -180,9 +164,7 @@ jobs:
     # The requirements, the tests traced to each one (docs/traceability.toml), both suites'
     # results with their environment, the acceptance journeys run with the application image
     # and the release notes of this commit, with checksums. A release keeps the pack of the
-    # develop commit it releases (docs/operations.md). The container smoke job's backup cycle
-    # also stands in for a test the application job skips. Not on main, where no suite runs.
-    if: github.ref != 'refs/heads/main'
+    # tested candidate (docs/operations.md). Keep the smoke job's backup evidence.
     needs: [application, browser, container-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -190,7 +172,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7" # Keep in step with the uv image in Dockerfile.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -220,6 +202,8 @@ jobs:
           retention-days: 90
 
   container-smoke:
+    name: ${{ github.event.pull_request.draft && 'draft-container-smoke' || 'container-smoke' }}
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:

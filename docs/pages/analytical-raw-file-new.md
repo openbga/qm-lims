@@ -4,7 +4,7 @@ urls: analytical:raw_file_new, analytical:raw_file_download
 views: analytical.rawdata.raw_file_new, analytical.rawdata.raw_file_download
 templates: analytical/raw_file_form.html, analytical/_summary.html, analytical/_raw_files.html, 413.html
 models: analytical.RawDataFile, analytical.AnalyticalTest, quality.Lot, core.AuditEvent
-reviewed: 2026-11-18
+reviewed: 2026-12-14
 summary: Attach a raw-data file, such as an instrument export or a notebook page, to an open test so a reviewer can check the original. The file is kept unchanged.
 ---
 
@@ -40,6 +40,7 @@ Attach a file of raw data (an instrument export, a chromatogram, a photographed 
 - **Cancel**, **Attach file**.
 - A refused oversized upload shows the page "Upload too large" instead, with the size limit and the link **Return to the form**.
 - The download endpoint has no page of its own.
+- The **Attached** column on the test record shows the upload time in the laboratory time zone. Outside UTC it includes the offset at upload.
 
 ## Actions
 

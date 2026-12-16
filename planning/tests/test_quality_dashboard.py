@@ -46,6 +46,7 @@ TITLES = [
     "Open investigations",
     "Unassigned signals",
     "Dates that block work",
+    "Figures",
 ]
 # The ceiling of the quality dashboard with a few records in its queues (measured: see
 # test_the_cost_does_not_grow_with_the_records).
@@ -162,7 +163,7 @@ def test_the_home_page_opens_the_quality_tab_first_for_quality(client, django_us
         (("quality", "reviewer", "analyst"), QUALITY),
         (("reviewer",), REVIEWER),
         (("analyst",), ANALYST),
-        (("auditor",), FLOW),
+        (("auditor",), reverse("quality:auditor_dashboard")),
         (("admin",), reverse("quality:admin_dashboard")),
     ):
         client.force_login(user_with(django_user_model, "qhome-" + "-".join(roles), *roles))
@@ -422,7 +423,7 @@ def test_a_lot_whose_release_is_reserved_waits_for_the_unqualified_too(
 
 def check_seeded_quality_dashboard(client, people):
     """On the demonstration laboratory (tests/test_demo_laboratory.py): demo_quality lands on the
-    quality tab and sees the lot ready for decision, the phase I investigations, the monitoring
+    quality tab and sees the lots ready for decision, the phase I investigations, the monitoring
     excursion and demo_config_author's drafts, each count the rows of the list it opens;
     demo_config_author, who also holds the quality role, sees none of their own drafts."""
     client.force_login(people["quality"])
@@ -431,7 +432,7 @@ def check_seeded_quality_dashboard(client, people):
         page = client.get(QUALITY)
     assert len(captured) <= MAX_QUERIES, len(captured)
     counts = queue_counts(page)
-    assert counts["Lots awaiting my decision"] == 1
+    assert counts["Lots awaiting my decision"] == 2  # 0007 and the fully tested supplier lot RC-3
     assert counts["Certificates to issue"] >= 1
     assert counts["Out of specification, phase I laboratory"] == 2
     assert counts["Monitoring excursions without an investigation"] == 1

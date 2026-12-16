@@ -31,7 +31,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, models, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -73,12 +73,33 @@ def _in(name, key):
     return lambda c: Q(**{f"{name}__in": c.ids(key)})
 
 
+def _manufacturing_batches(c):
+    return Q(pk__in={link.batch_id for link in c.records("material_links")})
+
+
+def _batch_shipments(c):
+    # The batch may use other lots. Keep only its shipment references. Preserve the history
+    # through withdrawal of this lot's link, without collecting any later unrelated shipments.
+    material = apps.get_model("manufacturing.Link").objects.filter(
+        batch_id=OuterRef("batch_id"), lot=c.lot
+    )
+    return Q(batch__in=c.ids("manufacturing_batches"), lot__isnull=True) & (
+        Exists(material.filter(replaced_by__isnull=True, withdrawn=False))
+        | Exists(material.filter(revision__gt=OuterRef("revision")))
+    )
+
+
 def _tests(c):
     return Q(lot=c.lot.pk) | Q(sample__in=c.ids("samples"))
 
 
 def _all_tests(c):
-    return c.ids("tests") + c.ids("stability_tests") + c.ids("reassessment_tests")
+    return (
+        c.ids("tests")
+        + c.ids("stability_tests")
+        + c.ids("reassessment_tests")
+        + c.ids("additional_tests")
+    )
 
 
 def _of_tests(name):
@@ -90,7 +111,12 @@ def _investigations(c):
 
 
 def _batches(c):
-    tests = c.records("tests") + c.records("stability_tests") + c.records("reassessment_tests")
+    tests = (
+        c.records("tests")
+        + c.records("stability_tests")
+        + c.records("reassessment_tests")
+        + c.records("additional_tests")
+    )
     return Q(pk__in={r.batch_id for r in tests if r.batch_id})
 
 
@@ -121,7 +147,21 @@ def _contexts(c):
 LOT_SECTIONS = (
     Section("lot", "Lot", "quality.Lot", lambda c: Q(pk=c.lot.pk)),
     Section("receipts", "Receipt details", "quality.LotReceipt", _lot),
+    Section("material_links", "Material use in manufacturing", "manufacturing.Link", _lot),
+    Section(
+        "manufacturing_batches",
+        "Manufacturing batches",
+        "manufacturing.Batch",
+        _manufacturing_batches,
+    ),
+    Section(
+        "batch_shipments",
+        "Shipments of manufacturing batches",
+        "manufacturing.Link",
+        _batch_shipments,
+    ),
     Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
+    Section("production", "Production facts", "stability.ProductionFacts", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
     Section(
         "supplier_certificate_results",
@@ -141,9 +181,27 @@ LOT_SECTIONS = (
         "quality.SupplierResultAcceptance",
         _lot,
     ),
+    Section("supplier_comparisons", "Supplier comparisons", "suppliers.Reconfirmation", _lot),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
+    Section("inspections", "Inspection decisions", "catalog.InspectionDecision", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
+    Section("worksheets", "Worksheets", "worksheets.Worksheet", _in("sample", "samples")),
+    Section(
+        "worksheet_entries", "Worksheet entries", "worksheets.Entry", _in("worksheet", "worksheets")
+    ),
+    Section(
+        "worksheet_readings",
+        "Worksheet reading origins",
+        "worksheets.ReadingOrigin",
+        _in("worksheet", "worksheets"),
+    ),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
+    Section(
+        "sample_sources",
+        "Sources of individual samples",
+        "sampling.SampleSource",
+        _in("record", "sampling_records"),
+    ),
     Section(
         "deviation_reviews",
         "Sampling deviation reviews",
@@ -174,6 +232,12 @@ LOT_SECTIONS = (
         "sampling.AliquotCustody",
         _in("aliquot", "sample_aliquots"),
     ),
+    Section(
+        "sample_preparations",
+        "Preparations of samples and aliquots",
+        "sampling.SamplePreparation",
+        _in("sample", "samples"),
+    ),
     Section("results", "Manual results", "quality.Result", _in("sample", "samples")),
     Section("studies", "Stability studies", "stability.Study", _lot),
     Section("pulls", "Stability pulls", "stability.Pull", _in("study", "studies")),
@@ -192,7 +256,15 @@ LOT_SECTIONS = (
     ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
-    Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
+    Section(
+        "reassessments", "Reassessments", "quality.Reassessment", lambda c: _lot(c) & Q(event="")
+    ),
+    Section(
+        "additional_testing",
+        "Additional testing",
+        "quality.Reassessment",
+        lambda c: _lot(c) & ~Q(event=""),
+    ),
     Section("tests", "Tests", "analytical.AnalyticalTest", _tests),
     # A stability pull's tests name no lot: they are not part of the lot's release testing, but
     # they are part of its record.
@@ -208,6 +280,29 @@ LOT_SECTIONS = (
         "Tests of reassessments",
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
+    ),
+    Section(
+        "additional_tests",
+        "Tests after release for an event",
+        "analytical.AnalyticalTest",
+        _in("reassessment", "additional_testing"),
+    ),
+    Section(
+        "quality_events",
+        "Quality event links",
+        "quality.QualityEventLink",
+        lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
+    ),
+    # A shared date may have applied to several of this lot's links. Include it once.
+    Section(
+        "quality_event_deadlines",
+        "Quality event due dates",
+        "quality.QualityEventDeadline",
+        lambda c: Q(
+            pk__in=apps.get_model("quality.QualityEventDeadline")
+            .objects.filter(links__in=c.ids("quality_events"))
+            .values("pk")
+        ),
     ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
@@ -290,6 +385,15 @@ LOT_SECTIONS = (
         "nonconformances.Nonconformance",
         _nonconformances,
     ),
+    # The Lab Ops request of each of them: who asked, what was sent, and its delivery (the number
+    # and link returned, and when) or its cancellation. A signed conclusion that kept a waiting
+    # request names it by id, so the request is part of the record with or without a number.
+    Section(
+        "lab_ops_requests",
+        "Lab Ops nonconformance requests",
+        "nonconformances.LabOpsRequest",
+        _nonconformances,
+    ),
     # Last: they name any of the records above as their context.
     Section(
         "resource_uses",
@@ -314,6 +418,7 @@ REFERENCED = {
     "catalog.specificationrevision": "Specification versions",
     "catalog.method": "Methods",
     "catalog.methodrevision": "Method versions",
+    "worksheets.checklist": "Worksheet checklists",
     "sampling.samplingplan": "Sampling plans",
     "sampling.samplingplanrevision": "Sampling plan versions",
     "suppliers.supplier": "Suppliers",
@@ -579,10 +684,22 @@ def _people(c, events, signatures, reviews, actor):
     }
 
 
+def _record_fields(obj):
+    """The assessment itself and its outgoing message can cover several lots.
+
+    Keep the receipt and its source id on each lot. The message and transport details
+    belong with the assessment. An investigation request concerns this lot alone.
+    """
+    fields = obj._meta.concrete_fields
+    if obj._meta.label_lower == "nonconformances.labopsrequest" and obj.assessment_id:
+        return (f for f in fields if f.name not in {"body", "endpoint", "key"})
+    return fields
+
+
 def _serialize(obj, c):
-    """Every stored field of a record. A stored file is named by its path in the package."""
+    """Fields in the lot's scope. A stored file is named by its path in the package."""
     fields = {}
-    for f in type(obj)._meta.concrete_fields:
+    for f in _record_fields(obj):
         if isinstance(f, models.BinaryField):
             fields[f.name] = c.binary.get((ref(obj), f.name))
         else:
@@ -821,6 +938,27 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
         if check["check"] == "signature content"
     }
 
+    # Group the observations already read for the archive, respecting correction chains.
+    observations = c.records("observations")
+    replaced = {obs.supersedes_id for obs in observations if obs.supersedes_id}
+    by_test = {}
+    for obs in sorted(observations, key=lambda row: row.replicate):
+        if obs.pk not in replaced:
+            by_test.setdefault(obs.test_id, []).append(obs)
+
+    def sample_rows(obj):
+        if obj._meta.label_lower != "analytical.analyticaltest" or not obj.requirement.get(
+            "unit_plan"
+        ):
+            return []
+        rows = [{"label": "Sample units", "text": obj.spec.acceptance}]
+        for obs in by_test.get(obj.pk, []):
+            value = f"{obs.value_text} {obs.unit}".rstrip()
+            rows.append({"label": "Result", "text": f"Unit {obs.replicate}: {value}"})
+        if obj.reportable_display:
+            rows.append({"label": "Outcome", "text": obj.reportable_display})
+        return rows
+
     def record_view(obj, part):
         total, entered = counted.get(key_of(obj), (0, False))
         return {
@@ -829,8 +967,9 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
             "title": str(obj),
             "rows": [
                 {"label": str(f.verbose_name), **_printed_value(obj, f, c, people, names)}
-                for f in type(obj)._meta.concrete_fields
-            ],
+                for f in _record_fields(obj)
+            ]
+            + sample_rows(obj),
             "events": total,
             "entered": entered,
             "later": total - 1 if entered else total,
@@ -995,6 +1134,9 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": c.records(s.key),
         }
         for s in LOT_SECTIONS
+        # Keep the existing type dictionary unchanged for lots without external
+        # events. The optional sections describe their choices only when present.
+        if s.key not in {"quality_events", "quality_event_deadlines"} or c.records(s.key)
     ] + [
         {
             "key": label.replace(".", "_"),
@@ -1005,7 +1147,12 @@ def _build(actor, lot_pk, purpose, archive):
         }
         for label, title in REFERENCED.items()
     ]
+    from .issuer import current, provenance
+
+    laboratory = current()
     meta = {
+        "issuing_laboratory": laboratory,
+        "provenance": provenance(lot, laboratory),
         "id": export_id,
         "exported_at": iso(exported_at),
         "exported_by": people[actor.pk],
@@ -1032,6 +1179,8 @@ def _build(actor, lot_pk, purpose, archive):
             "references": "A field that references another record holds that record's id; "
             "`types` names the type it references.",
             "people": "A field naming a person holds the id of an entry in `people`.",
+            "lab_ops_requests": "Impact assessment requests can name other lots. Their body, "
+            "endpoint and key stay with the assessment.",
             "files": "A field holding a file names its path in the package, its size and its "
             "SHA-256.",
             "referenced": "Sections of part `referenced` are configuration the lot's records "
@@ -1064,6 +1213,23 @@ def _build(actor, lot_pk, purpose, archive):
         "checks": checks,
     }
     printed = _printed(c, sections, signatures, events, reviews, people, checks, meta)
+    assignments = c.records("assignments")
+    superseded = {row.supersedes_id for row in assignments}
+    marked = sorted(
+        line["code"]
+        for row in assignments
+        if row.pk not in superseded
+        for line in (row.payload or {}).get("tests", [])
+        if line.get("per_container")
+    )
+    if marked:
+        record["container_requirements"] = printed["container_requirements"] = {
+            "tests": marked,
+            "exclusions": (
+                "Each sampled container needs its own reviewed, conforming result. "
+                "A composite or a supplier certificate result cannot answer these tests."
+            ),
+        }
     pdf = render_record_pdf(
         printed, synthetic_notice=getattr(settings, "REPORT_SYNTHETIC_DATA_NOTICE", True)
     )

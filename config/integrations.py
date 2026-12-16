@@ -1,7 +1,7 @@
 """Explicit adapters between approved catalog evidence and laboratory execution contracts."""
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 from analytical.contracts import RequirementHold, parse_method, parse_requirement
 from catalog.services import ApplicabilityHold, batch_method_requirements
@@ -55,6 +55,16 @@ class CatalogRequirementProvider:
         no longer in force (testing checks the lot's own rule set itself)."""
         require_additional_rules(lot)
 
+    def inspection_refusal(self, lot_id):
+        """A changed receipt can leave an existing inspection without an approved basis."""
+        from sampling.inspections import correction
+        from sampling.models import LotAssignment
+
+        assignment = LotAssignment.objects.filter(
+            lot_id=lot_id, superseded_by__isnull=True, payload__has_key="inspections"
+        ).first()
+        return (correction(assignment) or None) if assignment else None
+
     def sample_refusal(self, sample, tested):
         """Why this lot sample takes no tests now, or None: its receipt awaits quality
         assessment or was rejected, or its lot's rule set requires a receipt it does not have
@@ -62,6 +72,31 @@ class CatalogRequirementProvider:
         from sampling.receipts import testing_refusal
 
         return testing_refusal(sample, tested)
+
+    @staticmethod
+    def _individual_assignments():
+        """Only lots whose current assignment calls for individual container evidence."""
+        from sampling.models import LotAssignment
+
+        return LotAssignment.objects.filter(
+            superseded_by__isnull=True,
+            status="ready",
+            payload__tests__contains=[{"per_container": True}],
+        ).only("lot_id", "payload")
+
+    def marked_assignment(self):
+        return Exists(self._individual_assignments().filter(lot_id=OuterRef("pk")))
+
+    def container_records(self, lot_ids):
+        from sampling.containers import by_assignment
+
+        assignments = self._individual_assignments().filter(lot_id__in=lot_ids)
+        return by_assignment({row.lot_id: row for row in assignments})
+
+    def sample_refusals(self, lot, samples, tested):
+        from sampling.receipts import testing_refusals
+
+        return testing_refusals(lot, samples, tested)
 
     def samples_out_of_testing(self, lot):
         """Ids of the lot's samples rejected on receipt: they answer for nothing."""

@@ -1,12 +1,17 @@
-"""Administrator account queues and the shared rehearsal and periodic-review sections."""
+"""The administrator and auditor dashboards, with shared oversight sections."""
 
 from urllib.parse import urlencode
 
+from django.db.models import Count, Min
 from django.urls import reverse
+from django.utils import timezone
+
+from core.display import display_number
 
 from .role_dashboards import Body, Item, Queue, Section
 
 ADMIN = ("admin",)
+AUDITOR = ("auditor",)
 
 
 def _account_queue(label, users, empty, **params):
@@ -21,14 +26,21 @@ def _account_queue(label, users, empty, **params):
 def locked_accounts(user, today, now):
     from accounts.account_lists import account_states, needing_attention
 
+    users = account_states(now)
     return Body(
         [
             _account_queue(
                 "Locked accounts",
-                needing_attention(account_states(now), "locked", now),
+                needing_attention(users, "locked", now),
                 "No active accounts have a current sign-in or signature PIN lock.",
                 attention="locked",
-            )
+            ),
+            _account_queue(
+                "Two-factor sign-in stopped",
+                needing_attention(users, "factor_stopped", now),
+                "Two-factor sign-in is not stopped for any active account.",
+                attention="factor_stopped",
+            ),
         ]
     )
 
@@ -71,7 +83,7 @@ def unused_accounts(user, today, now):
             "No inactivity threshold is set. Only accounts that have never signed in are counted."
         )
     else:
-        note = f"Inactivity threshold: {days} {'day' if days == 1 else 'days'}."
+        note = f"Inactivity threshold: {display_number(days)} {'day' if days == 1 else 'days'}."
     return Body(
         [
             _account_queue(
@@ -85,19 +97,27 @@ def unused_accounts(user, today, now):
     )
 
 
-def rehearsals(user, today, now):
+def _rehearsals_awaiting_acceptance(user):
     from core.services import require_role
     from validation.models import Rehearsal
-    from validation.services import READ_ROLES, rehearsal_status
-    from validation.views import rehearsal_url, rehearsals_awaiting_acceptance
+    from validation.services import READ_ROLES
+    from validation.views import rehearsals_awaiting_acceptance
 
     require_role(user, *READ_ROLES)
-    queue = Queue(
+    return Queue(
         "Awaiting quality acceptance",
         rehearsals_awaiting_acceptance().count(),
         url=f"{reverse('validation:rehearsal_list')}?status={Rehearsal.State.RECORDED}",
         empty="No rehearsals await quality acceptance.",
     )
+
+
+def rehearsals(user, today, now):
+    from validation.models import Rehearsal
+    from validation.services import rehearsal_status
+    from validation.views import rehearsal_url
+
+    queue = _rehearsals_awaiting_acceptance(user)
     latest = (
         Rehearsal.objects.filter(state=Rehearsal.State.ACCEPTED, kind=Rehearsal.Kind.RECOVERY)
         .order_by("-performed_on", "-accepted_at", "-pk")
@@ -113,6 +133,10 @@ def rehearsals(user, today, now):
         items_title="Last accepted backup-recovery rehearsal",
         items_when="Performed",
     )
+
+
+def awaiting_rehearsals(user, today, now):
+    return Body([_rehearsals_awaiting_acceptance(user)])
 
 
 def periodic_reviews(user, today, now):
@@ -134,6 +158,69 @@ def periodic_reviews(user, today, now):
     )
 
 
+def findings(user, today, now):
+    from validation.review_views import finding_list_queryset, read_access
+
+    read_access(user)
+    url = reverse("validation:finding_list")
+    opened = finding_list_queryset("open", today).aggregate(
+        count=Count("pk"), oldest=Min("recorded_at")
+    )
+    overdue = finding_list_queryset("overdue", today).count()
+    return Body(
+        [
+            Queue(
+                "Open findings",
+                opened["count"],
+                oldest=opened["oldest"],
+                oldest_label="Oldest recorded",
+                oldest_format="Y-m-d H:i T",
+                url=f"{url}?status=open",
+                empty="No periodic review findings are open.",
+            ),
+            Queue(
+                "Overdue findings",
+                overdue,
+                tone="danger",
+                status="Overdue",
+                url=f"{url}?status=overdue",
+                empty="No open findings are overdue.",
+            ),
+        ]
+    )
+
+
+def intended_use(user, today, now):
+    from validation import services, views
+
+    views.read_access(user)
+    acceptance = services.current_acceptance()
+    if acceptance is None:
+        return Body([], note="No accepted intended use.")
+    change, _ = services.release_drift(acceptance, services.running_release())
+    label, tone = {
+        "changed": ("Release changed", "warning"),
+        "unknown": ("Release cannot be compared", "info"),
+        # Only the release is compared, so a match is not shown as "nothing changed".
+        "": ("Release matches", "neutral"),
+    }[change]
+    return Body(
+        [],
+        [
+            Item(
+                acceptance.label,
+                views.use_url(acceptance),
+                timezone.localdate(acceptance.accepted_at),
+                label,
+                tone,
+                dated=True,
+            )
+        ],
+        items_title="Accepted record",
+        items_when="Accepted on",
+    )
+
+
 ADMIN_SECTIONS = (
     Section("locked-accounts", "Locked accounts", "work", ADMIN, ("accounts",), locked_accounts),
     Section(
@@ -149,4 +236,19 @@ ADMIN_SECTIONS = (
         ("planning", "validation"),
         periodic_reviews,
     ),
+)
+
+
+AUDITOR_SECTIONS = (
+    Section(
+        "periodic-reviews",
+        "Periodic reviews",
+        "work",
+        AUDITOR,
+        ("planning", "validation"),
+        periodic_reviews,
+    ),
+    Section("findings", "Findings", "work", AUDITOR, ("validation",), findings),
+    Section("intended-use", "Intended use", "work", AUDITOR, ("validation",), intended_use),
+    Section("rehearsals", "Rehearsals", "work", AUDITOR, ("validation",), awaiting_rehearsals),
 )

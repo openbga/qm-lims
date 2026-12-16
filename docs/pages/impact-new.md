@@ -4,7 +4,7 @@ urls: impact:new
 views: impact.views.assessment_new
 templates: catalog/form.html
 models: impact.Assessment, impact.Item, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-15
 summary: Start an impact assessment: name what failed and the period it may have affected. The system then lists the tests, lots, studies and certificates it can find. Quality only.
 ---
 
@@ -34,8 +34,10 @@ summary: Start an impact assessment: name what failed and the period it may have
 2. Add the records yourself with Add record.
 
 ### Name the nonconformance
-1. In the [[Nonconformance]] section, enter the [[Quality system]] and [[Nonconformance number]], and the [[Link]] if it has one.
-2. Leave the number and the link empty to record it later from the assessment; the system filled in on its own records nothing.
+
+1. For a manual reference, enter the [[Quality system]] and [[Nonconformance number]], and add the [[Link]] if it has one.
+2. To request one in Lab Ops, choose a [[Proposed severity for Lab Ops]] and leave the manual number and link empty.
+3. Select [[Start assessment]]. You can also leave the reference for later.
 
 ## Good to know
 
@@ -43,7 +45,7 @@ summary: Start an impact assessment: name what failed and the period it may have
 - Starting records nothing about the listed records. Each needs a decision, and the assessment changes none of them.
 - A cause that finds more than 500 records is refused. Narrow the period and assess the rest in another assessment.
 - Whoever starts an assessment cannot conclude it.
-- The nonconformance is optional here and is a reference typed by hand. Nothing is sent to another system. Concluding may need it.
+- The proposed severity appears when Lab Ops is configured and its nonconformance module is available. You can also enter a manual reference.
 
 ## Purpose
 
@@ -88,6 +90,7 @@ Starts an impact assessment. It records the problem, the period of concern and t
 | Quality system | `Nonconformance.system` | Text, max 80 | When a number or a link is given | The system that holds the nonconformance; starts with the system of the latest reference recorded |
 | Nonconformance number | `Nonconformance.number` | Text, max 60 | Same | Its number in that system, for example NC-000123 |
 | Link | `Nonconformance.link` | https:// or http:// address, max 500 | No | Its address in that system |
+| Proposed severity for Lab Ops | Saved request | Minor, Major or Critical | When requesting Lab Ops | Creates an unsigned request. Lab Ops staff review the proposal |
 
 ## Rules and hidden logic
 
@@ -97,17 +100,19 @@ Starts an impact assessment. It records the problem, the period of concern and t
 - **Records found from the cause** (read-only, in the laboratory's time zone, the period counted from the first day's start to the end of the last day):
   - Equipment: tests the equipment was recorded as used for in the period; the tests of any QC batch it was used for; the lots of samples it was used for outside native testing. For a stability chamber also the studies with pulls stored in it, unless the study closed before the period began or started after it ended; a study with no pull recorded in the chamber yet is added by hand.
   - Reagent or standard lot: the same uses, for the lot and every solution prepared from it at any depth.
+  - For either kind of resource, a guided worksheet step adds its linked test. A worksheet naming only a sample adds the sample’s lot. Without either link the use adds no records. A correction or cancellation keeps the original use and its date.
   - Supplier: the lots whose receipt in force (not corrected) names the supplier and was received in the period.
   - Contract laboratory: tests whose results it reported with a report date in the period.
   - Storage excursion: the lots of the lot samples and of the reserve samples held at the location during the excursion ("Its sample <ref> was held at <code> during EXC-n." or "Its reserve sample <id> was held at <code> during EXC-n.") and the studies stored in its chamber ("Pulls of this study were stored in the chamber of <code> during EXC-n."), as found from the custody records. The period of concern does not limit them.
   - Other: none; quality adds records.
-- **Follow-through**: every test leads to its lot (its own, or the lot of its reassessment) or, for a stability pull test, to its study. Lots found from a supplier lead to their stability studies. Every lot in the assessment, found or added, leads to each issued certificate of it.
+- **Follow-through**: every test leads to its lot (its own lot or the lot of its reassessment or additional testing) or, for a stability pull test, to its study. Lots found from a supplier lead to their stability studies. Every lot in the assessment, found or added, leads to each issued certificate of it.
 - **Limit**: more than 500 records is refused with "The cause finds N records, more than the 500 one assessment covers. Narrow the period of concern and assess the rest in another assessment." Nothing is saved.
 - **Nonconformance**: with no number and no link nothing is recorded, even though the system is filled in with the one last used. A number needs its system, a link needs a number, and the link must start with https:// or http:// ("Name the system that holds the nonconformance."; "Give the nonconformance number."; "Give an address that starts with https:// or http://."). Nothing is saved when it is refused.
 - **Effect**: the assessment (state Open, revision 1), its records (origin "Found from the cause", no decision), the nonconformance when given (`nonconformance.recorded`, "Nonconformance recorded at the start of the assessment.") and the audit events `impact.started` (reason: the description) and, when records were found, `impact.records_found` are committed together.
 - **Independence**: whoever starts an assessment cannot conclude it.
 - The assessment changes none of the records it names.
 - Not enforced by this page: that the period is right for the failure; the form only states the guidance.
+- **Lab Ops request**: choose a proposed severity or enter a manual reference. Saving creates the request and the attributed audit event `nonconformance.lab_ops_requested` in the same transaction as this step. Delivery runs later. The request is offered once per record. The field is offered on Lab Ops's answer of the last minute; saving asks Lab Ops again and is refused when it cannot open nonconformances.
 
 ## Related pages
 

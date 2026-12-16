@@ -1,0 +1,40 @@
+{% extends "ops/record.html" %}
+{% load ui %}
+{% comment %}The submitted record includes every version, even when an entry is corrected. Show departures and corrections before the full chronological record.{% endcomment %}
+{% block record_lead %}
+{% if exceptions %}
+{% panel title="Deviations and corrections" heading_id="exceptions-heading" count=exceptions|length class="mb-3" %}
+  <ul class="mb-0 ps-3">
+    {% for row in exceptions %}
+      <li class="text-break">
+        <a href="#entry-{{ row.pk }}">{{ row.label }} · revision {{ row.worksheet_revision }}</a>{% if not row.current %} · earlier entry{% endif %}
+        {% if row.deviation %}<div>Deviation · {{ row.deviation }}</div><div>Reason · {{ row.deviation_reason }}</div>{% endif %}
+        {% if row.replaces_id %}<div>Correction · {{ row.correction_reason }}</div>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endpanel %}
+{% endif %}
+{% panel title="Entries" heading_id="entries-heading" flush=True class="mb-3" %}
+  {% for row in rows %}
+    {% panel_section rule=forloop.counter0 %}
+      <h3 class="h6 text-break" id="entry-{{ row.pk }}">{% if sheet.checklist_id %}{{ row.number }}. {% endif %}{{ row.label }}</h3>
+      <p class="vr-muted">Revision {{ row.worksheet_revision }} · {{ row.recorded_at|when }} · {{ row.recorded_by|person }}{% if not row.current %} · earlier entry{% endif %}</p>
+      <p class="text-break">{{ row.note|linebreaksbr }}</p>
+      <dl class="vr-facts mb-0">
+        {% for label, value in row.references %}{% fact label=label value=value %}{% endfor %}
+        {% if row.deviation %}{% fact label="Deviation" value=row.deviation %}{% fact label="Reason for deviation" value=row.deviation_reason %}{% endif %}
+        {% if row.replaces_id %}{% fact label="Reason for correction" value=row.correction_reason wide=True %}{% endif %}
+        {% if row.eligibility.linked_test.preparation %}{% fact label="Preparation at entry" value=row.eligibility.linked_test.preparation wide=True %}{% endif %}
+        {% if row.eligibility.qualification %}{% fact label="Analyst qualification" %}<a class="vr-id-link" href="{% url 'laboratory:qualification_detail' row.eligibility.qualification %}">QUAL-{{ row.eligibility.qualification }}</a>{% endfact %}{% endif %}
+        {% if row.equipment %}{% fact label="Equipment" value=row.equipment %}{% endif %}
+        {% if row.reagents %}{% fact label="Reagents and standards" value=row.reagents %}{% endif %}
+      </dl>
+      {% if row.current and can_correct %}<a class="btn btn-sm btn-outline-secondary mt-2" href="{% url 'worksheets:correct' sheet.pk row.pk %}">Correct entry<span class="visually-hidden"> {{ row.number }}</span></a>{% endif %}
+    {% endpanel_section %}
+  {% empty %}
+    {% panel_section %}<p class="vr-muted mb-0">No entries recorded yet.</p>{% endpanel_section %}
+  {% endfor %}
+  {% fill footer %}These notes support the record. Only Testing records analytical results.{% endfill %}
+{% endpanel %}
+{% endblock %}

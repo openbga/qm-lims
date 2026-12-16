@@ -7,7 +7,7 @@
 {% panel title="Work queues" heading_id="queues-heading" table=True hidden_title=True %}
   <div class="vr-table-wrap"><table class="table table-hover vr-table vr-queue-table" aria-labelledby="queues-heading">
     <thead><tr><th scope="col">Queue</th><th scope="col" class="text-end">Records</th><th scope="col">Attention</th></tr></thead>
-    <tbody>{% for queue in queues %}<tr><th scope="row" class="vr-wrap"><a class="vr-row-link" href="{{ queue.href }}">{{ queue.label }}</a></th><td class="text-end">{{ queue.count }}</td><td>{% if queue.count %}{% status label="Needs attention" tone=queue.tone plain=True %}{% else %}{% status label="Clear" tone="neutral" plain=True %}{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for queue in queues %}<tr><th scope="row" class="vr-wrap"><a class="vr-row-link" href="{{ queue.href }}">{{ queue.label }}</a></th><td class="text-end">{{ queue.count|display_number }}</td><td>{% if queue.count %}{% status label="Needs attention" tone=queue.tone plain=True %}{% else %}{% status label="Clear" tone="neutral" plain=True %}{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
 {% endpanel %}
 {% endblock %}

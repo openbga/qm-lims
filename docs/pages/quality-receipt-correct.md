@@ -3,8 +3,8 @@ title: Correct receipt details
 urls: quality:receipt_correct
 views: quality.views.receipt_correct
 templates: catalog/form.html
-models: quality.LotReceipt, quality.Lot, suppliers.Supplier
-reviewed: 2026-12-13
+models: quality.LotReceipt, quality.Lot, suppliers.Supplier, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Correct a quarantined lot's receipt details. The correction adds a linked record, and the record it replaces stays in the lot's receipt history. Analysts only.
 ---
 
@@ -53,7 +53,7 @@ Corrects the receipt details of a quarantined lot by adding a linked, newer reco
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Source | `LotReceipt.source` | Received from a supplier, Made on site | Yes | Where the lot came from. |
-| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. A quality user adds suppliers to the register. |
+| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. Help: "Required for a lot received from a supplier. A quality user adds suppliers to the register." |
 | Supplier lot number | `LotReceipt.supplier_lot` | Text, max 80 | No | Help: "As printed on the supplier's label or documents. Leave blank if not known." Blank for material made on site. |
 | Manufacturer | `LotReceipt.manufacturer` | Text, max 160 | Conditional | Help: "The manufacturer, when it is not the supplier and is known." Required when a manufacturer location or lot number is given. Blank for material made on site. |
 | Manufacturer location | `LotReceipt.manufacturer_location` | Text, max 160 | No | Blank for material made on site. |
@@ -70,6 +70,9 @@ Corrects the receipt details of a quarantined lot by adding a linked, newer reco
 | Receipt (hidden) | `LotReceipt.corrects` | Record ID | Yes | The receipt record the page showed when it opened. |
 
 ## Rules and hidden logic
+
+- A correction to a receipt used for inspection by lot size invalidates the old binding. Before testing, quality assigns again and confirms the corrected receipt. After testing starts, quality must sign a replacement to link an unchanged source and population. Changes to either hold inspection and release.
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Stale page**: if another correction was saved after you opened the page, the hidden record no longer matches the current one: "The receipt details changed. Reload and review them before correcting." Nothing is saved; reload the page to see the current details. The server checks this again under the lot lock, so two corrections of the same record cannot both apply.
 - **No change**: "The correction changes nothing." when every detail equals the current record. Differences only in surrounding spaces or in trailing zeros of the quantity do not count as a change.

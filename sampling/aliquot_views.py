@@ -24,7 +24,7 @@ from laboratory.ui import (
 )
 from quality.models import Sample
 
-from . import aliquots, receipts
+from . import aliquots, preparation_views, receipts
 from .forms import AliquotForm, AliquotReasonForm, DisposeAliquotForm, MoveAliquotForm
 from .models import AliquotCustody, SampleAliquot
 from .views import crumbs_for, form_page
@@ -110,7 +110,7 @@ def _aliquots_section(found, empty):
         ],
         [
             [
-                cell(item.identifier, _detail(item)),
+                cell(item.identifier, _detail(item), identifier=True),
                 cell(item.amount, numeric=True),
                 cell(item.purpose, wrap=True),
                 state_cell(item.handling),
@@ -141,7 +141,7 @@ def uses_section(sample, rows, aliquot=None):
         columns,
         [
             [
-                cell(row.test_label, row.test_url, sub=row.test_code),
+                cell(row.test_label, row.test_url, sub=row.test_code, identifier=True),
                 *(
                     [names.get(row.aliquot_id, "") if row.aliquot_id else sample.reference]
                     if aliquot is None
@@ -219,9 +219,20 @@ def aliquot_detail(request, pk):
     parent = aliquot.parent
     children = aliquots.taken_from(aliquot)
     facts = [
-        ("Sample", cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk]))),
-        *([("Taken from", cell(parent.identifier, _detail(parent)))] if parent else []),
-        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
+        (
+            "Sample",
+            cell(
+                sample.reference,
+                reverse("sampling:sample_detail", args=[sample.pk]),
+                identifier=True,
+            ),
+        ),
+        *(
+            [("Taken from", cell(parent.identifier, _detail(parent), identifier=True))]
+            if parent
+            else []
+        ),
+        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]), identifier=True)),
         ("Material", str(lot.material)),
         ("Quantity taken", aliquot.amount),
         (
@@ -292,6 +303,7 @@ def aliquot_detail(request, pk):
                 primary=True,
             )
         )
+    actions.append(preparation_views.entry_action(request.user, sample, aliquot, rows=rows))
     actions.append(label_action("aliquot", aliquot.pk))
     return record_page(
         request,
@@ -317,6 +329,7 @@ def aliquot_detail(request, pk):
                 "",
             ),
             _aliquots_section(children, "No aliquot was taken from this aliquot."),
+            *preparation_views.panels(sample, aliquot),
             uses_section(sample, rows, aliquot),
             *_excursions(aliquot),
         ],

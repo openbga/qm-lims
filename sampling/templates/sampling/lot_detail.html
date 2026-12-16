@@ -6,7 +6,7 @@
 {% block page_actions %}
 {% if can_assign %}<a class="btn btn-outline-secondary" href="{% url 'sampling:assign' lot.pk %}">{% if current %}Change requirements{% else %}Assign requirements{% endif %}</a>{% endif %}
 {% if can_replace %}<a class="btn btn-outline-secondary" href="{% url 'sampling:replace' lot.pk %}">Replace requirements</a>{% elif replace_note %}<span class="vr-action-note" data-refused="replace">{{ replace_note }}</span>{% endif %}
-{% if can_decide %}<a class="btn btn-primary" href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>{% elif can_sample %}<a class="btn btn-primary" href="{% url 'sampling:sampling_new' lot.pk %}">Record sampling</a>{% endif %}
+{% if can_inspect %}<a class="btn btn-primary" href="{% url 'sampling:inspection' lot.pk %}">Select inspection</a>{% elif can_decide %}<a class="btn btn-primary" href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>{% elif can_sample %}<a class="btn btn-primary" href="{% url 'sampling:sampling_new' lot.pk %}">Record sampling</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if not open %}{% notice tone="info" label="Closed" %}This lot is no longer in quarantine. Its requirements and sampling records are read-only.{% endnotice %}{% endif %}
@@ -28,12 +28,15 @@
     {% empty_state kind="error" title="Applicability hold: no requirements assigned" body="Assign the approved specification and sampling plan for this lot's material and stage before sampling or testing." %}
     {% elif current.status == "hold" %}
     {% notice tone="hold" label="Applicability hold" blocking=True class="text-break" %}<p class="mb-1">This lot cannot be sampled, tested against limits or dispositioned until quality resolves:</p><ul class="mb-0">{% for reason in current.hold_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endnotice %}
+    {% if inspection.requests %}
+    <p>Quality confirms that the receipt covers the whole lot and selects an approved inspection for each test before testing. {% if inspection_denial %}{{ inspection_denial }}{% elif inspection.blocker %}{{ inspection.blocker }}{% endif %}</p>
+    {% endif %}
     {% if decision %}
     <h3 class="h6">Requirements the specifications state differently</h3>
     <p>Nothing is merged and neither statement is picked. A quality person who recorded none of this lot's data decides which requirement applies and signs the decision{% if decision.reasons %}, once the other reasons above are resolved in the configuration{% endif %}.{% if can_decide %} <a href="{% url 'sampling:decide' lot.pk %}">Decide conflicting requirements</a>.{% endif %}</p>
     {% include "sampling/includes/conflicts.html" with conflicts=decision.conflicts only %}
     {% endif %}
-    <dl class="vr-facts mb-0">{% fact label="Requested" %}{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}{% fact label="Recorded" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time>{% endfact %}</dl>
+    <dl class="vr-facts mb-0">{% fact label="Requested" %}{{ current.material }} · {{ current.get_stage_display }} · {{ current.scope_list|join:", " }}{% endfact %}{% fact label="Recorded" %}{{ current.assigned_by|person }} · {{ current.assigned_at|when:"record" }}{% endfact %}</dl>
     {% else %}
     {% with payload=current.payload %}
     <dl class="vr-facts">
@@ -48,29 +51,59 @@
       {% fact label="Sampling plan" %}{% url 'sampling:plan' current.plan_revision.plan_id as plan_url %}{% with v=payload.sampling_plan.version|stringformat:"s" %}{% with plan_code=payload.sampling_plan.code|add:" v"|add:v %}{% code value=plan_code href=plan_url %}{% endwith %}{% endwith %} · {{ current.plan_revision.get_basis_display }} · at least {{ payload.sampling_plan.minimum_quantity }} {{ payload.sampling_plan.quantity_unit }}{% endfact %}
       {% if payload.rules %}{% fact label="Rule set" %}{% with v=payload.rules.version|stringformat:"s" %}{% with rule_code=payload.rules.code|add:" v"|add:v %}{% code value=rule_code %}{% endwith %}{% endwith %} · requires {{ payload.rules.required_tests|join:", " }}{% endfact %}{% endif %}
       {% if payload.additional_rules %}{% fact label="Additional rule sets" %}{% for rule in payload.additional_rules %}{{ rule.code }} v{{ rule.version }} · requires {{ rule.required_tests|join:", " }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}{% endif %}
-      {% fact label="Frozen" %}{{ current.assigned_by|person }} · <time datetime="{{ current.assigned_at|date:'c' }}">{{ current.assigned_at|date:"Y-m-d H:i T" }}</time> · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span>{% endfact %}
+      {% fact label="Frozen" %}{{ current.assigned_by|person }} · {{ current.assigned_at|when:"record" }} · <span class="vr-id" title="SHA-256 of the frozen requirements">{{ current.payload_hash|truncatechars:13 }}</span>{% endfact %}
     </dl>
     <div class="vr-table-wrap">
       <table class="table vr-table">
         <caption class="visually-hidden">Required tests frozen for this lot</caption>
         <thead><tr><th scope="col">Test</th><th scope="col">Acceptance criterion</th><th scope="col">Method version</th><th scope="col">Suitability evidence</th><th scope="col">Required</th>{% if payload.specifications %}<th scope="col">Stated by</th>{% endif %}</tr></thead>
         <tbody>
-          {% for test in payload.tests %}
+          {% for test in payload.tests %}{% with plan=test|count_plan %}
           <tr>
             <th scope="row"><span class="vr-id">{{ test.code }}</span><br>{{ test.name }}</th>
-            <td>{% if test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% if test.decision_rule %}<span class="d-block vr-muted small">{{ test|decision_text|capfirst }}</span>{% endif %}{% endif %}</td>
+            <td>{% if payload.inspections and plan %}{{ plan }}{% elif test.result_type == "qualitative" %}{% if test.expected_result %}{{ test.expected_result|capfirst }}: {% endif %}{{ test.expected_text }}{% else %}{% if test.lower_limit is not None %}{% if test.lower_inclusive %}≥{% else %}&gt;{% endif %} {{ test.lower_limit }}{% endif %}{% if test.lower_limit is not None and test.upper_limit is not None %} and {% endif %}{% if test.upper_limit is not None %}{% if test.upper_inclusive %}≤{% else %}&lt;{% endif %} {{ test.upper_limit }}{% endif %} {{ test.unit }}{% if test.reporting_decimals is not None %} (rounded to {{ test.reporting_decimals }}){% endif %}{% if test.decision_rule %}<span class="d-block vr-muted small">{{ test|decision_text|capfirst }}</span>{% endif %}{% endif %}</td>
             <td>{{ test.method.code }} v{{ test.method.version }}<br><span class="vr-muted">{{ test.method.document_ref }}</span></td>
             <td>{{ test.method.suitability_ref }}</td>
-            <td>{% if test.required %}Required{% else %}Information only{% endif %}</td>
+            <td>{% if test.per_container %}Required for each sampled container{% elif test.required %}Required{% else %}Information only{% endif %}</td>
             {% if payload.specifications %}<td>{{ test.sources|join:", " }}</td>{% endif %}
           </tr>
-          {% endfor %}
+          {% endwith %}{% endfor %}
         </tbody>
       </table>
     </div>
     {% endwith %}
     {% endif %}
 {% endpanel %}
+{% if selections %}
+{% panel title="Inspection by lot size" heading_id="inspection-heading" class="mb-3" %}
+    {% for item in selections %}
+    <dl class="vr-facts">
+      {% fact label="Inspection" %}<strong>{{ item.test_code }} · {{ item.get_severity_display }}</strong> · <a class="vr-id-link" href="{% url 'catalog:specification_revision' item.specification_revision_id %}">{{ item.specification_revision }}</a> ({{ item.specification_revision.specification.scope }}) · {% if item.frozen %}in current assignment{% else %}outside current assignment{% endif %}{% endfact %}
+      {% fact label="Confirmed population" %}{{ item.population }} items · receipt {{ item.receipt_id }} · {{ item.receipt.shipment_ref }}{% endfact %}
+      {% fact label="Series" %}Decision {{ item.sequence }}{% if item.previous %}, after {{ item.previous.get_severity_display }} on <a class="vr-id-link" href="{% url 'sampling:lot' item.previous.lot_id %}">{{ item.previous.lot.number }}</a>{% endif %}{% endfact %}
+      {% fact label="Site record" %}{{ item.evidence }}{% endfact %}
+      {% fact label="Reason" %}{{ item.reason }} · signed at lot revision {{ item.lot_revision }}{% endfact %}
+    </dl>
+    {% endfor %}
+    {% signature_list signatures=inspection_signatures subject="Lot" %}
+{% endpanel %}
+{% endif %}
+{% if coverage %}
+{% panel title="Container coverage" heading_id="coverage-heading" class="mb-3" %}
+  {% if coverage.total %}
+  <dl class="vr-facts mb-0">
+    {% fact label="Distinct containers sampled" value=coverage.individuals|length %}
+    {% fact label="Required for marked lines" %}{{ coverage.required }} of {{ coverage.total }} containers{% endfact %}
+    {% fact label="Still to sample" value=coverage.shortfall %}
+    {% if coverage.plan.validated_procedure %}{% fact label="Validated procedure" value=coverage.plan.validated_procedure %}{% endif %}
+  </dl>
+  {% else %}<p>Record the total and individual containers at sampling to see the required count.</p>{% endif %}
+  <p class="small mb-0">Each sampled container needs its own reviewed result for every marked test. Accepting a deviation leaves the required count unchanged.</p>
+  {% if can_sample and coverage.ordinary %}<a class="btn btn-outline-secondary mt-2" href="{% url 'sampling:sampling_new' lot.pk %}?lot_sample=1">Record a separate lot sample</a>{% endif %}
+  {% if can_sample and coverage.individuals %}<a class="btn btn-outline-secondary mt-2" href="{% url 'sampling:sampling_new' lot.pk %}?resample=1">Record a resample</a>{% endif %}
+{% endpanel %}
+{% endif %}
+{% if source_rows %}{% include "sampling/includes/sources.html" with source_rows=source_rows only %}{% endif %}
 {% panel title="Sampling records" heading_id="sampling-heading" table=True class="mb-3" %}
   {% if can_sample %}{% url 'sampling:sampling_new' lot.pk as sample_url %}{% endif %}
   {% list_results items=records empty_title="No sampling recorded" empty_body="Record sampling against the assigned plan once requirements are assigned." action_url=sample_url action_label="Record sampling" %}
@@ -80,12 +113,12 @@
       <tbody>
         {% for record in records %}
         <tr>
-          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'sampling:sample_detail' record.sample_id %}">{{ record.sample.reference }}</a><span class="vr-sub">sampled {{ record.sampled_at|when }} · {{ record.handling|lower }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'sampling:sample_detail' record.sample_id %}">{{ record.sample.reference }}</a>{% if record.linked_samples %}<span class="vr-sub">Record {{ record.pk }} · {{ record.linked_samples }} sample{{ record.linked_samples|pluralize }}</span>{% endif %}<span class="vr-sub">sampled {{ record.sampled_at|when }} · {{ record.handling|lower }}</span>{% if record.purpose == "resample" %}<br><span class="small">Resample of {{ record.resample_of.reference }}</span>{% elif record.purpose == "lot" %}<span class="vr-sub">Separate lot sample for unmarked tests</span>{% endif %}{% if record.corrects_id %}<br><span class="small">Corrects record {{ record.corrects_id }}</span>{% endif %}</th>
           <td>{{ record.sampled_by|person }}<span class="vr-sub">{{ record.location }}{% if record.recorded_by_id != record.sampled_by_id %} · recorded by {{ record.recorded_by|person }}{% endif %}</span></td>
           <td class="text-end">{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }}<br><span class="small">{{ record.container_ids }}</span></td>
           <td>{{ record.quantity.normalize }} {{ record.quantity_unit }}</td>
           <td>{{ record.plan_revision }}</td>
-          <td>{% if record.deviation %}{% status label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by|person }} · <time datetime="{{ record.review.decided_at|date:'c' }}">{{ record.review.decided_at|date:"Y-m-d H:i T" }}</time>{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
+          <td>{% if record.deviation %}{% status label="Deviation" tone="warning" plain=True %} {{ record.deviation }}{% if record.review %}<br><span class="small">{{ record.review.get_status_display }}{% if record.review.decided_by %} · {{ record.review.decided_by|person }} · {{ record.review.decided_at|when:"record" }}{% endif %}</span>{% endif %}{% if record.can_assess %}<br><a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'sampling:deviation_assess' record.pk %}">Assess deviation<span class="visually-hidden"> for {{ record.sample.reference }}</span></a>{% endif %}{% else %}None{% endif %}</td>
           <td>{% if record.superseded %}{% status label="Corrected" tone="neutral" plain=True %}{% else %}{% status label="Current" tone="success" plain=True %}{% endif %}</td>
           {% if open and is_analyst %}<td class="text-end">{% if not record.superseded %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'sampling:sampling_correct' record.pk %}">Correct<span class="visually-hidden"> {{ record.sample.reference }}</span></a>{% endif %}</td>{% endif %}
         </tr>

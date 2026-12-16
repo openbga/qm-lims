@@ -331,3 +331,30 @@ def test_sampling_outside_plan_effective_period_rejected(people, ready):
         sample(people, ready, sampled_at=timezone.now() - timedelta(days=2))
     assert "not effective" in caught.value.message_dict["sampled_at"][0]
     assert not Sample.objects.exists()
+
+
+def test_sampling_rechecks_the_analyst_role_after_waiting_for_the_account(
+    people, ready, monkeypatch
+):
+    from accounts import services as accounts
+    from laboratory.tests.helpers import run_interleaved
+
+    assign(people, ready)
+    result = run_interleaved(
+        monkeypatch,
+        accounts,
+        "record_event",
+        lambda: accounts.assign_roles(
+            actor=people["admin"],
+            user=people["analyst"],
+            roles={"reviewer"},
+            reason="Synthetic change of role during sampling",
+        ),
+        lambda: sample(people, ready),
+    )
+    assert result["first"] == people["analyst"]
+    assert isinstance(result["second"], PermissionDenied)
+    assert not ready["lot"].samples.exists()
+    assert not AuditEvent.objects.filter(
+        action__in=["sample.collected", "sampling.recorded"]
+    ).exists()

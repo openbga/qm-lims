@@ -1,10 +1,13 @@
 from django.urls import path
 
+from nonconformances import views as lab_ops_views
+
 from . import views
 
 app_name = "impact"
 urlpatterns = [
     path("", views.assessment_list, name="list"),
+    path("lab-ops/", lab_ops_views.lab_ops_open, name="lab_ops_open"),
     path("new/", views.assessment_new, name="new"),
     path("<int:pk>/", views.assessment_detail, name="detail"),
     path("<int:pk>/find/", views.assessment_find, name="find"),

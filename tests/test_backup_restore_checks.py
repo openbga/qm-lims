@@ -123,6 +123,7 @@ def triggers_disabled(*tables):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_manifest_counts_and_fingerprints_rows_and_reads_the_schema(integrated):
     state = state_now()
     audit = state["tables"]["core_auditevent"]
@@ -149,6 +150,7 @@ def test_manifest_counts_and_fingerprints_rows_and_reads_the_schema(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_manifest_holds_no_record_content_or_credentials(integrated):
     released_with_certificate(integrated)
     state = state_now()
@@ -160,6 +162,7 @@ def test_manifest_holds_no_record_content_or_credentials(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_read_snapshot_refuses_an_enclosing_transaction():
     with transaction.atomic(), pytest.raises(recovery.RecoveryError, match="outside"):
         with recovery.read_snapshot():
@@ -170,6 +173,7 @@ def test_read_snapshot_refuses_an_enclosing_transaction():
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_intact_evidence_passes(integrated):
     released_with_certificate(integrated)
     checks = recovery.evidence_checks(state_now())
@@ -181,6 +185,7 @@ def test_intact_evidence_passes(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_altered_signature_and_audit_event_are_found(integrated):
     released_with_certificate(integrated)
     signature = ElectronicSignature.objects.order_by("pk").first()
@@ -201,6 +206,7 @@ def test_altered_signature_and_audit_event_are_found(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_altered_certificate_and_raw_file_bytes_are_found(integrated):
     report = released_with_certificate(integrated)
     version = report.versions.get()
@@ -223,6 +229,7 @@ def test_altered_certificate_and_raw_file_bytes_are_found(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_copy_equal_to_its_manifest_passes_and_every_difference_fails(integrated):
     manifest = state_now()
     assert set(statuses(recovery.compare(manifest, manifest)).values()) == {recovery.PASSED}
@@ -346,6 +353,7 @@ def fake_pg_dump(directory, script):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_manifest_writes_an_owner_only_file_and_changes_nothing(integrated, tmp_path):
     events = AuditEvent.objects.count()
     output = tmp_path / "manifest.json"
@@ -369,6 +377,7 @@ def test_backup_manifest_writes_an_owner_only_file_and_changes_nothing(integrate
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_manifest_to_standard_output(integrated):
     out, err = StringIO(), StringIO()
     call_command("backup_manifest", output="-", stdout=out, stderr=err)
@@ -379,6 +388,7 @@ def test_backup_manifest_to_standard_output(integrated):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_no_archive_is_kept_when_the_manifest_cannot_be_written(integrated, tmp_path):
     archive = tmp_path / "backup.dump"
     with pytest.raises(CommandError, match="Cannot create"):
@@ -389,6 +399,7 @@ def test_no_archive_is_kept_when_the_manifest_cannot_be_written(integrated, tmp_
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_manifest_reports_failed_evidence_after_writing(integrated, tmp_path):
     output = tmp_path / "manifest.json"
     with triggers_disabled("core_auditevent"):
@@ -402,6 +413,7 @@ def test_backup_manifest_reports_failed_evidence_after_writing(integrated, tmp_p
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_manifest_refuses_an_unusable_pg_dump_and_leaves_no_files(integrated, tmp_path):
     output, archive = tmp_path / "manifest.json", tmp_path / "backup.dump"
 
@@ -421,6 +433,7 @@ def test_backup_manifest_refuses_an_unusable_pg_dump_and_leaves_no_files(integra
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_manifest_never_puts_the_password_on_the_command_line(
     integrated, tmp_path, monkeypatch
 ):
@@ -458,6 +471,7 @@ def test_backup_manifest_never_puts_the_password_on_the_command_line(
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_an_archive_name_replaced_while_pg_dump_writes_sends_it_nowhere(
     integrated, tmp_path, monkeypatch
 ):
@@ -478,6 +492,7 @@ def test_an_archive_name_replaced_while_pg_dump_writes_sends_it_nowhere(
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_a_full_disk_leaves_neither_file(integrated, tmp_path, monkeypatch):
     def full(descriptor):
         raise OSError(28, "No space left on device")
@@ -496,6 +511,7 @@ def test_a_full_disk_leaves_neither_file(integrated, tmp_path, monkeypatch):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_secret_connection_settings_other_than_the_password_are_refused(monkeypatch):
     params = connection.get_connection_params()
 
@@ -517,6 +533,7 @@ def test_secret_connection_settings_other_than_the_password_are_refused(monkeypa
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_verify_restore_refuses_files_it_cannot_use(tmp_path):
     report = tmp_path / "report.json"
     with pytest.raises(CommandError, match="Cannot read the manifest"):
@@ -549,6 +566,7 @@ def database_url(name):
 
 
 @TX
+@pytest.mark.usefixtures("approved_issuer")
 def test_backup_restore_and_verify_round_trip(integrated, tmp_path):
     server_major = connection.pg_version // 10000
     pg_dump = client_tool("pg_dump", server_major)

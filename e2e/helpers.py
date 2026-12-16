@@ -22,6 +22,22 @@ DESKTOP = {"width": 1280, "height": 900}
 ACTION_TIMEOUT_MS = 10_000  # a missing element fails in seconds, not after half a minute
 
 
+WATCH = """window.vrViolations = [];
+document.addEventListener('securitypolicyviolation', e =>
+  window.vrViolations.push(e.violatedDirective + ' ' + e.blockedURI));"""
+
+
+def watch(page, errors):
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.add_init_script(WATCH)
+
+
+def no_violations(page, errors):
+    assert page.evaluate("window.vrViolations") == []
+    assert errors == []
+
+
 def db_call(callback):
     """Keep Django ORM work off Playwright's synchronous event-loop thread.
 
@@ -161,6 +177,19 @@ def field(scope, name: str):
     page = scope if isinstance(scope, Page) else scope.page
     labelled = scope.get_by_label(re.compile(rf"^{re.escape(name)}\s*\*?$"))
     return labelled.and_(page.locator(":not([id^='vr-background-'])")).first
+
+
+def assert_conditional_required(scope, name, field_id, required):
+    # An enhanced select moves the label's "for" from the native select to the combobox.
+    marker = scope.locator(f".vr-field:has(#{field_id}) > label .vr-req")
+    control = field(scope, name)
+    expect(control).to_be_visible()
+    if required:
+        expect(marker).to_be_visible()
+        expect(control).to_have_attribute("aria-required", "true")
+    else:
+        expect(marker).to_be_hidden()
+        expect(control).not_to_have_attribute("aria-required", "true")
 
 
 def wait_for_enhanced(control):

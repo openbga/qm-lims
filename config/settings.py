@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "core",
     "suppliers",
     "quality",
+    "manufacturing",
     "catalog",
     "sampling",
     "reporting",
@@ -48,6 +49,7 @@ INSTALLED_APPS = [
     "planning",
     "trending",
     "monitoring",
+    "worksheets",
     "validation",
     "whatsnew",
     "labels",
@@ -104,6 +106,10 @@ if test_database_name := os.environ.get("TEST_DATABASE_NAME"):
     ):
         raise RuntimeError("TEST_DATABASE_NAME must name a separate test_ database.")
     DATABASES["default"]["TEST"] = {"NAME": test_database_name}
+# Optional outbound Lab Ops handoff. All three settings are needed to offer it.
+LAB_OPS_BASE_URL = os.environ.get("LAB_OPS_BASE_URL", "").strip()
+LAB_OPS_TOKEN = os.environ.get("LAB_OPS_TOKEN", "").strip()
+LAB_OPS_QM_BASE_URL = os.environ.get("LAB_OPS_QM_BASE_URL", "").strip()
 AUTH_USER_MODEL = "accounts.User"
 # Only the throttled backend: a second backend would accept credentials refused during a lock.
 AUTHENTICATION_BACKENDS = ["accounts.authentication.ThrottledModelBackend"]
@@ -211,6 +217,10 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.environ.get("TIME_ZONE", "UTC")
 USE_I18N = True
 USE_TZ = True
+
+# Staff display values. These leave dates and numbers in forms and exports unchanged.
+DISPLAY_DATE_FORMAT = os.environ.get("DISPLAY_DATE_FORMAT", "iso")
+DISPLAY_NUMBER_FORMAT = os.environ.get("DISPLAY_NUMBER_FORMAT", "plain")
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []

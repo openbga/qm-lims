@@ -32,7 +32,7 @@ from tests.test_integrated_journey import (
 )
 from tests.test_result_types_journey import build_world, review, run
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 KIND, DECISION = Item.Kind, Item.Decision
 

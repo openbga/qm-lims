@@ -14,9 +14,11 @@ from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.text import slugify
 
 from core import grids
+from core.display import calendar_day
 from core.models import AuditEvent, ElectronicSignature
 from core.people import person  # noqa: F401 (re-exported: one person display app-wide)
 from core.services import require_role
@@ -26,6 +28,11 @@ READERS = ("analyst", "reviewer", "quality", "admin", "auditor")
 
 # Sibling lists under one sidebar item, shown as tabs on the overview and every list.
 SECTION_TABS = {
+    "worksheets": [
+        ("Worksheets", "list"),
+        ("Planned entries", "plans"),
+        ("Checklists", "checklists"),
+    ],
     "laboratory": [
         ("Overview", "overview"),
         ("Equipment", "equipment_list"),
@@ -92,6 +99,7 @@ SECTION_TABS = {
         ("Rehearsals", "rehearsal_list"),
         # Periodic reviews hold the audit trail and the account list: the audit trail's readers.
         ("Periodic reviews", "review_list", ("quality", "auditor", "admin")),
+        ("Findings", "finding_list", ("quality", "auditor", "admin")),
     ],
 }
 
@@ -166,13 +174,19 @@ def cell(
     critical=False,
     muted=False,
     wrap=False,
+    identifier=False,
 ):
     """One table/fact value. `tone` renders `text` as a status label (text plus glyph; filled for
     the states that must not hide: danger, hold, warning); `pill` (label, tone) adds a status
     label after plain `text` (a clock fact: date, then its state); `code` renders `text` as a code
     chip; `sub` is a muted second line (an attribute of the value, e.g. a name under a code).
     `critical` (a record fact only): the fact that must not hide in its region, shown as a filled
-    status label in its tone with `sub` as the detail line; at most one per region."""
+    status label in its tone with `sub` as the detail line; at most one per region.
+    `identifier`: the linked text is wholly an identifier (a record number, code, version or
+    revision such as `T-12`, `LOT-0001`, `v2`, `SPEC-1 v3`), shown as `a.vr-id-link` in the data
+    voice and link colour, on one line unless `wrap` (a label of an identifier and words, such as a
+    stability pull); in a row header it is the row's link (`a.vr-row-link.vr-id`) anyway.
+    Leave it off for actions, names and sentences."""
     return {
         "text": text,
         "href": href,
@@ -185,6 +199,7 @@ def cell(
         "critical": critical,
         "muted": muted,
         "wrap": wrap,
+        "identifier": identifier,
     }
 
 
@@ -208,8 +223,8 @@ def work_labels(pairs):
     """Readable labels for recorded work contexts, keyed by (context_type, context_id).
 
     Known contexts resolve to the sample reference, the test label with its lot number and sample
-    reference (or its stability pull), or the QC batch number; anything unknown or no longer
-    resolvable keeps its raw identifier as the fallback. Returns (labels, links, details):
+    reference (or its stability pull), the QC batch number or the worksheet number and title.
+    Unresolvable records keep their raw identifiers. Returns (labels, links, details):
     `details` holds, per resolved test or QC batch, the facts the impact lists show."""
     from django.apps import apps
     from django.db.models import Count
@@ -229,6 +244,13 @@ def work_labels(pairs):
     sample_ids = canonical("quality.sample")
     test_ids = canonical("analytical.analyticaltest")
     batch_ids = canonical("analytical.qcbatch")
+    worksheet_ids = canonical("worksheets.worksheet")
+    if worksheet_ids and apps.is_installed("worksheets"):
+        worksheets = apps.get_model("worksheets", "Worksheet").objects.filter(pk__in=worksheet_ids)
+        for sheet in worksheets.only("title"):
+            key = ("worksheets.worksheet", str(sheet.pk))
+            labels[key] = f"{sheet.identifier} · {sheet.title}"
+            links[key] = reverse("worksheets:detail", args=[sheet.pk])
     if test_ids and apps.is_installed("analytical"):
         tests = apps.get_model("analytical", "AnalyticalTest").objects.filter(pk__in=test_ids)
         related = (
@@ -271,7 +293,11 @@ def work_labels(pairs):
 def work_cell(use, resolved):
     labels, links = resolved[:2]
     key = (use.context_type, str(use.context_id))
-    return cell(labels.get(key, f"{use.context_type} {use.context_id}"), links.get(key))
+    return cell(
+        labels.get(key, f"{use.context_type} {use.context_id}"),
+        links.get(key),
+        identifier=use.context_type == "quality.sample",
+    )
 
 
 def when(moment):
@@ -280,7 +306,13 @@ def when(moment):
 
 
 def day(value):
+    """Keep ISO for signing, entry and other places that need the original representation."""
     return value.isoformat() if value else ""
+
+
+def calendar_period(start, end):
+    """The two distinct machine-readable dates of a displayed period."""
+    return format_html("{} to {}", calendar_day(start), calendar_day(end))
 
 
 def status(label, tone="neutral"):
@@ -500,7 +532,7 @@ def signatures_for(*objs):
 
 def record_name(obj):
     """A record as people name it: its kind (the model's verbose name) and its identifier."""
-    kind = str(obj._meta.verbose_name)
+    kind = getattr(obj, "subject_name", None) or str(obj._meta.verbose_name)
     identifier = getattr(obj, "identifier", None) or getattr(obj, "label", None) or str(obj)
     return f"{kind[:1].upper()}{kind[1:]} {identifier}"
 
