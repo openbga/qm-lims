@@ -84,14 +84,13 @@ def state_cell(report):
 
 def reports_to_sign(user):
     """Reports awaiting signature that ``user`` may sign: none unless ``user`` holds the quality
-    role on an active account, and never one ``user`` wrote (the quality dashboard's count)."""
+    role on an active account, and never one ``user`` wrote or holds data of (the quality
+    dashboard's count). At most one report awaits per study or protocol code."""
     if not (user.is_active and _quality(user)):
         return StabilityReport.objects.none().annotate(waiting_since=F("written_at"))
-    return (
-        StabilityReport.objects.filter(state=STATE.AWAITING)
-        .exclude(written_by=user)
-        .annotate(waiting_since=F("written_at"))
-    )
+    awaiting = StabilityReport.objects.filter(state=STATE.AWAITING).exclude(written_by=user)
+    authored = [r.pk for r in awaiting if user.pk in services.report_data_authors(r)]
+    return awaiting.exclude(pk__in=authored).annotate(waiting_since=F("written_at"))
 
 
 def _subject_cell(report):
@@ -120,6 +119,7 @@ def _report_cell(report):
 
 
 @login_required
+@require_http_methods(["GET"])
 def report_list(request):
     access(request.user)
     form, data = make_filter(request, STATUS_FILTER)
@@ -569,6 +569,7 @@ def _actions(user, report):
 
 
 @login_required
+@require_http_methods(["GET"])
 def report_detail(request, pk):
     access(request.user)
     report = _report(pk)

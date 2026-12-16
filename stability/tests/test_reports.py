@@ -6,11 +6,12 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 
-from core.models import AuditEvent, ElectronicSignature
+from core.models import AuditEvent, ElectronicSignature, PINCredential
 from stability import reports, services
 from stability.models import StabilityReport, StabilityReportStudy, Study, SummarySchedule
 
@@ -121,6 +122,66 @@ def test_a_second_quality_person_signs_and_a_result_reviewed_later_leaves_it_unc
     later = write(people, study=study, reason="Next interim report")
     assert later.previous == signed
     assert len(later.content["studies"][0]["results"]) == 2
+
+
+def test_nobody_who_produced_data_of_a_reported_result_signs_it(people):
+    from stability.report_views import reports_to_sign
+
+    study, _ = specified_study(people)
+    pulled_and_tested(people, study, 30)  # analyst2 records and submits the result
+    report = write(people, study=study)
+    people["analyst2"].groups.add(Group.objects.get_or_create(name="quality")[0])
+
+    assert services.report_denial(people["analyst2"], report) == services.REPORT_DATA_AUTHOR
+    assert report not in reports_to_sign(people["analyst2"])
+    with pytest.raises(PermissionDenied, match="produced data"):
+        sign(people, report, actor="analyst2")
+    report.refresh_from_db()
+    assert report.state == STATE.AWAITING
+    # Reviewing the result or accepting the pull is not authorship.
+    people["reviewer"].groups.add(Group.objects.get_or_create(name="quality")[0])
+    assert services.report_denial(people["reviewer"], report) == ""
+    assert sign(people, report, actor="reviewer").state == STATE.SIGNED
+
+
+def test_an_author_holding_another_role_still_cannot_sign(people):
+    study, _ = specified_study(people)
+    report = write(people, study=study)
+    people["quality"].groups.add(Group.objects.get_or_create(name="reviewer")[0])
+    with pytest.raises(PermissionDenied, match="You wrote this report"):
+        sign(people, report, actor="quality")
+    report.refresh_from_db()
+    assert report.state == STATE.AWAITING
+
+
+def test_a_wrong_pin_counts_even_when_the_signer_is_refused(people):
+    study, _ = specified_study(people)
+    report = write(people, study=study)
+    with pytest.raises((PermissionDenied, ValidationError)):
+        sign(people, report, actor="quality", pin="000000")
+    assert PINCredential.objects.get(user=people["quality"]).failures == 1
+    with pytest.raises((PermissionDenied, ValidationError)):
+        sign(people, report, actor="quality2", pin="000000")
+    assert PINCredential.objects.get(user=people["quality2"]).failures == 1
+    report.refresh_from_db()
+    assert report.state == STATE.AWAITING
+
+
+def test_withdrawing_needs_quality_and_the_current_revision(people):
+    study, _ = specified_study(people)
+    report = write(people, study=study)
+    for name in ("analyst", "reviewer", "auditor", "admin"):
+        with pytest.raises(PermissionDenied):
+            services.withdraw_report(
+                actor=people[name], report=report, expected_revision=1, reason="Wrong study"
+            )
+    with pytest.raises(ValidationError, match="changed since you opened it"):
+        services.withdraw_report(
+            actor=people["quality2"], report=report, expected_revision=2, reason="Wrong study"
+        )
+    report.refresh_from_db()
+    assert report.state == STATE.AWAITING and report.revision == 1
+    assert not AuditEvent.objects.filter(action="stability_report.withdrawn").exists()
 
 
 def test_writing_and_signing_need_the_quality_role(people):
@@ -270,10 +331,11 @@ def test_no_summary_is_due_until_quality_sets_an_interval(people):
     assert reports.summary_due(protocol.code) is None
     assert not [r for r in reminders(today, 90) if r.kind == "stability_summary"]
 
-    with pytest.raises(PermissionDenied):
-        services.set_summary_interval(
-            actor=people["analyst"], protocol=protocol, interval_months=12, reason="Yearly"
-        )
+    for name in ("analyst", "reviewer", "auditor", "admin"):
+        with pytest.raises(PermissionDenied):
+            services.set_summary_interval(
+                actor=people[name], protocol=protocol, interval_months=12, reason="Yearly"
+            )
     services.set_summary_interval(
         actor=people["quality"], protocol=protocol, interval_months=12, reason="Yearly review"
     )
@@ -288,7 +350,9 @@ def test_no_summary_is_due_until_quality_sets_an_interval(people):
 
     summary = write(people, kind=KIND.SUMMARY, protocol=protocol)
     (due,) = [r for r in reminders(today, 0) if r.kind == "stability_summary"]
-    assert summary.identifier in due.status
+    # Still due until signed: the status keeps how due it is and names the summary.
+    assert due.status == f"Due today · {summary.identifier} awaits signature"
+    assert due.tone != "neutral"
     sign(people, summary)
     summary.refresh_from_db()
     expected = reports.summary_due(protocol.code)
@@ -449,3 +513,57 @@ def test_a_withdrawn_draft_is_no_version_to_summarize(people):
     from stability.report_views import protocol_actions
 
     assert protocol_actions(people["quality"], draft) == []
+
+
+def test_a_summary_holds_trend_alerts_and_concluded_shelf_life_evaluations(people):
+    from stability import shelf_life
+    from stability.models import ShelfLifeEvaluation
+    from trending import services as trending
+    from trending.tests.studies import INTERVALS, history, new_study, result, ruled
+
+    studies, config = history(people)
+    evaluation = services.draft_shelf_life(
+        actor=people["quality"],
+        study=studies[0],
+        condition="Long-term",
+        test_code="assay",
+        direction=ShelfLifeEvaluation.Direction.DECREASES,
+        purpose="Synthetic data for a proposed shelf life",
+        reason="Synthetic evaluation",
+    )
+    evaluation.refresh_from_db()
+    concluded = services.conclude_shelf_life(
+        actor=people["quality2"],
+        pin=PIN,
+        evaluation=evaluation,
+        expected_revision=evaluation.revision,
+        data_hash=shelf_life.data_digest(evaluation, shelf_life.of(evaluation)),
+        reason="Independent statistical review",
+        outcome=ShelfLifeEvaluation.Outcome.SUPPORTED,
+        shelf_life_months=12,
+        conclusion="The pooled data support the shelf life recorded.",
+    )
+    chart = ruled(people, studies[0], confidence=95)
+    outlier = new_study(people, studies[0].protocol, config, 4)
+    tests = [
+        result(people, outlier, interval, text)
+        for interval, text in zip(INTERVALS, ("100.2", "99.6", "98.9", "95.5"), strict=True)
+    ]
+    alert = trending.open_evaluation(
+        actor=people["quality"], chart=chart, tests=[tests[3].pk], reason="Assay fell at 9 months"
+    )
+
+    summary = write(people, kind=KIND.SUMMARY, protocol=studies[0].protocol)
+
+    blocks = {block["id"]: block for block in summary.content["studies"]}
+    assert set(blocks) == {study.pk for study in studies} | {outlier.pk}
+    for study in studies:
+        (held,) = blocks[study.pk]["shelf_life"]
+        assert held["identifier"] == concluded.identifier and held["months"] == 12
+    assert blocks[outlier.pk]["shelf_life"] == []
+    (found,) = blocks[outlier.pk]["trend_alerts"]
+    assert found["test"] == tests[3].pk and found["chart"] == chart.identifier
+    assert found["evaluation"] == alert.identifier
+    assert found["rules"] == ["prediction", "time_point", "change", "projection"]
+    assert all(not blocks[study.pk]["trend_alerts"] for study in studies)
+    assert summary.content_hash == reports.digest(summary.content)

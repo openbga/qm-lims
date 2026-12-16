@@ -6,7 +6,7 @@ title: Write and sign stability reports and protocol summaries
 area: Stability
 link: stability:report_list
 ---
-Quality can write an interim or final report of a stability study, or a summary of every study of a protocol, with a conclusion. A second quality person signs it. The report keeps the record as it stood when it was written: reviewed results with their criteria, time points still pending, missed pulls, investigations, out-of-trend alerts and shelf-life evaluations. Quality sets how often each protocol's summary is reviewed. **Reminders** and the quality dashboard show summaries due, and each report prints as a PDF.
+Quality can write an interim or final report of a stability study, or a summary of every study of a protocol, with a conclusion. A second quality person, who neither wrote it nor produced data of its results, signs it. The report keeps the record as it stood when it was written: reviewed results with their criteria, time points still pending, missed pulls, investigations, out-of-trend alerts and shelf-life evaluations. Quality sets how often each protocol's summary is reviewed. **Reminders** and the quality dashboard show summaries due, and each report prints as a PDF.
 
 ## Technical notes
 

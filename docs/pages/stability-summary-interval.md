@@ -24,7 +24,7 @@ summary: Set how often quality reviews a new signed summary of every study of a 
 
 - No summary is due until an interval is set.
 - With no signed summary yet, the first is due on the day reviews started. Changing the interval does not put it off. After that, it is due the interval after the latest signed summary.
-- If you stop the reviews and set an interval again, the next summary is due no earlier than that day.
+- If you stop the reviews and set an interval again, the next summary is due no earlier than that day. Reviews continue after every study has closed, until you stop them.
 - The interval applies to every version of the protocol code.
 - Each change is kept: a new interval replaces the old one, which stays in the history.
 

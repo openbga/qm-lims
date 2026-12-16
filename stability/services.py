@@ -1958,6 +1958,9 @@ def withdraw_excursion(*, actor, pin, excursion, expected_revision, reason):
 
 REPORT_LOCK = 681244
 REPORT_SELF_SIGN = "You wrote this report. Another quality person signs it."
+REPORT_DATA_AUTHOR = (
+    "You produced data of a result this report holds. A quality person who did not signs it."
+)
 REPORT_NOT_AWAITING = "{report} is {state}: it no longer changes."
 
 
@@ -2088,6 +2091,32 @@ def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
     return report
 
 
+def report_data_authors(report):
+    """Users who produced data of a result the report holds: like the author, none of them
+    signs it. Reviewing a result or accepting a pull is not authorship."""
+    from analytical.models import AnalyticalTest
+
+    from .evidence import results_author_ids
+
+    ids = {
+        value["test"]
+        for block in report.content.get("studies", [])
+        for result in block.get("results", [])
+        for value in result.get("values", [])
+    }
+    if not ids:
+        return set()
+    return results_author_ids(AnalyticalTest.objects.filter(pk__in=ids))
+
+
+def _report_self_review(actor, report):
+    if report.written_by_id == actor.pk:
+        return REPORT_SELF_SIGN
+    if actor.pk in report_data_authors(report):
+        return REPORT_DATA_AUTHOR
+    return ""
+
+
 def report_denial(actor, report):
     """Why ``actor`` cannot sign ``report`` now, or "". Signing checks again under lock."""
     from .models import StabilityReport
@@ -2096,9 +2125,7 @@ def report_denial(actor, report):
         return REPORT_NOT_AWAITING.format(
             report=report.identifier, state=report.get_state_display().lower()
         )
-    if report.written_by_id == actor.pk:
-        return REPORT_SELF_SIGN
-    return ""
+    return _report_self_review(actor, report)
 
 
 @sensitive_variables("pin")
@@ -2113,8 +2140,8 @@ def sign_report(*, actor, pin, report, expected_revision, reason):
                     report=locked.identifier, state=locked.get_state_display().lower()
                 )
             )
-        if locked.written_by_id == actor.pk:
-            raise PermissionDenied(REPORT_SELF_SIGN)
+        if denial := _report_self_review(actor, locked):
+            raise PermissionDenied(denial)
         locked.state = StabilityReport.State.SIGNED
         locked.signed_at = locked._signing_timestamp
 

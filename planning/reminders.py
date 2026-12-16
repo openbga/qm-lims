@@ -681,13 +681,15 @@ def _stability_summaries(today, until):
     from stability.reports import summaries_due
 
     for protocol, due, latest, awaiting in summaries_due(until):
+        (status, tone) = _status(due, today)
         if awaiting is not None:
-            status = pgettext("Planning reminder", "Awaiting signature: %(report)s") % {
-                "report": awaiting.identifier
+            # Still due until the summary is signed: keep how due it is, name what awaits.
+            status = pgettext("Planning reminder", "%(status)s · %(report)s awaits signature") % {
+                "status": status,
+                "report": awaiting.identifier,
             }
-            tone, href = "neutral", reverse("stability:report_detail", args=[awaiting.pk])
+            href = reverse("stability:report_detail", args=[awaiting.pk])
         else:
-            (status, tone) = _status(due, today)
             href = reverse("stability:protocol_detail", args=[protocol.pk])
         detail = (
             pgettext("Planning reminder", "%(product)s · after %(report)s signed %(date)s")

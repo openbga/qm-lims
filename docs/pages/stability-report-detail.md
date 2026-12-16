@@ -13,7 +13,7 @@ summary: One stability report or protocol summary as written: its conclusion and
 ### Check and sign a report
 
 1. Read the [[Conclusion]] and the tables against the record.
-2. Select [[Sign]] and sign with your PIN on that page. You cannot sign a report you wrote.
+2. Select [[Sign]] and sign with your PIN on that page. You cannot sign a report you wrote, or one holding a result you produced data of.
 
 ### Print the report
 
@@ -37,7 +37,7 @@ Shows one stability report or protocol summary exactly as written, for checking,
 ## Who can use it
 
 - Sign-in required. Analyst, Reviewer, Quality, Admin and Auditor roles can open the report and print it; users without one of these roles receive 403.
-- **Sign** and **Withdraw** are shown only to Quality while the report awaits signature. To the author, Sign is replaced by the reason it is refused: "You wrote this report. Another quality person signs it."
+- **Sign** and **Withdraw** are shown only to Quality while the report awaits signature. To the author, Sign is replaced by the reason it is refused: "You wrote this report. Another quality person signs it." To anyone who produced data of a result the report holds: "You produced data of a result this report holds. A quality person who did not signs it."
 
 ## Layout
 
@@ -55,7 +55,7 @@ Shows one stability report or protocol summary exactly as written, for checking,
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Print PDF** | Always | Any reader | Opens the report as a PDF; records `stability_report.printed` |
-| **Sign** | Awaiting signature, not the author | Quality | Opens the signing page |
+| **Sign** | Awaiting signature, not the author nor a data author of its results | Quality | Opens the signing page |
 | **Withdraw** (More) | Awaiting signature | Quality | Opens the withdrawal page |
 | Study, protocol, investigation, shelf-life and previous report links | Always | Any reader | Open those records as they are now |
 

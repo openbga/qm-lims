@@ -27,7 +27,7 @@ summary: Every report of a stability study and every summary of a protocol's stu
 ## Good to know
 
 - Reports are written from a study's or a protocol's page; this list has no button to start one.
-- Awaiting my signature leaves out the reports you wrote: another quality person signs them.
+- Awaiting my signature leaves out the reports you wrote and those holding a result you produced data of: another quality person signs them.
 - Each report shows the record as it stood when it was written. It never changes afterwards.
 - The newest report comes first.
 

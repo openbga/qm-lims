@@ -23,7 +23,7 @@ summary: Sign a stability report or protocol summary written by another quality 
 
 ## Good to know
 
-- You cannot sign a report you wrote, whatever roles you hold.
+- You cannot sign a report you wrote, or one holding a result you recorded or submitted, whatever roles you hold. Reviewing a result or accepting a pull does not count.
 - Your signature covers the report as written. Results reviewed since are not in it.
 - If the report changed since you opened the page, the signature is refused. Reload and check it again.
 - A wrong PIN is recorded, and repeated wrong PINs lock signing.
@@ -35,7 +35,7 @@ The second quality person approves the report and its conclusion with an electro
 ## Who can use it
 
 - Sign-in required. **quality** role only; others receive 403.
-- The author sees "You wrote this report. Another quality person signs it." and no PIN control (403). A report that is signed or withdrawn shows "SR-n is signed: it no longer changes." or "SR-n is withdrawn: it no longer changes."
+- The author sees "You wrote this report. Another quality person signs it." and no PIN control (403). A data author of a result it holds sees "You produced data of a result this report holds. A quality person who did not signs it." (403). A report that is signed or withdrawn shows "SR-n is signed: it no longer changes." or "SR-n is withdrawn: it no longer changes."
 
 ## Layout
 
@@ -45,7 +45,7 @@ The second quality person approves the report and its conclusion with an electro
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Sign report** | Awaiting signature, not the author | Quality | Signs; message "SR-n signed."; returns to the report |
+| **Sign report** | Awaiting signature, not the author nor a data author of its results | Quality | Signs; message "SR-n signed."; returns to the report |
 | **Cancel** | Always | Quality | Returns to the report |
 
 ## Fields
@@ -60,7 +60,7 @@ The second quality person approves the report and its conclusion with an electro
 ## Rules and hidden logic
 
 - **Signature**: meaning `approved`. The state becomes Signed, the signing time is stored and the revision rises, together with the signature and its audit event, in one transaction.
-- **Independence**: the author of the report cannot sign it, checked again under the record lock.
+- **Independence**: neither the author of the report nor anyone who produced data of a result it holds can sign it, checked again under the record lock.
 - **Stale page**: a revision that changed since the page opened refuses the signature.
 - **PIN**: a wrong PIN writes `signature.denied` and counts towards the lock even though the report is not signed.
 
