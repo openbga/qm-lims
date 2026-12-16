@@ -2091,6 +2091,23 @@ def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
     return report
 
 
+def report_result_keys(report):
+    """(pull, test code) of each result the report holds, and the tests its investigations are
+    of: every test behind them, retests' originals and failures recorded without a reviewed
+    value included, is the report's data."""
+    keys = {
+        (result["pull"], result["test_code"])
+        for block in report.content.get("studies", [])
+        for result in block.get("results", [])
+    }
+    investigated = {
+        inv["test"]
+        for block in report.content.get("studies", [])
+        for inv in block.get("investigations", [])
+    }
+    return keys, investigated
+
+
 def report_data_authors(report):
     """Users who produced data of a result the report holds: like the author, none of them
     signs it. Reviewing a result or accepting a pull is not authorship."""
@@ -2098,15 +2115,13 @@ def report_data_authors(report):
 
     from .evidence import results_author_ids
 
-    ids = {
-        value["test"]
-        for block in report.content.get("studies", [])
-        for result in block.get("results", [])
-        for value in result.get("values", [])
-    }
-    if not ids:
+    keys, investigated = report_result_keys(report)
+    match = models.Q(pk__in=investigated)
+    for pull, code in keys:
+        match |= models.Q(pull_id=pull, test_code=code)
+    if not keys and not investigated:
         return set()
-    return results_author_ids(AnalyticalTest.objects.filter(pk__in=ids))
+    return results_author_ids(AnalyticalTest.objects.filter(match))
 
 
 def _report_self_review(actor, report):

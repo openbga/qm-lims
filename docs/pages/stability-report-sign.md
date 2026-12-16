@@ -23,7 +23,7 @@ summary: Sign a stability report or protocol summary written by another quality 
 
 ## Good to know
 
-- You cannot sign a report you wrote, or one holding a result you recorded or submitted, whatever roles you hold. Reviewing a result or accepting a pull does not count.
+- You cannot sign a report you wrote, or one holding a result you produced data of, whatever roles you hold. Reviewing a result or accepting a pull does not count.
 - Your signature covers the report as written. Results reviewed since are not in it.
 - If the report changed since you opened the page, the signature is refused. Reload and check it again.
 - A wrong PIN is recorded, and repeated wrong PINs lock signing.

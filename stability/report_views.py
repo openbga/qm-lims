@@ -88,8 +88,22 @@ def reports_to_sign(user):
     dashboard's count). At most one report awaits per study or protocol code."""
     if not (user.is_active and _quality(user)):
         return StabilityReport.objects.none().annotate(waiting_since=F("written_at"))
+    from analytical.gates import authored_by
+    from analytical.models import AnalyticalTest
+
     awaiting = StabilityReport.objects.filter(state=STATE.AWAITING).exclude(written_by=user)
-    authored = [r.pk for r in awaiting if user.pk in services.report_data_authors(r)]
+    # The user's own stability data, read once, against each report's results.
+    mine = AnalyticalTest.objects.filter(authored_by(user.pk), pull__isnull=False)
+    tests, keys = set(), set()
+    for pk, pull, code in mine.values_list("pk", "pull_id", "test_code"):
+        tests.add(pk)
+        keys.add((pull, code))
+    authored = []
+    if tests:
+        for report in awaiting.only("pk", "content"):
+            held, investigated = services.report_result_keys(report)
+            if held & keys or investigated & tests:
+                authored.append(report.pk)
     return awaiting.exclude(pk__in=authored).annotate(waiting_since=F("written_at"))
 
 

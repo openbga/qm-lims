@@ -138,10 +138,31 @@ def test_nobody_who_produced_data_of_a_reported_result_signs_it(people):
         sign(people, report, actor="analyst2")
     report.refresh_from_db()
     assert report.state == STATE.AWAITING
-    # Reviewing the result or accepting the pull is not authorship.
-    people["reviewer"].groups.add(Group.objects.get_or_create(name="quality")[0])
-    assert services.report_denial(people["reviewer"], report) == ""
+    # Reviewing the result (reviewer2) or accepting the pull (reviewer) is not authorship.
+    for name in ("reviewer", "reviewer2"):
+        people[name].groups.add(Group.objects.get_or_create(name="quality")[0])
+        assert services.report_denial(people[name], report) == ""
+        assert report in reports_to_sign(people[name])
     assert sign(people, report, actor="reviewer").state == STATE.SIGNED
+
+
+def test_data_of_a_failure_with_no_reviewed_value_counts_too(people, monkeypatch):
+    from stability.report_views import reports_to_sign
+
+    study, _ = specified_study(people)
+    test = pulled_and_tested(people, study, 30)
+    report = write(people, study=study)
+    # A failure confirmed without a reviewed result is frozen with no values: the tests of its
+    # time point and test code are still the report's data.
+    content = report.content
+    for result in content["studies"][0]["results"]:
+        result["values"] = []
+    monkeypatch.setattr(report, "content", content)
+    people["analyst2"].groups.add(Group.objects.get_or_create(name="quality")[0])
+    assert people["analyst2"].pk in services.report_data_authors(report)
+    assert (test.pull_id, test.test_code) in services.report_result_keys(report)[0]
+    assert services.report_denial(people["analyst2"], report) == services.REPORT_DATA_AUTHOR
+    assert report.pk not in reports_to_sign(people["analyst2"]).values_list("pk", flat=True)
 
 
 def test_an_author_holding_another_role_still_cannot_sign(people):
