@@ -409,3 +409,35 @@ def test_a_failure_confirmed_without_a_reviewed_result_is_reported_as_failing():
     assert item["outcome"] == "fails" and item["values"] == []
     assert item["criterion"] == "95.0 to 105.0 %"
     assert item["note"] == "Out of specification confirmed by its investigation; no reviewed result"
+
+
+def test_a_summary_of_more_studies_than_it_holds_is_refused(people, monkeypatch):
+    study, config = specified_study(people)
+    started_study(
+        people,
+        protocol=study.protocol,
+        lot=lot_of(people, config["material"], "SYN-STB-LOT-2"),
+        identifier="STB-T-002",
+    )
+    monkeypatch.setattr(reports, "MAX_STUDIES", 1)
+    with pytest.raises(ValidationError, match="at most 1 studies"):
+        write(people, kind=KIND.SUMMARY, protocol=study.protocol)
+    assert not StabilityReport.objects.exists()
+    monkeypatch.setattr(reports, "MAX_STUDIES", 2)
+    summary = write(people, kind=KIND.SUMMARY, protocol=study.protocol)
+    assert [block["study"] for block in summary.content["studies"]] == ["STB-T-001", "STB-T-002"]
+
+
+def test_a_withdrawn_draft_is_no_version_to_summarize(people):
+    from .helpers import draft_protocol
+
+    draft = draft_protocol(people, code="SYN-STAB-NEVER")
+    draft = services.withdraw_protocol(
+        actor=people["analyst"],
+        protocol=draft,
+        expected_revision=draft.revision,
+        reason="Will not be approved",
+    )
+    assert draft.state == "withdrawn"
+    assert reports.summary_protocol(draft.code) is None
+    assert services.report_refusal(KIND.SUMMARY, protocol=draft) == "Choose an approved protocol."

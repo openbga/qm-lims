@@ -675,8 +675,9 @@ def _enrolment(today, until):
 
 
 def _stability_summaries(today, until):
-    """Protocols whose summary review is due by ``until``: the interval quality set after the
-    latest signed summary, or from the day it was set when none is signed yet."""
+    """Protocols whose summary review is due by ``until``: the day reviews started while no
+    summary is signed, then the interval after the latest signed summary, never before the day
+    reviews started (stability.reports.summary_due)."""
     from stability.reports import summaries_due
 
     for protocol, due, latest, awaiting in summaries_due(until):

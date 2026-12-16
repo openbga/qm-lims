@@ -346,10 +346,12 @@ def summary_studies(protocol_code):
     )
 
 
-def content_of(kind, *, study=None, protocol=None):
-    """The content a report of ``kind`` would hold now."""
+def content_of(kind, *, study=None, protocol=None, studies=None):
+    """The content a report of ``kind`` would hold now. Writing passes the summary's ``studies``
+    it locked, so a study started meanwhile is not read without its lock."""
     if kind == StabilityReport.Kind.SUMMARY:
-        studies = list(summary_studies(protocol.code)[: MAX_STUDIES + 1])
+        if studies is None:
+            studies = list(summary_studies(protocol.code)[: MAX_STUDIES + 1])
     else:
         studies = [study]
         protocol = study.protocol
@@ -371,8 +373,10 @@ def content_of(kind, *, study=None, protocol=None):
 
 def summary_protocol(protocol_code):
     """The approved version of the protocol code a summary is of: the one in force, else the
-    latest approved (withdrawn) one."""
-    versions = Protocol.objects.filter(code=protocol_code).exclude(state=Protocol.State.DRAFT)
+    latest superseded one. None when no version was ever approved (drafts and withdrawn drafts)."""
+    versions = Protocol.objects.filter(
+        code=protocol_code, state__in=(Protocol.State.APPROVED, Protocol.State.SUPERSEDED)
+    )
     return (
         versions.filter(state=Protocol.State.APPROVED).order_by("-version").first()
         or versions.order_by("-version").first()

@@ -758,8 +758,8 @@ def summary_interval(request, pk):
         cancel_url=back,
         intro="No summary review is due until an interval is set. With no signed summary yet, "
         "the first is due on the day reviews started, and changing the interval does not put it "
-        "off; after that, the interval after the latest signed summary. The interval applies to "
-        "every version of the protocol.",
+        "off; after that, the interval after the latest signed summary, never before the day "
+        "reviews started. The interval applies to every version of the protocol.",
     )
 
 

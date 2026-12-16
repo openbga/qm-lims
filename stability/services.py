@@ -1980,7 +1980,10 @@ def report_refusal(kind, *, study=None, protocol=None):
     if kind not in Kind.values:
         return "Choose the kind of report."
     if kind == Kind.SUMMARY:
-        if protocol is None or protocol.state == Protocol.State.DRAFT:
+        if protocol is None or protocol.state not in (
+            Protocol.State.APPROVED,
+            Protocol.State.SUPERSEDED,
+        ):
             return "Choose an approved protocol."
         count = summary_studies(protocol.code).count()
         if not count:
@@ -2041,7 +2044,9 @@ def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
         # A summary is of the protocol code: of its version in force, whichever was chosen.
         protocol = summary_protocol(protocol.code) or Protocol.objects.get(pk=protocol.pk)
         # One more than a summary holds is enough to refuse it: never lock the rest.
-        studies = _locked_studies(list(summary_studies(protocol.code)[: MAX_STUDIES + 1]))
+        locked = _locked_studies(list(summary_studies(protocol.code)[: MAX_STUDIES + 1]))
+        # Read again under the lock, in the summary's order: only the studies locked are frozen.
+        studies = list(summary_studies(protocol.code).filter(pk__in=[s.pk for s in locked]))
     elif study is not None:
         studies = _locked_studies([study])
         study = studies[0] if studies else study
@@ -2049,7 +2054,7 @@ def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
         studies = []
     if refusal := report_refusal(kind, study=study, protocol=protocol):
         raise ValidationError(refusal)
-    content = content_of(kind, study=study, protocol=protocol)
+    content = content_of(kind, study=study, protocol=protocol, studies=studies if summary else None)
     code = protocol.code if summary else study.protocol.code
     previous = StabilityReport.objects.filter(state=StabilityReport.State.SIGNED)
     previous = (
