@@ -27,3 +27,11 @@ Project decisions: the product is **OpenBGA QM LIMS**, an open-source project of
 13. The public roadmap is `website/roadmap.html`, published with the presentation website. It lists capability areas as done, next or later, without dates. A change that completes or re-scopes an area updates the roadmap and the status tables in `docs/product.md` in the same change.
 
 14. Every change that users, deployers or integrators can observe adds an entry in `changelog.d/` in the same change and regenerates `CHANGELOG.md` (`uv run python manage.py changelog`; never edit it by hand); a change with nothing observable says so in the pull request. How to write, rate and convert entries: the [changelog-entry skill](.agents/skills/changelog-entry/SKILL.md).
+
+
+## Pull request timing
+
+Run the affected tests and browser journeys locally. Record commands, results and the
+revision in the PR. Combine related edits before pushing. Review in parallel with CI and
+check its final result on the reviewed revision. Reserve manual full runs for an integrated
+candidate or investigation. Follow the scope and release rules in `CONTRIBUTING.md`.
