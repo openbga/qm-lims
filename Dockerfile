@@ -1,6 +1,6 @@
 # OpenBGA QM LIMS application image. Base images are pinned by tag and digest; Dependabot
 # proposes updates to both.
-FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
 # Build stage: install locked dependencies with the image's own Python and collect static
 # assets. uv and its cache stay out of the runtime image.

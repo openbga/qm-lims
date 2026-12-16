@@ -443,7 +443,7 @@ For an exceptional operator-run migration, stop competing deployment attempts fi
 
 Each laboratory validates the system for its own intended use. The validation pack is supplier evidence for that work: it shows which automated tests give evidence for each product requirement and how they ended on one commit. It does not validate the system for a laboratory's intended use, configuration or infrastructure, and it does not state compliance with any regulation.
 
-CI builds a pack for every pull request and every push to `develop`, after the application suite, the browser suite and the container smoke test pass (which also runs the [acceptance journeys](#acceptance-journeys) with the application image), and keeps it as the workflow artifact `validation-pack-<commit>` for 90 days. The `validation-pack` job is a check of the commit like the others: an incomplete pack fails it (and is kept, with its reasons), and the demonstration deploys a `develop` commit only after all of its checks pass. A release merges a `develop` commit into `main` with the same tree, so the pack of a release is the one of that `develop` commit: download it from the commit's `checks` run on `develop` and keep it with the release record before the artifact expires.
+The promotion PR from `develop` into `main` tests its merge candidate. Require successful application, browser, container, `release-source` and `validation-pack` jobs on that revision before merging. The container job includes backup restoration and the [acceptance journeys](#acceptance-journeys). A missing or incomplete pack blocks release. Download `validation-pack-<commit>` from the candidate’s `checks` run within 90 days. Keep the pack, candidate SHA and released SHA with the release record. Compare their Git trees before publishing. If they differ, repeat full verification on the release revision. Manual runs also produce a pack. The synthetic demonstration follows the secret scan on pushes to `develop`.
 
 | File | Holds |
 |---|---|
@@ -512,7 +512,7 @@ The command refuses to run when the database it is connected to is not the one `
 | `<journey>/<certificate>-v<n>.pdf` | Each certificate version issued, as stored |
 | `SHA256SUMS` | The SHA-256 of every other file. Check with `sha256sum -c SHA256SUMS` |
 
-CI runs the journeys with the application image of every commit in a new database, and the [validation pack](#validation-pack-of-a-release) keeps their evidence under `acceptance/`.
+Full CI runs the journeys with the candidate image in a new database, and the [validation pack](#validation-pack-of-a-release) keeps their evidence under `acceptance/`.
 
 The run is evidence that the release behaves as these journeys expect in the environment it ran in. It uses synthetic configuration: it does not test the laboratory's rule sets, specifications, methods, procedures or intended use, nor the pages in a browser, which the browser suite of the validation pack covers. Assess it as a test tool for the purpose the laboratory uses it for, and record that assessment, the issues found and the conclusion in the report's review section or in the validation report. Run it when accepting a release and in the [upgrade rehearsal](#validation-records-of-the-laboratory), and attach `report.html` and `SHA256SUMS` to the rehearsal record. The same five journeys, performed through the pages with the laboratory's own configuration and each lot's record exported, are a starting point for its own acceptance tests.
 
