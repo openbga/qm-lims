@@ -4,8 +4,8 @@ name: checks
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
-  push:
-    branches: [main, develop]
+  # push-smoke.yml calls this workflow with a separate check name prefix.
+  workflow_call:
   schedule:
     - cron: '17 5 * * 5'
   workflow_dispatch:
@@ -94,7 +94,6 @@ jobs:
   # A failing quick check must also fail the existing required application context.
   # Only a successful explicit focused selection can omit the parallel full suites.
   application:
-    name: ${{ github.event_name == 'push' && 'push-application' || 'application' }}
     needs: quick
     if: >-
       always() && github.event_name != 'push' &&
@@ -188,7 +187,6 @@ jobs:
           retention-days: 7 # the validation pack keeps them
 
   browser:
-    name: ${{ github.event_name == 'push' && 'push-browser' || 'browser' }}
     needs: quick
     if: >-
       !cancelled() && github.event_name != 'push' &&
@@ -245,7 +243,6 @@ jobs:
       - *upload-validation-results
 
   validation-pack:
-    name: ${{ github.event_name == 'push' && 'push-validation-pack' || 'validation-pack' }}
     # The requirements, the tests traced to each one (docs/traceability.toml), both suites'
     # results with their environment, the acceptance journeys run with the application image
     # and the release notes of this commit, with checksums. A release keeps the pack of the
@@ -290,7 +287,6 @@ jobs:
           retention-days: 90
 
   container-smoke:
-    name: ${{ github.event_name == 'push' && 'push-container-smoke' || 'container-smoke' }}
     needs: quick
     if: >-
       !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main' ||
