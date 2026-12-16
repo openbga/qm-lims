@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.models import ElectronicSignature
 from quality.models import Lot
 
-from . import conformity
+from . import conformity, container_results, issuer
 
 SCHEMA = "oq.coa/1"
 # Hold states that do not block. Any other state, including an unknown one, blocks.
@@ -141,6 +141,28 @@ def _native(lot):
         "methods": methods,
         "analytical": analytical,
     }
+    if payload and payload.get("inspections"):
+        # The released snapshot carries the applicable inspection and the basis for
+        # each scope. Internal supporting record references stay in the lot record.
+        lines = {line["code"]: line for line in payload["tests"]}
+        native["inspections"] = [
+            {
+                **{
+                    key: item[key]
+                    for key in (
+                        "code",
+                        "scope",
+                        "population",
+                        "minimum",
+                        "maximum",
+                        "level",
+                        "severity",
+                    )
+                },
+                "applied": item["scope"] in lines[item["code"]].get("sources", [payload["scope"]]),
+            }
+            for item in payload["inspections"]
+        ]
     # A lot under several specifications: each result judged against every one of them (only
     # then, so the evidence of a lot under one specification keeps its shape).
     if native["assignment_verified"] and len(payload.get("specifications") or []) > 1:
@@ -293,8 +315,8 @@ def date_blockers(dates, on):
     return problems
 
 
-def collect_evidence(lot):
-    """Snapshot of everything a certificate asserts, for a lot as currently committed."""
+def collect_release_evidence(lot):
+    """The signed lot decision and current use restrictions shared with the ERP export."""
     lot = Lot.objects.select_related("rules", "created_by").get(pk=lot.pk)
     samples = list(lot.samples.select_related("created_by").order_by("reference", "id"))
     results = []
@@ -387,10 +409,20 @@ def collect_evidence(lot):
     return evidence
 
 
-def blockers(evidence, scope=""):
-    """Reasons this evidence cannot support an issued certificate (empty when complete); for a
-    certificate of one scope of the lot, also why its results cannot be certified against that
-    scope's specification (`conformity.scope_blockers`)."""
+def collect_evidence(lot):
+    """Snapshot of everything a certificate asserts, for a lot as currently committed."""
+    evidence = collect_release_evidence(lot)
+    laboratory = issuer.current()
+    evidence["issuing_laboratory"] = laboratory
+    evidence["provenance"] = issuer.provenance(lot, laboratory)
+    evidence["authors"] = sorted(
+        set(evidence["authors"]) | issuer.provenance_authors(lot, evidence["provenance"])
+    )
+    return evidence
+
+
+def release_blockers(evidence):
+    """Reasons a signed release cannot be used, independently of certificate issuance."""
     problems = []
     lot = evidence["lot"]
     disposition = evidence.get("disposition")
@@ -412,6 +444,7 @@ def blockers(evidence, scope=""):
             )
         if not analytical.get("complete") or analytical.get("blockers"):
             problems.append("The analytical evidence at disposition was not complete.")
+        problems.extend(container_results.blockers(analytical))
         relied = analytical.get("supplier_results") or []
         if not analytical.get("results") and not relied:
             problems.append("No reportable native results are recorded for this lot.")
@@ -455,6 +488,14 @@ def blockers(evidence, scope=""):
         if hold.get("status") not in CLEARED_HOLD_STATES:
             problems.append(f"Open hold: {hold.get('description') or hold.get('id')}.")
     problems += date_blockers(evidence.get("dates"), timezone.localdate())
+    return problems
+
+
+def blockers(evidence, scope=""):
+    """Check the release, issuing laboratory and any requested certificate scope."""
+    problems = release_blockers(evidence)
+    if not evidence.get("issuing_laboratory"):
+        problems.append(issuer.MISSING)
     problems += conformity.scope_blockers(evidence, scope)
     return problems
 

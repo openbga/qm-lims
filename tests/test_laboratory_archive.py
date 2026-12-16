@@ -142,7 +142,7 @@ def test_laboratory_archive_without_lots(people, records, tmp_path, django_asser
     unused = person("synthetic-unrelated-archive-user")
     output = write(folder, people["auditor"])
     index = index_of(folder)
-    assert index["schema"] == "oq.laboratory-archive/1"
+    assert index["schema"] == "oq.laboratory-archive/3"
     # 3 equipment/training, 5 monitoring and 3 validation records.
     assert index["records"] == 11
     assert "11 laboratory records" in output

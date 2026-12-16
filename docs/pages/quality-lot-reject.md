@@ -21,7 +21,7 @@ summary: Sign the rejection of a quarantined lot that failed its requirements or
 1. Select [[Cancel]]. Nothing is signed and the lot stays in quarantine.
 ## Good to know
 - A lot need not be fully tested, or have failed, to be rejected. State why in the reason.
-- You cannot reject a lot holding your own receipt, supplier certificate, expiry and retest dates, sampling or test data, or a supplier result you proposed. Another quality person signs.
+- You cannot reject a lot with your own receipt, certificate, dates, sampling or test data, a supplier result you proposed or an inspection selection you signed. Another quality person signs.
 - Nothing is deleted. Open tests stay unfinished in the record, and the lot takes no more records.
 - If the lot changes after you opened the page, nothing is signed. Review the lot as it is now and sign again.
 - What happens to the material is decided and recorded in the quality system, not here.
@@ -33,7 +33,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 ## Who can use it
 
 - Sign-in required. **Quality** role only; every other role, and an account holding only Admin, receives 403 when it opens or submits the page. Admin status is not scientific authority.
-- Never a user who authored the lot's receipt details, supplier certificate, expiry and retest dates, sampling or test data, or who proposed a supplier result in place of a test, even with the quality role. Such a user sees the page with "Not permitted" and no form (status 403): "You cannot reject a lot containing your own receipt, supplier certificate, sampling or test data, expiry and retest dates you recorded, or a supplier result you proposed in place of a test. Another quality person must sign."
+- Never a user who signed an inspection selection for this lot or authored the lot's receipt details, supplier certificate, expiry and retest dates, sampling or test data, or who proposed a supplier result in place of a test, even with the quality role. Such a user sees the page with "Not permitted" and no form (status 403): "You cannot reject a lot containing your own receipt, supplier certificate, sampling or test data, an inspection selection you signed, expiry and retest dates you recorded, or a supplier result you proposed in place of a test. Another quality person must sign."
 - Requires an enrolled signature PIN.
 - The **Reject lot** button on the lot record shows to a quality user while the lot is in Quarantine and rejecting it would be accepted; otherwise the header gives the reason.
 
@@ -46,6 +46,7 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 - **Investigations** (only when the lot has any): status Open, "Out-of-specification result confirmed" or "Original result invalidated".
 - **The lot cannot be rejected yet** (only when refused): the reasons, "Nothing was changed. The lot stays in quarantine." and a back link.
 - **Sign rejection**: statement of the signature, signer and a link to enroll or change the PIN, the form, **Cancel** and **Sign and reject the lot**.
+- **Viewed** gives the time this page was opened in the laboratory time zone. Outside UTC it includes the zone name and the offset at that instant.
 
 ## Actions
 
@@ -70,6 +71,9 @@ Quality signs the rejection of a lot in quarantine: the lot did not meet its req
 ## Rules and hidden logic
 
 - Anyone who recorded, corrected or withdrew a preparation on one of the lot’s samples or aliquots counts as a sampling author and cannot sign the lot’s disposition or rejection.
+- Anyone who signed an inspection selection on this lot cannot sign its rejection, even if a later assignment superseded the selection.
+- For marked lines the plan and the largest total on current sampling records determine the count. Without a validated procedure the lot needs every container. A shortfall, rejected individual sample or outstanding individual result prevents release even after an accepted sampling deviation. A rejected separate lot sample supplies no evidence. Its own deviation does not hold up an eligible replacement. Authorized repeats answer for the same original container. Ordinary lines need one answer each on the lot.
+
 - **Only a lot in Quarantine**: for a Released, Rejected or Cancelled lot the page redirects to the lot record with the error "Lot LOT-TEST-001 was released; its decision cannot change.", "... was rejected; its decision cannot change." or "... was cancelled as received in error."
 - **Refusals** (listed on the page, nothing signed):
   - An investigation that is not closed: "<investigation> is open. Conclude it before the lot is rejected: the investigation is completed whatever is decided about the lot."

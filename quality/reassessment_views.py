@@ -12,10 +12,21 @@ from analytical.contracts import parse_requirement, resolve_reassessment
 from analytical.isolate_views import subject_section
 from analytical.isolates import isolates_of, named
 from catalog.web import run
+from core.display import display_day
 from core.people import person
 from core.services import require_role
 from laboratory.forms import SigningForm
-from laboratory.ui import action, cell, day, record_page, refused, section, sign_page, status
+from laboratory.ui import (
+    action,
+    calendar_day,
+    cell,
+    day,
+    record_page,
+    refused,
+    section,
+    sign_page,
+    status,
+)
 from laboratory.ui import when as stamp
 
 from . import authority, reassessment
@@ -53,7 +64,9 @@ def state_cell(item):
 
 
 def _item(pk):
-    return get_object_or_404(Reassessment.objects.select_related("lot__rules", "started_by"), pk=pk)
+    return get_object_or_404(
+        Reassessment.objects.select_related("lot__rules", "started_by"), pk=pk, event=""
+    )
 
 
 @login_required
@@ -158,7 +171,7 @@ def _notice(item, found):
         return {
             "tone": "success",
             "label": "Suitable",
-            "text": f"The lot's retest date in force is {item.retest_on.isoformat()}, set by this "
+            "text": f"The lot's retest date in force is {display_day(item.retest_on)}, set by this "
             "reassessment.",
         }
     if item.state == STATE.CONCLUDED:
@@ -246,7 +259,7 @@ def reassessment_detail(request, pk):
             ("Retest date when started", basis.get("retest_on") or ""),
             ("Expiry date", basis.get("expiry_on") or "None"),
             ("Sample", item.sample_reference),
-            ("Date sampled", day(item.sampled_on)),
+            ("Date sampled", calendar_day(item.sampled_on)),
             ("Quantity taken", f"{item.quantity_text} {item.quantity_unit}"),
             *(
                 [("Left after tests", held.left_text)]
@@ -257,9 +270,12 @@ def reassessment_detail(request, pk):
             ("Reason", item.reason),
             ("Started by", person(item.started_by)),
             ("Started", stamp(item.started_at)),
-            ("New retest date", day(item.retest_on)),
+            ("New retest date", calendar_day(item.retest_on)),
             *(
-                ("Concluded under", cell(entry["label"], entry["href"], sub=entry["text"]))
+                (
+                    "Concluded under",
+                    cell(entry["label"], entry["href"], sub=entry["text"], identifier=True),
+                )
                 for entry in authority.describe(
                     (item.result_evidence or {}).get(authority.AUTHORIZATION), authority.RELEASE
                 )

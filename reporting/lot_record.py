@@ -94,7 +94,12 @@ def _tests(c):
 
 
 def _all_tests(c):
-    return c.ids("tests") + c.ids("stability_tests") + c.ids("reassessment_tests")
+    return (
+        c.ids("tests")
+        + c.ids("stability_tests")
+        + c.ids("reassessment_tests")
+        + c.ids("additional_tests")
+    )
 
 
 def _of_tests(name):
@@ -106,7 +111,12 @@ def _investigations(c):
 
 
 def _batches(c):
-    tests = c.records("tests") + c.records("stability_tests") + c.records("reassessment_tests")
+    tests = (
+        c.records("tests")
+        + c.records("stability_tests")
+        + c.records("reassessment_tests")
+        + c.records("additional_tests")
+    )
     return Q(pk__in={r.batch_id for r in tests if r.batch_id})
 
 
@@ -151,6 +161,7 @@ LOT_SECTIONS = (
         _batch_shipments,
     ),
     Section("dates", "Expiry and retest dates", "quality.LotDates", _lot),
+    Section("production", "Production facts", "stability.ProductionFacts", _lot),
     Section("supplier_certificates", "Supplier certificates", "quality.SupplierCertificate", _lot),
     Section(
         "supplier_certificate_results",
@@ -170,9 +181,27 @@ LOT_SECTIONS = (
         "quality.SupplierResultAcceptance",
         _lot,
     ),
+    Section("supplier_comparisons", "Supplier comparisons", "suppliers.Reconfirmation", _lot),
     Section("assignments", "Requirement assignments", "sampling.LotAssignment", _lot),
+    Section("inspections", "Inspection decisions", "catalog.InspectionDecision", _lot),
     Section("samples", "Samples", "quality.Sample", _lot),
+    Section("worksheets", "Worksheets", "worksheets.Worksheet", _in("sample", "samples")),
+    Section(
+        "worksheet_entries", "Worksheet entries", "worksheets.Entry", _in("worksheet", "worksheets")
+    ),
+    Section(
+        "worksheet_readings",
+        "Worksheet reading origins",
+        "worksheets.ReadingOrigin",
+        _in("worksheet", "worksheets"),
+    ),
     Section("sampling_records", "Sampling records", "sampling.SamplingRecord", _lot),
+    Section(
+        "sample_sources",
+        "Sources of individual samples",
+        "sampling.SampleSource",
+        _in("record", "sampling_records"),
+    ),
     Section(
         "deviation_reviews",
         "Sampling deviation reviews",
@@ -227,7 +256,15 @@ LOT_SECTIONS = (
     ),
     Section("retention", "Retention obligations", "stability.RetentionObligation", _lot),
     Section("holds", "Holds", "stability.Hold", _lot),
-    Section("reassessments", "Reassessments", "quality.Reassessment", _lot),
+    Section(
+        "reassessments", "Reassessments", "quality.Reassessment", lambda c: _lot(c) & Q(event="")
+    ),
+    Section(
+        "additional_testing",
+        "Additional testing",
+        "quality.Reassessment",
+        lambda c: _lot(c) & ~Q(event=""),
+    ),
     Section("tests", "Tests", "analytical.AnalyticalTest", _tests),
     # A stability pull's tests name no lot: they are not part of the lot's release testing, but
     # they are part of its record.
@@ -243,6 +280,29 @@ LOT_SECTIONS = (
         "Tests of reassessments",
         "analytical.AnalyticalTest",
         _in("reassessment", "reassessments"),
+    ),
+    Section(
+        "additional_tests",
+        "Tests after release for an event",
+        "analytical.AnalyticalTest",
+        _in("reassessment", "additional_testing"),
+    ),
+    Section(
+        "quality_events",
+        "Quality event links",
+        "quality.QualityEventLink",
+        lambda c: Q(lot=c.lot.pk) | Q(test__in=_all_tests(c)),
+    ),
+    # A shared date may have applied to several of this lot's links. Include it once.
+    Section(
+        "quality_event_deadlines",
+        "Quality event due dates",
+        "quality.QualityEventDeadline",
+        lambda c: Q(
+            pk__in=apps.get_model("quality.QualityEventDeadline")
+            .objects.filter(links__in=c.ids("quality_events"))
+            .values("pk")
+        ),
     ),
     Section("observations", "Observations", "analytical.Observation", _of_tests("test")),
     Section("raw_files", "Raw-data files", "analytical.RawDataFile", _of_tests("test")),
@@ -358,6 +418,7 @@ REFERENCED = {
     "catalog.specificationrevision": "Specification versions",
     "catalog.method": "Methods",
     "catalog.methodrevision": "Method versions",
+    "worksheets.checklist": "Worksheet checklists",
     "sampling.samplingplan": "Sampling plans",
     "sampling.samplingplanrevision": "Sampling plan versions",
     "suppliers.supplier": "Suppliers",
@@ -877,6 +938,27 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
         if check["check"] == "signature content"
     }
 
+    # Group the observations already read for the archive, respecting correction chains.
+    observations = c.records("observations")
+    replaced = {obs.supersedes_id for obs in observations if obs.supersedes_id}
+    by_test = {}
+    for obs in sorted(observations, key=lambda row: row.replicate):
+        if obs.pk not in replaced:
+            by_test.setdefault(obs.test_id, []).append(obs)
+
+    def sample_rows(obj):
+        if obj._meta.label_lower != "analytical.analyticaltest" or not obj.requirement.get(
+            "unit_plan"
+        ):
+            return []
+        rows = [{"label": "Sample units", "text": obj.spec.acceptance}]
+        for obs in by_test.get(obj.pk, []):
+            value = f"{obs.value_text} {obs.unit}".rstrip()
+            rows.append({"label": "Result", "text": f"Unit {obs.replicate}: {value}"})
+        if obj.reportable_display:
+            rows.append({"label": "Outcome", "text": obj.reportable_display})
+        return rows
+
     def record_view(obj, part):
         total, entered = counted.get(key_of(obj), (0, False))
         return {
@@ -886,7 +968,8 @@ def _printed(c, sections, signatures, events, reviews, people, checks, meta):
             "rows": [
                 {"label": str(f.verbose_name), **_printed_value(obj, f, c, people, names)}
                 for f in _record_fields(obj)
-            ],
+            ]
+            + sample_rows(obj),
             "events": total,
             "entered": entered,
             "later": total - 1 if entered else total,
@@ -1051,6 +1134,9 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": c.records(s.key),
         }
         for s in LOT_SECTIONS
+        # Keep the existing type dictionary unchanged for lots without external
+        # events. The optional sections describe their choices only when present.
+        if s.key not in {"quality_events", "quality_event_deadlines"} or c.records(s.key)
     ] + [
         {
             "key": label.replace(".", "_"),
@@ -1061,7 +1147,12 @@ def _build(actor, lot_pk, purpose, archive):
         }
         for label, title in REFERENCED.items()
     ]
+    from .issuer import current, provenance
+
+    laboratory = current()
     meta = {
+        "issuing_laboratory": laboratory,
+        "provenance": provenance(lot, laboratory),
         "id": export_id,
         "exported_at": iso(exported_at),
         "exported_by": people[actor.pk],
@@ -1122,6 +1213,23 @@ def _build(actor, lot_pk, purpose, archive):
         "checks": checks,
     }
     printed = _printed(c, sections, signatures, events, reviews, people, checks, meta)
+    assignments = c.records("assignments")
+    superseded = {row.supersedes_id for row in assignments}
+    marked = sorted(
+        line["code"]
+        for row in assignments
+        if row.pk not in superseded
+        for line in (row.payload or {}).get("tests", [])
+        if line.get("per_container")
+    )
+    if marked:
+        record["container_requirements"] = printed["container_requirements"] = {
+            "tests": marked,
+            "exclusions": (
+                "Each sampled container needs its own reviewed, conforming result. "
+                "A composite or a supplier certificate result cannot answer these tests."
+            ),
+        }
     pdf = render_record_pdf(
         printed, synthetic_notice=getattr(settings, "REPORT_SYNTHETIC_DATA_NOTICE", True)
     )

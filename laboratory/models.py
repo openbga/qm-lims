@@ -36,6 +36,9 @@ class Equipment(models.Model):
     description = models.CharField(max_length=160)
     category = models.CharField(max_length=80, help_text="For example balance, HPLC, chamber.")
     location = models.CharField(max_length=120, blank=True)
+    manufacturer = models.CharField(max_length=160, blank=True, default="", db_default="")
+    model = models.CharField(max_length=120, blank=True, default="", db_default="")
+    serial_number = models.CharField(max_length=120, blank=True, default="", db_default="")
     requires_qualification = models.BooleanField(
         default=True,
         help_text="Require approved installation/operational/performance qualification evidence.",
@@ -62,6 +65,84 @@ class Equipment(models.Model):
     def connection(self):
         """The current data connection, or None (from a prefetch of ``connections`` when made)."""
         return next((c for c in self.connections.all() if c.ended_at is None), None)
+
+
+class ServiceReport(models.Model):
+    """Immutable service evidence. A correction can retain the exact original file."""
+
+    filename = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100, blank=True)
+    size = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64)
+    content = models.BinaryField()
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(size__gt=0), name="service_report_not_empty")
+        ]
+
+    def __str__(self):
+        return self.filename
+
+
+class EquipmentWork(models.Model):
+    """Maintenance or repair. Correction chains preserve the original work and evidence."""
+
+    class Kind(models.TextChoices):
+        MAINTENANCE = "maintenance", "Maintenance"
+        REPAIR = "repair", "Repair"
+
+    equipment = models.ForeignKey(Equipment, on_delete=models.PROTECT, related_name="work_entries")
+    kind = models.CharField(max_length=12, choices=Kind)
+    performed_at = models.DateTimeField()
+    description = models.TextField(max_length=2000)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    provider = models.CharField(max_length=160, blank=True)
+    requires_check = models.BooleanField()
+    report = models.ForeignKey(
+        ServiceReport, on_delete=models.PROTECT, null=True, blank=True, related_name="work_entries"
+    )
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correction"
+    )
+    correction_reason = models.TextField(max_length=2000, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-performed_at", "-pk"]
+        indexes = [models.Index(fields=["equipment", "-performed_at", "-id"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=["maintenance", "repair"])
+                & Q(performed_at__lte=F("recorded_at"))
+                & ~Q(description__regex=r"^\s*$"),
+                name="equipment_work_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(performed_by__isnull=False, provider="")
+                | (Q(performed_by__isnull=True) & ~Q(provider__regex=r"^\s*$")),
+                name="equipment_work_one_performer",
+            ),
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=True, correction_reason="")
+                | (Q(corrects__isnull=False) & ~Q(correction_reason__regex=r"^\s*$")),
+                name="equipment_work_correction_reason",
+            ),
+        ]
+
+    @property
+    def label(self):
+        return f"{self.get_kind_display()} {self.pk}"
+
+    def __str__(self):
+        return self.label
 
 
 class DeviceConnection(models.Model):
@@ -1513,3 +1594,103 @@ class ContractUse(models.Model):
                 name="contract_use_report_stated",
             ),
         ]
+
+
+class InstrumentCheckPlan(models.Model):
+    """The ordered points and use rule signed together for one instrument.
+
+    Each draft is a new version. Approval is the only change permitted on a row.
+    The latest approved version takes effect immediately.
+    """
+
+    equipment = models.ForeignKey(Equipment, on_delete=models.PROTECT, related_name="check_plans")
+    version = models.PositiveIntegerField()
+    interval_days = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    blocks_use = models.BooleanField()
+    points = models.JSONField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["equipment", "version"], name="instrument_plan_version"
+            ),
+            models.CheckConstraint(condition=Q(interval_days__gte=1), name="instrument_plan_days"),
+        ]
+
+    @property
+    def interval(self):
+        return "Each day of use" if self.interval_days == 1 else f"Every {self.interval_days} days"
+
+    def __str__(self):
+        return f"{self.equipment} v{self.version}"
+
+
+class InstrumentCheck(models.Model):
+    """One complete set of readings. A correction retains the original check time."""
+
+    plan = models.ForeignKey(InstrumentCheckPlan, on_delete=models.PROTECT, related_name="checks")
+    checked_at = models.DateTimeField()
+    readings = models.JSONField()
+    passed = models.BooleanField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correction"
+    )
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=True) | ~Q(reason__regex=r"^\s*$"),
+                name="instrument_check_correction_reason",
+            )
+        ]
+
+    def __str__(self):
+        return f"Check {self.pk}"
+
+
+class CheckReading(models.Model):
+    """One original device answer, retained even if the check form is abandoned."""
+
+    plan = models.ForeignKey(InstrumentCheckPlan, on_delete=models.PROTECT, related_name="captures")
+    position = models.PositiveSmallIntegerField()
+    connection = models.JSONField()
+    request = models.CharField(max_length=200)
+    response = models.TextField()
+    value_text = models.CharField(max_length=40)
+    unit = models.CharField(max_length=40)
+    serial_number = models.CharField(max_length=device_formats.MAX_SERIAL, blank=True)
+    passed = models.BooleanField()
+    read_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    read_at = models.DateTimeField(default=timezone.now)
+    entry = models.ForeignKey(
+        InstrumentCheck, on_delete=models.PROTECT, related_name="captures", null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["-read_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "position"], name="instrument_point_reading")
+        ]
+
+    @property
+    def asset_id(self):
+        return self.connection["asset_id"]
+
+    @property
+    def response_text(self):
+        return device_formats.visible(self.response)

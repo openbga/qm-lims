@@ -15,6 +15,7 @@ from core.services import require_role
 from laboratory.forms import SigningForm
 from laboratory.ui import (
     action,
+    calendar_day,
     cell,
     critical,
     day,
@@ -140,15 +141,16 @@ def evidence_list(request):
     for item in page:
         rows.append(
             [
-                cell(item.identifier, _detail_url(item), sub=item.title),
+                cell(item.identifier, _detail_url(item), sub=item.title, identifier=True),
                 cell(
                     item.method.code,
                     reverse("catalog:method", args=[item.method_id]),
                     sub=item.method.title,
+                    identifier=True,
                 ),
                 item.get_kind_display(),
                 cell(item.report_ref, wrap=True),
-                day(item.completed_on),
+                calendar_day(item.completed_on),
                 conclusion_cell(item),
                 cell(str(item.versions), numeric=True),
                 status(*evidence_status(item)),
@@ -365,7 +367,7 @@ def characteristic_rows(item, *, removable=False):
     return rows
 
 
-def evidence_facts(item):
+def evidence_facts(item, *, date_text=day):
     facts = [
         ("Conclusion", conclusion_cell(item, fact=True)),
         ("Method", cell(str(item.method), reverse("catalog:method", args=[item.method_id]))),
@@ -381,7 +383,7 @@ def evidence_facts(item):
         ("Protocol", cell(item.protocol_ref, code=True) if item.protocol_ref else ""),
         ("Report", cell(item.report_ref, code=True)),
         ("Report link", external_link(item.report_url)),
-        ("Report completed on", day(item.completed_on)),
+        ("Report completed on", date_text(item.completed_on)),
         ("Statement of suitability", cell(item.statement, wrap=True)),
         ("Deviations", cell(item.deviations, wrap=True)),
     ]
@@ -460,7 +462,7 @@ def evidence_detail(request, pk):
         title=item.title,
         crumbs=_crumbs((item.identifier, None)),
         state=status(label, tone),
-        facts=evidence_facts(item)
+        facts=evidence_facts(item, date_text=calendar_day)
         + [("Recorded by", person(item.recorded_by))]
         + [(label, stamp(moment)) for label, moment in moments if moment],
         meta=[("Revision", item.revision)],
@@ -488,6 +490,7 @@ def evidence_detail(request, pk):
                             f"{revision.method.code} v{revision.version}",
                             reverse("catalog:method", args=[revision.method_id])
                             + f"#version-{revision.pk}",
+                            identifier=True,
                         ),
                         revision.get_status_display(),
                         "Yes" if revision.pk in in_force else "No",

@@ -1,8 +1,8 @@
 /*
  * The Help drawer (pagedocs/templates/pagedocs/panel.html, content.html). The full height of the
- * window under the top bar, along the right edge: on wide screens the page makes room for it, on
+ * window under the top bar, opposite the sidebar: on wide screens the page makes room for it, on
  * narrow screens it covers the page. One edge only: the drawer is set off by its surface and a
- * soft left shadow, never a border; the resize grip is a short pill shown on hover or focus.
+ * soft shadow, never a border; the resize grip is a short pill shown on hover or focus.
  * Readable sans throughout. Colours, type and shape come from the --vr-* tokens in
  * static/css/app.css, so both themes apply unchanged. pagedocs-init.js sets html.pagedocs-open
  * and --pagedocs-width before the first paint.
@@ -18,7 +18,7 @@
   position: fixed;
   z-index: var(--vr-z-panel); /* under the top bar so its menus stay on top; under offcanvas/modals */
   top: var(--vr-topbar-height);
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: var(--pagedocs-width);
   flex-direction: column;
@@ -27,6 +27,10 @@
   box-shadow: var(--vr-shadow-drawer);
   font-size: var(--vr-font-size-5);
   line-height: var(--vr-line-height-base);
+}
+
+.pagedocs-panel[dir="rtl"] {
+  box-shadow: var(--vr-shadow-drawer-rtl);
 }
 
 .pagedocs-open .pagedocs-panel {
@@ -42,14 +46,16 @@
   flex: none;
   align-items: center;
   gap: var(--vr-space-2);
-  padding: var(--vr-space-3) var(--vr-space-3) var(--vr-space-2) var(--vr-space-6);
+  padding-block: var(--vr-space-3) var(--vr-space-2);
+  padding-inline: var(--vr-space-6) var(--vr-space-3);
 }
 
 .pagedocs-kicker {
   display: inline-flex;
   align-items: center;
   gap: var(--vr-space-1-5);
-  margin: 0 auto 0 0;
+  margin: 0;
+  margin-inline-end: auto;
   color: var(--vr-text-muted);
   font-size: var(--vr-font-size-4);
   font-weight: var(--vr-font-weight-semibold);
@@ -211,7 +217,6 @@
   background: var(--vr-surface-2);
   color: var(--vr-text-strong);
   font-weight: var(--vr-font-weight-bold);
-  white-space: nowrap;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -465,13 +470,13 @@ mark.pagedocs-hit {
   color: var(--vr-danger-text);
 }
 
-/* Splitter: the drawer's left edge. A short pill on hover or focus; pointer drag, arrow keys,
+/* Splitter: the drawer's inner edge. A short pill on hover or focus; pointer drag, arrow keys,
    Home/End; a double-click resets. */
 .pagedocs-splitter {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--vr-space-2);
   cursor: col-resize;
   touch-action: none;
@@ -480,7 +485,7 @@ mark.pagedocs-hit {
 .pagedocs-splitter::after {
   content: "";
   position: absolute;
-  left: var(--vr-space-0-5);
+  inset-inline-start: var(--vr-space-0-5);
   top: 50%;
   width: var(--vr-space-1);
   height: var(--vr-space-10);
@@ -532,11 +537,15 @@ mark.pagedocs-hit {
    the modal's padding inline, hence the override). */
 @media (min-width: 992px) {
   .pagedocs-open .vr-shell {
-    margin-right: var(--pagedocs-width);
+    margin-inline-end: var(--pagedocs-width);
   }
 
-  .pagedocs-open .modal:has(> .pagedocs-panel) {
+  .pagedocs-open .modal:has(> .pagedocs-panel:not([dir="rtl"])) {
     padding-right: var(--pagedocs-width) !important;
+  }
+
+  .pagedocs-open .modal:has(> .pagedocs-panel[dir="rtl"]) {
+    padding-left: var(--pagedocs-width) !important;
   }
 
   .pagedocs-open .modal:has(> .pagedocs-panel) .modal-fullscreen {
@@ -552,7 +561,7 @@ mark.pagedocs-hit {
   }
 
   .pagedocs-header {
-    padding-left: var(--vr-space-4);
+    padding-inline-start: var(--vr-space-4);
   }
 
   .pagedocs-body {
@@ -571,6 +580,6 @@ mark.pagedocs-hit {
   }
 
   .pagedocs-open .vr-shell {
-    margin-right: 0;
+    margin-inline-end: 0;
   }
 }

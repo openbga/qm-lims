@@ -4,9 +4,11 @@ from reporting import views as reporting_views
 
 from . import (
     acceptance_views,
+    additional_testing_views,
     certificate_views,
     dashboard,
     dates_views,
+    event_views,
     reassessment_views,
     rejection_views,
     views,
@@ -29,7 +31,49 @@ urlpatterns = [
     path("lots/<int:pk>/record/", reporting_views.lot_record_export, name="lot_record"),
     path("lots/<int:pk>/receipt/new/", views.receipt_new, name="receipt_new"),
     path("lots/<int:pk>/receipt/correct/", views.receipt_correct, name="receipt_correct"),
+    path("lots/<int:pk>/quality-events/new/", event_views.event_link, name="lot_event_new"),
+    path(
+        "quality-events/tests/<int:pk>/new/",
+        event_views.event_link,
+        {"target": "test"},
+        name="test_event_new",
+    ),
+    path(
+        "quality-events/<int:pk>/correct/",
+        event_views.event_link,
+        {"change": "correct"},
+        name="event_correct",
+    ),
+    path(
+        "quality-events/<int:pk>/withdraw/",
+        event_views.event_link,
+        {"change": "withdraw"},
+        name="event_withdraw",
+    ),
+    path("quality-events/due/", event_views.events_due, name="events_due"),
+    path("quality-events/<int:pk>/deadline/", event_views.event_deadline, name="event_deadline"),
+    path(
+        "quality-events/<int:pk>/deadline/clear/",
+        event_views.event_deadline,
+        {"clear": True},
+        name="event_deadline_clear",
+    ),
     path("lots/<int:pk>/dates/", dates_views.lot_dates, name="lot_dates"),
+    path(
+        "lots/<int:pk>/additional-testing/new/",
+        additional_testing_views.additional_testing_new,
+        name="additional_testing_new",
+    ),
+    path(
+        "additional-testing/<int:pk>/",
+        additional_testing_views.additional_testing_detail,
+        name="additional_testing_detail",
+    ),
+    path(
+        "additional-testing/<int:pk>/conclude/",
+        additional_testing_views.additional_testing_conclude,
+        name="additional_testing_conclude",
+    ),
     path(
         "lots/<int:pk>/reassessments/new/",
         reassessment_views.reassessment_new,

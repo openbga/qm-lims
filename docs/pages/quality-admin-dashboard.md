@@ -47,6 +47,8 @@ The header has the current date and week. The home tabs show held roles in the o
 | Rehearsals | Rehearsals awaiting quality acceptance and the last accepted backup-recovery rehearsal with its performed date and outcome. Each has an empty state when there is no matching record. |
 | Periodic reviews | Up to one row per review kind with the due date and status, or an empty state. |
 
+**Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
+
 ## Actions
 
 | Action | Result |
@@ -73,6 +75,8 @@ The header has the current date and week. The home tabs show held roles in the o
 | Due date | `PeriodicReview.next_due` | Date | — | Date set by the latest conclusion of that kind, or Not set for a first open review. |
 
 ## Rules and hidden logic
+
+- Rehearsal and review dates, account counts and the inactivity threshold use the laboratory's display formats. A change in format leaves the signed threshold in force.
 
 Every count uses the matching list filter and covers all pages of that list. The last accepted recovery rehearsal is chosen by performed date, with acceptance time and record number breaking ties. Its status shows whether its criteria were met.
 

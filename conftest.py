@@ -7,6 +7,7 @@ them and they keep the hashing work factor of a deployment.
 import pytest
 
 from scripts import validation_pack
+from tests.issuer_setup import approved_issuer as approved_issuer  # noqa: F401
 
 # Most tests create several accounts, each with a password and a signature PIN. At Django's
 # PBKDF2 work factor of 1,000,000 iterations that hashing is most of the suite's run time.

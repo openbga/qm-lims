@@ -17,7 +17,7 @@ from tests.test_customer_certificates import world as world  # noqa: F401
 from tests.test_integrated_journey import PIN
 from tests.test_requirement_applicability import TIGHT, WATER
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 
 def text(response):

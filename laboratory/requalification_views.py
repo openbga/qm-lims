@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from core.display import display_day
 from core.services import require_role
 
 from . import services
@@ -48,7 +49,7 @@ def reagent_requalify(request, pk):
         if done:
             messages.success(
                 request,
-                f"Requalification to {done.new_last_use_on.isoformat()} recorded; a quality "
+                f"Requalification to {display_day(done.new_last_use_on)} recorded; a quality "
                 "person who did not record it approves it.",
             )
             return redirect(detail)
@@ -132,7 +133,7 @@ def requalification_approve(request, pk):
             reason=d["reason"],
         ),
         success=f"Requalification approved; last day of use "
-        f"{requalification.new_last_use_on.isoformat()}.",
+        f"{display_day(requalification.new_last_use_on)}.",
         success_url=detail,
         denial=denial,
         crumbs=_lot_crumbs(lot, "Approve requalification"),

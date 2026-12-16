@@ -19,10 +19,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
 from catalog.web import form_status
+from core.display import display_day, display_number
 from core.models import AuditEvent
 from core.services import require_role
 from laboratory.ui import (
     action,
+    calendar_day,
+    calendar_period,
     cell,
     day,
     list_page,
@@ -79,8 +82,8 @@ def _review(pk):
     return get_object_or_404(PeriodicReview.objects.select_related("reviewer"), pk=pk)
 
 
-def _period(review):
-    return f"{day(review.period_start)} to {day(review.period_end)}"
+def _period(review, *, date_text=day):
+    return f"{date_text(review.period_start)} to {date_text(review.period_end)}"
 
 
 def _moment(text):
@@ -131,16 +134,16 @@ def review_list(request):
     )
     rows = []
     for item in page:
-        label, tone = services.review_status(item, item.open_findings)
+        label, tone = services.review_status(item, item.open_findings, count_text=display_number)
         rows.append(
             [
-                cell(item.label, review_url(item), sub=item.procedure_ref),
+                cell(item.label, review_url(item), sub=item.procedure_ref, identifier=True),
                 item.get_kind_display(),
-                _period(item),
+                calendar_period(item.period_start, item.period_end),
                 person(item.reviewer),
                 status(label, tone),
-                day(item.next_due),
-                cell(str(item.open_findings), numeric=True),
+                calendar_day(item.next_due),
+                cell(display_number(item.open_findings), numeric=True),
             ]
         )
     return list_page(
@@ -198,11 +201,12 @@ def finding_list(request):
             cell(
                 finding.label,
                 reverse("validation:review_detail", args=[finding.review_id]) + "#findings-heading",
+                identifier=True,
             ),
             status(*services.finding_status(finding, today=today)),
             cell(finding.description, wrap=True),
             cell(finding.action, wrap=True),
-            day(finding.due_on),
+            calendar_day(finding.due_on),
             stamp(finding.recorded_at),
             finding.quality_reference,
         ]
@@ -476,6 +480,7 @@ def _system_sections(evidence):
                         item["label"],
                         reverse("validation:rehearsal_detail", args=[item["id"]]),
                         sub=item["title"],
+                        identifier=True,
                     ),
                     kinds[item["kind"]],
                     item["performed_on"],
@@ -505,7 +510,11 @@ def _system_sections(evidence):
             ],
             [
                 [
-                    cell(item["label"], reverse("validation:review_detail", args=[item["id"]])),
+                    cell(
+                        item["label"],
+                        reverse("validation:review_detail", args=[item["id"]]),
+                        identifier=True,
+                    ),
                     review_kinds[item["kind"]],
                     f"{item['period'][0]} to {item['period'][1]}",
                     review_outcomes[item["outcome"]],
@@ -526,7 +535,11 @@ def _system_sections(evidence):
             ],
             [
                 [
-                    cell(item["label"], reverse("validation:review_detail", args=[item["review"]])),
+                    cell(
+                        item["label"],
+                        reverse("validation:review_detail", args=[item["review"]]),
+                        identifier=True,
+                    ),
                     cell(item["description"], wrap=True),
                     cell(item["action"], wrap=True),
                     item["due_on"] or "",
@@ -555,7 +568,7 @@ def _findings_section(review, user, findings):
                 cell(finding.description, wrap=True),
                 cell(finding.action, wrap=True),
                 finding.quality_reference,
-                day(finding.due_on),
+                calendar_day(finding.due_on),
                 cell(label, tone=tone, sub=sub),
                 cell(links[0][0], links[0][1]) if links else "",
                 cell(links[1][0], links[1][1]) if len(links) > 1 else "",
@@ -584,7 +597,7 @@ def _facts(review):
     concluded = review.state == PeriodicReview.State.CONCLUDED
     facts = [
         ("Review of", review.get_kind_display()),
-        ("Period", _period(review)),
+        ("Period", calendar_period(review.period_start, review.period_end)),
         ("Procedure", review.procedure_ref),
         ("Reviewer", person(review.reviewer)),
         ("Opened", stamp(review.opened_at)),
@@ -604,7 +617,7 @@ def _facts(review):
             )
         facts += [
             ("Concluded", stamp(review.concluded_at)),
-            ("Next review due", day(review.next_due)),
+            ("Next review due", calendar_day(review.next_due)),
             ("Evidence SHA-256", cell(review.evidence_sha256, code=True)),
         ]
     if review.state == PeriodicReview.State.CANCELLED:
@@ -643,7 +656,7 @@ def review_detail(request, pk):
     evidence = _evidence(review)
     live = review.state == PeriodicReview.State.OPEN
     open_count = sum(1 for f in findings if f.state == ReviewFinding.State.OPEN)
-    label, tone = services.review_status(review, open_count)
+    label, tone = services.review_status(review, open_count, count_text=display_number)
     sections = []
     if evidence is not None:
         content = evidence[review.kind]
@@ -658,7 +671,7 @@ def review_detail(request, pk):
     return record_page(
         request,
         identifier=review.label,
-        title=f"{review.get_kind_display()} review · {_period(review)}",
+        title=f"{review.get_kind_display()} review · {_period(review, date_text=display_day)}",
         crumbs=_crumbs((review.label, None)),
         state=status(label, tone),
         facts=_facts(review),
@@ -715,7 +728,8 @@ def review_events(request, pk, category):
     return list_page(
         request,
         title=f"{found.label} · {review.label}",
-        intro=f"{found.look_for} The events of {_period(review)}, oldest first"
+        intro=f"{found.look_for} The events of {_period(review, date_text=display_day)}, "
+        "oldest first"
         + (", as the conclusion froze them." if review.state == "concluded" else "."),
         noun="events",
         columns=[

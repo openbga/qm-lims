@@ -4,7 +4,7 @@ urls: reporting:issue_sign
 views: reporting.views.issue_sign
 templates: reporting/sign.html
 models: reporting.Report, reporting.ReportVersion, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-15
 summary: Sign and issue version 1 of a certificate of analysis, for all of the lot's requirements or one scope, with your PIN. The signature binds the exact evidence you reviewed, and the PDF is stored as issued.
 ---
 
@@ -61,6 +61,12 @@ Signs and issues version 1 of a certificate of analysis for a released lot, with
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued. Anyone who recorded or corrected the receipt, or the production record behind a printed date of manufacture, cannot sign this certificate.
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
+
+- Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
+
 - **Scope**: the blockers and the signed target follow the scope; the evidence hash does not depend on it. A scope the lot does not have is a blocker ("The lot's requirements name no specification for scope X; a certificate for it cannot be issued."), as is any result that does not meet, or cannot be judged against, the scope's specification, or a required test with no result; see Review certificate. Turning back from the form or Cancel returns to the review for the same scope.
 - **One scope per recipient**: if a certificate for this lot and this Issued to is already open and not withdrawn, for another scope, it is refused: "CoA-… is already open for this recipient, for scope X. Amend it, or withdraw it before issuing a certificate for scope Y." ("for all of the lot's requirements" names the unscoped one). A certificate for another scope needs another Issued to, or the earlier certificate withdrawn. A record opened for this recipient but never issued (signing failed after it was opened) is opened again for the new scope instead, recorded in its history as `report.scope_changed`.
 - **Checked before the form is shown**: when you arrive, the link must carry the current evidence hash, the evidence must have no blockers, you must not be an author on the lot and you must hold any qualification a rule set reserves for certificates. Otherwise you are sent back to the review page with a warning giving the reason: "The evidence changed since you reviewed it. Review it again.", "This certificate cannot be issued: …" followed by the blockers, "You authored records on this lot, so you cannot sign this certificate as issued.", or "Rule set … reserves issuing certificates for people qualified for “…”. You hold no approved, current qualification for it." Everything is checked again when you submit. "Already issued for this recipient" cannot be checked on arrival, because the recipient is entered in the form; submitting refuses it.
@@ -75,6 +81,8 @@ Signs and issues version 1 of a certificate of analysis for a released lot, with
 - Invalid form input is returned with errors and your entries (except the PIN), status 422.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - Review certificate (where you come from), the certificate record.
 - [Signature PIN](/signature-pin/)

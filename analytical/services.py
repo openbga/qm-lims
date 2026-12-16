@@ -65,7 +65,9 @@ from .contracts import (
     batch_methods,
     bench,
     canonical_hash,
+    container_records,
     contract_source,
+    inspection_refusal,
     parse_method,
     reassessments,
     reported_source,
@@ -75,6 +77,7 @@ from .contracts import (
     resolve_reassessment,
     reviewers,
     sample_refusal,
+    sample_refusals,
     stability_pulls,
     supplier_standing,
 )
@@ -104,6 +107,17 @@ def _require_reason(reason):
         raise ValidationError("A reason is required.")
 
 
+def _lock_test_writer(actor, role):
+    """Serialize unsigned work with the same person's linked worksheet signature.
+
+    A signer locks the account before the batch and test. Take it in the same
+    order here, before the deferred references at commit, and check the role
+    again in case it changed while this transaction was waiting.
+    """
+    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
+    require_role(actor, role)
+
+
 def _raise(refusal):
     if refusal:
         raise ValidationError(refusal)
@@ -128,6 +142,14 @@ def _lock_lots(*lot_ids, refuse=True):
 
 
 def _lock_subjects(*tests):
+    """Before further testing, require the original inspection basis under the lot lock."""
+    subjects = _lock_evidence(*tests)
+    for test in tests:
+        _raise(inspection_refusal(test))
+    return subjects
+
+
+def _lock_evidence(*tests):
     """Lock what the tests belong to and return it: their lots, then their stability pulls,
     then their reassessments. A lot that left quarantine and a pull or a reassessment that
     takes no more testing are refused."""
@@ -142,9 +164,24 @@ def _lock_subjects(*tests):
 
 
 def subject_refusal(test):
-    """Reason the evidence of this test cannot change now, or None: its lot left quarantine,
-    or its stability pull or reassessment takes no more testing. Shared by the pages; the
-    locked services recheck through ``_lock_subjects``."""
+    """Reason the test cannot take further work. The services recheck under lock."""
+    return evidence_refusal(test) or inspection_refusal(test)
+
+
+def _unit_refusal(spec, observations):
+    if spec.unit_plan and [o.replicate for o in observations] != list(
+        range(1, spec.unit_plan.n + 1)
+    ):
+        return f"Record one result for each sample unit from 1 to {spec.unit_plan.n}."
+    return None
+
+
+def evidence_refusal(test):
+    """Why existing data can no longer be reviewed or investigated.
+
+    A receipt correction holds further inspection. It cannot set aside a failure
+    that must be reviewed against the requirement frozen on the test.
+    """
     if test.lot_id is not None:
         return quarantine_refusal(test.lot)
     try:
@@ -206,102 +243,153 @@ def supplier_refusal(test):
 # Test assignment and observations ----------------------------------------------------------
 
 
-def _lineages(lot, sample):
-    """{test_code: tests, oldest first} of the lineages that start with an original test of
-    ``sample``: the original and every rerun, retest, resample or repeat that answers for it,
-    on whichever sample of the lot it was made."""
-    tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk).order_by("pk"))
+def _lineages(tests):
+    """Ordered tests by original sample and test code, including repeats on replacement samples."""
     by_pk = {test.pk: test for test in tests}
     lineages = {}
     for test in tests:
         root = test
         while root.kind != AnalyticalTest.Kind.ORIGINAL:
             root = by_pk[root.parent_id]
-        if root.sample_id == sample.pk:
-            lineages.setdefault(test.test_code, []).append(test)
+        lineages.setdefault((root.sample_id, test.test_code), []).append(test)
     return lineages
 
 
-def assign_tests(*, actor, sample, reason):
-    """Create the tests a sample still needs for the lot's required codes; return the tests
-    and the hold reasons for codes that cannot be tested.
+def assign_tests(*, actor, sample, reason, supplementary=False):
+    """Assign missing requirements of one sample, respecting its role on a marked lot."""
+    return _assign_tests(actor=actor, reason=reason, sample=sample, supplementary=supplementary)
 
-    A code the sample has no test for gets an original test. A code whose tests were all
-    superseded when the lot's requirements were replaced gets a linked repeat under the
-    current requirement (kind ``revised``), on the sample the superseded test was made on.
-    """
+
+def assign_container_tests(*, actor, lot, expected_revision, reason):
+    """Assign all missing marked tests together. Keep any receipt refusals visible."""
+    return _assign_tests(
+        actor=actor, reason=reason, lot_id=lot.pk, expected_revision=expected_revision
+    )
+
+
+@transaction.atomic
+def _assign_tests(
+    *, actor, reason, lot_id=None, sample=None, expected_revision=None, supplementary=False
+):
     require_role(actor, ANALYST)
     _require_reason(reason)
-    with transaction.atomic():
-        # The account first, the order of signing and of every other lot writer: the new
-        # tests name it, and that reference must not be the last lock taken here.
-        get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-        lot_id = Sample.objects.get(pk=sample.pk).lot_id
-        # Tests before the lot, as everywhere in testing: a repeat is inserted with a link to
-        # the superseded test it follows, and that link locks the superseded row. Taking the
-        # lot's tests first keeps a replacement or a batch rejection that holds them from
-        # meeting this request the other way round.
-        list(
-            AnalyticalTest.objects.select_for_update(no_key=True)
-            .filter(lot_id=lot_id)
-            .order_by("pk")
-            .values_list("pk", flat=True)
-        )
-        (lot,) = _lock_lots(lot_id)
-        # Its receipt in the laboratory, under the same lot lock its receipt and assessment
-        # take: a sample awaiting the assessment of its receipt, rejected on receipt, or
-        # without a receipt its lot's rule set requires, takes no tests.
-        _raise(sample_refusal(sample, AnalyticalTest.objects.filter(sample_id=sample.pk).exists()))
-        # Every rule set version the lot is under must be in force: its own, and the ones
-        # that apply in addition to it.
-        validate_rules(lot.rules)
-        require_additional_rules(lot)
-        lineages = _lineages(lot, sample)
-        accepted, holds = resolve(lot)
-        # A requirement a supplier's result is proposed or accepted for gets no test; one is
-        # assigned here later if that is withdrawn.
-        relied = supplier_standing(lot)
-        created = []
+    _lock_test_writer(actor, ANALYST)
+    if sample is not None:
+        sample = Sample.objects.get(pk=sample.pk)
+        lot_id = sample.lot_id
+    # Tests before the lot, matching replacement and batch rejection. Read them again
+    # after the lock, as a concurrent assignment may have added tests in the meantime.
+    list(
+        AnalyticalTest.objects.select_for_update(no_key=True)
+        .filter(lot_id=lot_id)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    (lot,) = _lock_lots(lot_id)
+    tests = list(AnalyticalTest.objects.filter(lot_id=lot.pk).order_by("pk"))
+    tested = {test.sample_id for test in tests}
+    if sample is not None:
+        _raise(sample_refusal(sample, sample.pk in tested))
+    elif type(expected_revision) is not int or expected_revision != lot.revision:
+        raise ValidationError(STALE)
+    validate_rules(lot.rules)
+    require_additional_rules(lot)
+    accepted, holds = resolve(lot)
+    if not accepted and holds:
+        # A new hold can supersede a marked assignment without losing its samples.
+        # The lot's own reasons take precedence over a missing-sample message.
+        return [], holds
+    marked = {code for code, payload in accepted.items() if payload.get("per_container")}
+    read = container_records([lot_id]).get(lot_id) if marked else None
+    if marked and (not read or read.codes != marked):
+        raise ValidationError("Individual container sampling evidence is unavailable.")
+    if supplementary and (not read or sample.pk not in read.composites):
+        raise ValidationError("Only a recorded composite can take a supplementary test.")
+    if sample is None:
+        if not read or not read.individuals:
+            raise ValidationError(
+                "Record individual container samples before assigning their tests."
+            )
+        targets = list(Sample.objects.filter(lot=lot, pk__in=read.individuals).order_by("pk"))
+        refused = sample_refusals(lot, targets, tested)
+    else:
+        if read and sample.pk not in read.records:
+            raise ValidationError(
+                "Assign only to a recorded sample. A replacement answers through its original test."
+            )
+        targets = [sample]
+        refused = {}
+    lineages = _lineages(tests)
+    relied = supplier_standing(lot)
+    created = []
+    for target in targets:
+        if reason_held := refused.get(target.pk):
+            holds.append(reason_held)
+            continue
         for code, payload in accepted.items():
             if code in relied:
                 continue
-            lineage = lineages.get(code, [])
-            superseded = [t for t in lineage if t.state == AnalyticalTest.State.SUPERSEDED]
-            if lineage and (
-                not superseded
-                or any(t.state in OPEN_STATES | {AnalyticalTest.State.REVIEWED} for t in lineage)
-            ):
-                # The lineage has a test in progress or reviewed, or was closed by an
-                # investigation or a rejected batch, which decide what follows.
-                continue
-            parent = superseded[-1] if superseded else None
-            test = AnalyticalTest.objects.create(
-                lot=lot,
-                sample_id=parent.sample_id if parent else sample.pk,
-                test_code=code,
-                requirement=payload,
-                requirement_hash=canonical_hash(payload),
-                kind=AnalyticalTest.Kind.REVISED if parent else AnalyticalTest.Kind.ORIGINAL,
-                parent=parent,
-                created_by=actor,
+            if read:
+                wants_marked = target.pk in read.individuals or supplementary
+                if (code in marked) != wants_marked:
+                    continue
+                if code not in marked and any(
+                    other != target.pk and existing == code for other, existing in lineages
+                ):
+                    continue  # one original unmarked lineage for this lot
+            test = _assign_line(
+                lot,
+                target,
+                code,
+                payload,
+                lineages.get((target.pk, code), []),
+                actor,
+                reason,
+                supplementary,
             )
-            created.append(test)
-            record_event(
-                actor=actor,
-                action="test.assigned",
-                obj=test,
-                after={
-                    "sample": test.sample_id,
-                    "test_code": code,
-                    "requirement": payload["source"],
-                    "requirement_hash": test.requirement_hash,
-                    **({"repeats": parent.pk} if parent else {}),
-                },
-                reason=reason,
-            )
-        if created:
-            _bump(lot)
-        return created, holds
+            if test is not None:
+                created.append(test)
+    if created:
+        _bump(lot)
+    return created, holds
+
+
+def _assign_line(lot, sample, code, payload, lineage, actor, reason, supplementary):
+    """An unchanged lineage carries over. A superseded one receives a revised test."""
+    superseded = [t for t in lineage if t.state == AnalyticalTest.State.SUPERSEDED]
+    if lineage and (
+        not superseded
+        or any(t.state in OPEN_STATES | {AnalyticalTest.State.REVIEWED} for t in lineage)
+    ):
+        # The lineage has a test in progress or reviewed, or was closed by an
+        # investigation or a rejected batch, which decide what follows.
+        return None
+    parent = superseded[-1] if superseded else None
+    test = AnalyticalTest.objects.create(
+        lot=lot,
+        sample_id=parent.sample_id if parent else sample.pk,
+        test_code=code,
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        kind=AnalyticalTest.Kind.REVISED if parent else AnalyticalTest.Kind.ORIGINAL,
+        parent=parent,
+        created_by=actor,
+    )
+    record_event(
+        actor=actor,
+        action="test.assigned",
+        obj=test,
+        after={
+            "sample": test.sample_id,
+            **({"supplementary_composite": True} if supplementary else {}),
+            "test_code": code,
+            "requirement": payload["source"],
+            "requirement_hash": test.requirement_hash,
+            **({"repeats": parent.pk} if parent else {}),
+        },
+        reason=reason,
+    )
+    return test
 
 
 def pull_criteria_hash(accepted):
@@ -320,7 +408,10 @@ CRITERIA_CHANGED = (
 def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria_hash):
     """Create the tests of a stability pull or a reassessment (``field`` names the column),
     one for each test its source requires now. See ``assign_pull_tests``."""
-    require_role(actor, ANALYST)
+    # Quality chooses the tests of a complaint or return at opening. Recheck the purpose
+    # and role under the lock, including for callers outside the form.
+    additional = field == "reassessment" and bool(subject.event)
+    require_role(actor, QUALITY if additional else ANALYST)
     _require_reason(reason)
     with transaction.atomic():
         # Same order as ``assign_tests``: the account, the subject's tests, then the subject.
@@ -332,6 +423,9 @@ def _assign_detached(*, actor, field, subject, source, resolve, reason, criteria
             .values_list("pk", flat=True)
         )
         (locked,) = source().lock([subject.pk])
+        if field == "reassessment" and bool(locked.event) != additional:
+            raise ValidationError(STALE)
+        require_role(actor, QUALITY if additional else ANALYST)
         # Read after the subject lock: tests another analyst assigned while this waited are
         # seen.
         existing = set(
@@ -577,6 +671,8 @@ def _with_bench(actor, work, refused="record_refusal"):
     try:
         with transaction.atomic():
             desk.lock_actor(actor)
+            # Account changes can commit while an analyst waits for this lock.
+            require_role(actor, ANALYST)
             return work(desk, attempt)
     except WorkRefused as exc:
         if attempt:
@@ -659,12 +755,15 @@ def record_observation(
     reagent_ids=(),
     reason="",
     readings=None,
+    expected_revision=None,
+    worksheet=None,
 ):
     """Record the next replicate: a number (optionally reported as less than it), an outcome,
     or, when the method has a calculation, the inputs the value is calculated from.
 
     ``readings`` maps a value (``value`` or an input code) to the instrument reading it was read
-    from (``analytical.readings``); every other value was typed."""
+    from (``analytical.readings``); every other value was typed. A reviewed worksheet
+    can identify the preparation for one manual observation, never its value."""
     require_role(actor, ANALYST)
     if not raw_reference.strip():
         raise ValidationError("Record where the original observation is kept.")
@@ -672,12 +771,31 @@ def record_observation(
     reagent_ids = _resource_ids(reagent_ids, "reagent or standard lot")
 
     def work(desk, attempt):
-        locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        if worksheet is None:
+            locked = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
+        else:
+            from worksheets import readings as worksheet_readings
+
+            if readings or qualifier or inputs or outcome or observed_text:
+                raise ValidationError(worksheet_readings.MANUAL)
+            sheet, locked = worksheet_readings.locked(
+                actor=actor,
+                test_id=test.pk,
+                reference=worksheet,
+                equipment_ids=equipment_ids,
+                reagent_ids=reagent_ids,
+            )
         subjects = _lock_subjects(locked)
         if locked.state != AnalyticalTest.State.OPEN:
             raise ValidationError("This test is not accepting observations.")
         _raise(supplier_refusal(locked))
         spec = locked.spec
+        # Two entries opened together must not move a reading to a different unit or group.
+        # Check the form revision (or the caller's test revision) under the unit assignment lock.
+        if spec.unit_plan or spec.stages == stage_tests.TEST_B_TABLE:
+            _check_revision(
+                locked, test.revision if expected_revision is None else expected_revision
+            )
         if locked.contract_source() is not None:
             raise ValidationError(REPORTED)
         if spec.method.requires_batch and locked.batch_id is None:
@@ -731,6 +849,8 @@ def record_observation(
         read = _link_readings(claimed, observation)
         _touch(locked)
         _bump(*subjects)
+        if worksheet is not None:
+            read["worksheet"] = {"id": sheet.pk, "revision": sheet.revision}
         record_event(
             actor=actor,
             action="observation.recorded",
@@ -746,6 +866,8 @@ def record_observation(
             },
             reason=reason or "Observation recorded.",
         )
+        if worksheet is not None:
+            worksheet_readings.record_origin(sheet, observation)
         return observation
 
     return _with_bench(actor, work)
@@ -867,6 +989,8 @@ ALL_RECORDED_PLAN = "Every sample of the sampling plan is recorded. Correct a co
 
 def all_recorded(spec):
     """Why no further replicate is recorded once the test holds as many as it can."""
+    if spec.unit_plan:
+        return "All sample units are recorded. Correct a result instead."
     if spec.is_staged and spec.stages.by_count:
         return ALL_RECORDED_PLAN
     return ALL_RECORDED_STAGES if spec.is_staged else ALL_RECORDED
@@ -898,9 +1022,9 @@ def stage_decided_refusal(spec, current):
 
 
 MASS_VARIATION_CONTRACT = (
-    "Mass variation is judged here from the mass of each unit and the lot's reviewed assay "
-    "result, which may not be the assay result the contract laboratory used; a contract "
-    "laboratory's report of it cannot be recorded here."
+    "Mass variation is judged here from each unit's mass and the reviewed assay result A. "
+    "A contract laboratory report needs one reviewed, conforming assay result that counts "
+    "for the same material."
 )
 IN_BATCH = (
     "This test is in a QC batch of this laboratory. It is tested here; a contract laboratory's "
@@ -1006,24 +1130,30 @@ def stage_refusal(test, current=None):
     return None
 
 
-def contract_refusal(test, current=None):
-    """Why a contract laboratory's result cannot be recorded or corrected on this test, or None.
-
-    Shared by the page and the locked service. ``current`` are the test's current observations
-    when the caller has already read them.
-    """
+def contract_entry(test, current=None):
+    """(Reviewed assay for a mass report, reason entry is unavailable). A correction
+    may replace the report, so check the assay that counts now even if the original named
+    another. The service reads it under the same subject lock as submission."""
     if test.state != AnalyticalTest.State.OPEN:
-        return NOT_ACCEPTING
+        return None, NOT_ACCEPTING
     if test.batch_id is not None:
-        return IN_BATCH
+        return None, IN_BATCH
     current = list(test.current_observations()) if current is None else current
     if current and reported_source(current) is None:
-        return OWN_OBSERVATIONS
+        return None, OWN_OBSERVATIONS
     if test.plate_sets.exists():
-        return OWN_PLATES
+        return None, OWN_PLATES
     if test.spec.is_mass_variation:
-        return MASS_VARIATION_CONTRACT
-    return None
+        source, _ = mass_variation.assay_source(test)
+        if source is None:
+            return None, MASS_VARIATION_CONTRACT
+        return mass_variation.frozen(source), None
+    return None, None
+
+
+def contract_refusal(test, current=None):
+    """Why a contract laboratory's result cannot be recorded or corrected here, or None."""
+    return contract_entry(test, current)[1]
 
 
 def fewer_units(spec, recorded):
@@ -1072,7 +1202,7 @@ def contract_unit_label(spec, number):
     judged in stages, or a sample of a plan of sampling by attributes."""
     if spec.is_staged and spec.stages.by_count:
         return f"Sample {number}"
-    return f"Unit {number}" if spec.is_staged else f"Replicate {number}"
+    return f"Unit {number}" if spec.is_staged or spec.unit_plan else f"Replicate {number}"
 
 
 def contract_stage_totals(spec):
@@ -1157,6 +1287,8 @@ def _contract_readings(spec, readings, recorded=0, time_points=False):
     if not isinstance(readings, (list, tuple)):
         raise ValidationError("The contract laboratory result is incomplete.")
     if not spec.is_staged and len(readings) != spec.replicates:
+        if spec.unit_plan:
+            raise ValidationError(f"Enter all {spec.replicates} sample-unit results.")
         raise ValidationError(
             f"Enter the {spec.replicates} replicate result{'s' if spec.replicates != 1 else ''} "
             "the report states."
@@ -1218,6 +1350,7 @@ def _contract_record(observations):
         "laboratory": source.get("laboratory", {}).get("code"),
         "report": source.get("report"),
         "approval": source.get("approval", {}).get("id"),
+        **({"assay": source["assay"]} if "assay" in source else {}),
     }
 
 
@@ -1231,6 +1364,8 @@ def record_contract_result(
     report_date,
     raw_reference,
     readings,
+    reported_assay=None,
+    expected_assay_id=None,
     reason="",
 ):
     """Record what a contract laboratory's report states for a test: every replicate at once.
@@ -1238,9 +1373,8 @@ def record_contract_result(
     The laboratory needs a signed approval for the test's method that covers the date of the
     report; the evidence relied on is frozen on each observation. A test that already holds a
     contract laboratory's result is corrected the same way: each replicate gets a linked row,
-    the originals stay, and a reason is required. A correction that keeps the laboratory and the
-    report keeps the evidence already relied on; naming another laboratory or another report is
-    a new acceptance and is checked against the approval again.
+    the originals stay, and a reason is required. Adding units or relying on a different
+    laboratory, report or reviewed assay is a new acceptance and needs an approval check.
     """
     require_role(actor, ANALYST)
     report_number = (report_number or "").strip()
@@ -1270,8 +1404,14 @@ def record_contract_result(
         _check_revision(locked, expected_revision)
         subjects = _lock_subjects(locked)
         current = list(locked.current_observations().order_by("replicate", "pk"))
-        _raise(contract_refusal(locked, current) or supplier_refusal(locked))
+        assay, refusal = contract_entry(locked, current)
+        _raise(refusal or supplier_refusal(locked))
         spec = locked.spec
+        if assay is not None:
+            assay = mass_variation.report_assay(assay, expected_assay_id, reported_assay)
+            spec = spec.with_assay(Decimal(assay["result"]["value"]))
+        elif reported_assay is not None or expected_assay_id is not None:
+            raise ValidationError("Only a report of mass variation takes an assay result.")
         if spec.is_staged and isinstance(readings, (list, tuple)) and len(readings) < len(current):
             # Each unit recorded stays in the record: a correction can only add the units of a
             # later stage the report reached.
@@ -1287,12 +1427,12 @@ def record_contract_result(
 
         report = {"number": report_number, "date": report_date.isoformat()}
         before = current[0].contract if current else None
-        # A correction that adds the units of a later stage relies on the report for more than
-        # was accepted: like another report, it is checked against an approval again.
+        # More units or reliance on another assay need the approval checked again.
         same_report = (
             before is not None
             and before["laboratory"].get("id") == laboratory_id
             and before["report"] == report
+            and (not assay or before.get("assay", {}).get("result") == assay["result"])
             and len(fields) <= len(current)
         )
         if same_report:
@@ -1302,6 +1442,7 @@ def record_contract_result(
             evidence = before
             unchanged = (
                 len(fields) == len(current)
+                and before.get("assay") == assay
                 and all(o.raw_reference == raw_reference for o in current)
                 and all(
                     (o.value, o.qualifier, o.outcome, o.value_text, o.observed_text)
@@ -1345,6 +1486,8 @@ def record_contract_result(
             if contract_source({CONTRACT: evidence}) is None:
                 raise ValidationError("Contract laboratory evidence is missing.")
             json.dumps(evidence)  # must be storable as frozen evidence
+        if assay is not None:
+            evidence = {**evidence, "assay": assay}
         observations = []
         for index, values in enumerate(fields):
             observation = Observation(
@@ -1371,7 +1514,11 @@ def record_contract_result(
             action="contract_result.corrected" if current else "contract_result.recorded",
             obj=locked,
             before=_contract_record(current) if current else None,
-            after={**_contract_record(observations), "unit": spec.unit, "contract": evidence},
+            after={
+                **_contract_record(observations),
+                "unit": spec.reading_unit,
+                "contract": evidence,
+            },
             reason=reason or "Contract laboratory result recorded.",
         )
         return observations
@@ -1478,6 +1625,14 @@ def _oos_trigger(test, readings):
 
 
 def _open_investigation(*, actor, test, trigger):
+    if test.lot_id and test.requirement.get("per_container"):
+        read = container_records([test.lot_id]).get(test.lot_id)
+        if read:
+            root = _root_sample_id(test)
+            if root in read.individuals:
+                trigger = investigation_trigger(f"Container {read.individuals[root]} · {trigger}")
+            elif root in read.composites:
+                trigger = investigation_trigger(f"Composite {test.sample.reference} · {trigger}")
     investigation = Investigation.objects.create(
         lot_id=test.lot_id, test=test, trigger=trigger, opened_by=actor
     )
@@ -1496,6 +1651,7 @@ def submit_test(*, actor, test, expected_revision, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch_id = AnalyticalTest.objects.get(pk=test.pk).batch_id
         batch = QCBatch.objects.select_for_update().get(pk=batch_id) if batch_id else None
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
@@ -1505,6 +1661,7 @@ def submit_test(*, actor, test, expected_revision, reason):
             raise ValidationError("This test cannot be submitted.")
         spec = test.spec
         current = list(test.current_observations())
+        _raise(_unit_refusal(spec, current))
         # A contract laboratory runs the method's QC itself; its report is the evidence and
         # the reviewer checks it there. A test reported by one is never in a batch here.
         reported = test.batch_id is None and reported_source(current) is not None
@@ -1550,9 +1707,8 @@ def submit_test(*, actor, test, expected_revision, reason):
         if spec.is_mass_variation:
             # The assay result A that counts now, read under the lock on the lot (or pull or
             # reassessment) that every change to it takes, and frozen with the result.
-            source, refusal = mass_variation.assay_source(test)
+            assay, refusal = mass_variation.assay_for_units(test, current)
             _raise(refusal)
-            assay = mass_variation.frozen(source)
             spec = spec.with_assay(Decimal(assay["value"]))
             test.assay_result = assay
         test.mean_value, test.reportable_value, test.reportable_text, test.conforms = spec.evaluate(
@@ -1654,6 +1810,8 @@ def review_state_refusal(actor, test):
         return "This test is not awaiting review."
     if actor.pk in _test_authors(test):
         return "You cannot review your own test."
+    if test.spec.unit_plan and (refusal := _unit_refusal(test.spec, test.current_observations())):
+        return refusal
     if refusal := stage_refusal(test):
         return refusal
     if refusal := mass_variation.review_refusal(test):
@@ -1718,6 +1876,7 @@ def return_test(*, actor, test, expected_revision, reason):
     require_role(actor, REVIEWER)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, REVIEWER)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         _check_revision(test, expected_revision)
         subjects = _lock_subjects(test)
@@ -1752,7 +1911,7 @@ def review_test(*, actor, pin, test, expected_revision, reason):
     result rests on is audited after the rollback (``test.review_refused``)."""
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         # The lots are locked before the reviewer's qualifications, as an entry locks them
         # before the analyst's: a rejection signed meanwhile waits for this review, and the
         # refusal below reads them under these locks.
@@ -1959,6 +2118,10 @@ def not_completed_refusal(actor, test):
         )
     if actor.pk in not_completed_authors(test):
         return SELF_NOT_COMPLETED
+    # An unfinished failure still needs an investigation. Never start a repeat
+    # under a plan whose receipt needs reconciling.
+    if (held := inspection_refusal(test)) and not_completed_follow_up(test) == REPEATED:
+        return held
     return None
 
 
@@ -1981,6 +2144,19 @@ def _root_sample_id(test):
     return test.sample_id
 
 
+def replacement_sample_ids(test):
+    """A marked result can only follow its own container. A blend cannot replace it."""
+    if not test.lot_id:
+        return None
+    read = container_records([test.lot_id]).get(test.lot_id)
+    if not read:
+        return set() if test.requirement.get("per_container") else None
+    root = _root_sample_id(test)
+    if test.requirement.get("per_container"):
+        return {sample for sample, original in read.resamples.items() if original == root}
+    return read.lot_samples | set(read.composites)
+
+
 def repeat_samples(test):
     """The other samples of the test's lot that a repeat may be made on: a sample recorded
     after the test was assigned (by the server time of its ``sample.collected`` audit event,
@@ -2000,6 +2176,9 @@ def repeat_samples(test):
         occurred_at__gt=test.created_at,
     ).values_list("object_id", flat=True)
     root = _root_sample_id(test)
+    allowed = replacement_sample_ids(test)
+    if allowed is not None:
+        recorded_after = recorded_after.filter(object_id__in=[str(pk) for pk in allowed])
     tests = AnalyticalTest.objects.filter(lot_id=test.lot_id).exclude(sample_id=test.sample_id)
     blocked = set()
     tested = set()
@@ -2051,7 +2230,7 @@ def record_not_completed(
             )
 
     def apply(locked):
-        subjects = _lock_subjects(locked)
+        subjects = _lock_evidence(locked)
         _raise(not_completed_refusal(actor, locked))
         if locked.investigation_id != getattr(held.get("investigation"), "pk", None):
             raise ValidationError(STALE)
@@ -2266,6 +2445,7 @@ def assign_to_batch(*, actor, test, batch, reason):
     require_role(actor, ANALYST)
     _require_reason(reason)
     with transaction.atomic():
+        _lock_test_writer(actor, ANALYST)
         batch = QCBatch.objects.select_for_update().get(pk=batch.pk)
         test = AnalyticalTest.objects.select_for_update().get(pk=test.pk)
         subjects = _lock_subjects(test)
@@ -2706,7 +2886,11 @@ REASSESSMENT_RESAMPLE = (
 
 def no_other_sample(test):
     """Why a test of a stability pull or a reassessment is not resampled."""
-    return PULL_RESAMPLE if test.pull_id is not None else REASSESSMENT_RESAMPLE
+    if test.pull_id is not None:
+        return PULL_RESAMPLE
+    if test.reassessment.event:
+        return "Additional testing uses one sample. Authorize a retest of that sample."
+    return REASSESSMENT_RESAMPLE
 
 
 def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reason, sample=None):
@@ -2732,6 +2916,11 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
                 or AnalyticalTest.objects.filter(sample=fresh).exists()
             ):
                 raise ValidationError("A resample must be a new, untested sample of this lot.")
+            allowed = replacement_sample_ids(original)
+            if allowed is not None and fresh.pk not in allowed:
+                raise ValidationError(
+                    "Use a replacement sample from the same container or lot sample."
+                )
             _raise(sample_refusal(fresh, False))
             target = fresh.pk
         child = AnalyticalTest.objects.create(
@@ -2790,7 +2979,7 @@ def conclude(
     def apply(locked):
         original = AnalyticalTest.objects.select_for_update().get(pk=locked.test_id)
         children = list(locked.tests.select_for_update().order_by("pk"))
-        subjects = _lock_subjects(original)
+        subjects = _lock_evidence(original)
         _raise(conclude_refusal(actor, locked, original, children))
         if outcome == Investigation.Outcome.INVALIDATED:
             if not assignable_cause.strip():

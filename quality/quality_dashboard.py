@@ -22,7 +22,9 @@ from datetime import timedelta
 
 from django.apps import apps
 from django.db.models import Count, F, Min, Q
+from django.urls import reverse
 
+from core.display import display_number
 from planning.services import FIGURE_READERS
 
 from .reviewer_dashboard import _days, link
@@ -66,7 +68,7 @@ def counted(
     found = rows.aggregate(n=Count("pk"), oldest=Min("waiting_since"), **extra)
     parts = ()
     if days and found["too_long"]:
-        parts = ((f"{found['too_long']} waiting over {_days(days)}", "warning"),)
+        parts = ((f"{display_number(found['too_long'])} waiting over {_days(days)}", "warning"),)
     return Queue(
         label,
         found["n"],
@@ -439,6 +441,35 @@ def investigations(user, today, now):
                 empty="No out-of-trend evaluation is open.",
             )
         )
+    from .events import due_events
+
+    queues.append(
+        counted(
+            "Deviations and corrective actions due",
+            due_events(today).annotate(waiting_since=F("due_on")),
+            reverse("quality:events_due"),
+            oldest_label="Earliest due date",
+            dated=True,
+            tone="warning",
+            status="Due",
+            empty="No linked deviation or corrective action is due.",
+        )
+    )
+
+    if all(installed(m) for m in ("nonconformances", "analytical", "impact")):
+        from nonconformances import followup, lab_ops
+
+        if lab_ops.configured():
+            queues.append(
+                counted(
+                    followup.TITLE,
+                    followup.open_records(user),
+                    reverse("impact:lab_ops_open"),
+                    oldest_label="Oldest conclusion",
+                    status="Open at last check",
+                    empty="No concluded record has a nonconformance last checked as open.",
+                )
+            )
     if not days and any(installed(m) for m in ("analytical", "monitoring", "trending")):
         unset.insert(0, Waiting.INVESTIGATION)
     return Body(queues, note=_no_threshold(*unset))

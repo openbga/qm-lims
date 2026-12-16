@@ -4,7 +4,7 @@ urls: analytical:plates_correct
 views: analytical.plates.plates_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-03
+reviewed: 2026-12-15
 summary: Correct the colonies of a replicate counted on plates, or the positive tubes of a most probable number. The system calculates a new linked count; the first reading and the original count stay on the record.
 ---
 
@@ -33,6 +33,7 @@ Corrects the colonies of a replicate that was counted on plates, or the positive
 ## Who can use it
 
 - Sign-in required. **Analyst** role only; others receive 403 Forbidden.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - The **Correct colonies** link (**Correct positive tubes** for a most probable number) shows on current replicates of a test counted on plates or tubes to analysts while the test is open for work, in place of Correct. The server repeats every check.
 - A replicate that cannot be corrected redirects to the test record with a warning (see Rules).
 
@@ -60,6 +61,8 @@ Corrects the colonies of a replicate that was counted on plates, or the positive
 | Reason for correction | `Observation.reason`, `AuditEvent.reason` | Text, max 2000 | Yes | "The original count stays visible in the record." |
 
 ## Rules and hidden logic
+
+- Check the sample unit number before correcting. Only this unit’s reading changes, and its original record remains.
 
 - **Refusals** (warning, back to the test record): "This replicate was not counted on plates or in tubes."; "This test is not accepting observations." and the supplier-result, contract laboratory or "This test is not counted on plates." refusals; "This replicate has already been corrected." The test must be Open.
 - **Calculation**: the plates or tubes keep their dilutions, volumes and numbers; only the colonies or positive tubes change. The same rules as reading apply, by the rule (harmonised, weighted mean or most probable number) of the plate count frozen on the test, so a correction can turn an estimated count ("est. N", from plates below the counting range) into a counted one and the reverse. A corrected most probable number keeps its new confidence limits and rarity, shown on the test record; this page shows no rarity warning. The temperature and the plates or tubes themselves are not changed.

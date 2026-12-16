@@ -13,7 +13,19 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
-from helpers import db_call, expect_form, field, home_url, pick, submit_for_review
+from helpers import (
+    browser_page,
+    db_call,
+    expect_form,
+    field,
+    home_url,
+    login,
+    no_violations,
+    pick,
+    sign,
+    submit_for_review,
+    watch,
+)
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import services as analytical
@@ -28,7 +40,12 @@ from tests.receipts import on_site_receipt
 from tests.test_calculation_bench_journey import qualify
 from tests.test_integrated_journey import PASSWORD, PIN, approve
 
-ROLES = {"author": ["quality"], "approver": ["quality"], "analyst": ["analyst"]}
+ROLES = {
+    "author": ["quality"],
+    "approver": ["quality"],
+    "analyst": ["analyst"],
+    "reviewer": ["reviewer"],
+}
 OK, NO = "conforms", "does_not_conform"
 CRITERION = "Disintegrates within 15 minutes in water at 37 °C"
 STAGE_1 = [OK] * 5  # the sixth, which does not conform, is recorded in the browser
@@ -171,10 +188,16 @@ def record(world, test, outcomes):
         )
 
 
-def record_unit(page, test, number, label, seen):
+def record_unit(page, test, number, label, seen, *, group=None):
     page.get_by_role("link", name="Record observation", exact=True).click()
     expect_form(page, reverse("analytical:observation_new", args=[test.pk]))
     expect(page.locator("#vr-form-title")).to_have_text(re.compile(rf"^Record unit {number}"))
+    dialog = page.locator("#vr-form-dialog.show")
+    if group:
+        expect(dialog.get_by_text("Recording group", exact=True)).to_be_visible()
+        expect(dialog.get_by_text(f"{group} of 2", exact=True)).to_be_visible()
+    else:
+        expect(dialog.get_by_text("Recording group", exact=True)).to_have_count(0)
     page.get_by_label(label, exact=True).check()
     page.get_by_label(re.compile(r"^What was observed\b")).fill(seen)
     field(page, "Original record").fill("SYN-DT-WS-001")
@@ -282,3 +305,92 @@ def test_disintegration_goes_on_to_eighteen_units_when_one_does_not_conform(
         finally:
             browser.close()
     assert errors == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_large_unit_groups_are_recorded_and_signed_as_one_stage(live_server, world, artifacts):
+    people, base = world["people"], live_server.url
+    errors = []
+    with browser_page() as author:
+        watch(author, errors)
+        login(author, live_server, people["author"])
+        version = base + reverse("catalog:specification_revision", args=[world["spec"].pk])
+        author.goto(version)
+        author.get_by_role("link", name="Add test", exact=True).first.click()
+        expect_form(author, reverse("catalog:test_new", args=[world["spec"].pk]))
+        field(author, "Code").fill("disintegration")
+        field(author, "Name").fill("Synthetic large units")
+        pick(
+            field(author, "Method"),
+            label="synthetic-dt-basket · Synthetic disintegration, basket-rack assembly",
+        )
+        pick(field(author, "Result type"), "qualitative")
+        pick(field(author, "Expected outcome"), "conforms")
+        field(author, "Criterion").fill(CRITERION)
+        pick(field(author, "Acceptance table in stages"), label=stage_tests.TEST_B_NAME)
+        author.screenshot(path=artifacts / "large-unit-add.png")
+        field(author, "Reason for change").fill("Site-selected synthetic large-unit line")
+        author.get_by_role("button", name="Add test", exact=True).click()
+        expect(author).to_have_url(version)
+        tests = author.get_by_role("table", name="Tests and acceptance criteria")
+        expect(tests).to_contain_text(stage_tests.TEST_B_NAME)
+        expect(tests).to_contain_text("6 units in two groups of 3")
+        author.get_by_role("button", name="Page documentation", exact=True).click()
+        guide = author.get_by_role("complementary", name="Page documentation", exact=True)
+        expect(guide).to_be_visible()
+        expect(guide).to_contain_text(stage_tests.TEST_B_NAME)
+        guide.get_by_role("button", name="Close page documentation").click()
+        expect(guide).not_to_be_visible()
+        no_violations(author, errors)
+        test = db_call(lambda: lot_under_test(world))
+        url = base + reverse("analytical:test_detail", args=[test.pk])
+        assert test.requirement["stages"] == stage_tests.TEST_B_TABLE.data()
+
+        analyst = author.context.browser.new_page(viewport={"width": 390, "height": 844})
+        watch(analyst, errors)
+        login(analyst, live_server, people["analyst"])
+        db_call(lambda: record(world, test, [OK, OK]))
+        analyst.goto(url)
+        record_unit(analyst, test, 3, "Conforms", "Synthetic unit 3", group=1)
+        expect(analyst.get_by_text("Group 1", exact=True)).to_have_count(3)
+        expect(analyst.get_by_role("button", name="Submit for review")).to_have_count(0)
+        record_unit(analyst, test, 4, "Conforms", "Synthetic unit 4", group=2)
+        expect(analyst.get_by_text("Group 2", exact=True)).to_have_count(1)
+        assert analyst.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        analyst.screenshot(path=artifacts / "large-unit-phone.png", full_page=True)
+        analyst.get_by_role("button", name="Theme", exact=True).click()
+        analyst.locator('[data-vr-theme-value="dark"]').click()
+        analyst.reload()
+        expect(analyst.locator("html")).to_have_attribute("data-bs-theme", "dark")
+        expect(analyst.get_by_text("Group 2", exact=True)).to_have_count(1)
+        analyst.screenshot(path=artifacts / "large-unit-phone-dark.png", full_page=True)
+        db_call(lambda: record(world, test, [OK, OK]))
+        analyst.goto(url)
+        expect(analyst.get_by_text("Group 2", exact=True)).to_have_count(3)
+        expect(analyst.get_by_role("link", name="Record observation")).to_have_count(0)
+        submit_for_review(analyst, "Both groups complete")
+        expect(analyst.get_by_text("Results submitted for independent review.")).to_be_visible()
+        no_violations(analyst, errors)
+
+        reviewer = author.context.browser.new_page()
+        watch(reviewer, errors)
+        login(reviewer, live_server, people["reviewer"])
+        reviewer.goto(url)
+        reviewer.get_by_role("link", name="Sign review").click()
+        expect_form(reviewer, reverse("analytical:test_review", args=[test.pk]))
+        expect(reviewer.locator("#vr-form-dialog.show")).to_contain_text(stage_tests.TEST_B_NAME)
+        assert (
+            sign(reviewer, people["reviewer"].username, "Sign and review", "Checked all six") == 302
+        )
+        expect(reviewer.get_by_text(f"Signed review recorded for {test.label}.")).to_be_visible()
+        expect(reviewer.get_by_text("decided at stage 1", exact=True)).to_be_visible()
+        reviewer.screenshot(path=artifacts / "large-unit-signed.png", full_page=True)
+        reviewer.get_by_role("button", name="Theme", exact=True).click()
+        reviewer.locator('[data-vr-theme-value="dark"]').click()
+        reviewer.reload()
+        expect(reviewer.locator("html")).to_have_attribute("data-bs-theme", "dark")
+        expect(reviewer.get_by_text("Group 1", exact=True)).to_have_count(3)
+        expect(reviewer.get_by_text("Group 2", exact=True)).to_have_count(3)
+        reviewer.screenshot(path=artifacts / "large-unit-signed-dark.png", full_page=True)
+        assert db_call(lambda: AnalyticalTest.objects.get(pk=test.pk).state) == "reviewed"
+        no_violations(reviewer, errors)

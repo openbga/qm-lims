@@ -4,7 +4,7 @@ urls: analytical:identification_record
 views: analytical.isolate_views.identification_record
 templates: catalog/form.html
 models: analytical.IsolateIdentification, analytical.Isolate, laboratory.ContractLaboratory, core.AuditEvent
-reviewed: 2026-12-13
+reviewed: 2026-12-15
 summary: Record what an isolate picked from a test of a lot, stability pull or reassessment was identified as, by which method, when and where, or replace it with a reason. Analyst only. A reviewer who recorded neither signs its review.
 ---
 
@@ -76,6 +76,8 @@ Records the identification of an isolate of a test of a lot, a stability pull or
 | Expected revision (hidden) | `Isolate.revision` | Integer | Yes | Revision shown when the page opened |
 
 ## Rules and hidden logic
+
+- On a test for an event after release, check the AT-n reference and its sample. Recording or replacing an identification advances that testing record's revision. The recorder cannot sign the comparison. The signed comparison closes the identification to further changes.
 
 - **Prefill when replacing**: every field comes from the current identification, but Identified on is today.
 - **Checks on saving** (under the account, test, lot and isolate locks): "Record changed. Reload and review before continuing." for a stale revision; the lot's, pull's or reassessment's refusal; "State why this identification replaces the earlier one." without a reason; "Nothing was changed." when a replacement equals the current identification in every field. The shared identification checks apply as for isolates of monitoring samples: "Choose what the isolate was identified to."; "Enter the genus."; "Enter the species."; "Leave the species empty unless the isolate was identified to species."; "Leave the genus empty unless the isolate was identified to genus."; "Record the cell form seen."; "Choose the method used."; "State why the isolate was not identified."; "Enter the day of the result."; "The day of the result cannot be in the future."; "The day of the result cannot be before the sample was taken." (the day the material was sampled); "Use letters only, for example Staphylococcus." and "Use letters only, for example epidermidis."

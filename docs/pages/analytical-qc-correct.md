@@ -4,7 +4,7 @@ urls: analytical:qc_correct
 views: analytical.views.qc_correct
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.QCResult, analytical.QCBatch
-reviewed: 2026-12-02
+reviewed: 2026-12-15
 summary: Correct a recorded QC result by adding a linked correction with a reason. The original value stays visible on the batch record.
 ---
 
@@ -28,6 +28,7 @@ Correct a recorded QC result by adding a linked correction; the original stays v
 ## Who can use it
 
 - Sign-in required. **Analysts** only; others receive 403.
+- Before saving, the system checks again that your account is active and you still have the analyst role.
 - **Admin** alone, or a superuser without a lab role, receives 403 when opening the page or posting it; admin is not a scientific role. Admin together with the required role may act, subject to the same independence rules.
 
 ## Layout
@@ -53,6 +54,8 @@ Correct a recorded QC result by adding a linked correction; the original stays v
 | Reason for correction | `QCResult.reason` | Text, max 2000 | Yes | "The original value stays visible in the record." |
 
 ## Rules and hidden logic
+
+- A missing instrument check prevents use when the approved version requires a pass for the current interval. A failure takes the instrument out of service. After maintenance or a repair, the [equipment record](/laboratory/equipment/) shows whether a later passing check or an independently accepted passing calibration is also required.
 
 - **Wrong state**: opening or submitting this page when the record is not in the right state redirects to the batch record with the warning "This QC result can no longer be corrected." (batch closed, QC frozen, or the result already corrected). QC is frozen once a test in the batch has been submitted; a test superseded before it was ever submitted does not count, one superseded after submission does.
 - **Bench checks**: without a configured bench the page redirects to the batch record with "No bench check is configured; results are held." The bench checks your current qualification for the batch method and every instrument and lot selected; a refusal shows "Refused: <subject>: <reason>" on the refused checkbox list or above the form, nothing is saved and the bench audits the attempt. A method that requires equipment or a reagent or standard lot refuses an entry with none selected. The evidence is frozen on the correction (`QCResult.eligibility`) and in its audit event. The bench checks the correcting analyst.

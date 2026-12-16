@@ -8,12 +8,12 @@
   <div class="form-check mb-2">
     {{ radio.tag }}
     <label class="form-check-label text-break" for="{{ radio.id_for_label }}"><strong>{{ item.specification.code }} v{{ item.specification.version }}</strong> ({{ item.scopes|join:", " }}) · {{ item.name }}: {{ item.text }}{% if not item.required %} · information only{% endif %}</label>
-    <div class="small"><a href="{% url 'catalog:specification_revision' item.specification.revision_id %}">Open the specification<span class="visually-hidden"> {{ item.specification.code }} v{{ item.specification.version }}</span></a></div>
+    <div class="small"><a class="vr-id-link" href="{% url 'catalog:specification_revision' item.specification.revision_id %}">Open the specification<span class="visually-hidden"> {{ item.specification.code }} v{{ item.specification.version }}</span></a></div>
   </div>
   {% endfor %}
   {% else %}
   <ul class="mb-0 ps-3">
-    {% for item in conflict.candidates %}<li class="text-break"><a href="{% url 'catalog:specification_revision' item.specification.revision_id %}">{{ item.specification.code }} v{{ item.specification.version }}</a> ({{ item.scopes|join:", " }}) · {{ item.name }}: {{ item.text }}{% if not item.required %} · information only{% endif %}</li>{% endfor %}
+    {% for item in conflict.candidates %}<li class="text-break"><a class="vr-id-link" href="{% url 'catalog:specification_revision' item.specification.revision_id %}">{{ item.specification.code }} v{{ item.specification.version }}</a> ({{ item.scopes|join:", " }}) · {{ item.name }}: {{ item.text }}{% if not item.required %} · information only{% endif %}</li>{% endfor %}
   </ul>
   {% endif %}
 </fieldset>

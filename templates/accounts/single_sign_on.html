@@ -5,8 +5,8 @@
 {% block content %}
 {% panel title="Status" heading_id="sso-status" class="mb-3" %}<dl class="vr-facts">
 {% fact label="Organization account" class="text-break" %}{% if state.link %}{{ state.link.label|default:state.link.subject }}<br><small>Subject {{ state.link.subject }}</small>{% else %}Not linked{% endif %}{% endfact %}
-{% if state.link %}{% fact label="Linked" %}{{ state.link.created_at|date:"Y-m-d H:i T" }}{% endfact %}
-{% fact label="Last sign-in with it" %}{{ state.link.last_used_at|date:"Y-m-d H:i T"|default:"Not yet" }}{% endfact %}{% endif %}
+{% if state.link %}{% fact label="Linked" %}{{ state.link.created_at|when }}{% endfact %}
+{% fact label="Last sign-in with it" %}{% if state.link.last_used_at %}{{ state.link.last_used_at|when }}{% else %}Not yet{% endif %}{% endfact %}{% endif %}
 {% fact label="Identity provider" class="text-break" %}{{ provider }}<br><small>{{ issuer }}</small>{% endfact %}
 </dl>
 {% if state.link and not state.current %}{% notice tone="warning" class="mb-0" %}This link was made with another identity provider (<span class="text-break">{{ state.link.issuer }}</span>) and no longer signs you in. Unlink it, then link your account at {{ provider }}.{% endnotice %}{% endif %}

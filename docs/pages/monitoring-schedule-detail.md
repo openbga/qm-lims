@@ -4,7 +4,7 @@ urls: monitoring:schedule_detail
 views: monitoring.plan_views.schedule_detail
 templates: ops/record.html
 models: monitoring.Schedule, monitoring.Missed, monitoring.Point, monitoring.Sample, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: One sampling schedule: its frequency and basis, the sample awaited next and each period with the sample that met it, or the reason it was missed. Analysts log samples; quality ends the schedule.
 ---
 
@@ -48,6 +48,7 @@ Shows one sampling schedule with how each of its periods stands, and leads to it
 - **Missed, no reason recorded** (when there are some): Period, State, Sample or reason, with a **Record why** link for analyst and quality.
 - **Periods**: Period, State, Sample or reason; newest first, the next period to come on top, the latest 25 with a note. Empty: "No period has started yet."
 - **Signatures** and **History**: the audit events of the schedule and of its missed-sample records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -79,6 +80,7 @@ The header shows one primary action: **Log sample** while a sample is due, other
 
 ## Rules and hidden logic
 
+- The first day, period dates and notices use the laboratory’s date format. A range includes its last day. The period choices on **Record why missed** keep YYYY-MM-DD.
 - **State shown**: "N samples missed" (red) first; then Ended; then Due (amber); then Sampled (green: the period under way has its sample); otherwise Upcoming.
 - **Periods**: worked out each time from the first day, the frequency, the samples logged and the missed-sample records; nothing is stored. Periods follow each other from the first day. A schedule in days skips a period that would start on a weekday it does not sample.
 - **A period** is Upcoming before its first day, Due from its first day until a sample meets it, Sampled once one does, Missed once it ended with none, and "Missed, reason recorded" once someone records why. A sample logged later for an explained period turns it to Sampled.

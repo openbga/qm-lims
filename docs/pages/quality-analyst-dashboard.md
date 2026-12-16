@@ -3,9 +3,9 @@ title: Analyst dashboard
 urls: quality:analyst_dashboard
 views: quality.dashboard.analyst
 templates: quality/role_dashboard.html, quality/includes/queue.html
-models: planning.Plan, analytical.AnalyticalTest, analytical.StartOfTesting, quality.Lot, quality.Sample, quality.Reassessment, sampling.LotAssignment, stability.Pull, monitoring.Schedule, monitoring.Missed, laboratory.TrainingRecord, laboratory.Qualification, core.AuditEvent
-reviewed: 2026-12-13
-summary: What an analyst picks up next: your open tests, tests nobody has, tests returned to you, lots to sample, holding times, scheduled samples, and your training and qualifications. Each queue opens its list.
+models: planning.Plan, analytical.AnalyticalTest, analytical.StartOfTesting, quality.Lot, quality.Sample, quality.Reassessment, sampling.LotAssignment, stability.Pull, monitoring.Schedule, monitoring.Missed, laboratory.TrainingRecord, laboratory.Qualification, core.AuditEvent, laboratory.InstrumentCheckPlan, laboratory.InstrumentCheck
+reviewed: 2026-12-15
+summary: What an analyst picks up next: your open tests, tests nobody has, tests returned to you, lots to sample, holding times, scheduled samples, instrument checks and your training and qualifications. Each queue opens its list.
 ---
 
 ## Common tasks
@@ -59,7 +59,7 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 - **Header**: title "Analyst dashboard", today's date and week, and **New material lot**.
 - One card per section, in this order. A section whose module is not installed in the deployment is left out.
 - Each queue row: its name (a link to its list) and its count; when the count is not zero, where the queue has them, a status label, the parts that need attention first ("2 overdue", "1 due today", "1 ended") and the oldest date. At zero the row is muted and gives a sentence instead.
-- A **Calculated** line at the foot of each card shows the date and time (with time zone) its figures were read.
+- **Calculated** shows when the card was read. The calculation time and queue times include the laboratory zone abbreviation in effect at each instant, even in a repeated hour.
 - A section that fails shows a red notice "Not calculated": "This section could not be calculated. The other sections are current: reload the page to try again."
 
 | Section | Queue and count | Opens | Zero sentence |
@@ -69,7 +69,8 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | Returned for correction | **Returned to me**, status "Returned for correction", "Oldest return" with time | Testing list, Status Returned to me | "No test is returned to you for correction." |
 | Lots to sample and samples without tests | **Awaiting sampling** (status "Requirements assigned") and **Samples without assigned tests**, each with the oldest lot record date | Material lots, filtered to that queue | "No lot waits to be sampled." / "Every sample has its tests." |
 | Holding times | **Not started, holding time ends within 24 hours**, with "N ended" when some have ended; table **Soonest to start** | Work list, Holding time Ends within 24 hours or has ended | "No test's holding time ends within 24 hours." |
-| Scheduled samples | **Pulls overdue**, **Pulls due now**, **Monitoring samples due now or missed** | Stability pulls, Status Overdue or Due now; Reminders, Kind Monitoring samples, Within Today | "No stability pull is overdue." / "No stability pull is due now." / "No monitoring sample is due now or missed." |
+| Scheduled samples and instrument checks | **Instrument checks due today or overdue** | Reminders, Kind Instrument checks, Within Today | "No instrument check is due today or overdue." |
+| Scheduled samples and instrument checks | **Pulls overdue**, **Pulls due now**, **Monitoring samples due now or missed** | Stability pulls, Status Overdue or Due now; Reminders, Kind Monitoring samples, Within Today | "No stability pull is overdue." / "No stability pull is due now." / "No monitoring sample is due now or missed." |
 | My training and qualifications | **Training awaiting my acknowledgement** ("Oldest completed") and **My qualifications expiring within 30 days** ("First last valid day") | Training list, Status Awaiting acknowledgement, Person Mine; Qualifications list, Status Expiring within 30 days, Person Mine | "No training record waits for your acknowledgement." / "None of your qualifications expires within 30 days." |
 
 - **Soonest to start** table: the five tests whose holding time ends first, with Start by (date, time, zone) and, under it, a status: "Ends in ..." or "Holding time ended ... ago". The test's number and code link to the test.
@@ -93,12 +94,16 @@ The analyst's tab of the home page: where work waits for the signed-in analyst a
 | Samples without assigned tests | `Sample`, `AnalyticalTest` | Count of lots; oldest lot record date | — | Quarantine lots with a sample that has no test assigned |
 | Not started, holding time ends within 24 hours | `AnalyticalTest.state`, `StartOfTesting` | Count; number ended | — | Open tests of an in-progress lot, pull or reassessment whose method version states a holding time, testing not started, not a supplier's result, ending within 24 hours of opening the page or already ended |
 | Pulls overdue, Pulls due now | `Pull.state`, `Pull.due_date` | Count; oldest due date | — | Scheduled pulls of active stability studies, as the Stability pulls list filters them |
+| Instrument checks due today or overdue | `InstrumentCheckPlan`, `InstrumentCheck` | Count and oldest due date | — | In-service instruments with a check due, including checks that allow use while overdue |
 | Monitoring samples due now or missed | `monitoring.Schedule`, `monitoring.Missed` | Count; oldest period start | — | The reminders of kind Monitoring samples within Today |
 | Training awaiting my acknowledgement | `TrainingRecord.state`, `trainee` | Count; oldest completion date | — | Your training records not yet acknowledged |
 | My qualifications expiring within 30 days | `Qualification.state`, `valid_until` | Count; first last valid day | — | Your approved qualifications, in effect, whose last valid day falls within 30 days |
 
 ## Rules and hidden logic
 
+- A lot with a signed inspection by lot size leaves Awaiting sampling after a receipt correction. Quality must reconcile its inspection first.
+
+- Queue counts and calendar dates use the laboratory's display formats. Return and holding times still include the time zone.
 - **Same rows as the list**: each queue counts through the function its list filters with, so the count equals the list's rows when it is opened. A test assigned or returned between the two readings can change it.
 - **Overdue and due today** are the parts of an open-test count whose due date is before today or today (laboratory time zone).
 - **Holding times** are read when the page is opened. A test whose requirement a supplier's result stands in for takes no work and is not counted.

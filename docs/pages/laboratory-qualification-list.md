@@ -4,7 +4,7 @@ urls: laboratory:qualification_list
 views: laboratory.views.qualification_list
 templates: ops/list.html
 models: laboratory.Qualification
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Approved qualification evidence for people and equipment, for performing work, reviewing results, release decisions or issuing certificates, with its dates and approval state. Find a record, or record new evidence for an analyst.
 ---
 
@@ -73,6 +73,7 @@ Approved qualification evidence by activity or method, for people (performing th
 
 ## Rules and hidden logic
 
+- The first and last days of validity use the laboratory’s date format. The last day remains inclusive.
 - Expired is shown for an approved qualification whose last valid day has passed.
 - **Awaiting my approval, staff and equipment** lists the qualifications awaiting approval that you may approve, for people and instruments alike, the same records the quality dashboard counts under Staff and equipment qualifications: none unless your account is active and holds the Quality role. It leaves out evidence you recorded, evidence whose qualified person is you, and evidence relying on a training record you recorded (the approval refuses you: "The recorder and the qualified person cannot approve this qualification." or "You recorded training this qualification relies on; another quality person approves it."). Holding other roles never lifts this. Equipment qualifications are included. Evidence that has expired while waiting, or whose training no longer supports it, still waits and is listed, although its approval is refused for everyone. With Person set to Mine the choice lists nothing, since you never approve your own.
 - **Order**: by recorded time, newest first, unless you sort; ties break on record number. Unknown sort keys fall back to the default.

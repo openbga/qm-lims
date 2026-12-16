@@ -1227,7 +1227,7 @@ def cancel_review(*, actor, review, expected_revision, reason):
     return locked
 
 
-def review_status(review, open_findings=None):
+def review_status(review, open_findings=None, *, count_text=str):
     """Display status: (label, tone)."""
     if review.state == REVIEW.OPEN:
         return "Open", "progress"
@@ -1238,9 +1238,9 @@ def review_status(review, open_findings=None):
     if review.outcome == PeriodicReview.Outcome.REVALIDATION:
         return "Concluded: re-validation needed", "danger"
     if open_findings:
-        return f"Concluded: {open_findings} action{'s' if open_findings != 1 else ''} open", (
-            "warning"
-        )
+        count = count_text(open_findings)
+        label = f"Concluded: {count} action{'s' if open_findings != 1 else ''} open"
+        return label, "warning"
     return "Concluded", "success"
 
 

@@ -3,8 +3,8 @@ title: Impact assessment record
 urls: impact:detail
 views: impact.views.assessment_detail
 templates: ops/record.html
-models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, nonconformances.LabOpsRequest, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+models: impact.Assessment, impact.Item, stability.StorageExcursion, stability.Hold, core.ElectronicSignature, core.AuditEvent, nonconformances.LabOpsRequest, nonconformances.LabOpsStatus
+reviewed: 2026-12-15
 summary: One impact assessment: the problem, the records it names (tests, lots, studies, certificates) with the decision on each, holds placed, and the conclusion. Quality decides and concludes; others read.
 ---
 
@@ -29,7 +29,7 @@ summary: One impact assessment: the problem, the records it names (tests, lots, 
 
 1. Select [[Record nonconformance]]. Once one is recorded, the action is [[Correct nonconformance]] under More.
 2. Enter the system and number. On a connected deployment, you can instead select [[Request Lab Ops nonconformance]].
-3. If a record is affected, the conclusion needs a reference, a waiting request or a reason why no nonconformance is needed.
+3. If a record is affected, the conclusion needs a reference, a waiting request or a reason none is needed. After delivery, check [[Lab Ops status]] and its time beside the returned number.
 4. Before withdrawing an assessment started in error, use [[Cancel Lab Ops request]] under [[More]] if delivery is still outstanding.
 
 ### Add records the system did not find
@@ -65,6 +65,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Records**, one table per kind that has records, in the order Tests, Lots, Stability studies, Certificates. Columns: Record (link), Now (the record's current status, "out of specification" for a failing test), Why it is in the assessment (the basis and whether Found from the cause or Added by quality), Decision (Affected with its follow-up, Not affected with its reason, or "No decision"), Follow-up reference, and Decide. The Lots table also has Hold (identifier, link and state) and Protect. A note under Lots explains the hold; a note under Certificates says a certificate is withdrawn on its own page.
 - When there are no records: "No record is in the assessment. Add the records it may have affected."
 - **Signatures** and **History**: the conclusion or withdrawal signature and the audit events of the assessment and its records.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -78,6 +79,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | **Withdraw** (under More, red) | Open with no active hold placed through it and no outstanding Lab Ops request | Quality | Opens Withdraw impact assessment |
 | **Record decision** / **Change decision** | Open; a row without or with a decision | Quality | Opens the decision form for that record |
 | **Place hold** | Open, a lot row with no hold and a lot that is not cancelled | Quality | Opens Place hold |
+| Lab Ops number | Delivered request | Any reader | Opens the nonconformance in Lab Ops, which checks access separately |
 | **Cancel Lab Ops request** | Open with an undelivered request | Quality | Opens the form to cancel delivery with a reason |
 
 ## Fields
@@ -88,6 +90,7 @@ The record of an impact assessment: what failed, the period of concern, every re
 | What happened | `Assessment.description` | Text | — | As written when started |
 | Date found, Period of concern | `found_on`, `period_from`, `period_until` | Dates | — | The period decides which records are found |
 | Quality-system reference | `Assessment.quality_reference` | Text | — | The deviation, CAPA or change record |
+| Lab Ops status | `LabOpsStatus.status`, `checked_at`, `attempted_at` | Label, date and time | — | Open, Investigating, Corrective action, Verification or Closed with the last successful check time |
 | Nonconformance | `Nonconformance.system`, `number`, `link`; `Assessment.evidence` | Text and link | — | The reference recorded, or after the conclusion what it kept: the reference or the reason none is needed |
 | Started by, Started | `started_by`, `started_at` | Person, date and time | — | Who started it and when |
 | Decided, Reason for the decision | `decided_at`, `decision_reason` | Date and time, text | — | When and why it was concluded or withdrawn |
@@ -100,6 +103,10 @@ The record of an impact assessment: what failed, the period of concern, every re
 
 ## Rules and hidden logic
 
+- Where an additional test leads to its lot, the reason identifies the AT-n record. Linking this assessment when signing a difference on AT-n does not add a decision or follow-up here.
+
+- The date found and both ends of the period of concern use the laboratory’s date format. Signing screens show the period as YYYY-MM-DD.
+- A reason that names a worksheet gives its number. Search that number in **Resource use** to check the original step. The assessment includes each record once even if several uses led to it.
 - **States**: Open, then Concluded or Withdrawn. Both are final; a closed assessment takes no more records, decisions or holds.
 - **Not changed by the assessment**: the tests, lots, studies and certificates named keep their own state, revision and signatures. Anything done about them, such as a retest, a reassessment, a hold release or a certificate withdrawal or amendment, is done on their own pages.
 - **Nonconformance**: at most one, recorded at the start, from the record or at the conclusion, and corrected only while open, by quality, with an audit event (`nonconformance.recorded`, `nonconformance.corrected`). Each change raises the assessment revision. The signed conclusion keeps it in its frozen evidence and the reference cannot change afterwards (service and database). The History lists these events. It sits beside the Quality-system reference, which is unchanged.
@@ -112,10 +119,13 @@ The record of an impact assessment: what failed, the period of concern, every re
 - **Lab Ops request**: the record shows the waiting status or delivery refusal, or the returned number and link. Delivery attempts appear in History. Quality can select **Cancel Lab Ops request** on an open record while delivery is incomplete. The record identifies a waiting request kept by a signature if delivery finishes later.
 - **Delivery stopped**: when Lab Ops refuses a request for good the record shows "Lab Ops delivery stopped." with the reason. That request does not count at the conclusion. Quality cancels it, then a reference is entered by hand.
 - **Cancelled request**: until a reference is entered by hand, the Nonconformance fact reads "Lab Ops request cancelled" with "Cancelled by" the person and the time, followed by "Why the request was cancelled". It stays in History afterwards. A cancelled request does not count at the conclusion, and a new request cannot be made for the same record.
+- **Lab Ops status** appears for a delivered request while its connection is configured. Before a successful check it says “Awaiting first check” or “No successful check yet”. A later failure leaves the last status and time visible with “Latest check failed”.
+- The scheduled check leaves the record revision, signed conclusion, lot export and product review unchanged. Status changes, failures and recovery are audited separately from this record's history.
 
 ## Related pages
 
 - [Impact assessments](/impact/)
 - Record or correct the nonconformance of an impact assessment; Find affected records; Add record; Record decision; Place hold; Conclude impact assessment; Withdraw impact assessment
+- [Resource use](/laboratory/uses/)
 - Test, lot, stability study and certificate records (each row links to its own page)
 - Hold record (releasing a hold)

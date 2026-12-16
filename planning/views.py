@@ -25,11 +25,12 @@ from core.people import person
 from core.services import require_role
 from laboratory.eligibility import equipment_queryset, equipment_status
 from laboratory.models import Equipment
-from laboratory.ui import cell, day, section_tabs, status
+from laboratory.ui import cell, section_tabs, status
 
 from . import figures as figure_rules
 from . import period_measures, services
 from . import reminders as reminder_list
+from .display import display_number
 from .forms import (
     DEFAULT_WINDOW,
     EARLIEST,
@@ -437,7 +438,7 @@ def workload(request):
         label, tone, key = equipment_status(item, today)
         latest = counts["latest"]
         check = ""
-        if key in ("out_of_service", "unfit", "overdue"):
+        if key in ("out_of_service", "unfit", "overdue", "check_required"):
             check = (label, "danger" if key != "unfit" else "warning")
         elif latest and item.last_due and item.last_due < latest:
             check = ("Calibration runs out before planned work", "warning")
@@ -447,10 +448,11 @@ def workload(request):
                     item.asset_id,
                     reverse("laboratory:equipment_detail", args=[item.pk]),
                     sub=item.description,
+                    identifier=True,
                 ),
                 "fitness": status(label, tone),
-                "calibration_due": day(item.last_due),
-                "latest": day(latest),
+                "calibration_due": item.last_due,
+                "latest": latest,
                 "check": check,
                 **_count_links(str(item.pk), counts, key="equipment"),
             }
@@ -714,7 +716,7 @@ def _summary(figures, params):
     reviewed, with_due, oos = figures["reviewed"], figures["with_due"], figures["oos"]
 
     def of(key, whole, noun):
-        return f"{_percent(figures[key], whole)} of {whole} {noun}" if whole else ""
+        return f"{_percent(figures[key], whole)} of {display_number(whole)} {noun}" if whole else ""
 
     rows = [
         ("reviewed", "Reviewed", ""),
@@ -867,7 +869,7 @@ def search_reviewed(tests, query):
 
 
 def _days(n):
-    return f"{n} day{'s' if n != 1 else ''}"
+    return f"{display_number(n)} day{'s' if n != 1 else ''}"
 
 
 def _timeliness(test):
@@ -884,12 +886,14 @@ def _first_time(test, repeated_by):
     """What kept a reviewed test from being right first time, in words ([] when it was)."""
     reasons = []
     if test.returns:
-        reasons.append("Returned" if test.returns == 1 else f"Returned {test.returns} times")
+        reasons.append(
+            "Returned" if test.returns == 1 else f"Returned {display_number(test.returns)} times"
+        )
     if test.corrections:
         reasons.append(
             "1 reading corrected"
             if test.corrections == 1
-            else f"{test.corrections} readings corrected"
+            else f"{display_number(test.corrections)} readings corrected"
         )
     if test.is_repeat:
         reasons.append(f"{test.get_kind_display()} of T-{test.parent_id}")

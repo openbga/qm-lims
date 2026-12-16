@@ -4,7 +4,7 @@ urls: stability:excursion_detail
 views: stability.excursion_views.excursion_detail
 templates: ops/record.html
 models: stability.StorageExcursion, stability.StorageLocation, impact.Assessment, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: One storage excursion: what the monitoring system showed, the lot samples, aliquots, reserve samples and stability studies held at the location during it, its impact assessments and its review. Quality concludes it.
 ---
 
@@ -58,6 +58,7 @@ The record of one storage excursion with its evidence, the records found from th
 - After the conclusion each list carries the note "As frozen with the conclusion."; a withdrawn excursion shows none of them.
 - **Impact assessments**: Assessment (IA-n and problem, linking to it), Status, Decided. Empty state: "No impact assessment of this excursion."
 - **Signatures** and **History**: the signature of the review and the audit events of the excursion.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

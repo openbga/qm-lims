@@ -189,3 +189,48 @@ def outside(count):
 def test_tables_of_units_that_conform_that_cannot_be_judged_are_refused(data, message):
     with pytest.raises(st.StageTableError, match=message):
         st.parse(data)
+
+
+def test_large_units_have_a_distinct_frozen_preset_and_two_groups_in_one_stage():
+    # The name is part of the v3 snapshot. A pre-existing order must keep its own table.
+    large = st.parse(st.preset(st.DISINTEGRATION_B, None, None, ""))
+    assert large.data() == {
+        **DT.data(),
+        "name": "Large-unit disintegration (Test B, PDG Q-02 Rev 2)",
+    }
+    assert large != DT and st.parse(large.data()) == large
+    assert large.lines("") == [
+        ("Stage 1", "6 units in two groups of 3: each unit conforms"),
+        ("Stage 2", "12 more units: at least 16 of 18 units conform"),
+    ]
+    assert [large.recording_group(i) for i in range(1, 8)] == [1, 1, 1, 2, 2, 2, None]
+    assert all(DT.recording_group(i) is None for i in range(1, 19))
+    # The historical parser accepts other tables. A matching name alone never adds labels.
+    different = st.parse(outcome_table((3, outside(0)), (12, outside(2)), name=st.TEST_B_NAME))
+    assert different.recording_group(1) is None and different.totals == (3, 15)
+    assert large.totals == (6, 18) and not large.couples
+    with pytest.raises(st.StageTableError, match="qualitative test"):
+        st.preset(st.DISINTEGRATION_B, None, 18, "mm")
+
+
+@pytest.mark.parametrize(
+    ("units", "reached", "due", "verdict"),
+    [
+        ([OK] * 3, 1, 6, None),
+        ([NO] * 3, 1, 6, None),
+        ([OK] * 6, 1, 6, True),
+        ([NO] + [OK] * 5, 2, 18, None),
+        ([NO] * 2 + [OK] * 4, 2, 18, None),
+        ([NO] * 3 + [OK] * 3, 1, 6, False),
+        ([NO] * 2 + [OK] * 15, 2, 18, None),
+        ([NO] * 2 + [OK] * 16, 2, 18, True),
+        ([NO] + [OK] * 15 + [NO] * 2, 2, 18, False),
+    ],
+)
+def test_large_unit_decisions_are_cumulative_across_groups(units, reached, due, verdict):
+    large = st.parse(st.preset(st.DISINTEGRATION_B, None, None, ""))
+    progress = large.progress(units, None)
+    assert (progress.reached, progress.due) == (reached, due)
+    assert progress.complete is (verdict is not None)
+    assert progress.conforms is verdict
+    assert progress == DT.progress(units, None)

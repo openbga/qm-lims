@@ -21,7 +21,7 @@ from catalog.units import plain
 from core.audit import record_event, snapshot
 from core.services import require_role, sign_transition
 
-from . import growth, stock, suitability
+from . import check_status, growth, stock, suitability
 from .eligibility import (
     AUTHORITY_MISSING,
     affected_uses,
@@ -136,6 +136,8 @@ def _bump(obj, **changes):
 @transaction.atomic
 def register_equipment(*, actor, reason, **values):
     require_role(actor, *RECORDERS)
+    if any(values.get(key) for key in ("manufacturer", "model", "serial_number")):
+        raise ValidationError("Quality records the equipment identity after registration.")
     lock_account(actor)
     equipment = Equipment(created_by=actor, **values)
     equipment.full_clean()
@@ -189,8 +191,16 @@ def impact_scope(equipment):
     return uses, failures
 
 
+@sensitive_variables()
 def return_to_service(
-    *, actor, pin, equipment, expected_revision, impact_assessment, assessed=None
+    *,
+    actor,
+    pin,
+    equipment,
+    expected_revision,
+    impact_assessment,
+    assessed=None,
+    assessed_checks=None,
 ):
     # `assessed` is the scope shown to the signer when the page opened (read now if not given).
     # It is rechecked under the equipment lock before signing: a failure recorded meanwhile
@@ -199,6 +209,9 @@ def return_to_service(
         impact_scope(equipment) if assessed is None else (list(assessed[0]), list(assessed[1]))
     )
 
+    if assessed_checks is None:
+        assessed_checks = [name for name, _, _ in check_status.failed_checks(equipment)]
+
     def apply(locked):
         if locked.state != Equipment.State.OUT_OF_SERVICE:
             raise ValidationError("Equipment is already in service.")
@@ -206,7 +219,10 @@ def return_to_service(
             raise PermissionDenied(
                 "The person who removed equipment from service cannot return it."
             )
-        if impact_scope(locked) != assessed:
+        checks = check_status.failed_checks(locked)
+        if any(who == actor.pk for _, _, who in checks):
+            raise PermissionDenied("You cannot assess your own failed instrument check.")
+        if impact_scope(locked) != assessed or [name for name, _, _ in checks] != assessed_checks:
             raise ValidationError(
                 "Recorded uses or failures changed while you assessed them. Reload and reassess."
             )
@@ -227,8 +243,11 @@ def return_to_service(
         locked.status_changed_at = now
 
     uses, failures = assessed
+    if not impact_assessment.strip():
+        raise ValidationError("Give an impact assessment.")
     reason = (
         f"{impact_assessment.strip()}\n"
+        f"Failed instrument checks assessed: {assessed_checks or 'none'}\n"
         f"Failed calibrations assessed: {failures or 'none'}\n"
         f"Affected uses assessed: {uses or 'none'}"
     )
@@ -365,6 +384,11 @@ def record_calibration(*, actor, equipment, reason, **values):
 
 
 def accept_calibration(*, actor, pin, calibration, expected_revision, reason):
+    def prepare():
+        # Calibration acceptance can lift a work hold. Use the same lock order as
+        # recording work, taking a check and using this equipment.
+        Equipment.objects.select_for_update(of=("self",)).get(calibrations=calibration)
+
     def apply(locked):
         if locked.state != Calibration.State.RECORDED:
             raise ValidationError("This calibration has already been accepted.")
@@ -381,6 +405,7 @@ def accept_calibration(*, actor, pin, calibration, expected_revision, reason):
         meaning="reviewed",
         reason=reason,
         permission="reviewer",
+        prepare=prepare,
         apply=apply,
     )
 

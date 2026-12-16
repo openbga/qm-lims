@@ -4,7 +4,7 @@ urls: planning:reviewed
 views: planning.views.reviewed
 templates: planning/reviewed.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-14
+reviewed: 2026-12-15
 summary: The tests reviewed in a period, each with its turnaround, its due date kept or missed, and what kept it from being right first time. Filter, sort and export the list as CSV.
 ---
 
@@ -45,9 +45,11 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 
 ## Layout
 
+- For an additional test after release, the Lot column identifies the AT-n record and links to it for the signed comparison.
+
 - **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Lots and investigations, Targets and thresholds), title and the introduction naming the period, with the link Figures for this period.
 - **Toolbar**: Find, From, To, First time; More filters: Due date, Work, Material, Method, Analyst, Result; Apply; Export filtered CSV; Clear all when a filter is active; Columns; the note on dates.
-- **Table** (newest review first): Test (with its kind when it is not an original, and the test name), Reviewed, Turnaround (days, and the day it was assigned), Due date (the date and On time, Late by N days or No due date; "From the target" when no planner set it), First time (Right first time, or Not right first time with each reason), Lot (with the sample, stability pull or reassessment), Material, Method, Analyst, Result (Conforms or Out of specification; "Invalidated after investigation" when an investigation concluded that).
+- **Table** (newest review first): Test (with its kind when it is not an original, and the test name), Reviewed, Turnaround (days, and the day it was assigned), Due date (the date and On time, Late by N days or No due date; "From the target" when no planner set it), First time (Right first time, or Not right first time with each reason), Lot (with the sample, stability pull or reassessment), Material, Method, Analyst, Result (Conforms or Out of specification; "Invalidated after investigation" when an investigation concluded that). On phones the status sits below the due date.
 - Empty: "No test was reviewed in this period"; with filters, no results and Clear filters.
 
 ## Actions
@@ -58,7 +60,7 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 | Export filtered CSV | Always | Any reader | Downloads `reviewed-tests-<from>-<to>.csv` with every matching test; refused while a filter is invalid (the page shows the error) |
 | Clear all | A filter or a period other than the default is active | Any reader | The last 30 days, unfiltered |
 | Test | A row exists | Any reader | Opens the test record |
-| Lot | A row exists | Any reader | Opens the lot's testing, the stability pull or the reassessment |
+| Lot | A row exists | Any reader | Opens the lot's testing, the stability pull, the reassessment or the additional testing |
 | Column headers Test, Reviewed, Turnaround | Always | Any reader | Sort by test, by review time or by turnaround |
 | Figures for this period | Always | Any reader | Opens Figures for the same period |
 
@@ -70,7 +72,7 @@ Lists the tests reviewed in a period with what the figures count for each, so th
 | From, To | `ElectronicSignature.signed_at` | Date | No | The days the reviews were signed, both included; the last 30 days by default; at most 366 days; dates from 1900-01-01 to 9998-12-31 |
 | First time | — | Choice | No | Right first time, Not right first time, Returned for correction, A reading corrected, A repeat, or repeated |
 | Due date | — | Choice | No | On time, Late, No due date |
-| Work | — | Choice | No | Lot testing, Stability testing or Reassessment testing |
+| Work | — | Choice | No | Lot testing, Stability testing or Reassessment testing (includes additional testing) |
 | Material | `Lot.material` | Choice | No | The material of the lot tested (or of the study's or reassessed lot); the choices are the period's |
 | Method | `AnalyticalTest.requirement` (method code) | Choice | No | The method code frozen on the test; the choices are the period's |
 | Analyst | `AnalyticalTest.submitted_by` | Choice | No | Who submitted the reviewed result; the choices are the period's analysts and No analyst recorded |
@@ -82,6 +84,7 @@ The CSV holds every matching test, not only the page shown, and is sent row by r
 
 ## Rules and hidden logic
 
+- Review, assignment and due dates and the number of days use the laboratory's display formats. Date filters keep YYYY-MM-DD. The CSV keeps ISO dates and ungrouped counts.
 - A row marked **Scenario day** uses the demonstration’s assignment, due and review dates for filtering, sorting and turnaround. Only scenario dates recorded by the reviewer at or after signing apply. In the CSV, **Due from** says **synthetic scenario** and **Reviewed on** is the scenario day. **Reviewed at** always gives the real signature time.
 
 - The list holds signed reviews for the period, whatever the state of the test since. A test returned and reviewed later counts once, on the day of its review.

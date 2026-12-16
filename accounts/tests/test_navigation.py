@@ -16,6 +16,7 @@ WORKSPACE_PATHS = {
     "/lots/",
     "/sampling/",
     "/testing/",
+    "/worksheets/",
     "/planning/",
     "/stability/",
     "/trends/",
@@ -117,10 +118,14 @@ def test_navigation_refreshes_after_role_changes(client, django_user_model):
     client.force_login(user)
     url = reverse("accounts:access")
     assert "/audit/" not in PrimaryNavigation(client.get(url)).links
+    worksheets = reverse("worksheets:list")
+    assert worksheets in PrimaryNavigation(client.get(url)).links
+    assert client.get(worksheets).status_code == 200
     user.groups.add(auditor)
     assert "/audit/" in PrimaryNavigation(client.get(url)).links
     user.groups.clear()
     assert PrimaryNavigation(client.get(url)).links == ACCOUNT_PATHS
+    assert client.get(worksheets).status_code == 403
 
 
 def test_anonymous_and_inactive_accounts_have_no_role_navigation(django_user_model):

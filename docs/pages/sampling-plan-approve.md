@@ -4,7 +4,7 @@ urls: sampling:plan_approve
 views: sampling.views.plan_approve
 templates: catalog/approve.html
 models: sampling.SamplingPlanRevision, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Review a draft sampling plan version and sign its approval. Once approved, it applies to new lots within its effective period and is never edited.
 ---
 
@@ -44,6 +44,7 @@ Independent review and electronic signature that approves a draft sampling plan 
 - **Cannot be approved** (warning alert in place of the form): the refusal when a later-numbered approved version overlaps this one, with a **Back to <version>** button. No PIN is requested and a submission is not signed.
 - **Form**: Approval comment, Signing username, Signature PIN. Buttons **Cancel** and **Sign and approve**.
 - **Blocked state**: an alert "Not permitted" with the reason, and a button "Back to <version>" instead of the form.
+- When an earlier version retires at a specified time, its time includes the laboratory zone abbreviation in effect at that instant.
 
 ## Actions
 
@@ -63,6 +64,9 @@ Independent review and electronic signature that approves a draft sampling plan 
 | Expected revision | — | Hidden integer | Yes | Record revision shown when the page opened; signing fails if it changed. |
 
 ## Rules and hidden logic
+
+- Check **For each sampled container** before signing. A reduced count on a marked test applies only when the plan names a validated procedure. The site validates that procedure separately. Your signature covers the reference and any composite limit.
+- A plan allowing composites needs a maximum of at least two containers per composite. A plan that prohibits them must leave the limit blank.
 
 - **Draft only**: "Only draft revisions can be approved." (shown on the page as "Not permitted", and by the server).
 - **Independence**: "You authored this revision; another quality approver must sign." or "You edited this draft; another quality approver must sign." The server rechecks at signing.

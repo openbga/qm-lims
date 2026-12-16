@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -156,6 +157,10 @@ def _add_receipt(*, actor, lot, reason, values, corrects=None):
         raise ValidationError("The correction changes nothing.")
     receipt.full_clean()
     receipt.save()
+    if receipt.supplier_id or (corrects and corrects.supplier_id):
+        from suppliers.intervals import receipt_changed
+
+        receipt_changed(actor, receipt.supplier_id, corrects.supplier_id if corrects else None)
     record_event(
         actor=actor,
         action="lot.receipt_corrected" if corrects else "lot.receipt_recorded",
@@ -170,6 +175,10 @@ def _add_receipt(*, actor, lot, reason, values, corrects=None):
 @transaction.atomic
 def receive_lot(*, actor, number, material, rules, reason, receipt):
     """Receive a lot into quarantine together with its receipt details, or not at all."""
+    if isinstance(receipt, dict) and receipt.get("supplier"):
+        # A supplied receipt can move a comparison. Lock the actor before the supplier
+        # just as for a receipt correction or signature.
+        get_user_model().objects.select_for_update(no_key=True).filter(pk=actor.pk).first()
     require_role(actor, "analyst")
     effective_rules(rules)
     if is_additional(rules):
@@ -213,15 +222,40 @@ def correct_receipt(*, actor, receipt, reason, **values):
     return corrected
 
 
+def needs_individual_sampling(lot):
+    """A hold can supersede the assignment but cannot erase a sampled lot's sources."""
+    return lot.qc_assignments.filter(
+        Q(superseded_by__isnull=True) | Q(pk__in=lot.sampling_records.values("assignment_id")),
+        payload__tests__contains=[{"per_container": True}],
+    ).exists()
+
+
 @transaction.atomic
 def add_sample(*, actor, lot, reference, collected_at, reason):
+    from sampling.services import current_assignment, requires_plan_sampling
+
     require_role(actor, "analyst")
-    # Signing locks the actor before the lot; serialize here before taking any record lock.
-    # NO KEY UPDATE stays compatible with deferred foreign-key checks on this account.
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
-    lot = Lot.objects.select_for_update().get(pk=lot.pk)
-    if lot.state != "quarantine":
-        raise ValidationError("Only quarantined lots accept new samples.")
+    lot = lock_quarantined(actor, lot, "Only quarantined lots accept new samples.")
+    require_role(actor, "analyst")  # Check again if a role change held the account lock.
+    if needs_individual_sampling(lot):
+        raise ValidationError(
+            "This lot needs individual container samples. Use Record sampling on its sampling page."
+        )
+    if requires_plan_sampling(current_assignment(lot)):
+        raise ValidationError(
+            "Check Requirements and sampling. Use Record sampling once the requirements are ready."
+        )
+    return _collect_locked_sample(
+        actor=actor, lot=lot, reference=reference, collected_at=collected_at, reason=reason
+    )
+
+
+def _collect_locked_sample(*, actor, lot, reference, collected_at, reason):
+    """Append a sample inside an approved sampling transaction or add_sample.
+
+    Call after authorization with the account and quarantined lot locked in that order.
+    Each linked sample advances the revision of the same locked lot.
+    """
     sample = Sample.objects.create(
         lot=lot, reference=reference, collected_at=collected_at, created_by=actor
     )
@@ -291,8 +325,8 @@ def review_result(*, actor, pin, result, expected_revision, reason):
 
 SELF_DISPOSITION = (
     "You cannot disposition a lot containing your own receipt, supplier certificate, sampling "
-    "or test data, expiry and retest dates you recorded, or a supplier result you proposed in "
-    "place of a test."
+    "or test data, an inspection selection you signed, expiry and retest dates you recorded, "
+    "or a supplier result you proposed in place of a test."
 )
 
 
@@ -324,9 +358,9 @@ def disposition_authors(lot):
     Recorders of receipt details, supplier certificates and expiry and retest dates including
     corrected originals and withdrawals, proposers of a supplier's result in place of a test,
     analytical authors (observations including corrected originals, submitters, batch QC,
-    investigations), samplers and recorders of every sampling record including corrected
-    originals and intermediate corrections, and foundation result analysts. Holding several
-    roles never waives this.
+    investigations), inspection signers, samplers and recorders of every sampling record
+    including corrected originals and intermediate corrections, and foundation result
+    analysts. Holding several roles never waives this.
     """
     from analytical.gates import lot_author_ids as analytical_author_ids
     from sampling.services import lot_author_ids as sampling_author_ids
@@ -448,7 +482,8 @@ def disposition_blockers(lot):
     problems = hold_blockers(lot)
     native = current_assignment(lot) is not None or AnalyticalTest.objects.filter(lot=lot).exists()
     if native or not settings.DEBUG:
-        problems += sampling_blockers(lot) + lot_blockers(lot)
+        # Both gates report an insufficient or rejected individual container sample.
+        problems += list(dict.fromkeys([*sampling_blockers(lot), *lot_blockers(lot)]))
     return problems + dates_blockers(lot)
 
 

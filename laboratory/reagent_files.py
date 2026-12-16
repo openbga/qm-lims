@@ -34,14 +34,8 @@ DESCRIPTION_LENGTH = ReagentCertificate._meta.get_field("description").max_lengt
 FILENAME_LENGTH = ReagentCertificate._meta.get_field("filename").max_length
 
 
-def attach_certificate(*, actor, reagent, upload, description, expected_revision):
-    """Store a lot's certificate file unchanged, with its checksum, and advance the lot."""
-    require_role(actor, *RECORDERS)
-    description = (description or "").strip()
-    if not description:
-        raise ValidationError("Describe what the file is.")
-    if len(description) > DESCRIPTION_LENGTH:
-        raise ValidationError(f"The description is longer than {DESCRIPTION_LENGTH} characters.")
+def read_upload(upload):
+    """Validate the actual bytes before either type of laboratory evidence is stored."""
     filename = clean_filename(getattr(upload, "name", ""), FILENAME_LENGTH)
     limit = max_bytes()
     if upload.size > limit:
@@ -53,6 +47,29 @@ def attach_certificate(*, actor, reagent, upload, description, expected_revision
     if not content:
         raise ValidationError("The file is empty.")
     digest = hashlib.sha256(content).hexdigest()
+    return filename, content, digest
+
+
+def attachment(stored, data):
+    name = "".join(
+        c if c.isascii() and (c.isalnum() or c in "._-") else "_" for c in stored.filename
+    )
+    response = HttpResponse(data, content_type="application/octet-stream")
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["Cache-Control"] = "no-store, private"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def attach_certificate(*, actor, reagent, upload, description, expected_revision):
+    """Store a lot's certificate file unchanged, with its checksum, and advance the lot."""
+    require_role(actor, *RECORDERS)
+    description = (description or "").strip()
+    if not description:
+        raise ValidationError("Describe what the file is.")
+    if len(description) > DESCRIPTION_LENGTH:
+        raise ValidationError(f"The description is longer than {DESCRIPTION_LENGTH} characters.")
+    filename, content, digest = read_upload(upload)
     with transaction.atomic():
         lock_account(actor)
         lot = ReagentLot.objects.select_for_update().get(pk=reagent.pk)
@@ -198,11 +215,4 @@ def certificate_download(request, pk):
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
         return redirect("laboratory:reagent_detail", pk=stored.lot_id)
-    name = "".join(
-        c if c.isascii() and (c.isalnum() or c in "._-") else "_" for c in stored.filename
-    )
-    response = HttpResponse(data, content_type="application/octet-stream")
-    response["Content-Disposition"] = f'attachment; filename="{name}"'
-    response["Cache-Control"] = "no-store, private"
-    response["X-Content-Type-Options"] = "nosniff"
-    return response
+    return attachment(stored, data)

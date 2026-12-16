@@ -61,6 +61,8 @@ The period and a link back to Lots and investigations appear above the filters. 
 
 ## Rules and hidden logic
 
+The period, decision and receipt dates and QC time use the laboratory's display formats. Enter dates as YYYY-MM-DD. Sorting uses the underlying dates or number of days.
+
 The default is the last 30 days through today. With only From, the period runs up to 30 days, capped at today unless From is in the future. With only To, the period ends on that day and covers 30 days. Invalid filters show errors and no records. The default order is newest decision day first, then lot ID. The list offers 25, 50 or 100 records per page. Each lot appears once. Filtering changes no scientific evidence and requires no signature.
 
 ## Related pages

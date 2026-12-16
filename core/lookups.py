@@ -140,6 +140,15 @@ def _owner_candidates():
 
 register(
     Lookup(
+        "worksheet-samples",
+        lambda: _model("quality.Sample").objects.all(),
+        ("reference", "lot__number"),
+        ("reference", "pk"),
+    )
+)
+
+register(
+    Lookup(
         "materials",
         lambda: _model("catalog.Material").objects.all(),
         ("code", "name"),

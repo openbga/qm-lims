@@ -1,4 +1,4 @@
-"""The pull-request check asking for an entry in changelog.d/ (.github/workflows/changelog.yml)."""
+"""The local check for a new entry in changelog.d/."""
 
 import importlib.util
 from pathlib import Path
@@ -43,5 +43,5 @@ def test_the_failure_says_what_to_do(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "adds no entry to changelog.d/" in out
     assert "uv run python manage.py changelog" in out
-    assert "no-changelog" in out
+    assert "explain why" in out
     assert "  quality/views.py" in out

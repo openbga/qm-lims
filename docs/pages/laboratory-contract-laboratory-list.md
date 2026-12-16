@@ -4,7 +4,7 @@ urls: laboratory:contract_laboratory_list
 views: laboratory.contract_views.contract_laboratory_list
 templates: ops/list.html
 models: laboratory.ContractLaboratory, laboratory.ContractApproval
-reviewed: 2026-12-11
+reviewed: 2026-12-14
 summary: Outside laboratories that test for this laboratory, and the methods each is approved for today. Find a laboratory and its approvals, or add a new one.
 ---
 
@@ -68,6 +68,7 @@ Register of the outside laboratories that test for this laboratory, with the app
 
 ## Rules and hidden logic
 
+- **Methods approved today** and **Approvals awaiting signature** use the laboratory’s number format.
 - **Identity only**: a laboratory in this list is not approved for anything by being listed. Each method needs its own approval, recorded by one Quality user and signed by another.
 - **Today's view**: the counts and the Status filter use today's date in the deployment time zone; Valid from and Valid until are inclusive days. They say what is in force today, not which reports are accepted: an approval that has run out still covers a report dated within it, so a laboratory under "No approval in force today" may still have reports accepted.
 - **Awaiting my approval** lists the laboratories with at least one approval awaiting signature that you may approve, the same laboratories the quality dashboard counts: none unless your account is active and holds the Quality role. Approvals you recorded are left out ("You cannot approve contract laboratory evidence you recorded."); holding other roles never lifts this. The Approvals awaiting signature column still counts every waiting approval, yours included.

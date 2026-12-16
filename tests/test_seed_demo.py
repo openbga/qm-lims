@@ -48,7 +48,41 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
         hashes[user.pk] = (user.password, credential.encoded)
     # The journey approves every seeded draft (demo_quality signs what demo_config_author wrote)
     # and seeds the demonstration laboratory (tests/test_demo_laboratory.py checks its queues).
-    assert RuleSet.objects.filter(status="approved").count() == 5
+    # The five original presets still require all testing in house. Only the four
+    # comparison lots use the independently approved, more permissive device rule.
+    approved = RuleSet.objects.filter(status="approved")
+    presets = approved.exclude(code__in=["device-supplier", "food-units"])
+    assert presets.count() == 5
+    assert set(presets.values_list("code", flat=True)) == {
+        "chemical",
+        "device",
+        "food",
+        "pharma",
+        "supplement",
+    }
+    assert all(
+        rule.code == rule.segment and "supplier_results" not in rule.policy for rule in presets
+    )
+    comparison = approved.get(code="device-supplier")
+    assert approved.count() == 7
+    assert comparison.segment == "device"
+    assert comparison.policy == presets.get(code="device").policy | {
+        "supplier_results": {"own_tests": ["identity"]}
+    }
+    assert set(Lot.objects.filter(rules=comparison).values_list("number", flat=True)) == {
+        f"SYNTHETIC-LOT-RC-{i}" for i in range(1, 5)
+    }
+    # Only the two sample-unit lots use the separate set of required tests.
+    units = approved.get(code="food-units")
+    assert units.segment == "food"
+    assert units.policy == presets.get(code="food").policy | {
+        "required_tests": ["count-three", "count-two", "detection"]
+    }
+    assert set(Lot.objects.filter(rules=units).values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-UNITS-A",
+        "SYNTHETIC-LOT-UNITS-B",
+    }
+    approved_versions = list(approved.order_by("pk").values())
     assert set(RuleSet.objects.values_list("author__username", flat=True)) == {"demo_config_author"}
     assert list(
         django_user_model.objects.get(username="demo_admin").groups.values_list("name", flat=True)
@@ -88,6 +122,7 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     again = StringIO()
     call_command("seed_demo", actor=demo_env.username, journey=True, stdout=again)
     assert "already seeded" in again.getvalue()
+    assert list(approved.order_by("pk").values()) == approved_versions
     assert AuditEvent.objects.count() == before
     assert Material.objects.filter(pk=unrelated.pk).values().get() == unrelated_before
     assert profile_counts == (

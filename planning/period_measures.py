@@ -29,6 +29,7 @@ from core.models import AuditEvent, ElectronicSignature
 from laboratory.models import Calibration, Equipment
 
 from . import figures
+from .display import display_number
 from .models import Threshold, Waiting
 
 ONE_DAY = timedelta(days=1)
@@ -187,7 +188,11 @@ def calibrations(start, end):
 
 
 def calibration_records(start, end, result):
-    records = calibrations(start, end).select_related("equipment")
+    records = (
+        calibrations(start, end)
+        .select_related("equipment")
+        .annotate(performed_on=TruncDate("performed_at"))
+    )
     if result:
         records = records.filter(timely=result == "on_time")
     return records
@@ -260,7 +265,9 @@ def monthly_line(label, key, periods):
             continue
         x = Decimal(6) + Decimal(108) * i / (len(values) - 1) if len(values) > 1 else Decimal(60)
         y = 32 - Decimal(26) * value / ceiling
-        title = f"{period['label']} · {value}" + ("%" if key.endswith("_share") else "")
+        title = f"{period['label']} · {display_number(value)}" + (
+            "%" if key.endswith("_share") else ""
+        )
         markers.append({"x": f"{x:.1f}", "y": f"{y:.1f}", "title": title, "kind": "result"})
         path.append(f"{command}{x:.1f},{y:.1f}")
         command = "L"

@@ -15,6 +15,8 @@ stability investigations by their opening or closing, shelf-life evaluations by 
 versions of specifications, methods and sampling plans by their approval, start or end, and
 reassessments (with their tests and investigations) by their start or decision. Certificates and
 impact assessments are listed when they name a lot in the review or a result listed.
+Yearly stability enrolment gives the current position for each manufacture year the period
+touches, including late starts. Those rows do not change the lots or test statistics above.
 
 The review reads the record; it does not judge it. Complaints, returns, recalls, deviations and
 corrective actions, changes to the manufacturing process, marketing authorisation variations and
@@ -348,6 +350,7 @@ def read(material, start, end):
     from quality.models import SupplierResultAcceptance
     from quality.rejection import RejectionGrounds
     from reporting.models import ReportVersion
+    from suppliers.models import Reconfirmation
 
     from .series import _review_moment
 
@@ -387,7 +390,7 @@ def read(material, start, end):
         .order_by("lot__created_at", "lot_id", "id")
     )
 
-    # Reassessments, read first: their tests are results of the material's lots too.
+    # Both kinds of testing after release count by their own dates.
     reassessment_list = list(
         Reassessment.objects.filter(lot__in=lots_of(material).values("pk"))
         .filter(
@@ -395,7 +398,7 @@ def read(material, start, end):
             | Q(decided_at__gte=since, decided_at__lt=until)
         )
         .annotate(lot_stage=_stage_of())
-        .select_related("lot")
+        .select_related("lot", "impact_assessment")
         .order_by("started_at", "id")
     )
     reassessment_tests = list(
@@ -522,7 +525,7 @@ def read(material, start, end):
         "results",
         "results.csv",
         "Results",
-        "Every test of the lots in the review, and of the reassessments listed, in every state, "
+        "Tests of these lots and the work after release listed, in all states, "
         "with its result as reported, the acceptance criterion it was judged against and who "
         "submitted and reviewed it.",
         [("lot", "Lot"), ("stage", "Stage"), ("work", "Work"), *RESULT_COLUMNS],
@@ -548,7 +551,7 @@ def read(material, start, end):
             {
                 "lot": test.reassessment.lot.number,
                 "stage": reassessment_stage.get(test.reassessment_id, ""),
-                "work": f"Reassessment {test.reassessment.label}",
+                "work": f"{test.reassessment.subject_name} {test.reassessment.label}",
                 **_result_row(test, reviews.get(test.pk), _spec(test)),
             }
         )
@@ -560,7 +563,7 @@ def read(material, start, end):
         "results-by-test.csv",
         "Results by test",
         "For each test and stage, the reviewed results of the lots in the review (lot testing, "
-        "not reassessments): how many, how many conform, and the minimum, maximum, mean and "
+        "excluding later tests): how many, how many conform, and the minimum, maximum, mean and "
         "standard deviation of the numeric values.",
         BY_TEST_COLUMNS,
         by_test,
@@ -603,6 +606,74 @@ def read(material, start, end):
             }
         )
     tables["supplier_results"] = supplier
+
+    comparisons = Table(
+        "supplier_comparisons",
+        "supplier-comparisons.csv",
+        "Supplier comparisons",
+        "One row for each test compared with a supplier certificate, by date signed.",
+        [
+            ("comparison", "Comparison"),
+            ("lot", "Lot"),
+            ("qualification", "Qualification"),
+            ("supplier", "Supplier"),
+            ("test", "Test code"),
+            ("sample", "Sample"),
+            ("certificate", "Certificate"),
+            ("stated", "Supplier result"),
+            ("supplier_meets", "Supplier meets"),
+            ("lab", "Lab result"),
+            ("lab_meets", "Lab meets"),
+            ("difference", "Lab minus supplier"),
+            ("unit", "Unit"),
+            ("specification", "Specification"),
+            ("outcome", "Outcome"),
+            ("signed", "Signed"),
+            ("signer", "Signed by"),
+            ("reason", "Reason"),
+        ],
+    )
+    decisions = (
+        Reconfirmation.objects.filter(
+            qualification__material=material,
+            signed_at__gte=since,
+            signed_at__lt=until,
+        )
+        .select_related("qualification__supplier")
+        .annotate(
+            signer=Subquery(
+                _signature(
+                    "suppliers.reconfirmation", ("supplier_confirmed", "supplier_not_confirmed")
+                ).values("signer_name")[:1]
+            )
+        )
+        .order_by("signed_at", "pk")
+    )
+    for item in decisions:
+        for row in item.evidence["rows"]:
+            comparisons.rows.append(
+                {
+                    "comparison": item.label,
+                    "lot": item.evidence["lot_number"],
+                    "qualification": item.qualification.label,
+                    "supplier": item.qualification.supplier.code,
+                    "test": row["code"],
+                    "sample": row["sample"],
+                    "certificate": row["number"],
+                    "stated": row["supplier"]["result"],
+                    "supplier_meets": yes_no(row["supplier"]["conforms"]),
+                    "lab": row["lab"],
+                    "lab_meets": yes_no(row["lab_conforms"]),
+                    "difference": row["difference"] or "",
+                    "unit": row["unit"],
+                    "specification": row["specification"],
+                    "outcome": item.get_state_display(),
+                    "signed": moment(item.signed_at),
+                    "signer": item.signer,
+                    "reason": item.reason,
+                }
+            )
+    tables["supplier_comparisons"] = comparisons
 
     # Stability results ---------------------------------------------------------------------
     stability_tests = list(
@@ -653,6 +724,7 @@ def read(material, start, end):
             }
         )
     tables["stability"] = stability
+    tables["enrolment"] = _enrolment(material, start, end)
 
     # Investigations ------------------------------------------------------------------------
     stability_investigations = list(
@@ -668,11 +740,11 @@ def read(material, start, end):
         "investigations.csv",
         "Investigations",
         "The out-of-specification investigations of the lots in the review and of the "
-        "reassessments listed, and those of the material's stability results opened or closed "
+        "listed tests after release, plus stability investigations opened or closed "
         "in the period, with their outcome.",
         [
             ("investigation", "Investigation"),
-            ("subject", "Lot, reassessment or study"),
+            ("subject", "Lot, reassessment, additional testing or study"),
             ("test", "Test"),
             ("test_code", "Test code"),
             ("trigger", "Trigger"),
@@ -884,7 +956,51 @@ def read(material, start, end):
             ("decided_at", "Decided"),
         ],
     )
+    additional = Table(
+        "additional_testing",
+        "additional-testing.csv",
+        "Additional testing",
+        "Additional testing opened or concluded in the period, with its comparison to release. "
+        "The results file lists the tests.",
+        [
+            ("record", "Record"),
+            ("lot", "Lot"),
+            ("event", "Reason for testing"),
+            ("event_number", "Event number"),
+            ("sample", "Sample"),
+            ("origin", "Origin"),
+            ("started_at", "Opened"),
+            ("state", "State"),
+            ("outcome", "Conclusion"),
+            ("reason", "Reason for signing"),
+            ("assessment", "Impact assessment"),
+            ("no_assessment", "Why no assessment is needed"),
+            ("decided_at", "Concluded"),
+        ],
+    )
     for reassessment in reassessment_list:
+        if reassessment.event:
+            item = reassessment
+            additional.rows.append(
+                {
+                    "record_id": item.pk,
+                    "lot_id": item.lot_id,
+                    "record": item.label,
+                    "lot": item.lot.number,
+                    "event": item.get_event_display(),
+                    "event_number": item.event_number,
+                    "sample": item.sample_reference,
+                    "origin": item.get_origin_display(),
+                    "started_at": moment(item.started_at),
+                    "state": item.get_state_display(),
+                    "outcome": item.get_outcome_display() if item.outcome else "",
+                    "reason": item.decision_reason,
+                    "assessment": item.impact_assessment.label if item.impact_assessment_id else "",
+                    "no_assessment": item.no_assessment_reason,
+                    "decided_at": moment(item.decided_at),
+                }
+            )
+            continue
         reassessments.rows.append(
             {
                 "reassessment": reassessment.label,
@@ -898,6 +1014,7 @@ def read(material, start, end):
             }
         )
     tables["reassessments"] = reassessments
+    tables["additional_testing"] = additional
 
     ordered = {key: tables[key] for key in TABLE_ORDER}
     return Review(
@@ -915,15 +1032,103 @@ TABLE_ORDER = (
     "results",
     "by_test",
     "supplier_results",
+    "supplier_comparisons",
     "investigations",
     "stability",
+    "enrolment",
     "alerts",
     "shelf_life",
     "changes",
     "certificates",
     "impact",
     "reassessments",
+    "additional_testing",
 )
+
+
+def _enrolment(material, start, end):
+    """The same yearly summary as on the protocol, including starts after the year end."""
+    from stability.programme import programme
+
+    table = Table(
+        "enrolment",
+        "stability-enrolment.csv",
+        "Ongoing stability",
+        "The current position for each whole manufacture year touched by the period. "
+        "Each study has a row. A line without studies has one row. Distinct lot counts "
+        "apply to the whole line and exclude additional studies.",
+        [
+            ("year", "Manufacture year"),
+            ("scenario", "Synthetic scenario year"),
+            ("protocol", "Protocol code"),
+            ("rule", "Yearly rule"),
+            ("packaging", "Primary packaging"),
+            ("counted", "Distinct lots counted"),
+            ("required", "Lots required"),
+            ("status", "Line status"),
+            ("confirmation", "Reason for no production"),
+            ("unplaced", "Lots to place for the material"),
+            ("study", "Study"),
+            ("version", "Study protocol"),
+            ("lot", "Lot"),
+            ("lot_state", "Lot state"),
+            ("state", "Study state"),
+            ("start", "Time zero"),
+            ("late", "Late start"),
+            ("additional", "Additional study reason"),
+            ("explanation", "Enrolment"),
+        ],
+    )
+
+    def study_fields(row):
+        study = row.study
+        return {
+            "study": study.identifier,
+            "version": study.protocol.identifier,
+            "lot": study.lot.number,
+            "lot_state": study.lot.get_state_display(),
+            "state": study.get_state_display(),
+            "start": day(study.start_date),
+            "late": yes_no(row.late),
+            "additional": study.get_additional_reason_display(),
+            "explanation": row.explanation,
+        }
+
+    result = programme(material_id=material.pk)
+    for line in result.lines:
+        if start.year <= line.year <= end.year:
+            header = {
+                "year": line.year,
+                "scenario": yes_no(line.scenario),
+                "protocol": line.protocol.code,
+                "rule": line.protocol.identifier,
+                "packaging": line.packaging,
+                "counted": line.total,
+                "required": line.required,
+                "status": line.status,
+                "confirmation": line.confirmation.reason if line.confirmation else "",
+                "unplaced": len(line.unplaced),
+            }
+            if not line.studies:
+                table.rows.append(header)
+            for row in line.studies:
+                table.rows.append({**header, **study_fields(row)})
+    for row in result.outside:
+        if (
+            row.facts
+            and row.facts.material_id == material.pk
+            and start.year <= row.facts.year <= end.year
+        ):
+            table.rows.append(
+                {
+                    "year": row.facts.year,
+                    "protocol": row.study.protocol.code,
+                    "packaging": row.study.packaging,
+                    "status": "Outside a yearly rule",
+                    **study_fields(row),
+                }
+            )
+    return table
 
 
 # --- Statistics by test ------------------------------------------------------------------------
@@ -1306,8 +1511,12 @@ def _readme(review, meta):
         "decided (released, rejected or cancelled) in the period; all its tests are listed. "
         "Stability results and alerts count by the day their review was signed, shelf-life "
         "evaluations by their conclusion, versions by their approval, start or end, and "
-        "reassessments by their start or decision. Certificates and impact assessments are "
-        "listed when they name a lot or a result of the review.",
+        "reassessments and additional testing by their start or decision. "
+        "Certificates and impact assessments are listed when they name a lot or a result "
+        "of the review.",
+        "- Yearly stability enrolment is grouped by manufacture year, independent of lot "
+        "receipt and decision dates. It includes later starts. Read the count once per "
+        "protocol code, year and packaging type.",
         "",
         "Not in this export",
         "",

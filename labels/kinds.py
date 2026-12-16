@@ -53,7 +53,7 @@ class Kind:
         return apps.get_model(self.model).objects.select_related(*self.related)
 
     def record_url(self, obj):
-        return reverse(self.url, args=[obj.pk])
+        return reverse(getattr(obj, "detail_name", self.url), args=[obj.pk])
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,16 @@ def sample_label(sample):
         ("Status", status),
     ]
     counted = f"{record.containers_sampled} of {record.containers_total}, listed in the record"
-    title = "Resample" if record.purpose == SamplingPurpose.RESAMPLE else "Sample"
+    title = {
+        SamplingPurpose.RESAMPLE: "Resample",
+        SamplingPurpose.LOT: "Lot sample",
+    }.get(record.purpose, "Sample")
+    if record.linked_samples:
+        source = record.sources.get(sample=sample)
+        if source.identifier:
+            lines.append(("Container", source.identifier))
+        title = source.get_kind_display()
+        return _label(title, sample.reference, [*lines, *after])
     return _label(
         title,
         sample.reference,
@@ -291,7 +300,7 @@ KINDS = (
     ),
     Kind(
         "reassessment",
-        "Reassessment sample",
+        "Reassessment or additional testing sample",
         "quality.Reassessment",
         "sample_reference",
         "quality:reassessment_detail",

@@ -34,7 +34,7 @@ from tests.test_result_types_journey import (
     submit,
 )
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 STATE = AnalyticalTest.State
 READINGS = {

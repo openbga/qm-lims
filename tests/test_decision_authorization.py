@@ -29,7 +29,7 @@ from tests.test_reassessment import BASIS, assign, begin, fresh
 from tests.test_reassessment import conclude as conclude_reassessment
 from tests.test_result_types_journey import build_world, record, review, run, submit
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 RELEASE_ACTIVITY = "Synthetic-QC-Release"
 COA_ACTIVITY = "synthetic-coa-signing"

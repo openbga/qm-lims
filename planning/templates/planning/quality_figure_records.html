@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load ui planning_display %}
 {% block page_intro %}
-<p class="vr-page-intro">{{ start|date:"Y-m-d" }} to {{ end|date:"Y-m-d" }}. <a href="{{ figures_url }}">{{ figures_link_label }}</a>.{% if record_type == "oos_results" %} Each failing test appears once, including a failing linked retest.{% elif record_type == "investigation_figures" %}{% if beyond %} These investigations were still open beyond the threshold on the last day, even if they closed later.{% else %} The period covers signed conclusions, including investigations opened earlier.{% endif %}{% elif record_type == "calibration_figures" %} Each row covers one accepted calibration in service. A later pass or removal from service must have occurred by the last valid day.{% endif %}</p>
+<p class="vr-page-intro">{{ start|display_day }} to {{ end|display_day }}. <a href="{{ figures_url }}">{{ figures_link_label }}</a>.{% if record_type == "oos_results" %} Each failing test appears once, including a failing linked retest.{% elif record_type == "investigation_figures" %}{% if beyond %} These investigations were still open beyond the threshold on the last day, even if they closed later.{% else %} The period covers signed conclusions, including investigations opened earlier.{% endif %}{% elif record_type == "calibration_figures" %} Each row covers one accepted calibration in service. A later pass or removal from service must have occurred by the last valid day.{% endif %}</p>
 {% endblock %}
 {% block content %}
 {% panel title=page_title heading_id="quality-records-heading" table=True hidden_title=True %}
@@ -14,14 +14,14 @@
           {% if record_type == "investigation_figures" %}
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:investigation_detail' row.pk %}">{{ row.label }}</a>{% if row.demo_on %}<span class="vr-sub">Synthetic scenario days</span>{% endif %}</th>
             <td>{% if beyond %}{% status label="Still open" tone="warning" plain=True %}{% elif row.outcome == "confirmed" %}{% status label="Confirmed" tone="danger" plain=True %}{% else %}{% status label="Invalidated" tone="neutral" plain=True %}{% endif %}</td>
-            <td class="vr-nowrap">{{ row.opened_on|date:"Y-m-d" }}</td>
-            <td class="vr-nowrap">{% if beyond %}<span class="vr-muted">Open at period end</span>{% else %}{{ row.concluded_on|date:"Y-m-d" }}{% endif %}</td>
+            <td class="vr-nowrap">{{ row.opened_on|display_day }}</td>
+            <td class="vr-nowrap">{% if beyond %}<span class="vr-muted">Open at period end</span>{% else %}{{ row.concluded_on|display_day }}{% endif %}</td>
           {% elif record_type == "calibration_figures" %}
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'laboratory:equipment_detail' row.equipment_id %}">{{ row.equipment.asset_id }}</a><span class="vr-sub">{{ row.standard_ref }}</span></th>
             <td>{% if row.timely %}{% status label="Met" tone="success" plain=True %}{% else %}{% status label="Missed" tone="warning" plain=True %}{% endif %}</td>
-            <td class="vr-nowrap">{{ row.performed_at|date:"Y-m-d" }}</td>
-            <td class="vr-nowrap">{{ row.due_date|date:"Y-m-d" }}</td>
-            <td>{% if row.renewed_on %}Passed {{ row.renewed_on|date:"Y-m-d" }}{% endif %}{% if row.removed_on %}<span class="vr-sub">Out of service {{ row.removed_on|date:"Y-m-d" }}</span>{% endif %}{% if not row.timely %}<span class="vr-muted">No action by the deadline</span>{% endif %}</td>
+            <td class="vr-nowrap">{{ row.performed_on|display_day }}</td>
+            <td class="vr-nowrap">{{ row.due_date|display_day }}</td>
+            <td>{% if row.renewed_on %}Passed {{ row.renewed_on|display_day }}{% endif %}{% if row.removed_on %}<span class="vr-sub">Out of service {{ row.removed_on|display_day }}</span>{% endif %}{% if not row.timely %}<span class="vr-muted">No action by the deadline</span>{% endif %}</td>
           {% else %}
           {% if record_type == "decided_lots" %}
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:lot_detail' row.pk %}">{{ row.number }}</a></th>
@@ -30,13 +30,13 @@
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' row.pk %}">{{ row.label }}</a><span class="vr-sub">{{ row.test_code }}</span></th>
             <td>{% if row.oos_outcome == "invalidated" %}{% status label=outcome_labels.invalidated tone="neutral" plain=True %}{% elif row.oos_outcome == "confirmed" %}{% status label=outcome_labels.confirmed tone="danger" plain=True %}{% else %}{% status label=outcome_labels.open tone="warning" plain=True %}{% endif %}</td>
           {% endif %}
-          <td class="vr-nowrap">{{ row.figure_on|date:"Y-m-d" }}{% if row.demo_on %}<span class="vr-sub">Synthetic scenario day</span>{% endif %}</td>
+          <td class="vr-nowrap">{{ row.figure_on|display_day }}{% if row.demo_on %}<span class="vr-sub">Synthetic scenario day</span>{% endif %}</td>
           {% if record_type == "decided_lots" %}
-            <td class="vr-nowrap">{% if row.receipt_on %}{{ row.receipt_on|date:"Y-m-d" }}{% else %}<span class="vr-muted">Creation day used</span>{% endif %}</td>
-            <td class="text-end">{{ row.qc_days }}</td>
+            <td class="vr-nowrap">{% if row.receipt_on %}{{ row.receipt_on|display_day }}{% else %}<span class="vr-muted">Creation day used</span>{% endif %}</td>
+            <td class="text-end">{{ row.qc_days|display_number }}</td>
           {% else %}
             <td>{{ row.source_lot.number }}</td>
-            <td>{% if row.pull_id %}Stability pull{% elif row.reassessment_id %}Reassessment{% else %}Lot{% endif %}</td>
+            <td>{% if row.pull_id %}Stability pull{% elif row.reassessment_id %}{{ row.reassessment.subject_name }}{% else %}Lot{% endif %}</td>
           {% endif %}
           {% endif %}
         </tr>

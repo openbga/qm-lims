@@ -3,8 +3,8 @@ title: Record supplier certificate
 urls: quality:certificate_new
 views: quality.certificate_views.certificate_new
 templates: catalog/form.html
-models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, quality.LotReceipt
-reviewed: 2026-11-17
+models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.Lot, quality.LotReceipt, suppliers.Reconfirmation
+reviewed: 2026-12-15
 summary: Record what a supplier's certificate states for a quarantined lot, result by result against the lot's approved requirements. These stay the supplier's results, apart from laboratory tests.
 ---
 
@@ -74,6 +74,10 @@ In the table, "Test" stands for the name of each requirement, for example "Assay
 | Basis (hidden) | — | Hash | Yes | Identifies the requirements the page showed when it opened. See Stale requirements. |
 
 ## Rules and hidden logic
+
+- A single result on a supplier’s certificate cannot stand in for the separate results required by a sample-unit plan.
+
+- Recording or changing a certificate can change an unsigned supplier comparison. The lot needs one current certificate result per covered test. A signed comparison keeps the exact evidence used at signing.
 
 - **Tests offered**: the required tests of the lot's current requirement assignment, as they stand when the page opens. Tests the specification lists for information only are not offered. A lot that is not assigned, or whose assignment is on hold, has no approved requirements.
 - **A test the certificate does not state**: leave all of its fields blank. It is not recorded. A certificate may state only some of the requirements.

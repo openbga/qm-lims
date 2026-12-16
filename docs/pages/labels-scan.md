@@ -4,7 +4,7 @@ urls: labels:scan, labels:label
 views: labels.views.scan, labels.views.label
 templates: labels/scan.html
 models: quality.Lot, quality.Sample, sampling.SampleAliquot, quality.Reassessment, stability.ReserveSample, stability.Study, stability.StorageLocation, laboratory.ReagentLot, laboratory.Equipment, analytical.QCBatch
-reviewed: 2026-12-09
+reviewed: 2026-12-15
 summary: Scan a label's QR code, or type an identifier, to open its record. Also how Print label on a record page gives that record's label as a PDF. Scanning and printing change nothing.
 ---
 
@@ -62,13 +62,15 @@ Open a record from the identifier on its label, and print a label for a record. 
 |---|---|---|---|---|
 | Identifier | — | Text, max 120 | Yes | The code on a label or a typed identifier. Hint: "Scan the code on a label, or type a lot number, a sample reference or another identifier, then press Enter." Empty gives "Scan a label, or type an identifier." |
 | Identifier (result) | `Lot.number`, `Sample.reference`, `SampleAliquot.identifier`, `Reassessment.sample_reference`, `ReserveSample.identifier`, `Study.identifier`, `StorageLocation.code`, `ReagentLot.identifier`, `Equipment.asset_id`, `QCBatch.number` | Text | — | The identifier each kind of record is found by |
-| Record | — | Text | — | The kind: Lot, Sample, Aliquot, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch |
+| Record | — | Text | — | The kind: Lot, Sample, Aliquot, Reassessment or additional testing sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch |
 | Details | — | Text | — | A short description of the record, such as its lot, material and state |
 
 ## Rules and hidden logic
 
+- A sample reference used for additional testing opens its AT-n record. For a reserve withdrawal use the custody identifier to find that testing.
+
 - **Lookup**: the identifier is trimmed. Exact matches are searched across all kinds; only when there are none, matches that differ only in case. A kind lists at most 20 records for one identifier. Nothing is written, not even an audit event.
-- **Outcome**: exactly one record redirects to its page. Several are listed in the order Lot, Sample, Aliquot, Reassessment sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch. None shows the **Not found** warning. An empty field is refused with status 422.
+- **Outcome**: exactly one record redirects to its page. Several are listed in the order Lot, Sample, Aliquot, Reassessment or additional testing sample, Reserve sample, Stability study, Storage location, Reagent or standard lot, Equipment, QC batch. None shows the **Not found** warning. An empty field is refused with status 422.
 - **Label size**: the deployment's `LABEL_SIZE` setting, set by the deployer, gives the label stock (default 57 × 32 mm, landscape). A label is one page of that size, with the QR code on the left and the text beside it.
 - **Text size**: the text takes the largest size from 4.5 to 9 pt at which the label stays on one page. Nothing is cut.
 - **Short form**: a sample label whose full text does not fit even at 4.5 pt prints Containers as "N of M, listed in the record" instead of the list.
@@ -86,4 +88,4 @@ Open a record from the identifier on its label, and print a label for a record. 
 ## Related pages
 
 - Sample record, Aliquot record, Reserve sample record, Storage location record, Reagent lot record, Equipment record (each has **Print label**)
-- Lot, Reassessment, Stability study and QC batch records (opened by a scan; they have no label)
+- Lot, Reassessment, Additional testing, Stability study and QC batch records (opened by a scan; they have no label)

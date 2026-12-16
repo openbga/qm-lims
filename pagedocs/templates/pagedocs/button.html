@@ -1,2 +1,5 @@
-{% load ui %}{# Without JavaScript this link opens the page's documentation as a full page. #}
-<a class="btn btn-sm vr-topbar-btn pagedocs-toggle" href="{{ full_url }}" role="button" aria-controls="pagedocs-panel" aria-expanded="false" title="Page documentation" data-bs-placement="bottom" data-pagedocs-toggle>{% icon name="journal-text" %}<span class="visually-hidden">Page documentation</span></a>
+{% load i18n ui %}{# Without JavaScript this link opens the page's documentation as a full page. #}
+{% translate "Page documentation" context "Page help" as help_label %}
+{# The same control also appears inside the English form dialog. #}
+{% get_current_language_bidi as shell_rtl %}{% get_current_language as shell_language %}
+<a class="btn btn-sm vr-topbar-btn pagedocs-toggle" href="{{ full_url }}"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %} role="button" aria-controls="pagedocs-panel" aria-expanded="false" title="{{ help_label }}" data-bs-placement="bottom" data-pagedocs-toggle>{% icon name="journal-text" %}<span class="visually-hidden">{{ help_label }}</span></a>

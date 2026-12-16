@@ -38,6 +38,7 @@ from stability.forms import HoldForm, ObligationForm, ProtocolForm, ReserveForm,
 from suppliers.forms import MaterialChoiceForm
 from trending import forms as trending_forms
 from validation.forms import UseAcceptanceForm
+from worksheets.forms import WorksheetForm
 
 pytestmark = pytest.mark.django_db
 
@@ -207,6 +208,7 @@ REMOTE_FIELDS = [
     (lambda: UseAcceptanceForm(methods={}), "process_owner"),
     (lambda: UseAcceptanceForm(methods={}), "system_owner"),
     (lambda: ProtocolForm(), "specification"),
+    (lambda: ProtocolForm(), "material"),
     (lambda: StudyForm(), "lot"),
     (lambda: ReserveForm(), "lot"),
     (lambda: ObligationForm(with_lot=True), "lot"),
@@ -233,6 +235,7 @@ REMOTE_FIELDS = [
     (lambda: monitoring_forms.SampleForm(), "point"),
     (lambda: monitoring_forms.SampleForm(), "taken_by"),
     (lambda: monitoring_forms.FindingsForm(), "impact_assessment"),
+    (lambda: WorksheetForm(), "sample"),
 ]
 
 

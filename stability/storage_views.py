@@ -12,6 +12,7 @@ from core.services import require_role
 from laboratory.ui import (
     access,
     action,
+    calendar_day,
     cell,
     day,
     form_page,
@@ -101,6 +102,7 @@ def location_list(request):
                 location.code,
                 reverse("stability:location_detail", args=[location.pk]),
                 sub=location.name,
+                identifier=True,
             ),
             location.condition,
             location.equipment.asset_id if location.equipment_id else "",
@@ -211,6 +213,7 @@ def location_detail(request, pk):
                     location.equipment.asset_id,
                     reverse("laboratory:equipment_detail", args=[location.equipment_id]),
                     sub=location.equipment.description,
+                    identifier=True,
                 )
                 if location.equipment_id
                 else "",
@@ -240,10 +243,18 @@ def location_detail(request, pk):
                 ],
                 [
                     [
-                        cell(r.identifier, reverse("stability:reserve_detail", args=[r.pk])),
-                        cell(r.lot.number, reverse("quality:lot_detail", args=[r.lot_id])),
+                        cell(
+                            r.identifier,
+                            reverse("stability:reserve_detail", args=[r.pk]),
+                            identifier=True,
+                        ),
+                        cell(
+                            r.lot.number,
+                            reverse("quality:lot_detail", args=[r.lot_id]),
+                            identifier=True,
+                        ),
                         cell(f"{plain(r.left)} {r.quantity_unit}", numeric=True),
-                        day(r.retained_on),
+                        calendar_day(r.retained_on),
                     ]
                     for r in held
                 ],
@@ -259,9 +270,15 @@ def location_detail(request, pk):
                 ],
                 [
                     [
-                        cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
                         cell(
-                            sample.lot.number, reverse("quality:lot_detail", args=[sample.lot_id])
+                            sample.reference,
+                            reverse("sampling:sample_detail", args=[sample.pk]),
+                            identifier=True,
+                        ),
+                        cell(
+                            sample.lot.number,
+                            reverse("quality:lot_detail", args=[sample.lot_id]),
+                            identifier=True,
                         ),
                         status(*lot_samples.State.LABELS[sample.handling]),
                         when(sample.received_at),
@@ -284,10 +301,12 @@ def location_detail(request, pk):
                             aliquot.identifier,
                             reverse("sampling:aliquot_detail", args=[aliquot.pk]),
                             sub=aliquot.purpose,
+                            identifier=True,
                         ),
                         cell(
                             aliquot.sample.lot.number,
                             reverse("quality:lot_detail", args=[aliquot.sample.lot_id]),
+                            identifier=True,
                         ),
                         cell(aliquot.amount, numeric=True),
                         when(aliquot.taken_at),

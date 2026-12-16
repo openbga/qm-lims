@@ -1,4 +1,4 @@
-{% comment %}
+{% load i18n %}{% comment %}
 Section tabs: sibling list pages under one sidebar item (docs/ui-standards.md), above the
 variable-height page header. Plain links with their own URLs; the current one carries
 aria-current="page". No tab roles. Rendered by {% section_tabs %} ({% load ui %}); the shell
@@ -8,7 +8,7 @@ Parameters:
   label  accessible name of the <nav> (default "Section navigation")
 Usage: {% section_tabs tabs=tabs %}
 {% endcomment %}
-<nav class="vr-section-tabs" aria-label="{{ label|default:'Section navigation' }}">
+<nav class="vr-section-tabs" aria-label="{% if label %}{{ label }}{% else %}{% translate "Section navigation" context "Staff navigation" %}{% endif %}">
   <ul class="nav nav-tabs">
     {% for tab in tabs %}<li class="nav-item"><a class="nav-link{% if tab.current %} active{% endif %}" href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a></li>{% endfor %}
   </ul>

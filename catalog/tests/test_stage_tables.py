@@ -5,7 +5,7 @@ oq.test-requirement/6 payload, and shown on the specification's pages."""
 from decimal import Decimal
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, transaction
 from django.urls import reverse
 
@@ -14,7 +14,7 @@ from catalog import forms as catalog_forms
 from catalog import services
 from catalog.models import SpecificationTest
 from core import stage_tests
-from core.models import AuditEvent
+from core.models import AuditEvent, ElectronicSignature
 
 from .factories import PASSWORD, approve, material, method_revision, numeric_line, specification
 
@@ -533,6 +533,69 @@ def test_the_add_test_page_adds_a_disintegration_line(client, people, draft):
     text = text.decode()
     assert "Disintegration: 6 units, then 12 more (acceptance table in stages)" in text
     assert "12 more units: at least 16 of 18 units conform" in text
+
+
+def test_large_units_are_an_explicit_choice_bound_to_the_approved_version(client, people, draft):
+    mat, revision, method = draft
+    url = reverse("catalog:test_new", args=[revision.pk])
+    data = disintegration_data(method, stage_table=stage_tests.DISINTEGRATION_B)
+    client.login(username=people["admin"].username, password=PASSWORD)
+    assert client.post(url, data).status_code == 403
+    assert not revision.tests.exists()
+    client.login(username=people["author"].username, password=PASSWORD)
+    assert client.post(url, data).status_code == 302
+    line = revision.tests.get()
+    table = stage_tests.TEST_B_TABLE.data()
+    assert line.stages == table and (line.replicates, line.replicate_limits) == (6, False)
+    event = AuditEvent.objects.get(action="specification_revision.test_added")
+    assert event.actor == people["author"] and event.after["stages"] == table
+    view = client.get(reverse("catalog:specification_revision", args=[revision.pk]))
+    assert stage_tests.TEST_B_NAME in view.content.decode()
+    assert "6 units in two groups of 3" in view.content.decode()
+
+    with pytest.raises(ValidationError, match="Record changed"):
+        approve(revision, people["approver"], expected_revision=revision.revision)
+    with pytest.raises(PermissionDenied, match="another quality approver"):
+        approve(revision, people["author"])
+    approved = approve(revision, people["approver"])
+    assert approved.approved_content["tests"][0]["stages"] == table
+    signature = ElectronicSignature.objects.get(object_type="catalog.specificationrevision")
+    assert signature.signer == people["approver"]
+    assert signature.content["approved_hash"] == approved.approved_hash
+    (frozen,) = services.resolve_requirements(material=mat, stage="finished")["tests"]
+    requirement = services.test_requirement(frozen, "catalog:spec-tablet@v1")
+    assert requirement["schema"] == "oq.test-requirement/6"
+    assert requirement["stages"] == table
+    assert parse_requirement(requirement).stages == stage_tests.TEST_B_TABLE
+    with pytest.raises(DatabaseError), transaction.atomic():
+        SpecificationTest.objects.filter(pk=line.pk).update(
+            stages=stage_tests.preset(stage_tests.DISINTEGRATION, None, None, "")
+        )
+    line.refresh_from_db()
+    assert line.stages == table
+
+
+def test_a_large_unit_name_does_not_select_test_b_or_relax_its_requirements(people, draft):
+    _, revision, method = draft
+    data = disintegration_data(method, name="Large units over 18 mm")
+    original = catalog_forms.TestLineForm(data)
+    assert original.is_valid()
+    assert original.cleaned_data["stages"] == stage_tests.preset(
+        stage_tests.DISINTEGRATION, None, None, ""
+    )
+    data.update(stage_table=stage_tests.DISINTEGRATION_B, expected_result="absent")
+    incompatible = catalog_forms.TestLineForm(data)
+    assert not incompatible.is_valid()
+    assert "expected outcome is Conforms" in " ".join(incompatible.errors["stage_table"])
+    with pytest.raises(ValidationError, match="6 units of its first stage"):
+        disintegration_line(
+            people["author"], revision, method, replicates=3, stages=stage_tests.TEST_B_TABLE.data()
+        )
+    altered = stage_tests.TEST_B_TABLE.data()
+    altered["stages"][0]["units"] = 3
+    with pytest.raises(ValidationError, match="Test B name requires"):
+        disintegration_line(people["author"], revision, method, replicates=3, stages=altered)
+    assert not revision.tests.exists()
 
 
 # Sampling by attributes: a count in the unit count judged by a single or double plan.

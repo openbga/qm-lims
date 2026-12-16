@@ -4,7 +4,7 @@ urls: reporting:list
 views: reporting.views.report_list
 templates: reporting/report_list.html, includes/grid_toolbar.html, includes/list_results.html, includes/pagination.html, includes/sort_header.html
 models: reporting.Report, reporting.RecipientNotification, quality.Lot
-reviewed: 2026-11-18
+reviewed: 2026-12-15
 summary: Every certificate of analysis in one list. Find a certificate, see whether it is issued, amended or withdrawn, check a certificate file someone holds, or start a new one for a released lot.
 ---
 
@@ -41,11 +41,11 @@ Lists every certificate of analysis (CoA) record so you can find one, check whet
 
 ## Layout
 
-- **Header**: title, the line "Versioned, immutable certificates built from signed QC disposition evidence.", the **Check a certificate** button and the **New certificate of analysis** button (quality only).
+- **Header**: title, the line "Versioned, immutable certificates built from signed QC disposition evidence.", the **Issuing laboratory** and **Check a certificate** buttons and the **New certificate of analysis** button (quality only).
 - **Toolbar** (at the top of the table card): **Search** (placeholder "Number, lot, material, recipient or scope"), **Status** (default "All statuses"), **Apply**, and **Clear all** (only while a filter is active).
 - **Table**: Certificate (with "version N", or "not issued", under it), Lot (links to the lot, with the material under it), Issued to (a certificate for one scope adds "For scope X" under the recipient), Status (a withdrawn certificate without a recorded notification shows "Notification not recorded" under Withdrawn). Certificate numbers link to the record; Certificate, Lot and Status headers sort. **Columns** (beside Rows per page) chooses which columns show and their order, saved for your account; the less important columns give way first when the table does not fit.
 - **Footer**: "Showing X–Y of N certificates", with "matching filters" when filtered; **Rows per page** (25, 50 or 100) with **Show**; and, when there is more than one page, first, previous, "Page N of M", next and last page buttons.
-- **Empty states**: "No certificates of analysis yet" ("A certificate can be issued once a lot has a signed QC disposition.", with **Start a certificate** for quality users) and, when filters are active, "No certificates match these filters" ("Change the search or clear the filters.") with **Clear filters**.
+- **Empty states**: "No certificates of analysis yet" ("A certificate needs approved laboratory details and a signed QC disposition.", with **Start a certificate** for quality users) and, when filters are active, "No certificates match these filters" ("Change the search or clear the filters.") with **Clear filters**.
 
 ## Actions
 
@@ -74,12 +74,16 @@ Lists every certificate of analysis (CoA) record so you can find one, check whet
 
 ## Rules and hidden logic
 
+Select **Issuing laboratory** to see which details appear on new certificates. Quality staff record a version there and a second quality person approves it. Issue and amendment require an approved version.
+
 - **Order and paging**: default order is newest first by creation time (ties by newest record); 25 rows per page by default (50 or 100 through **Rows per page** or `per_page`); an out-of-range page shows the last page. Sorting by Status orders by the status shown (Not issued, Issued, Amended, Withdrawn; reversed on a second click), newest first within each status. Unknown sort values fall back to creation time. The server filters, sorts and pages the whole list; the page accepts GET only.
 - **Withdrawn certificates** stay listed with their numbers; a certificate issued later for the same lot and recipient is a new row with the next number.
 - **Draft records**: a record with status "Not issued" is created when a quality user submits the signing form for a released lot and holds no evidence. It stays if the signing fails. Draft records are listed to every viewer.
 - **Authorization**: access is checked on the server for every request; hidden buttons are not the control.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [New certificate of analysis](/reports/new/)
 - [Material lots](/lots/): certificates are only available for released lots.

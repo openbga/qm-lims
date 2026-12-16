@@ -50,7 +50,7 @@ Shows how long reviewed tests took and how many were right first time, so that a
 
 - **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests, Lots and investigations, Targets and thresholds), title, today's date and the introduction naming the period.
 - **In the period**: the toolbar (From, To, Figures by; More filters: Work; Show figures; Clear all when anything other than the default is chosen) and its note. Then the facts Reviewed tests, Median turnaround, 9 in 10 reviewed within, Reviewed on time and Right first time, and a table of counts: Figure, Tests, Share.
-- **By ...** (By kind of work, By material, By method, By analyst or By month reviewed): one row for each value, most reviewed first (months in order). Columns: the value, Reviewed, Median days, 9 in 10 within days, On time (with its share of the tests that had a due date), Late, Right first time (with its share of the reviewed tests), Returned, Corrected, Repeat.
+- **By ...** (By kind of work, By material, By method, By analyst or By month reviewed): one row for each value, most reviewed first (months in order). Columns: the value, Reviewed, Median days, 9 in 10 within days, On time (with its share of the tests that had a due date), Late, Right first time (with its share of the reviewed tests), Returned, Corrected, Repeat. Print uses compact headings so that all ten columns fit across the page.
 - Empty: "No test was reviewed in this period". Invalid filters: "The figures cannot be shown", with the error beside the field.
 
 ## Actions
@@ -86,6 +86,7 @@ Shows how long reviewed tests took and how many were right first time, so that a
 
 - Only signed reviews count. The demonstration labels periods that include synthetic scenario days. For those tests the assignment, deadline and review use the recorded scenario dates throughout the figures, including the month breakdown. The signature keeps its actual time. Only scenario dates recorded by the reviewer at or after signing apply.
 
+- The period and the tables use the laboratory's display formats. For example, a median of 2.5 days may read 2,5. Enter dates as YYYY-MM-DD. Changing the format leaves every count and underlying test unchanged.
 - The period is at most 366 days, with dates from 1900-01-01 to 9998-12-31. "The period ends before it starts." and "Choose a period of at most 366 days." show beside To, "Enter a date from 1900-01-01 to 9998-12-31." beside the date, and no figures are shown.
 - A test's due date is the work list's: the planner's date, else the assigned day plus the turnaround target in force for its kind of work when it was assigned. Days are local days of the deployment time zone.
 - A repeat under replaced requirements is new work under new requirements and counts neither as a repeat nor against the test it follows.

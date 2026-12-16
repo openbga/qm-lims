@@ -88,6 +88,7 @@ def test_quality_starts_an_assessment_from_the_equipment_page(client, world):
     assert "Choose the record that failed." in text(response)
 
 
+@pytest.mark.usefixtures("approved_issuer")
 def test_the_record_page_shows_each_kind_and_the_next_step(client, world):
     world = released(world)
     people = world["people"]
@@ -165,6 +166,7 @@ def test_the_conclusion_page_refuses_its_authors_before_any_pin(client, world):
     assert 'name="pin"' not in response.content.decode()
 
 
+@pytest.mark.usefixtures("approved_issuer")
 def test_records_are_added_and_found_again_through_their_pages(client, world):
     world = released(world)
     people = world["people"]

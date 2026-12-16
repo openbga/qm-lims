@@ -12,6 +12,7 @@ summary: Inspect, filter and export recorded changes, and record an independent 
 ### Find events
 1. Fill in any of [[Record type]], [[Record ID]], [[Actor]], [[Action]], [[From date]] and [[Through date]].
 2. Select [[Apply]]. Select [[Clear all]] to see every event again.
+3. Open [[Inspect values]] to compare the original and new values. Check the spacing inside record IDs, which can be the only difference.
 ### Export events to a spreadsheet
 1. Set the filters, then select [[Export filtered CSV]]. The file holds every matching event, not only this page.
 ### Record an independent review
@@ -22,7 +23,7 @@ summary: Inspect, filter and export recorded changes, and record an independent 
 - You cannot review your own events. Their box is disabled and marked [[Your event]].
 - Opening, filtering or exporting events is not a review. Only a recorded conclusion is.
 - A review is not an electronic signature, so no PIN is asked. Earlier conclusions stay visible.
-- Dates cover whole days in the deployment time zone.
+- Dates cover whole days in the laboratory time zone. If the clock goes back, compare the UTC offsets in [[Time / actor]] to tell the two occurrences of the same time apart.
 - One review covers 1 to 50 events, all on the page shown.
 
 ## Purpose
@@ -38,11 +39,12 @@ Inspect recorded changes, export them, and record an independent review of selec
 ## Layout
 
 - **Toolbar** at the top of the events card: six filters, **Apply**, **Export filtered CSV**, and **Clear all** when a filter is set; under them "Dates include the entire day in the deployment time zone."
-- Count line (when events match): "N matching events" and the review scope note.
+- When events match, the count above the table and the total below it use the laboratory’s number format. The note above the table explains the review scope.
 - **Events table**: Select (reviewers only), Time / actor, Action / record, Original / new values (expand "Inspect values": each recorded field and its value as recorded, laid out as labelled lines rather than raw data; a stored choice reads as its label, e.g. "Made on site" for on_site, while the CSV export keeps the stored codes), Reason, Review status (Reviewed with each reviewer, time and conclusion, or "Not reviewed").
 - **Review conclusion** box and **Record independent review** for quality/auditor users, under the table.
 - **Footer** for all viewers: **Columns** (choose and order the columns, saved for your account), "Showing X–Y of N audit events" and, with more than one page, first, previous, "Page N of M", next and last page buttons.
 - Empty: "No events match these filters" with "Clear or adjust the filters to inspect other records." and **Clear filters** when filtered; "These filters cannot be applied" when a filter is invalid; else "No audit events recorded yet".
+- Event and review times use the laboratory time zone. Outside UTC, compare the offsets to tell repeated local times apart. The CSV keeps the original UTC times.
 
 ## Actions
 

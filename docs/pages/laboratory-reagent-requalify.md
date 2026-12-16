@@ -4,7 +4,7 @@ urls: laboratory:reagent_requalify
 views: laboratory.requalification_views.reagent_requalify
 templates: ops/form.html
 models: laboratory.ReagentLot, laboratory.Requalification, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: Record the evidence that a released reagent or reference standard is still fit for use and the later last day of use it supports. Nothing changes until a quality person who did not record it approves it.
 ---
 
@@ -40,7 +40,7 @@ Record the evidence for a requalification of a purchased lot, and the later last
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record requalification** | Always | Analyst or Quality; others receive 403 | Saves it as awaiting approval and opens the lot record with "Requalification to YYYY-MM-DD recorded; a quality person who did not record it approves it."; refusals appear as an error summary and your entries are kept (status 422) |
+| **Record requalification** | Always | Analyst or Quality; others receive 403 | Returns to the lot with the proposed last day of use in the laboratory’s date format. The current date stays in force until another person in Quality approves the change. A refusal shows an error summary and keeps your entries (status 422). |
 | **Cancel** | Always | Any | Returns to the lot record without saving |
 
 ## Fields

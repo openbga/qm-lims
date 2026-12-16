@@ -28,7 +28,7 @@ Usage:
     <div class="vr-timeline-head"><span class="vr-timeline-title">{{ title }}</span></div>
     {% if changes %}
     <ul class="vr-timeline-body vr-history-changes">
-      {% for label, before, after in changes %}<li><strong>{{ label }}:</strong> <del class="vr-prior">{{ before|default:"blank" }}</del> <span aria-hidden="true">→</span><span class="visually-hidden">changed to</span> {{ after|default:"blank" }}</li>{% endfor %}
+      {% for label, before, after in changes %}<li><strong>{{ label }}:</strong> <del class="vr-prior">{{ before|default:"blank"|preserve_spaces }}</del> <span aria-hidden="true">→</span><span class="visually-hidden">changed to</span> {{ after|default:"blank"|preserve_spaces }}</li>{% endfor %}
     </ul>
     {% endif %}
     {% if reason %}<p class="vr-timeline-body">{{ reason|linebreaksbr }}</p>{% endif %}
@@ -36,5 +36,5 @@ Usage:
     {% if detail %}<p class="vr-timeline-meta">{{ detail }}</p>{% endif %}
     {% if extra %}{{ extra }}{% endif %}
   </div>
-  {% if at %}<time class="vr-timeline-time vr-timeline-meta" datetime="{{ at|date:'c' }}">{{ at|date:"Y-m-d H:i T" }}</time>{% endif %}
+  {% if at %}<span class="vr-timeline-time vr-timeline-meta">{{ at|when:"record" }}</span>{% endif %}
 </li>

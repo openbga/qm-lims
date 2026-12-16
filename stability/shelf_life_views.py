@@ -145,7 +145,9 @@ def shelf_life_list(request):
     )
     rows = [
         [
-            cell(evaluation.identifier, detail_url(evaluation), sub=evaluation.name),
+            cell(
+                evaluation.identifier, detail_url(evaluation), sub=evaluation.name, identifier=True
+            ),
             cell(evaluation.protocol_code, code=True, sub=evaluation.product),
             evaluation.condition,
             cell(str(evaluation.studies), numeric=True),
@@ -270,8 +272,10 @@ def shelf_life_new(request):
 def _test_cell(point):
     test = point.test
     if isinstance(test, shelf_life.FrozenTest):
-        return cell(f"T-{test.pk}", reverse("analytical:test_detail", args=[test.pk]))
-    return cell(test.label, reverse("analytical:test_detail", args=[test.pk]))
+        return cell(
+            f"T-{test.pk}", reverse("analytical:test_detail", args=[test.pk]), identifier=True
+        )
+    return cell(test.label, reverse("analytical:test_detail", args=[test.pk]), identifier=True)
 
 
 def _result_cell(point, unit):
@@ -288,6 +292,7 @@ def _study_cell(study):
         study.identifier,
         reverse("stability:study_detail", args=[study.pk]),
         sub=f"Lot {study.lot.number}",
+        identifier=True,
     )
 
 
@@ -760,7 +765,12 @@ def study_section(study):
         [("Evaluation", False), ("Storage condition", False), ("State", False)],
         [
             [
-                cell(evaluation.identifier, detail_url(evaluation), sub=evaluation.name),
+                cell(
+                    evaluation.identifier,
+                    detail_url(evaluation),
+                    sub=evaluation.name,
+                    identifier=True,
+                ),
                 evaluation.condition,
                 state_cell(evaluation),
             ]

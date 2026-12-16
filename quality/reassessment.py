@@ -57,6 +57,10 @@ NOT_OPEN = "This reassessment is no longer open."
 def status_of(item):
     """(label, tone) of a reassessment: its outcome once concluded, else its state."""
     if item.state == STATE.CONCLUDED:
+        if item.event:
+            return item.get_outcome_display(), (
+                "success" if item.outcome == Reassessment.Comparison.AGREE else "warning"
+            )
         if item.outcome == OUTCOME.SUITABLE:
             return "Suitable", "success"
         return "Use ended", "danger"
@@ -98,14 +102,14 @@ def material(reassessment):
 
     return Material(
         identifier=reassessment.sample_reference,
-        title="Reassessment sample",
+        title=f"{reassessment.subject_name} sample",
         quantity=reassessment.quantity,
         unit=reassessment.quantity_unit,
         since=timezone.make_aware(
             datetime.datetime.combine(reassessment.sampled_on, datetime.time.min)
         ),
         since_words=f"the day it was sampled, {reassessment.sampled_on.isoformat()}",
-        url=reverse("quality:reassessment_detail", args=[reassessment.pk]),
+        url=reverse(reassessment.detail_name, args=[reassessment.pk]),
     )
 
 
@@ -116,6 +120,10 @@ def requirements(reassessment):
     from catalog.services import ApplicabilityHold
     from sampling.services import requirements_in_force
 
+    if reassessment.event:
+        from .additional_testing import selected_requirements
+
+        return selected_requirements(reassessment)
     try:
         return requirements_in_force(reassessment.lot)
     except ApplicabilityHold as hold:
@@ -126,7 +134,7 @@ def requirements(reassessment):
 
 
 def open_reassessment(lot):
-    return Reassessment.objects.filter(lot_id=lot.pk, state=STATE.OPEN).first()
+    return Reassessment.objects.filter(lot_id=lot.pk, state=STATE.OPEN, event="").first()
 
 
 def _basis(lot):
@@ -181,7 +189,7 @@ def earliest_sample(lot):
         ).order_by("-signed_at")[:1]
     ]
     last = (
-        Reassessment.objects.filter(lot_id=lot.pk, state=STATE.CONCLUDED)
+        Reassessment.objects.filter(lot_id=lot.pk, state=STATE.CONCLUDED, event="")
         .order_by("-decided_at")
         .values_list("decided_at", flat=True)
         .first()
@@ -292,12 +300,11 @@ def author_ids(reassessment):
     tests, investigated any of its results, or recorded an isolate picked from its tests or an
     identification of one. Assigning tests, reviewing, authorizing a retest or concluding an
     investigation is not authorship."""
-    from analytical.gates import data_author_ids, investigation_author_ids
+    from analytical.gates import investigation_author_ids, tests_author_ids
     from analytical.isolates import authors_of
 
     ids = {reassessment.started_by_id}
-    for test in tests_of(reassessment):
-        ids |= data_author_ids(test)
+    ids |= tests_author_ids(tests_of(reassessment))
     ids |= authors_of(test__reassessment_id=reassessment.pk)
     return ids | investigation_author_ids(investigations_of(reassessment))
 
@@ -354,17 +361,28 @@ def review(reassessment):
     """Read the reassessment's tests and investigations once: their outcome, what blocks a
     conclusion, and the lot's dates in force."""
     from analytical import outcomes
-    from analytical.contracts import resolve_reassessment
+    from analytical.contracts import canonical_hash, resolve_reassessment
 
     tests = list(tests_of(reassessment).order_by("test_code", "pk"))
     investigations = list(investigations_of(reassessment).order_by("pk"))
     assigned = {test.test_code for test in tests}
-    # The material is judged against every test the specifications in force require now, also
-    # one added after the tests were assigned: it is a blocker until it is assigned and decided.
+    # A date reassessment uses every requirement in force now. An event uses exactly
+    # the tests selected at opening, under the specification signed at release.
     required, holds = resolve_reassessment(reassessment) if assigned else ({}, [])
     codes = sorted(assigned | set(required))
     blockers, rows, outcome = outcomes.results(codes, tests, investigations)
-    if holds:
+    if reassessment.event:
+        if holds:
+            blockers = [*holds, *blockers]
+        elif any(
+            test.requirement != required.get(test.test_code)
+            or test.requirement_hash != canonical_hash(test.requirement)
+            for test in tests
+        ):
+            blockers.append("The tests do not match the specification signed at release.")
+        if blockers:
+            outcome = ""
+    elif holds:
         blockers = [f"The requirements in force cannot be resolved: {' '.join(holds)}", *blockers]
         outcome = ""
     found = dates.in_force(reassessment.lot)
@@ -462,6 +480,8 @@ def conclude(*, actor, pin, reassessment, expected_revision, outcome, retest_on,
         raise ValidationError(refused)
 
     def apply(locked):
+        if locked.event:
+            raise ValidationError("Additional testing cannot change the use of a released lot.")
         if locked.state != STATE.OPEN:
             raise ValidationError(NOT_OPEN)
         if actor.pk in author_ids(locked):
@@ -516,6 +536,8 @@ def withdraw(*, actor, pin, reassessment, expected_revision, reason):
     in progress and when a result failed: a failure is concluded, never withdrawn."""
 
     def apply(locked):
+        if locked.event:
+            raise ValidationError("Additional testing cannot change the use of a released lot.")
         if locked.state != STATE.OPEN:
             raise ValidationError(NOT_OPEN)
         if refused := review(locked).withdraw_refusal:

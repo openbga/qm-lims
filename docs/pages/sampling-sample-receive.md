@@ -4,7 +4,7 @@ urls: sampling:sample_receive
 views: sampling.sample_views.sample_receive
 templates: catalog/form.html
 models: sampling.SampleReceipt, quality.Sample, stability.StorageLocation, core.AuditEvent
-reviewed: 2026-12-04
+reviewed: 2026-12-14
 summary: Record that a lot sample reached the laboratory, what the checks on receipt found and where it was put. A check that finds something unexpected is a deviation that quality assesses before the sample takes tests.
 ---
 
@@ -20,6 +20,7 @@ summary: Record that a lot sample reached the laboratory, what the checks on rec
 ### Back out
 1. Select [[Cancel]]. Nothing is recorded.
 ## Good to know
+- Use each container sample’s label and quantity. Rejection of an individual blocks QC even when enough other containers have been sampled.
 - Record the receipt before the sample's first tests. A sample with tests cannot be received afterwards.
 - Every check must be answered. An unanswered check is an error, never No.
 - Your name is kept as the receiver. You then cannot assess this receipt, nor sign the lot's QC disposition.

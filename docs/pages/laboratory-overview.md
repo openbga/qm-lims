@@ -4,7 +4,7 @@ urls: laboratory:overview
 views: laboratory.views.overview
 templates: ops/overview.html
 models: laboratory.Equipment, laboratory.Calibration, laboratory.ReagentLot, laboratory.StockItem, laboratory.ConsumableLot, laboratory.Qualification, laboratory.TrainingRecord, laboratory.ContractApproval
-reviewed: 2026-12-09
+reviewed: 2026-12-15
 summary: Work queues for laboratory fitness: equipment calibration and service, reagent lots, qualifications, training and contract laboratory approvals. Each queue opens the list that resolves it.
 ---
 
@@ -42,7 +42,7 @@ Work queues for equipment fitness, reagent lots, qualifications, training and co
 | Queue | Counts | Opens |
 |---|---|---|
 | Calibration overdue | In-service equipment whose latest counting calibration passed and is past its due date | Equipment, Calibration overdue |
-| Calibration due within 30 days | In-service, passing, qualified-if-required equipment due today to 30 days ahead | Equipment, Calibration due soon |
+| Calibration due within 30 days | In-service, qualified-if-required equipment with a passing calibration due today to 30 days ahead and no outstanding required check for the interval or after maintenance or repair | Equipment, Calibration due soon |
 | Equipment out of service | Equipment not in service | Equipment, Out of service |
 | Calibrations awaiting acceptance | Calibrations in state Awaiting acceptance | Calibrations, Awaiting acceptance |
 | Reagent lots awaiting release | Lots in state Awaiting release | Reagents, Awaiting release |
@@ -73,6 +73,7 @@ Queue names wrap on narrow screens to keep counts and attention labels easier to
 
 ## Rules and hidden logic
 
+- Queue counts use the laboratory’s number format, just like the total below each list they open.
 - Counts are computed live over all records, not a page of them. Due-soon windows are 30 days. Dates are inclusive calendar days in the deployment time zone.
 - A queue with a zero count is shown as Clear and neutral; otherwise "Needs attention" with the queue's tone (red for overdue, out of service and expired; amber for expiring; blue for awaiting action).
 - The two contract laboratory queues count laboratories, not approvals, so each count equals the rows of the list it opens. Open a laboratory to reach its approvals.

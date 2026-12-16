@@ -6,7 +6,7 @@
 {% block page_meta %}
 {% page_meta %}
   <li>{% if withdrawn %}{% status label="Withdrawn" tone="neutral" plain=True %}{% else %}{% status label="Supplier's results" tone="info" plain=True %}{% endif %}</li>
-  <li>Lot <a href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a></li>
+  <li>Lot <a class="vr-id-link" href="{% url 'quality:lot_detail' lot.pk %}">{{ lot.number }}</a></li>
   <li>{{ lot.material }}</li>
 {% endpage_meta %}
 {% endblock %}
@@ -20,12 +20,12 @@
     <dl class="vr-facts mb-0">
       {% fact label="Certificate number" %}{{ certificate.number }}{% endfact %}
       {% fact label="Issued by" %}{{ certificate.issued_by }}{% endfact %}
-      {% fact label="Date of the certificate" %}<time datetime="{{ certificate.issued_on|date:'Y-m-d' }}">{{ certificate.issued_on|date:"Y-m-d" }}</time>{% endfact %}
+      {% fact label="Date of the certificate" %}{{ certificate.issued_on|calendar_day }}{% endfact %}
       {% fact label="Lot number on the certificate" %}{{ certificate.stated_lot }}{% if lot_check == "differs" %} {% status label="Differs from the receipt" tone="warning" plain=True %}{% elif lot_check == "match" %} {% status label="As on the receipt" tone="success" plain=True %}{% endif %}{% endfact %}
-      {% if receipt and receipt.supplier %}{% fact label="Receipt" %}<a href="{% url 'suppliers:detail' receipt.supplier_id %}">{{ receipt.supplier.code }}</a> · {{ receipt.supplier.name }}; supplier lot {{ receipt.supplier_lot|default:"not known" }}{% if receipt.manufacturer_lot %}; manufacturer lot {{ receipt.manufacturer_lot }}{% endif %}{% endfact %}{% endif %}
+      {% if receipt and receipt.supplier %}{% fact label="Receipt" %}<a class="vr-id-link" href="{% url 'suppliers:detail' receipt.supplier_id %}">{{ receipt.supplier.code }}</a> · {{ receipt.supplier.name }}; supplier lot {{ receipt.supplier_lot|default:"not known" }}{% if receipt.manufacturer_lot %}; manufacturer lot {{ receipt.manufacturer_lot }}{% endif %}{% endfact %}{% endif %}
       {% fact label="Where the certificate is kept" %}{{ certificate.document_ref }}{% endfact %}
       {% fact label="Notes" %}{{ certificate.notes|default:"None"|linebreaksbr }}{% endfact %}
-      {% fact label="Recorded" %}<time datetime="{{ certificate.recorded_at|date:'c' }}">{{ certificate.recorded_at|date:"Y-m-d H:i T" }}</time> by {{ certificate.recorded_by|person }}{% endfact %}
+      {% fact label="Recorded" %}{{ certificate.recorded_at|when:"record" }} by {{ certificate.recorded_by|person }}{% endfact %}
     </dl>
 {% endpanel %}
 {% panel title="Results stated by the supplier" heading_id="results-heading" count=rows|length class="mb-3" %}
@@ -46,7 +46,7 @@
           </tr>
           {% if row.standing or row.can_propose or row.refusal %}
           <tr>
-            <td colspan="6" class="vr-wrap small"><span class="vr-muted">In place of a test:</span> {% if row.standing %}<a href="{% url 'quality:acceptance_detail' row.standing.pk %}">{{ row.standing.label }}</a> {% if row.standing.problems %}{% status label="No longer stands" tone="danger" plain=True %} Withdraw it before proposing a result again.{% elif row.standing.state == "accepted" %}{% status label="Accepted" tone="success" plain=True %}{% else %}{% status label="Awaiting acceptance" tone="progress" plain=True %}{% endif %}{% if row.elsewhere %} <span class="vr-muted">Taken from another record: {{ row.standing.evidence.certificate.number }}.</span>{% endif %}{% elif row.can_propose %}<a href="{% url 'quality:acceptance_new' row.line.pk %}">Propose in place of a test<span class="visually-hidden">: {{ row.name }}</span></a>{% else %}Not available: {{ row.refusal }}{% endif %}</td>
+            <td colspan="6" class="vr-wrap small"><span class="vr-muted">In place of a test:</span> {% if row.standing %}<a class="vr-id-link" href="{% url 'quality:acceptance_detail' row.standing.pk %}">{{ row.standing.label }}</a> {% if row.standing.problems %}{% status label="No longer stands" tone="danger" plain=True %} Withdraw it before proposing a result again.{% elif row.standing.state == "accepted" %}{% status label="Accepted" tone="success" plain=True %}{% else %}{% status label="Awaiting acceptance" tone="progress" plain=True %}{% endif %}{% if row.elsewhere %} <span class="vr-muted">Taken from another record: {{ row.standing.evidence.certificate.number }}.</span>{% endif %}{% elif row.can_propose %}<a href="{% url 'quality:acceptance_new' row.line.pk %}">Propose in place of a test<span class="visually-hidden">: {{ row.name }}</span></a>{% else %}Not available: {{ row.refusal }}{% endif %}</td>
           </tr>
           {% endif %}
           {% endfor %}

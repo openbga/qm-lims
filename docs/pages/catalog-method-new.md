@@ -4,7 +4,7 @@ urls: catalog:method_new
 views: catalog.views.method_new
 templates: catalog/form.html
 models: catalog.Method, catalog.MethodRevision
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: Create a method with its draft version 1, linking the controlled procedure and the evidence that it suits its intended use. Only the quality role can create methods.
 ---
 
@@ -85,7 +85,7 @@ Creates a method and its draft version 1, linking the controlled procedure and s
 - **Resources and calculation**: the two resource options are frozen with the version and published to the testing module, which refuses a result or batch QC entry that records none of that kind. A calculation is added on the method record after creation (formula, inputs, result unit, decimals); a method with a calculation must be reported as a numeric test in the same unit.
 - **Audit**: `method.created` and `method_revision.created` with your reason. No signature yet.
 - **Draft content** is fixed at creation; change it by creating a new version. The exception is the suitability: on the draft, **Suitability evidence** on the method record can replace the basis and reference given here with an approved evidence record of the method or another external reference.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

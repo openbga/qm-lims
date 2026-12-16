@@ -3,8 +3,8 @@ title: New material lot
 urls: quality:lot_new
 views: quality.views.lot_new
 templates: catalog/form.html
-models: quality.Lot, quality.LotReceipt, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-13
+models: quality.Lot, quality.LotReceipt, suppliers.Supplier, core.RuleSet, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Receive a new material lot into quarantine with its receipt details: where it came from, what arrived and what the examination on receipt found. Analysts only.
 ---
 
@@ -74,6 +74,8 @@ Receive a manufacturing material lot into quarantine under an approved rule set,
 | Reason | `LotReceipt.reason` | Text, max 2000 | Yes | Why the lot is being received; stored on the receipt record and in both audit events. |
 
 ## Rules and hidden logic
+
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Not the release requirements**: choosing a rule set does not assign approved specification or sampling requirements and does not show the lot is ready for testing. Requirements are assigned afterwards on Lot requirements and sampling; the rule set's required-test list is only part of the foundation path, not the whole native release gate.
 - **Rule choices**: only approved rule revisions that are in force now are offered (inside their effective period and not retired by a later version). The service checks the chosen revision again, else "An approved, effective rule revision is required."

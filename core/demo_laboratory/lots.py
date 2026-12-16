@@ -277,7 +277,13 @@ class Lots:
         self.recorded(tests, review=True)
         self.issue(self.dispose(certified))
         # Received before the stability study's time zero, a month and a half back.
-        released, tests = self.received_with_tests("0009", received_on=ctx.day(-45))
+        released, tests = self.received_with_tests(
+            "0009",
+            received_on=ctx.day(-45),
+            manufacturer="Synthetic Manufacturing",
+            manufacturer_location="Synthetic Plant A",
+            manufacturer_lot=ctx.number("BATCH-0009"),
+        )
         self.recorded(tests, review=True)
         self.dispose(released)
         # Rejected on receipt.
@@ -295,4 +301,7 @@ class Lots:
 def seed_lots(ctx):
     """Create the lots; returns {key: Lot}. Key "0009" is the released lot without a
     certificate, on which the stability study starts."""
+    from reporting.issuer import seed_synthetic
+
+    seed_synthetic(ctx.people["config_author"], ctx.people["quality"], ctx.pin("quality"))
     return Lots(ctx).seed()

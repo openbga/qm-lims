@@ -42,9 +42,9 @@ class RejectionGrounds(models.TextChoices):
 
 
 SELF_REJECTION = (
-    "You cannot reject a lot containing your own receipt, supplier certificate, sampling or "
-    "test data, expiry and retest dates you recorded, or a supplier result you proposed in "
-    "place of a test. Another quality person must sign."
+    "You cannot reject a lot containing your own receipt, supplier certificate, sampling "
+    "or test data, an inspection selection you signed, expiry and retest dates you recorded, "
+    "or a supplier result you proposed in place of a test. Another quality person must sign."
 )
 SELF_CANCELLATION = (
     "You cannot cancel a lot you received or whose records you made. Another quality person "
@@ -209,7 +209,7 @@ def _outstanding(lot):
     from analytical.gates import lot_blockers as analytical_blockers
     from sampling.services import lot_blockers as sampling_blockers
 
-    return [*sampling_blockers(lot), *analytical_blockers(lot)]
+    return list(dict.fromkeys([*sampling_blockers(lot), *analytical_blockers(lot)]))
 
 
 def _closure(lot, decision, schema, reasons, evidence):
@@ -381,6 +381,10 @@ def _sign(*, actor, pin, lot, expected_revision, reason, basis, preview, denial,
             raise ValidationError(CLOSURE_STALE)
         locked.disposition_evidence = {**closure.evidence, **extra}
         locked.state = closure.decision
+        if locked.state == "cancelled":
+            from suppliers.intervals import lot_changed
+
+            lot_changed(actor, locked, cancelling=True)
 
     return sign_transition(
         actor=actor,

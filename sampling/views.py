@@ -1,12 +1,12 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from catalog.models import Material
+from catalog.models import InspectionDecision, Material
 from catalog.services import AUTHOR_ROLE
 from catalog.views import (
     RevisionFilterForm,
@@ -32,12 +32,14 @@ from core.models import ElectronicSignature
 from core.services import require_role
 from quality.models import Lot, Sample
 
-from . import receipts, services
+from . import containers, inspections, receipts, services
 from .forms import (
     AssignForm,
+    ContainerForm,
     CorrectionForm,
     DecisionForm,
     DeviationForm,
+    InspectionForm,
     PlanForm,
     PlanRevisionForm,
     ReplacementForm,
@@ -188,7 +190,6 @@ LOT_COLUMNS = (
 @login_required
 def lot_list(request):
     read_access(request)
-    latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
     # A current sampling record (not corrected since) with a deviation still awaiting the
     # independent quality assessment: the same condition sampling.services.lot_blockers reports.
     awaiting = (
@@ -198,8 +199,17 @@ def lot_list(request):
         .filter(Q(deviation_review__isnull=True) | Q(deviation_review__status="pending"))
     )
     lots = Lot.objects.annotate(
-        requirement_status=Subquery(latest.values("status")[:1]),
-        sampled=Count("sampling_records", filter=Q(sampling_records__corrects__isnull=True)),
+        requirement_status=services.requirement_status(),
+        # Count samples, not visits. Corrections preserve the samples of the original.
+        sampled=Count(
+            "sampling_records",
+            filter=Q(sampling_records__corrects__isnull=True, sampling_records__linked_samples=0),
+        )
+        + Sum(
+            "sampling_records__linked_samples",
+            filter=Q(sampling_records__corrects__isnull=True),
+            default=0,
+        ),
         deviation_pending=Exists(awaiting),
     )
     query = request.GET.get("q", "").strip()
@@ -277,6 +287,10 @@ def lot_detail(request, pk):
             and record.review.status == "pending"
             and request.user.pk not in services.record_author_ids(record, by_pk)
         )
+    source_rows = _sources(records)
+    for row in source_rows:
+        row.handling = receipts.State.LABELS[handling[row.sample_id]][0]
+        row.superseded = row.record_id in corrected
     is_analyst = can(request.user, "analyst")
     testing = services.testing_started(lot)
     # Each replacement and each decided conflict names the lot revision its signature is
@@ -286,9 +300,20 @@ def lot_detail(request, pk):
         for s in ElectronicSignature.objects.filter(
             object_type="quality.lot",
             object_id=str(lot.pk),
-            meaning__in=[services.REPLACED_MEANING, services.DECIDED_MEANING],
+            meaning__in=[services.REPLACED_MEANING, services.DECIDED_MEANING, inspections.MEANING],
         )
     }
+    selections = list(
+        InspectionDecision.objects.filter(lot=lot)
+        .select_related("specification_revision__specification", "receipt", "previous__lot")
+        .order_by("-lot_revision", "test_code")
+    )
+    selected = {
+        item["decision"]
+        for item in ((current.payload or {}).get("inspections", []) if current else [])
+    }
+    for item in selections:
+        item.frozen = item.pk in selected
     for assignment in assignments:
         assignment.signature = None
         if assignment.is_replacement:
@@ -299,9 +324,14 @@ def lot_detail(request, pk):
             assignment.signature = signed.get(key)
     # A hold may be one that quality settles with a signature: specifications that apply
     # state a test differently.
-    decision = None
+    decision = inspection = None
+    inspection_denial = ""
     if current is not None and current.status == AssignmentStatus.HOLD:
-        decision = services.decision_preview(lot)
+        decision = services.decision_preview(lot, current=current)
+        if decision.resolution:
+            inspection = inspections.from_resolution(current, decision.resolution)
+            if is_quality and inspection.requests and not inspection.blocker:
+                inspection_denial = inspections.denial(request.user, lot)
         if decision.blocker:
             decision = None
     # Once testing has started, say when the versions in force are no longer the frozen ones:
@@ -319,11 +349,25 @@ def lot_detail(request, pk):
             "page_title": f"{lot.number} · requirements and sampling",
             "lot": lot,
             "current": current,
+            "coverage": containers.by_assignment({lot.pk: current}).get(lot.pk),
+            "source_rows": source_rows,
             "assignments": assignments,
             "newer": newer,
             "can_replace": is_quality and replaceable and not replace_denied,
             "replace_note": replace_denied if replaceable else "",
             "decision": decision,
+            "inspection": inspection,
+            "inspection_denial": inspection_denial,
+            "can_inspect": is_quality
+            and inspection
+            and inspection.requests
+            and not inspection.blocker
+            and not inspection_denial,
+            "selections": selections,
+            "inspection_signatures": sorted(
+                [sig for sig in signed.values() if sig.meaning == inspections.MEANING],
+                key=lambda sig: sig.revision,
+            ),
             # Offered to quality people who recorded none of the lot's data; the others read
             # the conflict and who decides it.
             "can_decide": is_quality
@@ -344,7 +388,9 @@ def lot_detail(request, pk):
             if lot.state == "quarantine"
             else [],
             "records": records,
-            "history": history(*assignments, *records, *[r.review for r in records if r.review]),
+            "history": history(
+                *assignments, *selections, *records, *[r.review for r in records if r.review]
+            ),
             "blockers": services.lot_blockers(lot),
             "crumbs": crumbs_for((lot.number, None)),
             "open": lot.state == "quarantine",
@@ -428,6 +474,70 @@ def _reissue(form, lot, basis):
     form.data = form.data.copy()
     form.data["basis"] = basis
     form.data["expected_revision"] = str(lot.revision)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def inspection(request, pk):
+    """Bind each pending plan to this lot before testing."""
+    require_role(request.user, AUTHOR_ROLE)
+    lot = get_object_or_404(Lot.objects.select_related("rules"), pk=pk)
+    back = reverse("sampling:lot", args=[lot.pk])
+    preview = inspections.preview(lot)
+    if preview.blocker:
+        messages.error(request, preview.blocker)
+        return redirect(back)
+    denied = inspections.denial(request.user, lot)
+    form = InspectionForm(
+        request.POST or None,
+        preview=preview,
+        initial={"expected_revision": lot.revision, "basis": preview.basis},
+    )
+    if request.method == "POST" and not denied:
+        if request.POST.get("basis") != preview.basis or request.POST.get(
+            "expected_revision"
+        ) != str(lot.revision):
+            messages.error(request, inspections.STALE)
+            return redirect(back)
+        if form.is_valid():
+            data = form.cleaned_data
+            done = run(
+                form,
+                lambda: inspections.choose(
+                    actor=request.user,
+                    pin=data["pin"],
+                    lot=lot,
+                    expected_revision=data["expected_revision"],
+                    basis=data["basis"],
+                    whole_lot=data["whole_lot"],
+                    evidence=data["evidence"],
+                    choices=form.choices(),
+                    reason=data["reason"],
+                ),
+            )
+            if done:
+                messages.success(
+                    request, "Inspection signed. Check the assignment for any remaining holds."
+                )
+                return redirect(back)
+            if inspections.STALE in form.non_field_errors():
+                messages.error(request, inspections.STALE)
+                return redirect(back)
+    return render(
+        request,
+        "sampling/inspection.html",
+        {
+            "page_title": f"Select inspection · {lot.number}",
+            "lot": lot,
+            "preview": preview,
+            "receipt": preview.receipt,
+            "form": form,
+            "denied": denied,
+            "cancel_url": back,
+            "crumbs": crumbs_for((lot.number, back), ("Select inspection", None)),
+        },
+        status=403 if denied else form_status(request, form),
+    )
 
 
 @login_required
@@ -613,6 +723,63 @@ def replace(request, pk):
     )
 
 
+def _sources(records):
+    ids = [record.pk for record in records if record.linked_samples]
+    if not ids:
+        return []
+    rows = list(
+        containers.SampleSource.objects.filter(record_id__in=ids).select_related("sample", "record")
+    )
+    labels = {(s.record_id, s.sample_id): s.sample.reference for s in rows}
+    for row in rows:
+        row.references = [labels[(row.record_id, m)] for m in row.members]
+    return rows
+
+
+def _individual(request, lot, back, assignment, previous=None):
+    plan = assignment.plan_revision
+    form = ContainerForm(request.POST or None, assignment=assignment, previous=previous)
+    if request.method == "POST" and form.is_valid():
+        data = dict(form.cleaned_data)
+        if previous:
+            data["sampled_at"] = previous.sampled_at
+        saved = run(
+            form, lambda: containers.record(actor=request.user, lot=lot, corrects=previous, **data)
+        )
+        if saved:
+            noun = "sample" if saved.linked_samples == 1 else "samples"
+            messages.success(
+                request,
+                "Correction recorded. The original samples are preserved."
+                if previous
+                else f"Recorded {saved.linked_samples} {noun}.",
+            )
+            return redirect(back)
+    action = "Correct sampling" if previous else "Record sampling"
+    facts = [
+        ("Sampling plan", f"{plan} · {plan.get_basis_display()}"),
+        ("For each sampled container", plan.marked_basis_label),
+        ("Minimum amount", f"{plan.minimum_quantity.normalize():f} {plan.quantity_unit}"),
+        ("Instructions", plan.instructions),
+    ]
+    if plan.validated_procedure:
+        facts.append(("Validated procedure", plan.validated_procedure))
+    if previous:
+        facts.append(("Corrects", f"Sampling record {previous.pk}"))
+    return form_page(
+        request,
+        form,
+        title=f"{action} · {lot.number}",
+        crumbs=crumbs_for((lot.number, back), (action, None)),
+        cancel_url=back,
+        submit_label="Record correction" if previous else action,
+        intro="Keep the same sample references, order and blends. Give a reason for any correction."
+        if previous
+        else "Enter only new samples from this visit. Give each container its own label.",
+        facts=facts,
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def sampling_new(request, pk):
@@ -624,8 +791,22 @@ def sampling_new(request, pk):
         messages.error(request, blocker)
         return redirect(back)
     plan = assignment.plan_revision  # same snapshot that passed the preflight
+    individuals = None
+    separate = False
+    if containers.marked(assignment.payload):
+        if request.GET.get("lot_sample") == "1":
+            separate = True
+        elif request.GET.get("resample") == "1":
+            individuals = containers.by_assignment({lot.pk: assignment})[lot.pk].individuals
+        else:
+            return _individual(request, lot, back, assignment)
     form = SamplingForm(
-        request.POST or None, lot=lot, initial={"quantity_unit": plan.quantity_unit}
+        request.POST or None,
+        lot=lot,
+        individuals=individuals,
+        separate=separate,
+        assignment=assignment if (separate or individuals is not None) else None,
+        initial={"quantity_unit": plan.quantity_unit},
     )
     if request.method == "POST" and form.is_valid():
         record = run(
@@ -660,6 +841,12 @@ def sampling_correct(request, pk):
     if blocker := services.correction_blocker(record):
         messages.error(request, blocker)
         return redirect(back)
+    if record.linked_samples:
+        assignment, blocker = services.sampling_preflight(record.lot)
+        if blocker:
+            messages.error(request, blocker)
+            return redirect(back)
+        return _individual(request, record.lot, back, assignment, record)
     fields = [
         "sampled_at",
         "location",
@@ -740,6 +927,7 @@ def deviation_assess(request, pk):
         {
             "page_title": f"Assess sampling deviation · {record.sample.reference}",
             "record": record,
+            "source_rows": _sources([record]),
             "review": review,
             "form": form,
             "blocked": blocked,

@@ -3,8 +3,8 @@ title: Revoke supplier qualification
 urls: suppliers:qualification_revoke
 views: suppliers.qualification_views.qualification_revoke
 templates: ops/sign.html
-models: suppliers.SupplierQualification, quality.SupplierResultAcceptance, core.ElectronicSignature
-reviewed: 2026-11-17
+models: suppliers.SupplierQualification, quality.SupplierResultAcceptance, core.ElectronicSignature, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Withdraw an approved supplier qualification with a signature. No further supplier result is accepted under it; acceptances already signed stay as they are.
 ---
 
@@ -53,8 +53,11 @@ Revoke an approved supplier qualification with meaning **revoked**. No further s
 | Reason for signing | `AuditEvent.reason` | Text, max 2000 | Yes | Why the qualification is revoked; recorded with the signature |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Help: "Re-enter your PIN for every signature." |
 | Expected revision (hidden) | `SupplierQualification.revision` | Integer | Yes | Revision shown when the page opened |
+| Reconfirmation | `SupplierQualification.initial_lots`, `.every_lots`, `.every_months` | Lots, months | — | Initial and recurring counts covered by the signature. Blank settings show as No interval |
 
 ## Rules and hidden logic
+
+- Revoking a qualification cannot clear a comparison already due or undo a signed comparison. An unconfirmed certificate also revokes the qualification in the comparison signature. Earlier acceptances remain listed for assessment.
 
 - **Precondition**: approved ("Only approved qualifications can be revoked."). An Expired qualification, and one that has not started yet, can be revoked.
 - Meaning text: "You withdraw this qualification; no further supplier result is accepted under it. Acceptances already signed stay as they are and remain listed on the qualification."
@@ -74,3 +77,4 @@ Revoke an approved supplier qualification with meaning **revoked**. No further s
 - Supplier result acceptance record (to withdraw a proposal or an acceptance)
 - [Holds](/stability/holds/)
 - [Signature PIN](/signature-pin/)
+- Supplier comparison on the lot record.

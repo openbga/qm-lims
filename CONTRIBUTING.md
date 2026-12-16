@@ -21,7 +21,20 @@ Use Python 3.14, [uv](https://docs.astral.sh/uv/) and Docker Compose. The develo
 
 ## Checks before a pull request
 
-Run the commands in [Checks](README.md#checks) in the README against the Compose PostgreSQL database. They are the same checks the CI workflow in [.github/workflows/checks.yml](.github/workflows/checks.yml) runs:
+Use the commands below on the affected tests and browser journeys while developing.
+Report the revision, commands and results in the pull request. Give shared contracts,
+authorization, migrations and release decisions full coverage. Reuse passing results
+until their inputs change.
+
+Run application checks locally. For workflow-only changes, run `actionlint` and
+check the affected triggers instead of starting the application. Review the diff
+and verify the changelog locally before opening a PR.
+
+GitHub scans incoming commits for secrets on PRs and pushes to `develop` and `main`.
+Open a new promotion PR to `main`. When ready, it runs application, browser and container checks on
+the proposed merge. Use manual dispatch only for a specific candidate or investigation. See the [release evidence requirements](docs/operations.md#validation-pack-of-a-release).
+
+Run these commands against the Compose PostgreSQL database. Pass the affected test paths to pytest for a focused run.
 
 - `uv run ruff check .` and `uv run ruff format --check .`
 - `uv run python manage.py check`
@@ -30,7 +43,46 @@ Run the commands in [Checks](README.md#checks) in the README against the Compose
 - `uv run pytest -n auto` (parallel workers; plain `uv run pytest` runs the same tests in one process)
 - `uv run python manage.py changelog --check` (`CHANGELOG.md` is generated from `changelog.d/`)
 
-Copy `.env.example` to `.env` and export `UV_ENV_FILE=.env` as shown in the README, so that `uv run` supplies `DEBUG`, `DATABASE_URL` and, on macOS, the PDF library path. pytest creates its own test database; set a distinct `TEST_DATABASE_NAME=test_...` if several test runs share one server. The browser tests in `e2e/` need the `e2e` dependency group and are optional locally; CI runs them. Every browser action there waits until the page's deferred scripts have run (`e2e/conftest.py`); a test that must act earlier says so with `@pytest.mark.before_page_scripts`. `E2E_CPU_THROTTLE=4` runs the pages on a slowed CPU, as on a busy CI runner.
+Copy `.env.example` to `.env` and export `UV_ENV_FILE=.env` as shown in the README, so that `uv run` supplies `DEBUG`, `DATABASE_URL` and, on macOS, the PDF library path. pytest creates its own test database; set a distinct `TEST_DATABASE_NAME=test_...` if several test runs share one server. The browser tests in `e2e/` need the `e2e` dependency group and can be selected locally. Full CI runs all journeys. Every browser action there waits until the page's deferred scripts have run (`e2e/conftest.py`); a test that must act earlier says so with `@pytest.mark.before_page_scripts`. `E2E_CPU_THROTTLE=4` runs the pages on a slowed CPU, as on a busy CI runner.
+
+## Preparing staff interface messages
+
+English is the only supported interface language. The shared toolbar, navigation, role names and help controls have message identifiers for review. To extract them, put the GNU gettext tools on your path and run these commands from the repository root.
+
+```sh
+review_dir="$(mktemp -d)"
+uv run --locked python scripts/shell_messages.py > "$review_dir/staff-shell.pot"
+```
+
+The helper copies the files listed in [scripts/shell_messages.py](scripts/shell_messages.py) into a temporary directory before running Django's `makemessages`. This keeps the extractor away from uploads, local settings, installed packages and generated files. It uses no deployment configuration or database. The gettext tools are only needed for catalog work.
+
+When adding a shell message, use a literal with a context in `pgettext_lazy` or the Django `translate` and `blocktranslate` tags. Add the source file to the helper if needed. Pass translated labels to JavaScript through the template. Keep role codes, routes, identifiers, names entered by users and stored evidence out of message identifiers.
+
+Keep drafts outside the repository. Review messages as plain text, including the names of controls read by screen readers. Preserve named placeholders such as `%(total)s` in every plural form and `{width}` in the help panel’s size label. For a draft at `$review_dir/django.po`, check it with `msgfmt --check --check-format -o "$review_dir/django.mo" "$review_dir/django.po"`. A catalog for the shared controls alone is incomplete. Enabling a language also needs reviewed page content, reports and notifications, and layout and accessibility checks in that language.
+
+The browser tests use synthetic messages and Django’s active language direction to preview the staff shell. After the [test setup](#checks-before-a-pull-request), run `uv run --locked --group e2e pytest -c e2e/pytest.ini e2e/test_shell_direction.py`. In the preview, navigation starts on the right and Help opens on the left. Keep English pages, form dialogs and help articles left to right until their own translations are ready for review. The preview leaves language settings unchanged.
+
+### Reviewing staff notices
+
+Extract the shared notice labels, Planning reminders, messages for failed background requests and prompts for recording contact about a withdrawn certificate separately.
+
+```sh
+uv run --locked python scripts/shell_messages.py --group notices > "$review_dir/notices.pot"
+```
+
+Keep each sentence whole so translators can move the named values. Preserve `%(certificate)s`, `%(recipient)s` and the browser’s `{status}` placeholder. Mark text at its source with a literal context. The shared notice component displays the message it receives, which may include staff input. Never use record data as a message key.
+
+Recording contact saves evidence of contact already made. It sends nothing. Keep the original method codes and English model labels used in the audit reason. The form’s display labels have their own translation context.
+
+### Reviewing document headings
+
+Fixed headings on certificates of analysis and printed lot records have a separate catalog. Use the review directory above and run the extractor with the document group.
+
+```sh
+uv run --locked python scripts/shell_messages.py --group documents > "$review_dir/document-headings.pot"
+```
+
+Keep each heading literal, with `noop` and a fixed context, as in `{% translate "Results" noop context "Certificate heading" %}`. Django extracts the message for review and prints the original English even under a language override. Exclude record identifiers, dynamic titles, remarks, results and scientific statements. A future change to the printed language needs approved wording, font and layout checks, and a decision on how to record the language of newly issued documents. Existing certificates keep their issued bytes.
 
 ## Changelog entries
 
@@ -39,7 +91,7 @@ Every change that users, deployers or integrators can observe adds one file to [
 1. Add `changelog.d/YYYY-MM-DD-short-slug.md`, dated the day you write it, with the front matter `date`, `type` (`added`, `changed`, `fixed`, `removed`, `deprecated` or `security`), `impact` (`high`, `medium` or `low`) and `title`, and optionally `area`, `link` (a page's URL name) and `pr`. Below it, one to three plain sentences for the people who use the application; settings, migrations, dependencies and upgrade steps go under `## Technical notes`.
 2. Run `uv run python manage.py changelog` and commit the entry with the regenerated `CHANGELOG.md`.
 
-Changes nobody outside the code can observe (refactors, tests, CI, internal documentation, the presentation website) need no entry: say so in the pull request, and a maintainer adds the label `no-changelog` if the `changelog` check asks for one. The format, how to rate impact and how to word an entry are in the [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) skill.
+Changes nobody outside the code can observe (refactors, tests, CI, internal documentation, the presentation website) need no entry: say so in the pull request. Run `git diff --name-status --no-renames origin/develop...HEAD | python3 scripts/changelog_entry_check.py` for a local reminder. The format, how to rate impact and how to word an entry are in the [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) skill.
 
 A branch that added bullets to `CHANGELOG.md` before entry files existed moves each bullet into an entry file (its technical text under `## Technical notes`), then regenerates the file; `manage.py changelog --check` says the same when it finds hand edits.
 
@@ -75,7 +127,7 @@ Shared agent instructions live in `.agents/`. `.claude/skills` and `.claude/rule
 | Skill | [`build-page`](.agents/skills/build-page/SKILL.md) | Building or changing any page, form, dialog or template: page types, `{% load ui %}` components, controls, lists, tokens, icons |
 | Skill | [`document-page`](.agents/skills/document-page/SKILL.md) | Writing or updating the in-app page documentation in `docs/pages/` |
 | Skill | [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) | Writing the `changelog.d/` entry of a change, rating its impact, regenerating `CHANGELOG.md`, moving hand-written bullets into entries |
-| Skill | [`project-code-review`](.agents/skills/project-code-review/SKILL.md) | The pre-PR gate: diff review against `AGENTS.md` and the UI rules, fixes, the CI checks, browser journeys, before/after screenshots |
+| Skill | [`project-code-review`](.agents/skills/project-code-review/SKILL.md) | The pre-PR gate: diff review against `AGENTS.md` and the UI rules, fixes, affected local tests, browser journeys, before/after screenshots |
 | Rule | [`backend.md`](.agents/rules/backend.md) | The helpers behind the backend rules: role checks, signed transitions, PIN handling, audit, revisions, exact decimals, migrations, tests and traceability |
 | Rule | [`frontend.md`](.agents/rules/frontend.md) | Short frontend rules: components, tokens, icons, controls, signing dialog, page documentation |
 
@@ -83,7 +135,7 @@ Before/after screenshots for pull requests come from `scripts/ui_compare/capture
 
 ## Pull requests
 
-- Branch from `develop` and open pull requests against `develop`, where changes are integrated. `main` holds the released state: maintainers update it only by a pull request from `develop`, and a `release-source` check rejects pull requests into `main` from any other branch. Both branches are protected: no direct pushes, force pushes or deletion, and the `checks` jobs must pass.
+- Branch from `develop` and open pull requests against `develop`, where changes are integrated. `main` holds the released state: maintainers update it only by a pull request from `develop`, and a `release-source` check rejects pull requests into `main` from any other branch. Both branches are protected: no direct pushes, force pushes or deletion, and the required checks for the target branch must pass.
 - Keep each pull request small and focused on one change. Separate unrelated fixes.
 - Include tests that fail without your change, and say how you ran them.
 - Do not edit existing migrations. Add a new migration when the schema must change, and keep schema changes rare.

@@ -1,4 +1,5 @@
 from django import forms
+from django.utils.translation import pgettext_lazy
 
 from core.forms import SignatureIdentityForm, mark_required_when
 from core.lookups import RemoteSelect
@@ -140,31 +141,46 @@ class NotificationForm(forms.Form):
     """Record that a recipient was told that the certificate is withdrawn."""
 
     recipient = forms.CharField(
-        label="Recipient notified",
+        label=pgettext_lazy("Certificate contact", "Recipient notified"),
         max_length=160,
-        help_text="The person or company told that the certificate is withdrawn.",
+        help_text=pgettext_lazy(
+            "Certificate contact", "The person or company told that the certificate is withdrawn."
+        ),
     )
     notified_on = forms.DateField(
-        label="Date notified",
+        label=pgettext_lazy("Certificate contact", "Date notified"),
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Not before the withdrawal and not in the future.",
+        help_text=pgettext_lazy(
+            "Certificate contact", "Not before the withdrawal and not in the future."
+        ),
     )
     means = forms.ChoiceField(
-        label="Means",
-        choices=[("", "Select how"), *RecipientNotification.Means.choices],
+        label=pgettext_lazy("Certificate contact", "Means"),
+        # The model's original English labels are also used in the immutable audit reason.
+        choices=[
+            ("", pgettext_lazy("Certificate contact", "Select how")),
+            (RecipientNotification.Means.EMAIL, pgettext_lazy("Contact method", "Email")),
+            (RecipientNotification.Means.LETTER, pgettext_lazy("Contact method", "Letter")),
+            (RecipientNotification.Means.TELEPHONE, pgettext_lazy("Contact method", "Telephone")),
+            (RecipientNotification.Means.IN_PERSON, pgettext_lazy("Contact method", "In person")),
+            (RecipientNotification.Means.OTHER, pgettext_lazy("Contact method", "Other")),
+        ],
     )
     evidence_ref = forms.CharField(
-        label="Evidence reference",
+        label=pgettext_lazy("Certificate contact", "Evidence reference"),
         max_length=200,
-        help_text="Where the notice and any acknowledgement are kept, for example a document "
-        "number or the location in your controlled records.",
+        help_text=pgettext_lazy(
+            "Certificate contact",
+            "Where the notice and any acknowledgement are kept, for example a document "
+            "number or the location in your controlled records.",
+        ),
     )
     note = forms.CharField(
-        label="Note",
+        label=pgettext_lazy("Certificate contact", "Note"),
         required=False,
         max_length=2000,
         widget=forms.Textarea(attrs={"rows": 2}),
-        help_text="Required when the means is Other.",
+        help_text=pgettext_lazy("Certificate contact", "Required when the means is Other."),
     )
 
     def __init__(self, *args, **kwargs):
@@ -243,3 +259,11 @@ class CheckForm(forms.Form):
             digest = digest_of(upload)
         cleaned["digest"] = digest
         return cleaned
+
+
+class IssuerForm(forms.Form):
+    expected_version = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    name = forms.CharField(label="Laboratory name", max_length=160)
+    address = forms.CharField(max_length=400, widget=forms.Textarea(attrs={"rows": 3}))
+    telephone = forms.CharField(label="Telephone number", max_length=60)
+    reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))

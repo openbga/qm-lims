@@ -4,7 +4,7 @@ urls: reporting:detail
 views: reporting.views.report_detail
 templates: reporting/report_detail.html, reporting/_certificate.html
 models: reporting.Report, reporting.ReportVersion, reporting.RecipientNotification, reporting.CertificateCheck, quality.Lot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-18
+reviewed: 2026-12-15
 summary: One certificate of analysis: its status, every issued version with its signer, the checks made of it, the current version as issued, the PDFs and their data, and for a withdrawn certificate its withdrawal and notifications.
 ---
 
@@ -54,6 +54,7 @@ One certificate of analysis series: its status, every issued version with who si
 - **Electronic signatures** (once issued): every signature of the certificate record (issued, amended, withdrawn) with signer, meaning, server time, bound revision and the start of the content hash.
 - **History** (quality, auditor and admin only): audit events for this record, oldest first, or the empty state "No history yet".
 - A record with no version says "No version has been issued. A draft record holds no evidence."
+- Issue, check, signature, history and **Viewed** times use the laboratory time zone, with the offset at each instant outside UTC. Times in the issued certificate stay in UTC.
 
 ## Actions
 
@@ -86,13 +87,18 @@ One certificate of analysis series: its status, every issued version with who si
 | Recipient, Notified on, Means, Evidence, Recorded | `RecipientNotification.recipient`, `notified_on`, `means`, `note`, `evidence_ref`, `recorded_at`, `recorded_by` | Text, date, choice, user | — | Who was told of the withdrawal, when, how and where the evidence is kept |
 | Kind | `ReportVersion.kind` | Issue, Amendment | — | First issue or later amendment |
 | Status | `ReportVersion.number`, `Report.version_count`, `Report.state` | Current, Superseded, Withdrawn | — | Only the highest version is current; it shows Withdrawn once the certificate is withdrawn |
-| Issued | `ReportVersion.issued_at` | UTC date and time | — | Server signing time |
+| Issued | `ReportVersion.issued_at` | Date and time | — | Server signing time in the laboratory time zone |
 | Signed by | `ElectronicSignature.signer_name`, `meaning` | Text | — | Signer and meaning (issued, amended) |
 | Reason | `ReportVersion.reason` | Text, first 80 characters | — | Reason given when signed |
 | Checked, Version, File, Answer, By | `CertificateCheck.checked_at`, `version`, `matched`, `answer`, `checked_by` | Date and time, version, choice, choice, user or none | — | A check that found one of the versions, and what it answered then |
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued.
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
+
+- Totals for recipient notifications, checks and electronic signatures use the laboratory’s number format. Version numbers and the issued certificate stay unchanged.
 - **One current series per lot and recipient**: further certificates for the same lot to a different recipient get their own record; the same recipient is amended, not reissued, even for another scope: a certificate for a different scope of the same recipient is refused until the open one is withdrawn. Once a certificate is withdrawn, a certificate issued again for the same lot and recipient is a new record with the next number.
 - **Scope**: a certificate for one scope reports only that scope's specification and results, each with its limits and conformity; it is stored and shown that way, including after the lot's other requirements change.
 - **Frozen content**: the certificate shown is the stored snapshot, never regenerated from today's records.
@@ -104,6 +110,8 @@ One certificate of analysis series: its status, every issued version with who si
 - **Audit events** shown include `report.opened`, `signed.issued`, `signed.amended`, `signed.withdrawn`, `report.recipient_notified`, `report.downloaded` and `report.data_downloaded`.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [Certificates of analysis](/reports/)
 - Certificate version, Amend certificate, Withdraw certificate, Record notification, Check a certificate, the lot record ([Material lots](/lots/)).
