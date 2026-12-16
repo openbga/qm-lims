@@ -124,9 +124,10 @@ Include `pagedocs`. For template or front-end changes, run `test_ui_standards`,
 when tests or the traceability map change.
 
 Run the full local suite (`uv run pytest -n auto`) for migrations,
-changes to shared infrastructure or shared contracts, and changes with broad or
-uncertain impact. Fix failures and rerun affected checks. Reuse passing results for
-unchanged inputs. Rerun each failing test in isolation before calling it flaky.
+changes to shared infrastructure or shared contracts, sensitive changes, and
+changes with broad or uncertain impact. Fix failures and rerun affected checks.
+Reuse passing results for unchanged inputs. Rerun each failing test in isolation
+before calling it flaky.
 
 When templates, `static/js` or `static/css` changed, run the browser journeys that open those
 pages plus the layout checks, headless only:
