@@ -2,7 +2,7 @@
 title: Stability report
 urls: stability:report_detail, stability:report_pdf
 views: stability.report_views.report_detail, stability.report_views.report_pdf
-templates: ops/record.html, stability/report_pdf.html
+templates: ops/record.html, stability/pdf/report.html
 models: stability.StabilityReport, stability.StabilityReportStudy, core.ElectronicSignature, core.AuditEvent
 reviewed: 2026-12-16
 summary: One stability report or protocol summary as written: its conclusion and the results, pending time points, missed pulls, investigations, alerts and shelf-life evaluations it froze. Sign, withdraw or print it.

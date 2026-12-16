@@ -692,7 +692,7 @@ def report_pdf(request, pk):
     report = _report(pk)
     signature = _signature(report)
     html = render_to_string(
-        "stability/report_pdf.html",
+        "stability/pdf/report.html",
         {
             "report": report,
             "content": report.content,
