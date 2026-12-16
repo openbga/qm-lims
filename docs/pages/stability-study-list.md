@@ -4,7 +4,7 @@ urls: stability:study_list
 views: stability.views.study_list
 templates: ops/list.html
 models: stability.Study
-reviewed: 2026-12-14
+reviewed: 2026-12-16
 summary: Find a study by its identifier, lot or product. Check its primary packaging, open the pull schedule or start another study.
 ---
 
@@ -36,7 +36,7 @@ Lists every study and links to its pulls. For a yearly programme, the primary pa
 
 ## Layout
 
-- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
+- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life, Reports. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
 - **Header**: title and a **New study** button for Analyst, Quality. The introduction is below the title and action row.
 - **Toolbar**: **Search** (study ID, lot number or product) and **Status** (All, Active, Completed, Terminated). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
 - The table shows Study (linked to the record, with the protocol identifier below it), Lot (linked to the lot with the product below), Container closure, Time zero and State. A yearly study shows its primary packaging and any additional study reason under the closure. Sort by Time zero (newest first by default), Study (identifier) or Lot (lot number). Sortable headers toggle ascending/descending.

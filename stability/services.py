@@ -1952,3 +1952,235 @@ def withdraw_excursion(*, actor, pin, excursion, expected_revision, reason):
         if "Record changed" in " ".join(exc.messages):
             raise ValidationError(EXCURSION_STALE) from exc
         raise
+
+
+# --- Stability reports and protocol summaries ------------------------------------------------
+
+REPORT_LOCK = 681244
+REPORT_SELF_SIGN = "You wrote this report. Another quality person signs it."
+REPORT_NOT_AWAITING = "{report} is {state}: it no longer changes."
+
+
+def _locked_studies(studies):
+    """Lock the studies a report reads, in key order: a pull acceptance and every testing
+    transition lock their study, so no result of these studies changes while it is read."""
+    return list(
+        Study.objects.select_for_update(no_key=True)
+        .filter(pk__in=[study.pk for study in studies])
+        .order_by("pk")
+    )
+
+
+def report_refusal(kind, *, study=None, protocol=None):
+    """Why a report of ``kind`` cannot be written now, or "". Writing checks again under lock."""
+    from .models import StabilityReport
+    from .reports import MAX_STUDIES, summary_studies
+
+    Kind = StabilityReport.Kind
+    if kind not in Kind.values:
+        return "Choose the kind of report."
+    if kind == Kind.SUMMARY:
+        if protocol is None or protocol.state == Protocol.State.DRAFT:
+            return "Choose an approved protocol."
+        count = summary_studies(protocol.code).count()
+        if not count:
+            return f"No study of {protocol.code} has started yet."
+        if count > MAX_STUDIES:
+            return f"A summary holds at most {MAX_STUDIES} studies; {protocol.code} has {count}."
+        awaiting = StabilityReport.objects.filter(
+            protocol_code=protocol.code, kind=Kind.SUMMARY, state=StabilityReport.State.AWAITING
+        ).first()
+        if awaiting:
+            return f"{awaiting.identifier} awaits signature: sign or withdraw it first."
+        return ""
+    if study is None:
+        return "Choose the study."
+    if kind == Kind.FINAL and study.state == Study.State.ACTIVE:
+        return "A final report is of a closed study. Close the study first."
+    if kind == Kind.INTERIM and study.state != Study.State.ACTIVE:
+        return "The study is closed: write its final report."
+    awaiting = study.reports.filter(state=StabilityReport.State.AWAITING).first()
+    if awaiting:
+        return f"{awaiting.identifier} awaits signature: sign or withdraw it first."
+    return ""
+
+
+@transaction.atomic
+def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
+    """Write a report with its conclusion: what the record holds now is frozen with it. ``kind``
+    is the one the author chose; a study closed or reopened since refuses it (report_refusal)."""
+    from .models import StabilityReport, StabilityReportStudy
+    from .reports import content_of, digest, summary_protocol, summary_studies
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    if not (conclusion or "").strip():
+        raise ValidationError({"conclusion": "State the conclusion."})
+    lock_account(actor)
+    summary = kind == StabilityReport.Kind.SUMMARY
+    scope = protocol.code if summary and protocol else str(study.pk if study else "")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [REPORT_LOCK, f"{kind}\x1f{scope}"]
+        )
+    if summary and protocol is not None:
+        # A summary is of the protocol code: of its version in force, whichever was chosen.
+        protocol = summary_protocol(protocol.code) or Protocol.objects.get(pk=protocol.pk)
+        studies = _locked_studies(list(summary_studies(protocol.code)))
+    elif study is not None:
+        studies = _locked_studies([study])
+        study = studies[0] if studies else study
+    else:
+        studies = []
+    if refusal := report_refusal(kind, study=study, protocol=protocol):
+        raise ValidationError(refusal)
+    content = content_of(kind, study=study, protocol=protocol)
+    code = protocol.code if summary else study.protocol.code
+    previous = StabilityReport.objects.filter(state=StabilityReport.State.SIGNED)
+    previous = (
+        previous.filter(kind=StabilityReport.Kind.SUMMARY, protocol_code=code)
+        if summary
+        else previous.filter(study=study)
+    )
+    report = StabilityReport(
+        kind=kind,
+        protocol=protocol if summary else study.protocol,
+        protocol_code=code,
+        study=None if summary else study,
+        previous=previous.order_by("-signed_at", "-pk").first(),
+        conclusion=conclusion.strip(),
+        content=content,
+        content_hash=digest(content),
+        written_by=actor,
+    )
+    report.full_clean()
+    report.save()
+    StabilityReportStudy.objects.bulk_create(
+        StabilityReportStudy(report=report, study_id=block["id"]) for block in content["studies"]
+    )
+    record_event(
+        actor=actor,
+        action="stability_report.written",
+        obj=report,
+        after={**snapshot(report), "content": {"content_hash": report.content_hash}},
+        reason=reason,
+    )
+    return report
+
+
+def report_denial(actor, report):
+    """Why ``actor`` cannot sign ``report`` now, or "". Signing checks again under lock."""
+    from .models import StabilityReport
+
+    if report.state != StabilityReport.State.AWAITING:
+        return REPORT_NOT_AWAITING.format(
+            report=report.identifier, state=report.get_state_display().lower()
+        )
+    if report.written_by_id == actor.pk:
+        return REPORT_SELF_SIGN
+    return ""
+
+
+@sensitive_variables("pin")
+def sign_report(*, actor, pin, report, expected_revision, reason):
+    """A second quality person, who did not write it, signs the report as written."""
+    from .models import StabilityReport
+
+    def apply(locked):
+        if locked.state != StabilityReport.State.AWAITING:
+            raise ValidationError(
+                REPORT_NOT_AWAITING.format(
+                    report=locked.identifier, state=locked.get_state_display().lower()
+                )
+            )
+        if locked.written_by_id == actor.pk:
+            raise PermissionDenied(REPORT_SELF_SIGN)
+        locked.state = StabilityReport.State.SIGNED
+        locked.signed_at = locked._signing_timestamp
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=report,
+        expected_revision=expected_revision,
+        meaning="approved",
+        reason=reason,
+        permission="quality",
+        apply=apply,
+    )
+
+
+@transaction.atomic
+def withdraw_report(*, actor, report, expected_revision, reason):
+    """Withdraw a report awaiting signature; it stays in the record and a new one can follow."""
+    from .models import StabilityReport
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    lock_account(actor)
+    locked = StabilityReport.objects.select_for_update().get(pk=report.pk)
+    if locked.state != StabilityReport.State.AWAITING:
+        raise ValidationError(
+            REPORT_NOT_AWAITING.format(
+                report=locked.identifier, state=locked.get_state_display().lower()
+            )
+        )
+    if locked.revision != expected_revision:
+        raise ValidationError("The report changed since you opened it. Reload and try again.")
+    before = snapshot(locked)
+    locked.state = StabilityReport.State.WITHDRAWN
+    locked.withdrawn_at = timezone.now()
+    locked.revision += 1
+    locked.full_clean()
+    locked.save()
+    record_event(
+        actor=actor,
+        action="stability_report.withdrawn",
+        obj=locked,
+        before={k: v for k, v in before.items() if k != "content"},
+        after={k: v for k, v in snapshot(locked).items() if k != "content"},
+        reason=reason,
+    )
+    return locked
+
+
+@transaction.atomic
+def set_summary_interval(*, actor, protocol, interval_months, reason):
+    """Set how often the summary of the protocol's studies is reviewed; None stops the reviews."""
+    from .models import SummarySchedule
+    from .reports import schedule_of
+
+    require_role(actor, "quality")
+    _need_reason(reason)
+    lock_account(actor)
+    if protocol.state == Protocol.State.DRAFT:
+        raise ValidationError("Set the summary review of an approved protocol.")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(%s, hashtext(%s))",
+            [REPORT_LOCK, f"schedule\x1f{protocol.code}"],
+        )
+    current = schedule_of(protocol.code)
+    if (current.interval_months if current else None) == interval_months:
+        raise ValidationError(
+            "That is already the interval in force."
+            if interval_months
+            else "No summary review interval is set."
+        )
+    schedule = SummarySchedule(
+        protocol_code=protocol.code,
+        interval_months=interval_months,
+        reason=reason.strip(),
+        set_by=actor,
+    )
+    schedule.full_clean()
+    schedule.save()
+    record_event(
+        actor=actor,
+        action="stability_summary.interval_set",
+        obj=schedule,
+        before={"interval_months": current.interval_months} if current else None,
+        after=snapshot(schedule),
+        reason=reason,
+    )
+    return schedule

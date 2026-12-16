@@ -557,6 +557,36 @@ def test_stability_tests_and_their_investigation_are_part_of_the_record(released
     assert all(c["outcome"] == "intact" for c in record["checks"])
 
 
+def test_the_stability_reports_of_the_lot_s_studies_are_part_of_the_record(released):
+    from stability import services as stability_services
+
+    people, lot = released["people"], released["lot"]
+    study = study_of(released, lot, shelf_life_of(released))
+    report = stability_services.write_report(
+        actor=people["author"],
+        kind="interim",
+        study=study,
+        conclusion="Synthetic: within criteria so far.",
+        reason="Synthetic interim report",
+    )
+    stability_services.sign_report(
+        actor=people["approver"],
+        pin=PIN,
+        report=report,
+        expected_revision=report.revision,
+        reason="Checked against the record",
+    )
+    _, _, members = unpack(export(released))
+    record = json.loads(members["record.json"])
+    (found,) = section(record, "stability_reports")["records"]
+    assert found["id"] == report.pk and found["fields"]["state"] == "signed"
+    (link,) = section(record, "stability_report_studies")["records"]
+    assert link["fields"]["study"] == study.pk
+    events = {(e["fields"]["object_type"], e["fields"]["object_id"]) for e in record["audit_trail"]}
+    assert ("stability.stabilityreport", str(report.pk)) in events
+    assert all(c["outcome"] == "intact" for c in record["checks"])
+
+
 @pytest.mark.parametrize("delivered", ["before signing", "after signing"])
 def test_a_lab_ops_nonconformance_request_is_part_of_the_record(
     released, settings, monkeypatch, delivered

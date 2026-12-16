@@ -230,6 +230,34 @@ def test_stability_results_of_the_material_reviewed_in_the_period(people):
     assert rows(later, "stability") == []
 
 
+def test_signed_stability_reports_of_the_material_are_listed(people):
+    from laboratory.tests.helpers import PIN as STAFF_PIN
+    from stability import services as stability
+    from trending.tests.studies import history
+
+    studies, config = history(people)
+    report = stability.write_report(
+        actor=people["quality"],
+        kind="interim",
+        study=studies[0],
+        conclusion="Synthetic: within criteria so far.",
+        reason="Synthetic interim report",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    assert rows(data, "stability_reports") == []  # awaiting signature
+    stability.sign_report(
+        actor=people["quality2"],
+        pin=STAFF_PIN,
+        report=report,
+        expected_revision=report.revision,
+        reason="Checked against the record",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    (row,) = rows(data, "stability_reports")
+    assert row["report"] == report.identifier and row["studies"] == studies[0].identifier
+    assert row["conclusion"] == "Synthetic: within criteria so far."
+
+
 def test_a_rejected_lot_shows_its_grounds_and_reason(trend):
     from quality import rejection
 

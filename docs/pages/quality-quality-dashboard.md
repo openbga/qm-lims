@@ -4,7 +4,7 @@ urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
 models: quality.QualityEventLink, quality.QualityEventDeadline, planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot, nonconformances.LabOpsStatus
-reviewed: 2026-12-14
+reviewed: 2026-12-16
 summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, events due, unassigned signals and dates that block work. Compare the last two complete 90-day periods.
 ---
 
@@ -76,7 +76,8 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Assessments waiting | **Sampling deviations to assess** | Oldest deviation recorded | Sampling lots, Status Awaiting quality assessment | "No sampling deviation awaits assessment." |
 | | **Sample receipts to assess** | Oldest receipt | Samples, Status Awaiting quality assessment | "No sample receipt awaits assessment." |
 | | **Storage excursions to review** | Oldest recorded | Storage excursions, Status Awaiting review | "No storage excursion awaits review." |
-| Approvals waiting for me | **Awaiting my approval** (the total, no link), then one row per kind with something waiting: **Specifications**, **Methods**, **Sampling plans**, **Rule sets**, **Method suitability**, **Monitoring limits**, **Trend limits**, **Stability protocols**, **Staff and equipment qualifications**, **Supplier qualifications**, **Contract laboratory approvals**, **Intended use**, **Rehearsals** | Oldest | Each kind's list with Awaiting my approval (Awaiting my approval, staff and equipment for qualifications; Awaiting my acceptance for intended use and rehearsals) | "Nothing awaits your approval." |
+| | **Stability summaries due for review** | Earliest due | Reminders, Kind Stability summaries, Within Today | "No stability summary is due for review." |
+| Approvals waiting for me | **Awaiting my approval** (the total, no link), then one row per kind with something waiting: **Specifications**, **Methods**, **Sampling plans**, **Rule sets**, **Method suitability**, **Monitoring limits**, **Trend limits**, **Stability protocols**, **Stability reports**, **Staff and equipment qualifications**, **Supplier qualifications**, **Contract laboratory approvals**, **Intended use**, **Rehearsals** | Oldest | Each kind's list with Awaiting my approval (Awaiting my approval, staff and equipment for qualifications; Awaiting my acceptance for intended use and rehearsals) | "Nothing awaits your approval." |
 | Open investigations | **Out of specification, phase I laboratory** / **phase II full-scale** | Oldest opened | Investigations, Status Open, Phase I laboratory / Phase II full-scale | "No investigation is open in this phase." |
 | | **Impact assessments open** | Oldest started | Impact assessments, Status Open | "No impact assessment is open." |
 | | **Monitoring investigations open** | Oldest opened | Monitoring investigations, Status Open | "No investigation of an excursion or a trend alert is open." |
@@ -112,6 +113,8 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Sampling deviations to assess | `SamplingRecord.deviation`, `recorded_at` | Count of lots; oldest deviation recorded | — | Quarantined lots whose current sampling record has a deviation awaiting assessment |
 | Sample receipts to assess | `SampleReceipt.status`, `recorded_at` | Count of samples; oldest receipt | — | Receipts awaiting assessment of samples not disposed of, of lots in quarantine |
 | Storage excursions to review | `StorageExcursion.state`, `recorded_at` | Count; oldest recorded | — | Excursions awaiting review |
+| Stability summaries due for review | `SummarySchedule.interval_months`, `StabilityReport.signed_at` | Count; earliest due | — | Protocols whose summary review is due today or overdue, as Reminders lists them (amber, red when one is overdue) |
+| Stability reports (approvals) | `StabilityReport.state`, `written_at` | Count; oldest written | — | Reports awaiting signature that you did not write |
 | Awaiting my approval | — | Count; oldest | — | The sum of the kinds below it; opens no list, since no one list holds every kind |
 | Each approval kind | the draft's author, recorder, drafter or editor | Count of rows of its list; oldest drafted or recorded | — | Records awaiting approval or acceptance by someone allowed to sign them, you included; whether each is ready is checked on the record |
 | Out of specification, phase I / phase II | `Investigation.phase`, `opened_at` | Count; oldest opened | — | Open investigations in that phase |

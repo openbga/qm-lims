@@ -1,8 +1,8 @@
 """Data for the periodic product review of one material over a period: what the laboratory's
 records hold about its lots, their results, investigations, stability results, out-of-trend
-alerts, shelf-life conclusions, the changes to its specifications, methods and sampling plans,
-certificates, impact assessments and reassessments. Read-only and derived from the record, so it
-needs no table of its own and can never disagree with it.
+alerts, shelf-life conclusions, signed stability reports, the changes to its specifications,
+methods and sampling plans, certificates, impact assessments and reassessments. Read-only and
+derived from the record, so it needs no table of its own and can never disagree with it.
 
 A lot is in the review when it is of the material and was recorded in the system (received) or
 decided (released, rejected or cancelled) in the period. It is of the material when its current
@@ -12,8 +12,9 @@ results proposed in place of its tests, are listed whatever their state; the sta
 count the reviewed results of lot testing only. Other records count by their own dates, whatever
 lot they belong to: stability results and out-of-trend alerts by the review of the result,
 stability investigations by their opening or closing, shelf-life evaluations by their conclusion,
-versions of specifications, methods and sampling plans by their approval, start or end, and
-reassessments (with their tests and investigations) by their start or decision. Certificates and
+stability reports by their signature, versions of specifications, methods and sampling plans by
+their approval, start or end, and reassessments (with their tests and investigations) by their
+start or decision. Certificates and
 impact assessments are listed when they name a lot in the review or a result listed.
 Yearly stability enrolment gives the current position for each manufacture year the period
 touches, including late starts. Those rows do not change the lots or test statistics above.
@@ -891,6 +892,57 @@ def read(material, start, end):
         )
     tables["shelf_life"] = shelf
 
+    # Stability reports and protocol summaries ------------------------------------------------
+    from stability.models import StabilityReport
+
+    stability_reports = Table(
+        "stability_reports",
+        "stability-reports.csv",
+        "Stability reports",
+        "The reports of the material's stability studies and the summaries of its protocols "
+        "signed in the period, with the conclusion each states.",
+        [
+            ("report", "Report"),
+            ("kind", "Kind"),
+            ("protocol", "Protocol"),
+            ("version", "Protocol version"),
+            ("studies", "Studies"),
+            ("lots", "Lots"),
+            ("conclusion", "Conclusion"),
+            ("as_of", "Record as of"),
+            ("written_by", "Written by"),
+            ("signed_at", "Signed"),
+            ("content_hash", "Content SHA-256"),
+        ],
+    )
+    for report in (
+        StabilityReport.objects.filter(
+            Q(protocol__material=material) | Q(protocol__specification__material=material),
+            state=StabilityReport.State.SIGNED,
+            signed_at__gte=since,
+            signed_at__lt=until,
+        )
+        .select_related("protocol", "written_by")
+        .order_by("signed_at", "id")
+    ):
+        blocks = report.content["studies"]
+        stability_reports.rows.append(
+            {
+                "report": report.identifier,
+                "kind": report.get_kind_display(),
+                "protocol": report.protocol_code,
+                "version": report.content["protocol"]["version"],
+                "studies": "; ".join(block["study"] for block in blocks),
+                "lots": "; ".join(dict.fromkeys(block["lot"] for block in blocks)),
+                "conclusion": report.conclusion,
+                "as_of": report.content["as_of"],
+                "written_by": _person(report.written_by),
+                "signed_at": moment(report.signed_at),
+                "content_hash": report.content_hash,
+            }
+        )
+    tables["stability_reports"] = stability_reports
+
     # Changes to controlled documents -----------------------------------------------------
     tables["changes"] = _changes(material, since, until)
 
@@ -1038,6 +1090,7 @@ TABLE_ORDER = (
     "enrolment",
     "alerts",
     "shelf_life",
+    "stability_reports",
     "changes",
     "certificates",
     "impact",

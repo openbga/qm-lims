@@ -150,6 +150,10 @@ FORM_SURFACES = {
     "stability:shelf_life_change": ("md", ("quality",)),
     "stability:shelf_life_withdraw": ("sm", ("quality",)),
     "stability:shelf_life_conclude": ("lg", ("quality",)),
+    "stability:report_new": ("md", ("quality",)),
+    "stability:report_sign": ("lg", ("quality",)),
+    "stability:report_withdraw": ("sm", ("quality",)),
+    "stability:summary_interval": ("sm", ("quality",)),
     # Sampling and requirements
     "sampling:assign": ("lg", ("analyst", "quality")),
     "sampling:replace": ("lg", ("quality",)),

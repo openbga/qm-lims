@@ -1,6 +1,13 @@
 from django.urls import path
 
-from . import excursion_views, programme_views, shelf_life_views, storage_views, views
+from . import (
+    excursion_views,
+    programme_views,
+    report_views,
+    shelf_life_views,
+    storage_views,
+    views,
+)
 
 app_name = "stability"
 urlpatterns = [
@@ -21,6 +28,11 @@ urlpatterns = [
     path("lots/<int:pk>/production/", programme_views.production, name="production"),
     path("protocols/<int:pk>/conditions/new/", views.condition_new, name="condition_new"),
     path("protocols/<int:pk>/timepoints/new/", views.timepoint_new, name="timepoint_new"),
+    path(
+        "protocols/<int:pk>/summary-review/",
+        report_views.summary_interval,
+        name="summary_interval",
+    ),
     path("protocols/<int:pk>/approve/", views.protocol_approve, name="protocol_approve"),
     path("protocols/<int:pk>/withdraw/", views.protocol_withdraw, name="protocol_withdraw"),
     path("studies/", views.study_list, name="study_list"),
@@ -84,4 +96,10 @@ urlpatterns = [
         shelf_life_views.shelf_life_conclude,
         name="shelf_life_conclude",
     ),
+    path("reports/", report_views.report_list, name="report_list"),
+    path("reports/new/", report_views.report_new, name="report_new"),
+    path("reports/<int:pk>/", report_views.report_detail, name="report_detail"),
+    path("reports/<int:pk>/sign/", report_views.report_sign, name="report_sign"),
+    path("reports/<int:pk>/withdraw/", report_views.report_withdraw, name="report_withdraw"),
+    path("reports/<int:pk>/pdf/", report_views.report_pdf, name="report_pdf"),
 ]

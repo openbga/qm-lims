@@ -228,6 +228,7 @@ class ReminderFilterForm(forms.Form):
             ("calibration", pgettext_lazy("Reminder filter", "Calibrations")),
             ("pull", pgettext_lazy("Reminder filter", "Stability pulls")),
             ("enrolment", pgettext_lazy("Reminder filter", "Yearly stability enrolment")),
+            ("stability_summary", pgettext_lazy("Reminder filter", "Stability summaries")),
             ("reagent", pgettext_lazy("Reminder filter", "Reagents and standards")),
             ("qualification", pgettext_lazy("Reminder filter", "Qualifications")),
             (
