@@ -202,3 +202,15 @@ def test_a_study_closed_after_the_page_opened_refuses_the_interim_report(client,
     assert response.status_code == 422
     assert "The study is closed: write its final report." in response.content.decode()
     assert not StabilityReport.objects.exists()
+
+
+def test_the_page_says_why_a_report_is_refused_before_it_is_written(client, people):
+    study, _ = study_with_result(people)
+    report = written(client, people, study=study)
+    new = f"{reverse('stability:report_new')}?study={study.pk}"
+    response = client.get(new)
+    assert response.status_code == 200
+    assert f"{report.identifier} awaits signature" in response.content.decode()
+    response = client.post(new, {"conclusion": CONCLUSION, "reason": "x", "kind": "interim"})
+    assert response.status_code == 422
+    assert StabilityReport.objects.count() == 1

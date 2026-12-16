@@ -22,9 +22,11 @@ from stability.models import (
     RetentionObligation,
     ShelfLifeEvaluation,
     ShelfLifeStudy,
+    StabilityReport,
     StorageExcursion,
     StorageLocation,
     Study,
+    SummarySchedule,
 )
 
 from .helpers import (
@@ -59,6 +61,8 @@ READ_ROUTES = {
     "stability:hold_detail",
     "stability:shelf_life_list",
     "stability:shelf_life_detail",
+    "stability:report_list",
+    "stability:report_detail",
 }
 MUTATION_ROUTES = {
     "stability:production",
@@ -95,7 +99,13 @@ MUTATION_ROUTES = {
     "stability:shelf_life_change",
     "stability:shelf_life_withdraw",
     "stability:shelf_life_conclude",
+    "stability:summary_interval",
+    "stability:report_sign",
+    "stability:report_withdraw",
 }
+# Checked on their own: writing a report needs the study or protocol in the address, and the
+# report's PDF is not a page.
+OWN_ROUTES = {"stability:report_new", "stability:report_pdf"}
 TRACKED = [
     ProductionFacts,
     NoProduction,
@@ -113,13 +123,16 @@ TRACKED = [
     Hold,
     ShelfLifeEvaluation,
     ShelfLifeStudy,
+    StabilityReport,
+    SummarySchedule,
 ]
 
 
 def test_every_stability_route_is_classified_exactly_once():
     names = route_names(urls)
-    assert READ_ROUTES | MUTATION_ROUTES == names
+    assert READ_ROUTES | MUTATION_ROUTES | OWN_ROUTES == names
     assert not READ_ROUTES & MUTATION_ROUTES
+    assert not (READ_ROUTES | MUTATION_ROUTES) & OWN_ROUTES
 
 
 @pytest.fixture
@@ -259,6 +272,15 @@ def world(people, django_user_model):
         purpose="Synthetic",
         reason="Draft",
     )
+    # A report of the live study awaiting signature, written by quality.
+    report = services.write_report(
+        actor=people["quality"],
+        kind="interim",
+        study=study,
+        protocol=None,
+        conclusion="Synthetic conclusion.",
+        reason="Synthetic interim report",
+    )
     users = dict(people)
     for name, roles in {
         "admin_analyst": ["admin", "analyst"],
@@ -283,6 +305,7 @@ def world(people, django_user_model):
         "obligation": obligation,
         "hold": hold,
         "evaluation": evaluation,
+        "report": report,
     }
 
 
@@ -310,6 +333,8 @@ def routes(world):
         ("stability:hold_detail", [world["hold"].pk], None),
         ("stability:shelf_life_list", [], None),
         ("stability:shelf_life_detail", [world["evaluation"].pk], None),
+        ("stability:report_list", [], None),
+        ("stability:report_detail", [world["report"].pk], None),
     ]
     mutations = [
         ("stability:production", [world["production_lot"]], "quality"),
@@ -346,6 +371,9 @@ def routes(world):
         ("stability:shelf_life_change", [world["evaluation"].pk], "quality"),
         ("stability:shelf_life_withdraw", [world["evaluation"].pk], "quality"),
         ("stability:shelf_life_conclude", [world["evaluation"].pk], "quality2"),
+        ("stability:summary_interval", [study.protocol_id], "quality"),
+        ("stability:report_sign", [world["report"].pk], "quality2"),
+        ("stability:report_withdraw", [world["report"].pk], "quality"),
     ]
     assert {n for n, _, _ in reads} == READ_ROUTES
     assert {n for n, _, _ in mutations} == MUTATION_ROUTES
@@ -362,6 +390,26 @@ def test_admin_reads_every_page_and_cannot_reach_any_mutation(client, world):
         admin_only=world["users"]["admin"],
         tracked=TRACKED,
     )
+
+
+def test_admin_cannot_write_a_report_and_can_print_one(client, world):
+    users, report = world["users"], world["report"]
+    write = f"{reverse('stability:report_new')}?study={world['study'].pk}"
+    client.force_login(users["quality"])
+    assert client.get(write).status_code == 200
+    client.force_login(users["admin"])
+    assert client.get(write).status_code == 403
+    probe = {"kind": "interim", "conclusion": "Admin attempt", "reason": "Admin attempt"}
+    assert client.post(write, probe).status_code == 403
+    assert StabilityReport.objects.count() == 1
+    assert (
+        f'href="{write}'
+        not in client.get(
+            reverse("stability:study_detail", args=[world["study"].pk])
+        ).content.decode()
+    )
+    response = client.get(reverse("stability:report_pdf", args=[report.pk]))
+    assert response.status_code == 200 and response.content.startswith(b"%PDF-")
 
 
 def test_admin_with_a_role_keeps_exactly_that_roles_actions(client, world):

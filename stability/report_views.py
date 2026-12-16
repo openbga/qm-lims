@@ -219,7 +219,8 @@ def report_new(request):
     form = ReportForm(request.POST or None, initial={"kind": kind})
     refusal = services.report_refusal(kind, study=study, protocol=protocol)
     if refusal and request.method == "GET":
-        form.add_error(None, refusal)
+        # The form is not bound yet, so the refusal is shown above it; writing still refuses.
+        messages.warning(request, refusal)
     if request.method == "POST" and form.is_valid():
         # The kind the page offered when it was opened: a study closed since refuses an interim
         # report rather than turning its conclusion into a final report's.
