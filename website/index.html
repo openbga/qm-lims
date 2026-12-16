@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>OpenBGA QM LIMS · Free, open-source LIMS for manufacturing QC</title>
-  <meta name="description" content="Free, open-source LIMS for manufacturing quality control labs. Track each lot from sampling and independent review to a signed certificate of analysis.">
-  <meta property="og:title" content="OpenBGA QM LIMS · Free, open-source LIMS for manufacturing QC">
-  <meta property="og:description" content="Free, open-source LIMS for manufacturing quality control labs. Track each lot from sampling and independent review to a signed certificate of analysis.">
+  <title>OpenBGA QM LIMS · Manufacturing QC with LES and ELN features</title>
+  <meta name="description" content="Free, open-source LIMS for manufacturing quality control. Use guided worksheets (LES), keep free-form notes (ELN) and issue signed certificates of analysis.">
+  <meta property="og:title" content="OpenBGA QM LIMS · Manufacturing QC with LES and ELN features">
+  <meta property="og:description" content="Free, open-source LIMS for manufacturing quality control. Use guided worksheets (LES), keep free-form notes (ELN) and issue signed certificates of analysis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openbga.github.io/qm-lims/">
   <link rel="canonical" href="https://openbga.github.io/qm-lims/">
@@ -17,7 +17,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "OpenBGA QM LIMS",
-    "description": "Free, open-source LIMS for manufacturing quality control labs. Track each lot from sampling and independent review to a signed certificate of analysis.",
+    "description": "Free, open-source LIMS for manufacturing quality control. Use guided worksheets (LES), keep free-form notes (ELN) and issue signed certificates of analysis.",
     "url": "https://openbga.github.io/qm-lims/",
     "applicationCategory": "BusinessApplication",
     "applicationSubCategory": "Laboratory information management system",
@@ -64,7 +64,7 @@
       <div class="site-wrap site-grid">
         <div>
           <h1 class="site-title is-long" id="intro-heading">Free LIMS for manufacturing quality control labs</h1>
-          <p class="site-lead">OpenBGA QM LIMS is a laboratory information management system for lot release testing. Follow a material lot from sampling through independent review to a signed certificate of analysis (CoA). QM stands for quality management.</p>
+          <p class="site-lead">OpenBGA QM LIMS is a laboratory information management system for lot release testing. Follow a lot from sampling through independent review to a signed certificate of analysis (CoA). At the bench, use <a href="#worksheets">guided worksheets (LES) or free-form notes (ELN)</a>.</p>
           <p>You can host this open-source software yourself without a license fee. There are no per-user or per-module fees. You can use, study, change and share the software under the <a href="https://github.com/openbga/qm-lims/blob/main/LICENSE">GNU Affero General Public License v3.0</a> (AGPL-3.0-only).</p>
           <div class="site-actions">
             <a class="site-btn" href="https://fresh-coa-lims.onrender.com/">Open the demo</a>
@@ -93,18 +93,43 @@
         </div>
         <ol class="site-route">
           <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-box-seam"/></svg></span><div><h3>Receive and sample</h3><p>When the lot arrives, record its source, lot numbers, delivery document, quantity, containers and inspection findings. The lot starts in quarantine. Assign the sampling plan and applicable specifications. If <a href="roadmap.html#applicability">customer and general limits differ</a>, quality staff sign the decision on which requirement to use.</p><p>Record who sampled which containers, where and when. Keep the supplier’s CoA separate from the lab’s results. If the supplier is qualified and the approved rules allow it, an independent reviewer can <a href="roadmap.html#supplier-reliance">accept a supplier result</a> in place of a test.</p></div></li>
-          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span><div><h3>Test and investigate</h3><p>Enter observations and replicates, calculate results from raw measurements with an approved formula or <a href="roadmap.html#instrument-files">import instrument results</a>. Record the instruments and reagent lots the method requires. For work sent to an approved contract lab, record the results from its report.</p><p>Corrections preserve the original observation. A submitted result outside its limits opens an <a href="roadmap.html#investigations">out-of-specification investigation</a>. Any retest links back to that result.</p></div></li>
+          <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-data"/></svg></span><div><h3>Test and investigate</h3><p>On a guided worksheet, follow the approved checklist in order. Each step checks the analyst’s qualification and the instruments and reagent lots used. Record any deviation and its reason at that step.</p><p>In Testing, enter observations and replicates, calculate results from raw measurements with an approved formula or <a href="roadmap.html#instrument-files">import instrument results</a>. For work sent to an approved contract lab, record the results from its report.</p><p>Corrections preserve the original observation. A submitted result outside its limits opens an <a href="roadmap.html#investigations">out-of-specification investigation</a>. Any retest links back to that result.</p></div></li>
           <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-clipboard2-check"/></svg></span><div><h3>Review and decide</h3><p>A reviewer who did not produce the result checks the source data and signs the review. The lot record shows <a href="roadmap.html#review-disposition">what still blocks QC release</a>. Quality staff sign the lab’s decision, called the QC disposition. The manufacturer decides separately whether to release a batch to market.</p></div></li>
           <li><span class="site-stop"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-file-earmark-check"/></svg></span><div><h3>Sign and issue the CoA</h3><p>After QC release, quality staff can issue a certificate covering all the lot’s requirements or <a href="roadmap.html#customer-certificates">one customer’s specification</a>. Each signed PDF includes <a href="roadmap.html#certificate-data">machine-readable results</a>. An amendment records the reason for the change and links to the original PDF, which stays as issued.</p></div></li>
         </ol>
       </div>
     </section>
 
-    <section class="site-section site-band" aria-labelledby="scope-heading">
+    <section class="site-section site-band" id="worksheets" aria-labelledby="worksheets-heading">
+      <div class="site-wrap site-grid">
+        <div>
+          <h2 class="site-h2" id="worksheets-heading">LES and ELN features</h2>
+          <p class="site-lead">Use an approved checklist for routine testing. When developing a method, record what you tried and why in free-form notes.</p>
+          <p>Both formats preserve the original entries and the reason for each correction. Link a worksheet to a sample to include it in the lot record and export.</p>
+          <div class="site-actions is-tight">
+            <a class="site-link" href="roadmap.html#worksheets">See the LES and ELN roadmap<svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-right"/></svg></a>
+          </div>
+        </div>
+        <div class="d-grid gap-3">
+          <div class="site-card">
+            <h3>Laboratory execution system (LES)</h3>
+            <p><strong>Available now.</strong> Open a guided worksheet from an assigned lot test. An independent reviewer checks the steps and any deviations. For eligible tests, quality staff can authorize the original analyst to enter one reading manually in Testing after worksheet review. The result still needs separate review.</p>
+            <p><strong>Planned.</strong> Define steps and calculations in a visual method editor. Capture multiple manual or instrument readings on the worksheet, check limits at each step and send eligible results to Testing without retyping.</p>
+          </div>
+          <div class="site-card">
+            <h3>Electronic laboratory notebook (ELN)</h3>
+            <p><strong>Available now.</strong> Write free-form notes, find plans by date or reference and cite a structure or archive record. You can copy chemical notation into a note.</p>
+            <p><strong>Planned.</strong> Display chemical structures as drawings, schedule experiments and manage records kept for patents.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="site-section" aria-labelledby="scope-heading">
       <div class="site-wrap site-grid">
         <div><h2 class="site-h2" id="scope-heading">Scope and current status</h2></div>
         <div>
-          <p class="site-lead">OpenBGA QM LIMS is for QC laboratories in pharma and biotech, dietary supplements, food, chemicals and medical devices.</p>
+          <p class="site-lead">OpenBGA QM LIMS is for QC laboratories in pharma and biotech, dietary supplements, food, chemicals and medical devices. QM stands for quality management.</p>
             <p>The lab approves its own specifications and methods. Staff can check <a href="roadmap.html#laboratory-resources">equipment and reagent status</a>, track <a href="roadmap.html#training-qualifications">analyst qualifications</a> and schedule <a href="roadmap.html#stability-retention">stability studies</a>.</p>
             <p>The project is in development. Use synthetic data for evaluation. The organization that deploys the software is responsible for validating its intended use and accepting it for operation.</p>
           <div class="site-actions is-tight">
