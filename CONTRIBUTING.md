@@ -21,7 +21,27 @@ Use Python 3.14, [uv](https://docs.astral.sh/uv/) and Docker Compose. The develo
 
 ## Checks before a pull request
 
-Run the commands in [Checks](README.md#checks) in the README against the Compose PostgreSQL database. They are the same checks the CI workflow in [.github/workflows/checks.yml](.github/workflows/checks.yml) runs:
+Use the commands below on the affected tests and browser journeys while developing.
+Report the revision, commands and results in the pull request. Give shared contracts,
+authorization, migrations and release decisions full coverage. Reuse passing results
+until their inputs change.
+
+For CI-only edits, the quick job checks workflow YAML and the diff without installing
+the application or running its tests. Release candidates still receive full verification.
+
+The `quick` job checks formatting, Django configuration, migration drift and the changelog.
+It runs focused tests for documentation, presentation and supported changes with matching
+tests. Drafts run a small baseline. Marking a PR ready re-evaluates the entire diff.
+Unknown paths and shared infrastructure trigger full verification on ready PRs. Wait for
+all selected jobs on the reviewed revision, including the changelog policy. Review can
+start while they run.
+
+PRs to `main` run the complete suites before promotion. A weekly run tests the integrated
+branch. Use manual dispatch for a coordinated integration candidate or investigation.
+Pushes to `develop` and `main` run the container smoke test. Investigate a failed
+integration before promoting another release. See the [release evidence requirements](docs/operations.md#validation-pack-of-a-release).
+
+Run these commands against the Compose PostgreSQL database. Pass the affected test paths to pytest for a focused run.
 
 - `uv run ruff check .` and `uv run ruff format --check .`
 - `uv run python manage.py check`
@@ -30,7 +50,7 @@ Run the commands in [Checks](README.md#checks) in the README against the Compose
 - `uv run pytest -n auto` (parallel workers; plain `uv run pytest` runs the same tests in one process)
 - `uv run python manage.py changelog --check` (`CHANGELOG.md` is generated from `changelog.d/`)
 
-Copy `.env.example` to `.env` and export `UV_ENV_FILE=.env` as shown in the README, so that `uv run` supplies `DEBUG`, `DATABASE_URL` and, on macOS, the PDF library path. pytest creates its own test database; set a distinct `TEST_DATABASE_NAME=test_...` if several test runs share one server. The browser tests in `e2e/` need the `e2e` dependency group and are optional locally; CI runs them. Every browser action there waits until the page's deferred scripts have run (`e2e/conftest.py`); a test that must act earlier says so with `@pytest.mark.before_page_scripts`. `E2E_CPU_THROTTLE=4` runs the pages on a slowed CPU, as on a busy CI runner.
+Copy `.env.example` to `.env` and export `UV_ENV_FILE=.env` as shown in the README, so that `uv run` supplies `DEBUG`, `DATABASE_URL` and, on macOS, the PDF library path. pytest creates its own test database; set a distinct `TEST_DATABASE_NAME=test_...` if several test runs share one server. The browser tests in `e2e/` need the `e2e` dependency group and can be selected locally. Full CI runs all journeys. Every browser action there waits until the page's deferred scripts have run (`e2e/conftest.py`); a test that must act earlier says so with `@pytest.mark.before_page_scripts`. `E2E_CPU_THROTTLE=4` runs the pages on a slowed CPU, as on a busy CI runner.
 
 ## Preparing staff interface messages
 
