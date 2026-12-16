@@ -97,6 +97,11 @@ def test_a_report_is_written_signed_and_kept_and_the_summary_falls_due(
             ).to_be_visible()
             shots("stability-report-awaiting")
             detail = page.url
+            # Writing another report of the study says why it is refused before anything is typed.
+            page.goto(f"{live_server.url}{reverse('stability:report_new')}?study={study.pk}")
+            expect(page.get_by_text(re.compile(r"SR-\d+ awaits signature"))).to_be_visible()
+            shots("stability-report-refused")
+            page.goto(detail)
             sign_out()
 
             # A second quality person signs it.
