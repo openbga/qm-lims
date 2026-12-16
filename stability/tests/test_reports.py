@@ -3,6 +3,7 @@ signature, withdrawal, the summary review interval and the database guards (synt
 PostgreSQL)."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -322,6 +323,9 @@ def test_changing_the_interval_does_not_put_off_the_first_summary(people):
         actor=people["quality"], protocol=study.protocol, interval_months=6, reason="Restart"
     )
     assert reports.summary_due(code) == timezone.localdate()
+    # A summary signed long before the restart does not make the restarted review overdue.
+    old = SimpleNamespace(signed_at=timezone.now() - timedelta(days=3 * 365))
+    assert reports.summary_due(code, latest=old) == timezone.localdate()
 
 
 def test_only_quality_people_see_reports_to_sign(people):
@@ -366,3 +370,42 @@ def test_the_database_keeps_reports_their_studies_and_intervals(people):
     )
     with pytest.raises(DatabaseError, match="never changed"), transaction.atomic():
         SummarySchedule.objects.filter(pk=schedule.pk).update(interval_months=24)
+
+
+def test_a_time_point_accepted_on_external_evidence_is_reported(people):
+    from stability.report_views import content_sections
+
+    study, _ = specified_study(people)
+    pull = pulled(people, study, 30)
+    services.attach_pull_evidence(
+        actor=people["analyst2"],
+        pull=pull,
+        external_sample_ref="EXT-SYN-1",
+        evidence_ref="EXT-SYN-REPORT-1",
+        reason="Tested by the contract laboratory",
+    )
+    accept(people, pull)
+    report = write(people, study=study)
+    block = report.content["studies"][0]
+    (item,) = [r for r in block["results"] if r["timepoint"] == "30 days"]
+    assert item["note"] == "Accepted on external evidence: EXT-SYN-1"
+    assert not [p for p in block["pending"] if p["timepoint"] == "30 days"]
+    rendered = str(content_sections(report.content, linked=False))
+    assert "Accepted on external evidence: EXT-SYN-1" in rendered
+
+
+def test_a_failure_confirmed_without_a_reviewed_result_is_reported_as_failing():
+    # An investigation confirmed the failure before any result of the lineage was reviewed.
+    spec = SimpleNamespace(name="Assay", acceptance="95.0 to 105.0 %")
+    test = SimpleNamespace(pk=1, spec=spec, state="submitted")
+    pull = SimpleNamespace(
+        pk=1,
+        timepoint=SimpleNamespace(
+            condition=SimpleNamespace(label="Long-term"), label="30 days", interval_days=30
+        ),
+    )
+    row = {"test_code": "assay", "outcome": "fails", "tests": [], "lineage": [test]}
+    item = reports._result(pull, row)
+    assert item["outcome"] == "fails" and item["values"] == []
+    assert item["criterion"] == "95.0 to 105.0 %"
+    assert item["note"] == "Out of specification confirmed by its investigation; no reviewed result"

@@ -97,7 +97,7 @@ One protocol version (code and version number) with its header facts, storage co
 - Once approved the content is frozen in the database; change it by creating a new version. Superseded versions stay readable.
 - The criteria shown are read live from the specification and are not stored on the protocol; they can change when the specification gets a new approved version. Tests freeze them when assigned to a pull.
 - Add buttons are visible to the draft's author only, but the server also refuses anyone else.
-- **Summary due**: the day reviews started while no summary of the code is signed; afterwards the latest signed summary's signing day plus the interval. Reminders lists it when due.
+- **Summary due**: the day reviews started while no summary of the code is signed; afterwards the latest signed summary's signing day plus the interval, never before the day reviews started. Reminders lists it when due.
 - Signatures lists the approval signature; History lists `protocol.created`, additions and approval events.
 
 ## Related pages

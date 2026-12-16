@@ -113,7 +113,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 | Sampling deviations to assess | `SamplingRecord.deviation`, `recorded_at` | Count of lots; oldest deviation recorded | — | Quarantined lots whose current sampling record has a deviation awaiting assessment |
 | Sample receipts to assess | `SampleReceipt.status`, `recorded_at` | Count of samples; oldest receipt | — | Receipts awaiting assessment of samples not disposed of, of lots in quarantine |
 | Storage excursions to review | `StorageExcursion.state`, `recorded_at` | Count; oldest recorded | — | Excursions awaiting review |
-| Stability summaries due for review | `SummarySchedule.interval_months`, `StabilityReport.signed_at` | Count; earliest due | — | Protocols whose summary review is due today or overdue, as Reminders lists them (amber, red when one is overdue) |
+| Stability summaries due for review | `SummarySchedule.interval_months`, `StabilityReport.signed_at` | Count; earliest due | — | Protocols whose summary review is due today or overdue, as Reminders lists them, including one whose new summary awaits signature (amber, red when one is overdue). Shown only when Planning is installed |
 | Stability reports (approvals) | `StabilityReport.state`, `written_at` | Count; oldest written | — | Reports awaiting signature that you did not write |
 | Awaiting my approval | — | Count; oldest | — | The sum of the kinds below it; opens no list, since no one list holds every kind |
 | Each approval kind | the draft's author, recorder, drafter or editor | Count of rows of its list; oldest drafted or recorded | — | Records awaiting approval or acceptance by someone allowed to sign them, you included; whether each is ready is checked on the record |

@@ -2006,11 +2006,25 @@ def report_refusal(kind, *, study=None, protocol=None):
 
 
 @transaction.atomic
+def record_report_print(*, actor, report):
+    """Record that ``actor`` printed the report, with the content its copy holds."""
+    from laboratory.ui import READERS
+
+    require_role(actor, *READERS)
+    record_event(
+        actor=actor,
+        action="stability_report.printed",
+        obj=report,
+        after={"state": report.state, "content_hash": report.content_hash},
+    )
+
+
+@transaction.atomic
 def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
     """Write a report with its conclusion: what the record holds now is frozen with it. ``kind``
     is the one the author chose; a study closed or reopened since refuses it (report_refusal)."""
     from .models import StabilityReport, StabilityReportStudy
-    from .reports import content_of, digest, summary_protocol, summary_studies
+    from .reports import MAX_STUDIES, content_of, digest, summary_protocol, summary_studies
 
     require_role(actor, "quality")
     _need_reason(reason)
@@ -2026,7 +2040,8 @@ def write_report(*, actor, kind, conclusion, reason, study=None, protocol=None):
     if summary and protocol is not None:
         # A summary is of the protocol code: of its version in force, whichever was chosen.
         protocol = summary_protocol(protocol.code) or Protocol.objects.get(pk=protocol.pk)
-        studies = _locked_studies(list(summary_studies(protocol.code)))
+        # One more than a summary holds is enough to refuse it: never lock the rest.
+        studies = _locked_studies(list(summary_studies(protocol.code)[: MAX_STUDIES + 1]))
     elif study is not None:
         studies = _locked_studies([study])
         study = studies[0] if studies else study

@@ -99,13 +99,17 @@ def _result(pull, row, open_investigations=()):
             "values": _values(row["tests"]),
             "note": "",
         }
-    if row["outcome"] == FAILS and any(t.state == "not_completed" for t in lineage):
+    if row["outcome"] == FAILS:
+        # Decided without a reviewed result: a confirmed failure stands even so.
+        not_completed = any(t.state == "not_completed" for t in lineage)
         return {
             **base,
-            "criterion": spec.acceptance,
+            "criterion": spec.acceptance if spec else "",
             "outcome": FAILS,
             "values": [],
-            "note": "Test not completed; readings outside the criterion confirmed",
+            "note": "Test not completed; readings outside the criterion confirmed"
+            if not_completed
+            else "Out of specification confirmed by its investigation; no reviewed result",
         }
     if row["outcome"] == "" and row["tests"]:
         ids = {test.pk for test in lineage}
@@ -143,18 +147,26 @@ def _pending_reason(pull, row=None):
     return "Not yet reviewed"
 
 
-def _trend_alerts(study):
-    """The out-of-trend alerts the study's results raised, with the evaluation covering each."""
+def _trend_alerts(study, series_cache=None):
+    """The out-of-trend alerts the study's results raised, with the evaluation covering each.
+
+    ``series_cache`` keeps the charts' series by protocol code and container closure, so a
+    summary reads each set of charts once rather than once per study."""
     from trending.models import Chart
     from trending.series import all_series
 
-    charts = Chart.objects.filter(
-        kind=Chart.Kind.STABILITY,
-        protocol_code=study.protocol.code,
-        container_closure=study.container_closure,
-    )
+    key = (study.protocol.code, study.container_closure)
+    cache = series_cache if series_cache is not None else {}
+    if key not in cache:
+        cache[key] = all_series(
+            Chart.objects.filter(
+                kind=Chart.Kind.STABILITY,
+                protocol_code=study.protocol.code,
+                container_closure=study.container_closure,
+            )
+        )
     found = []
-    for series in all_series(charts):
+    for series in cache[key]:
         for point in series.alerts:
             if point.test.pull_id is None or point.test.pull.study_id != study.pk:
                 continue
@@ -176,7 +188,7 @@ def _trend_alerts(study):
     return sorted(found, key=lambda item: (item["chart"], item["test"]))
 
 
-def study_block(study):
+def study_block(study, series_cache=None):
     """The frozen record of one study."""
     protocol = study.protocol
     pulls = list(
@@ -218,7 +230,25 @@ def study_block(study):
         where = {"condition": timepoint.condition.label, "timepoint": timepoint.label}
         if pull.pk not in tested:
             evidence = _evidence(pull)
-            if pull.state == Pull.State.PULLED and evidence:
+            if pull.state == Pull.State.ACCEPTED:
+                # Accepted on a sample tested with the lot or on external evidence: the time
+                # point is reported as accepted on it, judged where the evidence is.
+                results.append(
+                    {
+                        **where,
+                        "interval_days": timepoint.interval_days,
+                        "pull": pull.pk,
+                        "test_code": "",
+                        "name": "Every test of the time point",
+                        "criterion": "In the linked evidence",
+                        "outcome": pull.outcome,
+                        "values": [],
+                        "note": f"Accepted on {evidence[0].lower() + evidence[1:]}"
+                        if evidence
+                        else "Accepted",
+                    }
+                )
+            elif pull.state == Pull.State.PULLED and evidence:
                 # Linked to a sample or external evidence: pending until the pull is accepted.
                 pending.append(
                     {**where, "test_code": "", "reason": f"Awaiting acceptance: {evidence}"}
@@ -293,7 +323,7 @@ def study_block(study):
             }
             for inv in investigations
         ],
-        "trend_alerts": _trend_alerts(study),
+        "trend_alerts": _trend_alerts(study, series_cache),
         "shelf_life": [
             {
                 "id": evaluation.pk,
@@ -323,6 +353,7 @@ def content_of(kind, *, study=None, protocol=None):
     else:
         studies = [study]
         protocol = study.protocol
+    series_cache = {}
     return {
         "schema": SCHEMA,
         "kind": kind,
@@ -334,7 +365,7 @@ def content_of(kind, *, study=None, protocol=None):
             "title": protocol.title,
             "product": protocol.product,
         },
-        "studies": [study_block(item) for item in studies],
+        "studies": [study_block(item, series_cache) for item in studies],
     }
 
 
@@ -377,25 +408,27 @@ def summary_due(protocol_code, schedule=None, latest=None):
 
     The first review is due on the day reviews were started (an interval set after none, or after
     one was cleared) when no summary has been signed; after that, the interval after the latest
-    signed summary."""
+    signed summary, but never before reviews started: a summary signed before reviews were
+    stopped and started again does not make the restarted review overdue."""
     from .models import add_months
 
     schedule = schedule if schedule is not None else schedule_of(protocol_code)
     if schedule is None or schedule.interval_months is None:
         return None
+    # Reviews started when the current run of intervals began: changing the interval does not
+    # put the first review off, and clearing it ends the run.
+    started = schedule.set_at
+    for earlier in SummarySchedule.objects.filter(
+        protocol_code=protocol_code, set_at__lt=schedule.set_at
+    ).order_by("-set_at", "-pk"):
+        if earlier.interval_months is None:
+            break
+        started = earlier.set_at
+    started = timezone.localdate(started)
     latest = latest if latest is not None else latest_summary(protocol_code)
     if latest is None:
-        # The first review falls due when reviews started: changing the interval does not put
-        # it off. Reviews start again after an interval was cleared.
-        started = schedule.set_at
-        for earlier in SummarySchedule.objects.filter(
-            protocol_code=protocol_code, set_at__lt=schedule.set_at
-        ).order_by("-set_at", "-pk"):
-            if earlier.interval_months is None:
-                break
-            started = earlier.set_at
-        return timezone.localdate(started)
-    return add_months(timezone.localdate(latest.signed_at), schedule.interval_months)
+        return started
+    return max(add_months(timezone.localdate(latest.signed_at), schedule.interval_months), started)
 
 
 def summaries_due(until: date | None = None):

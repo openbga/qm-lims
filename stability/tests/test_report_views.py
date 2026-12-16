@@ -214,3 +214,42 @@ def test_the_page_says_why_a_report_is_refused_before_it_is_written(client, peop
     response = client.post(new, {"conclusion": CONCLUSION, "reason": "x", "kind": "interim"})
     assert response.status_code == 422
     assert StabilityReport.objects.count() == 1
+
+
+def test_a_draft_version_page_offers_the_summary_of_the_version_in_force(client, people):
+    from .helpers import draft_protocol
+
+    study, _ = study_with_result(people)
+    draft = draft_protocol(
+        people,
+        code=study.protocol.code,
+        specification=study.protocol.specification,
+        test_codes=("assay",),
+    )
+    assert draft.state == "draft"
+    client.force_login(people["quality"])
+    new = f"{reverse('stability:report_new')}?protocol={draft.pk}"
+    body = client.get(new).content.decode()
+    assert "Choose an approved protocol." not in body
+    report = written(client, people, protocol=draft)
+    assert report.protocol == study.protocol and report.kind == "summary"
+
+
+def test_printing_needs_a_reader_role(people):
+    from django.contrib.auth import get_user_model
+    from django.core.exceptions import PermissionDenied
+
+    from stability import services
+
+    study, _ = study_with_result(people)
+    report = services.write_report(
+        actor=people["quality"],
+        kind="interim",
+        study=study,
+        conclusion=CONCLUSION,
+        reason="Synthetic report",
+    )
+    outsider = get_user_model().objects.create_user("syn-no-role", password="unused-synthetic")
+    with pytest.raises(PermissionDenied):
+        services.record_report_print(actor=outsider, report=report)
+    assert not AuditEvent.objects.filter(action="stability_report.printed").exists()

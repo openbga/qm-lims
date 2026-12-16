@@ -219,7 +219,7 @@ def assessments(user, today, now):
                 empty="No storage excursion awaits review.",
             )
         )
-    if installed("stability"):
+    if installed("stability") and installed("planning"):
         from planning import reminders
 
         # The Reminders list of summary reviews within "Today": due now or overdue.

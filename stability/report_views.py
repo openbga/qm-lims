@@ -15,7 +15,6 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_http_methods
 
-from core.audit import record_event
 from core.display import display_day
 from core.models import ElectronicSignature
 from core.services import require_role
@@ -208,6 +207,8 @@ def report_new(request):
         protocol = get_object_or_404(Protocol, pk=pk)
         kind = KIND.SUMMARY
         back = reverse("stability:protocol_detail", args=[protocol.pk])
+        # A summary is of the protocol code's version in force, whichever version's page led here.
+        protocol = reports.summary_protocol(protocol.code) or protocol
         title = f"Summary · {protocol.code}"
         intro = (
             f"The summary holds the record of every study of {protocol.code}, whatever its "
@@ -277,7 +278,7 @@ def _result_text(item):
         text = item["note"]
     if item["outcome"] in OUTCOMES:
         label, tone = OUTCOMES[item["outcome"]]
-        return status(f"{text} · {label.lower()}" if item["values"] else text, tone)
+        return status(f"{text} · {label.lower()}", tone)
     if item["values"] and item["note"]:
         # Reviewed but not decided: out of specification under an open investigation.
         return status(f"{text} · {item['note']}", "warning")
@@ -684,8 +685,6 @@ def report_withdraw(request, pk):
 @require_http_methods(["GET"])
 def report_pdf(request, pk):
     """The report as a PDF with its signature, for whoever may read it. Printing is recorded."""
-    from django.db import transaction
-
     from reporting.render import FONT_URL, RenderError, write_pdf
 
     access(request.user)
@@ -710,13 +709,7 @@ def report_pdf(request, pk):
         raise RenderError(str(exc) or exc.__class__.__name__) from exc
     if FONT_URL not in served or not data.startswith(b"%PDF-"):
         raise RenderError("The report could not be printed.")
-    with transaction.atomic():
-        record_event(
-            actor=request.user,
-            action="stability_report.printed",
-            obj=report,
-            after={"state": report.state, "content_hash": report.content_hash},
-        )
+    services.record_report_print(actor=request.user, report=report)
     response = HttpResponse(data, content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="{report.identifier}.pdf"'
     response["Cache-Control"] = "no-store"

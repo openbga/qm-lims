@@ -917,11 +917,16 @@ def read(material, start, end):
     )
     for report in (
         StabilityReport.objects.filter(
-            Q(protocol__material=material) | Q(protocol__specification__material=material),
+            # The report's version or the version of any study it holds names the material.
+            Q(protocol__material=material)
+            | Q(protocol__specification__material=material)
+            | Q(study_links__study__protocol__material=material)
+            | Q(study_links__study__protocol__specification__material=material),
             state=StabilityReport.State.SIGNED,
             signed_at__gte=since,
             signed_at__lt=until,
         )
+        .distinct()
         .select_related("protocol", "written_by")
         .order_by("signed_at", "id")
     ):
