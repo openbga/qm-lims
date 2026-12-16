@@ -26,20 +26,13 @@ Report the revision, commands and results in the pull request. Give shared contr
 authorization, migrations and release decisions full coverage. Reuse passing results
 until their inputs change.
 
-For CI-only edits, the quick job checks workflow YAML and the diff without installing
-the application or running its tests. Release candidates still receive full verification.
+Run application checks locally. For workflow-only changes, run `actionlint` and
+check the affected triggers instead of starting the application. Review the diff
+and verify the changelog locally before opening a PR.
 
-The `quick` job checks formatting, Django configuration, migration drift and the changelog.
-It runs focused tests for documentation, presentation and supported changes with matching
-tests. Drafts run a small baseline. Marking a PR ready re-evaluates the entire diff.
-Unknown paths and shared infrastructure trigger full verification on ready PRs. Wait for
-all selected jobs on the reviewed revision, including the changelog policy. Review can
-start while they run.
-
-PRs to `main` run the complete suites before promotion. A weekly run tests the integrated
-branch. Use manual dispatch for a coordinated integration candidate or investigation.
-Pushes to `develop` and `main` run the container smoke test. Investigate a failed
-integration before promoting another release. See the [release evidence requirements](docs/operations.md#validation-pack-of-a-release).
+GitHub scans incoming commits for secrets on PRs and pushes to `develop` and `main`.
+Open a new promotion PR to `main`. When ready, it runs application, browser and container checks on
+the proposed merge. Use manual dispatch only for a specific candidate or investigation. See the [release evidence requirements](docs/operations.md#validation-pack-of-a-release).
 
 Run these commands against the Compose PostgreSQL database. Pass the affected test paths to pytest for a focused run.
 
@@ -98,7 +91,7 @@ Every change that users, deployers or integrators can observe adds one file to [
 1. Add `changelog.d/YYYY-MM-DD-short-slug.md`, dated the day you write it, with the front matter `date`, `type` (`added`, `changed`, `fixed`, `removed`, `deprecated` or `security`), `impact` (`high`, `medium` or `low`) and `title`, and optionally `area`, `link` (a page's URL name) and `pr`. Below it, one to three plain sentences for the people who use the application; settings, migrations, dependencies and upgrade steps go under `## Technical notes`.
 2. Run `uv run python manage.py changelog` and commit the entry with the regenerated `CHANGELOG.md`.
 
-Changes nobody outside the code can observe (refactors, tests, CI, internal documentation, the presentation website) need no entry: say so in the pull request, and a maintainer adds the label `no-changelog` if the `changelog` check asks for one. The format, how to rate impact and how to word an entry are in the [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) skill.
+Changes nobody outside the code can observe (refactors, tests, CI, internal documentation, the presentation website) need no entry: say so in the pull request. Run `git diff --name-status --no-renames origin/develop...HEAD | python3 scripts/changelog_entry_check.py` for a local reminder. The format, how to rate impact and how to word an entry are in the [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) skill.
 
 A branch that added bullets to `CHANGELOG.md` before entry files existed moves each bullet into an entry file (its technical text under `## Technical notes`), then regenerates the file; `manage.py changelog --check` says the same when it finds hand edits.
 
@@ -134,7 +127,7 @@ Shared agent instructions live in `.agents/`. `.claude/skills` and `.claude/rule
 | Skill | [`build-page`](.agents/skills/build-page/SKILL.md) | Building or changing any page, form, dialog or template: page types, `{% load ui %}` components, controls, lists, tokens, icons |
 | Skill | [`document-page`](.agents/skills/document-page/SKILL.md) | Writing or updating the in-app page documentation in `docs/pages/` |
 | Skill | [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) | Writing the `changelog.d/` entry of a change, rating its impact, regenerating `CHANGELOG.md`, moving hand-written bullets into entries |
-| Skill | [`project-code-review`](.agents/skills/project-code-review/SKILL.md) | The pre-PR gate: diff review against `AGENTS.md` and the UI rules, fixes, the CI checks, browser journeys, before/after screenshots |
+| Skill | [`project-code-review`](.agents/skills/project-code-review/SKILL.md) | The pre-PR gate: diff review against `AGENTS.md` and the UI rules, fixes, affected local tests, browser journeys, before/after screenshots |
 | Rule | [`backend.md`](.agents/rules/backend.md) | The helpers behind the backend rules: role checks, signed transitions, PIN handling, audit, revisions, exact decimals, migrations, tests and traceability |
 | Rule | [`frontend.md`](.agents/rules/frontend.md) | Short frontend rules: components, tokens, icons, controls, signing dialog, page documentation |
 
@@ -142,7 +135,7 @@ Before/after screenshots for pull requests come from `scripts/ui_compare/capture
 
 ## Pull requests
 
-- Branch from `develop` and open pull requests against `develop`, where changes are integrated. `main` holds the released state: maintainers update it only by a pull request from `develop`, and a `release-source` check rejects pull requests into `main` from any other branch. Both branches are protected: no direct pushes, force pushes or deletion, and the `checks` jobs must pass.
+- Branch from `develop` and open pull requests against `develop`, where changes are integrated. `main` holds the released state: maintainers update it only by a pull request from `develop`, and a `release-source` check rejects pull requests into `main` from any other branch. Both branches are protected: no direct pushes, force pushes or deletion, and the required checks for the target branch must pass.
 - Keep each pull request small and focused on one change. Separate unrelated fixes.
 - Include tests that fail without your change, and say how you ran them.
 - Do not edit existing migrations. Add a new migration when the schema must change, and keep schema changes rare.

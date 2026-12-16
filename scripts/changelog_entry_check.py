@@ -1,12 +1,13 @@
 """Whether a pull request that changes the application adds an entry to changelog.d/.
 
-Run by .github/workflows/changelog.yml on the pull request's merge commit:
+Run locally before opening a pull request:
 
-    git diff --name-status --no-renames HEAD^1 HEAD | python3 scripts/changelog_entry_check.py
+    git diff --name-status --no-renames origin/develop...HEAD |
+        python3 scripts/changelog_entry_check.py
 
 Exits 1 when a path outside NO_ENTRY_NEEDED changed and no file was added under changelog.d/.
 A pull request with nothing users, deployers or integrators can observe that still trips this
-check carries the label `no-changelog` and says why in its description. Standard library only.
+check explains why in its description. Standard library only.
 """
 
 import sys
@@ -40,8 +41,7 @@ Add one file per change users, deployers or integrators can observe, for example
 changelog.d/2026-11-17-short-slug.md, then run `uv run python manage.py changelog` and commit
 CHANGELOG.md with it. How to write it: CONTRIBUTING.md, "Changelog entries".
 
-If nothing in this pull request is observable outside the code, a maintainer adds the label
-`no-changelog` and the description says why."""
+If the change is internal, explain why in the PR description."""
 
 
 def needs_no_entry(path):
