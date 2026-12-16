@@ -34,7 +34,7 @@ Sets the periodic review of a protocol's stability summary, which Reminders and 
 
 ## Who can use it
 
-- Sign-in required. **quality** role only; others receive 403. The action is offered on approved and withdrawn protocols, not drafts.
+- Sign-in required. **quality** role only; others receive 403. The action is offered on approved and superseded versions, and on a withdrawn draft of a code with an approved version; not on drafts.
 
 ## Layout
 

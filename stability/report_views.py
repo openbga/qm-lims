@@ -812,6 +812,8 @@ def protocol_section(protocol):
 def protocol_actions(user, protocol):
     if not _quality(user) or protocol.state == Protocol.State.DRAFT:
         return []
+    if reports.summary_protocol(protocol.code) is None:
+        return []  # A withdrawn draft of a code never approved: nothing to summarize.
     return [
         action(
             "Write summary", f"{reverse('stability:report_new')}?protocol={protocol.pk}", more=True

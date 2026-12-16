@@ -2168,12 +2168,13 @@ def withdraw_report(*, actor, report, expected_revision, reason):
 def set_summary_interval(*, actor, protocol, interval_months, reason):
     """Set how often the summary of the protocol's studies is reviewed; None stops the reviews."""
     from .models import SummarySchedule
-    from .reports import schedule_of
+    from .reports import schedule_of, summary_protocol
 
     require_role(actor, "quality")
     _need_reason(reason)
     lock_account(actor)
-    if protocol.state == Protocol.State.DRAFT:
+    # A code no version of which was approved has no summary to review.
+    if protocol.state == Protocol.State.DRAFT or summary_protocol(protocol.code) is None:
         raise ValidationError("Set the summary review of an approved protocol.")
     with connection.cursor() as cursor:
         cursor.execute(

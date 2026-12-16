@@ -68,8 +68,8 @@ One protocol version (code and version number) with its header facts, storage co
 | Lot, study or study protocol | A record is listed | Any reader | Opens that record |
 | Record production facts or Correct production facts | An eligible lot lacks matching facts | Quality | Opens the production form |
 | **Start study** | State Approved (not Draft, Superseded or Withdrawn) | Analyst, Quality | Opens the new study form with this protocol preselected |
-| **Write summary** (More) | Not a draft; you are Quality | Quality | Opens the new report form for a summary of every study of the code |
-| **Summary review** (More) | Not a draft; you are Quality | Quality | Opens the summary review interval form |
+| **Write summary** (More) | Not a draft, and a version of the code was approved; you are Quality | Quality | Opens the new report form for a summary of every study of the code |
+| **Summary review** (More) | Not a draft, and a version of the code was approved; you are Quality | Quality | Opens the summary review interval form |
 
 ## Fields
 

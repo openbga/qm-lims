@@ -441,3 +441,11 @@ def test_a_withdrawn_draft_is_no_version_to_summarize(people):
     assert draft.state == "withdrawn"
     assert reports.summary_protocol(draft.code) is None
     assert services.report_refusal(KIND.SUMMARY, protocol=draft) == "Choose an approved protocol."
+    with pytest.raises(ValidationError, match="approved protocol"):
+        services.set_summary_interval(
+            actor=people["quality"], protocol=draft, interval_months=12, reason="Synthetic"
+        )
+    assert not SummarySchedule.objects.filter(protocol_code=draft.code).exists()
+    from stability.report_views import protocol_actions
+
+    assert protocol_actions(people["quality"], draft) == []
