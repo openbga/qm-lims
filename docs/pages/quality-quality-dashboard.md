@@ -4,7 +4,7 @@ urls: quality:quality_dashboard
 views: quality.dashboard.quality
 templates: quality/role_dashboard.html, quality/includes/queue.html, quality/includes/figure_comparison.html
 models: quality.QualityEventLink, quality.QualityEventDeadline, planning.Threshold, quality.Lot, reporting.Report, sampling.SamplingRecord, sampling.SampleReceipt, stability.StorageExcursion, catalog.SpecificationRevision, catalog.MethodRevision, sampling.SamplingPlanRevision, core.RuleSet, catalog.MethodEvidence, monitoring.Limits, trending.Limits, stability.Protocol, laboratory.Qualification, suppliers.SupplierQualification, laboratory.ContractApproval, validation.UseAcceptance, validation.Rehearsal, analytical.Investigation, impact.Assessment, monitoring.Investigation, trending.Evaluation, stability.Hold, laboratory.Equipment, laboratory.ReagentLot, nonconformances.LabOpsStatus
-reviewed: 2026-12-16
+reviewed: 2026-12-17
 summary: What waits for quality: lots you may decide, certificates, assessments, approvals you may sign, open investigations, events due, unassigned signals and dates that block work. Compare the last two complete 90-day periods.
 ---
 
@@ -72,7 +72,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 |---|---|---|---|---|
 | Decisions waiting | **Lots awaiting my decision** (status "All results reviewed") | Oldest lot recorded | Material lots, Queue All results reviewed, awaiting my decision | "No lot with every result reviewed awaits your decision." |
 | | **Certificates to issue** | Oldest lot recorded | Material lots, Queue Certificates to issue | "Every released lot in use has its certificate." |
-| | **Withdrawn certificates, no recipient notification recorded** | Oldest withdrawal | Certificates, Status Awaiting notification | "Every withdrawn certificate has a recipient notification recorded." |
+| | **Withdrawn certificates, recipients waiting for a notice** | Oldest withdrawal | Certificates, Status Awaiting notification | "Every recipient of a withdrawn certificate has a notice or a statement." |
 | Assessments waiting | **Sampling deviations to assess** | Oldest deviation recorded | Sampling lots, Status Awaiting quality assessment | "No sampling deviation awaits assessment." |
 | | **Sample receipts to assess** | Oldest receipt | Samples, Status Awaiting quality assessment | "No sample receipt awaits assessment." |
 | | **Storage excursions to review** | Oldest recorded | Storage excursions, Status Awaiting review | "No storage excursion awaits review." |
@@ -109,7 +109,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 |---|---|---|---|---|
 | Lots awaiting my decision | `Lot.state`, `created_at` | Count; oldest recorded | — | Lots in quarantine, sampled, with every result reviewed or accepted from the supplier's certificate (an acceptance that still stands), nothing in progress or awaiting review and no open investigation, that you may release or reject |
 | Certificates to issue | `Lot.state`, `Report.state` | Count; oldest recorded | — | Released lots in use (not expired, retest not due, use not ended) with no issued certificate |
-| Withdrawn certificates, no recipient notification recorded | `Report.withdrawn_at` | Count; oldest withdrawal | — | Withdrawn certificates with no recipient notification recorded at all; one notification recorded takes a certificate out, whoever it names |
+| Withdrawn certificates, recipients waiting for a notice | `Report.withdrawn_at`, `ListedRecipient`, `RecipientList.no_recipient_reason` | Count; oldest withdrawal | — | Withdrawn certificates Awaiting notification: a listed recipient has neither a notification nor a signed statement that it cannot be notified, or no one is listed and no reason says why |
 | Sampling deviations to assess | `SamplingRecord.deviation`, `recorded_at` | Count of lots; oldest deviation recorded | — | Quarantined lots whose current sampling record has a deviation awaiting assessment |
 | Sample receipts to assess | `SampleReceipt.status`, `recorded_at` | Count of samples; oldest receipt | — | Receipts awaiting assessment of samples not disposed of, of lots in quarantine |
 | Storage excursions to review | `StorageExcursion.state`, `recorded_at` | Count; oldest recorded | — | Excursions awaiting review |
@@ -147,7 +147,7 @@ The quality tab of the home page: the lots the signed-in quality person may deci
 - **Parent records count once**: specifications, methods, sampling plans, monitoring points (monitoring limits), trend charts (trend limits), suppliers and contract laboratories are counted once however many of their drafts or records wait for you, as their lists show them.
 - A kind with nothing waiting for you is not listed under Approvals waiting for me; the total says "Nothing awaits your approval." when nothing waits at all.
 - **Certificates, assessments, investigations, signals and dates** are the laboratory's, not filtered by who you are: who may sign is checked on each record. Issuing a certificate, for example, refuses an author of the lot's evidence and, where the lot's rule sets reserve it, a signer without the qualification.
-- **Withdrawn certificates** leave the queue once any recipient notification is recorded for them, as the certificate list's Awaiting notification does; the software does not know which recipients must be told.
+- **Withdrawn certificates** leave the queue once each listed recipient has a notification or a signed statement that it cannot be notified, by the same rule as the certificate list's Awaiting notification. A recipient added later brings the certificate back. The software knows only the recipients listed on the certificate.
 - **Deviations and corrective actions due** uses the locally recorded dates supplied by the quality system. The same system and number count once across lots and results. Unknown or cleared dates, events without current links and conflicting event types stay out. These reminders do not block work.
 - **Open Lab Ops nonconformances** appears only with a configured connection. It counts concluded records linked by that connection after a successful check. A failed check leaves the previous status in use. A check showing Closed removes the record. No attention threshold applies.
 - **Thresholds**: Assessments waiting uses the attention threshold for quality assessment; the investigations and evaluations use the one for investigation; impact assessments use the one for impact assessment. They apply at once and are read when the page is opened.

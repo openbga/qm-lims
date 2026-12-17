@@ -267,7 +267,13 @@ def test_a_notification_is_evidence_and_leaves_the_signed_head_alone(world):
     assert event.after["notification"] == notification.pk
     assert event.after["evidence_ref"] == "SYN-MAIL-0001, complaint file SYN-CF-7"
     assert event.after["notified_on"] == timezone.localdate().isoformat()
-    # Another recipient, told another way, is a further notification.
+    # Another recipient, listed later and told another way, is a further notification.
+    reporting.add_recipient(
+        actor=people["approver"],
+        report=head,
+        name="Synthetic Consignee",
+        reason="Synthetic: found in the distribution record",
+    )
     other = notify(world, recipient="Synthetic Consignee", means="other", note="Courier note")
     assert list(after.notifications.all()) == [notification, other]
 

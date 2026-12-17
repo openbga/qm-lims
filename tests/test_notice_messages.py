@@ -18,15 +18,15 @@ FAILED = "The server could not complete the request ({status}). Your input was k
 OFFLINE = "The server could not be reached. Check the connection and try again."
 WITHDRAWN = (
     "%(certificate)s withdrawn; every issued version is kept. "
-    "Record the notification of its recipient."
+    "Record the notification of each listed recipient."
 )
-NAMED = (
-    "Recipient notification not recorded. Tell %(recipient)s that it is withdrawn, "
-    "then record the notification here."
+WAITING = (
+    "A listed recipient is waiting for a notice. Tell each listed recipient that the certificate "
+    "is withdrawn and record the notification, or sign that a recipient cannot be notified."
 )
-GENERAL = (
-    "Recipient notification not recorded. Tell each recipient of this certificate that it is "
-    "withdrawn, then record the notification here."
+NONE_LISTED = (
+    "No recipient is listed. Add each recipient the certificate was sent to, or sign why no one "
+    "outside the laboratory needs a notice."
 )
 RECORDED = "Notification of %(recipient)s recorded."
 
@@ -44,8 +44,8 @@ def notice_catalog(monkeypatch):
         ("Staff request failure", FAILED, '{status} TEST "RETRY" & <keep>'),
         ("Staff request failure", OFFLINE, "TEST OFFLINE"),
         ("Certificate contact", WITHDRAWN, "TEST WITHDRAWN %(certificate)s"),
-        ("Certificate contact", NAMED, "%(recipient)s TEST TELL"),
-        ("Certificate contact", GENERAL, "TEST TELL ALL"),
+        ("Certificate contact", WAITING, "TEST TELL"),
+        ("Certificate contact", NONE_LISTED, "TEST LIST"),
         ("Certificate contact", RECORDED, "TEST RECORDED %(recipient)s"),
         ("Certificate contact", "Record notification", "TEST CONTACT"),
         ("Certificate contact", "Recipient notified", "TEST RECIPIENT"),
@@ -88,7 +88,7 @@ def test_notice_extraction_includes_complete_messages_without_evidence():
         "%(material)s · %(total)s of %(required)s lots. %(note)s",
     ) in messages
     rendered = "\n".join(templates)
-    for text in (NAMED, GENERAL):
+    for text in (WAITING, NONE_LISTED):
         assert f"pgettext(u'Certificate contact', u{text!r})" in rendered
     for text in (DENIED, FAILED, OFFLINE):
         assert f"pgettext(u'Staff request failure', u{text!r})" in rendered

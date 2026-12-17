@@ -8,8 +8,10 @@ commit together. Any failure, including a render failure, leaves no issued versi
 A withdrawal is signed on the head too (meaning ``withdrawn``) and is final: the certificate
 stops being valid, every issued version and its PDF bytes stay exactly as issued and can still
 be read, and it is never amended again. A later certificate for the same lot and recipient is a
-new series with its own number. That each recipient was told is recorded afterwards as
-append-only `RecipientNotification` evidence, which leaves the head's signed revision as it is.
+new series with its own number. The withdrawal lists the recipients to notify (or why no one
+needs a notice); quality can add one found later. That a listed recipient was told is recorded
+afterwards as append-only `RecipientNotification` evidence, or a quality person signs that it
+cannot be notified. Neither changes the head or its signed revision.
 """
 
 import hashlib
@@ -31,7 +33,14 @@ from quality.models import Lot
 
 from . import certificate_data, issuer
 from . import evidence as ev
-from .models import RecipientNotification, Report, ReportVersion
+from .models import (
+    ListedRecipient,
+    RecipientList,
+    RecipientNotification,
+    Report,
+    ReportVersion,
+    unsettled_recipients,
+)
 from .render import PDF_FORMAT, RenderError, render_certificate
 
 logger = logging.getLogger(__name__)
@@ -45,6 +54,11 @@ WITHDRAWN = (
 NOT_ISSUED = "Only an issued certificate can be withdrawn."
 ALREADY_WITHDRAWN = "This certificate is already withdrawn."
 NOT_WITHDRAWN = "A recipient notification is recorded only for a withdrawn certificate."
+NOT_WITHDRAWN_LIST = "Recipients are listed only for a withdrawn certificate."
+NOT_LISTED = (
+    "A notice names a recipient listed for this certificate. Add the recipient first if it is "
+    "missing."
+)
 NO_DATA = (
     "This version was issued before certificate data was produced. Its PDF is the issued record."
 )
@@ -318,21 +332,97 @@ def withdraw_refusal(report):
     return ""
 
 
+NAME_LENGTH = 160
+NO_RECIPIENT_TOGETHER = (
+    "List the recipients, or say why no one outside the laboratory needs a notice, not both."
+)
+NO_RECIPIENT_MISSING = (
+    "List each recipient the certificate was sent to, or say why no one outside the laboratory "
+    "needs a notice."
+)
+
+
+def recipient_names(names):
+    """The distinct recipient names of a list as typed, surrounding white space trimmed, in
+    order. Raises a ValidationError for a name that is too long."""
+    found = []
+    for name in names:
+        name = (name or "").strip()
+        if not name or name in found:
+            continue
+        if len(name) > NAME_LENGTH:
+            raise ValidationError(
+                {"recipients": f"A recipient name has at most {NAME_LENGTH} characters."}
+            )
+        found.append(name)
+    return found
+
+
 @sensitive_variables("pin")
-def withdraw_report(*, actor, pin, report, expected_revision, reason, reference=""):
+def withdraw_report(
+    *,
+    actor,
+    pin,
+    report,
+    expected_revision,
+    reason,
+    reference="",
+    recipients=None,
+    no_recipient_reason="",
+):
     """Sign the withdrawal of an issued certificate (meaning ``withdrawn``): final, and every
     issued version stays as issued. There is no independence rule: withdrawal protects the
-    recipient, so the quality person who issued the certificate may withdraw it."""
+    recipient, so the quality person who issued the certificate may withdraw it.
+
+    The withdrawal lists each recipient the certificate was sent to (``recipients``; by default
+    its named recipient), or says why no one outside the laboratory needs a notice
+    (``no_recipient_reason``). The list is written with the signature, and the certificate
+    awaits notification until each listed recipient has a notice or a signed statement."""
     reason = reason.strip()
     reference = reference.strip()
+    no_recipient_reason = (no_recipient_reason or "").strip()
+    if recipients is None:
+        recipients = [] if no_recipient_reason else [report.recipient]
+    names = recipient_names(recipients)
+    if names and no_recipient_reason:
+        raise ValidationError(NO_RECIPIENT_TOGETHER)
+    if not names and not no_recipient_reason:
+        raise ValidationError({"recipients": NO_RECIPIENT_MISSING})
 
     def apply(locked):
         if refused := withdraw_refusal(locked):
             raise ValidationError(refused)
+        moment = locked._signing_timestamp
         locked.state = "withdrawn"
-        locked.withdrawn_at = locked._signing_timestamp
+        locked.withdrawn_at = moment
         locked.withdrawal_reason = reason
         locked.withdrawal_reference = reference
+        # Checked at commit against the withdrawal (migrations/0008).
+        RecipientList.objects.create(
+            report=locked,
+            created_at=moment,
+            no_recipient_reason=no_recipient_reason,
+            no_recipient_at=moment if no_recipient_reason else None,
+        )
+        for name in names:
+            ListedRecipient.objects.create(
+                report=locked,
+                name=name,
+                origin=ListedRecipient.Origin.WITHDRAWAL,
+                listed_by=actor,
+                listed_at=moment,
+            )
+        record_event(
+            actor=actor,
+            action="report.recipients_listed",
+            obj=locked,
+            after={"recipients": names, "no_recipient_reason": no_recipient_reason},
+            reason=(
+                "Recipients to notify of the withdrawal: " + "; ".join(names) + "."
+                if names
+                else f"No recipient needs a notice: {no_recipient_reason}"
+            ),
+        )
 
     return sign_transition(
         actor=actor,
@@ -369,9 +459,9 @@ def record_notification(*, actor, report, recipient, notified_on, means, evidenc
         raise ValidationError(NOT_WITHDRAWN)
     errors = {}
     if not recipient:
-        errors["recipient"] = "Name the recipient who was notified."
-    elif len(recipient) > RecipientNotification._meta.get_field("recipient").max_length:
-        errors["recipient"] = "Ensure this value has at most 160 characters."
+        errors["recipient"] = "Choose the recipient who was notified."
+    elif not locked.listed_recipients.filter(name=recipient).exists():
+        errors["recipient"] = NOT_LISTED
     if means not in RecipientNotification.Means.values:
         errors["means"] = "Choose how the recipient was notified."
     elif means == RecipientNotification.Means.OTHER and not note:
@@ -409,6 +499,141 @@ def record_notification(*, actor, report, recipient, notified_on, means, evidenc
         reason=f"{recipient} notified of the withdrawal ({notification.get_means_display()}).",
     )
     return notification
+
+
+def waiting_recipients(report):
+    """The listed recipients of a certificate still waiting for a notice or a statement."""
+    return list(unsettled_recipients().filter(report=report))
+
+
+@transaction.atomic
+def add_recipient(*, actor, report, name, reason):
+    """List a recipient found after the withdrawal, with a reason; no signature. The
+    certificate awaits notification again until that recipient has a notice or a statement."""
+    require_role(actor, ISSUE_ROLE)
+    reason = (reason or "").strip()
+    lock_account(actor)
+    locked = Report.objects.select_for_update().get(pk=report.pk)
+    if locked.state != "withdrawn":
+        raise ValidationError(NOT_WITHDRAWN_LIST)
+    errors = {}
+    names = recipient_names([name])
+    if not names:
+        errors["name"] = "Name the recipient."
+    elif locked.listed_recipients.filter(name=names[0]).exists():
+        errors["name"] = f"{names[0]} is already listed."
+    if not reason:
+        errors["reason"] = "Say why this recipient is added after the withdrawal."
+    if errors:
+        raise ValidationError(errors)
+    recipient = ListedRecipient.objects.create(
+        report=locked,
+        name=names[0],
+        origin=ListedRecipient.Origin.ADDED,
+        reason=reason,
+        listed_by=actor,
+        listed_at=timezone.now(),
+    )
+    record_event(
+        actor=actor,
+        action="report.recipient_added",
+        obj=locked,
+        after={"recipient": recipient.pk, **snapshot(recipient)},
+        reason=f"{recipient.name} added to the recipients to notify: {reason}",
+    )
+    return recipient
+
+
+def unreachable_refusal(recipient):
+    """Why quality cannot state that this listed recipient cannot be notified, or ""."""
+    if recipient.unreachable:
+        return "A statement that this recipient cannot be notified is already signed."
+    if RecipientNotification.objects.filter(
+        report_id=recipient.report_id, recipient=recipient.name
+    ).exists():
+        return f"{recipient.name} was notified."
+    return ""
+
+
+@sensitive_variables("pin")
+def state_unreachable(*, actor, pin, recipient, reason):
+    """Sign (meaning ``recipient_unreachable``) that a listed recipient cannot be notified, with
+    the reason. The recipient no longer keeps the certificate waiting. One quality signature, as
+    for the withdrawal; no second person."""
+    reason = (reason or "").strip()
+
+    def lock():
+        Report.objects.select_for_update().get(pk=recipient.report_id)
+
+    def apply(locked):
+        if refused := unreachable_refusal(locked):
+            raise ValidationError(refused)
+        locked.unreachable_reason = reason
+        locked.unreachable_at = locked._signing_timestamp
+        # Also on the certificate's own history (the signature is on the listed recipient).
+        record_event(
+            actor=actor,
+            action="report.recipient_unreachable",
+            obj=locked.report,
+            after={"recipient": locked.pk, "name": locked.name, "reason": reason},
+            reason=f"{locked.name} cannot be notified of the withdrawal: {reason}",
+        )
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=recipient,
+        expected_revision=recipient.revision,
+        meaning="recipient_unreachable",
+        reason=reason,
+        permission=ISSUE_ROLE,
+        apply=apply,
+        prepare=lock,
+    )
+
+
+def no_recipient_refusal(recipient_list):
+    """Why quality cannot state that no recipient needs a notice, or ""."""
+    if recipient_list.no_recipient_reason:
+        return "A reason why no recipient needs a notice is already recorded."
+    if ListedRecipient.objects.filter(report_id=recipient_list.report_id).exists():
+        return "This certificate lists recipients: record a notice or a statement for each."
+    return ""
+
+
+@sensitive_variables("pin")
+def state_no_recipient(*, actor, pin, recipient_list, reason):
+    """Sign (meaning ``no_recipient``) why no one outside the laboratory needs a notice, for a
+    certificate withdrawn before recipients were listed that names no one."""
+    reason = (reason or "").strip()
+
+    def lock():
+        Report.objects.select_for_update().get(pk=recipient_list.report_id)
+
+    def apply(locked):
+        if refused := no_recipient_refusal(locked):
+            raise ValidationError(refused)
+        locked.no_recipient_reason = reason
+        locked.no_recipient_at = locked._signing_timestamp
+        record_event(
+            actor=actor,
+            action="report.no_recipient",
+            obj=locked.report,
+            after={"recipient_list": locked.pk, "reason": reason},
+            reason=f"No recipient needs a notice of the withdrawal: {reason}",
+        )
+
+    return sign_transition(
+        actor=actor,
+        pin=pin,
+        obj=recipient_list,
+        expected_revision=recipient_list.revision,
+        meaning="no_recipient",
+        reason=reason,
+        permission=ISSUE_ROLE,
+        apply=apply,
+        prepare=lock,
+    )
 
 
 def signature_for(version):

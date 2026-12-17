@@ -4,7 +4,7 @@
 {% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url record=report.number record_url=cancel_url current="Withdraw" %}{% endblock %}
 {% block content %}{% if not denial %}{% firstof "signature-dialog" as dialog_hook %}{% endif %}
 {% signature_card title=page_title hook=dialog_hook %}
-  {% fill summary %}<p>Record <strong>{{ report.number }}</strong>, revision <strong>{{ report.revision }}</strong>. You withdraw this certificate: it stops being valid when you sign, and it cannot be amended afterwards. Every issued version and its PDF stay on record exactly as issued. Notify each recipient that it is withdrawn, then record the notification on the certificate record.</p>
+  {% fill summary %}<p>Record <strong>{{ report.number }}</strong>, revision <strong>{{ report.revision }}</strong>. You withdraw this certificate: it stops being valid when you sign, and it cannot be amended afterwards. Every issued version and its PDF stay on record exactly as issued. List each recipient the certificate was sent to: it awaits notification until each has a recorded notice or a signed statement that it cannot be notified.</p>
   <dl class="vr-facts mb-3">
     {% fact label="Certificate" value=report.number class="vr-id" %}
     {% fact label="Lot" %}{{ report.lot.number }} · {{ report.lot.material }}{% endfact %}

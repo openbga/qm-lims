@@ -173,7 +173,7 @@ def lot_queues():
 def lanes():
     from analytical.models import AnalyticalTest, Investigation
     from analytical.views import TEST_FILTERS
-    from reporting.models import RecipientNotification, Report
+    from reporting.models import AWAITING_NOTIFICATION, Report, with_waiting
     from sampling.sample_views import receipts_to_assess
     from sampling.views import deviation_to_assess
 
@@ -285,10 +285,8 @@ def lanes():
                 lot_queue("certificate", tone="neutral", status="Not issued"),
                 # The certificate list's own "Awaiting notification" filter, over the same base.
                 queue(
-                    "Withdrawn, no recipient notification recorded",
-                    Report.objects.filter(state="withdrawn").filter(
-                        ~Exists(RecipientNotification.objects.filter(report=OuterRef("pk")))
-                    ),
+                    "Withdrawn, recipients waiting for a notice",
+                    with_waiting(Report.objects.all()).filter(AWAITING_NOTIFICATION),
                     "withdrawn_at",
                     tone="warning",
                     status="Awaiting notification",

@@ -586,6 +586,7 @@
     "tests/test_certificate_decision_rules.py",
     "tests/test_certificate_withdrawal.py",
     "tests/test_certificate_withdrawal_views.py",
+    "tests/test_withdrawal_recipients.py",
     "tests/test_customer_certificate_views.py",
     "tests/test_customer_certificates.py",
     "tests/test_integrated_journey.py",
