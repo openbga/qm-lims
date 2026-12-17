@@ -123,9 +123,9 @@ def status_tone(status):
 
 def tests_in_progress(revision):
     """How many open or awaiting-review tests of lots in quarantine, of stability pulls being
-    tested or of open reassessments are frozen to this method version. Read through the app
-    registry: the catalog does not depend on testing. Zero for a specification or a sampling
-    plan, which a lot keeps as a whole."""
+    tested, of open reassessments or of open cleaning verifications are frozen to this method
+    version. Read through the app registry: the catalog does not depend on testing. Zero for a
+    specification or a sampling plan, which a lot keeps as a whole."""
     if revision._meta.label_lower != "catalog.methodrevision" or not apps.is_installed(
         "analytical"
     ):
@@ -134,6 +134,7 @@ def tests_in_progress(revision):
         Q(lot__state="quarantine")
         | Q(pull__state="pulled", pull__study__state="active")
         | Q(reassessment__state="open")
+        | Q(cleaning_sample__verification__state="open")
     )
     return (
         apps.get_model("analytical", "AnalyticalTest")

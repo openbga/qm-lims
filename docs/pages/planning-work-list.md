@@ -4,7 +4,7 @@ urls: planning:work_list
 views: planning.views.work_list
 templates: planning/work_list.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, planning.Plan, planning.Target, laboratory.Equipment
-reviewed: 2026-12-15
+reviewed: 2026-12-16
 summary: Every test still open or awaiting review, earliest due first, with its analyst and planned instrument. Find your own work, take an unassigned test, or select tests to plan.
 ---
 
@@ -46,7 +46,7 @@ summary: Every test still open or awaiting review, earliest due first, with its 
 
 ## Purpose
 
-The laboratory's open work in one list: every test that is open or awaiting review, from lot testing, stability pulls, reassessments and additional testing, with the date it is due, the analyst it is assigned to and the instrument it is planned on.
+The laboratory's open work in one list: every test that is open or awaiting review, from lot testing, stability pulls, reassessments, additional testing and cleaning verification samples, with the date it is due, the analyst it is assigned to and the instrument it is planned on.
 
 ## Who can use it
 
@@ -86,7 +86,7 @@ The laboratory's open work in one list: every test that is open or awaiting revi
 | Analyst | `Plan.analyst` | Choice | No | Anyone; Assigned to me; Not assigned; or one analyst (active analysts and anyone an open test is still assigned to) |
 | Status | `AnalyticalTest.state` | Choice | No | Open or awaiting review (default); Open; Awaiting review |
 | Instrument | `Plan.equipment` | Choice | No | Any instrument; No instrument planned; or one instrument some open test is planned on |
-| Work | — | Choice | No | All work; Lot testing; Stability testing; Reassessment testing (includes additional testing) |
+| Work | — | Choice | No | All work; Lot testing; Stability testing; Reassessment testing (includes additional testing); Cleaning verification testing |
 | Holding time | — | Choice | No | Any (default); "Ends within 24 hours or has ended": open tests whose lot, pull or reassessment is in progress, whose method version states a sample holding time, on which testing has not started, not a supplier's result, and whose holding time ends within 24 hours of opening the page or has ended |
 | Due (column) | `Plan.due_on`, `Target.days` | Date and status | — | The date a planner set or, without one, the day the test was assigned plus the target for its kind of work in force that day. "From the target" marks a date from the target. Status: "Overdue by N days" (red), "Due today" and "Due in N days" up to 7 days (amber), "Due in N days" later (neutral), "No due date" |
 | Sample holding time (under Due) | — | Status | — | Shown only for a test whose frozen method version states a holding time, while testing has not started or when it started late and quality has not accepted that. "Start by YYYY-MM-DD HH:MM TZ" (amber within 24 hours, otherwise neutral); "Holding time ended N ago" (red); "Started N after the holding time" (red); neutral "Not started" for a test awaiting review. |

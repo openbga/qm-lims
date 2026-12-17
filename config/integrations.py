@@ -593,6 +593,30 @@ class Reassessments:
         return module.material(reassessment)
 
 
+class CleaningSamples:
+    """Samples taken from production equipment after cleaning, as the testing module sees them
+    (settings.ANALYTICAL_CLEANING_SAMPLES). For a cleaning sample's test the verification stands
+    where the lot stands: ``requirements`` are the residues of the sample's location in the
+    approved plan version, ``refusal`` says why it takes no more testing, and ``lock`` locks the
+    verifications of the samples (with ``refuse`` false, marking each ``closed`` instead of
+    refusing it). It describes no material: no quantity used is recorded on a cleaning sample."""
+
+    def requirements(self, sample):
+        from cleaning import testing
+
+        return testing.requirements(sample)
+
+    def refusal(self, sample):
+        from cleaning import testing
+
+        return testing.refusal(sample)
+
+    def lock(self, sample_ids, refuse=True):
+        from cleaning import testing
+
+        return testing.lock(sample_ids, refuse=refuse)
+
+
 class LaboratoryReviewers:
     """Who may review a test's results beyond the reviewer role (settings.ANALYTICAL_REVIEWERS).
 

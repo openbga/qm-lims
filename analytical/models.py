@@ -99,6 +99,10 @@ class QCResult(models.Model):
         return bench_resources(self.eligibility)[1]
 
 
+# What a test names instead of a lot, when it names none (``AnalyticalTest.subject_field``).
+DETACHED = ("pull", "reassessment", "cleaning_sample")
+
+
 class AnalyticalTest(models.Model):
     class Kind(models.TextChoices):
         ORIGINAL = "original", "Original"
@@ -147,6 +151,15 @@ class AnalyticalTest(models.Model):
     # no lot, so the record of the lot it examines again is not changed.
     reassessment = models.ForeignKey(
         "quality.Reassessment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="tests",
+    )
+    # Or to a sample taken from production equipment after cleaning (``cleaning_sample``): like
+    # the others it names no lot.
+    cleaning_sample = models.ForeignKey(
+        "cleaning.Sample",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
@@ -227,20 +240,30 @@ class AnalyticalTest(models.Model):
                     sample__isnull=False,
                     pull__isnull=True,
                     reassessment__isnull=True,
+                    cleaning_sample__isnull=True,
                 )
                 | Q(
                     lot__isnull=True,
                     sample__isnull=True,
                     pull__isnull=False,
                     reassessment__isnull=True,
+                    cleaning_sample__isnull=True,
                 )
                 | Q(
                     lot__isnull=True,
                     sample__isnull=True,
                     pull__isnull=True,
                     reassessment__isnull=False,
+                    cleaning_sample__isnull=True,
+                )
+                | Q(
+                    lot__isnull=True,
+                    sample__isnull=True,
+                    pull__isnull=True,
+                    reassessment__isnull=True,
+                    cleaning_sample__isnull=False,
                 ),
-                name="analytical_test_subject_of_three",
+                name="analytical_test_subject_of_four",
             ),
             models.UniqueConstraint(
                 fields=["pull", "test_code"],
@@ -251,6 +274,11 @@ class AnalyticalTest(models.Model):
                 fields=["reassessment", "test_code"],
                 condition=Q(kind="original"),
                 name="analytical_one_original_reassessment_test",
+            ),
+            models.UniqueConstraint(
+                fields=["cleaning_sample", "test_code"],
+                condition=Q(kind="original"),
+                name="analytical_one_original_cleaning_test",
             ),
             # A pull is retested on the material that was pulled: it has no other sample, and
             # its requirements are not replaced.
@@ -264,6 +292,12 @@ class AnalyticalTest(models.Model):
                 condition=Q(reassessment__isnull=True)
                 | Q(kind__in=["original", "retest", "rerun", "repeat"]),
                 name="analytical_reassessment_test_kind",
+            ),
+            # And a cleaning sample on the same sample: cleaning again is a new verification.
+            models.CheckConstraint(
+                condition=Q(cleaning_sample__isnull=True)
+                | Q(kind__in=["original", "retest", "rerun", "repeat"]),
+                name="analytical_cleaning_test_kind",
             ),
             # The record exists exactly when the test was recorded as not completed.
             models.CheckConstraint(
@@ -299,37 +333,66 @@ class AnalyticalTest(models.Model):
         return self.reassessment_id is not None
 
     @property
+    def is_cleaning(self):
+        return self.cleaning_sample_id is not None
+
+    @property
+    def subject_field(self):
+        """The column naming what the test belongs to: "lot", or one of ``DETACHED``."""
+        for field in DETACHED:
+            if getattr(self, f"{field}_id") is not None:
+                return field
+        return "lot"
+
+    @property
     def detached(self):
-        """A test of a stability pull or of a reassessment: it names no lot."""
+        """A test of a stability pull, a reassessment or a cleaning sample: it names no lot."""
         return self.lot_id is None
 
     @property
     def source_lot(self):
         """The lot the tested material comes from, for display: the lot under test or, for a
         stability test or a reassessment, the lot of the pull's study or the lot reassessed.
-        Neither is part of that lot's record."""
+        Neither is part of that lot's record. None for a cleaning sample, which comes from
+        production equipment."""
         if self.pull_id is not None:
             return self.pull.study.lot
         if self.reassessment_id is not None:
             return self.reassessment.lot
+        if self.cleaning_sample_id is not None:
+            return None
         return self.lot
 
     @property
+    def subject_number(self):
+        """The lot number shown with the test or, for a cleaning sample, the identifier of the
+        production equipment it was taken from."""
+        if self.cleaning_sample_id is not None:
+            return self.cleaning_sample.verification.version.plan.equipment
+        return self.source_lot.number
+
+    @property
     def sample_text(self):
-        """What was tested: the sample's reference, the stability pull or the reassessment."""
+        """What was tested: the sample's reference, the stability pull, the reassessment or the
+        cleaning sample."""
         if self.pull_id is not None:
             return self.pull.label
         if self.reassessment_id is not None:
             return self.reassessment.label
+        if self.cleaning_sample_id is not None:
+            return self.cleaning_sample.reference
         return self.sample.reference
 
     @property
     def material_text(self):
-        """What was tested, named: "sample S-1", "stability pull ..." or "reassessment RA-1"."""
+        """What was tested, named: "sample S-1", "stability pull ...", "reassessment RA-1" or
+        "cleaning sample CV-1-bowl"."""
         if self.pull_id is not None:
             return f"stability pull {self.pull.label}"
         if self.reassessment_id is not None:
             return f"{self.holder_word} {self.reassessment.label}"
+        if self.cleaning_sample_id is not None:
+            return f"cleaning sample {self.cleaning_sample.reference}"
         return f"sample {self.sample.reference}"
 
     @property
@@ -339,30 +402,38 @@ class AnalyticalTest(models.Model):
             return "Lot and stability pull"
         if self.reassessment_id is not None:
             return f"Lot and {self.holder_word}"
+        if self.cleaning_sample_id is not None:
+            return "Equipment and cleaning sample"
         return "Lot and sample"
 
     @property
     def subject_text(self):
-        """Lot and sample, lot and stability pull, or lot and reassessment, on one line."""
+        """Lot and sample, lot and stability pull, lot and reassessment, or equipment and
+        cleaning sample, on one line."""
         if self.lot_id is None:
-            return f"{self.source_lot.number} / {self.material_text}"
+            return f"{self.subject_number} / {self.material_text}"
         return f"{self.lot.number} / {self.sample.reference}"
 
     @property
     def material_taken(self):
-        """The material a test of a stability pull or a reassessment is retested or repeated
-        on, in words."""
+        """The material a test of a stability pull, a reassessment or a cleaning sample is
+        retested or repeated on, in words."""
         if self.reassessment_id is not None:
             return f"the sample taken for the {self.holder_word}"
+        if self.cleaning_sample_id is not None:
+            return "the cleaning sample"
         return "the material that was pulled"
 
     @property
     def holder_word(self):
-        """What an open investigation of this test holds: "lot", "pull" or "reassessment"."""
+        """What an open investigation of this test holds: "lot", "pull", "reassessment" or
+        "cleaning verification"."""
         if self.pull_id is not None:
             return "pull"
         if self.reassessment_id is not None:
             return self.reassessment.subject_name.lower()
+        if self.cleaning_sample_id is not None:
+            return "cleaning verification"
         return "lot"
 
     @property
@@ -375,11 +446,14 @@ class AnalyticalTest(models.Model):
     @property
     def subject_page(self):
         """(label, URL name, args) of the page the test is reached from: its lot's testing
-        page, its stability pull or its reassessment."""
+        page, its stability pull, its reassessment or its cleaning verification."""
         if self.pull_id is not None:
             return self.pull.label, "stability:pull_detail", [self.pull_id]
         if self.reassessment_id is not None:
             return self.reassessment.label, self.reassessment.detail_name, [self.reassessment_id]
+        if self.cleaning_sample_id is not None:
+            verification = self.cleaning_sample.verification
+            return verification.identifier, "cleaning:verification_detail", [verification.pk]
         return self.lot.number, "analytical:lot_testing", [self.lot_id]
 
     @cached_property
@@ -1183,6 +1257,8 @@ class SampleUse(models.Model):
             return self.sample.reference
         if self.test.pull_id is not None:
             return self.test.pull.label
+        if self.test.cleaning_sample_id is not None:
+            return self.test.cleaning_sample.reference
         return self.test.reassessment.sample_reference
 
     def __str__(self):

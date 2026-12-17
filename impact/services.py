@@ -538,6 +538,8 @@ def record_label(item):
     """The record as people name it."""
     target = item.target
     if item.kind == KIND.TEST:
+        if target.cleaning_sample_id is not None:
+            return f"{target.label} · {target.test_code} · equipment {target.subject_number}"
         return f"{target.label} · {target.test_code} · lot {target.source_lot.number}"
     if item.kind == KIND.LOT:
         return f"{target.number} · {target.material}"

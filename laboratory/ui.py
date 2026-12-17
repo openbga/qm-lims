@@ -86,6 +86,10 @@ SECTION_TABS = {
         ("Trend alerts", "trend_list"),
         ("Investigations", "investigation_list"),
     ],
+    "cleaning": [
+        ("Plans", "plan_list"),
+        ("Verifications", "verification_list"),
+    ],
     "planning": [
         ("Work list", "work_list"),
         ("Workload", "workload"),
@@ -260,13 +264,15 @@ def work_labels(pairs):
             "pull__study__lot",
             "pull__timepoint__condition",
             "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
         )
         for test in tests.select_related(*related):
             key = ("analytical.analyticaltest", str(test.pk))
             # A test of a stability pull or a reassessment names it where a lot's test names
-            # its sample.
-            lot = test.source_lot.number
-            labels[key] = f"{test.label} · lot {lot} · {test.material_text}"
+            # its sample; a cleaning sample's test names the production equipment instead.
+            lot = test.subject_number
+            where = "equipment" if test.cleaning_sample_id else "lot"
+            labels[key] = f"{test.label} · {where} {lot} · {test.material_text}"
             links[key] = reverse("analytical:test_detail", args=[test.pk])
             details[key] = {
                 "kind": "test",

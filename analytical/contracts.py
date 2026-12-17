@@ -1379,6 +1379,26 @@ def reassessments():
     return import_string(path)()
 
 
+def cleaning_samples():
+    """The configured source of cleaning verification samples
+    (settings.ANALYTICAL_CLEANING_SAMPLES); without one, no cleaning sample is tested here."""
+    path = getattr(settings, "ANALYTICAL_CLEANING_SAMPLES", "")
+    if not path:
+        raise ValidationError(
+            "Cleaning verification is not configured; cleaning samples are not tested here."
+        )
+    return import_string(path)()
+
+
+def detached_source(field):
+    """The source of what a test names instead of a lot (``AnalyticalTest.subject_field``)."""
+    return {
+        "pull": stability_pulls,
+        "reassessment": reassessments,
+        "cleaning_sample": cleaning_samples,
+    }[field]()
+
+
 INDIVIDUAL_ONLY = (
     "This test requires a result for each sampled container. A single pull or reassessment "
     "sample cannot supply individual container evidence."
@@ -1409,6 +1429,13 @@ def resolve_reassessment(reassessment):
     """``resolve`` for the reassessment of a released lot: ({test_code: payload}, hold
     reasons) for the required tests of the specifications in force for the lot."""
     return _resolve_detached(reassessments, reassessment)
+
+
+def resolve_cleaning_sample(sample):
+    """``resolve`` for a sample taken after cleaning: ({test_code: payload}, hold reasons) for
+    the residues of its location, each with the method version and limit of the approved plan
+    version."""
+    return _resolve_detached(cleaning_samples, sample)
 
 
 def assay_problem(spec, specs):

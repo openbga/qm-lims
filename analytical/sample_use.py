@@ -120,6 +120,10 @@ def withdrawal_of(use):
         return None
 
 
+CLEANING_SAMPLE = (
+    "A swab or rinse sample is taken for its tests and has no quantity to deduct: no quantity "
+    "used is recorded on it."
+)
 READ_WITH = (
     "sample",
     "aliquot",
@@ -175,6 +179,8 @@ def summary(uses):
 def _door(test=None, *, pull=None, reassessment=None):
     """The configured source of the pull or the reassessment (the test's, or the one given)
     when it describes the material its tests use (``material``), else None."""
+    if test is not None and test.cleaning_sample_id is not None:
+        return None  # a cleaning sample records no quantity (``record_refusal``)
     is_pull = pull is not None or (test is not None and test.pull_id is not None)
     try:
         door = stability_pulls() if is_pull else reassessments()
@@ -283,6 +289,8 @@ def record_refusal(test):
         return f"{test.label} is {test.get_state_display().lower()}: it records nothing more."
     if refusal := subject_refusal(test) or supplier_refusal(test):
         return refusal
+    if test.cleaning_sample_id is not None:
+        return CLEANING_SAMPLE
     if (material() if test.lot_id is not None else _door(test)) is None:
         return "Sample quantities are not configured in this deployment."
     return None

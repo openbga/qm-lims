@@ -193,6 +193,7 @@ def reviewed_tests(start, end):
         "pull__study__lot",
         "pull__timepoint__condition",
         "reassessment__lot",
+        "cleaning_sample__verification__version__plan",
         "submitted_by",
         "plan",
     )

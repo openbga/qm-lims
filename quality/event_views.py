@@ -4,6 +4,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -66,6 +67,8 @@ def event_link(request, pk, *, target="lot", change=None):
         subject = get_object_or_404(Lot, pk=pk)
 
     test = subject if isinstance(subject, AnalyticalTest) else None
+    if test is not None and test.cleaning_sample_id is not None:
+        raise Http404
     lot = test.source_lot if test else subject
     back = reverse("analytical:test_detail" if test else "quality:lot_detail", args=[subject.pk])
     if request.method == "GET":

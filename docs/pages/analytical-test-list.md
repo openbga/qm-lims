@@ -4,8 +4,8 @@ urls: analytical:test_list
 views: analytical.views.test_list
 templates: analytical/test_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_test_status.html
 models: analytical.AnalyticalTest, quality.SupplierResultAcceptance
-reviewed: 2026-12-15
-summary: Every analytical test of lot samples, stability pulls, reassessments and additional testing in one list. Find a test by lot, sample, study, reassessment sample or test code, see its status and open it.
+reviewed: 2026-12-16
+summary: Every analytical test of lot samples, stability pulls, reassessments, additional testing and cleaning samples in one list. Find a test by lot, sample, study, equipment or test code and open it.
 ---
 
 ## Common tasks
@@ -21,11 +21,11 @@ summary: Every analytical test of lot samples, stability pulls, reassessments an
 - Assign tests from a lot's testing page, a stability pull or a reassessment. Quality chooses additional tests when opening testing for an event.
 - "Not tested · supplier result" means a supplier's certificate result stands in place of the test. The Open status still lists it.
 - Out of specification lists tests that did not conform, awaiting review or reviewed, unless they were invalidated or superseded.
-- Stability pulls, reassessments and additional testing name their lot. Their results stay separate from the release tests.
+- Stability pulls, reassessments and additional testing name their lot; a cleaning sample names its production equipment. Their results stay separate from the release tests.
 
 ## Purpose
 
-List every analytical test, of a lot's testing, of a stability pull, of a reassessment or of additional testing after release, from assignment through independent review, so work can be found and opened.
+List every analytical test, of a lot's testing, of a stability pull, of a reassessment, of additional testing after release or of a cleaning sample, from assignment through independent review, so work can be found and opened.
 
 ## Who can use it
 

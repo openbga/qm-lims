@@ -218,6 +218,7 @@
     "worksheets/tests/test_entry_references.py::test_guided_steps_and_corrections_refuse_hidden_reference_fields",
 ]
 "OQ-005" = [
+    "cleaning/tests/",
     "catalog/tests/",
     "catalog/tests/test_attribute_schemes.py",
     "catalog/tests/test_decision_rules.py",
@@ -335,6 +336,8 @@
     "worksheets/tests/test_entry_references.py::test_lot_export_contains_the_linked_citation_history_only",
 ]
 "OQ-007" = [
+    "cleaning/tests/test_services.py",
+    "cleaning/tests/test_views.py",
     "analytical/tests/test_sample_units.py",
     "catalog/tests/test_sample_units.py",
     "e2e/test_sample_units_journey.py",
@@ -435,6 +438,9 @@
     "worksheets/tests/test_reading_upgrade.py",
 ]
 "OQ-008" = [
+    "e2e/test_cleaning_verification_journey.py",
+    "cleaning/tests/test_services.py",
+    "tests/test_demo_laboratory_cleaning.py",
     "e2e/test_additional_testing_journey.py",
     "tests/test_additional_testing.py",
     "tests/test_additional_testing_demo.py",
@@ -717,6 +723,7 @@
     "stability/tests/test_views.py::test_reserve_and_obligation_pages",
 ]
 "OQ-014" = [
+    "cleaning/tests/test_archive.py",
     "e2e/test_additional_testing_journey.py",
     "tests/test_additional_testing.py",
     "tests/test_additional_testing_demo.py",

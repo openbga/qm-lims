@@ -26,6 +26,8 @@ EXEMPT_NAMES = {
     "core:preference": "POST-only save of a presentation preference (core/preferences.py).",
     "quality:dashboard": "The home address: redirects to the person's dashboard tab "
     "(quality-analyst-dashboard.md, quality-flow.md) without rendering a page.",
+    "cleaning:sample_detail": "Redirects a cleaning sample (a scanned label) to its "
+    "verification (cleaning-verification-detail.md) without rendering a page.",
     "planning:take": "POST-only: the Assign to me button of a work list row; documented with the "
     "work list (planning-work-list.md).",
     "analytical:test_start": "POST-only: the Record testing started button of the test page; "

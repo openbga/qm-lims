@@ -231,6 +231,18 @@ FORM_SURFACES = {
     "trending:evaluation_findings": ("lg", ("quality",)),
     "trending:evaluation_conclude": ("lg", ("quality",)),
     "trending:product_review_export": ("md", ("admin", "auditor", "quality")),
+    # Cleaning verification
+    "cleaning:plan_new": ("lg", ("quality",)),
+    "cleaning:version_draft": ("sm", ("quality",)),
+    "cleaning:version_change": ("md", ("quality",)),
+    "cleaning:location_add": ("md", ("quality",)),
+    "cleaning:residue_add": ("md", ("quality",)),
+    "cleaning:line_remove": ("sm", ("quality",)),
+    "cleaning:version_approve": ("lg", ("quality",)),
+    "cleaning:verification_new": ("md", ("analyst",)),
+    "cleaning:sample_new": ("md", ("analyst",)),
+    "cleaning:visual_record": ("md", ("analyst",)),
+    "cleaning:verification_conclude": ("lg", ("quality",)),
     # Environmental and utility monitoring
     "monitoring:point_new": ("md", ("quality",)),
     "monitoring:point_retire": ("sm", ("quality",)),

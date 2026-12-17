@@ -17,8 +17,8 @@
           <td>{% if row.reasons %}{% status label="Not right first time" tone="warning" plain=True %}{% for reason in row.reasons %}<span class="vr-sub">{{ reason }}</span>{% endfor %}{% else %}{% status label="Right first time" tone="success" plain=True %}{% endif %}</td>
           {% if t.pull_id %}
           <td><a class="vr-id-link" href="{% url 'stability:pull_detail' t.pull_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">stability pull {{ t.pull.label }}</span></td>
-          {% elif t.reassessment_id %}
-          <td><a class="vr-id-link" href="{{ t.subject_url }}">{{ t.source_lot.number }}</a><span class="vr-sub">{{ t.material_text }}</span></td>
+          {% elif t.reassessment_id or t.cleaning_sample_id %}
+          <td><a class="vr-id-link" href="{{ t.subject_url }}">{{ t.subject_number }}</a><span class="vr-sub">{{ t.material_text }}</span></td>
           {% else %}
           <td><a class="vr-id-link" href="{% url 'analytical:lot_testing' t.lot_id %}">{{ t.lot.number }}</a><span class="vr-sub">sample {{ t.sample.reference }}</span></td>
           {% endif %}

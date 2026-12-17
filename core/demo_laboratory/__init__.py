@@ -4,7 +4,8 @@ seed_demo --journey after the accounts and the draft configuration.
 Everything is created through the application's public services by the demo_<role> accounts,
 each within its role and never signing what it authored, in this order: the configuration is
 approved (and two drafts are left for demo_quality to approve), then the lots, the stability
-study (on a released lot), environmental monitoring, laboratory resources and a periodic review.
+study (on a released lot), environmental monitoring, laboratory resources, cleaning verification
+and a periodic review.
 Signing verifies a PIN outside any transaction, so each step commits on its own: a seed that
 stops part way leaves what it made, and the reset that runs it erases everything before it
 starts again.
@@ -17,6 +18,7 @@ from validation.models import ReviewFinding
 
 from . import containers
 from .additional_testing import seed_additional_testing
+from .cleaning import seed_cleaning
 from .configuration import approve_configuration, draft_changes
 from .context import FIRST_LOT, LAST_FINDING, Context
 from .history import seed_quality_history
@@ -64,6 +66,7 @@ def seed_laboratory(ctx):
     seed_monitoring(ctx)
     seed_resources(ctx)
     seed_instrument_checks(ctx)
+    seed_cleaning(ctx)
     seed_sample_units(ctx)
     seed_reconfirmation(ctx)
     seed_reviews(ctx)

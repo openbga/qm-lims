@@ -67,12 +67,14 @@ from .contracts import (
     canonical_hash,
     container_records,
     contract_source,
+    detached_source,
     inspection_refusal,
     parse_method,
     reassessments,
     reported_source,
     require_additional_rules,
     resolve,
+    resolve_cleaning_sample,
     resolve_pull,
     resolve_reassessment,
     reviewers,
@@ -83,6 +85,7 @@ from .contracts import (
 )
 from .gates import data_author_ids, investigation_author_ids
 from .models import (
+    DETACHED,
     AnalyticalTest,
     Investigation,
     InvestigationEntry,
@@ -151,16 +154,15 @@ def _lock_subjects(*tests):
 
 def _lock_evidence(*tests):
     """Lock what the tests belong to and return it: their lots, then their stability pulls,
-    then their reassessments. A lot that left quarantine and a pull or a reassessment that
-    takes no more testing are refused."""
+    then their reassessments, then the verifications of their cleaning samples. A lot that
+    left quarantine and a subject that takes no more testing are refused."""
     lots = _lock_lots(*(test.lot_id for test in tests if test.lot_id is not None))
-    pull_ids = {test.pull_id for test in tests if test.pull_id is not None}
-    reassessment_ids = {t.reassessment_id for t in tests if t.reassessment_id is not None}
-    return [
-        *lots,
-        *(stability_pulls().lock(pull_ids) if pull_ids else []),
-        *(reassessments().lock(reassessment_ids) if reassessment_ids else []),
-    ]
+    subjects = [*lots]
+    for field in DETACHED:
+        ids = {getattr(t, f"{field}_id") for t in tests} - {None}
+        if ids:
+            subjects.extend(detached_source(field).lock(ids))
+    return subjects
 
 
 def subject_refusal(test):
@@ -184,10 +186,9 @@ def evidence_refusal(test):
     """
     if test.lot_id is not None:
         return quarantine_refusal(test.lot)
+    field = test.subject_field
     try:
-        if test.pull_id is not None:
-            return stability_pulls().refusal(test.pull)
-        return reassessments().refusal(test.reassessment)
+        return detached_source(field).refusal(getattr(test, field))
     except ValidationError as exc:
         return " ".join(exc.messages)
 
@@ -202,12 +203,13 @@ def _bump(*subjects):
 
 STALE = "Record changed. Reload and review before continuing."
 # Tests whose evidence can still change: of a lot in quarantine, of a stability pull that
-# was pulled and not yet accepted, in a study that is still active, or of an open
-# reassessment.
+# was pulled and not yet accepted, in a study that is still active, of an open
+# reassessment, or of a sample of an open cleaning verification.
 IN_PROGRESS_SUBJECT = (
     Q(lot__state="quarantine")
     | Q(pull__state="pulled", pull__study__state="active")
     | Q(reassessment__state="open")
+    | Q(cleaning_sample__verification__state="open")
 )
 
 
@@ -501,6 +503,46 @@ def assign_reassessment_tests(*, actor, reassessment, reason, criteria_hash):
         reason=reason,
         criteria_hash=criteria_hash,
     )
+
+
+def assign_cleaning_tests(*, actor, sample, reason):
+    """Create the tests of a sample taken after cleaning: one for each residue of its location,
+    under the method version and limit of the approved plan version it was taken under. The
+    cleaning module calls it in the transaction that logs the sample, holding its verification
+    locked, so nothing else is assigned to the sample. All or nothing: a residue that cannot be
+    resolved (its method version no longer in force) assigns nothing and raises the reasons.
+    The tests belong to the sample and name no lot."""
+    require_role(actor, ANALYST)
+    _require_reason(reason)
+    with transaction.atomic():
+        accepted, holds = resolve_cleaning_sample(sample)
+        if holds:
+            raise ValidationError(holds)
+        if not accepted:
+            raise ValidationError("The location has no residue to test.")
+        created = []
+        for code, payload in accepted.items():
+            test = AnalyticalTest.objects.create(
+                cleaning_sample=sample,
+                test_code=code,
+                requirement=payload,
+                requirement_hash=canonical_hash(payload),
+                created_by=actor,
+            )
+            created.append(test)
+            record_event(
+                actor=actor,
+                action="test.assigned",
+                obj=test,
+                after={
+                    "cleaning_sample": sample.pk,
+                    "test_code": code,
+                    "requirement": payload["source"],
+                    "requirement_hash": test.requirement_hash,
+                },
+                reason=reason,
+            )
+        return created
 
 
 def _reading(spec, value, qualifier, outcome, observed_text):
@@ -1068,6 +1110,7 @@ def stage_siblings(test):
             sample_id=test.sample_id,
             pull_id=test.pull_id,
             reassessment_id=test.reassessment_id,
+            cleaning_sample_id=test.cleaning_sample_id,
             investigation_id=test.investigation_id,
             state__in=COUNTING_STATES,
         )
@@ -2325,6 +2368,7 @@ def _repeat(actor, test, sample_id):
         sample_id=sample_id if test.lot_id is not None else None,
         pull_id=test.pull_id,
         reassessment_id=test.reassessment_id,
+        cleaning_sample_id=test.cleaning_sample_id,
         test_code=test.test_code,
         requirement=test.requirement,
         requirement_hash=test.requirement_hash,
@@ -2340,6 +2384,7 @@ def _repeat(actor, test, sample_id):
             "sample": child.sample_id,
             "pull": child.pull_id,
             "reassessment": child.reassessment_id,
+            "cleaning_sample": child.cleaning_sample_id,
             "test_code": child.test_code,
             "requirement_hash": child.requirement_hash,
             "repeats": test.pk,
@@ -2649,17 +2694,30 @@ def reject_batch(*, actor, pin, batch, expected_revision, reason):
             reassessments().lock(reassessment_ids, refuse=False) if reassessment_ids else []
         )
         finished = {item.pk for item in reassessed if item.closed}
+        # A cleaning sample's tests are locked through its verification: the source returns
+        # the verifications, each with the ids of its samples.
+        cleaning_ids = {t.cleaning_sample_id for t in tests if t.cleaning_sample_id is not None}
+        verifications = (
+            detached_source("cleaning_sample").lock(cleaning_ids, refuse=False)
+            if cleaning_ids
+            else []
+        )
+        concluded = {
+            sample_id for item in verifications if item.closed for sample_id in item.sample_ids
+        }
         tests = [
             t
             for t in tests
             if t.pull_id not in closed
             and t.reassessment_id not in finished
+            and t.cleaning_sample_id not in concluded
             and t.lot_id not in ended
         ]
         subjects = [
             *(lot for lot in lots if lot.pk not in ended),
             *(pull for pull in pulls if pull.pk not in closed),
             *(item for item in reassessed if item.pk not in finished),
+            *(item for item in verifications if not item.closed),
         ]
         for test in tests:
             if test.state not in OPEN_STATES:
@@ -2675,6 +2733,7 @@ def reject_batch(*, actor, pin, batch, expected_revision, reason):
                 sample_id=test.sample_id,
                 pull_id=test.pull_id,
                 reassessment_id=test.reassessment_id,
+                cleaning_sample_id=test.cleaning_sample_id,
                 test_code=test.test_code,
                 requirement=test.requirement,
                 requirement_hash=test.requirement_hash,
@@ -2882,12 +2941,18 @@ PULL_RESAMPLE = (
 REASSESSMENT_RESAMPLE = (
     "A reassessment is tested on the sample taken for it: authorize a retest of that sample."
 )
+CLEANING_RESAMPLE = (
+    "A cleaning sample has no other sample: authorize a retest of that sample, or clean again "
+    "and start a new verification."
+)
 
 
 def no_other_sample(test):
-    """Why a test of a stability pull or a reassessment is not resampled."""
+    """Why a test of a stability pull, a reassessment or a cleaning sample is not resampled."""
     if test.pull_id is not None:
         return PULL_RESAMPLE
+    if test.cleaning_sample_id is not None:
+        return CLEANING_RESAMPLE
     if test.reassessment.event:
         return "Additional testing uses one sample. Authorize a retest of that sample."
     return REASSESSMENT_RESAMPLE
@@ -2928,6 +2993,7 @@ def authorize_retest(*, actor, pin, investigation, expected_revision, kind, reas
             sample_id=target,
             pull_id=original.pull_id,
             reassessment_id=original.reassessment_id,
+            cleaning_sample_id=original.cleaning_sample_id,
             test_code=original.test_code,
             requirement=original.requirement,
             requirement_hash=original.requirement_hash,

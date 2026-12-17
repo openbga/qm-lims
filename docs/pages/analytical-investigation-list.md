@@ -4,7 +4,7 @@ urls: analytical:investigation_list
 views: analytical.views.investigation_list
 templates: analytical/investigation_list.html, includes/section_tabs.html, includes/pagination.html, analytical/_investigation_status.html
 models: analytical.Investigation
-reviewed: 2026-12-15
+reviewed: 2026-12-16
 summary: Out-of-specification investigations, open ones by default. An open investigation holds the lot, stability pull, reassessment or additional testing until quality signs a conclusion.
 ---
 
@@ -63,7 +63,7 @@ List out-of-specification investigations. Until quality signs a conclusion, the 
 | Find | — | Text | No | Matches lot number, stability study identifier, the lot number of a stability study or of a reassessment or additional testing, or test code (case-insensitive). Placeholder "Lot, study or test code" |
 | Status (filter) | `Investigation.phase` | Open, Closed, All investigations | No | Open means not closed |
 | Phase (filter) | `Investigation.phase` | Any phase, Phase I laboratory, Phase II full-scale | No | Shows only investigations in that phase; combined with Status. With Status Closed, a phase leaves nothing, as a closed investigation has neither phase. Default: any phase |
-| Status (column) | `Investigation.phase`, `outcome` | Text | — | Phase I open · lot held; Phase II open · lot held ("pull held" instead of "lot held" for a stability test, "reassessment held" for a reassessment test, “additional testing held” for a test after release for an event); Closed · OOS confirmed; Closed · original invalidated |
+| Status (column) | `Investigation.phase`, `outcome` | Text | — | Phase I open · lot held; Phase II open · lot held ("pull held" instead of "lot held" for a stability test, "reassessment held" for a reassessment test, “additional testing held” for a test after release for an event, "verification held" for a cleaning sample's test); Closed · OOS confirmed; Closed · original invalidated |
 | Trigger | `Investigation.trigger` | Text | — | Why it was opened |
 | Opened | `Investigation.opened_at` | Date and time | — | When it was opened |
 

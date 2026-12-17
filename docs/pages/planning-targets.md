@@ -4,7 +4,7 @@ urls: planning:targets
 views: planning.views.targets
 templates: planning/targets.html
 models: planning.Target, planning.Threshold
-reviewed: 2026-12-13
+reviewed: 2026-12-16
 summary: How many calendar days a test of each kind of work is due after it is assigned, and after how many days a waiting item counts as waiting too long, with every change of both. Quality changes them.
 ---
 
@@ -12,7 +12,7 @@ summary: How many calendar days a test of each kind of work is due after it is a
 
 ### See the targets in force
 
-1. Read [[Targets in force]]: lot testing, stability testing and reassessment testing.
+1. Read [[Targets in force]]: lot testing, stability testing, reassessment testing and cleaning verification testing.
 
 ### See the attention thresholds in force
 
@@ -41,7 +41,7 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 ## Layout
 
 - **Section tabs** (Work list, Workload, Reminders, Figures, Reviewed tests and Lots and investigations (for reviewers, quality, auditors and administrators), Targets and thresholds), title, the introduction and, for quality, **Change targets** and **Change thresholds**.
-- **Targets in force**: Work (Lot testing, Stability testing, Reassessment testing), Target ("N days" or "No target"), Since, Set by.
+- **Targets in force**: Work (Lot testing, Stability testing, Reassessment testing, Cleaning verification testing), Target ("N days" or "No target"), Since, Set by.
 - **Target changes**: every target set, newest first: Set, Work, Target, Set by, Reason. **Columns** chooses which columns show and their order, saved for your account. Footer: "Showing X–Y of N changes"; **Rows per page** (25, 50 or 100), applied as soon as it is chosen (when scripts are off, **Show** applies it); and, with more than one page, first, previous, "Page N of M", next and last page buttons. Empty: "No target set yet".
 - **Attention thresholds in force**: Queue (Review, Quality assessment, Investigation, Impact assessment), Threshold ("N days" or "No threshold"), Since, Set by ("—" when never set).
 - **Threshold changes**: every threshold set, newest first: Set, Queue, Threshold, Set by, Reason, with its own **Columns**, footer ("Showing X–Y of N threshold changes"), **Rows per page** and page buttons. Empty: "No threshold set yet", "Without a threshold nothing is counted as waiting too long."
@@ -61,7 +61,7 @@ Shows the laboratory's turnaround targets, the number of calendar days after ass
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Work | `Target.work` | Lot testing, Stability testing, Reassessment testing | — | The kind of work: a test of a lot, of a stability pull or of a reassessment of a released lot |
+| Work | `Target.work` | Lot testing, Stability testing, Reassessment testing, Cleaning verification testing | — | The kind of work: a test of a lot, of a stability pull, of a reassessment of a released lot or of a cleaning sample |
 | Target | `Target.days` | Calendar days, 1 to 365 | — | Days from the day a test is assigned to its due date; "No target" when none is set |
 | Since / Set | `Target.set_at` | Date and time | — | When the target was set |
 | Set by | `Target.set_by` | Person | — | Who set it |

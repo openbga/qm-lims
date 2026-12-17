@@ -130,6 +130,7 @@ def filter_work(tests, data, user, today, now=None):
             | Q(pull__study__identifier__icontains=query)
             | Q(pull__study__lot__number__icontains=query)
             | Q(reassessment__lot__number__icontains=query)
+            | Q(cleaning_sample__reference__icontains=query)
             | Q(test_code__icontains=query)
         )
     if data.get("due"):
@@ -258,6 +259,7 @@ def _plan_rows(tests, today):
             "pull__study__lot",
             "pull__timepoint__condition",
             "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
             "plan__analyst",
             "plan__equipment",
         )
@@ -863,6 +865,7 @@ def search_reviewed(tests, query):
         | Q(pull__study__identifier__icontains=query)
         | Q(pull__study__lot__number__icontains=query)
         | Q(reassessment__lot__number__icontains=query)
+        | Q(cleaning_sample__reference__icontains=query)
         | Q(test_code__icontains=query)
         | Q(material__icontains=query)
     )
@@ -957,7 +960,7 @@ def _csv_lines(tests):
                 test.test_code,
                 test.get_kind_display(),
                 figure_rules.WORK_LABELS.get(test.work, test.work),
-                test.source_lot.number,
+                test.subject_number,
                 test.material,
                 test.method,
                 test.requirement.get("method", {}).get("revision", ""),
@@ -1221,7 +1224,12 @@ def _quality_list(request, *, lots):
     if lots:
         sorts["time"] = "qc_days"
     else:
-        records = records.select_related("lot", "pull__study__lot", "reassessment__lot")
+        records = records.select_related(
+            "lot",
+            "pull__study__lot",
+            "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
+        )
     return _records_page(
         request,
         form,

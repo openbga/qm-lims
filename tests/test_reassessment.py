@@ -479,7 +479,9 @@ def test_the_database_guards_a_reassessment(world):
         Reassessment.objects.filter(pk=done.pk).update(retest_on=today() + timedelta(days=95))
     # A reassessment's test stays with it: a linked test cannot move to the lot.
     test = AnalyticalTest.objects.filter(reassessment=done).first()
-    with pytest.raises(DatabaseError, match="reassessment of the test it follows"):
+    with pytest.raises(
+        DatabaseError, match="reassessment or cleaning sample of the test it follows"
+    ):
         with transaction.atomic():
             AnalyticalTest.objects.create(
                 pull=None,

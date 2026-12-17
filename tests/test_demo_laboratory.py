@@ -95,14 +95,15 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     # plus a separate device rule for the supplier comparison.
     scoped = RuleSet.objects.get(code="device-supplier", status="approved")
     assert approvals.filter(object_type="core.ruleset", object_id=str(scoped.pk)).count() == 1
-    # Sample units add one rule set, one method, one specification and one sampling plan.
+    # Sample units add one rule set, one method, one specification and one sampling plan;
+    # cleaning verification adds its swab method.
     assert {kind: approvals.filter(object_type=kind).count() for kind in configuration} == {
         "core.ruleset": 5 + 2,
-        "catalog.methodrevision": 14,
+        "catalog.methodrevision": 14 + 1,
         "catalog.specificationrevision": 5 + 2,
         "sampling.samplingplanrevision": 5 + 3,
     }
-    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3 + 4
+    assert approvals.count() == 5 + 13 + 5 + 5 + 1 + 3 + 4 + 1
     assert {s.signer.username for s in approvals} == {"demo_quality"}
     # No signature by the person who recorded what it signs: the analyst and the configuration
     # author sign nothing, and every lot record is someone else's.
@@ -230,12 +231,16 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
     deadlines = period_measures.calibrations(history_start, today).order_by("due_date")
     assert list(deadlines.values_list("timely", flat=True)) == [False, True] * 3
     concluded = period_measures.investigation_records(history_start, today, "")
-    assert concluded.count() == 8
+    # The scenario's history, and the investigation of the cleaning verification that failed,
+    # concluded on the day of the seed.
+    assert concluded.count() == 8 + 1
+    history = concluded.filter(test__cleaning_sample__isnull=True)
+    assert history.count() == 8
     assert all(
         case.demo_on is not None
         and case.closed_at >= reset_started
         and (case.concluded_on - case.opened_on).days in (1, 3)
-        for case in concluded
+        for case in history
     )
     lot_markers = AuditEvent.objects.filter(
         action=figures.DEMO_DAY_ACTION, object_type="quality.lot"
@@ -274,20 +279,35 @@ def test_the_reset_seeds_work_in_every_queue_the_dashboards_will_show(
         page = client.get(reverse("planning:quality_figures"))
         assert page.status_code == 200 and page.context["has_demo"]
         current, previous = (period["measures"] for period in page.context["periods"])
-        for result, decided, share, median, ninth in (
-            (current, 5, 60, "4.0", 45),
-            (previous, 2, 50, "7.5", 10),
+        # The current month also counts the investigation of the cleaning verification that
+        # failed, confirmed and concluded on the day of the seed: one more case, one more
+        # confirmed outcome and conclusion, and a shorter median time to conclude.
+        cleaning = {
+            "oos": 1,
+            "confirmed": 1,
+            "concluded": 1,
+            "case_confirmed": 1,
+        }
+        for result, decided, share, median, ninth, extra, shares in (
+            (current, 5, 60, "4.0", 45, cleaning, (33, "1.0")),
+            (previous, 2, 50, "7.5", 10, {}, (50, "2.0")),
         ):
             assert (result["decided"], result["released_share"]) == (decided, share)
             assert (result["median"], result["ninth"]) == (Decimal(median), ninth)
-            assert (result["oos"], result["invalidated_share"]) == (3, 50)
-            assert all(result[key] == 1 for key in ("invalidated", "confirmed", "open"))
-            assert (result["concluded"], result["case_confirmed"], result["case_invalidated"]) == (
-                2,
-                1,
-                1,
-            )
-            assert result["case_median"] == Decimal("2.0") and result["case_ninth"] == 3
+            expected = {
+                "oos": 3,
+                "invalidated": 1,
+                "confirmed": 1,
+                "open": 1,
+                "concluded": 2,
+                "case_confirmed": 1,
+                "case_invalidated": 1,
+            }
+            assert {key: result[key] for key in expected} == {
+                key: value + extra.get(key, 0) for key, value in expected.items()
+            }
+            assert result["invalidated_share"] == shares[0]
+            assert result["case_median"] == Decimal(shares[1]) and result["case_ninth"] == 3
             assert result["threshold"] == 7 and result["beyond"] == 1
             assert result["calibrations"] == 1
         assert current["calibration_share"] == 100 and previous["calibration_share"] == 0

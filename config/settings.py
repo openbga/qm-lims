@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "planning",
     "trending",
     "monitoring",
+    "cleaning",
     "worksheets",
     "validation",
     "whatsnew",
@@ -308,6 +309,10 @@ ANALYTICAL_STABILITY_PULLS = "config.integrations.StabilityPulls"
 # requirements in force, whether the reassessment still takes testing, and for its lock. Without
 # this setting no reassessment is tested in the system.
 ANALYTICAL_REASSESSMENTS = "config.integrations.Reassessments"
+# Or to a sample taken from production equipment after cleaning: the testing module asks the
+# cleaning module for the residues and limits of the approved plan, whether the verification
+# still takes testing, and for its lock. Without this setting no cleaning sample is tested.
+ANALYTICAL_CLEANING_SAMPLES = "config.integrations.CleaningSamples"
 # Reviewing or returning a test asks the laboratory module whether the reviewer holds a current
 # qualification to review the method, where the test's approved method version asks for one.
 # The system check analytical.E001 refuses to start without it.

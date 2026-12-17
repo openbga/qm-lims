@@ -6,6 +6,7 @@
   <li>{% include "analytical/_investigation_status.html" with inv=inv plain=True only %}</li>
   {% if inv.lot_id %}<li>Lot <a class="vr-id-link" href="{% url 'analytical:lot_testing' inv.lot_id %}">{{ inv.lot.number }}</a></li>
   {% elif inv.test.reassessment_id %}<li>{{ inv.test.reassessment.subject_name }} <a class="vr-id-link" href="{{ inv.test.subject_url }}">{{ inv.test.reassessment.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>
+  {% elif inv.test.cleaning_sample_id %}<li>Cleaning verification <a class="vr-id-link" href="{{ inv.test.subject_url }}">{{ inv.test.cleaning_sample.verification.identifier }}</a> · equipment <span class="vr-id">{{ inv.test.subject_number }}</span></li>
   {% else %}<li>Stability pull <a class="vr-id-link" href="{% url 'stability:pull_detail' inv.test.pull_id %}">{{ inv.test.pull.label }}</a> · lot <span class="vr-id">{{ inv.test.source_lot.number }}</span></li>{% endif %}
   <li>Opened {{ inv.opened_at|when:"record" }}</li>
   <li>Revision {{ inv.revision }}</li>
@@ -22,6 +23,8 @@
 {% notice tone="hold" label="Additional testing held" class="text-break" %}{{ inv.trigger }}. Conclude this investigation before signing the comparison for {{ inv.test.reassessment.label }}. A confirmed failure needs a linked impact assessment or a reason none is needed. The signed QC disposition stays unchanged.{% endnotice %}
 {% elif inv.test.reassessment_id %}
 {% notice tone="hold" label="Reassessment held" class="text-break" %}{{ inv.trigger }}. Reassessment {{ inv.test.reassessment.label }} cannot be concluded until quality signs a conclusion of this investigation. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported. A confirmed failure is concluded on the reassessment as the end of the lot's use. The record of lot {{ inv.test.source_lot.number }} is not changed by this investigation.{% endnotice %}
+{% elif inv.test.cleaning_sample_id %}
+{% notice tone="hold" label="Verification held" class="text-break" %}{{ inv.trigger }}. Cleaning verification {{ inv.test.cleaning_sample.verification.identifier }} cannot be concluded until quality signs a conclusion of this investigation. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported. Cleaning again starts a new verification, and this one stays on the record.{% endnotice %}
 {% else %}
 {% notice tone="hold" label="Pull held" class="text-break" %}{{ inv.trigger }}. Stability pull {{ inv.test.pull.label }} cannot be accepted until quality signs a conclusion. Retests never replace the original result unless the conclusion documents an assignable cause; averaging or discarding the original is not supported. The record of lot {{ inv.test.source_lot.number }} is not changed by this investigation: whether the lot needs a hold or other action is for quality to decide.{% endnotice %}
 {% endif %}
