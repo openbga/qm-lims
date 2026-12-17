@@ -1071,6 +1071,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Equipment work with a service report and identity changes no longer fail when server clocks differ · Laboratory · 2026-12-16
+
+  Recording maintenance or a repair with a service report, or changing an instrument's manufacturer, model or serial number, could fail with a server error when the database server's clock ran slightly ahead of the application server's. Both now succeed whatever the difference between the two clocks.
+
+  In the application: **Equipment**
+
+  > **Technical notes**
+  >
+  > - Migration `laboratory.0021_equipment_log_clock`. A service report's upload time now comes from the database (`statement_timestamp()` as the column default), so the guard that accepts a report only in the transaction that stores its work compares one clock with itself.
+  > - The guard on equipment identity changes no longer compares the audit entry's time with the transaction start. It still requires the reasoned `equipment.identity_changed` entry that states the identity and revision before and after the change.
+  > - No data changes and no upgrade steps.
+
 - **Fixed**: Linked identifiers keep their figures, and every table opens with the row's link · Whole application · 2026-12-15 · [#213](https://github.com/openbga/qm-lims/pull/213)
 
   Clickable test, lot, sample, investigation, certificate, protocol, point, version and other identifiers in page text, notices, facts and table cells, across every section, keep the identifier figures (a slashed zero, bold outside tables) in the link colour. They stay on one line, so they no longer break at a hyphen in a narrow notice, and the comma or full stop after them stays on their line. The first column of the tables on record pages (monitoring, stability, supplier qualification, validation and the other generic records), the lot record and the specification, certificate, method, test plan and dashboard pages now reads like the lists, and hovering a row with a link highlights the whole row, its first cell included. On a test record, the lot, stability pull or reassessment link in the page header now shows in the link colour.

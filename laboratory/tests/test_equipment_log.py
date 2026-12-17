@@ -1,6 +1,7 @@
 """Equipment log, attached evidence and verification after work."""
 
-from datetime import timedelta
+import hashlib
+from datetime import datetime, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -83,6 +84,64 @@ def test_identity_requires_quality_a_reason_and_a_current_revision(people):
     with pytest.raises(DatabaseError), transaction.atomic():
         Equipment.objects.filter(pk=item.pk).update(asset_id="other")
     cleared = identity(people, changed, model="", serial_number="", manufacturer="")
+    assert cleared.serial_number == ""
+
+
+def test_a_database_clock_ahead_of_the_application_refuses_no_valid_change(people, monkeypatch):
+    """The database server's clock is not the application's. With the application an hour
+    behind, a report stored with its work and an audited identity change are still accepted."""
+    item = make_equipment(people)
+    real = timezone.now
+    monkeypatch.setattr(timezone, "now", lambda: real() - timedelta(hours=1))
+    entry = repair(people, item, report=upload())
+    item.refresh_from_db()
+    changed = identity(people, item)
+    monkeypatch.undo()
+    assert changed.serial_number == "SN-012"
+    # The report's time is the database's, not the application's hour-old one.
+    assert entry.report.uploaded_at > timezone.now() - timedelta(minutes=5)
+    event = AuditEvent.objects.get(action="equipment.identity_changed")
+    assert event.occurred_at < timezone.now() - timedelta(minutes=55)
+
+
+def test_a_report_stored_earlier_cannot_support_new_work(people):
+    item = make_equipment(people)
+    content = b"synthetic report"
+    stored = ServiceReport.objects.create(
+        filename="service.html",
+        content=content,
+        size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        uploaded_by=people["analyst"],
+    )
+    assert isinstance(stored.uploaded_at, datetime)  # read back from the database
+    with pytest.raises(DatabaseError, match="stored with the work"), transaction.atomic():
+        EquipmentWork.objects.create(
+            equipment=item,
+            kind="repair",
+            performed_at=timezone.now(),
+            recorded_by=people["analyst"],
+            description="Test",
+            provider="External",
+            requires_check=False,
+            report=stored,
+        )
+    assert not EquipmentWork.objects.exists()
+
+
+def test_the_audit_entry_of_an_earlier_identity_change_does_not_cover_a_later_one(people):
+    item = make_equipment(people)
+    changed = identity(people, item)
+    cleared = identity(people, changed, manufacturer="", model="", serial_number="")
+    # The same identity as the first change, at a later revision: its entry names another one.
+    with pytest.raises(DatabaseError, match="reasoned audit entry"), transaction.atomic():
+        Equipment.objects.filter(pk=item.pk).update(
+            manufacturer="Synthetic Instruments",
+            model="B100",
+            serial_number="SN-012",
+            revision=cleared.revision + 1,
+        )
+    cleared.refresh_from_db()
     assert cleared.serial_number == ""
 
 
