@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, URLValidator
 from django.db import models
 from django.db.models import Case, F, Func, Q, When
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Now
 from django.utils import timezone
 
 from core import device_formats
@@ -76,7 +76,9 @@ class ServiceReport(models.Model):
     sha256 = models.CharField(max_length=64)
     content = models.BinaryField()
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    uploaded_at = models.DateTimeField(auto_now_add=True)
+    # The database's clock, not the application's: the database compares it with the start of
+    # the transaction to accept a report only with the work it supports.
+    uploaded_at = models.DateTimeField(db_default=Now(), editable=False)
 
     class Meta:
         constraints = [
