@@ -141,8 +141,11 @@ def test_the_audit_entry_of_an_earlier_identity_change_does_not_cover_a_later_on
             serial_number="SN-012",
             revision=cleared.revision + 1,
         )
+    # Nor can the revision be set back so that the first entry fits again.
+    with pytest.raises(DatabaseError, match="never goes back"), transaction.atomic():
+        Equipment.objects.filter(pk=item.pk).update(revision=item.revision)
     cleared.refresh_from_db()
-    assert cleared.serial_number == ""
+    assert cleared.serial_number == "" and cleared.revision == item.revision + 2
 
 
 def test_previous_version_can_register_equipment_during_deployment(people):

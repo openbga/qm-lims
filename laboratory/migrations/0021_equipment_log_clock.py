@@ -9,8 +9,9 @@ A service report now takes its time from the database, so the work guard compare
 database's clock with itself and still accepts a report only in the transaction that stores it.
 
 The identity guard no longer compares times. The audit entry it requires already states the
-identity and the revision before and after the change, and a revision is used once, so no entry
-of an earlier change can stand in for it.
+identity and the revision before and after the change. The guard now also refuses a revision
+that goes back, so a revision is used once and no entry of an earlier change can stand in for a
+later one.
 """
 
 import django.db.models.functions.datetime
@@ -27,7 +28,7 @@ BEGIN
   END IF;
   IF to_jsonb(OLD) - changeable IS DISTINCT FROM to_jsonb(NEW) - changeable THEN
     RAISE EXCEPTION 'Equipment identity is immutable';
-  END IF;
+  END IF;%(once)s
   IF (NEW.manufacturer, NEW.model, NEW.serial_number) IS DISTINCT FROM
      (OLD.manufacturer, OLD.model, OLD.serial_number) THEN
     IF NEW.revision <> OLD.revision + 1
@@ -36,7 +37,7 @@ BEGIN
        OR NOT EXISTS (
          SELECT FROM core_auditevent a
          WHERE a.object_type = 'laboratory.equipment' AND a.object_id = OLD.id::text
-           AND a.action = 'equipment.identity_changed' AND a.reason !~ '^\s*$'%s
+           AND a.action = 'equipment.identity_changed' AND a.reason !~ '^\s*$'%(timed)s
            AND a.before @> jsonb_build_object('manufacturer', OLD.manufacturer,
                  'model', OLD.model, 'serial_number', OLD.serial_number, 'revision', OLD.revision)
            AND a.after @> jsonb_build_object('manufacturer', NEW.manufacturer,
@@ -49,8 +50,15 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 """
+# A revision never goes back (an update that leaves the identity alone may keep it).
+ONCE = """
+  IF NEW.revision < OLD.revision THEN
+    RAISE EXCEPTION 'An equipment revision never goes back';
+  END IF;"""
 # As 0020 wrote it, for the reverse.
 TIMED = "\n           AND a.occurred_at >= transaction_timestamp()"
+FORWARD = GUARD % {"once": ONCE, "timed": ""}
+REVERSE = GUARD % {"once": "", "timed": TIMED}
 
 
 class Migration(migrations.Migration):
@@ -64,5 +72,5 @@ class Migration(migrations.Migration):
                 db_default=django.db.models.functions.datetime.Now(), editable=False
             ),
         ),
-        migrations.RunSQL(GUARD % "", reverse_sql=GUARD % TIMED),
+        migrations.RunSQL(FORWARD, reverse_sql=REVERSE),
     ]
