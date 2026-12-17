@@ -517,12 +517,18 @@ def notify(request, pk):
         r.name for r in listed if r.pk not in waiting
     ]
     first = request.GET.get("recipient", "")
+    # A direct submission for a certificate that is not withdrawn is refused before the form,
+    # whose recipient choice is empty without a list, could hide the reason.
+    refused = request.method == "POST" and report.state != "withdrawn"
     form = NotificationForm(
-        request.POST or None,
+        None if refused else request.POST or None,
         recipients=names,
         initial={"recipient": first if first in names else (names[0] if waiting else "")},
     )
-    if request.method == "POST" and form.is_valid():
+    if refused:
+        form.cleaned_data = {}  # unbound: add_error expects it, and only the refusal shows
+        form.add_error(None, services.NOT_WITHDRAWN)
+    elif request.method == "POST" and form.is_valid():
         try:
             services.record_notification(actor=request.user, report=report, **form.cleaned_data)
         except ValidationError as exc:

@@ -112,6 +112,10 @@ def test_signing_the_withdrawal_from_its_page(client, world):
     both = signed(approver, report, no_recipient_reason="Synthetic: never sent")
     both = client.post(url("withdraw", report), both)
     assert both.status_code == 422 and "Leave this empty when you list recipients" in text(both)
+    long_name = f"{RECIPIENT}\n{'Synthetic Recipient ' * 9}"
+    too_long = client.post(url("withdraw", report), signed(approver, report, recipients=long_name))
+    assert too_long.status_code == 422 and fresh(report).state == "issued"
+    assert "A recipient name has at most 160 characters." in text(too_long)
     assert not ElectronicSignature.objects.filter(meaning="withdrawn").exists()
 
     listed = f" {RECIPIENT} \nSynthetic Distributor\n\n{RECIPIENT}\n"
