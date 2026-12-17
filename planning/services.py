@@ -76,6 +76,7 @@ WORK_SUBJECT = {
     Work.LOT: Q(lot__isnull=False),
     Work.STABILITY: Q(pull__isnull=False),
     Work.REASSESSMENT: Q(reassessment__isnull=False),
+    Work.CLEANING: Q(cleaning_sample__isnull=False),
 }
 
 
@@ -116,6 +117,7 @@ def open_work():
             "pull__study__lot",
             "pull__timepoint__condition",
             "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
             "plan__analyst",
             "plan__equipment",
         )

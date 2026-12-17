@@ -188,6 +188,23 @@ def reserve_label(reserve):
 REAGENT_UNUSABLE = ("Awaiting release", "Rejected", "Used up", "Failed in use", "Expired")
 
 
+def cleaning_sample_label(sample):
+    """A swab or rinse sample taken after cleaning: the production equipment, the location and
+    technique, the cleaning record, when and by whom."""
+    verification = sample.verification
+    return _label(
+        "Cleaning sample",
+        sample.reference,
+        [
+            ("Equipment", verification.version.plan.equipment),
+            ("Location", f"{sample.location.code} · {sample.location.get_technique_display()}"),
+            ("Cleaning", verification.cleaning_reference),
+            ("Taken", _moment(sample.taken_at)),
+            ("By", person(sample.taken_by)),
+        ],
+    )
+
+
 def reagent_label(lot):
     """A reagent, reference standard or prepared solution lot. A purchased lot: supplier, the
     day it was received and, once recorded, opened. A prepared solution: the day it was
@@ -306,6 +323,16 @@ KINDS = (
         "quality:reassessment_detail",
         lambda item: f"Lot {item.lot.number} · {item.get_state_display()}",
         related=("lot",),
+    ),
+    Kind(
+        "cleaning_sample",
+        "Cleaning sample",
+        "cleaning.Sample",
+        "reference",
+        "cleaning:sample_detail",
+        lambda sample: f"{sample.verification.version.plan.equipment} · {sample.location.name}",
+        related=("verification__version__plan", "location", "taken_by"),
+        label=cleaning_sample_label,
     ),
     Kind(
         "reserve",

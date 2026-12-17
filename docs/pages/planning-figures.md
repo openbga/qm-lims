@@ -4,7 +4,7 @@ urls: planning:figures
 views: planning.views.figures
 templates: planning/figures.html
 models: analytical.AnalyticalTest, analytical.Observation, analytical.Investigation, core.ElectronicSignature, core.AuditEvent, planning.Plan, planning.Target
-reviewed: 2026-12-14
+reviewed: 2026-12-16
 summary: Turnaround and right-first-time figures for the tests reviewed in a period, overall and by kind of work, material, method, analyst or month. Every count opens the reviewed tests behind it.
 ---
 
@@ -68,7 +68,7 @@ Shows how long reviewed tests took and how many were right first time, so that a
 |---|---|---|---|---|
 | From, To | — | Date | No | The days the reviews were signed, in the deployment time zone, both included. Without them: the last 30 days up to today. With From only: 30 days from it, at most to today. With To only: the 30 days up to it |
 | Figures by | — | Choice | No | Kind of work (default), Material, Method, Analyst or Month reviewed |
-| Work | — | Choice | No | All work, Lot testing, Stability testing or Reassessment testing |
+| Work | — | Choice | No | All work, Lot testing, Stability testing, Reassessment testing or Cleaning verification testing |
 | Reviewed tests / Reviewed | `ElectronicSignature.signed_at` (meaning reviewed) | Count | — | Tests whose review was signed in the period, whatever their state since (an out-of-specification result later invalidated still counts) |
 | Median turnaround / Median days | `AnalyticalTest.created_at`, `ElectronicSignature.signed_at` | Days, one decimal | — | The middle turnaround; for an even count, halfway between the two middle ones |
 | 9 in 10 reviewed within / 9 in 10 within days | as above | Days | — | The fewest days that at least nine in ten of the tests did not exceed |

@@ -81,7 +81,12 @@ from .models import AnalyticalTest, Investigation, Observation, QCBatch, QCResul
 READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
 # What a page shows of the stability pull or the reassessment a test belongs to: the pull's
 # study, lot and time point, or the lot reassessed.
-PULL = ("pull__study__lot", "pull__timepoint__condition", "reassessment__lot")
+PULL = (
+    "pull__study__lot",
+    "pull__timepoint__condition",
+    "reassessment__lot",
+    "cleaning_sample__verification__version__plan",
+)
 
 
 def access(user):
@@ -379,6 +384,8 @@ def filter_tests(user, state="", query=""):
             | Q(pull__study__lot__number__icontains=query)
             | Q(reassessment__lot__number__icontains=query)
             | Q(reassessment__sample_reference__icontains=query)
+            | Q(cleaning_sample__reference__icontains=query)
+            | Q(cleaning_sample__verification__version__plan__equipment__icontains=query)
             | Q(test_code__icontains=query)
         )
     return tests
@@ -580,6 +587,7 @@ def investigation_list(request):
             | Q(test__pull__study__identifier__icontains=query)
             | Q(test__pull__study__lot__number__icontains=query)
             | Q(test__reassessment__lot__number__icontains=query)
+            | Q(test__cleaning_sample__reference__icontains=query)
             | Q(test__test_code__icontains=query)
         )
     return render(
@@ -772,7 +780,7 @@ def test_summary(test):
             test.subject_heading,
             format_html(
                 '<span class="vr-nowrap">{}</span><small class="vr-nowrap">{}</small>',
-                test.source_lot.number,
+                test.subject_number,
                 under,
             ),
         ),
@@ -2202,6 +2210,7 @@ def batch_reject(request, pk):
                 .exclude(pull__state="missed")
                 .exclude(pull__study__state__in=["completed", "terminated"])
                 .exclude(reassessment__state__in=["concluded", "withdrawn"])
+                .exclude(cleaning_sample__verification__state="concluded")
                 # A rejected lot keeps its tests as the rejection froze them.
                 .exclude(lot__state__in=sorted(services.DECIDED_WITHOUT_RELEASE))
                 .count(),

@@ -60,6 +60,9 @@ OPEN_LOTS = (LotState.QUARANTINE, LotState.REJECTED)
 DETECTION = ("absent", "present")
 
 
+CLEANING = "No isolate is recorded from a cleaning sample's test."
+
+
 def is_growth_count(spec):
     """A count in colony-forming units."""
     return spec.result_type == COUNT and spec.unit.startswith("CFU")
@@ -72,7 +75,10 @@ def is_detection(spec):
 
 def takes_isolates(test):
     """Whether isolates can be picked from ``test``: a count in CFU or a test for the presence
-    or absence of a microorganism, of a lot, a stability pull or a reassessment."""
+    or absence of a microorganism, of a lot, a stability pull or a reassessment. A cleaning
+    sample's count takes none: the database refuses them (migration 0018)."""
+    if test.cleaning_sample_id is not None:
+        return False
     return is_growth_count(test.spec) or is_detection(test.spec)
 
 
@@ -104,6 +110,8 @@ def isolates_closed(test):
     isolates still change, for the investigation that follows."""
     if test.lot_id is not None:
         return lot_refusal(test.lot)
+    if test.cleaning_sample_id is not None:
+        return CLEANING
     subject = test.pull if test.pull_id is not None else test.reassessment
     if hasattr(subject, "closed"):
         return subject.closed or ""
@@ -116,6 +124,8 @@ def isolates_closed(test):
 
 def isolate_refusal(test):
     """Why no isolate can be recorded from ``test`` now, or ""."""
+    if test.cleaning_sample_id is not None:
+        return CLEANING
     spec = test.spec
     if not (is_growth_count(spec) or is_detection(spec)):
         return (
@@ -226,6 +236,8 @@ def _lock(test_id):
     if test.pull_id is not None:
         [test.pull] = stability_pulls().lock([test.pull_id], refuse=False)
         return test, test.pull
+    if test.cleaning_sample_id is not None:
+        raise ValidationError(CLEANING)
     [test.reassessment] = reassessments().lock([test.reassessment_id], refuse=False)
     return test, test.reassessment
 

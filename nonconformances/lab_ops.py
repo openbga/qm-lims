@@ -144,8 +144,11 @@ def _investigation(subject, step):
         "Out-of-specification investigation",
         f"{subject.label}: {test.test_code}",
         [
-            f"Material: {lot.material}",
-            f"Lot: {lot.number}",
+            *(
+                [f"Material: {lot.material}", f"Lot: {lot.number}"]
+                if lot is not None
+                else [f"Equipment: {test.subject_number}", f"Sample: {test.material_text}"]
+            ),
             f"Result: {result}",
             f"Limits: {spec.acceptance}",
             f"Phase: {subject.get_phase_display()}",
@@ -171,6 +174,8 @@ def _assessment(subject, step):
     for item in items:
         if item.test_id:
             lot = item.test.source_lot
+            if lot is None:  # a cleaning sample's test belongs to no lot
+                continue
         else:
             lot = item.lot or (item.study or item.report).lot
         lots[lot.number] = lot.material

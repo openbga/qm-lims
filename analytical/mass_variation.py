@@ -48,6 +48,10 @@ def _material(test):
         return test.material_text, AnalyticalTest.objects.filter(
             reassessment_id=test.reassessment_id
         )
+    if test.cleaning_sample_id is not None:
+        return test.material_text, AnalyticalTest.objects.filter(
+            cleaning_sample_id=test.cleaning_sample_id
+        )
     return "", AnalyticalTest.objects.filter(lot_id=test.lot_id)
 
 

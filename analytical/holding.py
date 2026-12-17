@@ -179,10 +179,13 @@ def _held_from(test_ids):
         "pull__sample__collected_at",
         "pull__pulled_on",
         "reassessment__sampled_on",
+        "cleaning_sample__taken_at",
     )
     found = {}
-    for pk, lot_id, collected, pull_id, pull_collected, pulled_on, sampled_on in rows:
-        if lot_id is not None and collected is not None:
+    for pk, lot_id, collected, pull_id, pull_collected, pulled_on, sampled_on, swabbed in rows:
+        if swabbed is not None:
+            found[pk] = (swabbed, False, "sampled")
+        elif lot_id is not None and collected is not None:
             found[pk] = (collected, False, "sampled")
         elif pull_id is not None and pull_collected is not None:
             found[pk] = (pull_collected, False, "pulled")
@@ -294,7 +297,12 @@ def awaiting_start(until=None):
     tests = mark_supplier_results(
         AnalyticalTest.objects.filter(pk__in=wanted)
         .select_related(
-            "lot", "sample", "pull__study__lot", "pull__timepoint__condition", "reassessment__lot"
+            "lot",
+            "sample",
+            "pull__study__lot",
+            "pull__timepoint__condition",
+            "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
         )
         .order_by("pk")
     )

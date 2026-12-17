@@ -29,12 +29,21 @@ from laboratory.models import Equipment, ResourceUse
 from . import archive, archive_check, lot_record
 
 EXPORT_ACTION = "laboratory.records_archived"
+APPROVED_LINES = {
+    "cleaning.location": Q(version__state="approved"),
+    "cleaning.residue": Q(location__version__state="approved"),
+}
 
 
 def _tables(*, equipment_uses=False):
     # Only records in the named areas. A related object in another area remains an id.
     for label in archive_check.LAB_RECORDS:
-        yield apps.get_model(label).objects.all()
+        rows = apps.get_model(label).objects.all()
+        if label in APPROVED_LINES:
+            # A draft's lines are removed while it is a draft: only approved ones are kept, so
+            # a later archive never lacks a line an earlier one held.
+            rows = rows.filter(APPROVED_LINES[label])
+        yield rows
     subjects = Q(object_type__in=archive_check.LAB_RECORDS)
     if equipment_uses:
         # A QC batch can acquire its first lot after an export. Keep uses regardless
@@ -228,7 +237,7 @@ This selection includes all equipment uses, including those also in lot records.
 The work is identified by context type and id. Keep the source records separately.
 An event on the first equipment use can name several uses. Reagent use ids in
 that event are references only. Compare with another --laboratory --equipment-uses
-archive using a checker that supports oq.laboratory-archive/4.
+archive using a checker that supports oq.laboratory-archive/6.
 """
     else:
         uses = """
@@ -240,8 +249,11 @@ evidence and history of each use, export with --laboratory --equipment-uses.
 Archive {meta["id"]}, snapshot {meta["snapshot_at"]}, by {meta["operator"]["username"]}.
 Purpose: {meta["purpose"]}
 
-This folder holds {index["records"]} equipment, training, monitoring and validation
-records, their audit trails, signatures and the reviews of those events.
+This folder holds {index["records"]} equipment, training, monitoring, cleaning
+verification and validation records, their audit trails, signatures and the
+reviews of those events. A concluded cleaning verification holds its samples,
+results and investigations as its conclusion froze them; the tests themselves
+are in the testing area.
 Keep these records, including people's names, under restricted access.
 
 Read records.txt in a UTF-8 text editor. Each heading is a record type and id.

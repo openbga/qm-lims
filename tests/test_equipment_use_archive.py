@@ -69,8 +69,8 @@ def test_equipment_history_preserves_only_selected_uses_and_their_audit(
     write(base, actor)
     write(expanded, actor, OPTION)
     previous, index = index_of(base), index_of(expanded)
-    assert previous["schema"] == "oq.laboratory-archive/3"
-    assert index["schema"] == "oq.laboratory-archive/4"
+    assert previous["schema"] == "oq.laboratory-archive/5"
+    assert index["schema"] == "oq.laboratory-archive/6"
     assert index["records"] == previous["records"] + 2
     assert [table["type"] for table in previous["tables"]] == list(archive_check.LAB_TABLES)
     assert not (base / f"records/{USES}.jsonl").exists()
@@ -199,8 +199,8 @@ def test_equipment_uses_require_laboratory_selection_and_current_access(
 def test_both_selections_require_their_exact_tables_even_with_no_uses(people, tmp_path):
     make_equipment(people, ready=False)
     for name, options, wrong in (
-        ("base", (), "oq.laboratory-archive/4"),
-        ("expanded", (OPTION,), "oq.laboratory-archive/3"),
+        ("base", (), "oq.laboratory-archive/6"),
+        ("expanded", (OPTION,), "oq.laboratory-archive/5"),
     ):
         folder = tmp_path / name
         write(folder, people["auditor"], *options)

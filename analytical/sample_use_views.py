@@ -75,6 +75,8 @@ def _subject_facts(test):
     """What the test belongs to, for the facts of the record and withdraw pages."""
     if test.pull_id is not None:
         return [("Stability pull", test.pull.label)]
+    if test.cleaning_sample_id is not None:
+        return [("Equipment", test.subject_number), ("Sample", test.sample_text)]
     if test.reassessment_id is not None:
         return [
             (

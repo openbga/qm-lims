@@ -44,9 +44,24 @@ SUMS = "SHA256SUMS"
 INDEX_SCHEMA = "oq.record-archive/1"
 LEGACY_LAB = "oq.laboratory-archive/1"
 LEGACY_EQUIPMENT = "oq.laboratory-archive/2"
-LAB_SCHEMA = "oq.laboratory-archive/3"
-EQUIPMENT_SCHEMA = "oq.laboratory-archive/4"
-LAB_SCHEMAS = (LEGACY_LAB, LEGACY_EQUIPMENT, LAB_SCHEMA, EQUIPMENT_SCHEMA)
+LOG_LAB = "oq.laboratory-archive/3"
+LOG_EQUIPMENT = "oq.laboratory-archive/4"
+# The current selections: /3 and /4 with the cleaning verification records.
+LAB_SCHEMA = "oq.laboratory-archive/5"
+EQUIPMENT_SCHEMA = "oq.laboratory-archive/6"
+LAB_SCHEMAS = (
+    LEGACY_LAB,
+    LEGACY_EQUIPMENT,
+    LOG_LAB,
+    LOG_EQUIPMENT,
+    LAB_SCHEMA,
+    EQUIPMENT_SCHEMA,
+)
+# Each line is one selection in the order its schemas were introduced: a later archive of the
+# same line upgrades an earlier one, never the other way round.
+UPGRADES = ((LEGACY_LAB, LOG_LAB, LAB_SCHEMA), (LEGACY_EQUIPMENT, LOG_EQUIPMENT, EQUIPMENT_SCHEMA))
+# Schemas with the compact equipment log.
+WITH_LOG = (LOG_LAB, LOG_EQUIPMENT, LAB_SCHEMA, EQUIPMENT_SCHEMA)
 EQUIPMENT_LOG = "equipment-log.jsonl"
 EQUIPMENT_USE = "laboratory.resourceuse"
 PLAN = "laboratory.instrumentcheckplan"
@@ -92,7 +107,16 @@ LEGACY_RECORDS = (
     "validation.reviewfinding",
     "validation.accessdecision",
 )
-LAB_RECORDS = LEGACY_RECORDS + (PLAN, CHECK, READING, SERVICE_REPORT, WORK)
+LOG_RECORDS = LEGACY_RECORDS + (PLAN, CHECK, READING, SERVICE_REPORT, WORK)
+CLEANING_RECORDS = (
+    "cleaning.plan",
+    "cleaning.version",
+    "cleaning.location",
+    "cleaning.residue",
+    "cleaning.verification",
+    "cleaning.sample",
+)
+LAB_RECORDS = LOG_RECORDS + CLEANING_RECORDS
 LAB_HISTORY = ("core.auditevent", "core.electronicsignature", "core.auditreview")
 LAB_TABLES = LAB_RECORDS + LAB_HISTORY
 # These fields stay frozen even when a later approval supersedes a record.
@@ -101,6 +125,8 @@ FROZEN_FIELDS = {
     "monitoring.limits": ("approved", ("content", "content_hash")),
     "monitoring.sample": ("reviewed", ("content", "content_hash")),
     "monitoring.investigation": ("concluded", ("content", "content_hash")),
+    "cleaning.version": ("approved", ("content", "content_hash")),
+    "cleaning.verification": ("concluded", ("content", "content_hash")),
     "validation.useacceptance": ("accepted", ("configuration", "configuration_hash")),
     "validation.rehearsal": ("accepted", ("evidence",)),
 }
@@ -388,6 +414,10 @@ def laboratory_records(schema):
         return LEGACY_RECORDS
     if schema == LEGACY_EQUIPMENT:
         return LEGACY_RECORDS + (EQUIPMENT_USE,)
+    if schema == LOG_LAB:
+        return LOG_RECORDS
+    if schema == LOG_EQUIPMENT:
+        return LOG_RECORDS + (EQUIPMENT_USE,)
     if schema == LAB_SCHEMA:
         return LAB_RECORDS
     if schema == EQUIPMENT_SCHEMA:
@@ -690,7 +720,7 @@ class LaboratoryCheck:
         self.tables = self.records + LAB_HISTORY
         self.expected = {INDEX, SUMS, "README.txt", "verify_archive.py", "records.txt"}
         self.log = None
-        if schema in (LAB_SCHEMA, EQUIPMENT_SCHEMA):
+        if schema in WITH_LOG:
             self.log = EquipmentLogCheck(EQUIPMENT_USE in self.records)
             self.expected.add(EQUIPMENT_LOG)
         self.complete = Check("completeness")
@@ -1100,7 +1130,7 @@ def _compare_laboratory(before, earlier, after, later):
                 retained.problem(f"person #{person['id']} is missing")
             elif now[person["id"]] != person:
                 changed.problem(f"person #{person['id']} has changed names")
-        if before["schema"] == LAB_SCHEMA:
+        if before["schema"] in (LOG_LAB, LAB_SCHEMA):
             _compare_use_references(earlier, later, retained)
         previous = laboratory_records(before["schema"])
         added_events = set()
@@ -1304,7 +1334,12 @@ def build_report(root, earlier=None):
                 failed.problem("the earlier archive fails its own checks (listed in 'earlier')")
                 report["checks"].append(failed.result(""))
             versions = (before_index["schema"], index["schema"])
-            upgrade = versions in ((LEGACY_LAB, LAB_SCHEMA), (LEGACY_EQUIPMENT, EQUIPMENT_SCHEMA))
+            upgrade = any(
+                versions[0] in line
+                and versions[1] in line
+                and line.index(versions[0]) < line.index(versions[1])
+                for line in UPGRADES
+            )
             if index["schema"] != before_index["schema"] and not upgrade:
                 mismatch = Check("retained")
                 if index["schema"] in LAB_SCHEMAS and before_index["schema"] in LAB_SCHEMAS:

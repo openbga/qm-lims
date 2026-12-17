@@ -105,6 +105,12 @@ SECTIONS = (
                 ("monitoring",),
             ),
             NavItem(
+                pgettext_lazy("Sidebar item", "Cleaning"),
+                "cleaning:plan_list",
+                "stars",
+                ("cleaning",),
+            ),
+            NavItem(
                 pgettext_lazy("Sidebar item", "Laboratory"),
                 "laboratory:overview",
                 "tools",

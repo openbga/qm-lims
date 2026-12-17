@@ -305,12 +305,13 @@ uv run python manage.py archive_records --laboratory --operator a.quality \
 python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
 ```
 
-The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The default laboratory index uses `oq.laboratory-archive/3`. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
+The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The default laboratory index uses `oq.laboratory-archive/5`; the checker also reads versions 1 to 4. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
 
 | Area | Records |
 |---|---|
 | Equipment and training | Equipment, device connections, calibrations, check versions, checks, original readings, maintenance, repairs, service reports, training and qualifications for people and equipment |
 | Environmental and utility monitoring | Points, versions of limits and their parameters, schedules, missed periods, routes and stops, samples and readings including corrections, isolates and identifications, investigations and the readings and trend findings they cover |
+| Cleaning verification | Plans for production equipment, their versions with the sampling locations and residue limits of approved versions (a draft's lines can still be removed), verifications with their samples, visual inspection and conclusion. A concluded verification keeps the results and investigations its conclusion froze; the tests themselves are testing records. |
 | Validation | Intended use, rehearsals and their original attachments, periodic reviews, findings and access decisions |
 | History | Audit events and signatures on these records and the reviews of those events. A review that also covered other areas lists only the events in this archive. |
 
@@ -318,7 +319,7 @@ Read `records.txt` in a UTF-8 text editor. Find a record by its type and id, the
 
 Find **Equipment log** and the asset ID in `records.txt`. Each entry gives the time, type, source record and ID. Follow the work record to see the performer, original report, and any correction and reason. The same index in `equipment-log.jsonl` groups entries by equipment ID, newest first. By default each use gives only a dated reference.
 
-To keep the details of all equipment uses, including work outside lots, add `--equipment-uses` to `--laboratory`. The index uses `oq.laboratory-archive/4`. The option requires a laboratory archive and cannot take lot filters.
+To keep the details of all equipment uses, including work outside lots, add `--equipment-uses` to `--laboratory`. The index uses `oq.laboratory-archive/6`. The option requires a laboratory archive and cannot take lot filters.
 
 ```sh
 folder="backups/archives/qm-lims-laboratory-uses-$(date -u +%Y%m%dT%H%M%SZ)"

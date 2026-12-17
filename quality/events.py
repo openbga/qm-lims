@@ -28,6 +28,7 @@ CHANGED = "The record changed after this page opened. Review it before linking a
 DUPLICATE = "This event is already linked here. Correct the existing link if needed."
 TYPE_CONFLICT = "These links disagree on the event type. Correct the links before using a due date."
 STALE_DATE = "The due date changed. Review the latest entry before trying again."
+CLEANING = "A cleaning sample's test belongs to no lot: no quality event is linked to it."
 
 
 def _with_source_lot():
@@ -229,6 +230,10 @@ def record_link(
     require_role(actor, "quality")
     if not isinstance(subject, Lot | AnalyticalTest):
         raise ValidationError("Link a quality event to a lot or an analytical result.")
+    if isinstance(subject, AnalyticalTest) and subject.cleaning_sample_id is not None:
+        # A cleaning verification names its investigation in the site's quality system on
+        # the verification, never on a lot.
+        raise ValidationError(CLEANING)
     subject = type(subject).objects.select_for_update().get(pk=subject.pk)
     if subject.revision != expected_revision:
         raise ValidationError(CHANGED)

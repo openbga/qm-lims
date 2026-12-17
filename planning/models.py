@@ -17,6 +17,7 @@ class Work(models.TextChoices):
     LOT = "lot", "Lot testing"
     STABILITY = "stability", "Stability testing"
     REASSESSMENT = "reassessment", "Reassessment testing"
+    CLEANING = "cleaning", "Cleaning verification testing"
 
 
 MAX_TARGET_DAYS = 365
