@@ -282,18 +282,18 @@ def report_detail(request, pk):
     notifications = list(report.notifications.select_related("recorded_by"))
     listed = list(report.listed_recipients.select_related("listed_by"))
     notified_names = {n.recipient for n in notifications}
+    statements = {
+        s.object_id: s
+        for s in ElectronicSignature.objects.filter(
+            object_type="reporting.listedrecipient",
+            object_id__in=[str(r.pk) for r in listed if r.unreachable],
+            meaning="recipient_unreachable",
+        )
+    }
     for recipient in listed:
         recipient.notified = recipient.name in notified_names
         recipient.waiting = not (recipient.notified or recipient.unreachable)
-        recipient.signature = (
-            ElectronicSignature.objects.filter(
-                object_type="reporting.listedrecipient",
-                object_id=str(recipient.pk),
-                meaning="recipient_unreachable",
-            ).first()
-            if recipient.unreachable
-            else None
-        )
+        recipient.signature = statements.get(str(recipient.pk))
     recipient_list = RecipientList.objects.filter(report=report).first()
     signatures = list(
         ElectronicSignature.objects.filter(
@@ -593,7 +593,9 @@ def add_recipient(request, pk):
 
 def _statement(request, *, report, detail, target, refusal, sign, context):
     """A signed statement about a withdrawn certificate's recipients. Opening it never signs."""
-    form = StatementForm(request.POST or None, **context.pop("field"))
+    form = StatementForm(
+        request.POST or None, initial={"expected_revision": target.revision}, **context.pop("field")
+    )
     context.update({"report": report, "form": form, "cancel_url": detail, "target": target})
     context["denial"] = (
         services.NOT_WITHDRAWN_LIST if report.state != "withdrawn" else refusal(target)
@@ -605,7 +607,11 @@ def _statement(request, *, report, detail, target, refusal, sign, context):
         status = 422
         if form.is_valid():
             try:
-                sign(pin=form.cleaned_data["pin"], reason=form.cleaned_data["reason"])
+                sign(
+                    pin=form.cleaned_data["pin"],
+                    reason=form.cleaned_data["reason"],
+                    expected_revision=form.cleaned_data["expected_revision"],
+                )
             except PermissionDenied as exc:
                 context["denial"] = str(exc) or "This action is not permitted for you."
                 return render(request, "reporting/recipient_statement.html", context, status=403)

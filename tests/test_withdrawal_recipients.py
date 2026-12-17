@@ -108,7 +108,9 @@ def test_the_acceptance_journey_on_one_rule(client, world):
     unreachable(world, report, THIRD)
     assert surfaces(client, world, report) == (nowhere, [])
     page = text(client.get(reverse("reporting:detail", args=[report.pk])))
-    assert f"{THIRD} Cannot be notifiedSynthetic: closedSigned" in page
+    assert f"{THIRD} Cannot be notified" in page
+    assert "Signed as cannot be notified by Synthetic Approver on" in page
+    assert f"{THIRD} cannot be notified of the withdrawal: Synthetic: closed" in page
 
 
 def test_the_withdrawal_lists_its_recipients_with_its_signature(world):
@@ -373,7 +375,8 @@ def test_certificates_withdrawn_before_lists_are_listed_by_the_upgrade(client, w
     client.force_login(approver)
     page = text(client.get(reverse("reporting:detail", args=[general.pk])))
     assert "No recipient is listed." in page and "No recipient listed" in page
-    assert "Listed by the upgrade" in text(client.get(reverse("reporting:detail", args=[named.pk])))
+    upgraded = text(client.get(reverse("reporting:detail", args=[named.pk])))
+    assert "The upgrade Listed by the upgrade" in upgraded
 
     # Quality signs why no one needs a notice; a recipient found later brings it back.
     the_list = RecipientList.objects.get(report=general)
@@ -427,7 +430,8 @@ def test_the_add_recipient_page(client, world):
     done = client.post(page_url, {"name": THIRD, "reason": "Synthetic: distribution record"})
     assert done.status_code == 302 and done["Location"] == detail
     body = text(client.get(detail))
-    assert f"{THIRD} Waiting Added later" in body and "2 recipients waiting" in body
+    assert f"{THIRD} Waiting" in body and "2 recipients waiting" in body
+    assert "Added later: Synthetic: distribution record" in body
 
 
 def test_the_signed_statement_pages(client, world):
@@ -443,6 +447,7 @@ def test_the_signed_statement_pages(client, world):
             "signature_username": approver.username,
             "reason": "Synthetic: closed",
             "pin": PIN,
+            "expected_revision": 1,
             **values,
         }
 
@@ -487,3 +492,67 @@ def test_the_signed_statement_pages(client, world):
         .split("vr-page-actions", 1)[-1]
         .split("</div>", 1)[0]
     )
+
+
+def test_the_no_recipient_statement_page_and_a_stale_statement(client, world):
+    people, approver = world["people"], world["people"]["approver"]
+    general = issue(world, recipient="")
+    general = withdraw(world, report=general, no_recipient_reason="Synthetic: never sent")
+    the_list = RecipientList.objects.get(report=general)
+    page_url = reverse("reporting:no_recipient", args=[general.pk])
+    # Refused while a reason is recorded; the database row stands in for an older certificate.
+    client.force_login(approver)
+    assert client.get(page_url).status_code == 403
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE reporting_recipientlist DISABLE TRIGGER USER")
+        cursor.execute(
+            "UPDATE reporting_recipientlist SET no_recipient_reason = '', "
+            "no_recipient_at = NULL WHERE id = %s",
+            [the_list.pk],
+        )
+        cursor.execute("ALTER TABLE reporting_recipientlist ENABLE TRIGGER USER")
+
+    def signed(**values):
+        return {
+            "signature_username": approver.username,
+            "reason": "Synthetic: kept on file",
+            "pin": PIN,
+            "expected_revision": 1,
+            **values,
+        }
+
+    for who in ("reviewer", "admin"):
+        client.force_login(people[who])
+        assert client.get(page_url).status_code == 403, who
+        assert client.post(page_url, signed()).status_code == 403, who
+    client.force_login(approver)
+    opened = client.get(page_url)
+    assert opened.status_code == 200 and opened.context["form"]["expected_revision"].value() == 1
+    assert "You sign that no one outside the laboratory needs a notice" in text(opened)
+    wrong = client.post(page_url, signed(pin="00000000"))
+    assert wrong.status_code == 422 and PINCredential.objects.get(user=approver).failures == 1
+    stale = client.post(page_url, signed(expected_revision=0))
+    assert stale.status_code == 422 and "Record changed" in text(stale)
+    assert not ElectronicSignature.objects.filter(meaning="no_recipient").exists()
+    done = client.post(page_url, signed())
+    assert done.status_code == 302
+    assert (
+        RecipientList.objects.get(pk=the_list.pk).no_recipient_reason == "Synthetic: kept on file"
+    )
+    # A statement on a recipient that changed since the page opened is refused as stale.
+    add(world, general)
+    third = general.listed_recipients.get(name=THIRD)
+    with pytest.raises(ValidationError, match="Record changed"):
+        reporting.state_unreachable(
+            actor=approver, pin=PIN, recipient=third, reason="Synthetic", expected_revision=0
+        )
+
+
+def test_the_upgrade_cannot_be_reversed_once_recipients_were_listed(world):
+    from django.db.migrations.executor import MigrationExecutor
+
+    withdraw(world)
+    executor = MigrationExecutor(connection)
+    with pytest.raises(DatabaseError, match="cannot be unapplied"):
+        executor.migrate([("reporting", "0007_issuing_laboratory")])
+    assert ListedRecipient.objects.filter(report=world["report"]).exists()

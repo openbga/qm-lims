@@ -48,9 +48,10 @@ One certificate of analysis series: its status, every issued version with who si
 - **Withdrawn** (red notice, withdrawn certificates only): "This certificate was withdrawn on … by …. It is no longer valid and cannot be amended; every issued version and its PDF stay on record exactly as issued." with the reason and, when given, the reference.
 - **Notification not recorded** (amber notice, while the certificate is Awaiting notification): with a listed recipient waiting, "A listed recipient is waiting for a notice. Tell each listed recipient that the certificate is withdrawn and record the notification, or sign that a recipient cannot be notified."; with no recipient listed and no reason recorded, "No recipient is listed. Add each recipient the certificate was sent to, or sign why no one outside the laboratory needs a notice."
 - **Record**: Certificate, Lot (link, with material), Issued to ("General certificate (no named recipient)" when blank), Certificate for ("All of the lot's requirements", or "Scope X: the tests its specification states, with its limits"), Opened; once withdrawn also Withdrawn (time and signer), Withdrawal reference ("None given" when blank) and Reason for withdrawal; and the current PDF SHA-256 ("Last issued PDF SHA-256" once withdrawn).
-- **Recipients to notify** (withdrawn certificates only), with the number listed and **Add recipient** (quality): a table of Recipient, Status and Listed, oldest listed first, plus an actions column for quality users.
-  - Status: **Notified** (green) once a notification names the recipient; **Cannot be notified** (grey) with the reason and "Signed <time> by <signer>" under it; otherwise **Waiting** (amber). A recipient notified after a signed statement shows Notified with "Earlier signed as cannot be notified", the reason and the signer under it.
-  - Listed: "Listed at withdrawal", "Added later" or "Listed by the upgrade", with the time and, when a person listed it, "by <person>"; a recipient added later shows its reason under it.
+- **Recipients to notify** (withdrawn certificates only), with the number listed and **Add recipient** (quality): a table of Recipient, Status, Listed and Details, oldest listed first, plus an actions column for quality users.
+  - Status: **Notified** (green) once a notification names the recipient, even after a signed statement; **Cannot be notified** (grey) once the statement is signed; otherwise **Waiting** (amber).
+  - Listed: the time, with the person who listed it under it, or "The upgrade".
+  - Details: "Listed at withdrawal", "Added later: <reason>" or "Listed by the upgrade", and after a signed statement "Signed as cannot be notified by <signer> on <time>: <reason>".
   - When recipients are listed and a reason why no recipient needed a notice was recorded before, the line "Earlier statement that no recipient needed a notice: …" follows the table.
   - With no recipient listed and a reason recorded, the facts **No recipient needs a notice** (the reason) and **Recorded** (time, then ", signed by <signer>" for a signed statement, or ", with the withdrawal signed by <signer>" when it was given with the withdrawal).
   - With neither, the empty state "No recipient listed": "This certificate was withdrawn before recipients were listed, and it named no recipient. Add each recipient it was sent to, or sign why no one outside the laboratory needs a notice."
@@ -72,7 +73,7 @@ One certificate of analysis series: its status, every issued version with who si
 | **Amend certificate** (primary) | Issued | Quality | Opens the amendment review page |
 | **More** > **Withdraw certificate** | Issued | Quality | Opens Withdraw certificate |
 | **Record notification** (primary) | Withdrawn, and at least one listed recipient is Waiting | Quality | Opens Record notification with the first waiting recipient chosen |
-| **More** > **Add recipient**, **Add recipient** (Recipients to notify panel) | Withdrawn | Quality | Opens Add recipient |
+| **Add recipient** (Recipients to notify panel) | Withdrawn | Quality | Opens Add recipient |
 | **More** > **No recipient needs a notice** | Withdrawn, no recipient listed and no reason recorded yet | Quality | Opens the signed statement that no recipient needs a notice |
 | **Record notification** (row) | The recipient is Waiting | Quality | Opens Record notification with that recipient chosen |
 | **Cannot be notified** (row) | The recipient is Waiting | Quality | Opens the signed statement that the recipient cannot be notified |
@@ -98,7 +99,7 @@ One certificate of analysis series: its status, every issued version with who si
 | Current PDF SHA-256 | `Report.current_pdf_sha256` | Hex | — | Checksum of the latest issued PDF |
 | Recipient (Recipients to notify) | `ListedRecipient.name` | Text, max 160 | — | A person or company the certificate was sent to; unique on the certificate |
 | Status (Recipients to notify) | `RecipientNotification.recipient`, `ListedRecipient.unreachable_reason`, `unreachable_at` | Notified, Cannot be notified, Waiting | — | Notified when a notification names the recipient exactly; Cannot be notified once the statement is signed |
-| Listed | `ListedRecipient.origin`, `listed_at`, `listed_by`, `reason` | Choice, date and time, user, text | — | How and when the recipient was listed, and the reason for one added later |
+| Listed, Details | `ListedRecipient.listed_at`, `listed_by`, `origin`, `reason`, `unreachable_reason`, `unreachable_at` | Date and time, user, choice, text | — | When and by whom the recipient was listed, how, the reason for one added later and any signed statement that it cannot be notified |
 | No recipient needs a notice, Recorded | `RecipientList.no_recipient_reason`, `no_recipient_at` | Text, date and time | — | Why no one outside the laboratory needs a notice, given with the withdrawal or signed later |
 | Recipient, Notified on, Means, Evidence, Recorded | `RecipientNotification.recipient`, `notified_on`, `means`, `note`, `evidence_ref`, `recorded_at`, `recorded_by` | Text, date, choice, user | — | Who was told of the withdrawal, when, how and where the evidence is kept |
 | Kind | `ReportVersion.kind` | Issue, Amendment | — | First issue or later amendment |

@@ -199,6 +199,7 @@ class StatementForm(SignatureIdentityForm):
     """Sign a statement about a withdrawn certificate's recipients; the PIN is never
     repopulated."""
 
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), max_length=2000)
     pin = forms.CharField(
         label="Signature PIN",

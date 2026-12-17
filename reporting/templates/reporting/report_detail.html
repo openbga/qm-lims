@@ -10,7 +10,7 @@
   {% more_actions %}<li><a class="dropdown-item vr-menu-danger" href="{% url 'reporting:withdraw' report.pk %}">Withdraw certificate</a></li>{% endmore_actions %}
   <a class="btn btn-primary" href="{% url 'reporting:amend_preview' report.pk %}">Amend certificate</a>
   {% elif report.state == "withdrawn" %}
-  {% more_actions %}<li><a class="dropdown-item" href="{% url 'reporting:recipient_add' report.pk %}">Add recipient</a></li>{% if can_state_no_recipient %}<li><a class="dropdown-item" href="{% url 'reporting:no_recipient' report.pk %}">No recipient needs a notice</a></li>{% endif %}{% endmore_actions %}
+  {% if can_state_no_recipient %}{% more_actions %}<li><a class="dropdown-item" href="{% url 'reporting:no_recipient' report.pk %}">No recipient needs a notice</a></li>{% endmore_actions %}{% endif %}
   {% if waiting %}<a class="btn btn-primary" href="{% url 'reporting:notify' report.pk %}">{% translate "Record notification" context "Certificate contact" %}</a>{% endif %}
   {% else %}
   <a class="btn btn-primary" href="{% url 'reporting:issue_preview' report.lot_id %}{% if report.scope %}?scope={{ report.scope|urlencode }}{% endif %}">Review and issue</a>
@@ -53,13 +53,14 @@
   {% if listed %}
   <div class="vr-table-wrap" tabindex="0" role="region" aria-label="Recipients to notify, scrollable">
     <table class="table vr-table" aria-labelledby="recipients-heading">
-      <thead><tr><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Listed</th>{% if can_issue %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+      <thead><tr><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Listed</th><th scope="col">Details</th>{% if can_issue %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
       <tbody>
       {% for r in listed %}
         <tr>
           <th scope="row" class="vr-wrap">{{ r.name }}</th>
-          <td class="vr-wrap">{% if r.notified %}{% status label="Notified" tone="success" %}{% elif r.unreachable %}{% status label="Cannot be notified" tone="neutral" %}{% else %}{% status label="Waiting" tone="warning" %}{% endif %}{% if r.unreachable %}{% if r.notified %}<span class="vr-sub">Earlier signed as cannot be notified</span>{% endif %}<span class="vr-sub">{{ r.unreachable_reason }}</span><span class="vr-sub">Signed {{ r.unreachable_at|when }}{% if r.signature %} by {{ r.signature.signer_name }}{% endif %}</span>{% endif %}</td>
-          <td class="vr-wrap">{{ r.get_origin_display }}<span class="vr-sub">{{ r.listed_at|when }}{% if r.listed_by %} by {{ r.listed_by|person }}{% endif %}</span>{% if r.reason %}<span class="vr-sub">{{ r.reason }}</span>{% endif %}</td>
+          <td class="vr-nowrap">{% if r.notified %}{% status label="Notified" tone="success" %}{% elif r.unreachable %}{% status label="Cannot be notified" tone="neutral" %}{% else %}{% status label="Waiting" tone="warning" %}{% endif %}</td>
+          <td>{{ r.listed_at|when }}<span class="vr-sub">{% if r.listed_by %}{{ r.listed_by|person }}{% else %}The upgrade{% endif %}</span></td>
+          <td class="vr-wrap">{{ r.get_origin_display }}{% if r.reason %}: {{ r.reason }}{% endif %}{% if r.unreachable %}<p class="mb-0">Signed as cannot be notified{% if r.signature %} by {{ r.signature.signer_name }}{% endif %} on {{ r.unreachable_at|when }}: {{ r.unreachable_reason }}</p>{% endif %}</td>
           {% if can_issue %}<td class="vr-nowrap">{% if r.waiting %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:notify' report.pk %}?recipient={{ r.name|urlencode }}">Record notification<span class="visually-hidden"> of {{ r.name }}</span></a> <a class="btn btn-sm btn-outline-secondary" href="{% url 'reporting:recipient_unreachable' report.pk r.pk %}">Cannot be notified<span class="visually-hidden">: {{ r.name }}</span></a>{% endif %}</td>{% endif %}
         </tr>
       {% endfor %}

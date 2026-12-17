@@ -73,6 +73,7 @@ BEGIN
     SELECT withdrawn_at INTO withdrawn FROM reporting_report
     WHERE id = NEW.report_id AND state = 'withdrawn';
     IF withdrawn IS NULL OR NEW.created_at <> withdrawn
+       OR (NEW.no_recipient_reason <> '' AND NEW.no_recipient_at <> withdrawn)
        OR (NEW.no_recipient_reason <> '') = EXISTS (
          SELECT 1 FROM reporting_listedrecipient
          WHERE report_id = NEW.report_id AND origin = 'withdrawal') THEN

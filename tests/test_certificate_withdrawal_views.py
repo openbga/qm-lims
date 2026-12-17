@@ -160,7 +160,7 @@ def test_a_withdrawn_record_says_so_and_asks_for_the_notification(client, world)
     assert "A listed recipient is waiting for a notice." in body
     assert "1 recipient waiting" in body
     assert "Recipients to notify1Add recipient" in body
-    assert f"{RECIPIENT} Waiting Listed at withdrawal" in body
+    assert f"{RECIPIENT} Waiting" in body and "Synthetic Approver Listed at withdrawal" in body
     assert "<dt>Reason for withdrawal</dt>" in page and "<dt>Withdrawal reference</dt>" in page
     assert "No notification recorded yet" in body
     assert f'class="btn btn-primary" href="{url("notify", report)}">Record notification' in page

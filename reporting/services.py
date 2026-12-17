@@ -556,7 +556,7 @@ def unreachable_refusal(recipient):
 
 
 @sensitive_variables("pin")
-def state_unreachable(*, actor, pin, recipient, reason):
+def state_unreachable(*, actor, pin, recipient, reason, expected_revision=None):
     """Sign (meaning ``recipient_unreachable``) that a listed recipient cannot be notified, with
     the reason. The recipient no longer keeps the certificate waiting. One quality signature, as
     for the withdrawal; no second person."""
@@ -583,7 +583,7 @@ def state_unreachable(*, actor, pin, recipient, reason):
         actor=actor,
         pin=pin,
         obj=recipient,
-        expected_revision=recipient.revision,
+        expected_revision=recipient.revision if expected_revision is None else expected_revision,
         meaning="recipient_unreachable",
         reason=reason,
         permission=ISSUE_ROLE,
@@ -602,7 +602,7 @@ def no_recipient_refusal(recipient_list):
 
 
 @sensitive_variables("pin")
-def state_no_recipient(*, actor, pin, recipient_list, reason):
+def state_no_recipient(*, actor, pin, recipient_list, reason, expected_revision=None):
     """Sign (meaning ``no_recipient``) why no one outside the laboratory needs a notice, for a
     certificate withdrawn before recipients were listed that names no one."""
     reason = (reason or "").strip()
@@ -627,7 +627,9 @@ def state_no_recipient(*, actor, pin, recipient_list, reason):
         actor=actor,
         pin=pin,
         obj=recipient_list,
-        expected_revision=recipient_list.revision,
+        expected_revision=(
+            recipient_list.revision if expected_revision is None else expected_revision
+        ),
         meaning="no_recipient",
         reason=reason,
         permission=ISSUE_ROLE,

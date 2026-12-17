@@ -99,18 +99,6 @@ class Report(models.Model):
         return "Issued" if self.version_count == 1 else "Amended"
 
     @property
-    def recipients_waiting(self):
-        """How many listed recipients of a withdrawn certificate have neither a notice nor a
-        signed statement that they cannot be notified. A queryset from `with_waiting()` answers
-        without a query per row."""
-        if self.state != "withdrawn":
-            return 0
-        waiting = getattr(self, "waiting", None)
-        if waiting is None:
-            waiting = unsettled_recipients().filter(report=self).count()
-        return waiting
-
-    @property
     def awaiting_notification(self):
         """The one rule (`AWAITING_NOTIFICATION`) for this certificate."""
         if self.state != "withdrawn":

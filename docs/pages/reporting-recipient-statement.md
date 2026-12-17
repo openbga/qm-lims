@@ -77,10 +77,12 @@ Settle a withdrawn certificate of analysis whose recipient cannot be told of the
 | Why no recipient needs a notice | `RecipientList.no_recipient_reason`, signature reason | Text, max 2000 | Yes | For example the certificate was kept in the laboratory and never sent. Kept with your signature and shown on the certificate record |
 | Signing username | — | Text | Yes | Must equal your own username |
 | Signature PIN | `PINCredential` (checked, never stored) | Masked digits | Yes | Re-entered for every signature |
+| Expected revision (hidden) | `ListedRecipient.revision` or `RecipientList.revision` | Integer | Yes | The revision of the record when the page opened |
 
 ## Rules and hidden logic
 
 - **Identity, session and PIN**: you must type your own username ("Enter your own signing username and PIN.") and re-enter your signature PIN; a wrong username, wrong PIN, expired session or locked PIN is refused inline (status 422) and nothing changes. Failed PIN attempts are counted and audited even though the statement is refused (five failures lock the PIN for 15 minutes).
+- **Stale page**: if the recipient or the list changed after the page opened, signing is refused with "Record changed. Reload and review before signing."
 - **Checked again when signing**, under the certificate's lock: the same refusals as when the page opens. A refusal at this point shows at the top of the form. A blank reason shows "This field is required.".
 - **Recipient cannot be notified**: one transaction records the reason and the signing time on the listed recipient, raises its revision to 2, writes an immutable signature (meaning recipient_unreachable) bound to that recipient and the audit event `signed.recipient_unreachable` on it, plus the event `report.recipient_unreachable` on the certificate. The recipient shows "Cannot be notified" with the reason and the signer, and no longer keeps the certificate Awaiting notification.
 - **No recipient needs a notice**: one transaction records the reason and the signing time on the certificate's recipient list, raises its revision to 2, writes an immutable signature (meaning no_recipient) bound to the list and the audit event `signed.no_recipient` on it, plus the event `report.no_recipient` on the certificate. The certificate leaves Awaiting notification. It applies only to a certificate withdrawn before recipients were listed whose upgrade listed no one: a withdrawal signed since then lists recipients or gives this reason itself.

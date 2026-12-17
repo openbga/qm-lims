@@ -36,7 +36,7 @@ List one more recipient of a withdrawn certificate of analysis, found after the 
 
 - Sign-in required. **quality** role only; others, and an account holding only Admin, receive 403.
 - Only for a withdrawn certificate: opening the page for any other certificate returns to the certificate record with "Recipients are listed only for a withdrawn certificate."; a direct submission is refused with the same message.
-- **Add recipient** shows on the certificate record only to quality users while it is withdrawn: under **More** and in the **Recipients to notify** panel.
+- **Add recipient** shows on the certificate record only to quality users while it is withdrawn, in the **Recipients to notify** panel.
 
 ## Layout
 
