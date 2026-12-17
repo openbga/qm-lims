@@ -42,10 +42,9 @@ Settle a withdrawn certificate of analysis whose recipient cannot be told of the
 - Sign-in required. **quality** role only, checked again when signing; others, and an account holding only Admin, receive 403.
 - **Cannot be notified** shows on the certificate record only to quality users, on each Waiting row of **Recipients to notify**. **No recipient needs a notice** shows under **More** only to quality users while the withdrawn certificate lists no recipient and no reason is recorded.
 - Refused with the reason and no PIN control (403):
-  - "Recipients are listed only for a withdrawn certificate." (the certificate is not withdrawn);
   - Recipient cannot be notified: "A statement that this recipient cannot be notified is already signed." and "<name> was notified.";
   - No recipient needs a notice: "A reason why no recipient needs a notice is already recorded." and "This certificate lists recipients: record a notice or a statement for each."
-- A recipient that is not listed for this certificate, or a certificate with no recipient list, returns 404.
+- A recipient that is not listed for this certificate, or a certificate with no recipient list (one that is not withdrawn), returns 404.
 - Not enforced by this page: a second person. One quality signature settles the recipient, as for the withdrawal.
 
 ## Layout
