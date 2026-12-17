@@ -181,6 +181,7 @@
     "planning/tests/test_reviewer_dashboard.py",
     "planning/tests/test_quality_dashboard.py",
     "planning/tests/test_quality_dashboard_queues.py",
+    "planning/tests/test_signal_queue_cost.py",
     "reporting/tests/test_admin_access.py",
     "sampling/tests/test_admin_access.py",
     "sampling/tests/test_preparation_views.py",

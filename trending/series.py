@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from django.db.models import CharField, OuterRef, Q, Subquery
+from django.db.models import CharField, Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Cast
 
 from analytical.models import AnalyticalTest
@@ -126,44 +126,68 @@ def _review_moment():
     )
 
 
-def _assignment(column):
+def _current_assignments():
+    """Each lot's current assignment: the latest, as ``sampling.services.current_assignment``
+    reads it (by when it was assigned, then by id)."""
     from sampling.models import LotAssignment
 
-    return Subquery(
-        LotAssignment.objects.filter(lot=OuterRef("lot"))
-        .order_by("-assigned_at", "-id")
-        .values(column)[:1]
+    later = LotAssignment.objects.filter(lot=OuterRef("lot")).filter(
+        Q(assigned_at__gt=OuterRef("assigned_at"))
+        | Q(assigned_at=OuterRef("assigned_at"), pk__gt=OuterRef("pk"))
     )
+    return LotAssignment.objects.filter(~Exists(later))
 
 
-def reviewed_tests(charts):
+# What a series reads of a test when only its alerts are wanted (``light``): no lot, sample or
+# review evidence, which only the pages that show the points use.
+JUDGED_FIELDS = (
+    "id",
+    "lot_id",
+    "test_code",
+    "requirement",
+    "reportable_value",
+    "reportable_text",
+    "conforms",
+)
+
+
+def reviewed_tests(charts, *, light=False):
     """The reviewed lot tests of the charts in ``charts``: their test code, of a lot whose
-    current assignment is their material and stage (all filtered in SQL), annotated with
-    ``reviewed_at`` and that material and stage."""
+    current assignment is their material and stage (all filtered in SQL), in the order their
+    reviews were signed, each with ``reviewed_at`` and that material and stage
+    (``assigned_material``, ``assigned_stage``). Read in two queries whatever the history: the
+    lots' current assignments are matched once per chart, not once per test. ``light`` reads
+    only ``JUDGED_FIELDS`` of each test."""
     charts = list(charts)
+    if not charts:
+        return []
+    current = _current_assignments()
+    assigned_to = Q(pk__in=[])
     belongs = Q(pk__in=[])
     for chart in charts:
-        belongs |= Q(
-            test_code=chart.test_code,
-            assigned_material=chart.material_id,
-            assigned_stage=chart.stage,
-        )
-    return (
-        AnalyticalTest.objects.filter(
-            lot__isnull=False,
-            state=AnalyticalTest.State.REVIEWED,
-            test_code__in={chart.test_code for chart in charts},
-        )
-        .annotate(
-            assigned_material=_assignment("material"),
-            assigned_stage=_assignment("stage"),
-        )
+        mine = Q(material_id=chart.material_id, stage=chart.stage)
+        assigned_to |= mine
+        belongs |= Q(test_code=chart.test_code, lot__in=current.filter(mine).values("lot_id"))
+    tests = (
+        AnalyticalTest.objects.filter(lot__isnull=False, state=AnalyticalTest.State.REVIEWED)
         .filter(belongs)
         .annotate(reviewed_at=_review_moment())
         .filter(reviewed_at__isnull=False)
-        .select_related("lot", "sample")
         .order_by("reviewed_at", "pk")
     )
+    tests = list(tests.only(*JUDGED_FIELDS) if light else tests.select_related("lot", "sample"))
+    if tests:
+        assigned = {
+            lot: (material, stage)
+            for lot, material, stage in current.filter(assigned_to).values_list(
+                "lot_id", "material_id", "stage"
+            )
+        }
+        # A lot assigned again between the two reads no longer belongs to its old chart.
+        tests = [test for test in tests if test.lot_id in assigned]
+        for test in tests:
+            test.assigned_material, test.assigned_stage = assigned[test.lot_id]
+    return tests
 
 
 def _unplotted_reason(chart, test):
@@ -245,9 +269,10 @@ def series_of(chart, tests=None, versions=None, covered=None):
     return Series(chart, points, unplotted, versions)
 
 
-def all_series(charts=None):
+def all_series(charts=None, *, light=False):
     """Every chart's series (or those of ``charts``), in their order, reading the reviewed tests,
-    the approved versions and the covered alerts once for all of them."""
+    the approved versions and the covered alerts once for all of them. ``light`` reads only what
+    judging a release result needs (``JUDGED_FIELDS``): for counting alerts, not showing them."""
     charts = list(charts if charts is not None else Chart.objects.select_related("material"))
     if not charts:
         return []
@@ -278,7 +303,7 @@ def all_series(charts=None):
         )
     )
     if release:
-        tests = list(reviewed_tests(release))
+        tests = reviewed_tests(release, light=light)
         for chart in release:
             found[chart.pk] = series_of(chart, tests, versions[chart.pk], covered[chart.pk])
     return [found[chart.pk] for chart in charts]

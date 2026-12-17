@@ -212,13 +212,22 @@ def charts_to_approve(user, queryset=None):
     )
 
 
-def charts_with_open_alerts(queryset=None):
+def _series_by_chart(charts):
+    """{chart id: Series} of ``charts``, read once for all of them, with only what judging a
+    result needs (a list shows the counts and the last review, not the points)."""
+    return {series.chart.pk: series for series in all_series(charts, light=True)}
+
+
+def charts_with_open_alerts(queryset=None, series=None):
     """The charts of ``queryset`` (all charts by default) with an open out-of-trend alert: a
     result that broke a rule of the version in force and no evaluation covers yet (the
-    ``open_alerts`` of each chart's series, read once for all of them)."""
+    ``open_alerts`` of each chart's series, read once for all of them). ``series`` receives the
+    series read, for a page to reuse."""
     queryset = Chart.objects.select_related("material") if queryset is None else queryset
-    alerting = [s.chart.pk for s in all_series(queryset) if s.open_alerts]
-    return queryset.filter(pk__in=alerting)
+    found = _series_by_chart(queryset)
+    if series is not None:
+        series.update(found)
+    return queryset.filter(pk__in=[pk for pk, s in found.items() if s.open_alerts])
 
 
 @login_required
@@ -249,9 +258,10 @@ def chart_list(request):
         queryset = queryset.filter(kind=data["kind"])
     if data.get("stage"):
         queryset = queryset.filter(stage=data["stage"])
+    series = {}
     match data.get("status"):
         case "alerts":
-            queryset = charts_with_open_alerts(queryset)
+            queryset = charts_with_open_alerts(queryset, series)
         case "no_limits":
             queryset = queryset.exclude(versions__state=Limits.State.APPROVED)
         case "draft":
@@ -268,7 +278,7 @@ def chart_list(request):
         },
         "material",
     )
-    series = {s.chart.pk: s for s in all_series(list(page))}
+    series.update(_series_by_chart([chart for chart in page if chart.pk not in series]))
     rows = []
     for chart in page:
         current = series[chart.pk].current
