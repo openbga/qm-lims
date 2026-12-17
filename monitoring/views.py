@@ -4,7 +4,17 @@ their investigations (HTTP only; the rules are in ``monitoring.services`` and
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import CharField, Count, Exists, F, Max, OuterRef, Q, Subquery
+from django.db.models import (
+    BigIntegerField,
+    CharField,
+    Count,
+    Exists,
+    F,
+    Max,
+    OuterRef,
+    Q,
+    Subquery,
+)
 from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -61,6 +71,7 @@ from .models import (
     Reading,
     Sample,
 )
+from .schedules import any_of
 
 SECTION = "Monitoring"
 QUALITY, ANALYST, REVIEWER = services.QUALITY, services.ANALYST, services.REVIEWER
@@ -228,7 +239,8 @@ def trend_state(alert):
 
 
 def _alert_readings(ids):
-    return Reading.objects.filter(pk__in=list(ids)).select_related(
+    """The readings ``ids``, as one array parameter however many alerts there are."""
+    return Reading.objects.filter(any_of("pk", ids, BigIntegerField())).select_related(
         "sample__point", "sample__limits", "line"
     )
 

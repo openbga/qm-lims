@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-16)
+## December 2026 (2026-12-01 to 2026-12-17)
 
 ### High impact
 
@@ -856,6 +856,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Changed**: Unassigned signals and the trend chart list stay fast as results accumulate · Dashboard · 2026-12-17
+
+  The quality dashboard's **Unassigned signals** and the lists they open (**Trend charts** with open alerts, **Trend alerts**, **Sampling schedules** with missed samples) now read the same number of database statements however many reviewed results, monitoring readings and schedule periods are kept. A chart with 10,000 reviewed results opens in about a quarter of the time it took before. The counts and the rows listed are unchanged.
+
+  In the application: **Trend charts**
+
+  > **Technical notes**
+  >
+  > - `trending.series.reviewed_tests` matches each lot's current assignment once per chart instead of twice per test, and returns a list; `all_series(light=True)` reads only the fields that judging a release result needs. The chart list reuses the series it read to filter **Open alerts**.
+  > - The missed-schedules filter and the schedule, missed-sample and trend-alert reads pass their identifiers as one PostgreSQL array parameter (`monitoring.schedules.any_of`) instead of one `CASE WHEN` clause or `IN` placeholder per row.
+  > - No migration or setting.
 
 - **Added**: Check earlier readings and corrections before reviewing worksheet notes · Worksheets · 2026-12-14 · [#211](https://github.com/openbga/qm-lims/pull/211)
 

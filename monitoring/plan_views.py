@@ -5,7 +5,7 @@ from collections import Counter
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Case, Count, DateField, Max, Q, Value, When
+from django.db.models import BigIntegerField, Count, DateField, F, Func, IntegerField, Max, Q, Value
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -140,7 +140,9 @@ def _schedule_queryset():
 def schedules_missed(queryset=None, today=None):
     """The schedules of ``queryset`` (all by default) with a period missed on ``today`` (the
     local date by default) and no reason recorded yet (``schedules.standings``' ``unexplained``),
-    annotated with ``waiting_since`` (a date: the first day of the earliest such period)."""
+    annotated with ``waiting_since`` (a date: the first day of the earliest such period). The
+    schedules and their dates go to the database as two arrays, so the query is the same size
+    however many schedules have missed a sample."""
     queryset = _schedule_queryset() if queryset is None else queryset
     today = timezone.localdate() if today is None else today
     since = {
@@ -150,11 +152,23 @@ def schedules_missed(queryset=None, today=None):
     }
     if not since:  # annotated all the same, so that the rows always have the same shape
         return queryset.none().annotate(waiting_since=Value(None, output_field=DateField()))
-    return queryset.filter(pk__in=list(since)).annotate(
-        waiting_since=Case(
-            *(When(pk=pk, then=Value(start)) for pk, start in since.items()),
-            output_field=DateField(),
-        )
+    position = Func(
+        plan.array(since, BigIntegerField()),
+        F("pk"),
+        function="array_position",
+        output_field=IntegerField(),
+    )
+    earliest = Func(
+        plan.array(since.values(), DateField()),
+        F("missed_position"),
+        template="((%(expressions)s])",
+        arg_joiner=")[",
+        output_field=DateField(),
+    )
+    return (
+        queryset.alias(missed_position=position)
+        .filter(missed_position__isnull=False)
+        .annotate(waiting_since=earliest)
     )
 
 

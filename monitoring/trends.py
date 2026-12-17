@@ -32,11 +32,13 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import groupby
 
+from django.db.models import BigIntegerField
 from django.utils import timezone
 
 from catalog.units import plain
 
 from .models import TREND_SETTINGS, CoveredTrend, Direction, Level, Limits, Reading, TrendRule
+from .schedules import any_of
 
 
 @dataclass(frozen=True)
@@ -260,7 +262,9 @@ def series(point_ids):
     """The results of the points ``point_ids``, as {(point id, parameter code, occupancy):
     [Result, ...]} in the order the samples were taken."""
     rows = (
-        Reading.objects.filter(replaced_by__isnull=True, sample__point_id__in=list(point_ids))
+        Reading.objects.filter(
+            any_of("sample__point_id", point_ids, BigIntegerField()), replaced_by__isnull=True
+        )
         .order_by(
             "sample__point_id",
             "line__code",
