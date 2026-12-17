@@ -6,7 +6,7 @@ title: Unassigned signals and the trend chart list stay fast as results accumula
 area: Dashboard
 link: trending:chart_list
 ---
-The quality dashboard's **Unassigned signals** and the lists they open (**Trend charts** with open alerts, **Trend alerts**, **Sampling schedules** with missed samples) now read the same number of database statements however many reviewed results, monitoring readings and schedule periods are kept. A chart with 10,000 reviewed results opens in about a quarter of the time it took before. The counts and the rows listed are unchanged.
+The **Trend charts** list opens in about a quarter of the time it took with a chart of 10,000 reviewed results, and the quality dashboard's **Unassigned signals** in about half. The count and list of **Sampling schedules** with missed samples no longer grow their database query with each schedule. Counts and rows are unchanged.
 
 ## Technical notes
 

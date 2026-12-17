@@ -18,7 +18,7 @@ from core.models import AuditEvent, ElectronicSignature
 from monitoring.models import Reading, Sample, Schedule
 
 
-def _copy(record, **values):
+def copy_of(record, **values):
     """An unsaved copy of ``record`` with ``values``."""
     fields = {f.attname: getattr(record, f.attname) for f in record._meta.concrete_fields}
     fields.pop(record._meta.pk.attname)
@@ -51,7 +51,7 @@ def more_reviewed_results(test, count, values=("100.0", "99.9", "100.1")):
     )
     copies = AnalyticalTest.objects.bulk_create(
         [
-            _copy(
+            copy_of(
                 test,
                 kind=AnalyticalTest.Kind.RERUN,
                 parent_id=test.pk,
@@ -65,12 +65,12 @@ def more_reviewed_results(test, count, values=("100.0", "99.9", "100.1")):
         batch_size=1000,
     )
     events = [
-        _copy(signature.audit_event, id=uuid.uuid4(), object_id=str(copy.pk)) for copy in copies
+        copy_of(signature.audit_event, id=uuid.uuid4(), object_id=str(copy.pk)) for copy in copies
     ]
     AuditEvent.objects.bulk_create(events, batch_size=1000)
     ElectronicSignature.objects.bulk_create(
         [
-            _copy(
+            copy_of(
                 signature,
                 object_id=str(copy.pk),
                 signed_at=signature.signed_at + timedelta(seconds=index + 1),
@@ -89,11 +89,11 @@ def earlier_samples(sample, moments, value="1", level=""):
     readings = list(Reading.objects.filter(sample=sample, replaced_by__isnull=True))
     with guards_off("monitoring_sample", "monitoring_reading"):
         copies = Sample.objects.bulk_create(
-            [_copy(sample, taken_at=moment) for moment in moments], batch_size=1000
+            [copy_of(sample, taken_at=moment) for moment in moments], batch_size=1000
         )
         Reading.objects.bulk_create(
             [
-                _copy(reading, sample_id=copy.pk, value=Decimal(value), level=level)
+                copy_of(reading, sample_id=copy.pk, value=Decimal(value), level=level)
                 for copy in copies
                 for reading in readings
             ],

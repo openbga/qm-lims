@@ -240,7 +240,9 @@ def trend_state(alert):
 
 def _alert_readings(ids):
     """The readings ``ids``, as one array parameter however many alerts there are."""
-    return Reading.objects.filter(any_of("pk", ids, BigIntegerField())).select_related(
+    ids = list(ids)
+    readings = Reading.objects.filter(any_of("pk", ids, BigIntegerField()))
+    return (readings if ids else Reading.objects.none()).select_related(
         "sample__point", "sample__limits", "line"
     )
 
