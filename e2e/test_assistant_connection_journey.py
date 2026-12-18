@@ -11,6 +11,7 @@ import hashlib
 import re
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
@@ -25,6 +26,8 @@ from assistants.services import change_access, current_access
 from core.models import RuleSet
 from core.services import set_pin
 from quality.models import Lot, Sample
+from sampling.models import ReceiptStatus, SampleAliquot, SampleReceipt
+from stability.models import StorageLocation
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
 PIN = "48261937"
@@ -73,7 +76,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots", "samples"],
+        lookups=["lots", "samples", "aliquots"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -89,6 +92,36 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     sample = Sample.objects.create(
         lot=lot, reference="SMP-TEST-001", collected_at=timezone.now(), created_by=admin
+    )
+    fridge = StorageLocation.objects.create(
+        code="FRIDGE-TEST", name="Synthetic refrigerator", condition="2–8 °C", created_by=admin
+    )
+    portioned = Sample.objects.create(
+        lot=lot, reference="SMP-TEST-002", collected_at=timezone.now(), created_by=admin
+    )
+    SampleReceipt.objects.create(
+        sample=portioned,
+        received_at=timezone.now(),
+        received_by=admin,
+        quantity=Decimal("50"),
+        quantity_unit="g",
+        identity_ok=True,
+        container_ok=True,
+        quantity_ok=True,
+        condition="kept",
+        location=fridge,
+        status=ReceiptStatus.ACCEPTED,
+    )
+    aliquot = SampleAliquot.objects.create(
+        sample=portioned,
+        number=1,
+        identifier="SMP-TEST-002-A1",
+        quantity=Decimal("5"),
+        quantity_unit="g",
+        purpose="Synthetic assay portion",
+        location=fridge,
+        taken_at=timezone.now(),
+        taken_by=admin,
     )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
@@ -118,6 +151,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("cannot change or sign anything", exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["lots"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["samples"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["aliquots"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -166,6 +200,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(held["url"])
         expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
         expect(page.get_by_text("Not received").first).to_be_visible()
+        portion = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_aliquot", "arguments": {"identifier": aliquot.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert portion == {
+            "identifier": "SMP-TEST-002-A1",
+            "state": "Stored",
+            "sample_reference": "SMP-TEST-002",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+        }
+        page.goto(portion["url"])
+        expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
+        expect(page.get_by_text("Stored").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-aliquot-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
