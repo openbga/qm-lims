@@ -603,9 +603,8 @@ def _statement(request, *, report, detail, target, refusal, sign, context):
         request.POST or None, initial={"expected_revision": target.revision}, **context.pop("field")
     )
     context.update({"report": report, "form": form, "cancel_url": detail, "target": target})
-    context["denial"] = (
-        services.NOT_WITHDRAWN_LIST if report.state != "withdrawn" else refusal(target)
-    )
+    # The target exists only for a withdrawn certificate (the caller answered 404 otherwise).
+    context["denial"] = refusal(target)
     if context["denial"]:
         return render(request, "reporting/recipient_statement.html", context, status=403)
     status = 200

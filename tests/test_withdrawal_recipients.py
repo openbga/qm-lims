@@ -7,6 +7,7 @@ only)."""
 
 import html
 import json
+from datetime import timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -254,6 +255,21 @@ def test_recipients_and_statements_are_guarded_by_the_database(world):
             withdrawal_reason="Synthetic",
             revision=head.revision + 1,
         )
+    # So is one whose reason why no one needs a notice is not dated at the withdrawal.
+    with pytest.raises(DatabaseError, match="lists its recipients"), transaction.atomic():
+        Report.objects.filter(pk=report.pk).update(
+            state="withdrawn",
+            withdrawn_at=now,
+            withdrawal_reason="Synthetic",
+            revision=head.revision + 1,
+        )
+        RecipientList.objects.create(
+            report=report,
+            created_at=now,
+            no_recipient_reason="Synthetic: never sent",
+            no_recipient_at=now + timedelta(seconds=1),
+        )
+    assert fresh(report).state == "issued"
     withdraw(world, recipients=[RECIPIENT, DISTRIBUTOR])
 
     with pytest.raises(DatabaseError, match="by name"), transaction.atomic():
@@ -528,6 +544,7 @@ def test_the_no_recipient_statement_page_and_a_stale_statement(client, world):
     client.force_login(approver)
     opened = client.get(page_url)
     assert opened.status_code == 200 and opened.context["form"]["expected_revision"].value() == 1
+    assert 'name="expected_revision" value="1"' in opened.content.decode()
     assert "You sign that no one outside the laboratory needs a notice" in text(opened)
     wrong = client.post(page_url, signed(pin="00000000"))
     assert wrong.status_code == 422 and PINCredential.objects.get(user=approver).failures == 1
@@ -553,6 +570,12 @@ def test_the_upgrade_cannot_be_reversed_once_recipients_were_listed(world):
 
     withdraw(world)
     executor = MigrationExecutor(connection)
-    with pytest.raises(DatabaseError, match="cannot be unapplied"):
-        executor.migrate([("reporting", "0007_issuing_laboratory")])
+    try:
+        with pytest.raises(DatabaseError, match="cannot be unapplied"):
+            executor.migrate([("reporting", "0007_issuing_laboratory")])
+    finally:
+        # A later migration that depends on 0008 is unapplied before the refusal: apply it again.
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
     assert ListedRecipient.objects.filter(report=world["report"]).exists()
