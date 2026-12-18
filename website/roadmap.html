@@ -144,8 +144,9 @@
               <li><a class="site-chip" id="map-withdrawal-recipients" href="#withdrawal-recipients" aria-describedby="tip-withdrawal-recipients"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-people"/></svg></span>Withdrawal notices<span class="site-tip" id="tip-withdrawal-recipients" role="tooltip">List who a withdrawn certificate went to and keep it awaiting notification until each has been told.</span></a></li>
             </ul>
           </div>
-          <div class="site-zone" data-zone="next"><a class="site-zone-head" href="#next"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg></span><span><span class="site-zone-name">Next</span><span class="site-zone-count">0 areas</span></span></a>
-            <p class="site-muted">No priorities selected yet.</p>
+          <div class="site-zone" data-zone="next"><a class="site-zone-head" href="#next"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle-half"/></svg></span><span><span class="site-zone-name">Next</span><span class="site-zone-count">1 area</span></span></a><ul class="site-chips">
+              <li><a class="site-chip" id="map-assistant-access" href="#assistant-access" aria-describedby="tip-assistant-access"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-chat-square-text"/></svg></span>AI assistant (MCP)<span class="site-tip" id="tip-assistant-access" role="tooltip">Let a person connect an AI assistant that reads only what that person can already see.</span></a></li>
+            </ul>
           </div>
           <div class="site-zone" data-zone="later"><a class="site-zone-head" href="#later"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-circle"/></svg></span><span><span class="site-zone-name">Later</span><span class="site-zone-count">4 areas</span></span></a><ul class="site-chips">
               <li><a class="site-chip" id="map-specialized-testing" href="#specialized-testing" aria-describedby="tip-specialized-testing"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-flask"/></svg></span>Specialized testing<span class="site-tip" id="tip-specialized-testing" role="tooltip">Extend media records, stage tests and attribute sampling. Keep results within the specified limits.</span></a></li>
@@ -154,9 +155,8 @@
               <li><a class="site-chip" id="map-sites-languages" href="#sites-languages" aria-describedby="tip-sites-languages"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-translate"/></svg></span>Sites and languages<span class="site-tip" id="tip-sites-languages" role="tooltip">Support several sites, ten languages and local formats in one deployment.</span></a></li>
             </ul>
           </div>
-          <div class="site-zone" data-zone="exploring"><a class="site-zone-head" href="#exploring"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-compass"/></svg></span><span><span class="site-zone-name">Exploring</span><span class="site-zone-count">1 area</span></span></a><ul class="site-chips">
-              <li><a class="site-chip" id="map-explore-mcp" href="#explore-mcp" aria-describedby="tip-explore-mcp"><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-chat-square-text"/></svg></span>AI assistant (MCP)<span class="site-tip" id="tip-explore-mcp" role="tooltip">Explore read-only AI assistant access under the same permissions as the user.</span></a></li>
-            </ul>
+          <div class="site-zone" data-zone="exploring"><a class="site-zone-head" href="#exploring"><span class="site-zone-dot"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-compass"/></svg></span><span><span class="site-zone-name">Exploring</span><span class="site-zone-count">0 areas</span></span></a>
+            <p class="site-muted">No ideas under consideration.</p>
           </div>
         </div>
       </div>
@@ -557,10 +557,31 @@
             <h2 class="site-h2" id="next-heading">What comes next</h2>
           </div>
           <div>
-            <p>The project has completed the previous set of priorities. See <a href="#later">Later</a> for planned work while the team selects the next priorities.</p>
+            <p>The next priority lets a person connect an AI assistant that reads what that person can already see. It is built in two increments. See <a href="#later">Later</a> for the remaining work.</p>
             <p>See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">dated regulatory notes</a> for applicability and the <a href="https://github.com/openbga/qm-lims/blob/main/docs/product.md#requirements-and-traceability">product requirements</a> for what each increment covers.</p>
           </div>
         </div>
+        <ul class="site-cards">
+          <li class="site-card" id="assistant-access" data-zone="next"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-chat-square-text"/></svg></span>AI assistant access (MCP)</h3>
+            <p>A Model Context Protocol (MCP) server inside OpenBGA QM LIMS would let a person connect an AI assistant that acts as that person and as nobody else. The assistant reads only what the person can already see. It is read only: every change and signature stays in the application with its audit trail. There is no assistant connection today.</p>
+            <p>A feasibility study found that the staff pages already apply the role, account and sign-in checks that a look-up must repeat. It left three decisions open: who authorizes a connection, what may leave the installation and what a pilot must prove. This card applies a default to each. The work has two increments, connections and then look-ups.</p>
+            <ul>
+              <li>Settings. Assistant access is off until an administrator switches it on. The settings name the roles and the assistants allowed, both empty at the start, and whether a second factor is required to connect. An administrator changes them with a signature and a reason, and every version is kept. Switching access off ends every connection.</li>
+              <li>Connecting. A person signs in as usual and approves a page that names the assistant and what it will be able to read. The application authorizes the connection itself and issues short-lived tokens for its own address only. Each person can end their own connections under Account access, and an administrator can end any connection with a reason.</li>
+              <li>Each call. A call is checked as the person stands at that moment. A deactivated account, a removed role or a missing second factor stops the next call. In the first increment an assistant can ask only whom it acts for, and no record leaves.</li>
+              <li>Record of calls. Approving and ending a connection are audit events. Each call and each refusal goes to a separate append-only record with the person, the assistant, the look-up and the outcome, never the content of a request or of an answer. Admin, quality and auditor read it beside the audit trail.</li>
+              <li>Look-ups. The second increment adds look-ups in groups that an administrator switches on. The first is the look-up of the feasibility study: an exact lot number returns the number, the QC state and a link to the staff page. The other groups follow the staff areas: sampling, tests and investigations, specifications and methods, certificates, stability, equipment and reagents, suppliers, nonconformances and impact assessments, monitoring and trends, and training and qualifications. Each look-up applies the rules of the page that shows the same record, and a record the person may not open answers as not found.</li>
+              <li>Classes of fields. Every field a look-up can return is declared in one class. Record facts such as identifiers, statuses and dates are returned when a group is on. Results, specifications and methods, suppliers and recipients, personnel records and text that people wrote are each off until an administrator switches them on with a signature. Files, the audit trail and the export of a lot’s record are never returned.</li>
+            </ul>
+            <p>Complete when, in tests with synthetic data and a test client in place of an assistant, the server’s addresses answer as not found while access is off. After an administrator signs settings that allow the quality role and that client, a synthetic quality person connects with a second factor and looks up a synthetic lot by its exact number. The answer holds the lot number, its QC state and the link to its staff page, and no other field. An unknown lot number answers as not found. Removing the person’s role, deactivating the account, ending the connection or switching access off stops the next call. Switching a class off removes its fields from every answer. Every call appears in the record of calls without its content. A test shows that no look-up can reach a service that signs or changes a record.</p>
+            <p class="site-ref">Basis • The <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization">Model Context Protocol specification</a>, revision 2026-07-28 (an open specification, not a regulation; read on 9, 14 and 17 December 2026), makes authorization optional and lets the authorization server be hosted with the server. In the United States, 21 CFR 11.10(d) and (g) ask for access limited to authorized individuals and for authority checks. 21 CFR 11.100(a) and 11.200(a) ask for a signature unique to one person and used only by its owner, which is why nothing is signed through an assistant. These rules bind records covered by Part 11. No source read asks for or forbids an assistant, so the design is a product choice. See the <a href="https://github.com/openbga/qm-lims/blob/main/docs/regulations.md#verification-and-limits">dated regulatory notes</a>.</p>
+            <p class="site-ref">Depends on • Built accounts and roles, two-factor sign-in, signed administrator settings, the audit trail and the staff pages whose rules the look-ups apply.</p>
+            <p class="site-ref">Exclusions • Every change: entering, reviewing, approving, issuing and signing stay in the application. Counts and indicators. Clients that register themselves and tokens copied by hand. A connection for a system instead of a person, which belongs with <a href="#integration">business systems</a>. A model that the application calls itself (see <a href="#outside">Outside the current plan</a>).</p>
+            <p class="site-ref">Open decisions and defaults • The project decided on 9 December 2026 that an assistant may connect, with access off until the laboratory switches it on. For the three decisions of the feasibility study the defaults are these: the application authorizes connections itself, for assistants that an administrator has listed; record facts are the only class on at the start; and the checks under Complete when are what a pilot must pass. A second factor is required to connect at the start. The public demo allows no assistant unless its operator names one. The maintainers can change these defaults before an increment is built.</p>
+            <p class="site-ref">Requirements OQ-002, OQ-003, OQ-004 and OQ-016</p>
+            <a class="site-back" href="#map-assistant-access" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
+          </li>
+        </ul>
       </div>
     </section>
     <section class="site-section site-zone-section" id="later" aria-labelledby="later-heading">
@@ -616,14 +637,8 @@
             <p class="site-label"><span class="site-pill" data-tone="info"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-compass"/></svg>Exploring</span></p>
             <h2 class="site-h2" id="exploring-heading">Ideas under consideration</h2>
           </div>
-          <div><p>The project defines an idea’s scope before moving it to Next or Later.</p></div>
+          <div><p>No idea is under consideration at present. The project defines an idea’s scope before moving it to Next or Later.</p></div>
         </div>
-        <ul class="site-cards">
-          <li class="site-card" id="explore-mcp" data-zone="exploring"><h3><span class="site-chip-icon"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-chat-square-text"/></svg></span>AI assistant access (MCP)</h3>
-            <p>Could an assistant look up one lot number, its QC status and a link to the staff page? We studied how a Model Context Protocol (MCP) server could limit reads to what the person can already see. A pilot would need a way to approve each connection, limit what it can read and withdraw that permission. There is no assistant connection today. All changes and signatures stay in the application.</p>
-            <a class="site-back" href="#map-explore-mcp" aria-label="Back to this item in the roadmap overview"><svg class="site-icon" aria-hidden="true" focusable="false"><use href="icons.svg#i-arrow-up"/></svg></a>
-          </li>
-        </ul>
       </div>
     </section>
     <section class="site-section" id="outside" aria-labelledby="outside-heading">
