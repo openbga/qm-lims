@@ -19,13 +19,15 @@ class AssistantAccess(models.Model):
     Every version is kept in the signed audit events of this row (core.services.sign_transition
     stores the values before and after and the signed content). ``clients`` lists the assistants
     an administrator allows, each {"client_id", "name", "redirect_uris"}; ``roles`` lists the
-    laboratory roles whose members may connect one. Both are empty at the start and access is off.
+    laboratory roles whose members may connect one; ``lookups`` lists the look-up groups switched
+    on (assistants.lookups.GROUPS). All are empty at the start and access is off.
     """
 
     enabled = models.BooleanField(default=False)
     roles = models.JSONField(default=list, blank=True)
     clients = models.JSONField(default=list, blank=True)
     second_factor_required = models.BooleanField(default=True)
+    lookups = models.JSONField(default=list, blank=True)
     revision = models.PositiveIntegerField(default=1)
 
     class Meta:

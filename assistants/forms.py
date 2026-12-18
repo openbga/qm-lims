@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from accounts.forms import ROLE_CHOICES
 from core.forms import SignForm
 
+from .lookups import GROUPS
 from .services import validate_clients
 
 CHECKBOX = forms.CheckboxInput(attrs={"class": "form-check-input"})
@@ -53,6 +54,14 @@ class AssistantAccessForm(SignForm):
         widget=CHECKBOX,
         help_text="The person must have a second factor set up and have used it, or a passkey, "
         "to sign in before approving an assistant.",
+    )
+    lookups = forms.MultipleChoiceField(
+        label="Look-ups allowed",
+        choices=list(GROUPS.items()),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="What a connected assistant may look up, always as the person and only what "
+        "their pages show. With none, it can only ask whom it acts for.",
     )
     assistants = forms.CharField(
         label="Assistants allowed",

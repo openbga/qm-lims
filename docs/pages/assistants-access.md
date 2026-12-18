@@ -4,14 +4,14 @@ urls: assistants:access
 views: assistants.views.access
 templates: assistants/access.html, assistants/includes/access_evidence.html
 models: assistants.AssistantAccess, assistants.AssistantConnection, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-17
-summary: See whether people may connect an AI assistant, which roles and assistants are allowed, the open connections and the signed history of the settings.
+reviewed: 2026-12-18
+summary: See whether people may connect an AI assistant, which roles, assistants and look-ups are allowed, the open connections and the signed history of the settings.
 ---
 
 ## Common tasks
 ### Check whether assistants can connect
 1. Read [[Assistant connections]] under [[Current settings]].
-2. Read [[Roles allowed to connect]] and the [[Assistants allowed]] table.
+2. Read [[Roles allowed to connect]], [[Look-ups allowed]] and the [[Assistants allowed]] table.
 ### Give a person what their assistant needs
 1. Copy the [[Assistant server address]] and the assistant's [[Client ID]].
 ### End someone's connection
@@ -21,7 +21,7 @@ summary: See whether people may connect an AI assistant, which roles and assista
 
 ## Good to know
 - Connections start [[Off]] with no role and no assistant listed. While off, every server address answers as not found.
-- An assistant reads only what the person can see and can change or sign nothing. Its first tool only names whom it acts for.
+- An assistant reads only what the person can see and can change or sign nothing. With no look-up allowed it can only ask whom it acts for.
 - Each call is checked as the person stands at that moment: a removed role, a deactivation or a new password requirement stops the next call.
 - [[Stopped: account security changed]] marks a connection that a later account change has stopped, and [[Expired: approve again]] one past its 30 days. The person must approve the assistant again.
 
@@ -35,7 +35,7 @@ Signed-in, active users with the explicit **admin** role. Other accounts receive
 
 ## Layout
 
-The header offers **Assistant calls** and **Change assistant access**. **Current settings** shows whether connections are allowed, the roles allowed, whether a second factor is required, the revision and the assistant server address. **Assistants allowed** lists each assistant's name, client ID and redirect addresses; the empty state says **No assistant is allowed**. **Open connections** lists the person, assistant, approval time and last call of each open connection, newest approval first, 25 per page; the empty state says **No open connections**. **Settings history** shows each signed change newest first with the values signed and the signature.
+The header offers **Assistant calls** and **Change assistant access**. **Current settings** shows whether connections are allowed, the roles allowed, the look-ups allowed, whether a second factor is required, the revision and the assistant server address. **Assistants allowed** lists each assistant's name, client ID and redirect addresses; the empty state says **No assistant is allowed**. **Open connections** lists the person, assistant, approval time and last call of each open connection, newest approval first, 25 per page; the empty state says **No open connections**. **Settings history** shows each signed change newest first with the values signed and the signature.
 
 ## Actions
 
@@ -53,6 +53,7 @@ The header offers **Assistant calls** and **Change assistant access**. **Current
 |---|---|---|---|---|
 | Assistant connections | `AssistantAccess.enabled` | Allowed / Off | — | Whether the assistant server answers at all. |
 | Roles allowed to connect | `AssistantAccess.roles` | Roles | — | Laboratory roles whose members may connect an assistant; None at the start. |
+| Look-ups allowed | `AssistantAccess.lookups` | Look-up groups | — | What a connected assistant may look up, one line per group; **None: an assistant can only ask whom it acts for** at the start. **Lots** returns the number, QC state and staff page of a lot named by its exact number. |
 | Second factor to connect | `AssistantAccess.second_factor_required` | Required / Not required | — | Required at the start. |
 | Revision | `AssistantAccess.revision` | Integer | — | Current settings revision, starting at 1. |
 | Assistant server address | — | Address | — | The MCP address to give to an allowed assistant. |
@@ -62,7 +63,7 @@ The header offers **Assistant calls** and **Change assistant access**. **Current
 
 ## Rules and hidden logic
 
-Viewing writes nothing. Settings change only with a signature on the change form, and each version stays in the signed history. While connections are off, the MCP endpoint, the approval and token addresses and the OAuth metadata answer 404. The server speaks MCP revision 2026-07-28 over HTTPS POST; clients of earlier, handshake-based revisions are told which version it supports and refused. Assistants are listed by an administrator: there is no self-registration. Approving and ending a connection are audit events; calls and refusals go to the separate record of calls without their content.
+Viewing writes nothing. Settings change only with a signature on the change form, and each version stays in the signed history. While connections are off, the MCP endpoint, the approval and token addresses and the OAuth metadata answer 404. The server speaks MCP revision 2026-07-28 over HTTPS POST; clients of earlier, handshake-based revisions are told which version it supports and refused. Assistants are listed by an administrator: there is no self-registration. Approving and ending a connection are audit events; calls and refusals go to the separate record of calls without their content. Each look-up applies the access rule of the staff page that shows the same record, as the person stands at that call; a record the person may not open answers exactly as one that does not exist. The settings history shows the look-ups each version allowed.
 
 ## Related pages
 

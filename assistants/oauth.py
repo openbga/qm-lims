@@ -114,6 +114,7 @@ class CodeGrant(grants.AuthorizationCodeGrant):
                 client=client,
                 scope=request.scope,
                 account_epoch=user.session_epoch,
+                lookups=self.server.access.lookups,
             )
             AssistantGrantCode.objects.create(
                 connection=connection,

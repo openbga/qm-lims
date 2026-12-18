@@ -4,6 +4,7 @@ While access is off every server address answers 404 before reading anything els
 server were not there. The staff pages stay available so that an administrator can switch it on.
 """
 
+import logging
 from functools import wraps
 
 from authlib.oauth2.rfc6749.errors import OAuth2Error
@@ -27,10 +28,12 @@ from core.grids import Column, paginate
 from core.models import AuditEvent, PINCredential
 from core.services import AUDIT_READ_ROLES, require_role
 
-from . import mcp, services
+from . import lookups, mcp, services
 from .forms import AssistantAccessForm, EndConnectionForm, clients_text
 from .models import AssistantCall, AssistantConnection, AssistantToken
 from .oauth import Server, origin, resource_url
+
+logger = logging.getLogger(__name__)
 
 
 def served(view):
@@ -153,6 +156,7 @@ def authorize(request):
             "redirect_uri": grant.redirect_uri,
             "roles": sorted(services.roles_of(request.user)),
             "role_labels": ROLE_LABELS,
+            "lookup_names": _lookup_names(access.lookups),
         },
     )
     # Approving posts here and is redirected to the assistant: the browser checks that redirect
@@ -239,7 +243,8 @@ def mcp_endpoint(request):
             refused=refused,
         )
         return challenge(request, "invalid_token", services.REFUSALS[refused])
-    refused = services.refusal(user, connection.client_id, connection=connection)
+    access = services.current_access()
+    refused = services.refusal(user, connection.client_id, access=access, connection=connection)
     if refused:
         services.record_call(
             user=user,
@@ -249,14 +254,15 @@ def mcp_endpoint(request):
             refused=refused,
         )
         return challenge(request, "invalid_token", services.REFUSALS[refused])
-    operation = "mcp"
+    operation, message = "mcp", {}
     try:
         message = mcp.parse(request)
         operation = mcp.operation_of(message)
         if "id" not in message:
             response = mcp.accepted()
         else:
-            response = mcp.answer(message, connection, services.roles_of(user))
+            call = lookups.Call(connection, frozenset(services.roles_of(user)), origin(request))
+            response = mcp.answer(message, lookups.offered(access.lookups, call))
     except mcp.Refused as refusal:
         services.record_call(
             user=user,
@@ -266,6 +272,19 @@ def mcp_endpoint(request):
             refused=refusal.refusal,
         )
         return refusal.response()
+    except Exception:
+        # Every call reaches the record, even one that fails; the log has no arguments.
+        logger.exception("Assistant call %s failed", operation)
+        services.record_call(
+            user=user,
+            client_id=connection.client_id,
+            connection=connection,
+            operation=operation,
+            refused="server_error",
+        )
+        return mcp.Refused(
+            500, mcp.INTERNAL_ERROR, "Internal error", "server_error", request_id=message.get("id")
+        ).response()
     services.record_call(
         user=user, client_id=connection.client_id, connection=connection, operation=operation
     )
@@ -283,6 +302,10 @@ def _unavailable(user):
 
 def _role_names(roles):
     return ", ".join(str(ROLE_LABELS[r]) for r in roles) or "None"
+
+
+def _lookup_names(groups):
+    return [lookups.GROUPS[g] for g in groups if g in lookups.GROUPS]
 
 
 @login_required
@@ -312,6 +335,7 @@ def access(request):
             "page_title": "Assistant access",
             "access": current,
             "role_names": _role_names(current.roles),
+            "lookup_names": _lookup_names(current.lookups),
             "connections": connections,
             "history": history,
             "mcp_url": resource_url(request),
@@ -333,6 +357,7 @@ def access_change(request):
             "enabled": current.enabled,
             "roles": current.roles,
             "second_factor_required": current.second_factor_required,
+            "lookups": current.lookups,
             "assistants": clients_text(current.clients),
             "revision": current.revision,
         },
@@ -348,6 +373,7 @@ def access_change(request):
                 roles=data["roles"],
                 clients=data["assistants"],
                 second_factor_required=data["second_factor_required"],
+                lookups=data["lookups"],
                 reason=data["reason"],
             )
         except ValidationError as exc:

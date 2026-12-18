@@ -4,7 +4,7 @@ urls: assistants:authorize
 views: assistants.views.authorize
 templates: assistants/authorize.html, assistants/authorize_refused.html, assistants/authorize_error.html
 models: assistants.AssistantAccess, assistants.AssistantConnection, assistants.AssistantGrantCode, assistants.AssistantCall, core.AuditEvent
-reviewed: 2026-12-17
+reviewed: 2026-12-18
 summary: Approve or decline an AI assistant that asks to act as you. It reads only what you can see and cannot change or sign anything.
 ---
 
@@ -22,6 +22,7 @@ summary: Approve or decline an AI assistant that asks to act as you. It reads on
 - Each call is checked against your account at that moment; you can end the connection under Account access.
 - When the laboratory requires a second factor, you must have signed in with it, or with a passkey, before approving.
 - A connection lasts at most 30 days; then the assistant asks you to approve it again.
+- What it may look up follows the laboratory's current settings: a look-up switched on later applies to your connection too.
 
 ## Purpose
 
@@ -33,7 +34,7 @@ Any signed-in, active account; a visitor is sent to sign in first and returns he
 
 ## Layout
 
-**Requested access** names the assistant, its client ID and the address it returns to, what it will be able to read (your username, name and roles) and what it cannot do. **Approve** and **Decline** follow. A request from an unlisted assistant or to an unlisted address shows **Assistant connection not possible** (400) and does not return to the assistant.
+**Requested access** names the assistant, its client ID and the address it returns to, what it will be able to read (your username, name and roles, and each look-up the laboratory allows, such as **Lots: the number, QC state and staff page of a lot named by its exact number, as your own pages show it.**), that the laboratory may change what assistants can look up and that a change applies to this connection, and what it cannot do. **Approve** and **Decline** follow. A request from an unlisted assistant or to an unlisted address shows **Assistant connection not possible** (400) and does not return to the assistant.
 
 ## Actions
 
@@ -53,7 +54,7 @@ Any signed-in, active account; a visitor is sent to sign in first and returns he
 
 ## Rules and hidden logic
 
-While connections are off this address answers 404. The request must be an OAuth authorization code request with a PKCE S256 challenge and this server's MCP address as its resource; otherwise the assistant receives an error. Every refusal of a person is recorded in Assistant calls with its reason. The one-time code expires after 2 minutes and is bound to the assistant, the address, the challenge and the resource. Tokens last 15 minutes; a refresh token lasts 8 hours and is used once, and no refresh reaches beyond 30 days after the approval, when the person must approve again. Approving again replaces the person's open connection to the same assistant (one open connection per person and assistant); two approvals at the same moment keep the first and answer the second with 409. A code or refresh token presented twice ends the connection automatically (audit event `assistant.connection_revoked`).
+While connections are off this address answers 404. The request must be an OAuth authorization code request with a PKCE S256 challenge and this server's MCP address as its resource; otherwise the assistant receives an error. Every refusal of a person is recorded in Assistant calls with its reason. The approval's audit event records the look-ups allowed when the person approved. The one-time code expires after 2 minutes and is bound to the assistant, the address, the challenge and the resource. Tokens last 15 minutes; a refresh token lasts 8 hours and is used once, and no refresh reaches beyond 30 days after the approval, when the person must approve again. Approving again replaces the person's open connection to the same assistant (one open connection per person and assistant); two approvals at the same moment keep the first and answer the second with 409. A code or refresh token presented twice ends the connection automatically (audit event `assistant.connection_revoked`).
 
 ## Related pages
 
