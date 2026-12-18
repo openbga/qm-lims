@@ -31,6 +31,9 @@ MUTATION_ROUTES = {
     "amend_sign",
     "withdraw",
     "notify",
+    "recipient_add",
+    "recipient_unreachable",
+    "no_recipient",
 }
 # Takes a POST (the file to check) and changes no certificate; every reader may use it.
 LOOKUP_ROUTES = {"check"}
@@ -101,6 +104,10 @@ def mutation_urls(report):
         "amend_sign": reverse("reporting:amend_sign", args=[report.pk]) + f"?evidence={digest}",
         "withdraw": reverse("reporting:withdraw", args=[report.pk]),
         "notify": reverse("reporting:notify", args=[report.pk]),
+        "recipient_add": reverse("reporting:recipient_add", args=[report.pk]),
+        # The role is refused before the recipient is looked up.
+        "recipient_unreachable": reverse("reporting:recipient_unreachable", args=[report.pk, 1]),
+        "no_recipient": reverse("reporting:no_recipient", args=[report.pk]),
     }
 
 
@@ -203,9 +210,16 @@ def test_admin_with_quality_role_keeps_the_quality_actions(login, admins, report
     assert "Amend certificate" in detail
     assert "New certificate of analysis" in client.get(read_urls(report)["list"]).content.decode()
     assert "Continue to signing" in client.get(read_urls(report)["amend_preview"]).content.decode()
+    # A notification and a recipient are recorded only for a withdrawn certificate (back to the
+    # record), and an issued certificate has no listed recipient or list to sign a statement on.
+    issued_only = {
+        "notify": 302,
+        "recipient_add": 302,
+        "recipient_unreachable": 404,
+        "no_recipient": 404,
+    }
     for name, url in mutation_urls(report).items():
-        # A notification is recorded only for a withdrawn certificate: back to the record.
-        assert client.get(url).status_code == (302 if name == "notify" else 200), name
+        assert client.get(url).status_code == issued_only.get(name, 200), name
     digest = services.preview(report.lot)[1]
     response = client.post(
         reverse("reporting:amend_sign", args=[report.pk]) + f"?evidence={digest}",

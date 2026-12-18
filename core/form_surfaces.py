@@ -362,6 +362,9 @@ FORM_SURFACES = {
     "reporting:amend_sign": ("lg", ("quality",)),
     "reporting:withdraw": ("md", ("quality",)),
     "reporting:notify": ("md", ("quality",)),
+    "reporting:recipient_add": ("sm", ("quality",)),
+    "reporting:recipient_unreachable": ("md", ("quality",)),
+    "reporting:no_recipient": ("md", ("quality",)),
 }
 
 # Routes whose view takes a form but whose page is not a form page, with the reason.

@@ -133,7 +133,7 @@ def decisions(user, today, now):
         ),
     ]
     if installed("reporting"):
-        from reporting.models import Report
+        from reporting.models import Report, with_waiting
         from reporting.views import STATUS_FILTERS
 
         queues += [
@@ -145,26 +145,18 @@ def decisions(user, today, now):
                 empty="Every released lot in use has its certificate.",
             ),
             counted(
-                "Withdrawn certificates, no recipient notification recorded",
-                Report.objects.annotate(**_notified())
+                "Withdrawn certificates, recipients waiting for a notice",
+                with_waiting(Report.objects.all())
                 .filter(STATUS_FILTERS["awaiting_notification"])
                 .annotate(waiting_since=F("withdrawn_at")),
                 link("reporting:list", status="awaiting_notification"),
                 oldest_label="Oldest withdrawal",
                 tone="warning",
                 status="Awaiting notification",
-                empty="Every withdrawn certificate has a recipient notification recorded.",
+                empty="Every recipient of a withdrawn certificate has a notice or a statement.",
             ),
         ]
     return Body(queues)
-
-
-def _notified():
-    from django.db.models import Exists, OuterRef
-
-    from reporting.models import RecipientNotification
-
-    return {"notified": Exists(RecipientNotification.objects.filter(report=OuterRef("pk")))}
 
 
 # --- Assessments waiting ------------------------------------------------------------------------

@@ -299,7 +299,7 @@ def test_a_module_not_installed_is_left_out(client, people, monkeypatch):
         "Monitoring excursions without an investigation",
         "Equipment overdue for calibration",
         "Certificates to issue",
-        "Withdrawn certificates, no recipient notification recorded",
+        "Withdrawn certificates, recipients waiting for a notice",
         "Staff and equipment qualifications",
     ):
         assert label not in counts, label

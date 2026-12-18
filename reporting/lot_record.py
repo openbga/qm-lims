@@ -375,6 +375,20 @@ LOT_SECTIONS = (
         "reporting.ReportVersion",
         _in("report", "reports"),
     ),
+    # Whom a withdrawn certificate must be withdrawn from: the list, each listed recipient and
+    # any signed statement that one cannot be notified or that no one needs a notice.
+    Section(
+        "report_recipient_lists",
+        "Recipient lists of withdrawn certificates",
+        "reporting.RecipientList",
+        _in("report", "reports"),
+    ),
+    Section(
+        "report_recipients",
+        "Recipients of withdrawn certificates",
+        "reporting.ListedRecipient",
+        _in("report", "reports"),
+    ),
     Section(
         "report_notifications",
         "Notifications of withdrawn certificates",

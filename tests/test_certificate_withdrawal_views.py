@@ -46,6 +46,7 @@ def signed(user, report, **values):
         "signature_username": user.username,
         "reason": REASON,
         "reference": "IA-3",
+        "recipients": RECIPIENT,
         "expected_revision": fresh(report).revision,
         "pin": PIN,
         **values,
@@ -92,7 +93,8 @@ def test_signing_the_withdrawal_from_its_page(client, world):
     assert "Withdraw certificate · " + report.number in body
     assert "stops being valid when you sign" in body
     assert "Every issued version and its PDF stay on record exactly as issued" in body
-    assert "record the notification" in body
+    assert "List each recipient the certificate was sent to" in body
+    assert page.context["form"]["recipients"].value() == RECIPIENT  # the named recipient first
     assert "Sign and withdraw" in body and "Signature PIN" in body
     assert "Current version" in body and "Version 1, issued" in body
 
@@ -104,13 +106,30 @@ def test_signing_the_withdrawal_from_its_page(client, world):
     assert AuditEvent.objects.filter(action="signature.denied", actor=approver).exists()
     blank = client.post(url("withdraw", report), signed(approver, report, reason=""))
     assert blank.status_code == 422 and fresh(report).state == "issued"
+    no_one = client.post(url("withdraw", report), signed(approver, report, recipients=" \n "))
+    assert no_one.status_code == 422 and fresh(report).state == "issued"
+    assert "or say below why no one outside the laboratory needs a notice" in text(no_one)
+    both = signed(approver, report, no_recipient_reason="Synthetic: never sent")
+    both = client.post(url("withdraw", report), both)
+    assert both.status_code == 422 and "Leave this empty when you list recipients" in text(both)
+    long_name = f"{RECIPIENT}\n{'Synthetic Recipient ' * 9}"
+    too_long = client.post(url("withdraw", report), signed(approver, report, recipients=long_name))
+    assert too_long.status_code == 422 and fresh(report).state == "issued"
+    assert "A recipient name has at most 160 characters." in text(too_long)
+    assert not ElectronicSignature.objects.filter(meaning="withdrawn").exists()
 
-    done = client.post(url("withdraw", report), signed(approver, report))
+    listed = f" {RECIPIENT} \nSynthetic Distributor\n\n{RECIPIENT}\n"
+    done = client.post(url("withdraw", report), signed(approver, report, recipients=listed))
     assert done.status_code == 302 and done["Location"] == url("detail", report)
     assert any("withdrawn; every issued version is kept" in m for m in messages_of(done))
     report = fresh(report)
     assert (report.state, report.withdrawal_reference) == ("withdrawn", "IA-3")
     assert ElectronicSignature.objects.filter(meaning="withdrawn", signer=approver).count() == 1
+    names = list(report.listed_recipients.values_list("name", "origin", "listed_by"))
+    assert names == [
+        (RECIPIENT, "withdrawal", approver.pk),
+        ("Synthetic Distributor", "withdrawal", approver.pk),
+    ]
 
     again = client.get(url("withdraw", report))
     assert again.status_code == 403
@@ -142,7 +161,10 @@ def test_a_withdrawn_record_says_so_and_asks_for_the_notification(client, world)
     assert "Withdrawn This certificate was withdrawn on" in body
     assert "It is no longer valid and cannot be amended" in body
     assert f"Reason: {REASON} · Reference: IA-3" in body
-    assert "Recipient notification not recorded." in body
+    assert "A listed recipient is waiting for a notice." in body
+    assert "1 recipient waiting" in body
+    assert "Recipients to notify1Add recipient" in body
+    assert f"{RECIPIENT} Waiting" in body and "Synthetic Approver Listed at withdrawal" in body
     assert "<dt>Reason for withdrawal</dt>" in page and "<dt>Withdrawal reference</dt>" in page
     assert "No notification recorded yet" in body
     assert f'class="btn btn-primary" href="{url("notify", report)}">Record notification' in page
@@ -155,6 +177,7 @@ def test_a_withdrawn_record_says_so_and_asks_for_the_notification(client, world)
     response = client.get(url("detail", report))
     assert "This certificate was withdrawn on" in text(response)
     assert url("notify", report) not in response.content.decode()
+    assert url("recipient_add", report) not in response.content.decode()
 
 
 def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_original_form(
@@ -166,9 +189,10 @@ def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_origin
     data = told(recipient=recipient)
     client.force_login(quality)
     with translation.override("fr"):
-        response = client.post(url("withdraw", report), signed(quality, report), follow=True)
+        listed = signed(quality, report, recipients=recipient)
+        response = client.post(url("withdraw", report), listed, follow=True)
         assert f"TEST WITHDRAWN {report.number}" in text(response)
-        assert f"{RECIPIENT} TEST TELL" in text(response)
+        assert "TEST TELL" in text(response)
         assert "TEST CONTACT" in text(response)
         head = fresh(report)
         signatures = ElectronicSignature.objects.count()
@@ -178,7 +202,7 @@ def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_origin
         assert parse_html('<option value="letter">TEST LETTER</option>') in parse_html(
             form.content.decode()
         )
-        invalid = client.post(contact, told(means="other"))
+        invalid = client.post(contact, told(recipient=recipient, means="other"))
         assert invalid.status_code == 422 and "note" in invalid.context["form"].errors
         assert not report.notifications.exists()
         response = client.post(contact, data, follow=True)
@@ -187,6 +211,7 @@ def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_origin
         assert "Synthetic &amp; &lt;Review&gt; 75%" in response.content.decode()
         assert "<Review>" not in response.content.decode()
         assert "TEST TELL" not in text(response)
+        assert "TEST LIST" not in text(response)
         client.force_login(world["people"]["admin"])
         assert client.post(contact, data).status_code == 403
     notification = report.notifications.get()
@@ -202,14 +227,22 @@ def test_translated_contact_notices_keep_audit_and_issued_evidence_in_its_origin
     assert not mailoutbox
 
 
-def test_general_certificate_uses_the_whole_no_recipient_message(client, world, notice_catalog):
+def test_a_general_certificate_sent_to_no_one_is_withdrawn_with_a_reason(client, world):
+    approver = world["people"]["approver"]
     report = issue(world, recipient="")
-    withdraw(world, report)
-    client.force_login(world["people"]["approver"])
-    with translation.override("fr"):
-        assert "TEST TELL ALL" in text(client.get(url("detail", report)))
-    english = text(client.get(url("detail", report)))
-    assert "Tell each recipient of this certificate that it is withdrawn" in english
+    client.force_login(approver)
+    form = client.get(url("withdraw", report))
+    assert form.context["form"]["recipients"].value() == ""
+    reason = "Synthetic: kept in the laboratory file, never sent"
+    done = client.post(
+        url("withdraw", report), signed(approver, report, recipients="", no_recipient_reason=reason)
+    )
+    assert done.status_code == 302
+    body = text(client.get(url("detail", report)))
+    assert f"No recipient needs a notice{reason}" in body
+    assert "with the withdrawal signed by" in body
+    assert "waiting for a notice" not in body and "No recipient is listed" not in body
+    assert not fresh(report).awaiting_notification
 
 
 def test_recording_a_notification_from_its_page(client, world):
@@ -229,7 +262,9 @@ def test_recording_a_notification_from_its_page(client, world):
         page.context["form"]["note"].as_field_group()
     )
     assert "aria-required" not in str(page.context["form"]["note"])
-    assert f'value="{RECIPIENT}"' in page.content.decode()  # defaults to the named recipient
+    # A choice of the listed recipients, the one still waiting chosen.
+    assert page.context["form"]["recipient"].value() == RECIPIENT
+    assert page.context["form"].fields["recipient"].choices[1:] == [(RECIPIENT, RECIPIENT)]
     body = text(page)
     assert "Record notification" in body and "Evidence reference" in body
     for who in ("reviewer", "auditor", "admin"):
@@ -257,8 +292,9 @@ def test_recording_a_notification_from_its_page(client, world):
     assert RecipientNotification.objects.get().means == "letter"
     response = client.get(url("detail", report))
     page, body = response.content.decode(), text(response)
-    assert "Recipient notification not recorded." not in body
+    assert "waiting for a notice" not in body and "recipient waiting" not in body
     assert "SYN-LETTER-0001 in the complaint file" in body and "Letter" in body
+    assert f"{RECIPIENT} Notified" in body
     # A further notification stays possible, from the panel; no primary action is left.
     assert f'class="btn btn-sm btn-outline-secondary" href="{notify_url}"' in page
     assert "btn btn-primary" not in page.split("vr-page-actions", 1)[-1].split("</div>", 1)[0]
@@ -307,10 +343,10 @@ def test_the_list_filters_withdrawn_and_awaiting_notification(client, world):
     assert numbers("?status=issued") == set()
     assert numbers("?status=draft") == {current.number}
     page = client.get(listing + "?status=withdrawn").content.decode()
-    assert '<span class="vr-sub">Notification not recorded</span>' in page
+    assert '<span class="vr-sub">1 recipient waiting</span>' in page
     page = client.get(listing + "?sort=status").content.decode()
     assert page.index(current.number) < page.index(withdrawn.number)  # withdrawn sorts last
     notify(world)
     assert numbers("?status=awaiting_notification") == set()
     assert numbers("?status=withdrawn") == {withdrawn.number}
-    assert "Notification not recorded" not in text(client.get(listing + "?status=withdrawn"))
+    assert "recipient waiting" not in text(client.get(listing + "?status=withdrawn"))

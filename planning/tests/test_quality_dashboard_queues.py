@@ -131,7 +131,7 @@ def world(production_adapters, certificate_world):  # noqa: F811
 def test_certificates_to_issue_and_withdrawn_certificates_without_a_notification(client, world):
     approver = world["people"]["approver"]
     lot = world["lot"]
-    gone = "Withdrawn certificates, no recipient notification recorded"
+    gone = "Withdrawn certificates, recipients waiting for a notice"
     # The released lot has its certificate: nothing to issue, nothing withdrawn.
     check(client, approver, {"Certificates to issue": 0, gone: 0}, "decisions")
     withdraw(world)
@@ -142,8 +142,25 @@ def test_certificates_to_issue_and_withdrawn_certificates_without_a_notification
         "decisions",
         members={"Certificates to issue": [lot.pk], gone: [world["report"].pk]},
     )
-    # A recorded notification takes it out of the queue; the lot still needs a certificate.
+    # A second listed recipient keeps it waiting after the first notice.
+    from reporting.services import add_recipient
+
+    add_recipient(
+        actor=approver,
+        report=world["report"],
+        name="Synthetic Distributor",
+        reason="Synthetic: found in the distribution record",
+    )
     notify(world)
+    check(
+        client,
+        approver,
+        {"Certificates to issue": 1, gone: 1},
+        "decisions",
+        members={"Certificates to issue": [lot.pk], gone: [world["report"].pk]},
+    )
+    # A notice to each listed recipient takes it out; the lot still needs a certificate.
+    notify(world, recipient="Synthetic Distributor")
     check(
         client,
         approver,

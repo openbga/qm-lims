@@ -25,6 +25,10 @@ from tests.test_certificate_withdrawal import world as world  # noqa: F401
 from tests.test_integrated_journey import PASSWORD
 from tests.test_integrated_journey import integrated as integrated  # noqa: F401
 
+DISTRIBUTOR = "Synthetic Distributor"
+THIRD = "Synthetic Wholesaler"
+WAITING = "A listed recipient is waiting for a notice."
+
 WIDER_THAN_THE_PAGE = """() => [...document.querySelectorAll('body *')]
   .filter(e => !e.closest('.vr-table-wrap') && e.getBoundingClientRect().right > innerWidth + 0.5)
   .slice(0, 12)
@@ -70,21 +74,26 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
         expect(page.get_by_text("stops being valid when you sign").first).to_be_visible()
         page.screenshot(path=str(artifacts / "certificate-withdraw-desktop.png"), full_page=True)
         field(page, "Reference").fill("IA-3")
+        expect(field(page, "Recipients to notify")).to_have_value(RECIPIENT)
+        field(page, "Recipients to notify").fill(f"{RECIPIENT}\n{DISTRIBUTOR}")
         fill_signature(page, "synthetic_approver", reason=REASON)
         assert submit_signed(page, "Sign and withdraw") in (200, 302)
         expect(page).to_have_url(detail_url)
         expect(page.get_by_text("This certificate was withdrawn on").first).to_be_visible()
-        expect(page.get_by_text("Recipient notification not recorded.").first).to_be_visible()
-        expect(page.locator(".vr-page-meta").get_by_text("Withdrawn", exact=True)).to_be_visible()
+        expect(page.get_by_text(WAITING).first).to_be_visible()
+        meta = page.locator(".vr-page-meta")
+        expect(meta.get_by_text("Withdrawn", exact=True)).to_be_visible()
+        expect(meta.get_by_text("2 recipients waiting", exact=True)).to_be_visible()
         expect(page.get_by_role("link", name="Amend certificate", exact=True)).to_have_count(0)
         page.screenshot(path=str(artifacts / "certificate-withdrawn-desktop.png"), full_page=True)
 
         page.get_by_role("link", name="Record notification", exact=True).click()
         expect_form(page, base + reverse("reporting:notify", args=[report.pk]))
-        expect(field(page, "Recipient notified")).to_have_value(RECIPIENT)
         dialog = page.get_by_role("dialog")
+        expect(dialog.locator("#id_recipient")).to_have_value(RECIPIENT)
         assert_conditional_required(dialog, "Note", "id_note", False)
-        field(page, "Date notified").fill(timezone.localdate().isoformat())
+        today = timezone.localdate().isoformat()
+        field(page, "Date notified").fill(today)
         for means in (
             "Other",
             "Email",
@@ -105,7 +114,47 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
         )
         expect(panel).to_contain_text("SYN-LETTER-0001 in complaint file SYN-CF-7")
         expect(panel).to_contain_text("Letter")
-        expect(page.get_by_text("Recipient notification not recorded.")).to_have_count(0)
+        # The distributor still waits.
+        expect(meta.get_by_text("1 recipient waiting", exact=True)).to_be_visible()
+        recipients = page.locator(
+            "section", has=page.get_by_role("heading", name="Recipients to notify")
+        )
+        expect(recipients.get_by_role("row", name=re.compile(DISTRIBUTOR))).to_contain_text(
+            "Waiting"
+        )
+        page.screenshot(path=str(artifacts / "certificate-one-waiting-desktop.png"), full_page=True)
+
+        # A recipient found later, who cannot be told: added, then signed unreachable.
+        recipients.get_by_role("link", name="Add recipient").click()
+        expect_form(page, base + reverse("reporting:recipient_add", args=[report.pk]))
+        dialog = page.get_by_role("dialog")
+        field(dialog, "Recipient").fill(THIRD)
+        field(dialog, "Reason for adding").fill("Synthetic: found in the distribution record")
+        assert submit_signed(page, "Add recipient") in (200, 302)
+        expect(meta.get_by_text("2 recipients waiting", exact=True)).to_be_visible()
+        recipients.get_by_role(
+            "link", name=re.compile(rf"^Cannot be notified\s*: {THIRD}$")
+        ).click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog.get_by_text(f"You sign that {THIRD} cannot be told").first).to_be_visible()
+        field(dialog, "Why the recipient cannot be notified").fill("Synthetic: company closed")
+        fill_signature(dialog, "synthetic_approver")
+        assert submit_signed(page, "Sign statement") in (200, 302)
+        expect(recipients.get_by_role("row", name=re.compile(THIRD))).to_contain_text(
+            "Cannot be notified"
+        )
+
+        recipients.get_by_role(
+            "link", name=re.compile(rf"^Record notification\s+of {DISTRIBUTOR}$")
+        ).click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog.locator("#id_recipient")).to_have_value(DISTRIBUTOR)
+        field(dialog, "Date notified").fill(today)
+        pick(field(dialog, "Means"), label="Email")
+        field(dialog, "Evidence reference").fill("SYN-MAIL-0002")
+        assert submit_signed(page, "Record notification") in (200, 302)
+        expect(page.get_by_text(WAITING)).to_have_count(0)
+        expect(meta.get_by_text(re.compile("recipients? waiting"))).to_have_count(0)
         page.screenshot(path=str(artifacts / "certificate-notified-desktop.png"), full_page=True)
 
         page.goto(version_url)
@@ -127,7 +176,10 @@ def test_quality_withdraws_a_certificate_and_records_the_notification(
     assert not errors, errors
     report = Report.objects.get(pk=report.pk)
     assert (report.state, report.withdrawal_reference) == ("withdrawn", "IA-3")
-    assert RecipientNotification.objects.get(report=report).means == "letter"
+    assert list(
+        RecipientNotification.objects.filter(report=report).values_list("recipient", "means")
+    ) == [(RECIPIENT, "letter"), (DISTRIBUTOR, "email")]
+    assert not report.awaiting_notification
 
 
 @pytest.mark.django_db(transaction=True)
